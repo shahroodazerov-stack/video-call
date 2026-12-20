@@ -1213,4 +1213,22 @@ mod tests {
         let m = parse_meta(b"<title>a\r\nb\0c");
         assert_eq!(m.html_title, "a b\u{FFFD}c");
     }
+
+    #[test]
+    fn hostile_pages_never_panic() {
+        let page = br#"<!DOCTYPE html><html><head><title>A &amp; B &#x1F600; &notin; &NotEqualTilde;</title>
+<meta property="og:title" content='x "y"'><meta name=description content=d&lt;>
+<meta property="og:image" content="/i.png?a=1&amp;b=2"><script>if (a<b) {}</script><!-- c --></head>
+<body><svg><title>no</title></svg><textarea><meta property="og:title" content="no"></textarea></body></html>"#;
+        let mut rng = aether_core::fuzz::Rng::new(0x47);
+        rng.exercise(&[page], 6000, 300, |b| {
+            let m = parse_meta(b);
+            let _ = (m.title(), m.description(), m.image());
+        });
+        let alphabet = b"<>/!-=\"' &#;xatmeiltlgoph0123456789\n";
+        for _ in 0..3000 {
+            let n = rng.below(120);
+            let _ = parse_meta(&rng.text(n, alphabet));
+        }
+    }
 }

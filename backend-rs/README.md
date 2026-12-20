@@ -17,6 +17,12 @@ about 10.5 MB and links dynamically only to glibc (libc, libm, libgcc_s). Use a 
 
 Before committing: `cargo fmt --all && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace`.
 
+The release profile aborts on panic, so a parser that panics on hostile bytes would take the whole gateway down. Every
+hand-written parser that sees client or network input (relay frame codec, WebSocket reader, raw protobuf rewriter,
+STUN/TURN, CBOR and WebAuthn, HTTP dates, `Range` and `Upload-Checksum`, OPRF points, router paths, phone numbers,
+base64, ULIDs, tokens, and the preview's HTML, URL, UTF-8 and image decoders) has a fuzz-style test that feeds it
+thousands of random inputs and mutations of valid ones, with fixed seeds so failures reproduce (`aether_core::fuzz`).
+
 ## Install (systemd)
 
 ```bash

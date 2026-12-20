@@ -162,4 +162,20 @@ mod tests {
             assert!(c.bytes().all(|b| b.is_ascii_digit()));
         }
     }
+
+    #[test]
+    fn hostile_numbers_never_panic_and_normal_forms_are_e164() {
+        let mut rng = aether_core::fuzz::Rng::new(0xe164);
+        let alphabet = "+0123456789 ()-.٣\u{ff11}x#*\t".as_bytes();
+        rng.exercise(&[b"+1 (415) 555-0100", b"00447700900123"], 20_000, 30, |b| {
+            if let Some(n) = normalize(&String::from_utf8_lossy(b)) {
+                assert!(n.starts_with('+') && n[1..].bytes().all(|c| c.is_ascii_digit()), "{n}");
+                assert_eq!(normalize(&n).as_deref(), Some(n.as_str()), "normal forms are fixed points");
+            }
+        });
+        for _ in 0..5000 {
+            let n = rng.below(24);
+            let _ = normalize(&String::from_utf8_lossy(&rng.text(n, alphabet)));
+        }
+    }
 }

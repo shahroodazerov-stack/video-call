@@ -122,4 +122,18 @@ mod tests {
         let n: B64 = serde_json::from_str("null").unwrap_or_else(|_| B64(vec![1]));
         assert!(n.is_empty());
     }
+
+    #[test]
+    fn hostile_input_never_panics_and_valid_input_round_trips() {
+        let mut rng = crate::fuzz::Rng::new(0xb64);
+        let alphabet = b"ABCZaz09+/-_=\n \r.";
+        for _ in 0..4000 {
+            let n = rng.below(40);
+            let s = String::from_utf8(rng.text(n, alphabet)).unwrap_or_default();
+            let _ = (decode(&s), decode_url(&s), decode_std(&s));
+            let raw = rng.bytes(n);
+            assert_eq!(decode(&encode(&raw)).as_deref(), Ok(&raw[..]));
+            assert_eq!(decode_url(&encode_url(&raw)).as_deref(), Ok(&raw[..]));
+        }
+    }
 }

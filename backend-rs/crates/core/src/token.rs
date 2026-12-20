@@ -246,4 +246,18 @@ mod tests {
         let s = String::from_utf8(claims).unwrap_or_default();
         assert!(s.contains("\"exp\":1060,") && s.contains("\"iat\":1000,") && s.contains("\"nbf\":970,"), "{s}");
     }
+
+    #[test]
+    fn mutated_tokens_never_panic_and_never_verify() {
+        let clock = Clock::manual(1_765_000_000_000);
+        let tokens = Tokens::new(&[7; 32], "aether-gateway", Duration::from_secs(3600), clock);
+        let good = tokens.issue(Principal { user_id: Ulid::new(), device_id: 2 }, "fp");
+        let mut rng = crate::fuzz::Rng::new(0x70c);
+        rng.exercise(&[good.as_bytes()], 4000, 200, |b| {
+            let s = String::from_utf8_lossy(b);
+            if s != good {
+                assert!(tokens.verify(&s).is_err(), "{s}");
+            }
+        });
+    }
 }

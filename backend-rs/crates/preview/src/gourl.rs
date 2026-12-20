@@ -766,4 +766,27 @@ mod tests {
         let many = "a&".repeat(10_000) + "url=x";
         assert_eq!(query_get(many.as_bytes(), b"url"), b"");
     }
+
+    #[test]
+    fn hostile_urls_never_panic() {
+        let seeds: [&[u8]; 5] = [
+            b"https://user:pw@example.com:8443/a/./b/../c%20d?q=1&r=%zz#frag",
+            b"http://[::1%25eth0]:80/x",
+            b"//host/path",
+            b"../../a?b#c",
+            b"mailto:someone@example.com",
+        ];
+        let base = parse(b"https://example.com/dir/page.html?x=1").unwrap();
+        let mut rng = aether_core::fuzz::Rng::new(0x41);
+        rng.exercise(&seeds, 20_000, 60, |b| {
+            if let Ok(mut u) = parse(b) {
+                let _ = (u.to_bytes(), u.escaped_path(), u.request_uri(), u.hostname(), u.port(), u.has_user());
+                let _ = base.resolve_reference(&u);
+                u.remove_empty_port();
+                u.clear_fragment();
+            }
+            let _ = base.join(b);
+            let _ = query_get(b, b"q");
+        });
+    }
 }

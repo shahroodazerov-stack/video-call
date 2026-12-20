@@ -303,4 +303,15 @@ mod tests {
         assert!(parse_checksum("sha256 AAAA").is_none(), "32 bytes required");
         assert!(parse_checksum("").is_none());
     }
+
+    #[test]
+    fn hostile_checksum_headers_never_panic() {
+        let mut rng = aether_core::fuzz::Rng::new(0x75);
+        let good = b"sha256 47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=";
+        rng.exercise(&[good], 10_000, 80, |b| {
+            if let Some(d) = parse_checksum(&String::from_utf8_lossy(b)) {
+                assert_eq!(d.len(), 32);
+            }
+        });
+    }
 }

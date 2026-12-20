@@ -76,6 +76,11 @@ fn at(y: i64, m: u32, d: u32, t: i64) -> Option<i64> {
 
 /// Parses an HTTP date to Unix seconds (the weekday name is checked for form only, as Go does).
 pub fn parse(s: &str) -> Option<i64> {
+    // HTTP dates are ASCII; refusing anything else up front also keeps the fixed-offset slicing below on char
+    // boundaries.
+    if !s.is_ascii() {
+        return None;
+    }
     // IMF-fixdate: "Sun, 06 Nov 1994 08:49:37 GMT"
     if let Some((wd, rest)) = s.split_once(", ") {
         let p: Vec<&str> = rest.split(' ').collect();

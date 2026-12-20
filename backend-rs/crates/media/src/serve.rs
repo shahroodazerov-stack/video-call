@@ -258,4 +258,33 @@ mod tests {
         assert_eq!(d(&[("range", "bytes=0-1"), ("if-range", &date)]), one(0, 2));
         assert_eq!(d(&[("range", "bytes=0-1"), ("if-range", &earlier)]), Decision::Full);
     }
+
+    #[test]
+    fn hostile_conditional_and_range_headers_never_panic() {
+        let seeds: [&[u8]; 6] = [
+            b"bytes=0-99, 200-, -500",
+            b"bytes=9223372036854775806-9223372036854775807",
+            b"bytes=-9223372036854775807",
+            b"\"d0b665b32ff7a0e590c5911fa6a69061\", W/\"x\"",
+            b"Sun, 06 Nov 1994 08:49:37 GMT",
+            b"Sunday, 06-Nov-94 08:49:37 GMT",
+        ];
+        let names = ["range", "if-range", "if-match", "if-none-match", "if-modified-since", "if-unmodified-since"];
+        let mut rng = aether_core::fuzz::Rng::new(0x5e);
+        rng.exercise(&seeds, 20_000, 48, |b| {
+            let s = String::from_utf8_lossy(b);
+            for size in [0, 1, SIZE] {
+                if let Ok(ranges) = parse_range(&s, size) {
+                    assert!(ranges.iter().all(|r| r.start.checked_add(r.len).is_some_and(|end| end <= size)));
+                }
+            }
+            let _ = crate::httpdate::parse(&s);
+            if let Ok(v) = HeaderValue::from_str(&s) {
+                let mut h = HeaderMap::new();
+                h.insert(names[b.len() % names.len()], v.clone());
+                h.insert("range", v);
+                let _ = decide(&Method::GET, &h, SIZE, ETAG, MOD);
+            }
+        });
+    }
 }

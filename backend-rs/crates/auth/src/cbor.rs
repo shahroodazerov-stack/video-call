@@ -197,4 +197,16 @@ mod tests {
         assert_eq!(v.int(1), Some(&Value::Int(2)));
         assert_eq!(v.int(-1), Some(&Value::Bool(true)));
     }
+
+    #[test]
+    fn hostile_items_never_panic() {
+        let seeds = [hex("a2010220f5ff"), hex("a363666d74646e6f6e65"), vec![0x81; 16], hex("f97c00fb3ff0000000000000")];
+        let seeds: Vec<&[u8]> = seeds.iter().map(Vec::as_slice).collect();
+        let mut rng = aether_core::fuzz::Rng::new(0xcb);
+        rng.exercise(&seeds, 30_000, 48, |b| {
+            if let Ok((_, rest)) = decode(b) {
+                assert!(rest.len() < b.len(), "an item consumes at least its head");
+            }
+        });
+    }
 }

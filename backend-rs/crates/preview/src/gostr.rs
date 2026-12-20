@@ -235,4 +235,21 @@ mod tests {
         assert_eq!(lower_trimmed(" OG:Tİtle\t".as_bytes()), "og:title");
         assert_eq!(replace_nul(b"a\0b"), "a\u{FFFD}b".as_bytes());
     }
+
+    #[test]
+    fn hostile_bytes_never_panic_and_stay_valid_utf8() {
+        let mut rng = aether_core::fuzz::Rng::new(0x57);
+        let seed = "héllo wörld \u{1F600} \u{FFFD}".as_bytes();
+        rng.exercise(&[seed], 20_000, 40, |b| {
+            let _ = (decode_rune(b), rune_count(b), lower_trimmed(b), clean(b), to_valid_utf8(b));
+            for max in [0, 1, 5, 100] {
+                let t = truncate(b, max);
+                assert!(t == b || rune_count(&t) <= max.max(1), "{b:?} → {t:?}");
+            }
+            let mut json = Vec::new();
+            write_json_string(&mut json, b);
+            assert!(serde_json::from_slice::<String>(&json).is_ok(), "{json:?}");
+            let _ = replace_nul(b);
+        });
+    }
 }

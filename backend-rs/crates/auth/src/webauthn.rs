@@ -307,4 +307,33 @@ mod tests {
         ]);
         assert!(cose_to_spki(&off).is_err());
     }
+
+    #[test]
+    fn hostile_ceremonies_never_panic_or_pass() {
+        let att = hex(ATT);
+        let ad = hex("c977d60a96438483268b9c2714d466c53b87f6ac7c90f1a0502ebb59c9e89ebc0500000002");
+        let cred = rp().verify_registration(&challenge(), &cdj("webauthn.create"), &att, None).unwrap();
+        let sig = hex(
+            "f8fd60c41a7bca55e690a8493eb5e1642273190968dbb09b76a815196ac13a0372c49532d52b661ef5600938283714676121c534910ab55c008fcf164a31f904",
+        );
+        let get = cdj("webauthn.get");
+        let create = cdj("webauthn.create");
+        let mut rng = aether_core::fuzz::Rng::new(0xa7);
+        rng.exercise(&[&att], 4000, 64, |b| {
+            let _ = rp().verify_registration(&challenge(), &create, b, None);
+            let _ = parse_auth_data(b);
+        });
+        rng.exercise(&[&create, &get], 4000, 64, |b| {
+            let _ = rp().verify_registration(&challenge(), b, &att, None);
+        });
+        rng.exercise(&[&ad, &sig, &get], 4000, 64, |b| {
+            // Any change to the signed data, the signature or the client data must fail the assertion.
+            for (a, s, c) in [(b, &sig[..], &get[..]), (&ad[..], b, &get[..]), (&ad[..], &sig[..], b)] {
+                if (a, s, c) != (&ad[..], &sig[..], &get[..]) {
+                    let r = rp().verify_assertion(&challenge(), c, a, s, &cred.public_key, 1);
+                    assert!(r.is_err(), "{a:?} {s:?} {c:?}");
+                }
+            }
+        });
+    }
 }

@@ -360,4 +360,27 @@ mod tests {
         huge[20..24].copy_from_slice(&8000u32.to_be_bytes());
         assert!(decode_thumb(&huge).is_err());
     }
+
+    #[test]
+    fn hostile_images_never_panic() {
+        let png = png_rgb(6, 4, |x, y| [x as u8 * 40, y as u8 * 60, 7]);
+        let interlaced = png_rgba(5, 5, true, |x, y| [x as u8, y as u8, 9, 200]);
+        let mut gif = Vec::new();
+        {
+            let mut enc = gif::Encoder::new(&mut gif, 3, 2, &[255, 0, 0, 0, 0, 255]).unwrap();
+            let frame =
+                gif::Frame { width: 3, height: 2, buffer: vec![0, 1, 0, 1, 1, 0].into(), ..gif::Frame::default() };
+            enc.write_frame(&frame).unwrap();
+        }
+        let jpeg = include_bytes!("../testdata/tiny.jpg");
+        let progressive = include_bytes!("../testdata/tiny-progressive.jpg");
+        assert!(decode_thumb(jpeg).is_ok() && decode_thumb(progressive).is_ok());
+        let seeds: [&[u8]; 5] = [&png, &interlaced, &gif, jpeg, progressive];
+        let mut rng = aether_core::fuzz::Rng::new(0x1a);
+        rng.exercise(&seeds, 3000, 64, |b| {
+            if let Ok(t) = decode_thumb(b) {
+                assert!(u64::from(t.width) * u64::from(t.height) <= MAX_IMAGE_PIXELS);
+            }
+        });
+    }
 }

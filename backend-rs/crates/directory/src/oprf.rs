@@ -257,4 +257,23 @@ mod tests {
         let unblinded = rinv.diffie_hellman(&parse_point(f, &lifted).unwrap()).unwrap().0;
         assert_eq!(hex(&tag(&unblinded)), "f0d599473a011ed50405da73553dbbe19c5d8bdda78ba9db65b6147d0ed9a2e7");
     }
+
+    #[test]
+    fn hostile_points_never_panic() {
+        let k = Oprf::new(b"test-pepper").unwrap();
+        let g = unhex("036b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296");
+        let g_full = unhex(
+            "046b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5",
+        );
+        let mut rng = aether_core::fuzz::Rng::new(0x0f);
+        rng.exercise(&[&g, &g_full], 3000, 70, |b| {
+            assert_eq!(parse_point(&k.field, b).is_ok(), k.evaluate(b).is_ok());
+        });
+        // Every x below p either lifts to a point or is refused.
+        for _ in 0..300 {
+            let mut b = rng.bytes(33);
+            b[0] = 2 + (b[0] & 1);
+            let _ = parse_point(&k.field, &b);
+        }
+    }
 }

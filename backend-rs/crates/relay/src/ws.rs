@@ -406,4 +406,23 @@ mod tests {
         h.insert(header::SEC_WEBSOCKET_VERSION, HeaderValue::from_static("8"));
         assert_eq!(check_handshake(&Method::GET, Version::HTTP_11, &h).unwrap_err().status, 400);
     }
+
+    #[tokio::test]
+    async fn hostile_streams_never_panic_or_exceed_the_limit() {
+        let mut valid = masked(OP_BINARY, false, b"frag");
+        valid.extend(masked(OP_PING, true, b"p"));
+        valid.extend(masked(OP_CONT, true, &[3u8; 300]));
+        valid.extend(masked(OP_BINARY, true, &[4u8; 200]));
+        valid.extend(masked(OP_CLOSE, true, &1000u16.to_be_bytes()));
+        let mut rng = aether_core::fuzz::Rng::new(0x3e);
+        let mut inputs = Vec::new();
+        rng.exercise(&[&valid], 6000, 96, |b| inputs.push(b.to_vec()));
+        for wire in inputs {
+            for e in events(wire, 256).await {
+                if let Event::Binary(b) | Event::Ping(b) = e {
+                    assert!(b.len() <= 256);
+                }
+            }
+        }
+    }
 }

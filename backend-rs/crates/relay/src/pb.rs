@@ -177,4 +177,44 @@ mod tests {
         assert_eq!(single_message(&[0x12, 0x05, 0x01], 2), None);
         assert!(!copy_without(&[0x0b], &[], &mut Vec::new()), "group wire types are refused");
     }
+
+    #[test]
+    fn hostile_messages_never_panic_and_rewrites_match_a_decode() {
+        use aether_proto::Message;
+        use aether_proto::wire::EncryptedMessage;
+        let valid = EncryptedMessage {
+            id: vec![1; 16].into(),
+            sender_user: vec![2; 16].into(),
+            sender_device: 3,
+            recipient: vec![4; 16].into(),
+            recipient_device: 2,
+            r#type: 1,
+            ciphertext: vec![9; 300].into(),
+            server_ts: u64::MAX,
+            deliver_at: 1 << 40,
+            flags: 1,
+            fanout_recipients: vec![5; 32].into(),
+            ..EncryptedMessage::default()
+        }
+        .encode_to_vec();
+        let mut rng = aether_core::fuzz::Rng::new(0x9b);
+        rng.exercise(&[&valid], 20_000, 64, |b| {
+            let mut out = Vec::new();
+            let ok = copy_without(b, &[2, 3, 8], &mut out);
+            let _ = single_message(b, 7);
+            assert!(out.len() <= b.len());
+            if !ok {
+                return;
+            }
+            // A walk that succeeded kept whole fields: the rewrite walks cleanly too, without the dropped ones.
+            assert!(fields(&out).all(|f| f.is_some_and(|f| ![2, 3, 8].contains(&f.number))));
+            // Where prost accepts the input, it reads the rewrite as the same message minus the stamped fields.
+            if let Ok(mut m) = EncryptedMessage::decode(b) {
+                m.sender_user = Default::default();
+                m.sender_device = 0;
+                m.server_ts = 0;
+                assert_eq!(EncryptedMessage::decode(&out[..]).ok(), Some(m));
+            }
+        });
+    }
 }

@@ -219,4 +219,19 @@ mod tests {
         }
         assert_eq!(prev.timestamp_ms(), fixed);
     }
+
+    #[test]
+    fn hostile_text_never_panics_and_canonical_text_round_trips() {
+        let mut rng = crate::fuzz::Rng::new(0x011d);
+        let alphabet = b"0123456789ABCDEFGHJKMNPQRSTVWXYZabcdefghijklmnopqrstuvwxyzILOU-\xc3\xa9";
+        for _ in 0..4000 {
+            let n = rng.below(30);
+            let s = String::from_utf8_lossy(&rng.text(n, alphabet)).into_owned();
+            if let Ok(id) = Ulid::parse(&s) {
+                assert_eq!(Ulid::parse(&id.to_string()), Ok(id));
+            }
+            let id = Ulid(rng.bytes(16).try_into().unwrap());
+            assert_eq!(Ulid::parse(&id.to_string()), Ok(id));
+        }
+    }
 }

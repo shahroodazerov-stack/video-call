@@ -248,4 +248,27 @@ mod tests {
         assert_eq!(call(&r, Method::GET, "/v1/media/").await.0, StatusCode::NOT_FOUND);
         let _ = full("unused");
     }
+
+    #[tokio::test]
+    async fn hostile_paths_never_panic_or_smuggle_dot_segments() {
+        let r = router();
+        let mut rng = crate::fuzz::Rng::new(0x707);
+        let alphabet = b"/v1backupobjectsmedia%2E%2F%2e%2f%00%ff%zz..-_~ab";
+        let mut paths = vec!["/v1/backup/objects/a%2F..%2Fb".to_owned(), "/v1/media/%C3%A9".to_owned()];
+        for _ in 0..3000 {
+            let n = rng.below(48);
+            let mut p = String::from_utf8_lossy(&rng.text(n, alphabet)).into_owned();
+            if rng.below(2) == 0 {
+                p.insert_str(0, "/v1/backup/objects/");
+            }
+            paths.push(p);
+        }
+        for p in paths {
+            let Ok(uri) = p.parse::<http::Uri>() else { continue };
+            let (status, body, _) = call(&r, Method::GET, &uri.to_string()).await;
+            if status == StatusCode::OK {
+                assert!(!body.split('/').any(|s| s == "." || s == ".."), "{p} → {body}");
+            }
+        }
+    }
 }
