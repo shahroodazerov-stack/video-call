@@ -3,5 +3,6 @@
 mod config;
 mod net;
 mod tls;
+mod wellknown;
 
 fn main() {}
