@@ -18,6 +18,8 @@ const MAX_SYNC_LIMIT: usize = 500;
 const INITIAL_DRAIN_LIMIT: usize = MAX_SYNC_LIMIT * 1000;
 const MAX_CIPHERTEXT: usize = 192 << 10;
 const DEDUPE_WINDOW: usize = 4096;
+/// How long the window stays open after the last catch-up page, for live deliveries still in flight on the bus.
+const DEDUPE_GRACE_MS: i64 = 10_000;
 const SCHEDULE_HORIZON_MS: i64 = 24 * 3600 * 1000;
 const MAX_ACK_IDS: usize = 1000;
 const MAX_FANOUT: usize = 1024;
@@ -86,16 +88,41 @@ impl Hasher for IdHasher {
 }
 
 /// The per-connection de-duplication window (§4.3): FIFO of the last 4096 mailbox ids sent.
-#[derive(Default)]
+///
+/// An id can only reach a connection twice while a mailbox page (the initial drain or a `SyncCursor` request)
+/// overlaps live deliveries of the same envelopes; outside that the bus publishes each envelope once. So the window
+/// is held only during catch-up plus [`DEDUPE_GRACE_MS`], and afterwards its memory is released: a full window costs
+/// about 270 KiB (hash table plus ring), against 15 KiB for a whole idle session, and a phone connected for days in
+/// busy groups would otherwise keep it full for the life of the connection.
 struct Seen {
     set: HashSet<[u8; 16], BuildHasherDefault<IdHasher>>,
     ring: VecDeque<[u8; 16]>,
+    /// Ids are remembered until this time (ms); `i64::MAX` while a catch-up is in progress.
+    until: i64,
+}
+
+impl Default for Seen {
+    fn default() -> Self {
+        Seen { set: HashSet::default(), ring: VecDeque::new(), until: i64::MAX }
+    }
 }
 
 impl Seen {
-    /// False if `id` was already sent on this connection. Zero ids are never de-duplicated.
-    fn mark(&mut self, id: &Ulid) -> bool {
+    /// Holds the window open until `until` (ms).
+    fn hold_until(&mut self, until: i64) {
+        self.until = until;
+    }
+
+    /// False if `id` was already sent on this connection. Zero ids are never de-duplicated. Once the hold has
+    /// passed, nothing is remembered and the window's memory is released.
+    fn mark(&mut self, id: &Ulid, now_ms: i64) -> bool {
         if id.is_zero() {
+            return true;
+        }
+        if now_ms > self.until {
+            if self.ring.capacity() > 0 {
+                *self = Seen { until: self.until, ..Seen::default() };
+            }
             return true;
         }
         if !self.set.insert(id.0) {
@@ -116,6 +143,8 @@ pub(crate) struct Session<'a> {
     p: Principal,
     seq: u32,
     seen: Seen,
+    /// The initial mailbox drain is still running.
+    draining: bool,
     scratch: Vec<u8>,
     budget: Bucket,
 }
@@ -142,7 +171,7 @@ pub(crate) async fn run(relay: &Relay, p: Principal, mut conn: Conn) {
     let mut stop = relay.stop.subscribe();
     let limits = relay.send_limits();
     let budget = relay.parked.resume(p.user_id, p.device_id, limits, relay.clock.now_ms());
-    let mut s = Session { relay, p, seq: 0, seen: Seen::default(), scratch: Vec::new(), budget };
+    let mut s = Session { relay, p, seq: 0, seen: Seen::default(), draining: true, scratch: Vec::new(), budget };
     let mut catchup = Some(Catchup { after: 0, sent: 0 });
     let end = loop {
         if *stop.borrow() {
@@ -168,6 +197,8 @@ pub(crate) async fn run(relay: &Relay, p: Principal, mut conn: Conn) {
                 Ok(true) => Ok(()),
                 Ok(false) => {
                     catchup = None;
+                    s.draining = false;
+                    s.seen.hold_until(s.now().saturating_add(DEDUPE_GRACE_MS));
                     Ok(())
                 }
                 Err(Fail::Closed) => Err(End::Transport(None, false)),
@@ -228,7 +259,7 @@ impl Session<'_> {
             let _ = self.write_raw(conn, &error_frame(Code::Unauthorized, "account deleted", 0), None).await;
             return Err(End::Revoked);
         }
-        if !self.seen.mark(&d.message_id) {
+        if !self.seen.mark(&d.message_id, self.relay.clock.now_ms()) {
             return Ok(());
         }
         self.write_raw(conn, &d.frame, None).await.map_err(End::from)
@@ -466,6 +497,16 @@ impl Session<'_> {
 
     /// §5.5: an explicit catch-up page, answered with a cursor frame and then the (acking) empty frame.
     async fn on_sync(&mut self, conn: &mut Conn, c: wire::SyncCursor) -> Replies {
+        // The page may overlap envelopes already sent live or by the drain: hold the de-duplication window.
+        self.seen.hold_until(i64::MAX);
+        let r = self.sync_page(conn, c).await;
+        if !self.draining {
+            self.seen.hold_until(self.now().saturating_add(DEDUPE_GRACE_MS));
+        }
+        r
+    }
+
+    async fn sync_page(&mut self, conn: &mut Conn, c: wire::SyncCursor) -> Replies {
         let mut after: i64 = c.stream_pos.parse().unwrap_or(0);
         let limit = if c.limit == 0 || c.limit as usize > MAX_SYNC_LIMIT { MAX_SYNC_LIMIT } else { c.limit as usize };
         let mut sent = 0;
@@ -746,14 +787,29 @@ mod tests {
             a[12..].copy_from_slice(&n.to_be_bytes());
             Ulid(a)
         };
-        assert!(s.mark(&Ulid([0; 16])) && s.mark(&Ulid([0; 16])), "zero ids are never deduplicated");
+        assert!(s.mark(&Ulid([0; 16]), 0) && s.mark(&Ulid([0; 16]), 0), "zero ids are never deduplicated");
         for n in 0..4096 {
-            assert!(s.mark(&id(n)));
+            assert!(s.mark(&id(n), 0));
         }
-        assert!(!s.mark(&id(0)));
-        assert!(s.mark(&id(4096)), "evicts id 0");
-        assert!(s.mark(&id(0)));
-        assert!(!s.mark(&id(4096)));
+        assert!(!s.mark(&id(0), 0));
+        assert!(s.mark(&id(4096), 0), "evicts id 0");
+        assert!(s.mark(&id(0), 0));
+        assert!(!s.mark(&id(4096), 0));
+    }
+
+    #[test]
+    fn dedupe_window_is_released_after_catch_up() {
+        let mut s = Seen::default();
+        let id = Ulid([7; 16]);
+        assert!(s.mark(&id, 1_000));
+        s.hold_until(1_000 + DEDUPE_GRACE_MS);
+        assert!(!s.mark(&id, 1_000 + DEDUPE_GRACE_MS), "still deduplicated within the grace period");
+        assert!(s.mark(&id, 1_001 + DEDUPE_GRACE_MS), "forgotten after it");
+        assert_eq!((s.set.capacity(), s.ring.capacity()), (0, 0), "memory released");
+        assert!(s.mark(&id, 2_000 + DEDUPE_GRACE_MS) && s.ring.capacity() == 0, "nothing is remembered outside a hold");
+        s.hold_until(i64::MAX);
+        assert!(s.mark(&id, i64::MAX - 1));
+        assert!(!s.mark(&id, i64::MAX - 1), "a new catch-up holds the window again");
     }
 
     #[test]
