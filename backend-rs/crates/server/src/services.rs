@@ -119,6 +119,10 @@ pub fn build(cfg: &Config, clock: Clock) -> Result<Services, String> {
         per_network_hourly: cfg.sms_per_network_hourly,
         global_hourly: cfg.sms_hourly,
     });
+    auth.set_fetch_limits(aether_auth::fetch::FetchLimits {
+        per_target_hourly: cfg.prekey_fetch_per_target_hourly,
+        per_requester_hourly: cfg.prekey_fetch_hourly,
+    });
     if !cfg.otp_webhook_url.is_empty() {
         let secret = cfg.otp_webhook_secret.clone().unwrap_or_default();
         let client =

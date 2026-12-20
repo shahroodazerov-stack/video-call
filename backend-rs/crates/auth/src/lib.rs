@@ -8,6 +8,7 @@
 mod body;
 pub mod cbor;
 mod error;
+pub mod fetch;
 mod handlers;
 pub mod kt;
 pub mod phone;
@@ -76,6 +77,7 @@ pub struct AuthService {
     otp_rate: phone::Limiter,
     delete_lock_rate: phone::Limiter,
     sms_budget: phone::SmsBudget,
+    fetch_budget: fetch::FetchBudget,
     hooks: RwLock<Hooks>,
     sender_certs: OnceLock<sealed::SenderCertificates>,
     kt_log: OnceLock<kt::KtLog>,
@@ -91,6 +93,7 @@ impl AuthService {
             otp_rate: phone::Limiter::new(Duration::from_secs(30)),
             delete_lock_rate: phone::Limiter::new(Duration::from_secs(30)),
             sms_budget: phone::SmsBudget::new(phone::SmsLimits::default()),
+            fetch_budget: fetch::FetchBudget::new(fetch::FetchLimits::default()),
             hooks: RwLock::new(Hooks::default()),
             sender_certs: OnceLock::new(),
             kt_log: OnceLock::new(),
@@ -115,6 +118,12 @@ impl AuthService {
     /// Replaces the default [`phone::SmsLimits`] (10 codes an hour per network, 1000 per gateway).
     pub fn set_sms_limits(&self, limits: phone::SmsLimits) {
         self.sms_budget.set_limits(limits);
+    }
+
+    /// Replaces the default [`fetch::FetchLimits`] (20 bundle fetches an hour per requester and target user, 600
+    /// per requester).
+    pub fn set_fetch_limits(&self, limits: fetch::FetchLimits) {
+        self.fetch_budget.set_limits(limits);
     }
 
     pub fn set_otp_sender(&self, s: Arc<dyn OtpSender>) {

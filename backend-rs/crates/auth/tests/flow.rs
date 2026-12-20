@@ -603,3 +603,33 @@ async fn sms_spend_limits_bound_codes_per_network_and_per_gateway() {
     assert_eq!(start(5, "[2001:db8::2]:4000").await, (429, Some("1200".to_owned())));
     assert_eq!(sms.0.load(std::sync::atomic::Ordering::Relaxed), 3, "refused requests send nothing");
 }
+
+#[tokio::test]
+async fn prekey_fetches_of_another_user_are_budgeted() {
+    let e = env();
+    e.svc.set_fetch_limits(aether_auth::fetch::FetchLimits { per_target_hourly: 2, per_requester_hourly: 100 });
+    let bob = register(&e, "+14155550161", 1).await;
+    let bob_t = token(&e, &bob).await;
+    assert_eq!(e.call("PUT", "/v1/keys", Some(&bob_t), signed_upload(&bob.identity).encode_to_vec()).await.status, 204);
+    let mallory = register(&e, "+14155550162", 2).await;
+    let m_t = token(&e, &mallory).await;
+    let fetch = |t: &str| {
+        let (t, path) = (t.to_owned(), format!("/v1/keys/{}/1", bob.user));
+        let e = &e;
+        async move { e.call("GET", &path, Some(&t), vec![]).await }
+    };
+    assert_eq!(fetch(&m_t).await.status, 200);
+    assert_eq!(fetch(&m_t).await.status, 200);
+    let refused = fetch(&m_t).await;
+    assert_eq!((refused.status, refused.code()), (429, "rate_limited".to_owned()));
+    // Bob's own devices are not charged, and the refused fetch consumed no one-time key: one of two was taken.
+    let count = e.call("GET", "/v1/keys/count", Some(&bob_t), vec![]).await;
+    assert_eq!(String::from_utf8_lossy(&count.body), "{\"one_time\":0,\"pq\":0}\n");
+    for _ in 0..5 {
+        assert_eq!(fetch(&bob_t).await.status, 200);
+    }
+    // Half an hour refills one token (2 an hour).
+    e.clock.advance(Duration::from_secs(1800));
+    assert_eq!(fetch(&m_t).await.status, 200);
+    assert_eq!(fetch(&m_t).await.status, 429);
+}

@@ -116,12 +116,17 @@ impl Default for SmsLimits {
 
 /// A token bucket of `hourly` capacity refilling `hourly` tokens an hour: (tokens, last refill ms).
 #[derive(Debug, Clone, Copy)]
-struct Bucket(f64, i64);
+pub(crate) struct Bucket(pub(crate) f64, i64);
 
 const HOUR_MS: f64 = 3_600_000.0;
 
 impl Bucket {
-    fn refill(&mut self, hourly: u32, now_ms: i64) {
+    /// A full bucket at `now_ms`.
+    pub(crate) fn full(hourly: u32, now_ms: i64) -> Bucket {
+        Bucket(f64::from(hourly), now_ms)
+    }
+
+    pub(crate) fn refill(&mut self, hourly: u32, now_ms: i64) {
         let cap = f64::from(hourly);
         let elapsed = (now_ms - self.1).max(0) as f64;
         self.0 = (self.0 + elapsed * cap / HOUR_MS).min(cap);
@@ -129,7 +134,7 @@ impl Bucket {
     }
 
     /// Takes one token, or returns the milliseconds until one is available.
-    fn take(&mut self, hourly: u32, now_ms: i64) -> Result<(), u64> {
+    pub(crate) fn take(&mut self, hourly: u32, now_ms: i64) -> Result<(), u64> {
         self.refill(hourly, now_ms);
         if self.0 >= 1.0 {
             self.0 -= 1.0;

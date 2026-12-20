@@ -11,6 +11,7 @@ import com.aether.core.database.dao.DeviceDao
 import com.aether.core.database.dao.UserDao
 import com.aether.core.database.entity.DeviceEntity
 import com.aether.core.database.model.toImmutableBytes
+import com.aether.core.network.http.ApiException
 import com.aether.core.sync.outbox.DeviceAddress
 import com.aether.core.sync.transparency.KeyTransparencyMonitor
 import java.io.IOException
@@ -33,7 +34,7 @@ import kotlinx.coroutines.launch
  *
  * A device (or a whole account, for [DeviceAddress.ALL_DEVICES]) whose bundle could not be fetched or used is not asked
  * for again for [retryAfterMillis]: the outbox retries with backoff and must not turn into a fetch storm that drains
- * the recipient's one-time prekeys.
+ * the recipient's one-time prekeys. A gateway that throttles the fetch (429 with `Retry-After`) extends that wait.
  */
 class SessionBootstrapper(
     private val bundles: PreKeyBundleSource,
@@ -63,7 +64,9 @@ class SessionBootstrapper(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: IOException) {
-                addresses.forEach { block(it) }
+                // A throttled fetch (429) names its own wait: asking sooner only gets refused again.
+                val wait = maxOf(retryAfterMillis, (e as? ApiException)?.retryAfterMillis ?: 0L)
+                addresses.forEach { block(it, wait) }
                 SafeLogger.w(TAG, e) { "prekey bundle fetch failed for ${addresses.size} device(s)" }
                 0
             }
@@ -125,8 +128,8 @@ class SessionBootstrapper(
         return created
     }
 
-    private fun block(address: DeviceAddress) {
-        blockedUntil[address] = clock.nowMillis() + retryAfterMillis
+    private fun block(address: DeviceAddress, wait: Long = retryAfterMillis) {
+        blockedUntil[address] = clock.nowMillis() + wait
     }
 
     companion object {

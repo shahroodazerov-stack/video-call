@@ -61,7 +61,7 @@ pub fn routes(svc: &Svc, r: &mut Router) {
     authed(r, svc, "DELETE /v1/devices/self/push", |s, p, _, _| s.clear_push(p));
     authed(r, svc, "PUT /v1/keys", |s, p, req, _| s.put_keys(p, req));
     authed(r, svc, "GET /v1/keys/count", |s, p, _, _| s.key_count(p));
-    authed(r, svc, "GET /v1/keys/{user}/{device}", |s, _, _, a| s.bundle(a));
+    authed(r, svc, "GET /v1/keys/{user}/{device}", |s, p, _, a| s.bundle(p, a));
     authed(r, svc, "GET /v1/certificate/sender", |s, p, _, _| s.sender_certificate(p));
     authed(r, svc, "GET /v1/kt/{user}", |s, _, req, a| s.kt_proof(req, a));
     authed(r, svc, "GET /v1/kt/consistency", |s, _, req, _| s.kt_consistency(req));
@@ -862,8 +862,9 @@ impl AuthService {
         ok(StatusCode::OK, &out)
     }
 
-    async fn bundle(self: Svc, a: Params) -> Result<Response> {
+    async fn bundle(self: Svc, p: Principal, a: Params) -> Result<Response> {
         let user = Ulid::parse(a.get("user")).map_err(|_| Error::Store(StoreError::NotFound))?;
+        self.fetch_budget.take(p.user_id, user, self.clock.now_ms()).map_err(Error::Throttled)?;
         if a.get("device") == "*" {
             let mut devices = self.store.list_devices(user)?;
             devices.sort_by_key(|d| d.device_id);

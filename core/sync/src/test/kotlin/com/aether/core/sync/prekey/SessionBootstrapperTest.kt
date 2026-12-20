@@ -13,6 +13,7 @@ import com.aether.core.crypto.session.PersistentSessionStore
 import com.aether.core.crypto.session.SessionManager
 import com.aether.core.database.AetherDatabase
 import com.aether.core.database.entity.UserEntity
+import com.aether.core.network.http.ApiException
 import com.aether.core.proto.wire.OneTimePreKey
 import com.aether.core.proto.wire.PqPreKey
 import com.aether.core.proto.wire.PreKeyBundle
@@ -143,6 +144,19 @@ class SessionBootstrapperTest {
         clock.advanceBy(1_001)
         source.reply = { listOf(bundle(1)) }
         assertEquals(1, bootstrapper.establish(listOf(DeviceAddress(PEER, 1))))
+    }
+
+    @Test
+    fun `a throttled fetch waits for the gateway's retry hint`() = runTest {
+        source.reply = { throw ApiException(429, "rate_limited", retryAfterMillis = 1_200_000) }
+        assertEquals(0, bootstrapper.establish(listOf(DeviceAddress(PEER, 1))))
+        clock.advanceBy(1_001)
+        assertEquals(0, bootstrapper.establish(listOf(DeviceAddress(PEER, 1))))
+        assertEquals("the 1 s back-off is not enough", 1, source.calls.size)
+        clock.advanceBy(1_200_000)
+        source.reply = { listOf(bundle(1)) }
+        assertEquals(1, bootstrapper.establish(listOf(DeviceAddress(PEER, 1))))
+        assertEquals(2, source.calls.size)
     }
 
     @Test

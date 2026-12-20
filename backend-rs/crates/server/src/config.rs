@@ -129,6 +129,10 @@ pub struct Config {
     pub backup_quota_bytes: u64,
     pub sms_per_network_hourly: u32,
     pub sms_hourly: u32,
+    /// Pre-key bundle fetches an hour per requester and target user (`AETHER_PREKEY_FETCH_PER_TARGET_HOURLY`,
+    /// default 20) and per requester (`AETHER_PREKEY_FETCH_HOURLY`, default 600); fetching one's own devices is free.
+    pub prekey_fetch_per_target_hourly: u32,
+    pub prekey_fetch_hourly: u32,
     /// Plain-HTTP `GET /metrics` listener (`AETHER_METRICS_ADDR`, e.g. `127.0.0.1:9464`; empty disables it).
     pub metrics_addr: Option<SocketAddr>,
     /// Log filter (`AETHER_LOG`, default `info`).
@@ -272,6 +276,10 @@ pub fn load_from(get: impl Fn(&str) -> String) -> Result<Config, ConfigError> {
         .map_err(|e| err("AETHER_SMS_PER_NETWORK_HOURLY", e))? as u32;
     let sms_hourly =
         usize_or(&get("AETHER_SMS_HOURLY"), 1000, 1, 10_000_000).map_err(|e| err("AETHER_SMS_HOURLY", e))? as u32;
+    let prekey_fetch_per_target_hourly = usize_or(&get("AETHER_PREKEY_FETCH_PER_TARGET_HOURLY"), 20, 1, 1_000_000)
+        .map_err(|e| err("AETHER_PREKEY_FETCH_PER_TARGET_HOURLY", e))? as u32;
+    let prekey_fetch_hourly = usize_or(&get("AETHER_PREKEY_FETCH_HOURLY"), 600, 1, 10_000_000)
+        .map_err(|e| err("AETHER_PREKEY_FETCH_HOURLY", e))? as u32;
     let metrics_addr = match get("AETHER_METRICS_ADDR") {
         v if v.is_empty() => None,
         v => Some(parse_addr(&v).map_err(|e| err("AETHER_METRICS_ADDR", e))?),
@@ -354,6 +362,8 @@ pub fn load_from(get: impl Fn(&str) -> String) -> Result<Config, ConfigError> {
         db_min_free_bytes,
         sms_per_network_hourly,
         sms_hourly,
+        prekey_fetch_per_target_hourly,
+        prekey_fetch_hourly,
         media_quota_bytes,
         backup_quota_bytes,
         log: or("AETHER_LOG", "info"),
@@ -566,6 +576,11 @@ mod tests {
             .unwrap_or_else(|e| panic!("{e}"));
         assert_eq!((sms.sms_per_network_hourly, sms.sms_hourly), (4, 50));
         assert!(load(&[("AETHER_SMS_HOURLY", "0")]).is_err());
+        assert_eq!((off.prekey_fetch_per_target_hourly, off.prekey_fetch_hourly), (20, 600));
+        let f = load(&[("AETHER_PREKEY_FETCH_PER_TARGET_HOURLY", "5"), ("AETHER_PREKEY_FETCH_HOURLY", "50")])
+            .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!((f.prekey_fetch_per_target_hourly, f.prekey_fetch_hourly), (5, 50));
+        assert!(load(&[("AETHER_PREKEY_FETCH_HOURLY", "0")]).is_err());
         assert_eq!((off.media_quota_bytes, off.backup_quota_bytes), (4 << 30, 2 << 30));
         let q = load(&[("AETHER_MEDIA_QUOTA_MIB", "0"), ("AETHER_BACKUP_QUOTA_MIB", "10")])
             .unwrap_or_else(|e| panic!("{e}"));

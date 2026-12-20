@@ -20,7 +20,8 @@ pub enum Error {
     Forbidden,
     TooManyAttempts,
     RateLimited,
-    /// An SMS spend limit is reached: 429 with `Retry-After` (seconds, rounded up).
+    /// An SMS spend limit or the pre-key fetch budget is reached: 429 with `Retry-After` (milliseconds here,
+    /// whole seconds rounded up on the wire).
     Throttled(u64),
     OtpUnavailable,
     SealedSenderUnavailable,
@@ -68,7 +69,7 @@ impl Error {
             Error::RateLimited => ApiError::new(S::TOO_MANY_REQUESTS, "rate_limited", "auth: rate limited"),
             Error::Throttled(ms) => {
                 let secs = ms.div_ceil(1000).max(1);
-                let e = ApiError::new(S::TOO_MANY_REQUESTS, "rate_limited", "auth: too many verification codes");
+                let e = ApiError::new(S::TOO_MANY_REQUESTS, "rate_limited", "auth: too many requests, retry later");
                 match http::HeaderValue::from_str(&secs.to_string()) {
                     Ok(v) => e.with_header("retry-after", v),
                     Err(_) => e,
