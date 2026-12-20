@@ -48,6 +48,7 @@ import com.aether.core.sync.sealed.SealedSenderEnvelopes
 import com.aether.core.sync.selfsync.AccountStateSync
 import com.aether.core.sync.selfsync.ChatRefs
 import com.aether.core.sync.selfsync.SelfSyncApplier
+import com.aether.core.sync.transparency.KeyTransparencyMonitor
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -65,8 +66,9 @@ object InboundModule {
         compressor: ZstdDictionaryCompressor,
         senderKeys: SenderKeyDistributor,
         sealedSender: SealedSenderEnvelopes,
+        transparency: KeyTransparencyMonitor,
     ): InboundEnvelopeOpener =
-        SenderKeyEnvelopeOpener(SessionEnvelopeOpener(sessions, compressor, sealedSender), senderKeys, compressor)
+        SenderKeyEnvelopeOpener(SessionEnvelopeOpener(sessions, compressor, sealedSender, transparency), senderKeys, compressor)
 
     @Provides
     fun provideOperationApplier(

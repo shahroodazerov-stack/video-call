@@ -103,6 +103,7 @@ class AppRuntime @Inject constructor(
         launch(dispatchers.io) { schedulePeriodicWork() }
         launch(dispatchers.default) { publishPendingPreKeys() }
         launch(dispatchers.io) { recordKeyTransparencyChecks() }
+        launch(dispatchers.io) { transparency.get().runGossip() }
     }
 
     /** Every key-transparency verdict goes to the tamper-evident security audit log (Settings → Security). */

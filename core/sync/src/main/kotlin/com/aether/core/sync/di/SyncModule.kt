@@ -27,6 +27,7 @@ import com.aether.core.sync.outbox.SessionEnvelopeSealer
 import com.aether.core.sync.prekey.HttpPreKeyServerApi
 import com.aether.core.sync.prekey.PreKeyBundleSource
 import com.aether.core.sync.sealed.SealedSenderEnvelopes
+import com.aether.core.sync.transparency.KeyTransparencyMonitor
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -66,8 +67,9 @@ object OutboxModule {
         compressor: ZstdDictionaryCompressor,
         senderKeys: SenderKeyDistributor,
         sealedSender: SealedSenderEnvelopes,
+        transparency: KeyTransparencyMonitor,
     ): OutboundEnvelopeSealer = SenderKeyFanOutSealer(
-        SessionEnvelopeSealer(sessions, devices, credentials, compressor, sealedSender),
+        SessionEnvelopeSealer(sessions, devices, credentials, compressor, sealedSender, transparency),
         senderKeys,
         credentials,
         compressor,

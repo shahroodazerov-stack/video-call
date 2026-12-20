@@ -132,12 +132,18 @@ protection that does not exist yet:
    Signal-style unauthenticated delivery with access keys is not implemented. Against the Go gateway, which issues no
    certificates, messages go out identified. Copies to the sender's own devices and Sender-Key group traffic are
    identified.
-2. **Key transparency is monitored, not gossiped.** The Rust gateway appends every account's identity (signing and
-   agreement key) to an append-only Merkle log (`backend-rs/crates/store/src/kt.rs`) and serves signed heads with
+2. **Key transparency is monitored and gossiped pairwise.** The Rust gateway appends every account's identity (signing
+   and agreement key) to an append-only Merkle log (`backend-rs/crates/store/src/kt.rs`) and serves signed heads with
    inclusion and consistency proofs at `GET /v1/kt/{user}`. Clients pin the log key on first use, check each peer's
    identity on session setup and keep the newest verified head, so a substituted key or a forked log is recorded in
-   the security audit log. Clients do not exchange heads with each other, so a server that shows one client a
-   consistent but different log from the start is caught only by safety numbers. The Go gateway serves no log.
+   the security audit log. Each device also sends its trusted head inside 1:1 messages (`Content.kt_head`, at most
+   once a day per contact and only when it changed) and checks the heads it receives: the same tree size with a
+   different root is a signed equivocation, and otherwise `GET /v1/kt/consistency?from=A&to=B` must prove that one head
+   extends the other against both signed roots (`KeyTransparencyMonitor`). A split view is therefore caught as soon as
+   two contacts on different views exchange a message. What remains: contacts who never message each other 1:1
+   (Sender-Key group traffic carries no head) compare nothing; a gateway that gave a client a different log *key* from
+   the start makes that client ignore every gossiped head, because a head under an unknown key is indistinguishable
+   from one a contact forged, so that case is caught only by safety numbers; and the Go gateway serves no log.
 3. **No certificate pins are configured.** Pinning with backup pins and expiry is implemented in `:core:network`
    (`CertificatePins.kt`, `CertificatePinningPolicy`), but `IntegrationModule.provideNetworkConfig` passes no pins, so
    the app relies on system WebPKI validation over TLS 1.3. Operators should add pins for their gateway.

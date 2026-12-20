@@ -189,6 +189,23 @@ impl Store {
         Ok(KtProof { tree_size, root, leaf_index, inclusion, consistency })
     }
 
+    /// RFC 6962 consistency proof from the tree of `from` leaves to the tree of `to` leaves, both no larger than the
+    /// log (head gossip: a client holding signed heads of both sizes checks that one extends the other). Empty when
+    /// `from == to`; `InvalidInput` unless `0 < from <= to <= size`.
+    pub fn kt_consistency(&self, from: u64, to: u64) -> Result<Vec<Hash>, StoreError> {
+        let r = self.rtx()?;
+        let tree_size = rget(&r.t(T::Meta)?, META_KT_SIZE, meta_u64_decode)?.unwrap_or(0);
+        if from == 0 || from > to || to > tree_size {
+            return Err(StoreError::InvalidInput("range".into()));
+        }
+        let mut proof = Vec::new();
+        if from < to {
+            let table = r.t(T::KtNodes)?;
+            subproof(&mut ReadNodes(&table), from, 0, to, true, &mut proof)?;
+        }
+        Ok(proof)
+    }
+
     /// Logs every identity that predates the log (databases created before it existed). Idempotent; returns how
     /// many leaves were appended.
     pub async fn kt_backfill(&self) -> Result<u64, StoreError> {

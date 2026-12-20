@@ -1,3 +1,5 @@
+import org.gradle.api.services.BuildService
+import org.gradle.api.services.BuildServiceParameters
 // Root build: plugin versions are declared once here (apply false) and consumed by modules/build-logic.
 plugins {
     alias(libs.plugins.android.application) apply false
@@ -100,6 +102,20 @@ subprojects {
 }
 
 dependencies { coverageModules.forEach { kover(project(it)) } }
+
+/**
+ * Kover's report engine keeps process-wide state, so report and verification tasks that run at the same time can merge
+ * wrong numbers (CI once verified 78.9 % while the merged log of the same run printed 86.9 %). They take turns.
+ */
+abstract class KoverReportLock : BuildService<BuildServiceParameters.None>
+
+val koverReportLock = gradle.sharedServices.registerIfAbsent("koverReportLock", KoverReportLock::class) {
+    maxParallelUsages.set(1)
+}
+val koverReportTask = Regex("^kover(Log|CachedVerify|Verify|XmlReport|HtmlReport|BinaryReport|PrintCoverage)")
+allprojects {
+    tasks.configureEach { if (koverReportTask.containsMatchIn(name)) usesService(koverReportLock) }
+}
 
 kover {
     currentProject { createVariant("core") {} }

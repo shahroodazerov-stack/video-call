@@ -8,9 +8,11 @@ import com.aether.core.database.dao.DeviceDao
 import com.aether.core.network.codec.ZstdDictionaryCompressor
 import com.aether.core.network.relay.DeviceCredentials
 import com.aether.core.proto.WireIds.toByteString
+import com.aether.core.proto.wire.Content
 import com.aether.core.proto.wire.EncryptedMessage
 import com.aether.core.proto.wire.encryptedMessage
 import com.aether.core.sync.sealed.SealedSenderEnvelopes
+import com.aether.core.sync.transparency.KtHeadGossip
 import com.google.protobuf.ByteString
 
 /** One recipient device; [ALL_DEVICES] stands for "every device of [userId]" (device directory not known yet). */
@@ -53,6 +55,9 @@ fun interface OutboundEnvelopeSealer {
  * With [sealedSender], envelopes to other accounts go out as `UNIDENTIFIED_SENDER` whenever this device holds a
  * valid sender certificate, so the relay never stores who wrote them; copies to the sender's own devices, and every
  * envelope while no certificate is available, stay identified.
+ *
+ * With [ktGossip], a single message (not a burst) to other accounts carries this device's trusted key-transparency
+ * head in `Content.kt_head` whenever one of the recipients is due it.
  */
 class SessionEnvelopeSealer(
     private val sessions: SessionManager,
@@ -60,6 +65,7 @@ class SessionEnvelopeSealer(
     private val credentials: DeviceCredentials,
     private val compressor: ZstdDictionaryCompressor,
     private val sealedSender: SealedSenderEnvelopes? = null,
+    private val ktGossip: KtHeadGossip? = null,
 ) : OutboundEnvelopeSealer {
     override suspend fun seal(payload: OutboxPayload.Envelope): SealResult {
         val self = credentials.userId().toString()
@@ -79,7 +85,7 @@ class SessionEnvelopeSealer(
         if (missing.isNotEmpty()) return SealResult.MissingSessions(missing)
         if (targets.isEmpty()) return if (payload.recipients.isEmpty()) SealResult.Sealed(emptyList()) else SealResult.NoDevices
 
-        val plaintext = compressor.encode(payload.content)
+        val plaintext = compressor.encode(withGossip(payload.content, targets.map { it.userId }.filter { it != self }.distinct()))
         val certificate = if (targets.any { it.userId != self }) sealedSender?.certificate() else null
         val envelopes = targets.map { target ->
             val address = ProtocolAddress(target.userId, target.deviceId)
@@ -102,5 +108,13 @@ class SessionEnvelopeSealer(
             }
         }
         return SealResult.Sealed(envelopes)
+    }
+
+    private suspend fun withGossip(content: ByteArray, peers: List<String>): ByteArray {
+        if (ktGossip == null || peers.isEmpty() || EnvelopeBurst.isBurst(content)) return content
+        val head = ktGossip.headFor(peers) ?: return content
+        // Protobuf merges concatenated encodings, so appending the field is the same as setting it on the message.
+        val field = Content.newBuilder().setKtHead(ByteString.copyFrom(head)).build().toByteArray()
+        return content + field
     }
 }

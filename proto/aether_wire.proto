@@ -211,6 +211,10 @@ message Content {
   StoryFrame story = 34;
   // A viewer's view receipt (and optional reaction) for one of the author's stories, sent pairwise to the author.
   StoryView story_view = 35;
+  // The sender's newest trusted key-transparency log head (`SignedLogHead` serialization), gossiped to a contact at
+  // most once a day and only when it changed, so a gateway that shows two users different logs is caught. Never a bubble
+  // on its own: it rides on an ordinary message.
+  bytes kt_head = 36;
 }
 
 message Reply {

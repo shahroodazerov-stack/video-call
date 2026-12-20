@@ -11,6 +11,7 @@ import com.aether.core.proto.wire.Content
 import com.aether.core.proto.wire.EncryptedMessage
 import com.aether.core.sync.outbox.EnvelopeBurst
 import com.aether.core.sync.sealed.SealedSenderEnvelopes
+import com.aether.core.sync.transparency.KtHeadGossip
 import com.google.protobuf.InvalidProtocolBufferException
 import java.io.IOException
 
@@ -40,14 +41,22 @@ fun interface InboundEnvelopeOpener {
  * Production opener for pairwise envelopes (`PREKEY` / `CIPHERTEXT`, as produced by `SessionEnvelopeSealer`):
  * ratchet-decrypts, then inflates the chat_v1-dictionary frame and parses `Content`. `UNIDENTIFIED_SENDER`
  * envelopes carry no sender: [sealedSender] unseals them, validating the sender certificate against the pinned trust
- * root at the relay's acceptance time, and the certified account and device become the sender.
+ * root at the relay's acceptance time, and the certified account and device become the sender. A key-transparency head
+ * the sender gossiped (`Content.kt_head`) is handed to [ktGossip].
  */
 class SessionEnvelopeOpener(
     private val sessions: SessionManager,
     private val compressor: ZstdDictionaryCompressor,
     private val sealedSender: SealedSenderEnvelopes? = null,
+    private val ktGossip: KtHeadGossip? = null,
 ) : InboundEnvelopeOpener {
-    override suspend fun open(envelope: EncryptedMessage): Opened {
+    override suspend fun open(envelope: EncryptedMessage): Opened = openPairwise(envelope).also { opened ->
+        if (ktGossip != null && opened is Opened.Decrypted && !opened.content.ktHead.isEmpty) {
+            ktGossip.received(opened.senderUser, opened.content.ktHead.toByteArray())
+        }
+    }
+
+    private suspend fun openPairwise(envelope: EncryptedMessage): Opened {
         if (envelope.type == EncryptedMessage.Type.UNIDENTIFIED_SENDER && sealedSender != null) return openSealed(envelope, sealedSender)
         val sender = try {
             envelope.senderUser.toUlidOrNull()

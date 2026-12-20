@@ -493,6 +493,24 @@ async fn key_transparency_proofs_verify_against_signed_heads() {
     assert!(aether_store::kt_verify_inclusion(&leaf, index, size2, &hashes(&later["inclusion"]), &root2));
     assert!(aether_store::kt_verify_consistency(size, size2, &root, &root2, &hashes(&later["consistency"])));
 
+    // Head gossip: a proof between two sizes the caller holds signed heads for, independent of the current size.
+    for i in 0..3u8 {
+        register(&e, &format!("+1415555029{i}"), 50 + i).await;
+    }
+    let gossip = |from: u64, to: u64| {
+        let path = format!("/v1/kt/consistency?from={from}&to={to}");
+        let (e, t) = (&e, t.clone());
+        async move { e.call("GET", &path, Some(&t), vec![]).await }
+    };
+    let between = gossip(size, size2).await;
+    assert_eq!(between.status, 200, "{:?}", String::from_utf8_lossy(&between.body));
+    assert!(aether_store::kt_verify_consistency(size, size2, &root, &root2, &hashes(&between.json()["consistency"])));
+    assert!(hashes(&gossip(size2, size2).await.json()["consistency"]).is_empty());
+    for (from, to) in [(0, size2), (size2, size), (size, size2 + 4)] {
+        assert_eq!(gossip(from, to).await.status, 400, "from={from} to={to}");
+    }
+    assert_eq!(e.call("GET", "/v1/kt/consistency?from=1", Some(&t), vec![]).await.status, 400);
+
     let too_far = e.call("GET", &format!("/v1/kt/{}?since=999", a.user), Some(&t), vec![]).await;
     assert_eq!(too_far.status, 400);
     let unknown = e.call("GET", &format!("/v1/kt/{}", Ulid::new()), Some(&t), vec![]).await;

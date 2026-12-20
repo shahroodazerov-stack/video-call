@@ -64,6 +64,7 @@ pub fn routes(svc: &Svc, r: &mut Router) {
     authed(r, svc, "GET /v1/keys/{user}/{device}", |s, _, _, a| s.bundle(a));
     authed(r, svc, "GET /v1/certificate/sender", |s, p, _, _| s.sender_certificate(p));
     authed(r, svc, "GET /v1/kt/{user}", |s, _, req, a| s.kt_proof(req, a));
+    authed(r, svc, "GET /v1/kt/consistency", |s, _, req, _| s.kt_consistency(req));
 
     authed(r, svc, "PUT /v1/account/registration-lock", |s, p, req, _| s.set_lock(p, req));
     authed(r, svc, "DELETE /v1/account/registration-lock", |s, p, _, _| s.clear_lock(p));
@@ -812,6 +813,30 @@ impl AuthService {
             log_key: b64::encode(&log.public_key()),
         };
         ok(StatusCode::OK, &out)
+    }
+
+    /// Key-transparency consistency proof between two tree sizes (`?from=A&to=B`), for clients that compare a log
+    /// head gossiped by a contact with their own: both heads are signed, so the proof is checked against their roots.
+    async fn kt_consistency(self: Svc, req: Request) -> Result<Response> {
+        self.kt_log.get().ok_or(Error::KtUnavailable)?;
+        let query = req.uri().query().unwrap_or("");
+        let param = |name: &'static str| -> Result<u64> {
+            query
+                .split('&')
+                .find_map(|kv| kv.strip_prefix(name).and_then(|v| v.strip_prefix('=')))
+                .and_then(|v| v.parse::<u64>().ok())
+                .ok_or(Error::Invalid(Some(name)))
+        };
+        let (from, to) = (param("from")?, param("to")?);
+        let proof = match self.store.kt_consistency(from, to) {
+            Err(StoreError::InvalidInput(_)) => return Err(Error::Invalid(Some("range"))),
+            r => r?,
+        };
+        #[derive(Serialize)]
+        struct Consistency {
+            consistency: Vec<String>,
+        }
+        ok(StatusCode::OK, &Consistency { consistency: proof.iter().map(|h| b64::encode(h)).collect() })
     }
 
     async fn sender_certificate(self: Svc, p: Principal) -> Result<Response> {

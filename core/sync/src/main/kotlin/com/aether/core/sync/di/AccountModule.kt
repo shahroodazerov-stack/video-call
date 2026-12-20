@@ -189,7 +189,7 @@ abstract class AccountModule {
             http: AuthenticatedHttp,
             @CryptoStorage blobs: SecureBlobStore,
             clock: Clock,
-        ): KeyTransparencyMonitor = KeyTransparencyMonitor(HttpKtApi(http), blobs, clock)
+        ): KeyTransparencyMonitor = HttpKtApi(http).let { api -> KeyTransparencyMonitor(api, blobs, clock, consistency = api) }
 
         @Provides
         @Singleton

@@ -1799,7 +1799,11 @@ type Content struct {
 	// Ephemeral story post or deletion (Phase 161), Sender-Key encrypted once for the story audience. Never a bubble.
 	Story *StoryFrame `protobuf:"bytes,34,opt,name=story,proto3" json:"story,omitempty"`
 	// A viewer's view receipt (and optional reaction) for one of the author's stories, sent pairwise to the author.
-	StoryView     *StoryView `protobuf:"bytes,35,opt,name=story_view,json=storyView,proto3" json:"story_view,omitempty"`
+	StoryView *StoryView `protobuf:"bytes,35,opt,name=story_view,json=storyView,proto3" json:"story_view,omitempty"`
+	// The sender's newest trusted key-transparency log head (`SignedLogHead` serialization), gossiped to a contact at
+	// most once a day and only when it changed, so a gateway that shows two users different logs is caught. Never a bubble
+	// on its own: it rides on an ordinary message.
+	KtHead        []byte `protobuf:"bytes,36,opt,name=kt_head,json=ktHead,proto3" json:"kt_head,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2019,6 +2023,13 @@ func (x *Content) GetStory() *StoryFrame {
 func (x *Content) GetStoryView() *StoryView {
 	if x != nil {
 		return x.StoryView
+	}
+	return nil
+}
+
+func (x *Content) GetKtHead() []byte {
+	if x != nil {
+		return x.KtHead
 	}
 	return nil
 }
@@ -6128,8 +6139,7 @@ const file_aether_wire_proto_rawDesc = "" +
 	"\n" +
 	"\x06URGENT\x10\x02\x12\r\n" +
 	"\tEPHEMERAL\x10\x04\x12\r\n" +
-	"\tSELF_SYNC\x10\b\"\xed\n" +
-	"\n" +
+	"\tSELF_SYNC\x10\b\"\x86\v\n" +
 	"\aContent\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12+\n" +
 	"\x05reply\x18\x02 \x01(\v2\x15.aether.wire.v1.ReplyR\x05reply\x12A\n" +
@@ -6161,7 +6171,8 @@ const file_aether_wire_proto_rawDesc = "" +
 	"\achannel\x18! \x01(\v2\x1c.aether.wire.v1.ChannelEventR\achannel\x120\n" +
 	"\x05story\x18\" \x01(\v2\x1a.aether.wire.v1.StoryFrameR\x05story\x128\n" +
 	"\n" +
-	"story_view\x18# \x01(\v2\x19.aether.wire.v1.StoryViewR\tstoryView\"\x81\x01\n" +
+	"story_view\x18# \x01(\v2\x19.aether.wire.v1.StoryViewR\tstoryView\x12\x17\n" +
+	"\akt_head\x18$ \x01(\fR\x06ktHead\"\x81\x01\n" +
 	"\x04Flag\x12\x15\n" +
 	"\x11CONTENT_FLAG_NONE\x10\x00\x12\r\n" +
 	"\tVIEW_ONCE\x10\x01\x12\r\n" +
