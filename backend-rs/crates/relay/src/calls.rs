@@ -34,7 +34,16 @@ pub(crate) async fn handle(
         let expiry = relay.clock.now_secs() + ttl as i64;
         let (username, password) =
             aether_turn::auth::rest_credentials(&relay.turn.secret, &p.user_id.to_string(), expiry);
-        let creds = wire::TurnCredentials { username, password, ttl_s: ttl as u32, uris: relay.turn.uris.clone() };
+        let creds = wire::TurnCredentials {
+            username,
+            password,
+            ttl_s: ttl as u32,
+            uris: aether_turn::pick::uris_for(
+                &relay.turn.uris,
+                p.user_id.as_bytes(),
+                aether_turn::pick::HOSTS_PER_USER,
+            ),
+        };
         let reply = wire::CallSignal {
             call_id: sig.call_id,
             payload: Some(call_signal::Payload::TurnCredentials(creds)),

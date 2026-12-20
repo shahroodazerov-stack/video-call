@@ -25,11 +25,23 @@ pub enum Durability {
     Eventual,
 }
 
+/// What this process runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Role {
+    /// The whole gateway (default).
+    Gateway,
+    /// Only the STUN/TURN relay: no database, no HTTP. Extra boxes in this role carry call media for a gateway
+    /// that lists them in `AETHER_TURN_URIS` and shares their `AETHER_TURN_SECRET`.
+    Turn,
+}
+
 /// The complete gateway configuration.
 // Fields for services not yet wired into the binary are read once their crates land.
 #[allow(dead_code)]
 #[derive(Clone)]
 pub struct Config {
+    /// `AETHER_ROLE`: `gateway` (default) or `turn`.
+    pub role: Role,
     // ---- Shared with the Go gateway ----
     pub http_addr: SocketAddr,
     pub public_url: String,
@@ -250,6 +262,11 @@ pub fn load_from(get: impl Fn(&str) -> String) -> Result<Config, ConfigError> {
     let blocking_threads =
         usize_or(&get("AETHER_BLOCKING_THREADS"), 4, 1, 512).map_err(|e| err("AETHER_BLOCKING_THREADS", e))?;
     let db_cache_mb = usize_or(&get("AETHER_DB_CACHE_MB"), 32, 1, 65_536).map_err(|e| err("AETHER_DB_CACHE_MB", e))?;
+    let role = match or("AETHER_ROLE", "gateway").as_str() {
+        "gateway" => Role::Gateway,
+        "turn" => Role::Turn,
+        other => return Err(err("AETHER_ROLE", format!("unknown value {other:?} (gateway|turn)"))),
+    };
     let db_durability = match or("AETHER_DB_DURABILITY", "immediate").as_str() {
         "immediate" => Durability::Immediate,
         "eventual" => Durability::Eventual,
@@ -326,8 +343,12 @@ pub fn load_from(get: impl Fn(&str) -> String) -> Result<Config, ConfigError> {
     if turn_listen.is_some() && turn_secret.is_empty() {
         return Err(ConfigError("AETHER_TURN_SECRET is required with AETHER_TURN_LISTEN".into()));
     }
+    if role == Role::Turn && turn_listen.is_none() {
+        return Err(ConfigError("AETHER_ROLE=turn needs AETHER_TURN_LISTEN".into()));
+    }
 
     Ok(Config {
+        role,
         http_addr,
         public_url: or("AETHER_PUBLIC_URL", "https://localhost:8443").trim_end_matches('/').to_owned(),
         tls_cert,
@@ -647,5 +668,11 @@ mod tests {
         assert_eq!(c.http_addr, "127.0.0.1:9443".parse().unwrap_or(c.http_addr));
         assert_eq!(c.ignored, vec!["AETHER_DATABASE_URL"]);
         assert!(load(&[("AETHER_TURN_LISTEN", ":3478")]).is_err(), "TURN needs a secret");
+        assert_eq!(c.role, Role::Gateway);
+        assert!(load(&[("AETHER_ROLE", "turn")]).is_err(), "a TURN node needs a listener");
+        assert!(load(&[("AETHER_ROLE", "edge")]).is_err());
+        let t = load(&[("AETHER_ROLE", "turn"), ("AETHER_TURN_LISTEN", "0.0.0.0:3478"), ("AETHER_TURN_SECRET", "s")])
+            .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(t.role, Role::Turn);
     }
 }

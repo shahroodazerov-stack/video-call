@@ -63,7 +63,8 @@ production:
 | `AETHER_KT_LOG_KEY` | Ed25519 seed (standard base64, 32 bytes) that signs key-transparency log heads. Generated and stored like the secrets above when unset. Clients pin its public key on first use, so never change it once clients exist. |
 | `AETHER_OTP_WEBHOOK_URL`, `AETHER_OTP_WEBHOOK_SECRET` | SMS gateway for one-time codes. Never set `AETHER_DEV_OTP` in production. |
 | `AETHER_FCM_CREDENTIALS` | Service-account JSON for FCM wake-ups (UnifiedPush works without it). |
-| `AETHER_TURN_LISTEN`, `AETHER_TURN_SECRET`, `AETHER_TURN_EXTERNAL_IP`, `AETHER_TURN_URIS` | Built-in TURN. |
+| `AETHER_TURN_LISTEN`, `AETHER_TURN_SECRET`, `AETHER_TURN_EXTERNAL_IP`, `AETHER_TURN_URIS` | Built-in TURN. `AETHER_TURN_URIS` may name several hosts (see [Scaling out](#scaling-out)); each user is handed the URIs of two of them. |
+| `AETHER_ROLE` | `gateway` (default) or `turn`: a TURN-only node for extra call-media capacity (see [Scaling out](#scaling-out)). |
 | `AETHER_LIVEKIT_URL`, `AETHER_LIVEKIT_API_KEY`, `AETHER_LIVEKIT_API_SECRET` | Group calls through a LiveKit SFU. |
 | `AETHER_ANDROID_PACKAGES`, `AETHER_ANDROID_CERT_SHA256` | Digital Asset Links for passkeys. |
 
@@ -93,6 +94,25 @@ Gateway-only knobs:
 | `AETHER_MEDIA_QUOTA_MIB`, `AETHER_BACKUP_QUOTA_MIB` | 4096, 2048 | Per-account storage quotas: declared bytes of unexpired media uploads (uploads expire after 30 days) and bytes of backup objects (a replaced object's old size does not count; `DELETE /v1/backup/objects/{name}` frees space, and the app deletes the chunks and manifests of all but its two newest backup generations after each backup). Past either, the upload or `PUT` gets 413 `quota_exceeded` before anything is kept. 0 disables either. With the mailbox quota and `AETHER_DB_MIN_FREE_MIB`, no single account can fill the disk. |
 | `AETHER_METRICS_ADDR` | (off) | Plain-HTTP `GET /metrics` (Prometheus text), e.g. `127.0.0.1:9464`. No authentication: keep it on loopback or a VPN. |
 | `AETHER_LOG` | `info` | A level, or per-crate filters such as `warn,aether_relay=debug`. |
+
+## Scaling out
+
+One box carries the messaging core (see [Measured cost](#measured-cost) for its session and message capacity). What
+outgrows a box first is call media: a relayed one-to-one video call moves about 2 × 1.5 Mbit/s through TURN, so a
+1 Gbit/s uplink tops out near 300 relayed calls while the same box can hold hundreds of thousands of idle messaging
+sessions. TURN is therefore the part that scales horizontally:
+
+- On each extra box run the same binary with `AETHER_ROLE=turn`, `AETHER_TURN_LISTEN`, `AETHER_TURN_EXTERNAL_IP`,
+  `AETHER_TURN_RELAY_PORTS` (and optionally `AETHER_TURN_TLS_LISTEN` with a certificate) and the gateway's
+  `AETHER_TURN_SECRET`. It opens no database, writes nothing to disk and serves no HTTP; `AETHER_METRICS_ADDR` still
+  exposes its `aether_turn_*` counters and process figures. Credentials are TURN REST (HMAC of an expiry and the
+  user id), so any node with the secret verifies them without talking to the gateway.
+- List every node's URIs in the gateway's `AETHER_TURN_URIS`. A WebRTC client allocates on every TURN server it is
+  given, so instead of the whole list each user gets the URIs of two hosts chosen by rendezvous hashing on the user
+  id (`aether_turn::pick`): a primary and a fallback, the same on every request, and adding a node moves only the
+  users who now rank it in their top two (2/5 of them when a fifth node joins). Load spreads evenly across nodes
+  (`each_user_gets_two_hosts_and_load_spreads_evenly`). With one or two hosts every user gets the whole list.
+- Group calls already leave the box: `AETHER_LIVEKIT_URL` points at an SFU that scales on its own.
 
 ## Backups
 

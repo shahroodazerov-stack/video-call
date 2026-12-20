@@ -116,14 +116,16 @@ impl CallsService {
         let (username, password) =
             aether_turn::auth::rest_credentials(&self.turn.secret, &p.user_id.to_string(), expiry);
         #[derive(Serialize)]
-        struct Out<'a> {
+        struct Out {
             username: String,
             password: String,
             ttl_s: u32,
-            uris: &'a [String],
+            uris: Vec<String>,
         }
         let ttl_s = u32::try_from(self.turn.ttl.as_secs()).unwrap_or(u32::MAX);
-        json(StatusCode::OK, &Out { username, password, ttl_s, uris: &self.turn.uris })
+        let uris =
+            aether_turn::pick::uris_for(&self.turn.uris, p.user_id.as_bytes(), aether_turn::pick::HOSTS_PER_USER);
+        json(StatusCode::OK, &Out { username, password, ttl_s, uris })
     }
 
     fn unavailable() -> Response {

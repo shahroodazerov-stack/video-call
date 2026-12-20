@@ -65,14 +65,20 @@ impl ConnGauge {
 
 /// Where the numbers come from.
 pub struct Sources {
+    /// `None` on a TURN-only node.
+    pub gateway: Option<Gateway>,
+    pub turn: Option<aether_turn::TurnHandle>,
+    pub backup: Option<Arc<backup::Status>>,
+    pub started: Instant,
+}
+
+/// The gateway's own counters.
+pub struct Gateway {
     pub store: Store,
     pub relay: Arc<aether_relay::Relay>,
     pub push: Arc<PushWaker>,
-    pub turn: Option<aether_turn::TurnHandle>,
     pub tcp: Arc<ConnGauge>,
     pub quic: Option<Arc<ConnGauge>>,
-    pub backup: Option<Arc<backup::Status>>,
-    pub started: Instant,
 }
 
 struct Out(String);
@@ -112,6 +118,46 @@ impl Sources {
             o.metric("process_threads", "gauge", "Operating-system threads.", p.threads);
         }
 
+        if let Some(g) = &self.gateway {
+            g.render(&mut o);
+        }
+
+        if let Some(t) = &self.turn {
+            let t = t.stats();
+            o.metric("aether_turn_allocations", "gauge", "Live TURN allocations.", t.allocations);
+            o.metric("aether_turn_allocations_total", "counter", "TURN allocations created.", t.allocations_created);
+            o.metric("aether_turn_relayed_bytes_total", "counter", "Bytes relayed by TURN.", t.bytes_relayed);
+            o.metric("aether_turn_relayed_packets_total", "counter", "Packets relayed by TURN.", t.packets_relayed);
+            o.metric("aether_turn_dropped_packets_total", "counter", "Packets TURN dropped.", t.packets_dropped);
+            o.metric(
+                "aether_turn_auth_failures_total",
+                "counter",
+                "TURN requests rejected by authentication.",
+                t.auth_failures,
+            );
+        }
+
+        if let Some(b) = &self.backup {
+            o.metric(
+                "aether_backup_last_success_timestamp_seconds",
+                "gauge",
+                "Unix time of the last successful backup (0 = none yet).",
+                b.last_success.load(Ordering::Relaxed),
+            );
+            o.metric(
+                "aether_backup_last_duration_seconds",
+                "gauge",
+                "Duration of the last successful backup.",
+                format!("{:.3}", b.last_duration_ms.load(Ordering::Relaxed) as f64 / 1000.0),
+            );
+            o.metric("aether_backup_failures_total", "counter", "Failed backups.", b.failures.load(Ordering::Relaxed));
+        }
+        o.0
+    }
+}
+
+impl Gateway {
+    fn render(&self, o: &mut Out) {
         let gauges =
             [("transport=\"tcp\"", &self.tcp)].into_iter().chain(self.quic.as_ref().map(|q| ("transport=\"quic\"", q)));
         let gauges: Vec<_> = gauges.collect();
@@ -192,38 +238,6 @@ impl Sources {
             ],
         );
         o.metric("aether_push_queue_depth", "gauge", "Wake-ups queued.", p.queued);
-
-        if let Some(t) = &self.turn {
-            let t = t.stats();
-            o.metric("aether_turn_allocations", "gauge", "Live TURN allocations.", t.allocations);
-            o.metric("aether_turn_allocations_total", "counter", "TURN allocations created.", t.allocations_created);
-            o.metric("aether_turn_relayed_bytes_total", "counter", "Bytes relayed by TURN.", t.bytes_relayed);
-            o.metric("aether_turn_relayed_packets_total", "counter", "Packets relayed by TURN.", t.packets_relayed);
-            o.metric("aether_turn_dropped_packets_total", "counter", "Packets TURN dropped.", t.packets_dropped);
-            o.metric(
-                "aether_turn_auth_failures_total",
-                "counter",
-                "TURN requests rejected by authentication.",
-                t.auth_failures,
-            );
-        }
-
-        if let Some(b) = &self.backup {
-            o.metric(
-                "aether_backup_last_success_timestamp_seconds",
-                "gauge",
-                "Unix time of the last successful backup (0 = none yet).",
-                b.last_success.load(Ordering::Relaxed),
-            );
-            o.metric(
-                "aether_backup_last_duration_seconds",
-                "gauge",
-                "Duration of the last successful backup.",
-                format!("{:.3}", b.last_duration_ms.load(Ordering::Relaxed) as f64 / 1000.0),
-            );
-            o.metric("aether_backup_failures_total", "counter", "Failed backups.", b.failures.load(Ordering::Relaxed));
-        }
-        o.0
     }
 }
 

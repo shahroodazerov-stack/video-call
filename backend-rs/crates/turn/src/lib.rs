@@ -20,6 +20,7 @@
 mod alloc;
 pub mod auth;
 mod config;
+pub mod pick;
 mod server;
 pub mod stun;
 

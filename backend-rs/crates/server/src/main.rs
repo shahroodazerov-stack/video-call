@@ -36,7 +36,9 @@ fn main() -> ExitCode {
         Ok(c) => c,
         Err(e) => return stopped(&e),
     };
-    match secrets::persist_generated(&mut cfg) {
+    // A TURN node keeps no state: nothing it generated would be used, so nothing is written.
+    let persisted = if cfg.role == config::Role::Turn { Ok(Vec::new()) } else { secrets::persist_generated(&mut cfg) };
+    match persisted {
         Ok(written) if !written.is_empty() => {
             tracing::warn!(vars = ?written, dir = %cfg.data_dir.join("secrets").display(),
                 "generated secrets for unset variables and stored them; back this directory up with the database");
@@ -56,7 +58,10 @@ fn main() -> ExitCode {
         Ok(rt) => rt,
         Err(e) => return stopped(&e),
     };
-    let result = runtime.block_on(run(cfg));
+    let result = match cfg.role {
+        config::Role::Gateway => runtime.block_on(run(cfg)),
+        config::Role::Turn => runtime.block_on(run_turn(cfg)),
+    };
     // Background tasks (heap trimming, sweepers) are abandoned rather than awaited.
     runtime.shutdown_timeout(Duration::from_millis(200));
     match result {
@@ -177,22 +182,20 @@ async fn run(cfg: config::Config) -> Result<(), String> {
         status
     });
     if let Some(addr) = cfg.metrics_addr {
-        let sources = Arc::new(metrics::Sources {
+        let gateway = metrics::Gateway {
             store: svc.store.clone(),
             relay: svc.relay.clone(),
             push: svc.push.clone(),
-            turn: turn_handle,
             tcp: limits.gauge.clone(),
             quic: quic_gauge,
+        };
+        let sources = metrics::Sources {
+            gateway: Some(gateway),
+            turn: turn_handle,
             backup: backup_status,
             started: std::time::Instant::now(),
-        });
-        let stop = stop_rx.clone();
-        tokio::spawn(async move {
-            if let Err(e) = metrics::serve(addr, sources, stop).await {
-                tracing::error!(%addr, error = %e, "metrics listener failed");
-            }
-        });
+        };
+        serve_metrics(addr, sources, stop_rx.clone());
     }
 
     let transports = if quic.is_some() { "h3/udp, h2+ws/tcp" } else { "h2+ws/tcp" };
@@ -210,6 +213,42 @@ async fn run(cfg: config::Config) -> Result<(), String> {
         return Err("database I/O failure (disk full?); exiting so the service manager restarts the gateway".into());
     }
     closed
+}
+
+/// `AETHER_ROLE=turn`: the STUN/TURN relay alone, until SIGINT/SIGTERM.
+async fn run_turn(cfg: config::Config) -> Result<(), String> {
+    let identity =
+        tls::Identity::load(cfg.tls_cert.as_deref(), cfg.tls_key.as_deref(), &[]).map_err(|e| e.to_string())?;
+    let Some(server) = start_turn(&cfg, &identity, aether_core::Clock::system()).await? else {
+        return Err("AETHER_ROLE=turn needs AETHER_TURN_LISTEN".into());
+    };
+    let (stop_tx, stop_rx) = watch::channel(false);
+    if let Some(addr) = cfg.metrics_addr {
+        let sources = metrics::Sources {
+            gateway: None,
+            turn: Some(server.handle()),
+            backup: None,
+            started: std::time::Instant::now(),
+        };
+        serve_metrics(addr, sources, stop_rx.clone());
+    }
+    tokio::spawn(heap::trim_periodically());
+    tokio::spawn(async move {
+        wait_for_signal().await;
+        tracing::info!("shutting down");
+        let _ = stop_tx.send(true);
+    });
+    tracing::info!(listen = ?cfg.turn_listen, tls = ?cfg.turn_tls_listen, workers = cfg.workers, "turn node listening");
+    server.run(stop_rx).await;
+    Ok(())
+}
+
+fn serve_metrics(addr: std::net::SocketAddr, sources: metrics::Sources, stop: watch::Receiver<bool>) {
+    tokio::spawn(async move {
+        if let Err(e) = metrics::serve(addr, Arc::new(sources), stop).await {
+            tracing::error!(%addr, error = %e, "metrics listener failed");
+        }
+    });
 }
 
 /// Resolves once the store reports that it needs a reopen.
