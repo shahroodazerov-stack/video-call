@@ -197,6 +197,11 @@ pub enum Event {
 }
 
 /// Reads client frames. Cancel-safe: the only await point is a buffered read, so a dropped `next()` loses nothing.
+/// Smallest read: an idle session waits with this much reserved. Relay frames (pings, receipts, short messages)
+/// mostly fit; a larger one is read in a second step sized from its header, which costs a copy out of TLS's
+/// already-decrypted buffer, not a system call.
+const READ_CHUNK: usize = 256;
+
 /// Drops an emptied read buffer, so a session holds no read memory between messages. Without this the buffer keeps
 /// (and on its next `reserve` reclaims) the allocation of the largest message it ever carried, up to the 256 KiB
 /// frame limit, for the life of the connection; a fresh 1 KiB allocation per message costs far less than that.
@@ -229,7 +234,7 @@ impl<R: AsyncRead + Unpin> Reader<R> {
                     return Ok(e);
                 }
                 Parsed::Need(n) => {
-                    let want = n.saturating_sub(self.buf.len()).max(1024);
+                    let want = n.saturating_sub(self.buf.len()).max(READ_CHUNK);
                     if self.buf.capacity() - self.buf.len() < want {
                         self.buf.reserve(want);
                     }
