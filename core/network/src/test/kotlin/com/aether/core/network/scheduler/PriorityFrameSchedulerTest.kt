@@ -5,11 +5,13 @@ import com.aether.core.network.testing.SchedulerClock
 import com.aether.core.proto.wire.AckBatch
 import com.aether.core.proto.wire.ClientFrame
 import com.aether.core.proto.wire.PresenceUpdate
+import com.aether.core.proto.wire.ServerError
 import com.aether.core.proto.wire.ServerFrame
 import com.aether.core.proto.wire.callSignal
 import com.aether.core.proto.wire.clientFrame
 import com.aether.core.proto.wire.encryptedMessage
 import com.aether.core.proto.wire.presenceUpdate
+import com.aether.core.proto.wire.serverError
 import com.aether.core.proto.wire.serverFrame
 import com.google.protobuf.ByteString
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -32,9 +34,19 @@ class PriorityFrameSchedulerTest {
     private class RecordingSink(private val now: () -> Long) : RelayFrameSink {
         val written = mutableListOf<Pair<Long, ClientFrame>>()
 
+        /** Replies to the next this-many receipt batches with `RATE_LIMITED`. */
+        var refuseReceipts = 0
+
         override suspend fun dispatch(frame: ClientFrame): ReplyHandle {
             written += now() to frame
-            return ReplyHandle { serverFrame { ackSeq += written.size } }
+            val refused = frame.hasAck() && refuseReceipts > 0
+            if (refused) refuseReceipts--
+            return ReplyHandle {
+                serverFrame {
+                    ackSeq += written.size
+                    if (refused) error = serverError { code = ServerError.Code.RATE_LIMITED; retryAfterMs = 1_500 }
+                }
+            }
         }
 
         override suspend fun request(frame: ClientFrame): ServerFrame = dispatch(frame).await()
@@ -133,6 +145,25 @@ class PriorityFrameSchedulerTest {
         runCurrent()
         assertEquals(2, sink.written.size)
         assertEquals(currentTime, sink.written.last().first)
+    }
+
+    @Test
+    fun `a receipt batch refused by the relay send budget is sent again after the retry hint`() = runTest {
+        profile.value = NetworkProfile.UNLIMITED_WIFI
+        val (scheduler, sink) = scheduler()
+        sink.refuseReceipts = 1
+        scheduler.receipt(AckBatch.Kind.READ, id(1), id(2), listOf(id(3), id(4)))
+        runCurrent()
+        assertEquals(1, sink.written.size)
+        advanceTimeBy(1_499)
+        assertEquals(1, sink.written.size, "waits for the budget to refill")
+        // A receipt queued meanwhile merges with the retried ones.
+        sink.refuseReceipts = 0
+        scheduler.receipt(AckBatch.Kind.READ, id(1), id(2), listOf(id(5)))
+        runCurrent()
+        advanceTimeBy(2)
+        val ids = sink.written.drop(1).flatMap { f -> f.second.ack.messageIds.toByteArray().toList().chunked(16) }
+        assertEquals(setOf(3, 4, 5), ids.map { it.first().toInt() }.toSet())
     }
 
     @Test

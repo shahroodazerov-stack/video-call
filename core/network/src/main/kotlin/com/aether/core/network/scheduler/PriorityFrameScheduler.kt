@@ -10,6 +10,7 @@ import com.aether.core.network.nqe.TypingIndicatorMode
 import com.aether.core.proto.wire.AckBatch
 import com.aether.core.proto.wire.ClientFrame
 import com.aether.core.proto.wire.PresenceUpdate
+import com.aether.core.proto.wire.ServerError
 import com.aether.core.proto.wire.ServerFrame
 import com.aether.core.proto.wire.ackBatch
 import com.aether.core.proto.wire.clientFrame
@@ -274,7 +275,13 @@ class PriorityFrameScheduler(
                 val handle = sink.dispatch(frame)
                 requireNotNull(scope).launch {
                     try {
-                        handle.await()
+                        val reply = handle.await()
+                        // Receipts spend the device's relay send budget: a refused batch is queued again once the
+                        // budget has refilled instead of being lost.
+                        if (reply.hasError() && reply.error.code == ServerError.Code.RATE_LIMITED) {
+                            delay((reply.error.retryAfterMs.toLong() and UINT_MASK).coerceAtLeast(MIN_RETRY_MILLIS))
+                            receipt(key.kind, key.chat, key.sender, chunk)
+                        }
                     } catch (e: IOException) {
                         SafeLogger.w(TAG, e) { "receipt batch not acknowledged" }
                     }
@@ -310,6 +317,8 @@ class PriorityFrameScheduler(
 
         /** The relay's per-`AckBatch` id limit. */
         const val MAX_IDS_PER_BATCH = 1_000
+        const val UINT_MASK = 0xFFFF_FFFFL
+        const val MIN_RETRY_MILLIS = 100L
         val TYPING_STATES = setOf(PresenceUpdate.State.TYPING, PresenceUpdate.State.RECORDING_VOICE)
     }
 }
