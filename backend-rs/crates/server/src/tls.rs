@@ -1,12 +1,14 @@
 //! TLS 1.3 configuration: a certificate chain and key from PEM files, or a freshly generated ECDSA P-256
 //! self-signed development certificate (as the Go gateway does) when none is configured.
 //!
-//! Only TLS 1.3 with the ring provider is enabled: AES-GCM runs on AES-NI + PCLMULQDQ on the Ryzen 2400G and an
-//! ECDSA P-256 handshake costs a fraction of RSA. Stateless session tickets let reconnecting phones resume without
-//! a full handshake.
+//! Only TLS 1.3 is enabled, on the pure-Rust graviola provider: its hand-scheduled AES-GCM (AES-NI + PCLMULQDQ),
+//! X25519 and P-256 cost about a third of ring's handshake CPU on Zen 1 and it offers the X25519MLKEM768
+//! post-quantum hybrid group first. Stateless session tickets let reconnecting phones resume without a full
+//! handshake and keep no per-client state on the server.
 
+use graviola::hashing::Sha256;
+use graviola::signing::ecdsa::{P256, SigningKey};
 use rustls::ServerConfig;
-use rustls::crypto::ring;
 use rustls_pki_types::pem::PemObject;
 use rustls_pki_types::{CertificateDer, PrivateKeyDer};
 use std::sync::Arc;
@@ -38,13 +40,13 @@ pub fn server_config(
         (Some(c), Some(k)) => load_pem(c, k)?,
         _ => self_signed(extra_hosts)?,
     };
-    let provider = Arc::new(ring::default_provider());
+    let provider = Arc::new(rustls_graviola::default_provider());
     let mut cfg = ServerConfig::builder_with_provider(provider)
         .with_protocol_versions(&[&rustls::version::TLS13])?
         .with_no_client_auth()
         .with_single_cert(certs, key)?;
     cfg.alpn_protocols = alpn.iter().map(|p| p.to_vec()).collect();
-    cfg.ticketer = ring::Ticketer::new()?;
+    cfg.ticketer = rustls_graviola::Ticketer::new()?;
     // Tickets replace the server-side session cache, which would otherwise grow with every client.
     cfg.session_storage = Arc::new(rustls::server::NoServerSessionStorage {});
     cfg.send_tls13_tickets = 2;
@@ -72,8 +74,7 @@ fn load_pem(
 fn self_signed(extra_hosts: &[String]) -> Result<(Vec<CertificateDer<'static>>, PrivateKeyDer<'static>), TlsError> {
     let mut hosts: Vec<String> = DEV_HOSTS.iter().map(|h| (*h).to_owned()).collect();
     hosts.extend(extra_hosts.iter().cloned());
-    let key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256)
-        .map_err(|e| TlsError::SelfSigned(e.to_string()))?;
+    let key = DevKey::generate()?;
     let mut params = rcgen::CertificateParams::new(hosts).map_err(|e| TlsError::SelfSigned(e.to_string()))?;
     params.distinguished_name.push(rcgen::DnType::CommonName, "aether-dev");
     params.distinguished_name.push(rcgen::DnType::OrganizationName, "Aether development");
@@ -82,9 +83,49 @@ fn self_signed(extra_hosts: &[String]) -> Result<(Vec<CertificateDer<'static>>, 
     params.not_after = (now + std::time::Duration::from_secs(90 * 24 * 3600)).into();
     params.key_usages = vec![rcgen::KeyUsagePurpose::DigitalSignature];
     params.extended_key_usages = vec![rcgen::ExtendedKeyUsagePurpose::ServerAuth];
+    // A positive 127-bit random serial (RFC 5280 §4.1.2.2), as rcgen's own crypto backend would draw.
+    let mut serial = [0u8; 16];
+    graviola::random::fill(&mut serial).map_err(|e| TlsError::SelfSigned(format!("{e:?}")))?;
+    serial[0] &= 0x7f;
+    params.serial_number = Some(rcgen::SerialNumber::from_slice(&serial));
     let cert = params.self_signed(&key).map_err(|e| TlsError::SelfSigned(e.to_string()))?;
-    let key = PrivateKeyDer::try_from(key.serialize_der()).map_err(|e| TlsError::SelfSigned(e.to_string()))?;
-    Ok((vec![cert.der().clone()], key))
+    let mut buf = [0u8; 256];
+    let pkcs8 = key.key.to_pkcs8_der(&mut buf).map_err(|e| TlsError::SelfSigned(format!("{e:?}")))?;
+    let der = PrivateKeyDer::try_from(pkcs8.to_vec()).map_err(|e| TlsError::SelfSigned(e.to_string()))?;
+    Ok((vec![cert.der().clone()], der))
+}
+
+/// An ECDSA P-256 key generated and used by graviola, signing the development certificate through rcgen's
+/// `SigningKey` hook so no second cryptography library is linked.
+struct DevKey {
+    key: SigningKey<P256>,
+    public: [u8; 65],
+}
+
+impl DevKey {
+    fn generate() -> Result<Self, TlsError> {
+        let key = SigningKey::<P256>::generate().map_err(|e| TlsError::SelfSigned(format!("{e:?}")))?;
+        let public = key.private_key.public_key_uncompressed();
+        Ok(Self { key, public })
+    }
+}
+
+impl rcgen::PublicKeyData for DevKey {
+    fn der_bytes(&self) -> &[u8] {
+        &self.public
+    }
+
+    fn algorithm(&self) -> &'static rcgen::SignatureAlgorithm {
+        &rcgen::PKCS_ECDSA_P256_SHA256
+    }
+}
+
+impl rcgen::SigningKey for DevKey {
+    fn sign(&self, msg: &[u8]) -> Result<Vec<u8>, rcgen::Error> {
+        let mut sig = [0u8; 80];
+        let der = self.key.sign_asn1::<Sha256>(&[msg], &mut sig).map_err(|_| rcgen::Error::RemoteKeyError)?;
+        Ok(der.to_vec())
+    }
 }
 
 #[cfg(test)]
@@ -93,5 +134,14 @@ mod tests {
     fn self_signed_config_builds() {
         let cfg = super::server_config(None, None, &["example.test".into()], &[b"h2", b"http/1.1"]);
         assert!(cfg.is_ok(), "{:?}", cfg.err());
+    }
+
+    #[test]
+    fn dev_certificate_signature_verifies() {
+        use graviola::signing::ecdsa::VerifyingKey;
+        let key = super::DevKey::generate().unwrap();
+        let sig = rcgen::SigningKey::sign(&key, b"aether").unwrap();
+        let vk = VerifyingKey::<graviola::signing::ecdsa::P256>::from_x962_uncompressed(&key.public).unwrap();
+        vk.verify_asn1::<graviola::hashing::Sha256>(&[b"aether"], &sig).unwrap();
     }
 }

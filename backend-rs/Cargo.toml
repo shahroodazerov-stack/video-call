@@ -26,25 +26,27 @@ unwrap_used = "warn"
 aether-core = { path = "crates/core" }
 aether-proto = { path = "crates/proto" }
 
-base64 = "0.22"
+base64 = "0.23"
 bytes = "1"
 prost = "0.14"
 prost-build = "0.14"
-protox = "0.9"
-ed25519-dalek = { version = "2", features = ["rand_core"] }
-getrandom = "0.3"
+protox = "0.10"
+ed25519-dalek = { version = "3", features = ["pkcs8", "alloc"] }
+getrandom = "0.4"
 http = "1"
 http-body = "1"
 http-body-util = "0.1"
 hyper = { version = "1", features = ["http1", "http2", "server"] }
 hyper-util = { version = "0.1", features = ["tokio", "server-auto", "server-graceful", "http1", "http2"] }
-rcgen = { version = "0.13", default-features = false, features = ["ring", "pem"] }
-rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+rcgen = { version = "0.14", default-features = false, features = ["pem"] }
+rustls = { version = "0.23", default-features = false, features = ["std", "logging"] }
+rustls-graviola = "0.4"
+graviola = "0.4"
 rustls-pki-types = { version = "1", features = ["std"] }
-tokio-rustls = { version = "0.26", default-features = false, features = ["ring"] }
+tokio-rustls = { version = "0.26", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-sha2 = "0.10"
+sha2 = "0.11"
 subtle = "2"
 thiserror = "2"
 tokio = { version = "1", features = ["rt", "rt-multi-thread", "macros", "sync", "time", "net", "io-util", "signal", "fs"] }
