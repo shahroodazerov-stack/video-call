@@ -151,13 +151,13 @@ On a 4-vCPU Xeon (2.3 GHz) container, release build without `target-cpu`, 2 work
 | | WebSocket over TLS/TCP | HTTP/3 stream over QUIC | Go gateway (WebSocket) |
 |---|---|---|---|
 | Process RSS at start | 10 MiB | 10 MiB | — |
-| Memory per idle relay session | 13.1 KiB | 47.4 KiB | 217 KiB |
+| Memory per idle relay session | 11.7 KiB | 46.0 KiB | 217 KiB |
 | 2000 sessions, peak RSS | 45 MiB | 117 MiB | 776 MiB |
-| CPU per relayed message (stored, delivered, acknowledged) | 47 µs | 61 µs | 248 µs |
-| End-to-end throughput, 100 senders | 21.0 k msg/s | 16.8 k msg/s | — |
+| CPU per relayed message (stored, delivered, acknowledged) | 47–61 µs | 61–90 µs | 248 µs |
+| End-to-end throughput, 100 senders | 18–21 k msg/s | 12–17 k msg/s | — |
 
-What that means for the EliteDesk (16 GB, the unit's 4 GiB memory ceiling, two pinned cores): about 320 000 idle
-WebSocket phones or 88 000 idle QUIC phones fit in memory, and two Zen 1 cores should relay roughly 10 000–15 000
+What that means for the EliteDesk (16 GB, the unit's 4 GiB memory ceiling, two pinned cores): about 350 000 idle
+WebSocket phones or 90 000 idle QUIC phones fit in memory, and two Zen 1 cores should relay roughly 10 000–15 000
 messages a second (extrapolated from the container; re-run loadgen on the box to confirm).
 
 Where the QUIC session's extra 35 KiB goes: not the flow-control windows or stream limits. Halving the stream and
@@ -168,6 +168,7 @@ attachment uploads. The cost is the connection's fixed state. A valgrind massif 
 events, internal to quinn), quinn's connection state 6.8 KiB, the HTTP/3 connection and request tasks 5.9 KiB,
 rustls's handshake buffer that quinn keeps for key updates 2.4 KiB, the transmit buffer 2.4 KiB, packet keys 2.3 KiB,
 the TLS session 1.4 KiB and sent-packet tracking 1.2 KiB. The relay session task itself is 0.8 KiB since its handlers
-are boxed (2.7 KiB inlined). Capacity planning should therefore use the QUIC figure, since the Android client tries
+are boxed (2.7 KiB inlined), and its live-delivery channel block 0.3 KiB since deliveries travel as `Arc`s (1.5 KiB
+as values). CPU figures vary by about 20 % between runs on the shared container; ranges show the spread. Capacity planning should therefore use the QUIC figure, since the Android client tries
 QUIC first and only falls back to WebSocket when QUIC is slow or blocked. Messages larger than a few hundred bytes are dominated by disk bandwidth, not CPU: ciphertext is detected
 as incompressible and skips zstd.

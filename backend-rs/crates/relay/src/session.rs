@@ -12,6 +12,7 @@ use aether_store::{Envelope, StoreError};
 use bytes::Bytes;
 use std::collections::{HashSet, VecDeque};
 use std::hash::{BuildHasherDefault, Hasher};
+use std::sync::Arc;
 
 const DRAIN_PAGE: usize = 100;
 const MAX_SYNC_LIMIT: usize = 500;
@@ -156,7 +157,7 @@ struct Catchup {
 }
 
 enum Event {
-    Live(Option<Delivery>),
+    Live(Option<Arc<Delivery>>),
     In(Inbound),
     Drain,
     Stop,
@@ -186,7 +187,7 @@ pub(crate) async fn run(relay: &Relay, p: Principal, mut conn: Conn) {
         // Handlers are boxed: this future lives as long as the connection, and inlined it would reserve room for the
         // deepest handler (a send through the store) in every idle session.
         let step = match ev {
-            Event::Live(Some(d)) => Box::pin(s.deliver(&mut conn, d)).await,
+            Event::Live(Some(d)) => Box::pin(s.deliver(&mut conn, Arc::unwrap_or_clone(d))).await,
             Event::Stop => Err(Box::pin(s.restarting(&mut conn)).await),
             Event::Live(None) => Err(End::Transport(None, false)),
             Event::In(Inbound::Frame(raw)) => Box::pin(s.on_frame(&mut conn, &raw)).await.map_err(End::from),

@@ -28,7 +28,9 @@ pub struct Delivery {
 pub const REVOKE_MARKER: Ulid = Ulid([0xff; 16]);
 
 type Key = (Ulid, u8);
-type Subscribers = Vec<(u64, mpsc::Sender<Delivery>)>;
+/// Channels carry an `Arc`: tokio allocates a channel's slots 32 at a time, so every idle session holds 32 slots, and
+/// at 8 bytes instead of 48 that block is 1.3 KiB smaller. One allocation per publish is shared by all subscribers.
+type Subscribers = Vec<(u64, mpsc::Sender<Arc<Delivery>>)>;
 
 /// In-process bus.
 pub struct Bus {
@@ -61,9 +63,10 @@ impl Bus {
         let key = (user, device);
         let shard = self.shard(&key).lock().unwrap_or_else(|e| e.into_inner());
         let Some(subs) = shard.get(&key) else { return false };
+        let shared = Arc::new(d.clone());
         for (_, tx) in subs {
             // A full channel drops (the mailbox still holds it); a closed one is about to unsubscribe.
-            let _ = tx.try_send(d.clone());
+            let _ = tx.try_send(shared.clone());
         }
         !subs.is_empty()
     }
@@ -92,7 +95,7 @@ pub struct Subscription {
     bus: Arc<Bus>,
     key: Key,
     id: u64,
-    pub rx: mpsc::Receiver<Delivery>,
+    pub rx: mpsc::Receiver<Arc<Delivery>>,
 }
 
 impl Drop for Subscription {
