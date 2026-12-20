@@ -128,6 +128,9 @@ enum Event {
 pub(crate) async fn run(relay: &Relay, p: Principal, mut conn: Conn) {
     // Subscribe before the drain starts (§6.5): nothing published after this point can be missed.
     let mut live = relay.bus.subscribe(p.user_id, p.device_id);
+    if let Some(w) = relay.waker.get() {
+        w.cancel(p.user_id, p.device_id);
+    }
     let mut stop = relay.stop.subscribe();
     let mut s = Session { relay, p, seq: 0, seen: Seen::default(), scratch: Vec::new() };
     let mut catchup = Some(Catchup { after: 0, sent: 0 });
@@ -513,11 +516,14 @@ impl Relay {
                 let bus = self.bus.clone();
                 let devices = devices.to_vec();
                 let mut stop = self.stop.subscribe();
+                let wake = self.waker.get().cloned().map(|w| (w, self.store.clone()));
                 tokio::spawn(async move {
                     tokio::select! {
                         () = tokio::time::sleep(std::time::Duration::from_millis(wait as u64)) => {
-                            for dev in devices {
-                                bus.publish(user, dev, &d);
+                            let missed: Vec<u8> =
+                                devices.into_iter().filter(|&dev| !bus.publish_live(user, dev, &d)).collect();
+                            if let Some((w, store)) = wake {
+                                wake_missed(&*w, &store, user, &missed);
                             }
                         }
                         _ = stop.changed() => {}
@@ -526,7 +532,37 @@ impl Relay {
             }
             return Ok((0, queued));
         }
-        Ok((self.publish(user, devices, &d), queued))
+        let mut missed: Vec<u8> = Vec::new();
+        for &dev in devices {
+            if !self.bus.publish_live(user, dev, &d) {
+                missed.push(dev);
+            }
+        }
+        // Go counts every publish the bus accepted (all of them), not live receivers.
+        let delivered = devices.len() as u32;
+        // Only stored messages are worth a wake-up: live-only traffic (typing, ringing) is gone by the time the
+        // device connects.
+        if queued > 0
+            && let Some(w) = self.waker.get()
+        {
+            wake_missed(&**w, &self.store, user, &missed);
+        }
+        Ok((delivered, queued))
+    }
+}
+
+/// Wakes the `missed` devices of `user` that registered a push endpoint (one device-list read).
+fn wake_missed(w: &dyn crate::Waker, store: &aether_store::Store, user: Ulid, missed: &[u8]) {
+    if missed.is_empty() {
+        return;
+    }
+    let Ok(devs) = store.list_devices(user) else { return };
+    for d in devs {
+        if let Some(ep) = &d.push
+            && missed.contains(&d.device_id)
+        {
+            w.wake(user, d.device_id, ep);
+        }
     }
 }
 

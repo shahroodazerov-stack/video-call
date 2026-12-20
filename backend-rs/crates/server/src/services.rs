@@ -85,6 +85,7 @@ pub fn build(cfg: &Config, clock: Clock) -> Result<Services, String> {
         oprf.clone(),
         aether_directory::Limits::default(),
     );
+    let clock_for_push = clock.clone();
     let auth = AuthService::new(
         store.clone(),
         authenticator,
@@ -101,6 +102,7 @@ pub fn build(cfg: &Config, clock: Clock) -> Result<Services, String> {
             aether_push::WebhookClient::new(Duration::from_secs(5)).map_err(|e| format!("otp webhook: {e}"))?;
         auth.set_otp_sender(Arc::new(OtpWebhook { url: cfg.otp_webhook_url.clone(), secret, client }));
     }
+    relay.set_waker(push_waker(cfg, &store, &clock_for_push)?);
     // Account deletion ends the account's live relay sessions.
     auth.set_revoker(relay.clone());
     // Account deletion erases uploaded media, then backups (Go order), before the account rows go.
@@ -119,6 +121,56 @@ impl Services {
         aether_media::routes(&self.media, router);
         aether_calls::routes(&self.calls, router);
         aether_directory::routes(&self.directory, router);
+    }
+}
+
+/// Builds the push wake-up scheduler: UnifiedPush always (endpoints are SSRF-guarded https URLs), FCM when
+/// `AETHER_FCM_CREDENTIALS` names a service-account file. Endpoints the push service reports gone are cleared.
+fn push_waker(cfg: &Config, store: &Store, clock: &Clock) -> Result<Arc<PushWaker>, String> {
+    let fcm: Option<Arc<dyn aether_push::PushTransport>> = match &cfg.fcm_credentials {
+        Some(path) => {
+            let mut json =
+                std::fs::read(path).map_err(|e| format!("AETHER_FCM_CREDENTIALS {}: {e}", path.display()))?;
+            let account = aether_push::ServiceAccount::from_json(&json);
+            json.fill(0);
+            let account = account.map_err(|e| format!("AETHER_FCM_CREDENTIALS: {e}"))?;
+            let t = aether_push::FcmTransport::new(aether_push::FcmConfig::new(account), clock.clone())
+                .map_err(|e| format!("fcm: {e}"))?;
+            Some(Arc::new(t))
+        }
+        None => None,
+    };
+    let up = aether_push::UnifiedPushTransport::new(aether_push::UnifiedPushConfig::default(), clock.clone())
+        .map_err(|e| format!("unifiedpush: {e}"))?;
+    let transports = aether_push::Transports { fcm, unifiedpush: Some(Arc::new(up)) };
+    let gone_store = store.clone();
+    let on_gone: aether_push::OnGone = Box::new(move |user, device| {
+        let store = gone_store.clone();
+        tokio::spawn(async move {
+            if let Err(e) = store.set_push_endpoint(user, device, None).await {
+                tracing::warn!(error = %e, "push: clearing a gone endpoint failed");
+            }
+        });
+    });
+    let pusher = aether_push::Pusher::new(aether_push::PusherConfig::default(), transports, on_gone, clock.clone())
+        .map_err(|e| format!("push: {e}"))?;
+    Ok(Arc::new(PushWaker(pusher)))
+}
+
+/// Adapts the push scheduler to the relay's waker hook.
+struct PushWaker(aether_push::Pusher);
+
+impl aether_relay::Waker for PushWaker {
+    fn wake(&self, user: aether_core::Ulid, device: u8, endpoint: &aether_store::PushEndpoint) {
+        let ep = match endpoint.kind {
+            aether_store::PushKind::Fcm => aether_push::PushEndpoint::fcm(endpoint.address.clone()),
+            aether_store::PushKind::UnifiedPush => aether_push::PushEndpoint::unifiedpush(endpoint.address.clone()),
+        };
+        self.0.wake(user, device, ep);
+    }
+
+    fn cancel(&self, user: aether_core::Ulid, device: u8) {
+        self.0.cancel(user, device);
     }
 }
 

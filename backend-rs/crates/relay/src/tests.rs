@@ -598,3 +598,52 @@ async fn call_signalling() {
     a.request(client_frame::Body::Call(sig(0, hang))).await;
     assert_eq!(e.store.pending(bob, 3, 0, soon(), 10).unwrap().len(), 1);
 }
+
+#[derive(Default)]
+struct RecordingWaker {
+    log: std::sync::Mutex<Vec<(&'static str, Ulid, u8)>>,
+}
+
+impl crate::Waker for RecordingWaker {
+    fn wake(&self, user: Ulid, device: u8, _: &aether_store::PushEndpoint) {
+        self.log.lock().unwrap().push(("wake", user, device));
+    }
+    fn cancel(&self, user: Ulid, device: u8) {
+        self.log.lock().unwrap().push(("cancel", user, device));
+    }
+}
+
+#[tokio::test]
+async fn stored_messages_wake_offline_devices_with_a_push_endpoint() {
+    let e = env();
+    let w = Arc::new(RecordingWaker::default());
+    e.relay.set_waker(w.clone());
+    let alice = user(&e, 1, 1).await;
+    let bob = user(&e, 2, 3).await;
+    let ep = aether_store::PushEndpoint { kind: aether_store::PushKind::Fcm, address: "tok".into() };
+    for d in [1, 2] {
+        e.store.set_push_endpoint(bob, d, Some(ep.clone())).await.unwrap();
+    }
+    // bob/1 online; bob/2 offline with an endpoint; bob/3 offline without one.
+    let (_b1, _) = connect(&e, p(bob, 1)).await;
+    let (mut a, _) = connect(&e, p(alice, 1)).await;
+    w.log.lock().unwrap().clear();
+    let (_, r) = a.request(client_frame::Body::Send(msg(bob, 0, b"x"))).await;
+    assert_eq!(receipt(&r).queued_devices, 3);
+    assert_eq!(*w.log.lock().unwrap(), vec![("wake", bob, 2)]);
+
+    // Live-only traffic never wakes.
+    w.log.lock().unwrap().clear();
+    a.request(client_frame::Body::Presence(wire::PresenceUpdate {
+        user_id: Bytes::from(vec![0xee; 16]),
+        state: 2,
+        chat_id: Bytes::copy_from_slice(&bob.0),
+        last_seen: 0,
+    }))
+    .await;
+    a.all().await;
+    assert!(w.log.lock().unwrap().is_empty());
+
+    let (_b2, _) = connect(&e, p(bob, 2)).await;
+    assert_eq!(*w.log.lock().unwrap(), vec![("cancel", bob, 2)]);
+}

@@ -52,15 +52,20 @@ impl Bus {
     /// Sends `d` to every current subscriber of `(user, device)` without blocking. Returns whether the bus
     /// accepted it (always true, as Go's memory bus: a missing or full subscriber is not an error).
     pub fn publish(&self, user: Ulid, device: u8, d: &Delivery) -> bool {
+        self.publish_live(user, device, d);
+        true
+    }
+
+    /// Like [`Bus::publish`], returning whether the device had a live subscriber (a session to deliver to).
+    pub fn publish_live(&self, user: Ulid, device: u8, d: &Delivery) -> bool {
         let key = (user, device);
         let shard = self.shard(&key).lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(subs) = shard.get(&key) {
-            for (_, tx) in subs {
-                // A full channel drops; a closed one is about to unsubscribe.
-                let _ = tx.try_send(d.clone());
-            }
+        let Some(subs) = shard.get(&key) else { return false };
+        for (_, tx) in subs {
+            // A full channel drops (the mailbox still holds it); a closed one is about to unsubscribe.
+            let _ = tx.try_send(d.clone());
         }
-        true
+        !subs.is_empty()
     }
 
     /// Subscribes to `(user, device)`; deliveries published after this returns are received until the

@@ -49,6 +49,14 @@ impl TurnConfig {
     }
 }
 
+/// Wakes devices that have no live session (push notifications without content). Implementations must not block.
+pub trait Waker: Send + Sync {
+    /// A message was stored for `(user, device)` while it had no session.
+    fn wake(&self, user: Ulid, device: u8, endpoint: &aether_store::PushEndpoint);
+    /// The device connected: forget pending wake-ups.
+    fn cancel(&self, user: Ulid, device: u8);
+}
+
 /// The relay service.
 pub struct Relay {
     store: Store,
@@ -59,6 +67,7 @@ pub struct Relay {
     turn: TurnConfig,
     online: AtomicUsize,
     stop: watch::Sender<bool>,
+    waker: std::sync::OnceLock<Arc<dyn Waker>>,
 }
 
 impl Relay {
@@ -71,8 +80,14 @@ impl Relay {
             bus: Arc::new(Bus::default()),
             turn,
             online: AtomicUsize::new(0),
+            waker: std::sync::OnceLock::new(),
             stop: watch::channel(false).0,
         })
+    }
+
+    /// Installs the push waker (once; later calls are ignored).
+    pub fn set_waker(&self, w: Arc<dyn Waker>) {
+        let _ = self.waker.set(w);
     }
 
     /// Sessions currently running.
