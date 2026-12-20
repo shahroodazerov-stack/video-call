@@ -1,0 +1,91 @@
+name: Rust gateway
+
+# The pure-Rust gateway (backend-rs/): lint, test, and prove wire compatibility by running the Go end-to-end smoke
+# (backend/cmd/smoke) against a freshly built Rust server.
+on:
+  push:
+    branches: ["**"]
+    paths: ["backend-rs/**", "proto/**", "backend/cmd/smoke/**", ".github/workflows/backend-rs.yml"]
+  pull_request:
+    paths: ["backend-rs/**", "proto/**", "backend/cmd/smoke/**", ".github/workflows/backend-rs.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: backend-rs-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+defaults:
+  run:
+    working-directory: backend-rs
+
+jobs:
+  check:
+    name: fmt, clippy, tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend-rs
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+
+  conformance:
+    name: Go smoke against the Rust gateway
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend-rs
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - name: Build (release profile)
+        run: cargo build --release --locked -p aether-server
+      - name: Start the gateway
+        run: |
+          mkdir -p "$RUNNER_TEMP/aether"
+          AETHER_HTTP_ADDR=127.0.0.1:8443 \
+          AETHER_PUBLIC_URL=https://127.0.0.1:8443 \
+          AETHER_DATA_DIR="$RUNNER_TEMP/aether" \
+          AETHER_DEV_OTP=123456 \
+          AETHER_TURN_SECRET=ci-turn-secret \
+          AETHER_TURN_URIS=turn:127.0.0.1:3478 \
+          AETHER_TURN_LISTEN=127.0.0.1:3478 \
+          AETHER_LIVEKIT_URL=ws://127.0.0.1:7880 \
+          AETHER_LIVEKIT_API_KEY=aether-ci \
+          AETHER_LIVEKIT_API_SECRET=ci-livekit-secret-0123456789abcdef \
+          nohup target/release/aether-server > "$RUNNER_TEMP/gateway.log" 2>&1 &
+          for _ in $(seq 1 50); do
+            curl -skf https://127.0.0.1:8443/healthz >/dev/null && exit 0
+            sleep 0.2
+          done
+          cat "$RUNNER_TEMP/gateway.log"
+          exit 1
+      - name: Smoke
+        working-directory: backend
+        run: go run ./cmd/smoke -url https://127.0.0.1:8443 -otp 123456 -insecure-loopback-tls
+      - name: Resident memory after the smoke
+        if: always()
+        run: |
+          pid=$(pgrep -f target/release/aether-server || true)
+          [ -n "$pid" ] && grep -E 'VmRSS|VmHWM|Threads' "/proc/$pid/status" || true
+      - name: Gateway log
+        if: always()
+        run: cat "$RUNNER_TEMP/gateway.log"
