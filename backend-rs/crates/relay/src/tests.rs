@@ -846,3 +846,14 @@ async fn sends_to_full_mailboxes_are_refused_with_a_retry_hint() {
     let (_, r) = a.request(client_frame::Body::Send(fan(&[bob, carol]))).await;
     assert_eq!(receipt(&r).queued_devices, 1);
 }
+
+#[tokio::test]
+async fn an_idle_session_task_stays_small() {
+    // The session future lives as long as the connection: handlers are boxed so an idle phone does not reserve room
+    // for the deepest handler (2.7 KiB inlined, 0.8 KiB boxed).
+    let e = env();
+    let (_tx, rx) = mpsc::channel(1);
+    let (conn, _body) = Conn::stream(http::Request::new(aether_core::http::boxed(ChannelBody { rx })));
+    let f = crate::session::run(&e.relay, p(Ulid::new(), 1), conn);
+    assert!(std::mem::size_of_val(&f) <= 1024, "session future is {} bytes", std::mem::size_of_val(&f));
+}

@@ -175,7 +175,7 @@ pub(crate) async fn run(relay: &Relay, p: Principal, mut conn: Conn) {
     let mut catchup = Some(Catchup { after: 0, sent: 0 });
     let end = loop {
         if *stop.borrow() {
-            break s.restarting(&mut conn).await;
+            break Box::pin(s.restarting(&mut conn)).await;
         }
         let ev = tokio::select! {
             d = live.rx.recv() => Event::Live(d),
@@ -183,17 +183,19 @@ pub(crate) async fn run(relay: &Relay, p: Principal, mut conn: Conn) {
             () = std::future::ready(()), if catchup.is_some() => Event::Drain,
             _ = stop.changed() => Event::Stop,
         };
+        // Handlers are boxed: this future lives as long as the connection, and inlined it would reserve room for the
+        // deepest handler (a send through the store) in every idle session.
         let step = match ev {
-            Event::Live(Some(d)) => s.deliver(&mut conn, d).await,
-            Event::Stop => Err(s.restarting(&mut conn).await),
+            Event::Live(Some(d)) => Box::pin(s.deliver(&mut conn, d)).await,
+            Event::Stop => Err(Box::pin(s.restarting(&mut conn)).await),
             Event::Live(None) => Err(End::Transport(None, false)),
-            Event::In(Inbound::Frame(raw)) => s.on_frame(&mut conn, &raw).await.map_err(End::from),
-            Event::In(Inbound::Ping(p)) => conn.pong(&p).await.map_err(End::from),
+            Event::In(Inbound::Frame(raw)) => Box::pin(s.on_frame(&mut conn, &raw)).await.map_err(End::from),
+            Event::In(Inbound::Ping(p)) => Box::pin(conn.pong(&p)).await.map_err(End::from),
             Event::In(Inbound::End(reply)) => {
                 let peer = reply.as_ref().is_some_and(|(_, r)| r.is_empty());
                 Err(End::Transport(reply, peer))
             }
-            Event::Drain => match s.catchup_page(&mut conn, catchup.as_mut()).await {
+            Event::Drain => match Box::pin(s.catchup_page(&mut conn, catchup.as_mut())).await {
                 Ok(true) => Ok(()),
                 Ok(false) => {
                     catchup = None;
@@ -216,8 +218,8 @@ pub(crate) async fn run(relay: &Relay, p: Principal, mut conn: Conn) {
     drop(live);
     relay.parked.park(p.user_id, p.device_id, s.budget, limits, relay.clock.now_ms());
     match end {
-        End::Transport(reply, peer_closed) => conn.close(reply, peer_closed).await,
-        End::Revoked => conn.close(None, false).await,
+        End::Transport(reply, peer_closed) => Box::pin(conn.close(reply, peer_closed)).await,
+        End::Revoked => Box::pin(conn.close(None, false)).await,
     }
 }
 

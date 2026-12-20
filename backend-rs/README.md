@@ -151,19 +151,23 @@ On a 4-vCPU Xeon (2.3 GHz) container, release build without `target-cpu`, 2 work
 | | WebSocket over TLS/TCP | HTTP/3 stream over QUIC | Go gateway (WebSocket) |
 |---|---|---|---|
 | Process RSS at start | 10 MiB | 10 MiB | — |
-| Memory per idle relay session | 14.7 KiB | 50.2 KiB | 217 KiB |
+| Memory per idle relay session | 13.1 KiB | 47.4 KiB | 217 KiB |
 | 2000 sessions, peak RSS | 45 MiB | 117 MiB | 776 MiB |
-| CPU per relayed message (stored, delivered, acknowledged) | 64 µs | 82–117 µs | 248 µs |
-| End-to-end throughput, 100 senders | 15.5 k msg/s | 10.6 k msg/s | — |
+| CPU per relayed message (stored, delivered, acknowledged) | 47 µs | 61 µs | 248 µs |
+| End-to-end throughput, 100 senders | 21.0 k msg/s | 16.8 k msg/s | — |
 
-What that means for the EliteDesk (16 GB, the unit's 4 GiB memory ceiling, two pinned cores): about 250 000 idle
-WebSocket phones or 80 000 idle QUIC phones fit in memory, and two Zen 1 cores should relay roughly 10 000–15 000
+What that means for the EliteDesk (16 GB, the unit's 4 GiB memory ceiling, two pinned cores): about 320 000 idle
+WebSocket phones or 88 000 idle QUIC phones fit in memory, and two Zen 1 cores should relay roughly 10 000–15 000
 messages a second (extrapolated from the container; re-run loadgen on the box to confirm).
 
 Where the QUIC session's extra 35 KiB goes: not the flow-control windows or stream limits. Halving the stream and
 connection windows, cutting the stream limit to 4, and swapping CUBIC for NewReno each moved the per-session figure
 by under 1 KiB at 2000 sessions; turning MTU discovery off saved 1.7 KiB, which is not worth 17 % more packets on
-attachment uploads. The cost is the connection's fixed state (packet-number spaces, the crypto contexts, the HTTP/3
-control and QPACK streams). Capacity planning should therefore use the QUIC figure, since the Android client tries
+attachment uploads. The cost is the connection's fixed state. A valgrind massif profile of 400 idle QUIC sessions
+(rework R041) splits it per session into: quinn's endpoint-to-connection event channel 6.7 KiB (one tokio block of 32
+events, internal to quinn), quinn's connection state 6.8 KiB, the HTTP/3 connection and request tasks 5.9 KiB,
+rustls's handshake buffer that quinn keeps for key updates 2.4 KiB, the transmit buffer 2.4 KiB, packet keys 2.3 KiB,
+the TLS session 1.4 KiB and sent-packet tracking 1.2 KiB. The relay session task itself is 0.8 KiB since its handlers
+are boxed (2.7 KiB inlined). Capacity planning should therefore use the QUIC figure, since the Android client tries
 QUIC first and only falls back to WebSocket when QUIC is slow or blocked. Messages larger than a few hundred bytes are dominated by disk bandwidth, not CPU: ciphertext is detected
 as incompressible and skips zstd.
