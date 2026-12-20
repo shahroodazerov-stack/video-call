@@ -1,6 +1,8 @@
 package com.aether.core.sync.backup
 
 import com.aether.core.crypto.backup.BackupBlobStore
+import com.aether.core.crypto.backup.BackupQuotaExceededException
+import com.aether.core.network.http.ApiException
 import com.aether.core.network.http.AuthenticatedHttp
 import com.aether.core.network.http.HttpRequest
 import com.aether.core.network.http.TrafficCategory
@@ -26,15 +28,20 @@ class HttpBackupBlobStore(private val http: AuthenticatedHttp) : BackupBlobStore
         http.executeOrNull(HttpRequest("HEAD", objectUrl(name), category = TrafficCategory.BACKUP)) != null
 
     override suspend fun put(name: String, data: ByteArray) {
-        http.execute(
-            HttpRequest(
-                method = "PUT",
-                url = objectUrl(name),
-                body = data,
-                contentType = OCTET_STREAM,
-                category = TrafficCategory.BACKUP,
-            ),
-        )
+        try {
+            http.execute(
+                HttpRequest(
+                    method = "PUT",
+                    url = objectUrl(name),
+                    body = data,
+                    contentType = OCTET_STREAM,
+                    category = TrafficCategory.BACKUP,
+                ),
+            )
+        } catch (e: ApiException) {
+            val quotaFull = e.status == PAYLOAD_TOO_LARGE && e.errorCode == QUOTA_EXCEEDED
+            throw if (quotaFull) BackupQuotaExceededException("backup quota is full", e) else e
+        }
     }
 
     override suspend fun get(name: String): ByteArray {
@@ -65,6 +72,8 @@ class HttpBackupBlobStore(private val http: AuthenticatedHttp) : BackupBlobStore
         const val OBJECTS_PATH = "/v1/backup/objects"
         const val LIST_PATH = "/v1/backup/list"
         private const val OCTET_STREAM = "application/octet-stream"
+        private const val PAYLOAD_TOO_LARGE = 413
+        private const val QUOTA_EXCEEDED = "quota_exceeded"
         private const val MAX_OBJECT = 5 shl 20
         private val NAME = Regex("^[a-z0-9]+(/[A-Za-z0-9._-]+)*$")
     }

@@ -6,6 +6,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.aether.core.common.log.SafeLogger
 import com.aether.core.crypto.backup.BackupEngine
+import com.aether.core.crypto.backup.BackupQuotaExceededException
 import com.aether.core.sync.backup.BackupKeySource
 import com.aether.core.sync.outbox.OutboxProcessor
 import dagger.assisted.Assisted
@@ -54,6 +55,10 @@ class BackupWorker @AssistedInject constructor(
             keys.onBackupCompleted(result)
             SafeLogger.i(TAG) { "backup ${result.sequence}: ${result.uploadedChunks} new, ${result.reusedChunks} reused chunks" }
             Result.success()
+        } catch (e: BackupQuotaExceededException) {
+            // Even the newest generation alone does not fit: retrying now cannot help; the next period tries again.
+            SafeLogger.w(TAG, e) { "backup does not fit the account's quota" }
+            Result.failure()
         } catch (e: IOException) {
             SafeLogger.w(TAG, e) { "backup interrupted, attempt=$runAttemptCount" }
             if (runAttemptCount < MAX_ATTEMPTS) Result.retry() else Result.failure()

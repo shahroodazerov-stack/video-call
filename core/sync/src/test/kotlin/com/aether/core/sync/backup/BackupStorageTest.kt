@@ -6,6 +6,7 @@ import com.aether.core.crypto.backup.BackupBlobStore
 import com.aether.core.crypto.backup.BackupCredential
 import com.aether.core.crypto.backup.BackupEngine
 import com.aether.core.crypto.backup.BackupKeys
+import com.aether.core.crypto.backup.BackupQuotaExceededException
 import com.aether.core.crypto.backup.BackupRestorer
 import com.aether.core.crypto.backup.KdfDescriptor
 import com.aether.core.database.entity.AttachmentEntity
@@ -13,6 +14,7 @@ import com.aether.core.database.model.AttachmentKind
 import com.aether.core.database.model.TransferState
 import com.aether.core.database.model.toImmutableBytes
 import com.aether.core.network.http.AetherHttpClient
+import com.aether.core.network.http.ApiException
 import com.aether.core.network.http.AuthenticatedHttp
 import com.aether.core.network.http.HttpEngineKind
 import com.aether.core.network.http.HttpRequest
@@ -30,6 +32,7 @@ import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -51,6 +54,10 @@ class BackupStorageTest {
                     val names = objects.keys.filter { it.startsWith(prefix) }.joinToString(",") { "\"$it\"" }
                     ok("""{"names":[$names]}""".toByteArray())
                 }
+                request.method == "PUT" && name.startsWith("full/") ->
+                    response(413, """{"code":"quota_exceeded","message":"the account's backup quota is used up"}""".toByteArray())
+                request.method == "PUT" && name.startsWith("huge/") ->
+                    response(413, """{"code":"too_large","message":"object exceeds the size limit"}""".toByteArray())
                 request.method == "PUT" -> {
                     objects[name] = request.body!!
                     response(204)
@@ -96,6 +103,9 @@ class BackupStorageTest {
         store.delete("chunk/ab")
         assertFalse(store.exists("chunk/ab"))
         assertEquals(listOf("manifest/01"), store.list(""))
+        assertThrows(BackupQuotaExceededException::class.java) { runBlocking { store.put("full/x", byteArrayOf(1)) } }
+        val tooLarge = assertThrows(ApiException::class.java) { runBlocking { store.put("huge/x", byteArrayOf(1)) } }
+        assertEquals("only the quota answer means the quota is full", "too_large", tooLarge.errorCode)
         try {
             store.get("chunk/missing")
             error("expected FileNotFoundException")

@@ -3,12 +3,17 @@ package com.aether.core.crypto.backup
 import com.aether.core.crypto.MalformedDataException
 import com.aether.core.crypto.util.ByteReader
 import com.aether.core.crypto.util.ByteWriter
+import java.io.IOException
 import java.io.InputStream
+
+/** The server refused an object because the account's backup quota is used up. */
+class BackupQuotaExceededException(message: String, cause: Throwable? = null) : IOException(message, cause)
 
 /** Opaque, server-side object storage (the server sees only random-looking names and ciphertext). */
 interface BackupBlobStore {
     suspend fun exists(name: String): Boolean
 
+    /** @throws BackupQuotaExceededException if the account's quota has no room for [data]. */
     suspend fun put(name: String, data: ByteArray)
 
     /** @throws java.io.IOException if missing or unreachable. */

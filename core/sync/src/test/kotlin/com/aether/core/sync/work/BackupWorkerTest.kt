@@ -8,6 +8,7 @@ import androidx.work.WorkerParameters
 import androidx.work.testing.TestListenableWorkerBuilder
 import com.aether.core.common.time.FakeClock
 import com.aether.core.crypto.backup.BackupEngine
+import com.aether.core.crypto.backup.BackupQuotaExceededException
 import com.aether.core.crypto.backup.BackupResult
 import com.aether.core.crypto.keystore.InMemorySecureBlobStore
 import com.aether.core.sync.backup.StoredBackupKeySource
@@ -60,6 +61,14 @@ class BackupWorkerTest {
         coEvery { engine.createBackup(any(), any()) } throws IOException("network lost")
         assertEquals(ListenableWorker.Result.retry(), worker(attempt = 0).doWork())
         assertEquals(ListenableWorker.Result.failure(), worker(attempt = BackupWorker.MAX_ATTEMPTS).doWork())
+        assertEquals(0L, keys.settings.value.lastSequence)
+    }
+
+    @Test
+    fun aBackupThatCannotFitTheQuotaIsNotRetried(): Unit = runBlocking {
+        keys.enableWithPasskeyPrf(ByteArray(32) { 1 })
+        coEvery { engine.createBackup(any(), any()) } throws BackupQuotaExceededException("full")
+        assertEquals(ListenableWorker.Result.failure(), worker(attempt = 0).doWork())
         assertEquals(0L, keys.settings.value.lastSequence)
     }
 }

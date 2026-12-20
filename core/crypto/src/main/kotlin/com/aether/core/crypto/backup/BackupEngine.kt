@@ -149,7 +149,35 @@ class BackupEngine(
         require(retainedGenerations >= 1) { "at least the newest generation is kept" }
     }
 
+    /**
+     * Writes a new generation and retires old ones. When the account's quota refuses an object, every generation but
+     * the current `latest` is retired first and the generation is written once more: old generations must not lock
+     * out the new one, and chunks already uploaded by the refused attempt are reused, not sent again.
+     */
     suspend fun createBackup(keys: BackupKeys, sequence: Long): BackupResult = withContext(dispatchers.io) {
+        try {
+            writeGeneration(keys, sequence)
+        } catch (e: BackupQuotaExceededException) {
+            val freed = makeRoom(keys)
+            if (freed.retiredGenerations == 0) throw e
+            SafeLogger.w(TAG) { "backup quota full: retired ${freed.retiredGenerations} generation(s), retrying" }
+            writeGeneration(keys, sequence)
+        }
+    }
+
+    /** Retires every generation but the one `latest` names. */
+    private suspend fun makeRoom(keys: BackupKeys): PruneResult {
+        val latest = try {
+            blobStore.get(BackupFormat.LATEST)
+        } catch (e: FileNotFoundException) {
+            SafeLogger.w(TAG, e) { "no earlier backup to make room from" }
+            return PruneResult.NONE
+        }
+        if (latest.size != BACKUP_ID_BYTES) return PruneResult.NONE
+        return prune(keys, latest, retain = 1)
+    }
+
+    private suspend fun writeGeneration(keys: BackupKeys, sequence: Long): BackupResult {
         var uploaded = 0
         var reused = 0
         var uploadedBytes = 0L
@@ -196,19 +224,21 @@ class BackupEngine(
             "backup seq=$sequence uploaded=$uploaded reused=$reused bytes=$uploadedBytes " +
                 "retired=${pruned.retiredGenerations} deleted=${pruned.deletedChunks}"
         }
-        BackupResult(backupId.toHex(), sequence, uploaded, reused, uploadedBytes, root, pruned.retiredGenerations, pruned.deletedChunks)
+        return BackupResult(
+            backupId.toHex(), sequence, uploaded, reused, uploadedBytes, root, pruned.retiredGenerations, pruned.deletedChunks,
+        )
     }
 
     /**
-     * Retires every generation of this key beyond the newest [retainedGenerations] (by sequence, then creation time;
-     * [current] is always kept) and deletes the chunks only retired generations reference.
+     * Retires every generation of this key beyond the newest [retain] (by sequence, then creation time; [current] is
+     * always kept) and deletes the chunks only retired generations reference.
      *
      * Only known garbage is deleted: a chunk no manifest references (an upload in flight, or one left by an
      * interrupted backup) is never touched, so a concurrent backup cannot lose a chunk it just uploaded. Manifests
      * of another key or that do not open are left alone. Manifests go first, so a failure part-way never leaves a
      * manifest pointing at a missing chunk. A read failure aborts before anything is deleted.
      */
-    suspend fun prune(keys: BackupKeys, current: ByteArray): PruneResult = withContext(dispatchers.io) {
+    suspend fun prune(keys: BackupKeys, current: ByteArray, retain: Int = retainedGenerations): PruneResult = withContext(dispatchers.io) {
         val generations = blobStore.list(BackupFormat.MANIFEST_PREFIX).mapNotNull { name ->
             val hex = name.removePrefix(BackupFormat.MANIFEST_PREFIX)
             if (!BACKUP_ID.matches(hex)) return@mapNotNull null
@@ -226,8 +256,8 @@ class BackupEngine(
                 .thenByDescending { it.second.sequence }
                 .thenByDescending { it.second.createdAtMillis },
         )
-        val kept = ordered.take(retainedGenerations)
-        val retired = ordered.drop(retainedGenerations)
+        val kept = ordered.take(retain.coerceAtLeast(1))
+        val retired = ordered.drop(retain.coerceAtLeast(1))
         if (retired.isEmpty()) return@withContext PruneResult.NONE
         val live = kept.flatMapTo(HashSet()) { (_, m) -> m.chunkNames() }
         val garbage = retired.flatMapTo(LinkedHashSet()) { (_, m) -> m.chunkNames() }.apply { removeAll(live) }
@@ -243,6 +273,7 @@ class BackupEngine(
         /** The newest generation plus one fallback. */
         const val DEFAULT_RETAINED_GENERATIONS = 2
         private val BACKUP_ID = Regex("^[0-9a-f]{32}$")
+        private const val BACKUP_ID_BYTES = 16
         private const val TAG = "BackupEngine"
     }
 }

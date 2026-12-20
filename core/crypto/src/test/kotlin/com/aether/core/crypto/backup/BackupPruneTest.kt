@@ -127,4 +127,39 @@ class BackupPruneTest {
         assertTrue(ahead.backupIdHex != current.backupIdHex)
         assertThrows<IllegalArgumentException> { BackupEngine(store, source, clock, dispatchers, chunker, retainedGenerations = 0) }
     }
+
+    /** A store that refuses puts past [quota] bytes in all, like the gateway's per-account backup quota. */
+    private class QuotaStore(private val inner: InMemoryBackupBlobStore, private val quota: Int) : BackupBlobStore by inner {
+        override suspend fun put(name: String, data: ByteArray) {
+            val used = inner.objects.filterKeys { it != name }.values.sumOf { it.size }
+            if (used + data.size > quota) throw BackupQuotaExceededException("full")
+            inner.put(name, data)
+        }
+    }
+
+    @Test
+    fun `a full quota retires old generations instead of locking out the new one`() = runTest {
+        val quoted = QuotaStore(store, quota = 300_000)
+        val engine = BackupEngine(quoted, source, clock, dispatchers, chunker)
+        val first = engine.createBackup(keys, 1)
+        source.streams = mapOf("db" to Random(50).nextBytes(120_000))
+        val second = engine.createBackup(keys, 2)
+        // Two unrelated 120 kB generations fill most of the quota; a third cannot fit beside both.
+        source.streams = mapOf("db" to Random(51).nextBytes(120_000))
+        val third = engine.createBackup(keys, 3)
+        assertEquals(setOf("manifest/${second.backupIdHex}", "manifest/${third.backupIdHex}"), manifests())
+        assertTrue("manifest/${first.backupIdHex}" !in manifests())
+        assertTrue(third.reusedChunks > 0, "chunks the refused attempt uploaded are reused")
+        val sink = RecordingRestoreSink()
+        BackupRestorer(store, dispatchers).restore(recovery, sink)
+        assertArrayEquals(source.streams.getValue("db"), sink.committed["db"])
+
+        // A generation that cannot fit even alone still fails, and nothing that restores is lost.
+        source.streams = mapOf("db" to Random(52).nextBytes(400_000))
+        assertThrows<BackupQuotaExceededException> { engine.createBackup(keys, 4) }
+        assertTrue("manifest/${third.backupIdHex}" in manifests())
+        val again = RecordingRestoreSink()
+        BackupRestorer(store, dispatchers).restore(recovery, again, third.backupIdHex)
+        assertTrue(again.didCommit)
+    }
 }
