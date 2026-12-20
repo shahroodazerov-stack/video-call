@@ -132,6 +132,9 @@
     <string name="settings_security_alerts_summary">किसी संपर्क का सुरक्षा कोड बदलने पर सूचना पाएं</string>
     <string name="settings_security_block_verified">सत्यापित संपर्कों को मैसेज रोकें</string>
     <string name="settings_security_block_verified_summary">सत्यापित संपर्क का कोड बदलने पर भेजने से पहले पूछें</string>
+    <string name="settings_security_keyboard_section">कीबोर्ड</string>
+    <string name="settings_security_incognito_keyboard">गुप्त कीबोर्ड</string>
+    <string name="settings_security_incognito_keyboard_summary">आपके कीबोर्ड से कहता है कि Aether में आप जो लिखते हैं उससे न सीखे और न सिंक करे। इसे मानना कीबोर्ड पर निर्भर है।</string>
     <plurals name="settings_security_code_changes">
         <item quantity="one">इस डिवाइस पर सुरक्षा कोड का %1$d बदलाव दर्ज है।</item>
         <item quantity="other">इस डिवाइस पर सुरक्षा कोड के %1$d बदलाव दर्ज हैं।</item>

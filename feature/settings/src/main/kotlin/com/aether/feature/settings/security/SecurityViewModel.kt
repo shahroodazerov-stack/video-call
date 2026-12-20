@@ -239,6 +239,10 @@ class SecurityViewModel @Inject constructor(
         viewModelScope.launch { securityPreferences.setTwoStepPinReminders(enabled) }
     }
 
+    fun setIncognitoKeyboard(enabled: Boolean) {
+        viewModelScope.launch { securityPreferences.setIncognitoKeyboard(enabled) }
+    }
+
     /** Fetches a server challenge; the screen then runs the platform UI with [SecurityUiState.pendingPasskeyRequestJson]. */
     fun startPasskeyCreation() {
         viewModelScope.launch {

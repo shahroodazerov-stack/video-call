@@ -37,13 +37,16 @@ class SecurityPreferencesTest {
     @Test
     fun `defaults are protective and every toggle persists`() = runTest(UnconfinedTestDispatcher()) {
         val repo = repository()
-        assertEquals(SecurityPreferences(true, true, true), repo.preferences.first())
+        assertEquals(SecurityPreferences(true, true, true, incognitoKeyboard = false), repo.preferences.first())
         assertTrue(repo.safetyNumberChangeAlerts.first())
+        assertFalse(repo.incognitoKeyboard.first())
 
         repo.setSafetyNumberChangeAlerts(false)
         repo.setBlockSendOnVerifiedChange(false)
         repo.setTwoStepPinReminders(false)
-        assertEquals(SecurityPreferences(false, false, false), repo.preferences.first())
+        repo.setIncognitoKeyboard(true)
+        assertEquals(SecurityPreferences(false, false, false, incognitoKeyboard = true), repo.preferences.first())
+        assertTrue(repo.incognitoKeyboard.first())
         assertFalse(repo.safetyNumberChangeAlerts.first())
         assertTrue(File(dir, SecurityPreferencesRepository.FILE_NAME).readText().contains("false"))
     }

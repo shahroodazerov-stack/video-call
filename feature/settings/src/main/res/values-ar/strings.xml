@@ -144,6 +144,9 @@
     <string name="settings_security_alerts_summary">تلقَّ إشعارًا عند تغيّر رمز الأمان لجهة اتصال</string>
     <string name="settings_security_block_verified">تعليق الرسائل إلى جهات الاتصال الموثّقة</string>
     <string name="settings_security_block_verified_summary">إذا تغيّر رمز جهة اتصال موثّقة، اسأل قبل الإرسال</string>
+    <string name="settings_security_keyboard_section">لوحة المفاتيح</string>
+    <string name="settings_security_incognito_keyboard">لوحة مفاتيح متخفية</string>
+    <string name="settings_security_incognito_keyboard_summary">تطلب من لوحة المفاتيح ألا تتعلّم مما تكتبه في Aether أو تزامنه. يعود قرار الالتزام بذلك إلى لوحة المفاتيح.</string>
     <plurals name="settings_security_code_changes">
         <item quantity="zero">لم يُسجَّل أي تغيير في رموز الأمان على هذا الجهاز.</item>
         <item quantity="one">سُجّل تغيير واحد في رمز الأمان على هذا الجهاز.</item>

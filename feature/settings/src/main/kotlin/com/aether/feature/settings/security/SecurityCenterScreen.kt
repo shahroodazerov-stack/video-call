@@ -98,6 +98,7 @@ fun SecurityCenterRoute(
             onPinReminders = viewModel::setPinReminders,
             onSafetyAlerts = viewModel::setSafetyNumberAlerts,
             onBlockOnVerifiedChange = viewModel::setBlockSendOnVerifiedChange,
+            onIncognitoKeyboard = viewModel::setIncognitoKeyboard,
             onManageDevices = onManageDevices,
             onVerifyAudit = viewModel::refreshAudit,
             onMessageShown = viewModel::consumeMessage,
@@ -124,6 +125,7 @@ class SecurityActions(
     val onVerifyAudit: () -> Unit,
     val onMessageShown: () -> Unit,
     val onDeleteAccount: () -> Unit,
+    val onIncognitoKeyboard: (Boolean) -> Unit = {},
 )
 
 private enum class PinDialogMode { Create, Change, Disable }
@@ -189,6 +191,17 @@ fun SecurityCenterScreen(state: SecurityUiState, onBack: () -> Unit, actions: Se
                     summary = stringResource(R.string.settings_security_block_verified_summary),
                     checked = state.preferences.blockSendOnVerifiedChange,
                     onCheckedChange = actions.onBlockOnVerifiedChange,
+                )
+            }
+        }
+        item(key = "keyboard") {
+            SettingsSection(title = stringResource(R.string.settings_security_keyboard_section)) {
+                SettingsSwitchRow(
+                    title = stringResource(R.string.settings_security_incognito_keyboard),
+                    summary = stringResource(R.string.settings_security_incognito_keyboard_summary),
+                    checked = state.preferences.incognitoKeyboard,
+                    onCheckedChange = actions.onIncognitoKeyboard,
+                    modifier = Modifier.testTag(SecurityTestTags.INCOGNITO_KEYBOARD),
                 )
             }
         }
@@ -499,5 +512,6 @@ object SecurityTestTags {
     const val PIN_NEW = "security-pin-new"
     const val PIN_CONFIRM = "security-pin-confirm"
     const val PIN_SAVE = "security-pin-save"
+    const val INCOGNITO_KEYBOARD = "security-incognito-keyboard"
     const val MESSAGE = "security-message"
 }

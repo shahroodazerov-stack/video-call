@@ -5,7 +5,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 
-/** Security-notification behaviour read by the chat layer when a contact's identity key changes (Phase 169). */
+/** Security behaviour: identity-key change handling (Phase 169) and the incognito keyboard (rework 033). */
 @Serializable
 data class SecurityPreferences(
     /** Show the "security code changed" banner (and a notification) when any contact's key changes. */
@@ -14,6 +14,8 @@ data class SecurityPreferences(
     val blockSendOnVerifiedChange: Boolean = true,
     /** Ask for the Two-Step Verification PIN periodically so it is not forgotten. */
     val twoStepPinReminders: Boolean = true,
+    /** Ask keyboards not to learn from (or sync) anything typed in the app (`IME_FLAG_NO_PERSONALIZED_LEARNING`). */
+    val incognitoKeyboard: Boolean = false,
 )
 
 class SecurityPreferencesRepository(private val store: JsonPreferencesStore<SecurityPreferences>) {
@@ -25,7 +27,11 @@ class SecurityPreferencesRepository(private val store: JsonPreferencesStore<Secu
 
     suspend fun setBlockSendOnVerifiedChange(enabled: Boolean) = store.update { it.copy(blockSendOnVerifiedChange = enabled) }
 
+    val incognitoKeyboard: Flow<Boolean> = preferences.map { it.incognitoKeyboard }.distinctUntilChanged()
+
     suspend fun setTwoStepPinReminders(enabled: Boolean) = store.update { it.copy(twoStepPinReminders = enabled) }
+
+    suspend fun setIncognitoKeyboard(enabled: Boolean) = store.update { it.copy(incognitoKeyboard = enabled) }
 
     companion object {
         const val FILE_NAME = "aether_security_preferences.json"

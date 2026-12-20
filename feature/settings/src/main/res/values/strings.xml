@@ -139,6 +139,9 @@
     <string name="settings_security_alerts_summary">Get notified when a contact’s security code changes</string>
     <string name="settings_security_block_verified">Hold messages to verified contacts</string>
     <string name="settings_security_block_verified_summary">If a verified contact’s code changes, ask before sending</string>
+    <string name="settings_security_keyboard_section">Keyboard</string>
+    <string name="settings_security_incognito_keyboard">Incognito keyboard</string>
+    <string name="settings_security_incognito_keyboard_summary">Asks your keyboard not to learn from or sync what you type in Aether. Keyboards decide whether to honour it.</string>
     <plurals name="settings_security_code_changes">
         <item quantity="one">%1$d security code change recorded on this device.</item>
         <item quantity="other">%1$d security code changes recorded on this device.</item>

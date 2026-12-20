@@ -39,6 +39,8 @@ import com.aether.core.common.navigation.AetherDestination
 import com.aether.core.common.navigation.AetherLinks
 import com.aether.core.crypto.secure.SecureWindowController
 import com.aether.core.crypto.secure.SecureWindowHost
+import com.aether.core.database.prefs.SecurityPreferencesRepository
+import com.aether.core.designsystem.input.IncognitoKeyboard
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.designsystem.theme.prefs.ThemePreferencesRepository
 import com.aether.core.webrtc.notification.CallIntents
@@ -58,6 +60,9 @@ class MainActivity :
 
     @Inject
     lateinit var themePreferences: ThemePreferencesRepository
+
+    @Inject
+    lateinit var securityPreferences: SecurityPreferencesRepository
 
     @Inject
     lateinit var pendingShare: PendingShareStore
@@ -87,12 +92,15 @@ class MainActivity :
             AetherTheme(repository = themePreferences) {
                 val route by startup.route.collectAsStateWithLifecycle()
                 val link by deepLink.collectAsStateWithLifecycle()
+                val incognito by securityPreferences.incognitoKeyboard.collectAsStateWithLifecycle(initialValue = false)
                 // Test tags double as UiAutomator resource ids, so the macrobenchmarks (phases 181-183) can find lists.
-                Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
-                    when (val current = route) {
-                        StartRoute.Pending -> Unit
-                        StartRoute.SecureStorageUnavailable -> SecureStorageUnavailable(onRetry = startup::retry)
-                        is StartRoute.Graph -> AetherNavHost(start = current.start, deepLink = link)
+                IncognitoKeyboard(enabled = incognito) {
+                    Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
+                        when (val current = route) {
+                            StartRoute.Pending -> Unit
+                            StartRoute.SecureStorageUnavailable -> SecureStorageUnavailable(onRetry = startup::retry)
+                            is StartRoute.Graph -> AetherNavHost(start = current.start, deepLink = link)
+                        }
                     }
                 }
             }

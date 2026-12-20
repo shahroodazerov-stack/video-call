@@ -135,6 +135,9 @@
     <string name="settings_security_alerts_summary">Recibe un aviso cuando cambie el código de seguridad de un contacto</string>
     <string name="settings_security_block_verified">Retener mensajes a contactos verificados</string>
     <string name="settings_security_block_verified_summary">Si cambia el código de un contacto verificado, pregunta antes de enviar</string>
+    <string name="settings_security_keyboard_section">Teclado</string>
+    <string name="settings_security_incognito_keyboard">Teclado de incógnito</string>
+    <string name="settings_security_incognito_keyboard_summary">Pide a tu teclado que no aprenda ni sincronice lo que escribes en Aether. Cada teclado decide si lo respeta.</string>
     <plurals name="settings_security_code_changes">
         <item quantity="one">%1$d cambio de código de seguridad registrado en este dispositivo.</item>
         <item quantity="many">%1$d cambios de código de seguridad registrados en este dispositivo.</item>

@@ -135,6 +135,9 @@
     <string name="settings_security_alerts_summary">Être averti quand le code de sécurité d’un contact change</string>
     <string name="settings_security_block_verified">Retenir les messages aux contacts vérifiés</string>
     <string name="settings_security_block_verified_summary">Si le code d’un contact vérifié change, demander avant d’envoyer</string>
+    <string name="settings_security_keyboard_section">Clavier</string>
+    <string name="settings_security_incognito_keyboard">Clavier incognito</string>
+    <string name="settings_security_incognito_keyboard_summary">Demande à votre clavier de ne pas apprendre ni synchroniser ce que vous tapez dans Aether. Le clavier décide de le respecter.</string>
     <plurals name="settings_security_code_changes">
         <item quantity="one">%1$d changement de code de sécurité enregistré sur cet appareil.</item>
         <item quantity="many">%1$d changements de code de sécurité enregistrés sur cet appareil.</item>
