@@ -289,13 +289,13 @@ class RelayClient(
             }
             forceRefresh = false
             breaker.onSuccess()
-            backoff.reset()
             runSession(connection, link)
         }
     }
 
     private suspend fun failed(error: Throwable) {
-        if (connectivity.link.value.usable) breaker.onFailure()
+        // A failure while offline says nothing about the gateway: hand a half-open trial back instead of counting it.
+        if (connectivity.link.value.usable) breaker.onFailure() else breaker.release()
         val delayMillis = backoff.next()
         SafeLogger.i(TAG) { "connect failed (${error.javaClass.simpleName}); retry in ${delayMillis}ms" }
         _state.value = ConnectionState.WaitingToRetry(delayMillis, backoff.attempts)
@@ -340,6 +340,7 @@ class RelayClient(
             launch { for (f in session.streams.control) _control.emit(f) },
         )
         val beat = heartbeat.start(this)
+        val startedNanos = clock.monotonicNanos()
         _session.value = session
         _state.value = ConnectionState.Connected(connection.kind)
         SafeLogger.i(TAG) { "connected over ${connection.kind}" }
@@ -351,7 +352,18 @@ class RelayClient(
         reader.join()
         pumps.forEach { it.join() }
         SafeLogger.i(TAG) { "session ended (${cause?.javaClass?.simpleName ?: "closed"})" }
-        if (cause != null) failed(cause)
+        // Backoff resets only once a session has proven stable; a gateway that accepts and promptly drops (or
+        // cleanly closes) connections is retried with growing delays instead of in a tight loop.
+        val stable = clock.monotonicNanos() - startedNanos >= STABLE_SESSION_NANOS
+        if (stable) backoff.reset()
+        when {
+            cause != null -> failed(cause)
+            !stable -> {
+                val delayMillis = backoff.next()
+                _state.value = ConnectionState.WaitingToRetry(delayMillis, backoff.attempts)
+                sleepOrWake(delayMillis, resettable = true)
+            }
+        }
     }
 
     private companion object {
@@ -360,5 +372,6 @@ class RelayClient(
         const val SIGNAL_BUFFER = 64
         const val MIN_BREAKER_POLL_MS = 1_000L
         const val MIGRATION_PROBE_MS = 5_000L
+        const val STABLE_SESSION_NANOS = 30_000_000_000L
     }
 }

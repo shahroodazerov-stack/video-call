@@ -62,4 +62,16 @@ class BackoffAndBreakerTest {
         breaker.trip(60_000)
         assertEquals(3_000, breaker.remainingOpenMillis(), "server hints are clamped to the max")
     }
+
+    @Test
+    fun `a released half-open trial does not wedge the breaker`() {
+        val clock = FakeClock()
+        val breaker = CircuitBreaker(clock, failureThreshold = 1, openMillis = 1_000)
+        breaker.onFailure()
+        clock.advanceBy(1_000)
+        assertTrue(breaker.tryAcquire())
+        breaker.release()
+        assertEquals(CircuitBreaker.State.HALF_OPEN, breaker.state())
+        assertTrue(breaker.tryAcquire(), "the trial is available again")
+    }
 }

@@ -55,6 +55,15 @@ class CircuitBreaker(
         trialInFlight = false
     }
 
+    /**
+     * Gives back an acquired attempt that says nothing about the gateway (e.g. it failed because the device lost its
+     * network). Without this a HALF_OPEN trial abandoned that way would stay "in flight" and refuse every later
+     * attempt.
+     */
+    fun release() = synchronized(lock) {
+        trialInFlight = false
+    }
+
     fun onFailure() = synchronized(lock) {
         refresh()
         trialInFlight = false

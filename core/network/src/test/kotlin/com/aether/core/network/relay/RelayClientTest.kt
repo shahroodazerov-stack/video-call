@@ -153,6 +153,25 @@ class RelayClientTest {
     }
 
     @Test
+    fun `a gateway that closes sessions right away is retried with backoff, not in a tight loop`() = runTest {
+        val gateway = ScriptedGateway(backgroundScope)
+        val relay = client(gateway, FakeConnectivity())
+        relay.start(backgroundScope)
+        // Every accepted session is closed cleanly by the server as soon as it is up.
+        backgroundScope.launch {
+            var closed = 0
+            while (true) {
+                relay.session.first { it != null }
+                gateway.pipes.drop(closed).forEach { it.server.close("going away") }
+                closed = gateway.pipes.size
+                runCatching { relay.session.first { it == null } }
+            }
+        }
+        advanceTimeBy(10_000)
+        assertTrue(gateway.pipes.size in 2..12, "connections in 10 s: ${gateway.pipes.size}")
+    }
+
+    @Test
     fun `circuit opens after repeated failures instead of hammering the gateway`() = runTest {
         val gateway = ScriptedGateway(backgroundScope)
         repeat(50) { gateway.failures += TransportException("503") }
