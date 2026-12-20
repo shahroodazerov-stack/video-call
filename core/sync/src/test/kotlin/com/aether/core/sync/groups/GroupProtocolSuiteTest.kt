@@ -1,8 +1,11 @@
 package com.aether.core.sync.groups
 
 import com.aether.core.common.id.Ulid
+import com.aether.core.database.entity.MessageEntity
+import com.aether.core.database.model.GroupRole
 import com.aether.core.database.model.MemberStatus
 import com.aether.core.database.model.MessageType
+import com.aether.core.database.model.SystemEvent
 import com.aether.core.proto.wire.EncryptedMessage
 import com.aether.core.sync.chat.ChecklistIds
 import com.aether.core.sync.chat.OutgoingContent
@@ -70,6 +73,50 @@ class GroupProtocolSuiteTest {
         assertEquals(listOf("before", "gap", "welcome back"), bob.texts(id).filter { it in TEXTS })
         assertEquals(listOf("before", "welcome back"), carol.texts(id).filter { it in TEXTS })
         assertTrue(carol.failures().none { it.startsWith("DECRYPT_") })
+    }
+
+    private suspend fun Device.notices(groupId: Ulid): List<MessageEntity> = db.messageDao().observeLatest(groupId, 500).first()
+        .map { it.message }.filter { it.type == MessageType.SYSTEM }.sortedBy { it.id }
+
+    @Test
+    fun `membership and info changes leave the same notices on every member, never unread`() = runBlocking<Unit> {
+        val id = groupOfThree()
+        assertEquals(listOf(SystemEvent.GROUP_CREATED), alice.notices(id).map { it.systemEvent })
+        listOf(bob, carol).forEach { member ->
+            val joined = member.notices(id).single()
+            assertEquals(SystemEvent.MEMBERS_ADDED, joined.systemEvent)
+            assertEquals(alice.userId, joined.senderUserId)
+            assertEquals(member.userId, joined.systemArgs)
+            assertEquals(0, member.db.chatDao().get(id)!!.unreadCount)
+        }
+
+        alice.groups.updateInfo(id, "Ops crew", null)
+        alice.groups.setRole(id, bob.userId, GroupRole.ADMIN)
+        net.deliverAll()
+        bob.groups.removeMember(id, carol.userId)
+        net.deliverAll()
+
+        listOf(alice, bob).forEach { member ->
+            val byEvent = member.notices(id).associateBy { it.systemEvent }
+            assertEquals(member.name, 4, byEvent.size)
+            val renamed = byEvent.getValue(SystemEvent.GROUP_RENAMED)
+            val role = byEvent.getValue(SystemEvent.ROLE_CHANGED)
+            val removed = byEvent.getValue(SystemEvent.MEMBERS_REMOVED)
+            assertEquals("Ops crew", renamed.systemArgs)
+            assertEquals(bob.userId, role.systemArgs)
+            assertEquals(GroupRole.ADMIN.code.toLong(), role.systemValue)
+            assertEquals(carol.userId, removed.systemArgs)
+            val mine = listOf(member === alice, member === alice, member === bob)
+            assertEquals(member.name, mine, listOf(renamed, role, removed).map { it.isOutgoing })
+            assertEquals(member.name, 0, member.db.chatDao().get(id)!!.unreadCount)
+        }
+        // The removed member learns it too, from the one who removed them.
+        assertEquals(bob.userId, carol.notices(id).last { it.systemEvent == SystemEvent.MEMBERS_REMOVED }.senderUserId)
+
+        bob.groups.leave(id)
+        net.deliverAll()
+        assertEquals(bob.userId, alice.notices(id).single { it.systemEvent == SystemEvent.MEMBER_LEFT }.senderUserId)
+        assertTrue(bob.notices(id).single { it.systemEvent == SystemEvent.MEMBER_LEFT }.isOutgoing)
     }
 
     @Test
@@ -142,7 +189,7 @@ class GroupProtocolSuiteTest {
         // Each applied change left a notice naming its author; the refused one left none.
         listOf(alice, carol).forEach { member ->
             val notices = member.db.messageDao().observeLatest(id, limit = 50).first()
-                .map { it.message }.filter { it.type == MessageType.SYSTEM }.sortedBy { it.id }
+                .map { it.message }.filter { it.systemEvent == SystemEvent.DISAPPEARING_TIMER }.sortedBy { it.id }
             assertEquals(member.name, listOf<Long?>(3_600L, null), notices.map { it.systemValue })
             assertTrue(member.name, notices.all { it.senderUserId == alice.userId && it.isOutgoing == (member === alice) })
         }

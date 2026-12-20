@@ -39,6 +39,7 @@ import com.aether.feature.home.model.ActivityKind
 import com.aether.feature.home.model.ChatPreview
 import com.aether.feature.home.model.ChatRowUi
 import com.aether.feature.home.model.LiveActivity
+import com.aether.feature.home.model.NoticeKind
 import com.aether.feature.home.model.PreviewKind
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
@@ -173,8 +174,8 @@ private fun secondLine(row: ChatRowUi): SecondLine {
             }
             SecondLine(sender, body, live = false, draft = false)
         }
-        is ChatPreview.TimerNotice -> {
-            val body = stringResource(if (preview.on) R.string.home_preview_timer_on else R.string.home_preview_timer_off)
+        is ChatPreview.Notice -> {
+            val body = noticeLabel(preview.kind)
             val sender = when {
                 preview.fromSelf -> stringResource(R.string.home_you) + ":"
                 preview.sender != null -> preview.sender + ":"
@@ -196,6 +197,23 @@ private fun activityText(activity: LiveActivity): String {
             ?: stringResource(R.string.home_recording_video)
     }
 }
+
+@Composable
+private fun noticeLabel(kind: NoticeKind): String = stringResource(
+    when (kind) {
+        NoticeKind.TimerOn -> R.string.home_preview_timer_on
+        NoticeKind.TimerOff -> R.string.home_preview_timer_off
+        NoticeKind.Created -> R.string.home_preview_group_created
+        NoticeKind.Added -> R.string.home_preview_members_added
+        NoticeKind.AddedYou -> R.string.home_preview_added_you
+        NoticeKind.Removed -> R.string.home_preview_members_removed
+        NoticeKind.Left -> R.string.home_preview_left
+        NoticeKind.RoleChanged -> R.string.home_preview_role_changed
+        NoticeKind.Renamed -> R.string.home_preview_renamed
+        NoticeKind.IconChanged -> R.string.home_preview_icon_changed
+        NoticeKind.DescriptionChanged -> R.string.home_preview_description_changed
+    },
+)
 
 @Composable
 internal fun kindLabel(kind: PreviewKind): String = stringResource(

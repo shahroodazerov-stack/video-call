@@ -17,17 +17,37 @@ import java.time.Instant
 object SystemNotices {
     /** Records that [actor] set the chat's disappearing timer to [seconds] (`null` = off); [id] is the change's id. */
     suspend fun timerChanged(messages: MessageDao, id: Ulid, chatId: Ulid, actor: String, own: Boolean, seconds: Long?, at: Instant) {
+        record(messages, Notice(id, chatId, actor, own, at), SystemEvent.DISAPPEARING_TIMER, value = seconds)
+    }
+
+    /**
+     * Records [event] by [Notice.actor]; [value] and [args] are the event's arguments (see [SystemEvent]). A notice
+     * whose id is already stored (a redelivered change) is not written twice.
+     */
+    suspend fun record(messages: MessageDao, notice: Notice, event: SystemEvent, value: Long? = null, args: String? = null) {
         val row = MessageEntity(
-            id = id,
-            chatId = chatId,
-            senderUserId = actor,
-            isOutgoing = own,
+            id = notice.id,
+            chatId = notice.chatId,
+            senderUserId = notice.actor,
+            isOutgoing = notice.own,
             type = MessageType.SYSTEM,
-            status = if (own) MessageStatus.SENT else MessageStatus.RECEIVED,
-            timestamp = at,
-            systemEvent = SystemEvent.DISAPPEARING_TIMER,
-            systemValue = seconds,
+            status = if (notice.own) MessageStatus.SENT else MessageStatus.RECEIVED,
+            timestamp = notice.at,
+            systemEvent = event,
+            systemValue = value,
+            systemArgs = args,
         )
         messages.insertIncoming(MessageBundle(row), countAsUnread = false, mentionsSelf = false)
     }
+
+    /** Packs member ids for `system_args`. */
+    fun members(ids: Collection<String>): String = ids.joinToString(SEPARATOR)
+
+    /** Unpacks [members]. */
+    fun membersOf(args: String?): List<String> = args?.split(SEPARATOR)?.filter { it.isNotEmpty() }.orEmpty()
+
+    /** Where and by whom: [id] is the change's id (the operation's, or a fresh one for a local change). */
+    data class Notice(val id: Ulid, val chatId: Ulid, val actor: String, val own: Boolean, val at: Instant)
+
+    private const val SEPARATOR = ","
 }

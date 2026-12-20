@@ -111,6 +111,24 @@ data class LinkPreviewUi(
 @Immutable
 data class TimerNoticeUi(val seconds: Long?)
 
+/** What a group notice records (the chat timeline's centred line). */
+enum class GroupNoticeKind { CREATED, ADDED, REMOVED, LEFT, ROLE_CHANGED, RENAMED, ICON_CHANGED, DESCRIPTION_CHANGED }
+
+enum class NoticeRole { OWNER, ADMIN, MODERATOR, MEMBER }
+
+/** A member a notice names: the local user reads as "you". [name] is filled in when the timeline is paged. */
+@Immutable
+data class NoticeTarget(val userId: String, val isSelf: Boolean, val name: String)
+
+/** A group change notice; [role] is set for [GroupNoticeKind.ROLE_CHANGED], [text] (the new name) for RENAMED. */
+@Immutable
+data class GroupNoticeUi(
+    val kind: GroupNoticeKind,
+    val targets: ImmutableList<NoticeTarget> = persistentListOf(),
+    val role: NoticeRole? = null,
+    val text: String? = null,
+)
+
 /** Everything one bubble renders, mapped off the main thread from Room rows (paging transform). */
 @Immutable
 data class MessageUiModel(
@@ -145,6 +163,7 @@ data class MessageUiModel(
     val threadReplyCount: Int = 0,
     val canEdit: Boolean = false,
     val timerNotice: TimerNoticeUi? = null,
+    val groupNotice: GroupNoticeUi? = null,
 ) {
     val isForwarded: Boolean get() = forwardCount > 0
     val isFrequentlyForwarded: Boolean get() = forwardCount >= FREQUENT_FORWARD

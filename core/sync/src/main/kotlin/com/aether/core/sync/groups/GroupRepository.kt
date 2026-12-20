@@ -13,6 +13,7 @@ import com.aether.core.database.DatabaseTransactionRunner
 import com.aether.core.database.dao.ChatDao
 import com.aether.core.database.dao.CommunityDao
 import com.aether.core.database.dao.GroupDao
+import com.aether.core.database.dao.MessageDao
 import com.aether.core.database.dao.UserDao
 import com.aether.core.database.entity.ChatEntity
 import com.aether.core.database.entity.GroupEntity
@@ -21,10 +22,12 @@ import com.aether.core.database.entity.UserEntity
 import com.aether.core.database.model.ChatType
 import com.aether.core.database.model.GroupRole
 import com.aether.core.database.model.MemberStatus
+import com.aether.core.database.model.SystemEvent
 import com.aether.core.database.relation.GroupMemberWithUser
 import com.aether.core.proto.WireIds.toByteString
 import com.aether.core.proto.wire.GroupEvent
 import com.aether.core.proto.wire.groupEvent
+import com.aether.core.sync.chat.SystemNotices
 import com.aether.core.sync.crdt.HybridLogicalClock
 import com.aether.core.sync.fanout.SenderKeyDistributor
 import com.google.protobuf.ByteString
@@ -63,8 +66,16 @@ class GroupRepository(
     private val scope: CoroutineScope,
     private val adminLog: GroupAdminLog,
     private val communities: CommunityDao,
+    /** Where timeline notices of the local user's changes go (`null` writes none). */
+    private val messages: MessageDao? = null,
 ) {
     private fun now(): Instant = Instant.ofEpochMilli(clock.nowMillis())
+
+    /** Records the local user's change [event] in the group's timeline. Call inside the change's transaction. */
+    private suspend fun notice(groupId: Ulid, selfId: String, at: Instant, event: SystemEvent, value: Long? = null, args: String? = null) {
+        val dao = messages ?: return
+        SystemNotices.record(dao, SystemNotices.Notice(ulids.next(), groupId, selfId, own = true, at = at), event, value, args)
+    }
 
     // region Queries
 
@@ -171,6 +182,7 @@ class GroupRepository(
             others.map { GroupMemberEntity(id, it, GroupRole.MEMBER, MemberStatus.ACTIVE, addedBy = selfId, joinedAt = at) }
         transaction {
             groups.create(ChatEntity(id = id, type = ChatType.GROUP, title = name, createdAt = at, updatedAt = at), group, members)
+            notice(id, selfId, at, SystemEvent.GROUP_CREATED)
             if (others.isNotEmpty()) {
                 val community = spec.communityId?.let { communities.get(it) }
                 events.send(id, others, GroupEvents.snapshot(group, members, selfId, spec.avatarJpeg, at.toEpochMilli(), community))
@@ -193,6 +205,10 @@ class GroupRepository(
         transaction {
             groups.setInfo(groupId, normalized, desc, at)
             chats.setTitle(groupId, normalized, at)
+            when {
+                normalized != group.name -> notice(groupId, selfId, at, SystemEvent.GROUP_RENAMED, args = normalized)
+                desc != group.description -> notice(groupId, selfId, at, SystemEvent.GROUP_DESCRIPTION_CHANGED)
+            }
             val icon = avatars.read(groupId, group.avatarRemoteId) ?: ByteArray(0)
             events.broadcast(groupId, recipients(groupId), metadataEvent(group, selfId, normalized, desc, icon, at))
         }
@@ -207,6 +223,7 @@ class GroupRepository(
         val selfId = self()
         transaction {
             groups.upsert(group.copy(avatarRemoteId = version, updatedAt = at))
+            if (version != group.avatarRemoteId) notice(groupId, selfId, at, SystemEvent.GROUP_ICON_CHANGED)
             events.broadcast(
                 groupId,
                 recipients(groupId),
@@ -290,6 +307,7 @@ class GroupRepository(
     /** Sends MEMBERS_ADDED (or JOIN_APPROVED) to everyone and a full snapshot to the newcomers. Call inside a transaction. */
     internal suspend fun announceNewMembers(groupId: Ulid, actor: String, newcomers: List<String>, type: GroupEvent.Type, at: Instant) {
         val group = groups.get(groupId) ?: throw GroupException.NotFound()
+        notice(groupId, actor, at, SystemEvent.MEMBERS_ADDED, args = SystemNotices.members(newcomers))
         val active = groups.activeMembers(groupId)
         val everyone = active.map { it.userId }.filter { it != actor && it !in newcomers }
         events.broadcast(
@@ -322,6 +340,7 @@ class GroupRepository(
             val newEpoch = groups.applyMembershipChanges(groupId, listOf(target.copy(status = MemberStatus.REMOVED, hlc = hlc.now())), at)
             val remaining = groups.activeMembers(groupId).map { it.userId }.filter { it != selfId }
             val removal = membershipEvent(groupId, GroupEvent.Type.MEMBERS_REMOVED, selfId, listOf(userId), newEpoch, at)
+            notice(groupId, selfId, at, SystemEvent.MEMBERS_REMOVED, args = userId)
             // Remaining members get it under the rotated chain (sealing rotates first); the removed member pairwise only.
             if (remaining.isNotEmpty()) events.broadcast(groupId, remaining, removal)
             events.send(groupId, listOf(userId), removal)
@@ -352,6 +371,7 @@ class GroupRepository(
             }
             val me = requireNotNull(groups.member(groupId, selfId))
             val epoch = groups.applyMembershipChanges(groupId, listOf(me.copy(status = MemberStatus.LEFT, hlc = hlc.now())), at)
+            notice(groupId, selfId, at, SystemEvent.MEMBER_LEFT)
             events.send(
                 groupId,
                 others.map { it.userId },
@@ -373,6 +393,7 @@ class GroupRepository(
             }
             groups.setRole(groupId, userId, role, hlc.now())
             if (role == GroupRole.OWNER) groups.setRole(groupId, selfId, GroupRole.ADMIN, hlc.now())
+            notice(groupId, selfId, at, SystemEvent.ROLE_CHANGED, value = role.code.toLong(), args = userId)
             events.broadcast(groupId, recipients(groupId), roleEvent(groupId, selfId, userId, role, at))
             if (GroupPermissionEngine.isAdmin(role)) handOverAdminLogKey(groupId, selfId, userId, at)
         }

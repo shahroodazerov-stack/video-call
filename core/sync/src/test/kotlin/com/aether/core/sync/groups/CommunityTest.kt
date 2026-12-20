@@ -2,7 +2,7 @@ package com.aether.core.sync.groups
 
 import com.aether.core.database.model.GroupRole
 import com.aether.core.database.model.MemberStatus
-import java.time.Instant
+import com.aether.core.database.model.MessageType
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -49,7 +49,8 @@ class CommunityTest {
         alice.sendGroupText(feed, "Meeting on Friday")
         bob.sendGroupText(feed, "spam")
         net.deliverAll()
-        assertEquals(1, bob.db.messageDao().countNewerThan(feed, Instant.EPOCH))
+        val posts = bob.db.messageDao().observeLatest(feed, 50).first().map { it.message }.filter { it.type != MessageType.SYSTEM }
+        assertEquals(listOf("Meeting on Friday"), posts.map { it.body })
 
         val topic = alice.communities.addTopic(id, "Garden")
         assertEquals(listOf(carol.userId), alice.communities.addMembers(id, listOf(carol.userId)))

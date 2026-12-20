@@ -237,6 +237,7 @@ abstract class GroupsDataModule {
             @GroupsScope scope: CoroutineScope,
             adminLog: GroupAdminLog,
             communities: CommunityDao,
+            messages: MessageDao,
         ): GroupRepository = GroupRepository(
             transaction,
             groups,
@@ -252,6 +253,7 @@ abstract class GroupsDataModule {
             scope,
             adminLog,
             communities,
+            messages,
         )
 
         @Provides
@@ -267,6 +269,7 @@ abstract class GroupsDataModule {
 
         @Provides
         @Singleton
+        @Suppress("LongParameterList") // One provider wiring the applier's collaborators; each is a distinct binding.
         fun provideGroupEventApplier(
             groups: GroupDao,
             chats: ChatDao,
@@ -278,6 +281,8 @@ abstract class GroupsDataModule {
             self: SelfUserId,
             @GroupsScope scope: CoroutineScope,
             handlers: Set<@JvmSuppressWildcards GroupEventHandler>,
-        ): GroupEventApplier = GroupEventApplier(groups, chats, users, communities, avatars, distributor, hlc, self, scope, handlers)
+            messages: MessageDao,
+        ): GroupEventApplier =
+            GroupEventApplier(groups, chats, users, communities, avatars, distributor, hlc, self, scope, handlers, messages)
     }
 }

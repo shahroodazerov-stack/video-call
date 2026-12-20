@@ -92,4 +92,6 @@ data class MessageEntity(
     @ColumnInfo(name = "system_event", defaultValue = "0") val systemEvent: SystemEvent = SystemEvent.NONE,
     /** The event's value: the new timer in seconds for [SystemEvent.DISAPPEARING_TIMER] (`null` = turned off). */
     @ColumnInfo(name = "system_value") val systemValue: Long? = null,
+    /** The event's text argument: member user ids (comma-separated) or a new group name; see [SystemEvent]. */
+    @ColumnInfo(name = "system_args") val systemArgs: String? = null,
 )

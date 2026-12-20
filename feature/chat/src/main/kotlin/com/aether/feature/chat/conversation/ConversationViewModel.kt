@@ -184,10 +184,19 @@ class ConversationViewModel @Inject constructor(
         val mapper = MessageUiMapper(self) { Instant.ofEpochMilli(clock.nowMillis()) }
         emitAll(
             anchor.flatMapLatest { position -> messages.timeline(chatId, position) }.map { paging ->
-                paging.map { TimelineItem.Message(mapper.map(it)) }.withDividers(boundary)
+                paging.map { TimelineItem.Message(withNoticeNames(mapper.map(it))) }.withDividers(boundary)
             },
         )
     }.cachedIn(viewModelScope)
+
+    /** Fills in the display names of the members a group notice names (runs in the paging transform, off main). */
+    private suspend fun withNoticeNames(message: MessageUiModel): MessageUiModel {
+        val notice = message.groupNotice?.takeIf { it.targets.isNotEmpty() } ?: return message
+        val named = notice.targets.map { target ->
+            if (target.isSelf) target else target.copy(name = chats.observeUser(target.userId).first()?.displayName ?: target.name)
+        }
+        return message.copy(groupNotice = notice.copy(targets = named.toImmutableList()))
+    }
 
     /** Pager anchor: `null` = live edge, otherwise the row position the pager loads around. */
     internal val anchorPosition: StateFlow<Int?> = anchor.asStateFlow()

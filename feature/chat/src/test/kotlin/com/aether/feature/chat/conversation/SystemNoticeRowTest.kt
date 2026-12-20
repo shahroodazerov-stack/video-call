@@ -1,0 +1,63 @@
+package com.aether.feature.chat.conversation
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import com.aether.core.designsystem.theme.AetherPalette
+import com.aether.core.designsystem.theme.AetherTheme
+import com.aether.feature.chat.conversation.components.SystemNoticeRow
+import com.aether.feature.chat.model.GroupNoticeKind
+import com.aether.feature.chat.model.GroupNoticeUi
+import com.aether.feature.chat.model.MessageKind
+import com.aether.feature.chat.model.NoticeRole
+import com.aether.feature.chat.model.NoticeTarget
+import com.aether.feature.chat.model.TimerNoticeUi
+import com.aether.feature.chat.testing.message
+import com.aether.feature.chat.ui.ChatFormatters
+import java.time.ZoneId
+import java.util.Locale
+import kotlinx.collections.immutable.persistentListOf
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/** Timeline notices read in the reader's language, with "You" for the local user's own changes. */
+@RunWith(RobolectricTestRunner::class)
+class SystemNoticeRowTest {
+    @get:Rule
+    val rule = createComposeRule()
+
+    private fun notice(n: Int, outgoing: Boolean, timer: TimerNoticeUi? = null, group: GroupNoticeUi? = null) =
+        message(n, outgoing = outgoing, body = null, kind = MessageKind.SYSTEM).copy(timerNotice = timer, groupNotice = group)
+
+    @Test
+    fun noticesNameTheActorAndTheMembers() {
+        val bob = NoticeTarget("bob", isSelf = false, name = "Bob")
+        val me = NoticeTarget("me", isSelf = true, name = "me")
+        val rows = listOf(
+            notice(1, outgoing = true, timer = TimerNoticeUi(3_600)),
+            notice(2, outgoing = false, timer = TimerNoticeUi(null)),
+            notice(3, outgoing = false, group = GroupNoticeUi(GroupNoticeKind.ADDED, persistentListOf(me, bob))),
+            notice(4, outgoing = true, group = GroupNoticeUi(GroupNoticeKind.ROLE_CHANGED, persistentListOf(bob), NoticeRole.ADMIN)),
+            notice(5, outgoing = false, group = GroupNoticeUi(GroupNoticeKind.RENAMED, text = "Ops crew")),
+            notice(6, outgoing = false, group = GroupNoticeUi(GroupNoticeKind.LEFT)),
+        )
+        rule.setContent {
+            AetherTheme(palette = AetherPalette.ObsidianVelvet) {
+                val formatters = ChatFormatters(LocalContext.current.resources, Locale.US, ZoneId.of("UTC"))
+                Column { rows.forEach { SystemNoticeRow(it, formatters) } }
+            }
+        }
+        listOf(
+            "You set disappearing messages to 1 hour",
+            "Alice turned off disappearing messages",
+            "Alice added you, Bob",
+            "You made Bob an admin",
+            "Alice renamed the group to “Ops crew”",
+            "Alice left",
+        ).forEach { rule.onNodeWithText(it).assertIsDisplayed() }
+    }
+}

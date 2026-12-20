@@ -16,6 +16,7 @@ import com.aether.feature.home.model.ActivityKind
 import com.aether.feature.home.model.ChatKind
 import com.aether.feature.home.model.ChatPreview
 import com.aether.feature.home.model.LiveActivity
+import com.aether.feature.home.model.NoticeKind
 import com.aether.feature.home.model.PreviewKind
 import java.time.Instant
 import java.time.ZoneId
@@ -89,11 +90,14 @@ class ChatRowMapperTest {
         val notice = message(outgoing = false, MessageType.SYSTEM, body = null)
             .copy(systemEvent = SystemEvent.DISAPPEARING_TIMER, systemValue = 3_600L)
         val group = mapper.map(item(chat(ChatType.GROUP), notice), now, null, mapOf("grace" to grace), "me")
-        assertEquals(ChatPreview.TimerNotice(on = true, fromSelf = false, sender = "Grace"), group.preview)
+        assertEquals(ChatPreview.Notice(NoticeKind.TimerOn, fromSelf = false, sender = "Grace"), group.preview)
         val off = notice.copy(isOutgoing = true, senderUserId = "me", status = MessageStatus.SENT, systemValue = null)
         val mine = mapper.map(item(chat(), off), now, null, emptyMap(), "me")
-        assertEquals(ChatPreview.TimerNotice(on = false, fromSelf = true, sender = null), mine.preview)
+        assertEquals(ChatPreview.Notice(NoticeKind.TimerOff, fromSelf = true, sender = null), mine.preview)
         assertNull(mine.tick)
+        val added = notice.copy(systemEvent = SystemEvent.MEMBERS_ADDED, systemValue = null, systemArgs = "bob,me")
+        val joined = mapper.map(item(chat(ChatType.GROUP), added), now, null, mapOf("grace" to grace), "me")
+        assertEquals(ChatPreview.Notice(NoticeKind.AddedYou, fromSelf = false, sender = "Grace"), joined.preview)
     }
 
     @Test

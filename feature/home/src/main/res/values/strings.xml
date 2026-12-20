@@ -104,4 +104,13 @@
     <string name="search_filter_unread">Unread</string>
     <string name="home_preview_timer_on">Set disappearing messages</string>
     <string name="home_preview_timer_off">Turned off disappearing messages</string>
+    <string name="home_preview_group_created">Created the group</string>
+    <string name="home_preview_members_added">Added members</string>
+    <string name="home_preview_added_you">Added you</string>
+    <string name="home_preview_members_removed">Removed a member</string>
+    <string name="home_preview_left">Left the group</string>
+    <string name="home_preview_role_changed">Changed a member\'s role</string>
+    <string name="home_preview_renamed">Renamed the group</string>
+    <string name="home_preview_icon_changed">Changed the group icon</string>
+    <string name="home_preview_description_changed">Changed the group description</string>
 </resources>

@@ -5,6 +5,7 @@ import com.aether.core.common.log.SafeLogger
 import com.aether.core.database.dao.ChatDao
 import com.aether.core.database.dao.CommunityDao
 import com.aether.core.database.dao.GroupDao
+import com.aether.core.database.dao.MessageDao
 import com.aether.core.database.dao.UserDao
 import com.aether.core.database.entity.ChatEntity
 import com.aether.core.database.entity.CommunityEntity
@@ -13,8 +14,11 @@ import com.aether.core.database.entity.GroupMemberEntity
 import com.aether.core.database.model.ChatType
 import com.aether.core.database.model.GroupRole
 import com.aether.core.database.model.MemberStatus
+import com.aether.core.database.model.SystemEvent
 import com.aether.core.proto.WireIds.toUlidOrNull
 import com.aether.core.proto.wire.GroupEvent
+import com.aether.core.sync.chat.SystemNotices
+import com.aether.core.sync.chat.SystemNotices.Notice
 import com.aether.core.sync.crdt.HybridLogicalClock
 import com.aether.core.sync.fanout.SenderKeyDistributor
 import com.aether.core.sync.inbound.InboundApplier
@@ -35,6 +39,8 @@ class GroupEventContext(
     val stamp: Long,
     val at: Instant,
     val selfId: String,
+    /** The event's operation id, which its timeline notice reuses. */
+    val operationId: Ulid,
 )
 
 /** Handles group event types owned by later phases (policy, admin log, invite links). */
@@ -61,6 +67,8 @@ class GroupEventApplier(
     private val self: SelfUserId,
     private val scope: CoroutineScope,
     private val handlers: Set<GroupEventHandler> = emptySet(),
+    /** Where timeline notices of applied changes go (`null` writes none). */
+    private val messages: MessageDao? = null,
 ) {
     suspend fun apply(item: Opened.Decrypted, receivedAt: Instant): Boolean {
         val event = item.content.groupEvent
@@ -70,11 +78,11 @@ class GroupEventApplier(
         hlc.observe(stamp)
         val at = event.ts.takeIf { it > 0 }?.let(Instant::ofEpochMilli) ?: receivedAt
         val selfId = self()
-        if (event.type == GroupEvent.Type.CREATED) return applySnapshot(groupId, event, item.senderUser, selfId, at)
+        if (event.type == GroupEvent.Type.CREATED) return applySnapshot(groupId, event, item.senderUser, selfId, at, operationId)
         val group = groups.get(groupId) ?: return false
         val senderMember = groups.member(groupId, item.senderUser)
         val senderRole = senderMember?.takeIf { it.status == MemberStatus.ACTIVE }?.role ?: GroupRole.UNKNOWN
-        val context = GroupEventContext(groupId, group, event, item.senderUser, senderRole, stamp, at, selfId)
+        val context = GroupEventContext(groupId, group, event, item.senderUser, senderRole, stamp, at, selfId, operationId)
         return when (event.type) {
             GroupEvent.Type.MEMBERS_ADDED -> addMembers(context, GroupAction.ADD_MEMBERS)
             GroupEvent.Type.JOIN_APPROVED -> addMembers(context, GroupAction.APPROVE_JOIN_REQUESTS)
@@ -89,7 +97,8 @@ class GroupEventApplier(
         }
     }
 
-    private suspend fun applySnapshot(groupId: Ulid, event: GroupEvent, sender: String, selfId: String, at: Instant): Boolean {
+    @Suppress("LongParameterList") // The snapshot's identity, author and time, each used.
+    private suspend fun applySnapshot(groupId: Ulid, event: GroupEvent, sender: String, selfId: String, at: Instant, id: Ulid): Boolean {
         val listed = GroupEvents.unpackUsers(event.members)
         val roles = listed.mapIndexed { i, user -> user to GroupEvents.roleFromNumber(event.memberRolesList.getOrElse(i) { 0 }) }.toMap()
         val existing = groups.get(groupId)
@@ -144,7 +153,12 @@ class GroupEventApplier(
         ensureUsers(listed, at)
         groups.applyMembershipChanges(groupId, rows, at)
         // Joining (or being re-added to) a group: every other member needs our sender key.
-        if (existing == null || selfId !in known) distributeLater(groupId, listed.filter { it != selfId })
+        if (existing == null || selfId !in known) {
+            distributeLater(groupId, listed.filter { it != selfId })
+            messages?.let {
+                SystemNotices.record(it, Notice(id, groupId, sender, sender == selfId, at), SystemEvent.MEMBERS_ADDED, args = selfId)
+            }
+        }
         return true
     }
 
@@ -191,6 +205,7 @@ class GroupEventApplier(
             )
         }
         groups.applyMembershipChanges(context.groupId, rows, context.at)
+        notice(context, SystemEvent.MEMBERS_ADDED, args = SystemNotices.members(added))
         val selfActive = groups.member(context.groupId, context.selfId)?.status == MemberStatus.ACTIVE
         if (selfActive) {
             distributeLater(
@@ -211,6 +226,7 @@ class GroupEventApplier(
             context.at,
         )
         distributor.forgetSenders(context.groupId, targets.map { it.userId })
+        notice(context, SystemEvent.MEMBERS_REMOVED, args = SystemNotices.members(targets.map { it.userId }))
         return true
     }
 
@@ -218,6 +234,7 @@ class GroupEventApplier(
         val leaving = groups.member(context.groupId, context.sender)?.takeIf { it.status == MemberStatus.ACTIVE } ?: return false
         groups.applyMembershipChanges(context.groupId, listOf(leaving.copy(status = MemberStatus.LEFT, hlc = context.stamp)), context.at)
         distributor.forgetSenders(context.groupId, listOf(context.sender))
+        notice(context, SystemEvent.MEMBER_LEFT)
         return true
     }
 
@@ -228,6 +245,7 @@ class GroupEventApplier(
         if (targetId == context.sender || !GroupPermissionEngine.canChangeRole(context.senderRole, target.role, newRole)) return false
         val changed = groups.setRole(context.groupId, targetId, newRole, context.stamp) > 0
         if (changed && newRole == GroupRole.OWNER) groups.setRole(context.groupId, context.sender, GroupRole.ADMIN, context.stamp)
+        if (changed) notice(context, SystemEvent.ROLE_CHANGED, value = newRole.code.toLong(), args = targetId)
         return changed
     }
 
@@ -243,7 +261,19 @@ class GroupEventApplier(
         val bytes = event.encryptedMetadata
         val version = if (bytes.isEmpty) null else avatars.write(context.groupId, bytes.toByteArray())
         groups.get(context.groupId)?.let { groups.upsert(it.copy(avatarRemoteId = version, updatedAt = context.at)) }
+        val before = context.group
+        when {
+            title != before.name -> notice(context, SystemEvent.GROUP_RENAMED, args = title)
+            version != before.avatarRemoteId -> notice(context, SystemEvent.GROUP_ICON_CHANGED)
+            description != before.description -> notice(context, SystemEvent.GROUP_DESCRIPTION_CHANGED)
+        }
         return true
+    }
+
+    private suspend fun notice(context: GroupEventContext, event: SystemEvent, value: Long? = null, args: String? = null) {
+        val dao = messages ?: return
+        val notice = Notice(context.operationId, context.groupId, context.sender, context.sender == context.selfId, context.at)
+        SystemNotices.record(dao, notice, event, value, args)
     }
 
     private suspend fun policyChanged(context: GroupEventContext): Boolean {

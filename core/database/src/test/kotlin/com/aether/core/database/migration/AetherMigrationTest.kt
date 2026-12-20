@@ -131,6 +131,32 @@ class AetherMigrationTest {
         }
     }
 
+    @Test
+    fun groupNoticesGetATextArgumentInVersion6() {
+        val name = "migration-5-6-messages.db"
+        helper.createDatabase(name, 5).use { db ->
+            db.execSQL(
+                "INSERT INTO chats (id, type, unread_count, unread_mention_count, is_marked_unread, is_archived, is_locked, " +
+                    "mute_mentions_override, is_screen_secure, created_at, updated_at, hlc, disappearing_timer_hlc) " +
+                    "VALUES ('01J0000000000000000000CHAT', 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)",
+            )
+            db.execSQL(
+                "INSERT INTO messages (id, chat_id, is_outgoing, type, status, timestamp, thread_reply_count, forward_count, " +
+                    "edit_version, is_revoked, is_view_once, is_silent, mentions_everyone, view_count, hlc, system_event, " +
+                    "system_value) VALUES ('01J00000000000000000000MSG', '01J0000000000000000000CHAT', 1, 15, 2, 0, 0, 0, 0, 0, 0, " +
+                    "0, 0, 0, 0, 1, 3600)",
+            )
+        }
+        helper.runMigrationsAndValidate(name, 6, true, AetherMigrations.MIGRATION_5_6).use { db ->
+            db.query("SELECT system_event, system_value, system_args FROM messages").use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals(1, c.getInt(0))
+                assertEquals(3600L, c.getLong(1))
+                assertTrue(c.isNull(2))
+            }
+        }
+    }
+
     private companion object {
         const val DB_NAME = "migration-baseline.db"
     }

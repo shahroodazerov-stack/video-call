@@ -223,6 +223,27 @@
     <string name="chat_notice_timer_off_self">You turned off disappearing messages</string>
     <string name="chat_notice_timer_set">%1$s set disappearing messages to %2$s</string>
     <string name="chat_notice_timer_off">%1$s turned off disappearing messages</string>
+    <string name="chat_notice_you_object">you</string>
+    <string name="chat_notice_created_self">You created this group</string>
+    <string name="chat_notice_created">%1$s created this group</string>
+    <string name="chat_notice_added_self">You added %1$s</string>
+    <string name="chat_notice_added">%1$s added %2$s</string>
+    <string name="chat_notice_removed_self">You removed %1$s</string>
+    <string name="chat_notice_removed">%1$s removed %2$s</string>
+    <string name="chat_notice_left_self">You left</string>
+    <string name="chat_notice_left">%1$s left</string>
+    <string name="chat_notice_role_self">You made %1$s %2$s</string>
+    <string name="chat_notice_role">%1$s made %2$s %3$s</string>
+    <string name="chat_notice_role_owner">the owner</string>
+    <string name="chat_notice_role_admin">an admin</string>
+    <string name="chat_notice_role_moderator">a moderator</string>
+    <string name="chat_notice_role_member">a member</string>
+    <string name="chat_notice_renamed_self">You renamed the group to “%1$s”</string>
+    <string name="chat_notice_renamed">%1$s renamed the group to “%2$s”</string>
+    <string name="chat_notice_icon_self">You changed the group icon</string>
+    <string name="chat_notice_icon">%1$s changed the group icon</string>
+    <string name="chat_notice_description_self">You changed the group description</string>
+    <string name="chat_notice_description">%1$s changed the group description</string>
 
     <!-- Safety number -->
     <string name="chat_safety_title">Verify safety number</string>

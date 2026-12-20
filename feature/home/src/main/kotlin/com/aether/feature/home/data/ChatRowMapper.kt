@@ -1,5 +1,6 @@
 package com.aether.feature.home.data
 
+import com.aether.core.database.entity.MessageEntity
 import com.aether.core.database.entity.UserEntity
 import com.aether.core.database.model.ChatType
 import com.aether.core.database.model.MessageStatus
@@ -10,11 +11,13 @@ import com.aether.core.designsystem.avatar.AvatarUiModel
 import com.aether.core.designsystem.icon.MessageTickStatus
 import com.aether.core.sync.chat.ChatActivity
 import com.aether.core.sync.chat.MessageText
+import com.aether.core.sync.chat.SystemNotices
 import com.aether.feature.home.model.ActivityKind
 import com.aether.feature.home.model.ChatKind
 import com.aether.feature.home.model.ChatPreview
 import com.aether.feature.home.model.ChatRowUi
 import com.aether.feature.home.model.LiveActivity
+import com.aether.feature.home.model.NoticeKind
 import com.aether.feature.home.model.PreviewKind
 import java.time.Instant
 import java.time.ZoneId
@@ -64,8 +67,8 @@ class ChatRowMapper(private val zone: ZoneId, private val locale: Locale) {
         val preview = when {
             last == null -> ChatPreview.Empty
             last.isRevoked -> ChatPreview.Deleted
-            last.systemEvent == SystemEvent.DISAPPEARING_TIMER -> ChatPreview.TimerNotice(
-                on = last.systemValue != null,
+            last.systemEvent != SystemEvent.NONE -> ChatPreview.Notice(
+                kind = noticeKind(last, selfId),
                 fromSelf = last.isOutgoing,
                 sender = if (kind == ChatKind.Group && !last.isOutgoing) last.senderUserId?.let { names[it]?.displayName } else null,
             )
@@ -139,6 +142,19 @@ class ChatRowMapper(private val zone: ZoneId, private val locale: Locale) {
                 .filter { it.key != selfId && it.value != ChatActivity.IDLE }
                 .minByOrNull { it.key }
                 ?.let { PeerActivity(it.key, it.value) }
+
+        fun noticeKind(last: MessageEntity, selfId: String?): NoticeKind = when (last.systemEvent) {
+            SystemEvent.NONE, SystemEvent.DISAPPEARING_TIMER -> if (last.systemValue != null) NoticeKind.TimerOn else NoticeKind.TimerOff
+            SystemEvent.GROUP_CREATED -> NoticeKind.Created
+            SystemEvent.MEMBERS_ADDED ->
+                if (selfId != null && selfId in SystemNotices.membersOf(last.systemArgs)) NoticeKind.AddedYou else NoticeKind.Added
+            SystemEvent.MEMBERS_REMOVED -> NoticeKind.Removed
+            SystemEvent.MEMBER_LEFT -> NoticeKind.Left
+            SystemEvent.ROLE_CHANGED -> NoticeKind.RoleChanged
+            SystemEvent.GROUP_RENAMED -> NoticeKind.Renamed
+            SystemEvent.GROUP_ICON_CHANGED -> NoticeKind.IconChanged
+            SystemEvent.GROUP_DESCRIPTION_CHANGED -> NoticeKind.DescriptionChanged
+        }
 
         fun previewKind(type: MessageType): PreviewKind = when (type) {
             MessageType.TEXT -> PreviewKind.Text

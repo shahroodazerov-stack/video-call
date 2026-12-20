@@ -25,9 +25,11 @@ sealed interface ChatPreview {
     /** [sender] is "you" when [fromSelf], a member's name in groups, null in 1:1 chats. */
     data class Message(val kind: PreviewKind, val text: String?, val fromSelf: Boolean, val sender: String?) : ChatPreview
 
-    /** The last row is a disappearing-timer notice: [on] is whether the change turned the timer on. */
-    data class TimerNotice(val on: Boolean, val fromSelf: Boolean, val sender: String?) : ChatPreview
+    /** The last row is a timeline notice (a timer or group change) made by [sender], or by the local user. */
+    data class Notice(val kind: NoticeKind, val fromSelf: Boolean, val sender: String?) : ChatPreview
 }
+
+enum class NoticeKind { TimerOn, TimerOff, Created, Added, AddedYou, Removed, Left, RoleChanged, Renamed, IconChanged, DescriptionChanged }
 
 enum class ActivityKind { Typing, RecordingVoice, RecordingVideo }
 

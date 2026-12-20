@@ -266,6 +266,7 @@ class Device(val network: GroupNetwork, val name: String, val userId: String, de
         scope,
         adminLog,
         db.communityDao(),
+        db.messageDao(),
     )
     val communities = CommunityRepository(db.communityDao(), db.groupDao(), groups, ulids, clock, self)
     val invites = GroupInviteRepository(tx, db.groupDao(), db.userDao(), db.dbMetaDao(), groups, events, distributor, clock, self)
@@ -380,6 +381,7 @@ class Device(val network: GroupNetwork, val name: String, val userId: String, de
             self,
             scope,
             extraHandlers + AdminLogEventHandler(adminLog) + GroupInviteEventHandler(invites),
+            db.messageDao(),
         )
     }
     val inbound by lazy {

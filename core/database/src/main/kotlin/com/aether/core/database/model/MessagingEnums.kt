@@ -44,6 +44,30 @@ enum class SystemEvent(override val code: Int) : CodedEnum {
     NONE(0),
     /** The chat's disappearing-message timer changed; `system_value` is the new timer (`null` = off). */
     DISAPPEARING_TIMER(1),
+
+    /** The local user created the group. */
+    GROUP_CREATED(2),
+
+    /** The actor added the members listed in `system_args` (comma-separated user ids), or approved their requests. */
+    MEMBERS_ADDED(3),
+
+    /** The actor removed the members listed in `system_args`. */
+    MEMBERS_REMOVED(4),
+
+    /** The actor left the group. */
+    MEMBER_LEFT(5),
+
+    /** The actor gave the member in `system_args` the role whose `GroupRole` code is `system_value`. */
+    ROLE_CHANGED(6),
+
+    /** The actor renamed the group to `system_args`. */
+    GROUP_RENAMED(7),
+
+    /** The actor changed (or removed) the group icon. */
+    GROUP_ICON_CHANGED(8),
+
+    /** The actor changed the group description. */
+    GROUP_DESCRIPTION_CHANGED(9),
 }
 
 enum class MessageStatus(override val code: Int) : CodedEnum {

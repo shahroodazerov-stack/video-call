@@ -2,6 +2,7 @@ package com.aether.feature.chat.model
 
 import com.aether.core.database.entity.AttachmentEntity
 import com.aether.core.database.entity.MessageEntity
+import com.aether.core.database.model.GroupRole
 import com.aether.core.database.model.MessageStatus
 import com.aether.core.database.model.MessageType
 import com.aether.core.database.model.SystemEvent
@@ -11,6 +12,7 @@ import com.aether.core.designsystem.icon.MessageTickStatus
 import com.aether.core.designsystem.placeholder.ThumbHashBytes
 import com.aether.core.sync.chat.MessageRules
 import com.aether.core.sync.chat.MessageText
+import com.aether.core.sync.chat.SystemNotices
 import com.aether.core.sync.chat.VCard
 import com.aether.core.sync.share.CalendarEvent
 import com.aether.core.sync.share.Ics
@@ -84,7 +86,35 @@ class MessageUiMapper(private val selfUserId: String, private val now: () -> Ins
             threadReplyCount = m.threadReplyCount,
             canEdit = MessageRules.canEdit(m.isOutgoing, m.isRevoked, m.timestamp, now(), body != null && kind.supportsEdit()),
             timerNotice = if (m.systemEvent == SystemEvent.DISAPPEARING_TIMER) TimerNoticeUi(m.systemValue) else null,
+            groupNotice = groupNoticeOf(m),
         )
+    }
+
+    private fun groupNoticeOf(m: MessageEntity): GroupNoticeUi? {
+        val kind = when (m.systemEvent) {
+            SystemEvent.GROUP_CREATED -> GroupNoticeKind.CREATED
+            SystemEvent.MEMBERS_ADDED -> GroupNoticeKind.ADDED
+            SystemEvent.MEMBERS_REMOVED -> GroupNoticeKind.REMOVED
+            SystemEvent.MEMBER_LEFT -> GroupNoticeKind.LEFT
+            SystemEvent.ROLE_CHANGED -> GroupNoticeKind.ROLE_CHANGED
+            SystemEvent.GROUP_RENAMED -> GroupNoticeKind.RENAMED
+            SystemEvent.GROUP_ICON_CHANGED -> GroupNoticeKind.ICON_CHANGED
+            SystemEvent.GROUP_DESCRIPTION_CHANGED -> GroupNoticeKind.DESCRIPTION_CHANGED
+            SystemEvent.NONE, SystemEvent.DISAPPEARING_TIMER -> return null
+        }
+        val targets = if (kind == GroupNoticeKind.ADDED || kind == GroupNoticeKind.REMOVED || kind == GroupNoticeKind.ROLE_CHANGED) {
+            SystemNotices.membersOf(m.systemArgs).map { NoticeTarget(it, isSelf = it == selfUserId, name = it.take(SHORT_ID)) }
+        } else {
+            emptyList()
+        }
+        val role = when (m.systemValue?.toInt()) {
+            GroupRole.OWNER.code -> NoticeRole.OWNER
+            GroupRole.ADMIN.code -> NoticeRole.ADMIN
+            GroupRole.MODERATOR.code -> NoticeRole.MODERATOR
+            GroupRole.MEMBER.code -> NoticeRole.MEMBER
+            else -> null
+        }.takeIf { kind == GroupNoticeKind.ROLE_CHANGED }
+        return GroupNoticeUi(kind, targets.toImmutableList(), role, m.systemArgs.takeIf { kind == GroupNoticeKind.RENAMED })
     }
 
     private fun MessageKind.supportsEdit() =
@@ -163,6 +193,7 @@ class MessageUiMapper(private val selfUserId: String, private val now: () -> Ins
 
     companion object {
         private const val SNIPPET_CHARS = 120
+        private const val SHORT_ID = 8
         private const val MAX_BYTE = 255f
 
         fun tickOf(status: MessageStatus): MessageTickStatus? = when (status) {
