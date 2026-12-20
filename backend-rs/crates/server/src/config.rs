@@ -26,6 +26,8 @@ pub enum Durability {
 }
 
 /// The complete gateway configuration.
+// Fields for services not yet wired into the binary are read once their crates land.
+#[allow(dead_code)]
 #[derive(Clone)]
 pub struct Config {
     // ---- Shared with the Go gateway ----

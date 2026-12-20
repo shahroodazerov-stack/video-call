@@ -1,8 +1,120 @@
 //! `aether-server`: the Aether gateway in one process.
+//!
+//! Start-up order mirrors the Go gateway (contract 06 §13.6): logging, configuration, storage, routes, TLS, then
+//! the listeners; any start-up failure logs `gateway stopped` with the error and exits 1. SIGINT/SIGTERM stop
+//! accepting, then drain in-flight requests for at most ten seconds.
 
 mod config;
+mod heap;
+mod logging;
 mod net;
 mod tls;
 mod wellknown;
 
-fn main() {}
+use aether_core::http::{Request, Response};
+use aether_core::router::Router;
+use std::process::ExitCode;
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::sync::watch;
+
+/// How long in-flight requests may run after a shutdown signal (the Go gateway's deadline).
+const DRAIN: Duration = Duration::from_secs(10);
+
+fn main() -> ExitCode {
+    let bad_filter = logging::init(&std::env::var("AETHER_LOG").unwrap_or_default());
+    if let Some(f) = bad_filter {
+        tracing::warn!(filter = %f, "AETHER_LOG not understood; logging at info");
+    }
+    let cfg = match config::load() {
+        Ok(c) => c,
+        Err(e) => return stopped(&e),
+    };
+    let runtime = match tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(cfg.workers)
+        .max_blocking_threads(cfg.blocking_threads)
+        // Idle blocking threads (file I/O, heap trim) exit quickly instead of holding their stacks.
+        .thread_keep_alive(Duration::from_secs(10))
+        .thread_name("aether")
+        .enable_all()
+        .build()
+    {
+        Ok(rt) => rt,
+        Err(e) => return stopped(&e),
+    };
+    let result = runtime.block_on(run(cfg));
+    // Background tasks (heap trimming, sweepers) are abandoned rather than awaited.
+    runtime.shutdown_timeout(Duration::from_millis(200));
+    match result {
+        Ok(()) => {
+            tracing::info!("gateway stopped");
+            ExitCode::SUCCESS
+        }
+        Err(e) => stopped(&e),
+    }
+}
+
+fn stopped(err: &dyn std::fmt::Display) -> ExitCode {
+    tracing::error!(err = %err, "gateway stopped");
+    ExitCode::FAILURE
+}
+
+/// The request entry point: the route table.
+struct App {
+    router: Router,
+}
+
+impl net::Handler for App {
+    fn handle(&self, req: Request) -> impl std::future::Future<Output = Response> + Send {
+        self.router.dispatch(req)
+    }
+}
+
+async fn run(cfg: config::Config) -> Result<(), String> {
+    if !cfg.ignored.is_empty() {
+        tracing::warn!(vars = ?cfg.ignored, "ignoring Go gateway service settings: storage is embedded");
+    }
+    if !cfg.dev_otp.is_empty() {
+        tracing::warn!(
+            "AETHER_DEV_OTP is set: every phone number verifies with the fixed code; never use in production"
+        );
+    }
+
+    let mut router = Router::new();
+    wellknown::health_routes(&mut router, Vec::new());
+    let assetlinks = wellknown::assetlinks_body(&cfg.android_packages, &cfg.android_cert_sha256)?;
+    wellknown::assetlinks_route(&mut router, assetlinks);
+    let app = Arc::new(App { router });
+
+    let tls = tls::server_config(cfg.tls_cert.as_deref(), cfg.tls_key.as_deref(), &[], &[b"h2", b"http/1.1"])
+        .map_err(|e| e.to_string())?;
+    let listener = net::bind(cfg.http_addr).map_err(|e| format!("listen {}: {e}", cfg.http_addr))?;
+    let limits = net::Limits { max_connections: cfg.max_connections, ..net::Limits::default() };
+
+    let (stop_tx, stop_rx) = watch::channel(false);
+    tokio::spawn(async move {
+        wait_for_signal().await;
+        tracing::info!("shutting down");
+        let _ = stop_tx.send(true);
+    });
+    tokio::spawn(heap::trim_periodically());
+
+    tracing::info!(addr = %cfg.http_addr, workers = cfg.workers, "gateway listening");
+    net::serve(listener, tokio_rustls::TlsAcceptor::from(tls), app, limits, stop_rx, DRAIN).await;
+    Ok(())
+}
+
+async fn wait_for_signal() {
+    use tokio::signal::unix::{SignalKind, signal};
+    match (signal(SignalKind::terminate()), signal(SignalKind::interrupt())) {
+        (Ok(mut term), Ok(mut int)) => {
+            tokio::select! {
+                _ = term.recv() => {}
+                _ = int.recv() => {}
+            }
+        }
+        _ => {
+            let _ = tokio::signal::ctrl_c().await;
+        }
+    }
+}

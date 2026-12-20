@@ -157,5 +157,78 @@ async fn handshake(
     tcp: TcpStream,
     timeout: Duration,
 ) -> Option<tokio_rustls::server::TlsStream<TcpStream>> {
-    tokio::time::timeout(timeout, acceptor.accept(tcp)).await.ok()?.ok()
+    tokio::time::timeout(timeout, async move {
+        let mut tcp = tcp;
+        if !starts_with_tls(&mut tcp).await {
+            return None;
+        }
+        acceptor.accept(tcp).await.ok()
+    })
+    .await
+    .ok()?
+}
+
+/// The plaintext answer Go's `net/http` gives an HTTP request sent to its TLS port.
+const PLAIN_HTTP_REPLY: &[u8] = b"HTTP/1.0 400 Bad Request\r\n\r\nClient sent an HTTP request to an HTTPS server.\n";
+
+/// Whether the connection opens with a TLS handshake record. A plaintext HTTP request is answered with Go's fixed
+/// 400 (its `looksLikeHTTP` prefixes); anything else is closed without a reply.
+async fn starts_with_tls(tcp: &mut TcpStream) -> bool {
+    use tokio::io::AsyncWriteExt;
+    let mut head = [0u8; 5];
+    let mut n = 0;
+    // A peek can return fewer bytes than were sent; a TLS record type is decided by the first byte alone.
+    while n < head.len() {
+        n = match tcp.peek(&mut head).await {
+            Ok(0) | Err(_) => return false,
+            Ok(n) => n,
+        };
+        if head[0] == 0x16 {
+            return true;
+        }
+        if n < head.len() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    }
+    if matches!(&head, b"GET /" | b"HEAD " | b"POST " | b"PUT /" | b"OPTIO") {
+        let _ = tcp.write_all(PLAIN_HTTP_REPLY).await;
+        let _ = tcp.shutdown().await;
+    }
+    false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    #[tokio::test]
+    async fn plaintext_http_gets_go_reply() {
+        let listener = bind("127.0.0.1:0".parse().unwrap()).unwrap();
+        let addr = listener.local_addr().unwrap();
+        let client = tokio::spawn(async move {
+            let mut c = TcpStream::connect(addr).await.unwrap();
+            c.write_all(b"GET /healthz HTTP/1.1\r\nHost: x\r\n\r\n").await.unwrap();
+            let mut out = Vec::new();
+            c.read_to_end(&mut out).await.unwrap();
+            out
+        });
+        let (mut tcp, _) = listener.accept().await.unwrap();
+        assert!(!starts_with_tls(&mut tcp).await);
+        drop(tcp);
+        assert_eq!(client.await.unwrap(), PLAIN_HTTP_REPLY);
+    }
+
+    #[tokio::test]
+    async fn tls_record_is_accepted() {
+        let listener = bind("127.0.0.1:0".parse().unwrap()).unwrap();
+        let addr = listener.local_addr().unwrap();
+        let _client = tokio::spawn(async move {
+            let mut c = TcpStream::connect(addr).await.unwrap();
+            c.write_all(&[0x16, 0x03, 0x01, 0x00, 0x10]).await.unwrap();
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        });
+        let (mut tcp, _) = listener.accept().await.unwrap();
+        assert!(starts_with_tls(&mut tcp).await);
+    }
 }
