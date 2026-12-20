@@ -1,0 +1,261 @@
+//! HTTP plumbing shared by every service: boxed body types, the JSON error envelope (`{"code","message"}`),
+//! bounded body readers and response builders that match the Go gateway's headers.
+
+use bytes::{Bytes, BytesMut};
+use http::header::{CACHE_CONTROL, CONTENT_LENGTH, CONTENT_TYPE, HeaderValue};
+use http::{HeaderMap, StatusCode};
+use http_body_util::combinators::UnsyncBoxBody;
+use http_body_util::{BodyExt, Empty, Full};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use std::borrow::Cow;
+
+/// Boxed error used by streaming bodies.
+pub type BoxError = Box<dyn std::error::Error + Send + Sync>;
+/// Request and response body type used throughout the gateway.
+pub type Body = UnsyncBoxBody<Bytes, BoxError>;
+/// An HTTP request with a boxed body.
+pub type Request = http::Request<Body>;
+/// An HTTP response with a boxed body.
+pub type Response = http::Response<Body>;
+
+/// Bound on JSON request bodies (Go `httpx.MaxJSONBody`).
+pub const MAX_JSON_BODY: usize = 64 << 10;
+/// Content type of protobuf bodies.
+pub const PROTOBUF_CONTENT_TYPE: &str = "application/x-protobuf";
+const JSON_CONTENT_TYPE: &str = "application/json";
+const NO_STORE: &str = "no-store";
+
+/// A body holding `bytes`.
+pub fn full(bytes: impl Into<Bytes>) -> Body {
+    Full::new(bytes.into()).map_err(|never| match never {}).boxed_unsync()
+}
+
+/// An empty body.
+pub fn empty() -> Body {
+    Empty::new().map_err(|never| match never {}).boxed_unsync()
+}
+
+/// Boxes any compatible body.
+pub fn boxed<B>(body: B) -> Body
+where
+    B: http_body::Body<Data = Bytes> + Send + 'static,
+    B::Error: Into<BoxError>,
+{
+    body.map_err(Into::into).boxed_unsync()
+}
+
+/// A response with `status` and an empty body.
+pub fn status(status: StatusCode) -> Response {
+    let mut r = Response::new(empty());
+    *r.status_mut() = status;
+    r
+}
+
+/// A JSON response like Go's `httpx.WriteJSON`: `application/json`, `Cache-Control: no-store`, body followed by
+/// a newline (json.Encoder).
+pub fn json<T: Serialize + ?Sized>(status: StatusCode, v: &T) -> Response {
+    match serde_json::to_vec(v) {
+        Ok(mut b) => {
+            b.push(b'\n');
+            let mut r = Response::new(full(b));
+            *r.status_mut() = status;
+            let h = r.headers_mut();
+            h.insert(CONTENT_TYPE, HeaderValue::from_static(JSON_CONTENT_TYPE));
+            h.insert(CACHE_CONTROL, HeaderValue::from_static(NO_STORE));
+            r
+        }
+        Err(_) => ApiError::internal().into_response(),
+    }
+}
+
+/// A protobuf response like Go's `httpx.WriteProto`.
+pub fn protobuf(status: StatusCode, bytes: Vec<u8>) -> Response {
+    let mut r = Response::new(full(bytes));
+    *r.status_mut() = status;
+    let h = r.headers_mut();
+    h.insert(CONTENT_TYPE, HeaderValue::from_static(PROTOBUF_CONTENT_TYPE));
+    h.insert(CACHE_CONTROL, HeaderValue::from_static(NO_STORE));
+    r
+}
+
+/// A `text/plain; charset=utf-8` response (Go `http.Error`).
+pub fn text(status: StatusCode, msg: &str) -> Response {
+    let mut body = String::with_capacity(msg.len() + 1);
+    body.push_str(msg);
+    body.push('\n');
+    let mut r = Response::new(full(body));
+    *r.status_mut() = status;
+    let h = r.headers_mut();
+    h.insert(CONTENT_TYPE, HeaderValue::from_static("text/plain; charset=utf-8"));
+    h.insert("x-content-type-options", HeaderValue::from_static("nosniff"));
+    r
+}
+
+/// The JSON error body every API failure carries.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize)]
+pub struct ErrorBody {
+    pub code: Cow<'static, str>,
+    pub message: Cow<'static, str>,
+}
+
+/// An API failure: an HTTP status plus the `{"code","message"}` body.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ApiError {
+    pub status: StatusCode,
+    pub code: Cow<'static, str>,
+    pub message: Cow<'static, str>,
+    /// Extra response headers (e.g. `WWW-Authenticate`, `Retry-After`).
+    pub headers: Vec<(&'static str, HeaderValue)>,
+}
+
+impl ApiError {
+    /// An error with a static code and message.
+    pub fn new(status: StatusCode, code: &'static str, message: impl Into<Cow<'static, str>>) -> ApiError {
+        ApiError { status, code: Cow::Borrowed(code), message: message.into(), headers: Vec::new() }
+    }
+
+    /// Adds a response header.
+    #[must_use]
+    pub fn with_header(mut self, name: &'static str, value: HeaderValue) -> ApiError {
+        self.headers.push((name, value));
+        self
+    }
+
+    /// 400 with code `invalid`.
+    pub fn invalid(message: impl Into<Cow<'static, str>>) -> ApiError {
+        ApiError::new(StatusCode::BAD_REQUEST, "invalid", message)
+    }
+
+    /// 404 `not_found`.
+    pub fn not_found() -> ApiError {
+        ApiError::new(StatusCode::NOT_FOUND, "not_found", "not found")
+    }
+
+    /// 401 for a missing or bad bearer token, with the `WWW-Authenticate` challenge.
+    pub fn unauthorized_token() -> ApiError {
+        ApiError::new(StatusCode::UNAUTHORIZED, "unauthorized", "missing or invalid access token")
+            .with_header("www-authenticate", HeaderValue::from_static("Bearer realm=\"aether\""))
+    }
+
+    /// 500 `internal`.
+    pub fn internal() -> ApiError {
+        ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "internal", "internal error")
+    }
+
+    /// Renders the error as a JSON response.
+    pub fn into_response(self) -> Response {
+        let mut r = json(self.status, &ErrorBody { code: self.code, message: self.message });
+        for (name, value) in self.headers {
+            r.headers_mut().insert(name, value);
+        }
+        r
+    }
+}
+
+impl std::fmt::Display for ApiError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} {}: {}", self.status.as_u16(), self.code, self.message)
+    }
+}
+
+impl std::error::Error for ApiError {}
+
+impl From<ApiError> for Response {
+    fn from(e: ApiError) -> Response {
+        e.into_response()
+    }
+}
+
+/// Failure to read a bounded request body.
+#[derive(Debug, thiserror::Error)]
+pub enum BodyError {
+    /// The body exceeded the limit (Go `http.MaxBytesError`).
+    #[error("http: request body too large")]
+    TooLarge,
+    /// The client aborted or the connection failed.
+    #[error("read body: {0}")]
+    Io(BoxError),
+}
+
+/// Reads at most `limit` bytes of `body`; [`BodyError::TooLarge`] when it is longer. A declared `Content-Length`
+/// above the limit is refused before reading.
+pub async fn read_body(headers: &HeaderMap, body: Body, limit: usize) -> Result<Bytes, BodyError> {
+    let declared = headers.get(CONTENT_LENGTH).and_then(|v| v.to_str().ok()).and_then(|v| v.parse::<u64>().ok());
+    if declared.is_some_and(|n| n > limit as u64) {
+        return Err(BodyError::TooLarge);
+    }
+    let mut buf = BytesMut::with_capacity(declared.map_or(0, |n| n as usize).min(limit));
+    let mut body = body;
+    while let Some(frame) = body.frame().await {
+        let frame = frame.map_err(BodyError::Io)?;
+        if let Ok(data) = frame.into_data() {
+            if buf.len() + data.len() > limit {
+                return Err(BodyError::TooLarge);
+            }
+            buf.extend_from_slice(&data);
+        }
+    }
+    Ok(buf.freeze())
+}
+
+/// Strictly decodes a bounded JSON request body like Go's `httpx.DecodeJSON` (unknown fields are rejected by
+/// `#[serde(deny_unknown_fields)]` on the target type; trailing data is rejected by serde_json).
+pub async fn read_json<T: DeserializeOwned>(req: Request) -> Result<T, ApiError> {
+    let (parts, body) = req.into_parts();
+    let bytes = read_body(&parts.headers, body, MAX_JSON_BODY).await.map_err(|e| ApiError::invalid(e.to_string()))?;
+    parse_json(&bytes)
+}
+
+/// Decodes JSON bytes, mapping failures to a 400 `invalid` error.
+pub fn parse_json<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, ApiError> {
+    serde_json::from_slice(bytes).map_err(|e| ApiError::invalid(format!("invalid JSON body: {e}")))
+}
+
+/// The bearer token of the `Authorization` header (case-insensitive scheme), or "" when absent.
+pub fn bearer_token(headers: &HeaderMap) -> &str {
+    let Some(v) = headers.get(http::header::AUTHORIZATION).and_then(|v| v.to_str().ok()) else {
+        return "";
+    };
+    match v.split_once(' ') {
+        Some((scheme, token)) if scheme.eq_ignore_ascii_case("bearer") => token.trim(),
+        _ => "",
+    }
+}
+
+/// The client address recorded by the server on every request (for rate limiting and logs).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RemoteAddr(pub std::net::SocketAddr);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn read_body_enforces_limit() {
+        let headers = HeaderMap::new();
+        assert!(matches!(read_body(&headers, full(vec![0u8; 10]), 9).await, Err(BodyError::TooLarge)));
+        assert_eq!(read_body(&headers, full(vec![1u8; 9]), 9).await.map(|b| b.len()).unwrap_or(0), 9);
+        let mut declared = HeaderMap::new();
+        declared.insert(CONTENT_LENGTH, HeaderValue::from_static("100"));
+        assert!(matches!(read_body(&declared, empty(), 9).await, Err(BodyError::TooLarge)));
+    }
+
+    #[test]
+    fn bearer_parsing() {
+        let mut h = HeaderMap::new();
+        assert_eq!(bearer_token(&h), "");
+        h.insert(http::header::AUTHORIZATION, HeaderValue::from_static("bearer abc"));
+        assert_eq!(bearer_token(&h), "abc");
+        h.insert(http::header::AUTHORIZATION, HeaderValue::from_static("Basic abc"));
+        assert_eq!(bearer_token(&h), "");
+    }
+
+    #[test]
+    fn error_envelope() {
+        let r = ApiError::unauthorized_token().into_response();
+        assert_eq!(r.status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(r.headers()["www-authenticate"], "Bearer realm=\"aether\"");
+        assert_eq!(r.headers()[CACHE_CONTROL], "no-store");
+    }
+}
