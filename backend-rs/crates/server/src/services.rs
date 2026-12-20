@@ -107,6 +107,7 @@ pub fn build(cfg: &Config, clock: Clock) -> Result<Services, String> {
         cfg.sealed_sender_key_id,
         SENDER_CERTIFICATE_TTL,
     ));
+    auth.set_kt_log(aether_auth::kt::KtLog::new(&cfg.kt_log_key));
     if !cfg.otp_webhook_url.is_empty() {
         let secret = cfg.otp_webhook_secret.clone().unwrap_or_default();
         let client =

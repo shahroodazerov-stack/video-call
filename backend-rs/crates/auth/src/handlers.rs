@@ -63,6 +63,7 @@ pub fn routes(svc: &Svc, r: &mut Router) {
     authed(r, svc, "GET /v1/keys/count", |s, p, _, _| s.key_count(p));
     authed(r, svc, "GET /v1/keys/{user}/{device}", |s, _, _, a| s.bundle(a));
     authed(r, svc, "GET /v1/certificate/sender", |s, p, _, _| s.sender_certificate(p));
+    authed(r, svc, "GET /v1/kt/{user}", |s, _, req, a| s.kt_proof(req, a));
 
     authed(r, svc, "PUT /v1/account/registration-lock", |s, p, req, _| s.set_lock(p, req));
     authed(r, svc, "DELETE /v1/account/registration-lock", |s, p, _, _| s.clear_lock(p));
@@ -778,6 +779,39 @@ impl AuthService {
             pq: u32,
         }
         ok(StatusCode::OK, &Count { one_time: c.one_time, pq: c.pq })
+    }
+
+    /// Key-transparency proof that `{user}`'s current identity is in the log, with a consistency proof from the
+    /// caller's last trusted tree size (`?since=N`).
+    async fn kt_proof(self: Svc, req: Request, a: Params) -> Result<Response> {
+        let log = self.kt_log.get().ok_or(Error::KtUnavailable)?;
+        let user = Ulid::parse(a.get("user")).map_err(|_| Error::Store(StoreError::NotFound))?;
+        let since = match req.uri().query().and_then(|q| q.split('&').find_map(|kv| kv.strip_prefix("since="))) {
+            Some(v) => v.parse::<u64>().map_err(|_| Error::Invalid(Some("since")))?,
+            None => 0,
+        };
+        let p = match self.store.kt_proof(user, since) {
+            Err(StoreError::InvalidInput(_)) => return Err(Error::Invalid(Some("since"))),
+            r => r?,
+        };
+        let head = log.head(p.tree_size, &p.root, self.clock.now_ms());
+        #[derive(Serialize)]
+        struct Proof {
+            head: String,
+            leaf_index: u64,
+            inclusion: Vec<String>,
+            consistency: Vec<String>,
+            log_key: String,
+        }
+        let enc = |v: &[[u8; 32]]| v.iter().map(|h| b64::encode(h)).collect::<Vec<_>>();
+        let out = Proof {
+            head: b64::encode(&head),
+            leaf_index: p.leaf_index,
+            inclusion: enc(&p.inclusion),
+            consistency: enc(&p.consistency),
+            log_key: b64::encode(&log.public_key()),
+        };
+        ok(StatusCode::OK, &out)
     }
 
     async fn sender_certificate(self: Svc, p: Principal) -> Result<Response> {

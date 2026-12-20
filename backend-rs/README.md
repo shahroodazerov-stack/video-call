@@ -54,6 +54,7 @@ production:
 | `AETHER_PHONE_PEPPER`, `AETHER_JWT_SEED`, `AETHER_URL_SIGNING_KEY` | Standard base64, ≥ 32 bytes (the seed exactly 32). Left unset, they are generated once and stored in `<data dir>/secrets/` (0600); see *Backups*. |
 | `AETHER_SEALED_SENDER_ROOT`, `AETHER_SEALED_SENDER_KEY` | Ed25519 seeds (standard base64, exactly 32 bytes) for sealed-sender certificates: the trust root clients pin on first use, and the server key it certifies. Generated and stored like the secrets above when unset. Never change the root once clients exist. |
 | `AETHER_SEALED_SENDER_KEY_ID` | Id of the server key (default 1); bump it with a new `AETHER_SEALED_SENDER_KEY` to rotate. |
+| `AETHER_KT_LOG_KEY` | Ed25519 seed (standard base64, 32 bytes) that signs key-transparency log heads. Generated and stored like the secrets above when unset. Clients pin its public key on first use, so never change it once clients exist. |
 | `AETHER_OTP_WEBHOOK_URL`, `AETHER_OTP_WEBHOOK_SECRET` | SMS gateway for one-time codes. Never set `AETHER_DEV_OTP` in production. |
 | `AETHER_FCM_CREDENTIALS` | Service-account JSON for FCM wake-ups (UnifiedPush works without it). |
 | `AETHER_TURN_LISTEN`, `AETHER_TURN_SECRET`, `AETHER_TURN_EXTERNAL_IP`, `AETHER_TURN_URIS` | Built-in TURN. |

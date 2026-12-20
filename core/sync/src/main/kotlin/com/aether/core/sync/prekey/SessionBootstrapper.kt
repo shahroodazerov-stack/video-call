@@ -4,6 +4,7 @@ import com.aether.core.common.id.Ulid
 import com.aether.core.common.log.SafeLogger
 import com.aether.core.common.time.Clock
 import com.aether.core.crypto.CryptoException
+import com.aether.core.crypto.identity.IdentityKey
 import com.aether.core.crypto.identity.ProtocolAddress
 import com.aether.core.crypto.session.SessionManager
 import com.aether.core.database.dao.DeviceDao
@@ -11,6 +12,7 @@ import com.aether.core.database.dao.UserDao
 import com.aether.core.database.entity.DeviceEntity
 import com.aether.core.database.model.toImmutableBytes
 import com.aether.core.sync.outbox.DeviceAddress
+import com.aether.core.sync.transparency.KeyTransparencyMonitor
 import java.io.IOException
 import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
@@ -26,6 +28,9 @@ import kotlinx.coroutines.launch
  * PQXDH; newly discovered devices of known users are recorded in the device directory. [onEstablished] then wakes
  * the outbox so the held messages go out.
  *
+ * With [transparency], the identity key trusted for new sessions is checked against the gateway's key-transparency
+ * log (advisory: the result is reported, the session stays).
+ *
  * A device (or a whole account, for [DeviceAddress.ALL_DEVICES]) whose bundle could not be fetched or used is not asked
  * for again for [retryAfterMillis]: the outbox retries with backoff and must not turn into a fetch storm that drains
  * the recipient's one-time prekeys.
@@ -37,6 +42,7 @@ class SessionBootstrapper(
     private val devices: DeviceDao,
     private val clock: Clock,
     private val retryAfterMillis: Long = DEFAULT_RETRY_AFTER_MS,
+    private val transparency: KeyTransparencyMonitor? = null,
 ) {
     private val blockedUntil = ConcurrentHashMap<DeviceAddress, Long>()
 
@@ -80,6 +86,7 @@ class SessionBootstrapper(
         }
         val known = users.get(user) != null
         var created = 0
+        var trusted: IdentityKey? = null
         for (wire in fetched) {
             val device = wire.deviceId
             if (device !in 1..ProtocolAddress.MAX_DEVICE_ID) continue
@@ -101,6 +108,7 @@ class SessionBootstrapper(
                 if (!sessions.hasSession(address)) {
                     sessions.processPreKeyBundle(address, bundle)
                     created++
+                    trusted = bundle.identityKey
                 }
                 blockedUntil.remove(target)
             } catch (e: UnusablePreKeyBundleException) {
@@ -112,6 +120,8 @@ class SessionBootstrapper(
             }
         }
         if (all) blockedUntil.remove(DeviceAddress(user, DeviceAddress.ALL_DEVICES))
+        // The identity just trusted for new sessions must be the one the key-transparency log publishes.
+        trusted?.let { transparency?.check(user, it) }
         return created
     }
 

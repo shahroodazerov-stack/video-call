@@ -440,3 +440,96 @@ async fn sender_certificates_chain_to_the_trust_root_and_bind_the_account_identi
             .is_err()
     );
 }
+
+#[tokio::test]
+async fn key_transparency_proofs_verify_against_signed_heads() {
+    use ed25519_dalek::{Signature, VerifyingKey};
+    let e = env();
+    let a = register(&e, "+14155550181", 31).await;
+    let t = token(&e, &a).await;
+    let path = format!("/v1/kt/{}", a.user);
+    assert_eq!(e.call("GET", &path, None, vec![]).await.status, 401);
+    assert_eq!(e.call("GET", &path, Some(&t), vec![]).await.code(), "kt_unavailable");
+    e.svc.set_kt_log(aether_auth::kt::KtLog::new(&[6; 32]));
+
+    let fetch = |since: u64| {
+        let path = format!("/v1/kt/{}?since={since}", a.user);
+        let e = &e;
+        let t = t.clone();
+        async move {
+            let r = e.call("GET", &path, Some(&t), vec![]).await;
+            assert_eq!(r.status, 200, "{:?}", String::from_utf8_lossy(&r.body));
+            r.json()
+        }
+    };
+    let hashes = |v: &Value| -> Vec<[u8; 32]> {
+        v.as_array().unwrap().iter().map(|h| b64::decode(h.as_str().unwrap()).unwrap().try_into().unwrap()).collect()
+    };
+    let first = fetch(0).await;
+    let key = VerifyingKey::from_bytes(&b64::decode(first["log_key"].as_str().unwrap()).unwrap().try_into().unwrap())
+        .unwrap();
+    let head = |v: &Value| -> (u64, [u8; 32]) {
+        let h = b64::decode(v["head"].as_str().unwrap()).unwrap();
+        let body = [&20u32.to_be_bytes()[..], b"Aether_KT_LogHead_v1", &h[..56]].concat();
+        key.verify_strict(&body, &Signature::from_slice(&h[60..]).unwrap()).expect("head signature");
+        assert_eq!(&h[..8], &h[8..16], "epoch = tree size");
+        (u64::from_be_bytes(h[8..16].try_into().unwrap()), h[16..48].try_into().unwrap())
+    };
+    let (size, root) = head(&first);
+    let leaf = aether_store::kt_leaf_hash(&aether_store::kt_leaf_data(
+        &a.user,
+        a.identity.verifying_key().as_bytes(),
+        &[9; 32],
+    ));
+    let index = first["leaf_index"].as_u64().unwrap();
+    assert!(aether_store::kt_verify_inclusion(&leaf, index, size, &hashes(&first["inclusion"]), &root));
+
+    for i in 0..5u8 {
+        register(&e, &format!("+1415555019{i}"), 40 + i).await;
+    }
+    let later = fetch(size).await;
+    let (size2, root2) = head(&later);
+    assert_eq!(size2, size + 5);
+    assert!(aether_store::kt_verify_inclusion(&leaf, index, size2, &hashes(&later["inclusion"]), &root2));
+    assert!(aether_store::kt_verify_consistency(size, size2, &root, &root2, &hashes(&later["consistency"])));
+
+    let too_far = e.call("GET", &format!("/v1/kt/{}?since=999", a.user), Some(&t), vec![]).await;
+    assert_eq!(too_far.status, 400);
+    let unknown = e.call("GET", &format!("/v1/kt/{}", Ulid::new()), Some(&t), vec![]).await;
+    assert_eq!(unknown.status, 404);
+}
+
+/// Prints the fixture of `core/crypto/.../transparency/ServerKtProofTest.kt` (heads at the manual clock `T0`).
+#[tokio::test]
+#[ignore = "prints the cross-language key-transparency fixture"]
+#[allow(clippy::print_stdout)]
+async fn print_kt_fixture() {
+    let e = env();
+    e.svc.set_kt_log(aether_auth::kt::KtLog::new(&[6; 32]));
+    let a = register(&e, "+14155550181", 31).await;
+    let t = token(&e, &a).await;
+    let get = |since: u64| {
+        let path = format!("/v1/kt/{}?since={since}", a.user);
+        let (e, t) = (&e, t.clone());
+        async move { e.call("GET", &path, Some(&t), vec![]).await.json() }
+    };
+    let hex = |b: &[u8]| b.iter().map(|x| format!("{x:02x}")).collect::<String>();
+    let list = |v: &Value| {
+        v.as_array().unwrap().iter().map(|h| hex(&b64::decode(h.as_str().unwrap()).unwrap())).collect::<Vec<_>>()
+    };
+    let first = get(0).await;
+    for i in 0..5u8 {
+        register(&e, &format!("+1415555019{i}"), 40 + i).await;
+    }
+    let size = u64::from_be_bytes(b64::decode(first["head"].as_str().unwrap()).unwrap()[8..16].try_into().unwrap());
+    let later = get(size).await;
+    println!("USER={}", a.user);
+    println!("IDENTITY={}", hex(a.identity.verifying_key().as_bytes()));
+    println!("LOG_KEY={}", hex(&b64::decode(first["log_key"].as_str().unwrap()).unwrap()));
+    for (name, v) in [("FIRST", &first), ("LATER", &later)] {
+        println!("{name}_HEAD={}", hex(&b64::decode(v["head"].as_str().unwrap()).unwrap()));
+        println!("{name}_INDEX={}", v["leaf_index"]);
+        println!("{name}_INCLUSION={:?}", list(&v["inclusion"]));
+        println!("{name}_CONSISTENCY={:?}", list(&v["consistency"]));
+    }
+}

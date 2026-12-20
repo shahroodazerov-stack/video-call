@@ -122,7 +122,7 @@ Status of every gap raised during the build. Closed gaps name the phase and the 
 | G10 | Data-saver transcode size on the emulator encoder (384 vs 480). | **Closed** in phase 140 (`EncoderSizePolicy` over `MediaCodecInfo.VideoCapabilities`); `DeviceMediaPipelineTest` passes on the CI emulator. |
 | G11 | Sealed sender is implemented (`SealedSender.kt`, relay `UNIDENTIFIED_SENDER`) but the default outbox sealer does not use it, so the relay learns the sender. | **Closed** in rework R006 for 1:1 envelopes: `backend-rs` issues sender certificates (`GET /v1/certificate/sender`), `SessionEnvelopeSealer` seals with them and `SessionEnvelopeOpener` opens them. Submission is still authenticated (see `SECURITY.md` §residual risks); the Go gateway issues no certificates. |
 | G12 | The backend stores push endpoints but never sends a wake-up push. | **Closed in `backend-rs`** (`crates/push`: FCM HTTP v1 and UnifiedPush, per-device coalescing, gone endpoints cleared). The Go gateway still sends none. |
-| G13 | Key transparency: the client verifier exists, but the backend serves no log heads or proofs. | **Open.** Safety numbers are the only defence against server key substitution today. |
+| G13 | Key transparency: the client verifier exists, but the backend serves no log heads or proofs. | **Closed** in rework R007 for the Rust gateway: identities go into an append-only Merkle log (`crates/store/src/kt.rs`), `GET /v1/kt/{user}` serves signed heads with inclusion and consistency proofs, and `KeyTransparencyMonitor` checks peers on session setup and writes the verdict to the audit log. Head gossip between clients is not implemented. |
 | G14 | Certificate pinning is implemented but `IntegrationModule.provideNetworkConfig` passes no pins. | **Open**: needs the operator's real gateway keys (live + backup). |
 | G15 | Call signalling (`CallSignal`) is TLS-protected but not end-to-end encrypted; the server sees SDP and ICE candidates. | **Closed** in rework R005: `CallSignalCipher` seals offers, answers, ICE restarts and candidates per callee device with the pairwise ratchet; both gateways route the sealed variants. |
 | G16 | Device budgets (cold-start TTID < 350 ms, scroll P95 < 8.33 ms, Doze drain < 1.5 %/12 h) are measured only on the CI emulator, where they are reported but not enforced. Idle PSS < 120 MB is asserted in `benchmark.yml`. | **Open**: needs a physical mid-range device run with `--enforce always`. |
@@ -139,7 +139,6 @@ All 200 phases are done. Work after `v1.0.0-rc1`, in priority order:
 | Item | What | Notes |
 |---|---|---|
 | G14 | Certificate pins | Needs the operator's live and backup gateway keys in `IntegrationModule.provideNetworkConfig`. |
-| G13 | Key-transparency log | Backend log heads and inclusion proofs for the existing client verifier. |
 | G16 / G17 | Physical-device measurements | `benchmark.yml` budgets with `--enforce always` on a mid-range phone; a two-device call through a shaper for on-air Opus bitrate. |
 | G8 | Isolated-message wire size | Shorter 1:1 envelope or a larger dictionary to get an isolated 100-character frame under 140 B. |
 

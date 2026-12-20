@@ -33,6 +33,8 @@
 //! | `discovery_by_tag` | tag[32] | user[16] |
 //! | `discovery_by_bucket` | bucket[2] ‖ user[16] | tag[32] |
 //! | `account_deletions` | user[16] | channel, deleted_at |
+//! | `kt_nodes` | level[1] ‖ index[8] | hash[32] of the perfect subtree (level 0: leaves) |
+//! | `kt_accounts` | user[16] | index[8] of the account's latest key-transparency leaf |
 
 use redb::TableDefinition;
 
@@ -73,10 +75,12 @@ pub(crate) enum T {
     DiscoveryByTag,
     DiscoveryByBucket,
     Deletions,
+    KtNodes,
+    KtAccounts,
 }
 
 /// Number of tables.
-pub(crate) const COUNT: usize = T::Deletions as usize + 1;
+pub(crate) const COUNT: usize = T::KtAccounts as usize + 1;
 
 /// Definitions, in [`T`] order.
 pub(crate) const DEFS: [Def; COUNT] = [
@@ -111,6 +115,8 @@ pub(crate) const DEFS: [Def; COUNT] = [
     TableDefinition::new("discovery_by_tag"),
     TableDefinition::new("discovery_by_bucket"),
     TableDefinition::new("account_deletions"),
+    TableDefinition::new("kt_nodes"),
+    TableDefinition::new("kt_accounts"),
 ];
 
 /// The definition of `t`.
@@ -127,6 +133,10 @@ pub(crate) const RETIRED: [Def; 1] = [TableDefinition::new("mailbox_expiry")];
 pub(crate) const META_SCHEMA: &[u8] = b"schema_version";
 /// `meta` key of the last assigned mailbox seq.
 pub(crate) const META_MAILBOX_SEQ: &[u8] = b"mailbox_seq";
+/// `meta` key of the key-transparency log size (u64).
+pub(crate) const META_KT_SIZE: &[u8] = b"kt_size";
+/// `meta` key set once identities that predate the log have been appended.
+pub(crate) const META_KT_BACKFILLED: &[u8] = b"kt_backfilled";
 
 /// The on-disk schema version this build reads and writes.
 pub(crate) const SCHEMA_VERSION: u32 = 1;

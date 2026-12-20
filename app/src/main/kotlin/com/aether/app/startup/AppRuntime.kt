@@ -24,9 +24,11 @@ import com.aether.core.sync.outbox.OutboxProcessor
 import com.aether.core.sync.push.NotificationDispatcher
 import com.aether.core.sync.push.PushManager
 import com.aether.core.sync.stories.StoryRuntime
+import com.aether.core.sync.transparency.KeyTransparencyMonitor
 import com.aether.core.sync.work.SyncWorkScheduler
 import com.aether.core.webrtc.session.CallManager
 import com.aether.feature.settings.notifications.NotificationChannelManager
+import com.aether.feature.settings.security.SecurityAuditLogProvider
 import dagger.Lazy
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -69,6 +71,8 @@ class AppRuntime @Inject constructor(
     private val notificationPreferences: NotificationPreferencesRepository,
     private val chats: ChatDao,
     private val platformSurfaces: Lazy<PlatformSurfaces>,
+    private val transparency: Lazy<KeyTransparencyMonitor>,
+    private val auditLog: Lazy<SecurityAuditLogProvider>,
 ) {
     fun start(scope: CoroutineScope) {
         connectivity.start()
@@ -98,6 +102,20 @@ class AppRuntime @Inject constructor(
         stories.get().start(this)
         launch(dispatchers.io) { schedulePeriodicWork() }
         launch(dispatchers.default) { publishPendingPreKeys() }
+        launch(dispatchers.io) { recordKeyTransparencyChecks() }
+    }
+
+    /** Every key-transparency verdict goes to the tamper-evident security audit log (Settings → Security). */
+    private suspend fun recordKeyTransparencyChecks() {
+        transparency.get().checks.collect { check ->
+            try {
+                auditLog.get().get().recordKtResult(check.user, check.result)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                SafeLogger.w(TAG, e) { "could not record a key-transparency result" }
+            }
+        }
     }
 
     private fun schedulePeriodicWork() {

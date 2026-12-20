@@ -254,6 +254,7 @@ dependencies = [
  "aether-core",
  "bytes",
  "redb",
+ "sha2",
  "tempfile",
  "thiserror",
  "tokio",

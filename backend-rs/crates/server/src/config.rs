@@ -94,6 +94,9 @@ pub struct Config {
     pub sealed_sender_key: [u8; 32],
     /// Id of that server key, bumped when it rotates (`AETHER_SEALED_SENDER_KEY_ID`, default 1).
     pub sealed_sender_key_id: u32,
+    /// Key-transparency log signing key, an Ed25519 seed (`AETHER_KT_LOG_KEY`; generated and kept like the other
+    /// secrets). Clients pin its public key: changing it makes every client reject the log.
+    pub kt_log_key: [u8; 32],
     /// Log filter (`AETHER_LOG`, default `info`).
     pub log: String,
 }
@@ -163,6 +166,7 @@ pub fn load_from(get: impl Fn(&str) -> String) -> Result<Config, ConfigError> {
         "AETHER_URL_SIGNING_KEY",
         "AETHER_SEALED_SENDER_ROOT",
         "AETHER_SEALED_SENDER_KEY",
+        "AETHER_KT_LOG_KEY",
     ] {
         if get(k).is_empty() {
             generated.push(k);
@@ -220,6 +224,7 @@ pub fn load_from(get: impl Fn(&str) -> String) -> Result<Config, ConfigError> {
     let sealed_sender_root =
         seed32(&get("AETHER_SEALED_SENDER_ROOT")).map_err(|e| err("AETHER_SEALED_SENDER_ROOT", e))?;
     let sealed_sender_key = seed32(&get("AETHER_SEALED_SENDER_KEY")).map_err(|e| err("AETHER_SEALED_SENDER_KEY", e))?;
+    let kt_log_key = seed32(&get("AETHER_KT_LOG_KEY")).map_err(|e| err("AETHER_KT_LOG_KEY", e))?;
     let sealed_sender_key_id = usize_or(&get("AETHER_SEALED_SENDER_KEY_ID"), 1, 1, i32::MAX as usize)
         .map_err(|e| err("AETHER_SEALED_SENDER_KEY_ID", e))? as u32;
     let turn_secret = get("AETHER_TURN_SECRET");
@@ -256,6 +261,7 @@ pub fn load_from(get: impl Fn(&str) -> String) -> Result<Config, ConfigError> {
         sealed_sender_root,
         sealed_sender_key,
         sealed_sender_key_id,
+        kt_log_key,
         data_dir: PathBuf::from(or("AETHER_DATA_DIR", "./data")),
         workers,
         blocking_threads,

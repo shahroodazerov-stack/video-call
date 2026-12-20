@@ -600,7 +600,11 @@ impl Store {
             };
             let agreement = agreement_of(Some(&a))?;
             let rec = enc_identity(w.now, &ident.public_key, agreement);
-            w.put(T::Identity, &user_id.0, &rec)
+            w.put(T::Identity, &user_id.0, &rec)?;
+            if let Some(a) = agreement {
+                crate::kt::append(w, &user_id, &ident.public_key, &a.key)?;
+            }
+            Ok(())
         })
         .await
     }
@@ -910,6 +914,9 @@ fn register_op(w: &mut W<'_>, r: Registration) -> Result<User, OpErr> {
     w.put(T::Users, &u.id.0, &enc_user(&u))?;
     let ident = enc_identity(w.now, &r.identity_key, agreement);
     w.put(T::Identity, &u.id.0, &ident)?;
+    if let Some(a) = agreement {
+        crate::kt::append(w, &u.id, &r.identity_key, &a.key)?;
+    }
     let primary = Device {
         user_id: u.id,
         device_id: PRIMARY_DEVICE,
@@ -937,6 +944,8 @@ fn delete_account_op(w: &mut W<'_>, d: AccountDeletion) -> Result<(), OpErr> {
     }
     delete_all_devices(w, &id)?;
     w.del(T::Identity, &id.0)?;
+    // The log is append-only: the leaf stays, but the account no longer resolves to it.
+    w.del(T::KtAccounts, &id.0)?;
     // Account passkeys.
     let creds = w.scan_prefix(T::PasskeysByUser, &id.0, |k, _| Ok(k.get(24..).map(<[u8]>::to_vec)))?;
     for c in &creds {

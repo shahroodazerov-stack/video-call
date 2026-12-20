@@ -158,6 +158,7 @@ mod tests {
 mod fixture {
     #[test]
     #[ignore = "prints the cross-language fixture used by the Android SenderCertificate test"]
+    #[allow(clippy::print_stdout)]
     fn print_fixture() {
         let certs = super::SenderCertificates::new(&[7; 32], &[8; 32], 1, std::time::Duration::from_secs(1));
         let identity = ed25519_dalek::SigningKey::from_bytes(&[4; 32]).verifying_key().to_bytes();

@@ -9,6 +9,7 @@ mod body;
 pub mod cbor;
 mod error;
 mod handlers;
+pub mod kt;
 pub mod phone;
 pub mod sealed;
 pub mod webauthn;
@@ -76,6 +77,7 @@ pub struct AuthService {
     delete_lock_rate: phone::Limiter,
     hooks: RwLock<Hooks>,
     sender_certs: OnceLock<sealed::SenderCertificates>,
+    kt_log: OnceLock<kt::KtLog>,
 }
 
 impl AuthService {
@@ -89,12 +91,18 @@ impl AuthService {
             delete_lock_rate: phone::Limiter::new(Duration::from_secs(30)),
             hooks: RwLock::new(Hooks::default()),
             sender_certs: OnceLock::new(),
+            kt_log: OnceLock::new(),
         })
     }
 
     /// Enables `GET /v1/certificate/sender` (once; later calls are ignored). Without it the route answers 503.
     pub fn set_sender_certificates(&self, certs: sealed::SenderCertificates) {
         let _ = self.sender_certs.set(certs);
+    }
+
+    /// Enables `GET /v1/kt/{user}` (once; later calls are ignored). Without it the route answers 503.
+    pub fn set_kt_log(&self, log: kt::KtLog) {
+        let _ = self.kt_log.set(log);
     }
 
     /// The token verifier shared with other services.

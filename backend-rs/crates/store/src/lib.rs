@@ -19,6 +19,7 @@ mod codec;
 mod directory;
 mod error;
 mod keys;
+mod kt;
 mod mailbox;
 mod media;
 mod model;
@@ -29,6 +30,10 @@ mod writer;
 
 pub use directory::valid_username;
 pub use error::StoreError;
+pub use kt::{
+    KtProof, leaf_data as kt_leaf_data, leaf_hash as kt_leaf_hash, verify_consistency as kt_verify_consistency,
+    verify_inclusion as kt_verify_inclusion,
+};
 pub use model::*;
 pub use store::{Durability, Store, StoreOptions, StoreStats};
 pub use sweep::SweepStats;

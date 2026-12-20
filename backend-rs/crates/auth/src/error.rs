@@ -22,6 +22,7 @@ pub enum Error {
     RateLimited,
     OtpUnavailable,
     SealedSenderUnavailable,
+    KtUnavailable,
     NoAgreementKey,
     Store(StoreError),
     Internal(String),
@@ -68,6 +69,9 @@ impl Error {
             }
             Error::SealedSenderUnavailable => {
                 ApiError::new(S::SERVICE_UNAVAILABLE, "sealed_sender_unavailable", "sealed sender is not configured")
+            }
+            Error::KtUnavailable => {
+                ApiError::new(S::SERVICE_UNAVAILABLE, "kt_unavailable", "key transparency is not configured")
             }
             Error::NoAgreementKey => {
                 ApiError::new(S::CONFLICT, "no_agreement_key", "publish the identity agreement key first")

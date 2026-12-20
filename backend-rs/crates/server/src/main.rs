@@ -95,6 +95,11 @@ async fn run(cfg: config::Config) -> Result<(), String> {
     let _ = rustls_graviola::default_provider().install_default();
     let clock = aether_core::Clock::system();
     let svc = services::build(&cfg, clock.clone())?;
+    match svc.store.kt_backfill().await {
+        Ok(0) => {}
+        Ok(n) => tracing::info!(identities = n, "key-transparency log: appended identities that predate it"),
+        Err(e) => return Err(format!("key-transparency backfill: {e}")),
+    }
 
     let mut router = Router::new();
     let store = svc.store.clone();

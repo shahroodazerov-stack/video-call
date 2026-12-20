@@ -260,3 +260,52 @@ async fn mailbox_sweep_walks_with_a_wrapping_cursor() {
     assert_eq!(s.ack(user.id, 1, &[left[0].message_id]).await.expect("ack"), 1);
     assert_eq!(s.sweep(clock.now_ms(), 100).await.mailbox, 0);
 }
+
+#[tokio::test]
+async fn identities_are_logged_append_only_with_verifiable_proofs() {
+    let (s, _) = store();
+    let agreement = |b: u8| IdentityAgreement { key: vec![b; 32], signature: vec![b; 64] };
+    let mut with_keys = registration(20);
+    with_keys.identity_agreement = Some(agreement(1));
+    let a = s.register(with_keys).await.expect("a");
+    let b = s.register(registration(21)).await.expect("b without agreement key");
+    assert_eq!(s.kt_size().unwrap(), 1, "only complete identities are logged");
+    assert!(matches!(s.kt_proof(b.id, 0), Err(StoreError::NotFound)));
+
+    let check = |user: Ulid, agreement: u8, since: u64, old_root: Option<[u8; 32]>| {
+        let p = s.kt_proof(user, since).expect("proof");
+        let leaf = kt_leaf_hash(&kt_leaf_data(&user.to_string(), &[5; 32], &[agreement; 32]));
+        assert!(kt_verify_inclusion(&leaf, p.leaf_index, p.tree_size, &p.inclusion, &p.root), "inclusion");
+        if let Some(old) = old_root {
+            assert!(kt_verify_consistency(since, p.tree_size, &old, &p.root, &p.consistency), "consistency");
+        }
+        p
+    };
+    let first = check(a.id, 1, 0, None);
+    assert_eq!((first.tree_size, first.leaf_index), (1, 0));
+
+    s.set_identity_agreement(b.id, agreement(2)).await.expect("b publishes");
+    s.set_identity_agreement(b.id, agreement(2)).await.expect("same key again");
+    assert_eq!(s.kt_size().unwrap(), 2, "re-publishing the same key appends nothing");
+    let pb = check(b.id, 2, 1, Some(first.root));
+    assert_eq!(pb.leaf_index, 1);
+
+    s.set_identity_agreement(a.id, agreement(3)).await.expect("a rotates");
+    for i in 0..9u8 {
+        let mut r = registration(30 + i);
+        r.identity_agreement = Some(agreement(40 + i));
+        s.register(r).await.expect("more");
+    }
+    let rotated = check(a.id, 3, 2, Some(pb.root));
+    assert_eq!((rotated.tree_size, rotated.leaf_index), (12, 2), "the account resolves to its newest leaf");
+    // The old leaf no longer proves inclusion for the account's current view.
+    let stale = kt_leaf_hash(&kt_leaf_data(&a.id.to_string(), &[5; 32], &[1; 32]));
+    assert!(!kt_verify_inclusion(&stale, rotated.leaf_index, rotated.tree_size, &rotated.inclusion, &rotated.root));
+    assert!(matches!(s.kt_proof(a.id, 13), Err(StoreError::InvalidInput(_))));
+
+    s.delete_account(AccountDeletion { user_id: a.id, channel: DeletionChannel::InApp, deleted_at: T0 }).await.unwrap();
+    assert!(matches!(s.kt_proof(a.id, 0), Err(StoreError::NotFound)));
+    assert_eq!(s.kt_size().unwrap(), 12, "deletion never shrinks the log");
+    assert_eq!(s.kt_backfill().await.unwrap(), 0, "every logged identity is already present");
+    assert_eq!(s.kt_backfill().await.unwrap(), 0);
+}

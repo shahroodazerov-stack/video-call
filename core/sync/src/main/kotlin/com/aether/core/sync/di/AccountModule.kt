@@ -44,6 +44,8 @@ import com.aether.core.sync.push.PushEndpointRegistry
 import com.aether.core.sync.sealed.HttpSenderCertificateApi
 import com.aether.core.sync.sealed.SealedSenderEnvelopes
 import com.aether.core.sync.sealed.SenderCertificates
+import com.aether.core.sync.transparency.HttpKtApi
+import com.aether.core.sync.transparency.KeyTransparencyMonitor
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -178,7 +180,16 @@ abstract class AccountModule {
             users: UserDao,
             devices: DeviceDao,
             clock: Clock,
-        ): SessionBootstrapper = SessionBootstrapper(bundles, sessions, users, devices, clock)
+            transparency: KeyTransparencyMonitor,
+        ): SessionBootstrapper = SessionBootstrapper(bundles, sessions, users, devices, clock, transparency = transparency)
+
+        @Provides
+        @Singleton
+        fun provideKeyTransparencyMonitor(
+            http: AuthenticatedHttp,
+            @CryptoStorage blobs: SecureBlobStore,
+            clock: Clock,
+        ): KeyTransparencyMonitor = KeyTransparencyMonitor(HttpKtApi(http), blobs, clock)
 
         @Provides
         @Singleton

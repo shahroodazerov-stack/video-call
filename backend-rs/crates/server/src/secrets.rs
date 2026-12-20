@@ -29,6 +29,7 @@ pub fn persist_generated(cfg: &mut Config) -> Result<Vec<&'static str>, String> 
             "AETHER_URL_SIGNING_KEY" => cfg.url_signing_key.clone(),
             "AETHER_SEALED_SENDER_ROOT" => cfg.sealed_sender_root.to_vec(),
             "AETHER_SEALED_SENDER_KEY" => cfg.sealed_sender_key.to_vec(),
+            "AETHER_KT_LOG_KEY" => cfg.kt_log_key.to_vec(),
             other => return Err(format!("secrets: no slot for {other}")),
         };
         let value = match read(&path)? {
@@ -44,6 +45,7 @@ pub fn persist_generated(cfg: &mut Config) -> Result<Vec<&'static str>, String> 
             "AETHER_JWT_SEED" => cfg.jwt_seed = seed(&value, &path)?,
             "AETHER_SEALED_SENDER_ROOT" => cfg.sealed_sender_root = seed(&value, &path)?,
             "AETHER_SEALED_SENDER_KEY" => cfg.sealed_sender_key = seed(&value, &path)?,
+            "AETHER_KT_LOG_KEY" => cfg.kt_log_key = seed(&value, &path)?,
             _ => cfg.url_signing_key = value,
         }
     }
@@ -139,7 +141,8 @@ mod tests {
                 "AETHER_JWT_SEED",
                 "AETHER_URL_SIGNING_KEY",
                 "AETHER_SEALED_SENDER_ROOT",
-                "AETHER_SEALED_SENDER_KEY"
+                "AETHER_SEALED_SENDER_KEY",
+                "AETHER_KT_LOG_KEY"
             ]
         );
 
@@ -151,6 +154,7 @@ mod tests {
         assert_eq!(second.url_signing_key, first.url_signing_key);
         assert_eq!(second.sealed_sender_root, first.sealed_sender_root, "clients pin the trust root");
         assert_eq!(second.sealed_sender_key, first.sealed_sender_key);
+        assert_eq!(second.kt_log_key, first.kt_log_key, "clients pin the log key");
 
         #[cfg(unix)]
         {
@@ -170,7 +174,13 @@ mod tests {
         let written = persist_generated(&mut c).unwrap();
         assert_eq!(
             written,
-            ["AETHER_JWT_SEED", "AETHER_URL_SIGNING_KEY", "AETHER_SEALED_SENDER_ROOT", "AETHER_SEALED_SENDER_KEY"]
+            [
+                "AETHER_JWT_SEED",
+                "AETHER_URL_SIGNING_KEY",
+                "AETHER_SEALED_SENDER_ROOT",
+                "AETHER_SEALED_SENDER_KEY",
+                "AETHER_KT_LOG_KEY"
+            ]
         );
         assert_eq!(c.phone_pepper, vec![7u8; 32]);
         assert!(!dir.path().join("secrets/phone_pepper").exists());
