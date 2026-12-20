@@ -17,6 +17,8 @@ pub struct Services {
     pub auth: Arc<AuthService>,
     pub relay: Arc<aether_relay::Relay>,
     pub media: Arc<aether_media::MediaService>,
+    pub calls: Arc<aether_calls::CallsService>,
+    pub directory: Arc<aether_directory::DirectoryService>,
 }
 
 /// Opens the database under `AETHER_DATA_DIR` and builds the services.
@@ -59,6 +61,30 @@ pub fn build(cfg: &Config, clock: Clock) -> Result<Services, String> {
             url_ttl: cfg.media_url_ttl,
         },
     );
+    let calls = aether_calls::CallsService::new(
+        authenticator.clone(),
+        clock.clone(),
+        aether_calls::TurnSettings {
+            secret: cfg.turn_secret.as_bytes().to_vec(),
+            uris: cfg.turn_uris.clone(),
+            ttl: cfg.turn_ttl,
+        },
+        aether_calls::LiveKitSettings {
+            url: cfg.livekit_url.clone(),
+            api_key: cfg.livekit_api_key.clone(),
+            api_secret: cfg.livekit_api_secret.clone(),
+        },
+    );
+    let oprf = Arc::new(
+        aether_directory::oprf::Oprf::new(&cfg.phone_pepper).map_err(|_| "directory: cannot derive OPRF key")?,
+    );
+    let directory = aether_directory::DirectoryService::new(
+        store.clone(),
+        authenticator.clone(),
+        clock.clone(),
+        oprf.clone(),
+        aether_directory::Limits::default(),
+    );
     let auth = AuthService::new(
         store.clone(),
         authenticator,
@@ -80,7 +106,9 @@ pub fn build(cfg: &Config, clock: Clock) -> Result<Services, String> {
     // Account deletion erases uploaded media, then backups (Go order), before the account rows go.
     auth.add_purger(Arc::new(aether_media::MediaPurger(media.clone())));
     auth.add_purger(Arc::new(aether_media::BackupPurger(media.clone())));
-    Ok(Services { store, auth, relay, media })
+    // Registration publishes the number's discovery entry (bucket + OPRF tag).
+    auth.set_discovery(oprf);
+    Ok(Services { store, auth, relay, media, calls, directory })
 }
 
 impl Services {
@@ -89,6 +117,8 @@ impl Services {
         aether_auth::routes(&self.auth, router);
         aether_relay::routes(&self.relay, router);
         aether_media::routes(&self.media, router);
+        aether_calls::routes(&self.calls, router);
+        aether_directory::routes(&self.directory, router);
     }
 }
 

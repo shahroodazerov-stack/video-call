@@ -16,7 +16,9 @@ path = "src/main.rs"
 
 [dependencies]
 aether-auth = { path = "../auth" }
+aether-calls = { path = "../calls" }
 aether-core.workspace = true
+aether-directory = { path = "../directory" }
 aether-push = { path = "../push" }
 aether-media = { path = "../media" }
 aether-relay = { path = "../relay" }

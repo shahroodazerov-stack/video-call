@@ -65,7 +65,22 @@ pub trait Handler: Send + Sync + 'static {
 }
 
 /// Binds `addr` with SO_REUSEADDR and a deep backlog.
+/// The IPv6 wildcard (`:port`, dual-stack) falls back to `0.0.0.0` on hosts with IPv6 disabled.
 pub fn bind(addr: SocketAddr) -> std::io::Result<TcpListener> {
+    match bind_exact(addr) {
+        Err(e) if addr.ip().is_unspecified() && addr.is_ipv6() && e.raw_os_error() == Some(libc_eafnosupport()) => {
+            bind_exact(SocketAddr::from(([0, 0, 0, 0], addr.port())))
+        }
+        r => r,
+    }
+}
+
+/// `EAFNOSUPPORT` on Linux.
+const fn libc_eafnosupport() -> i32 {
+    97
+}
+
+fn bind_exact(addr: SocketAddr) -> std::io::Result<TcpListener> {
     let socket = if addr.is_ipv4() { tokio::net::TcpSocket::new_v4()? } else { tokio::net::TcpSocket::new_v6()? };
     socket.set_reuseaddr(true)?;
     socket.set_nodelay(true)?;

@@ -25,6 +25,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "aether-calls"
+version = "0.1.0"
+dependencies = [
+ "aether-core",
+ "aether-store",
+ "aether-turn",
+ "hmac",
+ "http",
+ "http-body",
+ "http-body-util",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "aether-codec"
 version = "0.1.0"
 dependencies = [
@@ -51,6 +69,26 @@ dependencies = [
  "subtle",
  "thiserror",
  "tokio",
+]
+
+[[package]]
+name = "aether-directory"
+version = "0.1.0"
+dependencies = [
+ "aether-auth",
+ "aether-core",
+ "aether-store",
+ "base64 0.23.1",
+ "graviola",
+ "hmac",
+ "http",
+ "http-body-util",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -141,7 +179,9 @@ name = "aether-server"
 version = "0.1.0"
 dependencies = [
  "aether-auth",
+ "aether-calls",
  "aether-core",
+ "aether-directory",
  "aether-media",
  "aether-push",
  "aether-relay",
