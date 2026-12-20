@@ -527,3 +527,40 @@ async fn media_uploads_are_bounded_by_the_account_quota() {
     s.create_media(upload(a.id, 600, later)).await.expect("room freed by expiry");
     assert_eq!(s.create_media(upload(a.id, 1, later)).await, Err(StoreError::QuotaExceeded));
 }
+
+#[tokio::test]
+async fn a_drained_mailbox_gives_its_space_back_on_restart() {
+    let dir = tempfile::tempdir().expect("dir");
+    let path = dir.path().join("c.redb");
+    let clock = Clock::manual(T0);
+    let opts = StoreOptions { compact_min_free_bytes: 1 << 20, ..StoreOptions::default() };
+    let len = || std::fs::metadata(&path).expect("file").len();
+    let (user, peak);
+    {
+        let s = Store::open(&path, opts, clock.clone()).expect("open");
+        user = s.register(registration(21)).await.expect("register");
+        for _ in 0..40 {
+            s.enqueue((0..50).map(|_| sized(user.id, 1, 4_000)).collect()).await.expect("enqueue");
+        }
+        s.close().await.expect("close");
+        drop(s);
+        peak = len();
+        let s = Store::open(&path, opts, clock.clone()).expect("reopen");
+        assert_eq!(len(), peak, "a full mailbox has nothing to give back");
+        loop {
+            let ids: Vec<_> =
+                s.pending(user.id, 1, 0, T0, 500).expect("pending").iter().map(|e| e.message_id).collect();
+            if ids.is_empty() {
+                break;
+            }
+            s.ack(user.id, 1, &ids).await.expect("ack");
+        }
+        s.close().await.expect("close");
+    }
+    assert!(peak > 8 << 20, "the burst grew the file to {peak} B");
+    let s = Store::open(&path, opts, clock).expect("reopen");
+    assert!(len() * 4 < peak, "{peak} B before, {} B after", len());
+    assert_eq!(s.get_user(user.id).expect("user").id, user.id);
+    s.enqueue(vec![envelope(user.id, 1, b"after")]).await.expect("enqueue");
+    assert_eq!(s.pending(user.id, 1, 0, T0, 10).expect("pending").len(), 1);
+}

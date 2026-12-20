@@ -127,6 +127,10 @@ pub struct Config {
     /// it, registrations, sends, uploads and backups are refused (503 `storage_full`, relay `MAILBOX_FULL`) while
     /// reads, deliveries, acknowledgements and deletions keep working.
     pub db_min_free_bytes: u64,
+    /// Compact the database at startup when at least this much of the file is free pages and that is a quarter of
+    /// it (`AETHER_DB_COMPACT_MIN_FREE_MIB`, default 64; 0 never compacts). Gives a drained message burst's disk
+    /// space back to the file system.
+    pub db_compact_min_free_bytes: u64,
     /// SMS spend limits: verification codes per network (IPv4 address or IPv6 /64) per hour
     /// (`AETHER_SMS_PER_NETWORK_HOURLY`, default 10) and per gateway per hour (`AETHER_SMS_HOURLY`, default 1000).
     /// Only codes actually sent by SMS count; loopback peers only count against the gateway limit.
@@ -280,6 +284,9 @@ pub fn load_from(get: impl Fn(&str) -> String) -> Result<Config, ConfigError> {
     let db_min_free_bytes = (usize_or(&get("AETHER_DB_MIN_FREE_MIB"), 256, 0, 1 << 24)
         .map_err(|e| err("AETHER_DB_MIN_FREE_MIB", e))? as u64)
         << 20;
+    let db_compact_min_free_bytes = (usize_or(&get("AETHER_DB_COMPACT_MIN_FREE_MIB"), 64, 0, 1 << 24)
+        .map_err(|e| err("AETHER_DB_COMPACT_MIN_FREE_MIB", e))? as u64)
+        << 20;
     let mib = |name: &str, def: usize| -> Result<u64, ConfigError> {
         Ok((usize_or(&get(name), def, 0, 1 << 30).map_err(|e| err(name, e))? as u64) << 20)
     };
@@ -375,6 +382,7 @@ pub fn load_from(get: impl Fn(&str) -> String) -> Result<Config, ConfigError> {
         mailbox_max_envelopes,
         mailbox_max_bytes,
         db_min_free_bytes,
+        db_compact_min_free_bytes,
         sms_per_network_hourly,
         sms_hourly,
         prekey_fetch_per_target_hourly,
@@ -595,6 +603,9 @@ mod tests {
         assert_eq!(off.db_min_free_bytes, 256 << 20);
         let z = load(&[("AETHER_DB_MIN_FREE_MIB", "0")]).unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(z.db_min_free_bytes, 0);
+        assert_eq!(off.db_compact_min_free_bytes, 64 << 20);
+        let c = load(&[("AETHER_DB_COMPACT_MIN_FREE_MIB", "0")]).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(c.db_compact_min_free_bytes, 0);
         assert_eq!((off.sms_per_network_hourly, off.sms_hourly), (10, 1000));
         let sms = load(&[("AETHER_SMS_PER_NETWORK_HOURLY", "4"), ("AETHER_SMS_HOURLY", "50")])
             .unwrap_or_else(|e| panic!("{e}"));

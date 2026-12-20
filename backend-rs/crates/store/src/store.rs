@@ -52,6 +52,11 @@ pub struct StoreOptions {
     /// Upload bytes one account may hold at a time (declared sizes of its unexpired uploads, complete or not);
     /// [`Store::create_media`] fails with [`StoreError::QuotaExceeded`] past it. Default 4 GiB; 0 disables it.
     pub media_quota_bytes: u64,
+    /// Compact the file when it is opened if at least this many bytes of it are free pages (and they are at least
+    /// a quarter of the file): redb reuses freed pages but never returns them to the file system, so after a burst
+    /// of queued messages drains the file would otherwise stay at its high-water mark. Default 64 MiB; 0 never
+    /// compacts.
+    pub compact_min_free_bytes: u64,
 }
 
 impl Default for StoreOptions {
@@ -67,6 +72,7 @@ impl Default for StoreOptions {
             mailbox_max_bytes: 64 << 20,
             min_free_bytes: 256 << 20,
             media_quota_bytes: 4 << 30,
+            compact_min_free_bytes: 64 << 20,
         }
     }
 }
@@ -176,7 +182,10 @@ impl Store {
         builder.set_repair_callback(|s| {
             tracing::warn!(progress = s.progress(), "store: repairing the database after an unclean shutdown");
         });
-        let db = builder.create(&path).map_err(StoreError::io)?;
+        let mut db = builder.create(&path).map_err(StoreError::io)?;
+        if opts.compact_min_free_bytes > 0 {
+            compact_if_sparse(&mut db, &path, opts.compact_min_free_bytes)?;
+        }
         let seq = init_schema(&db)?;
         let space = (opts.min_free_bytes > 0).then(|| writer::SpaceGuard {
             dir: path.parent().map_or_else(|| PathBuf::from("."), Path::to_path_buf),
@@ -442,5 +451,56 @@ impl aether_core::token::DeviceAuthKeys for Store {
                 None
             }
         }
+    }
+}
+
+/// Free pages in the file: its length less the pages the allocator has handed out.
+fn free_bytes(db: &redb::Database, file_bytes: u64) -> Result<u64, StoreError> {
+    let tx = db.begin_write()?;
+    let stats = tx.stats()?;
+    tx.abort()?;
+    Ok(file_bytes.saturating_sub(stats.allocated_pages() * stats.page_size() as u64))
+}
+
+/// [`StoreOptions::compact_min_free_bytes`]: runs before any reader or the writer thread exists, so the
+/// exclusive `compact` cannot wait on anything.
+fn compact_if_sparse(db: &mut redb::Database, path: &Path, min_free: u64) -> Result<(), StoreError> {
+    let len = || std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+    let before = len();
+    let free = free_bytes(db, before)?;
+    if !should_compact(before, free, min_free) {
+        return Ok(());
+    }
+    tracing::info!(file_bytes = before, free_bytes = free, "store: compacting the database");
+    let started = std::time::Instant::now();
+    match db.compact(redb::CompactionMode::Balanced) {
+        Ok(_) => tracing::info!(
+            file_bytes = len(),
+            reclaimed = before.saturating_sub(len()),
+            ms = started.elapsed().as_millis() as u64,
+            "store: compacted"
+        ),
+        // A full disk or a failed fsync leaves the database as it was: start uncompacted rather than not at all.
+        Err(e) => tracing::warn!(error = %e, "store: compaction failed; continuing with the file as it is"),
+    }
+    Ok(())
+}
+
+/// Whether `free` of a `file`-byte database is worth a compaction pass.
+pub(crate) fn should_compact(file: u64, free: u64, min_free: u64) -> bool {
+    min_free > 0 && free >= min_free && free.saturating_mul(4) >= file
+}
+
+#[cfg(test)]
+mod compact_tests {
+    use super::should_compact;
+
+    #[test]
+    fn compaction_needs_enough_free_pages() {
+        const MIB: u64 = 1 << 20;
+        assert!(should_compact(200 * MIB, 64 * MIB, 64 * MIB));
+        assert!(!should_compact(200 * MIB, 63 * MIB, 64 * MIB), "under the floor");
+        assert!(!should_compact(1000 * MIB, 200 * MIB, 64 * MIB), "under a quarter of the file");
+        assert!(!should_compact(200 * MIB, 200 * MIB, 0), "disabled");
     }
 }

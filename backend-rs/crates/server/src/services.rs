@@ -40,6 +40,7 @@ pub fn build(cfg: &Config, clock: Clock) -> Result<Services, String> {
         mailbox_max_envelopes: cfg.mailbox_max_envelopes,
         mailbox_max_bytes: cfg.mailbox_max_bytes,
         min_free_bytes: cfg.db_min_free_bytes,
+        compact_min_free_bytes: cfg.db_compact_min_free_bytes,
         media_quota_bytes: cfg.media_quota_bytes,
         ..StoreOptions::default()
     };
