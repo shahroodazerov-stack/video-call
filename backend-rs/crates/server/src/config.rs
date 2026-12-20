@@ -56,6 +56,9 @@ pub struct Config {
     pub livekit_api_secret: String,
     /// Names of ignored Go-only variables that were set (reported once at startup).
     pub ignored: Vec<&'static str>,
+    /// Secrets that were unset and drawn at random; [`crate::secrets::persist_generated`] pins them in the data
+    /// directory so a restart does not orphan phone hashes or invalidate every token.
+    pub generated: Vec<&'static str>,
 
     // ---- Rust gateway ----
     /// Directory holding the database file and blobs (`AETHER_DATA_DIR`, default `./data`).
@@ -146,6 +149,12 @@ pub fn load_from(get: impl Fn(&str) -> String) -> Result<Config, ConfigError> {
     }
     let webauthn_rp_id = or("AETHER_WEBAUTHN_RP_ID", "aether.local");
     let webauthn_origins = list(&or("AETHER_WEBAUTHN_ORIGINS", &format!("https://{webauthn_rp_id}")));
+    let mut generated = Vec::new();
+    for k in ["AETHER_PHONE_PEPPER", "AETHER_JWT_SEED", "AETHER_URL_SIGNING_KEY"] {
+        if get(k).is_empty() {
+            generated.push(k);
+        }
+    }
     let phone_pepper = secret_bytes(&get("AETHER_PHONE_PEPPER")).map_err(|e| err("AETHER_PHONE_PEPPER", e))?;
     let otp_webhook_url = get("AETHER_OTP_WEBHOOK_URL");
     let otp_secret_raw = get("AETHER_OTP_WEBHOOK_SECRET");
@@ -225,6 +234,7 @@ pub fn load_from(get: impl Fn(&str) -> String) -> Result<Config, ConfigError> {
         livekit_api_key,
         livekit_api_secret,
         ignored,
+        generated,
         data_dir: PathBuf::from(or("AETHER_DATA_DIR", "./data")),
         workers,
         blocking_threads,

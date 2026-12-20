@@ -8,6 +8,7 @@ mod config;
 mod heap;
 mod logging;
 mod net;
+mod secrets;
 mod services;
 mod tls;
 mod wellknown;
@@ -27,10 +28,18 @@ fn main() -> ExitCode {
     if let Some(f) = bad_filter {
         tracing::warn!(filter = %f, "AETHER_LOG not understood; logging at info");
     }
-    let cfg = match config::load() {
+    let mut cfg = match config::load() {
         Ok(c) => c,
         Err(e) => return stopped(&e),
     };
+    match secrets::persist_generated(&mut cfg) {
+        Ok(written) if !written.is_empty() => {
+            tracing::warn!(vars = ?written, dir = %cfg.data_dir.join("secrets").display(),
+                "generated secrets for unset variables and stored them; back this directory up with the database");
+        }
+        Ok(_) => {}
+        Err(e) => return stopped(&e),
+    }
     let runtime = match tokio::runtime::Builder::new_multi_thread()
         .worker_threads(cfg.workers)
         .max_blocking_threads(cfg.blocking_threads)
