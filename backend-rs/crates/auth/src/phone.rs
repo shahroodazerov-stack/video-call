@@ -99,6 +99,120 @@ impl Limiter {
     }
 }
 
+/// SMS spend limits: verification codes a network (an IPv4 address or an IPv6 /64) and the whole gateway may
+/// trigger per hour. Bounds the bill an SMS-pumping client can run up by cycling through premium numbers, which
+/// the per-number limiter alone does not.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SmsLimits {
+    pub per_network_hourly: u32,
+    pub global_hourly: u32,
+}
+
+impl Default for SmsLimits {
+    fn default() -> Self {
+        SmsLimits { per_network_hourly: 10, global_hourly: 1000 }
+    }
+}
+
+/// A token bucket of `hourly` capacity refilling `hourly` tokens an hour: (tokens, last refill ms).
+#[derive(Debug, Clone, Copy)]
+struct Bucket(f64, i64);
+
+const HOUR_MS: f64 = 3_600_000.0;
+
+impl Bucket {
+    fn refill(&mut self, hourly: u32, now_ms: i64) {
+        let cap = f64::from(hourly);
+        let elapsed = (now_ms - self.1).max(0) as f64;
+        self.0 = (self.0 + elapsed * cap / HOUR_MS).min(cap);
+        self.1 = now_ms;
+    }
+
+    /// Takes one token, or returns the milliseconds until one is available.
+    fn take(&mut self, hourly: u32, now_ms: i64) -> Result<(), u64> {
+        self.refill(hourly, now_ms);
+        if self.0 >= 1.0 {
+            self.0 -= 1.0;
+            Ok(())
+        } else {
+            Err(((1.0 - self.0) * HOUR_MS / f64::from(hourly.max(1))).ceil() as u64)
+        }
+    }
+}
+
+/// Per-network buckets (keyed by [`network_key`]) and the gateway's bucket (created on first use).
+type Buckets = (HashMap<[u8; 9], Bucket>, Option<Bucket>);
+
+/// [`SmsLimits`] in force: one bucket per network plus the global one.
+pub(crate) struct SmsBudget {
+    limits: Mutex<SmsLimits>,
+    state: Mutex<Buckets>,
+}
+
+impl SmsBudget {
+    pub(crate) fn new(limits: SmsLimits) -> SmsBudget {
+        SmsBudget { limits: Mutex::new(limits), state: Mutex::new((HashMap::new(), None)) }
+    }
+
+    pub(crate) fn set_limits(&self, limits: SmsLimits) {
+        if let Ok(mut l) = self.limits.lock() {
+            *l = limits;
+        }
+    }
+
+    /// Charges one SMS to `peer`'s network and to the gateway; `Err(retry_after_ms)` when either is spent (a
+    /// refused request charges neither). Loopback peers (a local reverse proxy, tests) only count globally.
+    pub(crate) fn take(&self, peer: Option<std::net::IpAddr>, now_ms: i64) -> Result<(), u64> {
+        let limits = self.limits.lock().map(|l| *l).unwrap_or_default();
+        let Ok(mut st) = self.state.lock() else { return Err(1000) };
+        let (nets, global) = &mut *st;
+        let key = peer.and_then(network_key);
+        if let Some(k) = key {
+            if nets.len() > 100_000 {
+                // Buckets that refilled completely carry no state.
+                nets.retain(|_, b| {
+                    b.refill(limits.per_network_hourly, now_ms);
+                    b.0 < f64::from(limits.per_network_hourly)
+                });
+            }
+            let b = nets.entry(k).or_insert_with(|| Bucket(f64::from(limits.per_network_hourly), now_ms));
+            b.take(limits.per_network_hourly, now_ms)?;
+        }
+        let g = global.get_or_insert_with(|| Bucket(f64::from(limits.global_hourly), now_ms));
+        if let Err(wait) = g.take(limits.global_hourly, now_ms) {
+            if let Some(b) = key.and_then(|k| nets.get_mut(&k)) {
+                b.0 += 1.0;
+            }
+            return Err(wait);
+        }
+        Ok(())
+    }
+}
+
+/// The rate-limited unit of an address: the IPv4 address (also when IPv4-mapped) or the IPv6 /64. `None` for
+/// loopback.
+fn network_key(ip: std::net::IpAddr) -> Option<[u8; 9]> {
+    let ip = match ip {
+        std::net::IpAddr::V6(v6) => v6.to_ipv4_mapped().map_or(std::net::IpAddr::V6(v6), std::net::IpAddr::V4),
+        v4 => v4,
+    };
+    if ip.is_loopback() {
+        return None;
+    }
+    let mut k = [0u8; 9];
+    match ip {
+        std::net::IpAddr::V4(v4) => {
+            k[0] = 4;
+            k[1..5].copy_from_slice(&v4.octets());
+        }
+        std::net::IpAddr::V6(v6) => {
+            k[0] = 6;
+            k[1..].copy_from_slice(&v6.octets()[..8]);
+        }
+    }
+    Some(k)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -176,6 +290,37 @@ mod tests {
         for _ in 0..5000 {
             let n = rng.below(24);
             let _ = normalize(&String::from_utf8_lossy(&rng.text(n, alphabet)));
+        }
+    }
+
+    #[test]
+    fn sms_budget_limits_networks_and_the_gateway() {
+        let ip = |s: &str| Some(s.parse::<std::net::IpAddr>().unwrap());
+        let b = SmsBudget::new(SmsLimits { per_network_hourly: 3, global_hourly: 5 });
+        let t = 1_000_000;
+        for _ in 0..3 {
+            assert_eq!(b.take(ip("203.0.113.7"), t), Ok(()));
+        }
+        // A fourth code from the same address waits 20 minutes (one token at 3/h).
+        assert_eq!(b.take(ip("203.0.113.7"), t), Err(1_200_000));
+        assert_eq!(b.take(ip("::ffff:203.0.113.7"), t), Err(1_200_000), "IPv4-mapped is the same network");
+        // One IPv6 /64 is one network.
+        assert_eq!(b.take(ip("2001:db8:1:2::1"), t), Ok(()));
+        assert_eq!(b.take(ip("2001:db8:1:2:ffff::9"), t), Ok(()));
+        // The gateway's 5 are spent; the refusal does not charge the network either.
+        assert_eq!(b.take(ip("198.51.100.1"), t), Err(720_000));
+        assert_eq!(b.take(ip("127.0.0.1"), t), Err(720_000), "loopback still counts globally");
+        // 12 minutes refill one global token; the refused attempts left the network's three intact.
+        let t = t + 720_000;
+        assert_eq!(b.take(ip("198.51.100.1"), t), Ok(()));
+        b.set_limits(SmsLimits { per_network_hourly: 3, global_hourly: 1000 });
+        let t = t + 3_600_000;
+        for _ in 0..3 {
+            assert_eq!(b.take(ip("198.51.100.1"), t), Ok(()));
+        }
+        assert!(b.take(ip("198.51.100.1"), t).is_err(), "3 per hour, refilled to 3");
+        for _ in 0..50 {
+            assert_eq!(b.take(ip("127.0.0.1"), t), Ok(()), "loopback has no per-network bucket");
         }
     }
 }

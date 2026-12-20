@@ -20,6 +20,8 @@ pub enum Error {
     Forbidden,
     TooManyAttempts,
     RateLimited,
+    /// An SMS spend limit is reached: 429 with `Retry-After` (seconds, rounded up).
+    Throttled(u64),
     OtpUnavailable,
     SealedSenderUnavailable,
     KtUnavailable,
@@ -64,6 +66,14 @@ impl Error {
             Error::Forbidden => ApiError::new(S::FORBIDDEN, "forbidden", "not allowed for this device"),
             Error::TooManyAttempts => ApiError::new(S::TOO_MANY_REQUESTS, "rate_limited", "auth: too many attempts"),
             Error::RateLimited => ApiError::new(S::TOO_MANY_REQUESTS, "rate_limited", "auth: rate limited"),
+            Error::Throttled(ms) => {
+                let secs = ms.div_ceil(1000).max(1);
+                let e = ApiError::new(S::TOO_MANY_REQUESTS, "rate_limited", "auth: too many verification codes");
+                match http::HeaderValue::from_str(&secs.to_string()) {
+                    Ok(v) => e.with_header("retry-after", v),
+                    Err(_) => e,
+                }
+            }
             Error::OtpUnavailable => {
                 ApiError::new(S::SERVICE_UNAVAILABLE, "otp_unavailable", "auth: no OTP delivery configured")
             }

@@ -75,6 +75,7 @@ pub struct AuthService {
     cfg: AuthConfig,
     otp_rate: phone::Limiter,
     delete_lock_rate: phone::Limiter,
+    sms_budget: phone::SmsBudget,
     hooks: RwLock<Hooks>,
     sender_certs: OnceLock<sealed::SenderCertificates>,
     kt_log: OnceLock<kt::KtLog>,
@@ -89,6 +90,7 @@ impl AuthService {
             cfg,
             otp_rate: phone::Limiter::new(Duration::from_secs(30)),
             delete_lock_rate: phone::Limiter::new(Duration::from_secs(30)),
+            sms_budget: phone::SmsBudget::new(phone::SmsLimits::default()),
             hooks: RwLock::new(Hooks::default()),
             sender_certs: OnceLock::new(),
             kt_log: OnceLock::new(),
@@ -108,6 +110,11 @@ impl AuthService {
     /// The token verifier shared with other services.
     pub fn authenticator(&self) -> &Authenticator {
         &self.auth
+    }
+
+    /// Replaces the default [`phone::SmsLimits`] (10 codes an hour per network, 1000 per gateway).
+    pub fn set_sms_limits(&self, limits: phone::SmsLimits) {
+        self.sms_budget.set_limits(limits);
     }
 
     pub fn set_otp_sender(&self, s: Arc<dyn OtpSender>) {

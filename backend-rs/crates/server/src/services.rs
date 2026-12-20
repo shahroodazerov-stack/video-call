@@ -113,6 +113,10 @@ pub fn build(cfg: &Config, clock: Clock) -> Result<Services, String> {
         SENDER_CERTIFICATE_TTL,
     ));
     auth.set_kt_log(aether_auth::kt::KtLog::new(&cfg.kt_log_key));
+    auth.set_sms_limits(aether_auth::phone::SmsLimits {
+        per_network_hourly: cfg.sms_per_network_hourly,
+        global_hourly: cfg.sms_hourly,
+    });
     if !cfg.otp_webhook_url.is_empty() {
         let secret = cfg.otp_webhook_secret.clone().unwrap_or_default();
         let client =

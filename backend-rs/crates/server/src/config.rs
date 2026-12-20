@@ -117,6 +117,11 @@ pub struct Config {
     /// it, registrations, sends, uploads and backups are refused (503 `storage_full`, relay `MAILBOX_FULL`) while
     /// reads, deliveries, acknowledgements and deletions keep working.
     pub db_min_free_bytes: u64,
+    /// SMS spend limits: verification codes per network (IPv4 address or IPv6 /64) per hour
+    /// (`AETHER_SMS_PER_NETWORK_HOURLY`, default 10) and per gateway per hour (`AETHER_SMS_HOURLY`, default 1000).
+    /// Only codes actually sent by SMS count; loopback peers only count against the gateway limit.
+    pub sms_per_network_hourly: u32,
+    pub sms_hourly: u32,
     /// Plain-HTTP `GET /metrics` listener (`AETHER_METRICS_ADDR`, e.g. `127.0.0.1:9464`; empty disables it).
     pub metrics_addr: Option<SocketAddr>,
     /// Log filter (`AETHER_LOG`, default `info`).
@@ -248,6 +253,10 @@ pub fn load_from(get: impl Fn(&str) -> String) -> Result<Config, ConfigError> {
     let db_min_free_bytes = (usize_or(&get("AETHER_DB_MIN_FREE_MIB"), 256, 0, 1 << 24)
         .map_err(|e| err("AETHER_DB_MIN_FREE_MIB", e))? as u64)
         << 20;
+    let sms_per_network_hourly = usize_or(&get("AETHER_SMS_PER_NETWORK_HOURLY"), 10, 1, 1_000_000)
+        .map_err(|e| err("AETHER_SMS_PER_NETWORK_HOURLY", e))? as u32;
+    let sms_hourly =
+        usize_or(&get("AETHER_SMS_HOURLY"), 1000, 1, 10_000_000).map_err(|e| err("AETHER_SMS_HOURLY", e))? as u32;
     let metrics_addr = match get("AETHER_METRICS_ADDR") {
         v if v.is_empty() => None,
         v => Some(parse_addr(&v).map_err(|e| err("AETHER_METRICS_ADDR", e))?),
@@ -327,6 +336,8 @@ pub fn load_from(get: impl Fn(&str) -> String) -> Result<Config, ConfigError> {
         mailbox_max_envelopes,
         mailbox_max_bytes,
         db_min_free_bytes,
+        sms_per_network_hourly,
+        sms_hourly,
         log: or("AETHER_LOG", "info"),
     })
 }
@@ -532,6 +543,11 @@ mod tests {
         assert_eq!(off.db_min_free_bytes, 256 << 20);
         let z = load(&[("AETHER_DB_MIN_FREE_MIB", "0")]).unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(z.db_min_free_bytes, 0);
+        assert_eq!((off.sms_per_network_hourly, off.sms_hourly), (10, 1000));
+        let sms = load(&[("AETHER_SMS_PER_NETWORK_HOURLY", "4"), ("AETHER_SMS_HOURLY", "50")])
+            .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!((sms.sms_per_network_hourly, sms.sms_hourly), (4, 50));
+        assert!(load(&[("AETHER_SMS_HOURLY", "0")]).is_err());
     }
 
     #[test]

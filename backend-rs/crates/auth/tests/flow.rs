@@ -551,3 +551,55 @@ async fn print_kt_fixture() {
         println!("{name}_CONSISTENCY={:?}", list(&v["consistency"]));
     }
 }
+
+/// Counts the codes it would have sent by SMS.
+struct CountingSms(std::sync::atomic::AtomicUsize);
+
+impl aether_auth::OtpSender for CountingSms {
+    fn send<'a>(&'a self, _: &'a str, _: &'a str, _: Duration) -> aether_auth::BoxFuture<'a, Result<(), String>> {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        Box::pin(async { Ok(()) })
+    }
+}
+
+#[tokio::test]
+async fn sms_spend_limits_bound_codes_per_network_and_per_gateway() {
+    let clock = Clock::manual(T0);
+    let store = Store::open_temporary(clock.clone()).expect("store");
+    let tokens = Arc::new(Tokens::new(&[2; 32], "aether-test", Duration::from_secs(3600), clock.clone()));
+    let svc = AuthService::new(
+        store.clone(),
+        Authenticator::new(tokens, Arc::new(store)),
+        clock.clone(),
+        AuthConfig {
+            pepper: b"pepper-pepper-pepper-pepper-0123".to_vec(),
+            dev_otp: String::new(),
+            rp: RelyingParty { id: "aether.local".into(), origins: vec![] },
+        },
+    );
+    let sms = Arc::new(CountingSms(Default::default()));
+    svc.set_otp_sender(sms.clone());
+    svc.set_sms_limits(aether_auth::phone::SmsLimits { per_network_hourly: 2, global_hourly: 3 });
+    let mut router = Router::new();
+    aether_auth::routes(&svc, &mut router);
+    let start = |phone: u32, from: &'static str| {
+        let body = serde_json::to_vec(&json!({ "phone": format!("+1415555{phone:04}") })).expect("json");
+        let mut req: Request =
+            http::Request::builder().method("POST").uri("/v1/auth/phone/start").body(full(body)).expect("req");
+        req.extensions_mut().insert(aether_core::http::RemoteAddr(from.parse().expect("addr")));
+        let resp = router.dispatch(req);
+        async move {
+            let resp = resp.await;
+            let retry = resp.headers().get("retry-after").and_then(|v| v.to_str().ok()).map(str::to_owned);
+            (resp.status().as_u16(), retry)
+        }
+    };
+    // Different numbers from one address: two codes, then 429 with a 30-minute wait (2 an hour).
+    assert_eq!(start(1, "203.0.113.5:4000").await.0, 200);
+    assert_eq!(start(2, "203.0.113.5:4001").await.0, 200);
+    assert_eq!(start(3, "203.0.113.5:4002").await, (429, Some("1800".to_owned())));
+    // Another network has its own budget, until the gateway's 3 an hour are spent.
+    assert_eq!(start(4, "[2001:db8::1]:4000").await.0, 200);
+    assert_eq!(start(5, "[2001:db8::2]:4000").await, (429, Some("1200".to_owned())));
+    assert_eq!(sms.0.load(std::sync::atomic::Ordering::Relaxed), 3, "refused requests send nothing");
+}

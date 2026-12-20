@@ -385,6 +385,7 @@ impl AuthService {
 
     /// `POST /v1/auth/phone/start` (`domain` empty) and `POST /v1/account/delete/web/start`.
     async fn phone_start(self: Svc, req: Request, domain: &'static [u8]) -> Result<Response> {
+        let peer = req.extensions().get::<h::RemoteAddr>().map(|a| a.0.ip());
         let b: body::Phone = json_body(req).await?;
         let e164 = phone::normalize(&b.phone).ok_or(Error::BadPhone)?;
         let sender = self.sender();
@@ -395,6 +396,10 @@ impl AuthService {
         let now = self.now();
         if !self.otp_rate.allow(&hash, now) {
             return Err(Error::RateLimited);
+        }
+        // Only codes that cost an SMS count against the spend limits.
+        if self.cfg.dev_otp.is_empty() {
+            self.sms_budget.take(peer, now).map_err(Error::Throttled)?;
         }
         let id = Ulid::new();
         let code = if self.cfg.dev_otp.is_empty() { phone::random_code() } else { self.cfg.dev_otp.clone() };
