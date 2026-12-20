@@ -23,6 +23,7 @@ aether-push = { path = "../push" }
 aether-media = { path = "../media" }
 aether-relay = { path = "../relay" }
 aether-store = { path = "../store" }
+aether-turn = { path = "../turn" }
 hmac = "0.13"
 sha2.workspace = true
 bytes.workspace = true

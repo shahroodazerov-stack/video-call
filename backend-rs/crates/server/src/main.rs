@@ -107,6 +107,7 @@ async fn run(cfg: config::Config) -> Result<(), String> {
     let limits = net::Limits { max_connections: cfg.max_connections, ..net::Limits::default() };
 
     let (stop_tx, stop_rx) = watch::channel(false);
+    let turn = start_turn(&cfg, clock.clone()).await?.map(|server| tokio::spawn(server.run(stop_rx.clone())));
     let relay = svc.relay.clone();
     tokio::spawn(async move {
         wait_for_signal().await;
@@ -120,9 +121,38 @@ async fn run(cfg: config::Config) -> Result<(), String> {
 
     tracing::info!(addr = %cfg.http_addr, workers = cfg.workers, "gateway listening");
     net::serve(listener, tokio_rustls::TlsAcceptor::from(tls), app, limits, stop_rx, DRAIN).await;
+    if let Some(t) = turn {
+        let _ = t.await;
+    }
     // Every acknowledged write is made durable before the process exits.
     svc.store.close().await.map_err(|e| format!("close store: {e}"))?;
     Ok(())
+}
+
+/// Binds the built-in STUN/TURN relay when `AETHER_TURN_LISTEN` is set (it replaces a separate coturn).
+async fn start_turn(
+    cfg: &config::Config,
+    clock: aether_core::Clock,
+) -> Result<Option<aether_turn::TurnServer>, String> {
+    let Some(listen) = cfg.turn_listen else { return Ok(None) };
+    let relay_ip = match cfg.turn_external_ip {
+        Some(ip) => ip,
+        None if !listen.ip().is_unspecified() => listen.ip(),
+        None => return Err("AETHER_TURN_EXTERNAL_IP is required when AETHER_TURN_LISTEN binds all interfaces".into()),
+    };
+    let mut tc = aether_turn::TurnConfig::new(cfg.turn_realm.clone(), cfg.turn_secret.as_bytes().to_vec(), relay_ip);
+    tc.listen_udp = Some(listen);
+    tc.listen_tcp = Some(listen);
+    tc.relay_ports = cfg.turn_relay_ports.clone();
+    let tls = match cfg.turn_tls_listen {
+        Some(addr) => {
+            let config = tls::server_config(cfg.tls_cert.as_deref(), cfg.tls_key.as_deref(), &[], &[])
+                .map_err(|e| format!("turn tls: {e}"))?;
+            Some((addr, config))
+        }
+        None => None,
+    };
+    aether_turn::TurnServer::bind(tc, tls, clock).await.map(Some).map_err(|e| format!("turn: {e}"))
 }
 
 async fn wait_for_signal() {
