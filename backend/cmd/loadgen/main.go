@@ -1,5 +1,6 @@
 // Command loadgen measures a running gateway (the Go one or the Rust port in backend-rs/) the way a fleet of phones
-// loads it: it registers N accounts, holds N idle relay WebSocket sessions, then has P of them send messages to
+// loads it: it registers N accounts, holds N idle relay sessions (WebSocket over TCP, or with -transport h3 the
+// length-prefixed duplex stream over HTTP/3, one QUIC connection per phone), then has P of them send messages to
 // the others while every receiver acknowledges. With -pid it samples the server process from /proc, so the report
 // shows resident memory per idle session and CPU time per relayed message — the numbers that decide how many
 // users one small box can carry.
@@ -8,6 +9,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
@@ -30,6 +32,8 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+	"github.com/quic-go/quic-go"
+	"github.com/quic-go/quic-go/http3"
 	"google.golang.org/protobuf/proto"
 
 	"github.com/aether/backend/internal/auth"
@@ -46,6 +50,7 @@ type options struct {
 	payload, concurrent int
 	pid                 int
 	settle              time.Duration
+	transport           string
 }
 
 type account struct {
@@ -53,7 +58,7 @@ type account struct {
 	device  uint8
 	authKey ed25519.PrivateKey
 	token   string
-	ws      *websocket.Conn
+	conn    relayConn
 	wmu     sync.Mutex
 	seq     uint32
 	credit  chan struct{} // one token per in-flight send, returned by the server receipt
@@ -83,6 +88,7 @@ func main() {
 	flag.IntVar(&o.concurrent, "concurrency", 32, "parallel registrations and dials")
 	flag.IntVar(&o.pid, "pid", 0, "server process id to sample from /proc (0 = no server metrics)")
 	flag.DurationVar(&o.settle, "settle", 3*time.Second, "pause before sampling idle memory")
+	flag.StringVar(&o.transport, "transport", "ws", "relay transport: ws (WebSocket over TLS/TCP) or h3 (stream over QUIC)")
 	flag.Parse()
 	if o.senders*2 > o.accounts {
 		fail(errors.New("-senders must be at most half of -accounts"))
@@ -159,8 +165,8 @@ func run(o options) error {
 	busy := l.sample()
 
 	for _, a := range l.accts {
-		if a.ws != nil {
-			_ = a.ws.Close(websocket.StatusNormalClosure, "loadgen done")
+		if a.conn != nil {
+			a.conn.Close()
 		}
 	}
 
@@ -270,17 +276,117 @@ func (l *lg) register(i int) error {
 
 func (l *lg) dial(i int) error {
 	a := l.accts[i]
-	ws, _, err := websocket.Dial(context.Background(), strings.Replace(l.o.url, "http", "ws", 1)+"/v1/relay/ws", &websocket.DialOptions{
-		HTTPClient: l.http,
-		HTTPHeader: http.Header{"Authorization": {"Bearer " + a.token}},
-	})
+	var (
+		c   relayConn
+		err error
+	)
+	switch l.o.transport {
+	case "ws":
+		c, err = l.dialWS(a.token)
+	case "h3":
+		c, err = l.dialH3(a.token)
+	default:
+		return fmt.Errorf("unknown transport %q", l.o.transport)
+	}
 	if err != nil {
 		return err
 	}
-	ws.SetReadLimit(1 << 20)
-	a.ws = ws
+	a.conn = c
 	go l.readLoop(a)
 	return nil
+}
+
+// relayConn carries codec frames in either relay transport.
+type relayConn interface {
+	WriteFrame(ctx context.Context, frame []byte) error
+	ReadFrame(ctx context.Context) ([]byte, error)
+	Close()
+}
+
+type wsConn struct{ ws *websocket.Conn }
+
+func (c wsConn) WriteFrame(ctx context.Context, f []byte) error {
+	return c.ws.Write(ctx, websocket.MessageBinary, f)
+}
+
+func (c wsConn) ReadFrame(ctx context.Context) ([]byte, error) {
+	_, data, err := c.ws.Read(ctx)
+	return data, err
+}
+
+func (c wsConn) Close() { _ = c.ws.Close(websocket.StatusNormalClosure, "loadgen done") }
+
+func (l *lg) dialWS(token string) (relayConn, error) {
+	ws, _, err := websocket.Dial(context.Background(), strings.Replace(l.o.url, "http", "ws", 1)+"/v1/relay/ws", &websocket.DialOptions{
+		HTTPClient: l.http,
+		HTTPHeader: http.Header{"Authorization": {"Bearer " + token}},
+	})
+	if err != nil {
+		return nil, err
+	}
+	ws.SetReadLimit(1 << 20)
+	return wsConn{ws}, nil
+}
+
+// h3Conn is `POST /v1/relay/stream` over its own QUIC connection, as Cronet opens it from a phone.
+type h3Conn struct {
+	tr   *http3.Transport
+	out  *io.PipeWriter
+	body io.ReadCloser
+	in   *bufio.Reader
+}
+
+func (c *h3Conn) WriteFrame(_ context.Context, f []byte) error {
+	buf := make([]byte, 4+len(f))
+	binary.BigEndian.PutUint32(buf, uint32(len(f)))
+	copy(buf[4:], f)
+	_, err := c.out.Write(buf)
+	return err
+}
+
+func (c *h3Conn) ReadFrame(context.Context) ([]byte, error) {
+	var hdr [4]byte
+	if _, err := io.ReadFull(c.in, hdr[:]); err != nil {
+		return nil, err
+	}
+	n := binary.BigEndian.Uint32(hdr[:])
+	if n == 0 || n > 1<<20 {
+		return nil, fmt.Errorf("frame length %d out of range", n)
+	}
+	f := make([]byte, n)
+	_, err := io.ReadFull(c.in, f)
+	return f, err
+}
+
+func (c *h3Conn) Close() {
+	_ = c.out.Close()
+	_ = c.body.Close()
+	_ = c.tr.Close()
+}
+
+func (l *lg) dialH3(token string) (relayConn, error) {
+	tr := &http3.Transport{
+		TLSClientConfig: &tls.Config{InsecureSkipVerify: l.o.insecure, NextProtos: []string{http3.NextProtoH3}}, //nolint:gosec // loopback benchmarking only, behind a flag
+		QUICConfig:      &quic.Config{MaxIdleTimeout: 300 * time.Second},
+	}
+	pr, pw := io.Pipe()
+	req, err := http.NewRequest(http.MethodPost, l.o.url+"/v1/relay/stream", pr)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/vnd.aether.frames")
+	resp, err := tr.RoundTrip(req)
+	if err != nil {
+		_ = tr.Close()
+		return nil, err
+	}
+	if resp.StatusCode != http.StatusOK {
+		_ = resp.Body.Close()
+		_ = tr.Close()
+		return nil, fmt.Errorf("relay stream: %s", resp.Status)
+	}
+	return &h3Conn{tr: tr, out: pw, body: resp.Body, in: bufio.NewReaderSize(resp.Body, 4096)}, nil
 }
 
 func (l *lg) write(ctx context.Context, a *account, f *wire.ClientFrame) error {
@@ -292,14 +398,14 @@ func (l *lg) write(ctx context.Context, a *account, f *wire.ClientFrame) error {
 	if err != nil {
 		return err
 	}
-	return a.ws.Write(ctx, websocket.MessageBinary, l.codec.Encode(raw))
+	return a.conn.WriteFrame(ctx, l.codec.Encode(raw))
 }
 
 // readLoop acknowledges deliveries (recording send→deliver latency) and returns send credit on receipts.
 func (l *lg) readLoop(a *account) {
 	ctx := context.Background()
 	for {
-		_, data, err := a.ws.Read(ctx)
+		data, err := a.conn.ReadFrame(ctx)
 		if err != nil {
 			return
 		}

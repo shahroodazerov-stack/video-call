@@ -5,6 +5,7 @@
 //! accepting, then drain in-flight requests for at most ten seconds.
 
 mod config;
+mod h3;
 mod heap;
 mod logging;
 mod net;
@@ -110,13 +111,27 @@ async fn run(cfg: config::Config) -> Result<(), String> {
     wellknown::assetlinks_route(&mut router, assetlinks);
     let app = Arc::new(App { router });
 
-    let tls = tls::server_config(cfg.tls_cert.as_deref(), cfg.tls_key.as_deref(), &[], &[b"h2", b"http/1.1"])
-        .map_err(|e| e.to_string())?;
+    let identity =
+        tls::Identity::load(cfg.tls_cert.as_deref(), cfg.tls_key.as_deref(), &[]).map_err(|e| e.to_string())?;
+    let tls = tls::server_config(&identity, &[b"h2", b"http/1.1"]).map_err(|e| e.to_string())?;
     let listener = net::bind(cfg.http_addr).map_err(|e| format!("listen {}: {e}", cfg.http_addr))?;
-    let limits = net::Limits { max_connections: cfg.max_connections, ..net::Limits::default() };
+    let port = listener.local_addr().map_err(|e| e.to_string())?.port();
+    let mut limits = net::Limits { max_connections: cfg.max_connections, ..net::Limits::default() };
 
     let (stop_tx, stop_rx) = watch::channel(false);
-    let turn = start_turn(&cfg, clock.clone()).await?.map(|server| tokio::spawn(server.run(stop_rx.clone())));
+    let quic = if cfg.http3 {
+        let h3_limits = h3::Limits { max_connections: cfg.max_connections, ..h3::Limits::default() };
+        let crypto = tls::quic_config(&identity).map_err(|e| e.to_string())?;
+        let addr = std::net::SocketAddr::new(cfg.http_addr.ip(), port);
+        let endpoint = h3::bind(addr, crypto, &h3_limits).map_err(|e| format!("listen udp {addr}: {e}"))?;
+        // Advertised on every TCP response (Go `AltSvc`), so clients without a QUIC hint upgrade on first contact.
+        limits.alt_svc = http::HeaderValue::from_str(&format!("h3=\":{port}\"; ma=2592000")).ok();
+        Some(tokio::spawn(h3::serve(endpoint, app.clone(), h3_limits, stop_rx.clone(), DRAIN)))
+    } else {
+        None
+    };
+    let turn =
+        start_turn(&cfg, &identity, clock.clone()).await?.map(|server| tokio::spawn(server.run(stop_rx.clone())));
     let relay = svc.relay.clone();
     tokio::spawn(async move {
         wait_for_signal().await;
@@ -128,8 +143,12 @@ async fn run(cfg: config::Config) -> Result<(), String> {
     tokio::spawn(heap::trim_periodically());
     tokio::spawn(services::sweep_periodically(svc.store.clone(), clock, Duration::from_secs(60)));
 
-    tracing::info!(addr = %cfg.http_addr, workers = cfg.workers, "gateway listening");
+    let transports = if quic.is_some() { "h3/udp, h2+ws/tcp" } else { "h2+ws/tcp" };
+    tracing::info!(addr = %cfg.http_addr, workers = cfg.workers, transports, "gateway listening");
     net::serve(listener, tokio_rustls::TlsAcceptor::from(tls), app, limits, stop_rx, DRAIN).await;
+    if let Some(q) = quic {
+        let _ = q.await;
+    }
     if let Some(t) = turn {
         let _ = t.await;
     }
@@ -141,6 +160,7 @@ async fn run(cfg: config::Config) -> Result<(), String> {
 /// Binds the built-in STUN/TURN relay when `AETHER_TURN_LISTEN` is set (it replaces a separate coturn).
 async fn start_turn(
     cfg: &config::Config,
+    identity: &tls::Identity,
     clock: aether_core::Clock,
 ) -> Result<Option<aether_turn::TurnServer>, String> {
     let Some(listen) = cfg.turn_listen else { return Ok(None) };
@@ -155,8 +175,7 @@ async fn start_turn(
     tc.relay_ports = cfg.turn_relay_ports.clone();
     let tls = match cfg.turn_tls_listen {
         Some(addr) => {
-            let config = tls::server_config(cfg.tls_cert.as_deref(), cfg.tls_key.as_deref(), &[], &[])
-                .map_err(|e| format!("turn tls: {e}"))?;
+            let config = tls::server_config(identity, &[]).map_err(|e| format!("turn tls: {e}"))?;
             Some((addr, config))
         }
         None => None,

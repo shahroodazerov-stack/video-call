@@ -43,6 +43,10 @@ hyper-util = { version = "0.1", features = ["tokio", "server-auto", "server-grac
 rcgen = { version = "0.14", default-features = false, features = ["pem"] }
 rustls = { version = "0.23", default-features = false, features = ["std", "logging"] }
 rustls-graviola = "0.4"
+# HTTP/3: quinn on tokio with its *ring* rustls backend (the only QUIC crypto quinn-proto integrates).
+quinn = { version = "0.11", default-features = false, features = ["runtime-tokio", "rustls-ring", "log"] }
+h3 = "0.0.9"
+h3-quinn = "0.0.12"
 graviola = "0.4"
 rustls-pki-types = { version = "1", features = ["std"] }
 tokio-rustls = { version = "0.26", default-features = false }

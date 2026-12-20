@@ -24,33 +24,72 @@ pub enum TlsError {
     Rustls(#[from] rustls::Error),
     #[error("self-signed certificate: {0}")]
     SelfSigned(String),
+    #[error("quic: {0}")]
+    Quic(String),
 }
 
 /// Hosts the development certificate is valid for (Go `LoadTLS` defaults plus extras).
 pub const DEV_HOSTS: [&str; 4] = ["localhost", "gateway", "127.0.0.1", "::1"];
 
-/// Builds the server configuration advertising `alpn` (e.g. `h2`, `http/1.1`).
-pub fn server_config(
-    cert_file: Option<&str>,
-    key_file: Option<&str>,
-    extra_hosts: &[String],
-    alpn: &[&[u8]],
-) -> Result<Arc<ServerConfig>, TlsError> {
-    let (certs, key) = match (cert_file, key_file) {
-        (Some(c), Some(k)) => load_pem(c, k)?,
-        _ => self_signed(extra_hosts)?,
-    };
+/// The gateway's certificate chain and key, loaded (or generated) once and shared by every TLS listener: TCP,
+/// QUIC and TURN-over-TLS present the same certificate, which a client pinning it requires.
+pub struct Identity {
+    pub(crate) certs: Vec<CertificateDer<'static>>,
+    key: PrivateKeyDer<'static>,
+}
+
+impl Identity {
+    /// Loads the PEM pair, or generates the development certificate when neither file is configured.
+    pub fn load(cert_file: Option<&str>, key_file: Option<&str>, extra_hosts: &[String]) -> Result<Self, TlsError> {
+        let (certs, key) = match (cert_file, key_file) {
+            (Some(c), Some(k)) => load_pem(c, k)?,
+            _ => self_signed(extra_hosts)?,
+        };
+        Ok(Identity { certs, key })
+    }
+}
+
+/// Builds the TCP/TLS server configuration advertising `alpn` (e.g. `h2`, `http/1.1`).
+pub fn server_config(id: &Identity, alpn: &[&[u8]]) -> Result<Arc<ServerConfig>, TlsError> {
     let provider = Arc::new(rustls_graviola::default_provider());
     let mut cfg = ServerConfig::builder_with_provider(provider)
         .with_protocol_versions(&[&rustls::version::TLS13])?
         .with_no_client_auth()
-        .with_single_cert(certs, key)?;
+        .with_single_cert(id.certs.clone(), id.key.clone_key())?;
     cfg.alpn_protocols = alpn.iter().map(|p| p.to_vec()).collect();
     cfg.ticketer = rustls_graviola::Ticketer::new()?;
     // Tickets replace the server-side session cache, which would otherwise grow with every client.
     cfg.session_storage = Arc::new(rustls::server::NoServerSessionStorage {});
     cfg.send_tls13_tickets = 2;
     Ok(Arc::new(cfg))
+}
+
+/// Builds the QUIC (HTTP/3) server configuration.
+///
+/// The handshake (key exchange incl. X25519MLKEM768, signatures, randomness) stays on graviola; only the record
+/// layer comes from *ring*, whose TLS 1.3 suites carry the QUIC packet- and header-protection hooks that graviola's
+/// do not (and quinn's rustls integration is bound to *ring* anyway). 0-RTT stays off, as in the Go gateway:
+/// replayable early data is not worth one round trip on a long-lived relay connection.
+pub fn quic_config(id: &Identity) -> Result<quinn::crypto::rustls::QuicServerConfig, TlsError> {
+    use rustls::crypto::ring::cipher_suite;
+    let provider = Arc::new(rustls::crypto::CryptoProvider {
+        cipher_suites: vec![
+            cipher_suite::TLS13_AES_128_GCM_SHA256,
+            cipher_suite::TLS13_AES_256_GCM_SHA384,
+            cipher_suite::TLS13_CHACHA20_POLY1305_SHA256,
+        ],
+        ..rustls_graviola::default_provider()
+    });
+    let mut cfg = ServerConfig::builder_with_provider(provider)
+        .with_protocol_versions(&[&rustls::version::TLS13])?
+        .with_no_client_auth()
+        .with_single_cert(id.certs.clone(), id.key.clone_key())?;
+    cfg.alpn_protocols = vec![b"h3".to_vec()];
+    cfg.ticketer = rustls::crypto::ring::Ticketer::new()?;
+    cfg.session_storage = Arc::new(rustls::server::NoServerSessionStorage {});
+    cfg.send_tls13_tickets = 2;
+    cfg.max_early_data_size = 0;
+    quinn::crypto::rustls::QuicServerConfig::try_from(cfg).map_err(|e| TlsError::Quic(e.to_string()))
 }
 
 fn load_pem(
@@ -132,8 +171,10 @@ impl rcgen::SigningKey for DevKey {
 mod tests {
     #[test]
     fn self_signed_config_builds() {
-        let cfg = super::server_config(None, None, &["example.test".into()], &[b"h2", b"http/1.1"]);
+        let id = super::Identity::load(None, None, &["example.test".into()]).unwrap();
+        let cfg = super::server_config(&id, &[b"h2", b"http/1.1"]);
         assert!(cfg.is_ok(), "{:?}", cfg.err());
+        assert!(super::quic_config(&id).is_ok());
     }
 
     #[test]

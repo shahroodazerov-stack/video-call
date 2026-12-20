@@ -23,7 +23,8 @@ import org.chromium.net.UrlResponseInfo
 /**
  * Primary transport: `POST /v1/relay/stream` as one full-duplex Cronet [BidirectionalStream], carried over
  * HTTP/3 (QUIC) when the gateway's QUIC hint / Alt-Svc is known, so it benefits from 0-RTT resumption, no TCP
- * head-of-line blocking and QUIC connection migration across Wi-Fi ↔ cellular. Frames are uvarint-length-prefixed.
+ * head-of-line blocking and QUIC connection migration across Wi-Fi ↔ cellular. Frames carry a 4-byte big-endian
+ * length prefix ([WireFrameCodec.lengthPrefix]), as `backend/internal/relay` expects.
  */
 class CronetStreamConnector(
     private val engine: suspend () -> CronetEngine?,
