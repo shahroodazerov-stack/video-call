@@ -34,7 +34,8 @@ class NotificationDispatcher(private val engine: SyncEngine, private val notifie
         return IncomingMessage(id, senderUser, group, silent = c.flags and SILENT_FLAG != 0)
     }
 
-    private fun Content.isOperation(): Boolean = hasReaction() || hasEdit() || hasRevoke() || hasPollVote() || hasChecklist() || hasPin()
+    private fun Content.isOperation(): Boolean =
+        hasReaction() || hasEdit() || hasRevoke() || hasPollVote() || hasChecklist() || hasPin() || hasDisappearingTimer()
 
     private companion object {
         /** `Content.Flag.SILENT_CONTENT`. */

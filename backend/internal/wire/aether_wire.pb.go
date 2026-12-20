@@ -1822,8 +1822,12 @@ type Content struct {
 	// The chat's disappearing-message timer was set (0 = off) by the sender. Last writer wins by the operation's HLC
 	// (recovered from the envelope id); in groups only admins, or members when EDIT_GROUP_INFO is allowed. Never a bubble.
 	DisappearingTimer *DisappearingTimer `protobuf:"bytes,37,opt,name=disappearing_timer,json=disappearingTimer,proto3" json:"disappearing_timer,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// Only on the copies of a 1:1 message or operation sealed for the sender's own other devices: the conversation
+	// peer's 16-byte user id, so those devices file it under the right chat as outgoing. Added by the sealer, never
+	// composed; absent on copies of a group message (the envelope's group id routes it) or a note to self.
+	SyncDestination []byte `protobuf:"bytes,38,opt,name=sync_destination,json=syncDestination,proto3" json:"sync_destination,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *Content) Reset() {
@@ -2055,6 +2059,13 @@ func (x *Content) GetKtHead() []byte {
 func (x *Content) GetDisappearingTimer() *DisappearingTimer {
 	if x != nil {
 		return x.DisappearingTimer
+	}
+	return nil
+}
+
+func (x *Content) GetSyncDestination() []byte {
+	if x != nil {
+		return x.SyncDestination
 	}
 	return nil
 }
@@ -6212,7 +6223,7 @@ const file_aether_wire_proto_rawDesc = "" +
 	"\x06URGENT\x10\x02\x12\r\n" +
 	"\tEPHEMERAL\x10\x04\x12\r\n" +
 	"\tSELF_SYNC\x10\b\x12\x11\n" +
-	"\rSENDER_HIDDEN\x10\x10\"\xd8\v\n" +
+	"\rSENDER_HIDDEN\x10\x10\"\x83\f\n" +
 	"\aContent\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12+\n" +
 	"\x05reply\x18\x02 \x01(\v2\x15.aether.wire.v1.ReplyR\x05reply\x12A\n" +
@@ -6246,7 +6257,8 @@ const file_aether_wire_proto_rawDesc = "" +
 	"\n" +
 	"story_view\x18# \x01(\v2\x19.aether.wire.v1.StoryViewR\tstoryView\x12\x17\n" +
 	"\akt_head\x18$ \x01(\fR\x06ktHead\x12P\n" +
-	"\x12disappearing_timer\x18% \x01(\v2!.aether.wire.v1.DisappearingTimerR\x11disappearingTimer\"\x81\x01\n" +
+	"\x12disappearing_timer\x18% \x01(\v2!.aether.wire.v1.DisappearingTimerR\x11disappearingTimer\x12)\n" +
+	"\x10sync_destination\x18& \x01(\fR\x0fsyncDestination\"\x81\x01\n" +
 	"\x04Flag\x12\x15\n" +
 	"\x11CONTENT_FLAG_NONE\x10\x00\x12\r\n" +
 	"\tVIEW_ONCE\x10\x01\x12\r\n" +

@@ -42,6 +42,16 @@ sealed interface SealResult {
     class Deferred(val code: String) : SealResult
 }
 
+/** Adds `Content.sync_destination` to a single message's or every burst member's `Content`. */
+object SyncDestination {
+    fun add(content: ByteArray, peer: Ulid): ByteArray {
+        // Protobuf merges concatenated encodings, so appending the field is the same as setting it on the message.
+        val field = Content.newBuilder().setSyncDestination(peer.toByteString()).build().toByteArray()
+        if (!EnvelopeBurst.isBurst(content)) return content + field
+        return EnvelopeBurst.encode(EnvelopeBurst.decode(content).map { EnvelopeBurst.Item(it.id, it.content + field) })
+    }
+}
+
 /** Turns a stored [OutboxPayload.Envelope] into wire envelopes at send time. */
 fun interface OutboundEnvelopeSealer {
     suspend fun seal(payload: OutboxPayload.Envelope): SealResult
@@ -86,10 +96,17 @@ class SessionEnvelopeSealer(
         if (targets.isEmpty()) return if (payload.recipients.isEmpty()) SealResult.Sealed(emptyList()) else SealResult.NoDevices
 
         val plaintext = compressor.encode(withGossip(payload.content, targets.map { it.userId }.filter { it != self }.distinct()))
+        // The sender's own devices learn which 1:1 conversation this belongs to (see Content.sync_destination).
+        val peer = payload.recipients.distinct().singleOrNull { it != self }?.takeIf { payload.groupId == null }
+        val ownPlaintext = if (peer != null && targets.any { it.userId == self }) {
+            compressor.encode(SyncDestination.add(payload.content, Ulid.parse(peer)))
+        } else {
+            plaintext
+        }
         val certificate = if (targets.any { it.userId != self }) sealedSender?.certificate() else null
         val envelopes = targets.map { target ->
             val address = ProtocolAddress(target.userId, target.deviceId)
-            val ciphertext = sessions.encrypt(address, plaintext)
+            val ciphertext = sessions.encrypt(address, if (target.userId == self) ownPlaintext else plaintext)
             val sealed = certificate?.takeIf { target.userId != self }?.let { sealedSender?.seal(address, it, ciphertext) }
             encryptedMessage {
                 id = payload.envelopeId.toByteString()

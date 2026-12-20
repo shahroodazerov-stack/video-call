@@ -64,7 +64,9 @@ class ContentApplier(
             val fromSelf = selfUserId?.invoke()?.let { it == item.senderUser } == true
             return if (fromSelf) selfSync?.apply(content.selfSync, id) ?: false else false
         }
-        val chatId = resolveChat(item)
+        val selfId = selfUserId?.invoke()
+        val fromSelf = selfId != null && selfId == item.senderUser
+        val chatId = if (fromSelf) resolveOwnChat(item) else resolveChat(item)
         if (content.isOperation()) return operations?.apply(chatId, id, item, receivedAt) ?: false
         val serverTs = item.envelope.serverTs.takeIf { it > 0 }?.let(Instant::ofEpochMilli)
         val message = MessageEntity(
@@ -72,10 +74,11 @@ class ContentApplier(
             chatId = chatId,
             senderUserId = item.senderUser,
             senderDeviceId = item.senderDevice,
-            isOutgoing = false,
+            // A copy of what this account sent from another device: shown as sent, never unread or notified.
+            isOutgoing = fromSelf,
             type = content.messageType(),
             body = content.text.takeIf { it.isNotEmpty() },
-            status = MessageStatus.RECEIVED,
+            status = if (fromSelf) MessageStatus.SENT else MessageStatus.RECEIVED,
             timestamp = content.sentAt.takeIf { it > 0 }?.let(Instant::ofEpochMilli) ?: serverTs ?: receivedAt,
             serverTimestamp = serverTs,
             receivedAt = receivedAt,
@@ -87,12 +90,11 @@ class ContentApplier(
             isSilent = content.flags and Content.Flag.SILENT_CONTENT_VALUE != 0,
             hlc = HybridLogicalClock.of(id),
         )
-        val selfId = selfUserId?.invoke()
-        val mentionsSelf = content.mentionsList.any { m ->
+        val mentionsSelf = !fromSelf && content.mentionsList.any { m ->
             selfId == null || m.userId.isEmpty || runCatching { m.userId.toUlidOrNull()?.toString() }.getOrNull() == selfId
         }
         val bundle = InboundContent.bundle(message, content, receivedAt)
-        val inserted = messages.insertIncoming(bundle, countAsUnread = true, mentionsSelf = mentionsSelf)
+        val inserted = messages.insertIncoming(bundle, countAsUnread = !fromSelf, mentionsSelf = mentionsSelf)
         if (inserted && content.hasPoll()) polls?.let { InboundContent.createPoll(it, id, content.poll, receivedAt) }
         return inserted
     }
@@ -132,6 +134,29 @@ class ContentApplier(
                 updatedAt = at,
             )
         }.id
+    }
+
+    /**
+     * The chat of a copy this account sent from another device: the group it was sent to, the 1:1 chat with
+     * `Content.sync_destination`, or else the note-to-self chat (a copy with neither was sent to no one else).
+     */
+    private suspend fun resolveOwnChat(item: Opened.Decrypted): Ulid {
+        val group = runCatching { item.envelope.groupId.toUlidOrNull() }.getOrNull()
+        if (group != null) return resolveChat(item)
+        val at = Instant.ofEpochMilli(item.envelope.serverTs)
+        val peer = runCatching { item.content.syncDestination.toUlidOrNull()?.toString() }.getOrNull()
+        if (peer != null) {
+            ensureUser(peer, item.envelope.serverTs)
+            val id = directChatId(item.envelope.id.toUlidOrNull())
+            return chats.getOrCreateDirectChat(peer) {
+                ChatEntity(id = id, type = ChatType.DIRECT, peerUserId = peer, createdAt = at, updatedAt = at)
+            }.id
+        }
+        chats.findNoteToSelf()?.let { return it.id }
+        val noteId = directChatId(item.envelope.id.toUlidOrNull())
+        val note = ChatEntity(id = noteId, type = ChatType.NOTE_TO_SELF, createdAt = at, updatedAt = at)
+        chats.insert(note)
+        return note.id
     }
 
     /** A sender we have never seen gets a minimal row (display name = id) until contact sync fills it in. */

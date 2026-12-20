@@ -227,6 +227,10 @@ message Content {
   // The chat's disappearing-message timer was set (0 = off) by the sender. Last writer wins by the operation's HLC
   // (recovered from the envelope id); in groups only admins, or members when EDIT_GROUP_INFO is allowed. Never a bubble.
   DisappearingTimer disappearing_timer = 37;
+  // Only on the copies of a 1:1 message or operation sealed for the sender's own other devices: the conversation
+  // peer's 16-byte user id, so those devices file it under the right chat as outgoing. Added by the sealer, never
+  // composed; absent on copies of a group message (the envelope's group id routes it) or a note to self.
+  bytes sync_destination = 38;
 }
 
 message DisappearingTimer {
