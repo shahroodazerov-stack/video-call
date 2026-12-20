@@ -1,0 +1,103 @@
+# aether-server
+
+A single-binary, wire-compatible Rust replacement for the Go gateway in `../backend`, built to carry a whole Aether
+deployment on one HP EliteDesk 705 G4 SFF (Ryzen 5 PRO 2400G, 4 cores / 8 threads, 16 GB). Storage (redb), the
+message bus, blob storage, push wake-ups and the STUN/TURN relay are all in-process: no PostgreSQL, Redis, MinIO or
+coturn to run beside it. Engineering rules are in [`CONVENTIONS.md`](CONVENTIONS.md); the wire contract it honours is
+[`docs/contract/`](docs/contract).
+
+## Build
+
+```bash
+scripts/build-elitedesk.sh
+```
+
+That is `cargo build --release` with `-C target-cpu=znver1` (AVX2, BMI2, ADX, AES-NI, SHA-NI on Zen 1). The binary is
+about 9.7 MB and links dynamically only to glibc (libc, libm, libgcc_s). Use a plain `cargo build --release` for other CPUs.
+
+Before committing: `cargo fmt --all && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace`.
+
+## Install (systemd)
+
+```bash
+install -m 0755 target/release/aether-server /usr/local/bin/
+install -m 0644 deploy/aether-server.service /etc/systemd/system/
+install -m 0644 deploy/sysctl.d/90-aether.conf /etc/sysctl.d/ && sysctl --system
+install -d -m 0700 /etc/aether && install -m 0600 /dev/null /etc/aether/aether.env
+systemctl daemon-reload && systemctl enable --now aether-server
+```
+
+The unit runs as a dynamic user in a read-only sandbox, pins the runtime to two physical cores, caps memory at
+4 GiB and keeps state in `/var/lib/aether`.
+
+### Ports
+
+| Port | Protocol | Purpose |
+|---|---|---|
+| `AETHER_HTTP_ADDR` (default 8443) | TCP | HTTPS: REST, WebSocket relay, HTTP/2 relay stream |
+| same port | UDP | HTTP/3 (QUIC); off with `AETHER_HTTP3=false` |
+| `AETHER_TURN_LISTEN` (e.g. 3478) | UDP + TCP | STUN/TURN |
+| `AETHER_TURN_TLS_LISTEN` (e.g. 5349) | TCP | TURN over TLS |
+| `AETHER_TURN_RELAY_PORTS` (default 49160–49200) | UDP | TURN relay allocations |
+
+### Configuration
+
+Every `AETHER_*` variable the Go gateway reads is accepted with the same meaning (`AETHER_DATABASE_URL`,
+`AETHER_REDIS_*` and `AETHER_S3_*` are ignored with a warning: storage is embedded). The ones that matter in
+production:
+
+| Variable | Notes |
+|---|---|
+| `AETHER_PUBLIC_URL` | External base URL used in media and upload links. |
+| `AETHER_WEBAUTHN_RP_ID`, `AETHER_WEBAUTHN_ORIGINS` | Passkey relying party (origins default to `https://<rp id>`). |
+| `AETHER_TLS_CERT`, `AETHER_TLS_KEY` | PEM files. Without them a self-signed development certificate is generated. |
+| `AETHER_PHONE_PEPPER`, `AETHER_JWT_SEED`, `AETHER_URL_SIGNING_KEY` | Standard base64, ≥ 32 bytes (the seed exactly 32). Left unset, they are generated once and stored in `<data dir>/secrets/` (0600); see *Backups*. |
+| `AETHER_OTP_WEBHOOK_URL`, `AETHER_OTP_WEBHOOK_SECRET` | SMS gateway for one-time codes. Never set `AETHER_DEV_OTP` in production. |
+| `AETHER_FCM_CREDENTIALS` | Service-account JSON for FCM wake-ups (UnifiedPush works without it). |
+| `AETHER_TURN_LISTEN`, `AETHER_TURN_SECRET`, `AETHER_TURN_EXTERNAL_IP`, `AETHER_TURN_URIS` | Built-in TURN. |
+| `AETHER_LIVEKIT_URL`, `AETHER_LIVEKIT_API_KEY`, `AETHER_LIVEKIT_API_SECRET` | Group calls through a LiveKit SFU. |
+| `AETHER_ANDROID_PACKAGES`, `AETHER_ANDROID_CERT_SHA256` | Digital Asset Links for passkeys. |
+
+Gateway-only knobs:
+
+| Variable | Default | Notes |
+|---|---|---|
+| `AETHER_DATA_DIR` | `./data` | Database (`aether.redb`), blobs, generated secrets. |
+| `AETHER_WORKERS` | 2 | Async worker threads. Raise together with the unit's `CPUAffinity`. |
+| `AETHER_BLOCKING_THREADS` | 4 | File-I/O pool ceiling; idle threads exit after 10 s. |
+| `AETHER_DB_CACHE_MB` | 32 | Storage page cache. |
+| `AETHER_DB_DURABILITY` | `immediate` | `eventual` batches fsyncs: ~15 % less CPU per message, but a power cut can lose the last second of acknowledged writes. |
+| `AETHER_MAX_CONNECTIONS` | 100000 | Per listener (TCP and QUIC). |
+| `AETHER_HTTP3` | `true` | Serve HTTP/3 on UDP and advertise it with `Alt-Svc`. |
+| `AETHER_LOG` | `info` | A level, or per-crate filters such as `warn,aether_relay=debug`. |
+
+## Backups
+
+Everything lives in `AETHER_DATA_DIR`. Back up `aether.redb`, `blobs/` and `secrets/` together: without the phone
+pepper every account's phone lookup and contact discovery entry is unreadable, and without the JWT seed every device
+must sign in again. Stop the service (or copy from a filesystem snapshot) so the database file is consistent.
+
+## Measured cost
+
+`backend/cmd/loadgen` registers N accounts, holds one idle relay session per account, then has 100 of them each send
+200 messages of 256 random bytes to another account while every receiver acknowledges. Reproduce with:
+
+```bash
+cd ../backend && go run ./cmd/loadgen -url https://127.0.0.1:8443 -otp 123456 -insecure-loopback-tls \
+  -accounts 2000 -transport ws -pid "$(pgrep aether-server)"
+```
+
+On a 4-vCPU Xeon (2.3 GHz) container, release build without `target-cpu`, 2 workers, `immediate` durability:
+
+| | WebSocket over TLS/TCP | HTTP/3 stream over QUIC | Go gateway (WebSocket) |
+|---|---|---|---|
+| Process RSS at start | 10 MiB | 10 MiB | — |
+| Memory per idle relay session | 14.7 KiB | 50.2 KiB | 217 KiB |
+| 2000 sessions, peak RSS | 45 MiB | 117 MiB | 776 MiB |
+| CPU per relayed message (stored, delivered, acknowledged) | 64 µs | 105–117 µs | 248 µs |
+| End-to-end throughput, 100 senders | 15.5 k msg/s | 10.6 k msg/s | — |
+
+What that means for the EliteDesk (16 GB, the unit's 4 GiB memory ceiling, two pinned cores): about 250 000 idle
+WebSocket phones or 80 000 idle QUIC phones fit in memory, and two Zen 1 cores should relay roughly 10 000–15 000
+messages a second (extrapolated from the container; re-run loadgen on the box to confirm). Messages larger than a few hundred bytes are dominated by disk bandwidth, not CPU: ciphertext is detected
+as incompressible and skips zstd.
