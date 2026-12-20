@@ -8,6 +8,7 @@ import androidx.room.PrimaryKey
 import com.aether.core.common.id.Ulid
 import com.aether.core.database.model.MessageStatus
 import com.aether.core.database.model.MessageType
+import com.aether.core.database.model.SystemEvent
 import java.time.Instant
 
 /**
@@ -87,4 +88,8 @@ data class MessageEntity(
     @ColumnInfo(name = "view_count") val viewCount: Int = 0,
     /** Packed HLC of the last edit/revoke applied, for LWW convergence across devices. */
     @ColumnInfo(name = "hlc") val hlc: Long = 0,
+    /** What a [com.aether.core.database.model.MessageType.SYSTEM] row records; rendered locally, never sent. */
+    @ColumnInfo(name = "system_event", defaultValue = "0") val systemEvent: SystemEvent = SystemEvent.NONE,
+    /** The event's value: the new timer in seconds for [SystemEvent.DISAPPEARING_TIMER] (`null` = turned off). */
+    @ColumnInfo(name = "system_value") val systemValue: Long? = null,
 )

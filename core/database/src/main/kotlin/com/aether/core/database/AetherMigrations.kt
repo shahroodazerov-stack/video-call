@@ -54,5 +54,13 @@ object AetherMigrations {
         }
     }
 
-    val ALL: List<Migration> = listOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+    /** 4 → 5: `SYSTEM` rows record a structured event (a timer change), rendered as a localised timeline notice. */
+    val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE `messages` ADD COLUMN `system_event` INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE `messages` ADD COLUMN `system_value` INTEGER")
+        }
+    }
+
+    val ALL: List<Migration> = listOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
 }

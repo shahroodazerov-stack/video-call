@@ -2,10 +2,13 @@ package com.aether.core.sync.chat
 
 import com.aether.core.common.id.Ulid
 import com.aether.core.database.AetherDatabase
+import com.aether.core.database.dao.MessageDao
 import com.aether.core.database.entity.ChatEntity
+import com.aether.core.database.entity.MessageEntity
 import com.aether.core.database.entity.OutboxEntity
 import com.aether.core.database.model.MessageType
 import com.aether.core.database.model.OutboxKind
+import com.aether.core.database.model.SystemEvent
 import com.aether.core.proto.WireIds.toByteString
 import com.aether.core.proto.wire.Content
 import com.aether.core.proto.wire.content
@@ -116,7 +119,20 @@ class ChatSyncTest {
         redeliver(first)
         assertNull(receiver.chatDao().get(receiverChatId())!!.disappearingTimerSeconds)
         assertNull(sender.db.chatDao().get(chat.id)!!.disappearingTimerSeconds)
+
+        // Both sides got one notice per applied change (none for the losing redelivery); they never count as unread.
+        val theirs = notices(receiver.messageDao(), receiverChatId())
+        assertEquals(listOf<Long?>(3_600L, null), theirs.map { it.systemValue })
+        assertTrue(theirs.none { it.isOutgoing })
+        assertTrue(theirs.all { it.systemEvent == SystemEvent.DISAPPEARING_TIMER && it.senderUserId == Fixtures.SELF })
+        assertEquals(1, receiver.chatDao().get(receiverChatId())!!.unreadCount)
+        val ours = notices(sender.db.messageDao(), chat.id)
+        assertEquals(listOf<Long?>(3_600L, null), ours.map { it.systemValue })
+        assertTrue(ours.all { it.isOutgoing })
     }
+
+    private suspend fun notices(dao: MessageDao, chatId: Ulid): List<MessageEntity> =
+        dao.observeLatest(chatId, limit = 50).first().map { it.message }.filter { it.type == MessageType.SYSTEM }.sortedBy { it.timestamp }
 
     @Test
     fun aTimerOutsideTheOfferedValuesIsIgnored(): Unit = runBlocking {

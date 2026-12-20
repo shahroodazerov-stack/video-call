@@ -105,6 +105,32 @@ class AetherMigrationTest {
         }
     }
 
+    /** 4 → 5: existing messages are plain messages (no system event). */
+    @Test
+    fun messagesSurviveMigrationToVersion5() {
+        val name = "migration-4-5-messages.db"
+        helper.createDatabase(name, 4).use { db ->
+            db.execSQL(
+                "INSERT INTO chats (id, type, unread_count, unread_mention_count, is_marked_unread, is_archived, is_locked, " +
+                    "mute_mentions_override, is_screen_secure, created_at, updated_at, hlc, disappearing_timer_hlc) " +
+                    "VALUES ('01J0000000000000000000CHAT', 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)",
+            )
+            db.execSQL(
+                "INSERT INTO messages (id, chat_id, is_outgoing, type, body, status, timestamp, thread_reply_count, forward_count, " +
+                    "edit_version, is_revoked, is_view_once, is_silent, mentions_everyone, view_count, hlc) " +
+                    "VALUES ('01J00000000000000000000MSG', '01J0000000000000000000CHAT', 0, 1, 'hi', 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)",
+            )
+        }
+        helper.runMigrationsAndValidate(name, 5, true, AetherMigrations.MIGRATION_4_5).use { db ->
+            db.query("SELECT body, system_event, system_value FROM messages").use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals("hi", c.getString(0))
+                assertEquals(0, c.getInt(1))
+                assertTrue(c.isNull(2))
+            }
+        }
+    }
+
     private companion object {
         const val DB_NAME = "migration-baseline.db"
     }

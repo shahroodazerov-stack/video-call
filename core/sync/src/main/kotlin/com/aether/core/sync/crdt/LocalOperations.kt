@@ -16,6 +16,7 @@ import com.aether.core.proto.wire.edit
 import com.aether.core.proto.wire.pin
 import com.aether.core.proto.wire.reaction
 import com.aether.core.proto.wire.revoke
+import com.aether.core.sync.chat.SystemNotices
 import com.aether.core.sync.outbox.OutboxProcessor
 import java.time.Instant
 
@@ -130,9 +131,13 @@ class LocalOperations(
         val id = hlc.nextOperationId()
         val stamp = HybridLogicalClock.of(id)
         val body = content { disappearingTimer = disappearingTimer { this.seconds = (seconds ?: 0L).toInt() } }
+        val self = selfUserId()
         return transaction {
             val applied = dao.setDisappearingTimer(chatId, seconds, stamp, at(stamp)) > 0
-            if (applied) queue(OutboxKind.DISAPPEARING_TIMER, chatId, null, recipients, body.toByteArray(), id, groupId)
+            if (applied) {
+                SystemNotices.timerChanged(messages, id, chatId, self, own = true, seconds, at(stamp))
+                queue(OutboxKind.DISAPPEARING_TIMER, chatId, null, recipients, body.toByteArray(), id, groupId)
+            }
             applied
         }.also { outbox.wake() }
     }

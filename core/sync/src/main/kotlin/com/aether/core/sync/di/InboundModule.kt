@@ -80,7 +80,8 @@ object InboundModule {
         pins: PinDao,
         chats: ChatDao,
         groups: GroupDao,
-    ): OperationApplier = CrdtOperationApplier(messages, reactions, polls, checklists, hlc, pins, chats, groups)
+        addressing: ChatAddressing,
+    ): OperationApplier = CrdtOperationApplier(messages, reactions, polls, checklists, hlc, pins, chats, groups) { addressing.selfUserId() }
 
     @Provides
     @Singleton

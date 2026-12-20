@@ -85,11 +85,13 @@ import com.aether.feature.chat.conversation.components.MessageRowCallbacks
 import com.aether.feature.chat.conversation.components.MessageRowState
 import com.aether.feature.chat.conversation.components.PinnedBanner
 import com.aether.feature.chat.conversation.components.RecordMode
+import com.aether.feature.chat.conversation.components.SystemNoticeRow
 import com.aether.feature.chat.conversation.components.UnreadDividerRow
 import com.aether.feature.chat.emoji.EmojiCatalog
 import com.aether.feature.chat.media.ChatMediaViewModel
 import com.aether.feature.chat.media.LocalChatMediaHost
 import com.aether.feature.chat.model.ContactUi
+import com.aether.feature.chat.model.MessageKind
 import com.aether.feature.chat.model.MessageUiModel
 import com.aether.feature.chat.model.ReplyPreviewUi
 import com.aether.feature.chat.model.TimelineItem
@@ -498,7 +500,9 @@ private fun Timeline(
             contentType = items.itemContentType { it::class.simpleName },
         ) { index ->
             when (val item = items[index]) {
-                is TimelineItem.Message -> {
+                is TimelineItem.Message -> if (item.message.kind == MessageKind.SYSTEM) {
+                    SystemNoticeRow(item.message, formatters)
+                } else {
                     val message = item.message
                     val position = TimelineMath.clusterPosition(items.peekOrNull(index - 1), message, items.peekOrNull(index + 1))
                     MessageRow(

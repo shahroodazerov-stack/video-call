@@ -107,6 +107,10 @@ data class LinkPreviewUi(
     val thumbHash: ThumbHashBytes?,
 )
 
+/** A "disappearing messages changed" notice; [seconds] is `null` when the timer was turned off. */
+@Immutable
+data class TimerNoticeUi(val seconds: Long?)
+
 /** Everything one bubble renders, mapped off the main thread from Room rows (paging transform). */
 @Immutable
 data class MessageUiModel(
@@ -140,6 +144,7 @@ data class MessageUiModel(
     val linkPreview: LinkPreviewUi? = null,
     val threadReplyCount: Int = 0,
     val canEdit: Boolean = false,
+    val timerNotice: TimerNoticeUi? = null,
 ) {
     val isForwarded: Boolean get() = forwardCount > 0
     val isFrequentlyForwarded: Boolean get() = forwardCount >= FREQUENT_FORWARD

@@ -4,6 +4,7 @@ import com.aether.core.database.entity.AttachmentEntity
 import com.aether.core.database.entity.MessageEntity
 import com.aether.core.database.model.MessageStatus
 import com.aether.core.database.model.MessageType
+import com.aether.core.database.model.SystemEvent
 import com.aether.core.database.model.TransferState
 import com.aether.core.database.relation.MessageWithRelations
 import com.aether.core.designsystem.icon.MessageTickStatus
@@ -82,6 +83,7 @@ class MessageUiMapper(private val selfUserId: String, private val now: () -> Ins
             },
             threadReplyCount = m.threadReplyCount,
             canEdit = MessageRules.canEdit(m.isOutgoing, m.isRevoked, m.timestamp, now(), body != null && kind.supportsEdit()),
+            timerNotice = if (m.systemEvent == SystemEvent.DISAPPEARING_TIMER) TimerNoticeUi(m.systemValue) else null,
         )
     }
 

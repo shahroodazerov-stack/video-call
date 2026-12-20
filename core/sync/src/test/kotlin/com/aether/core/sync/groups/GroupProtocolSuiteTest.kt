@@ -2,6 +2,7 @@ package com.aether.core.sync.groups
 
 import com.aether.core.common.id.Ulid
 import com.aether.core.database.model.MemberStatus
+import com.aether.core.database.model.MessageType
 import com.aether.core.proto.wire.EncryptedMessage
 import com.aether.core.sync.chat.ChecklistIds
 import com.aether.core.sync.chat.OutgoingContent
@@ -137,6 +138,14 @@ class GroupProtocolSuiteTest {
         assertTrue(alice.operations.setDisappearingTimer(id, null, route.recipients, route.groupId))
         net.deliverAll()
         listOf(alice, carol).forEach { assertNull(it.name, it.db.chatDao().get(id)!!.disappearingTimerSeconds) }
+
+        // Each applied change left a notice naming its author; the refused one left none.
+        listOf(alice, carol).forEach { member ->
+            val notices = member.db.messageDao().observeLatest(id, limit = 50).first()
+                .map { it.message }.filter { it.type == MessageType.SYSTEM }.sortedBy { it.id }
+            assertEquals(member.name, listOf<Long?>(3_600L, null), notices.map { it.systemValue })
+            assertTrue(member.name, notices.all { it.senderUserId == alice.userId && it.isOutgoing == (member === alice) })
+        }
     }
 
     @Test

@@ -15,6 +15,7 @@ import com.aether.core.proto.WireIds.toUlidOrNull
 import com.aether.core.proto.wire.ChecklistOp
 import com.aether.core.proto.wire.Content
 import com.aether.core.sync.chat.DisappearingTimerPolicy
+import com.aether.core.sync.chat.SystemNotices
 import com.aether.core.sync.inbound.Opened
 import com.aether.core.sync.inbound.OperationApplier
 import com.google.protobuf.ByteString
@@ -46,6 +47,8 @@ class CrdtOperationApplier(
     private val pins: PinDao? = null,
     private val chats: ChatDao? = null,
     private val groups: GroupDao? = null,
+    /** Tells this account's own changes (synced from its other devices) from everyone else's, for notices. */
+    private val selfUserId: (suspend () -> String?)? = null,
 ) : OperationApplier {
     override suspend fun apply(chatId: Ulid, operationId: Ulid, item: Opened.Decrypted, receivedAt: Instant): Boolean {
         val stamp = HybridLogicalClock.of(operationId)
@@ -59,7 +62,7 @@ class CrdtOperationApplier(
             content.hasPollVote() -> applyVote(content, item.senderUser, at, stamp)
             content.hasChecklist() -> applyChecklist(content.checklist, item.senderUser, at, stamp)
             content.hasPin() -> applyPin(chatId, content, item.senderUser)
-            content.hasDisappearingTimer() -> applyTimer(chatId, content.disappearingTimer.seconds, item.senderUser, at, stamp)
+            content.hasDisappearingTimer() -> applyTimer(chatId, operationId, content.disappearingTimer.seconds, item.senderUser, at, stamp)
             else -> false
         }
     }
@@ -91,12 +94,15 @@ class CrdtOperationApplier(
         }
     }
 
-    private suspend fun applyTimer(chatId: Ulid, wireSeconds: Int, sender: String, at: Instant, stamp: Long): Boolean {
+    private suspend fun applyTimer(chatId: Ulid, id: Ulid, wireSeconds: Int, sender: String, at: Instant, stamp: Long): Boolean {
         val dao = chats ?: return false
         val seconds = wireSeconds.toUInt().toLong().takeIf { it > 0 }
         if (!DisappearingTimerPolicy.isValid(seconds)) return false
         if (!DisappearingTimerPolicy.mayChange(dao, groups, chatId, sender)) return false
-        return dao.setDisappearingTimer(chatId, seconds, stamp, at) > 0
+        if (dao.setDisappearingTimer(chatId, seconds, stamp, at) == 0) return false
+        val own = selfUserId?.invoke() == sender
+        SystemNotices.timerChanged(messages, id, chatId, sender, own, seconds, at)
+        return true
     }
 
     private suspend fun applyEdit(content: Content, sender: String, at: Instant, stamp: Long): Boolean {

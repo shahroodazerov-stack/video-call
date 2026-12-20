@@ -21,6 +21,7 @@ import com.aether.core.database.model.OutboxPriority
 import com.aether.core.database.model.OutboxState
 import com.aether.core.database.model.StoryAudience
 import com.aether.core.database.model.StoryMediaType
+import com.aether.core.database.model.SystemEvent
 import com.aether.core.database.model.TransferState
 
 /** Enum ⇄ stable integer code converters for every persisted enum. */
@@ -46,6 +47,11 @@ object EnumConverters {
     private val chunkState = EnumCodec(ChunkState.entries, ChunkState.UNKNOWN)
     private val bandwidthCategory = EnumCodec(BandwidthCategory.entries, BandwidthCategory.UNKNOWN)
     private val networkClass = EnumCodec(NetworkClass.entries, NetworkClass.UNKNOWN)
+    private val systemEvent = EnumCodec(SystemEvent.entries, SystemEvent.NONE)
+
+    @TypeConverter @JvmStatic fun fromSystemEvent(v: SystemEvent): Int = v.code
+
+    @TypeConverter @JvmStatic fun toSystemEvent(v: Int): SystemEvent = systemEvent.decode(v)
 
     @TypeConverter @JvmStatic fun fromChatType(v: ChatType): Int = v.code
 

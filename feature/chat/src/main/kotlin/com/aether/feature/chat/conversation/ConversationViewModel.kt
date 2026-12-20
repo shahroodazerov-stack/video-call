@@ -33,6 +33,7 @@ import com.aether.feature.chat.data.QuickReactionStore
 import com.aether.feature.chat.emoji.EmojiCatalog
 import com.aether.feature.chat.emoji.EmojiRepository
 import com.aether.feature.chat.emoji.QuickReactions
+import com.aether.feature.chat.model.MessageKind
 import com.aether.feature.chat.model.MessageUiMapper
 import com.aether.feature.chat.model.MessageUiModel
 import com.aether.feature.chat.model.ReplyPreviewUi
@@ -648,7 +649,7 @@ class ConversationViewModel @Inject constructor(
         val snap = snapshot.value ?: return
         if (snap.chat.unreadCount == 0 && snap.chat.lastReadMessageId?.toString() == newest.id) return
         viewModelScope.launch {
-            val receipts = visibleIncoming.filter { !it.isOutgoing && it.senderId != null }
+            val receipts = visibleIncoming.filter { !it.isOutgoing && it.senderId != null && it.kind != MessageKind.SYSTEM }
                 .groupBy({ requireNotNull(it.senderId) }, { Ulid.parse(it.id) })
             chats.markRead(chatId, Ulid.parseOrNull(newest.id), receipts)
         }

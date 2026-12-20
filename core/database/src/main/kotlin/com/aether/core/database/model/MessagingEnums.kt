@@ -39,6 +39,13 @@ enum class MessageType(override val code: Int) : CodedEnum {
  * Delivery lifecycle. Outgoing: SCHEDULED → QUEUED → SENDING → SENT → DELIVERED → READ (→ PLAYED for voice/video
  * notes), or FAILED. Incoming messages are RECEIVED.
  */
+/** The event a `SYSTEM` message row records (the chat timeline's centred notices). */
+enum class SystemEvent(override val code: Int) : CodedEnum {
+    NONE(0),
+    /** The chat's disappearing-message timer changed; `system_value` is the new timer (`null` = off). */
+    DISAPPEARING_TIMER(1),
+}
+
 enum class MessageStatus(override val code: Int) : CodedEnum {
     UNKNOWN(0),
     QUEUED(1),
