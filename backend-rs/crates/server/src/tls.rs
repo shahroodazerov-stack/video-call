@@ -45,7 +45,28 @@ impl Identity {
             (Some(c), Some(k)) => load_pem(c, k)?,
             _ => self_signed(extra_hosts)?,
         };
+        if is_rsa(&key) {
+            tracing::warn!(
+                "the TLS key is RSA: every full handshake signs with it at roughly 13x the CPU of ECDSA P-256 \
+                 (3.6k vs 48k signatures/s per core), which caps how fast phones can reconnect after a restart; \
+                 issue an ECDSA P-256 certificate (e.g. certbot --key-type ecdsa)"
+            );
+        }
         Ok(Identity { certs, key })
+    }
+}
+
+/// True for an RSA private key: PKCS#1, or PKCS#8 carrying the rsaEncryption OID (1.2.840.113549.1.1.1).
+fn is_rsa(key: &PrivateKeyDer<'_>) -> bool {
+    const RSA_ENCRYPTION: [u8; 11] = [0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01];
+    match key {
+        PrivateKeyDer::Pkcs1(_) => true,
+        PrivateKeyDer::Pkcs8(k) => {
+            // The algorithm identifier sits in the first few dozen bytes, ahead of the key material.
+            let head = &k.secret_pkcs8_der()[..k.secret_pkcs8_der().len().min(32)];
+            head.windows(RSA_ENCRYPTION.len()).any(|w| w == RSA_ENCRYPTION)
+        }
+        _ => false,
     }
 }
 
@@ -169,6 +190,20 @@ impl rcgen::SigningKey for DevKey {
 
 #[cfg(test)]
 mod tests {
+    use rustls_pki_types::{PrivateKeyDer, PrivatePkcs1KeyDer, PrivatePkcs8KeyDer};
+
+    #[test]
+    fn rsa_keys_are_recognised() {
+        let dev = super::Identity::load(None, None, &[]).unwrap();
+        assert!(!super::is_rsa(&dev.key), "the development key is ECDSA");
+        // PKCS#8 header of an RSA key: SEQUENCE, version 0, AlgorithmIdentifier { rsaEncryption, NULL }.
+        let mut rsa8 = vec![0x30, 0x82, 0x04, 0xbd, 0x02, 0x01, 0x00, 0x30, 0x0d];
+        rsa8.extend_from_slice(&[0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01, 0x05, 0x00]);
+        rsa8.extend_from_slice(&[0x04, 0x82, 0x04, 0xa7, 0x30]);
+        assert!(super::is_rsa(&PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(rsa8))));
+        assert!(super::is_rsa(&PrivateKeyDer::Pkcs1(PrivatePkcs1KeyDer::from(vec![0x30, 0x82]))));
+    }
+
     #[test]
     fn self_signed_config_builds() {
         let id = super::Identity::load(None, None, &["example.test".into()]).unwrap();

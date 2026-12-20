@@ -56,7 +56,7 @@ production:
 |---|---|
 | `AETHER_PUBLIC_URL` | External base URL used in media and upload links. |
 | `AETHER_WEBAUTHN_RP_ID`, `AETHER_WEBAUTHN_ORIGINS` | Passkey relying party (origins default to `https://<rp id>`). |
-| `AETHER_TLS_CERT`, `AETHER_TLS_KEY` | PEM files. Without them a self-signed development certificate is generated. |
+| `AETHER_TLS_CERT`, `AETHER_TLS_KEY` | PEM files. Without them a self-signed development certificate is generated. Use an ECDSA P-256 certificate (`certbot --key-type ecdsa`): an RSA-2048 signature costs about 13× the CPU (3.6 k vs 48 k signatures/s per core), which limits full handshakes after a restart; the server logs a warning for an RSA key. |
 | `AETHER_PHONE_PEPPER`, `AETHER_JWT_SEED`, `AETHER_URL_SIGNING_KEY` | Standard base64, ≥ 32 bytes (the seed exactly 32). Left unset, they are generated once and stored in `<data dir>/secrets/` (0600); see *Backups*. |
 | `AETHER_SEALED_SENDER_ROOT`, `AETHER_SEALED_SENDER_KEY` | Ed25519 seeds (standard base64, exactly 32 bytes) for sealed-sender certificates: the trust root clients pin on first use, and the server key it certifies. Generated and stored like the secrets above when unset. Never change the root once clients exist. |
 | `AETHER_SEALED_SENDER_KEY_ID` | Id of the server key (default 1); bump it with a new `AETHER_SEALED_SENDER_KEY` to rotate. |
