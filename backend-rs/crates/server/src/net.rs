@@ -6,7 +6,8 @@
 //! * HTTP/2 flow-control windows are kept small (a relay stream carries kilobytes, not megabytes), which bounds
 //!   the buffers a slow reader can pin;
 //! * admission is a semaphore: past `max_connections` new connections wait in the kernel backlog instead of
-//!   consuming memory;
+//!   consuming memory; past its network's share (`per_network`) a connection is closed at once, so one host
+//!   cannot hold every slot;
 //! * the TLS handshake plus request headers must finish within `header_timeout` (slowloris protection that still
 //!   admits a 2G phone behind a 15 s radio blackout).
 
@@ -42,6 +43,8 @@ pub struct Limits {
     pub h2_keepalive: Duration,
     /// Optional `Alt-Svc` value advertising HTTP/3.
     pub alt_svc: Option<http::HeaderValue>,
+    /// Connections one network may hold (shared with the QUIC listener, so both transports count together).
+    pub per_network: Arc<crate::peers::PeerLimit>,
     /// Connection counters (shared with `/metrics`).
     pub gauge: Arc<crate::metrics::ConnGauge>,
 }
@@ -50,6 +53,7 @@ impl Default for Limits {
     fn default() -> Self {
         Limits {
             max_connections: 100_000,
+            per_network: crate::peers::PeerLimit::new(crate::peers::DEFAULT_PER_NETWORK),
             header_timeout: Duration::from_secs(30),
             h2_max_streams: 256,
             h2_stream_window: 256 << 10,
@@ -140,6 +144,10 @@ pub async fn serve<H: Handler>(
             },
             _ = shutdown.changed() => break,
         };
+        let Some(slot) = limits.per_network.admit(peer.ip()) else {
+            limits.gauge.refused_network();
+            continue;
+        };
         let _ = tcp.set_nodelay(true);
         let acceptor = acceptor.clone();
         let handler = handler.clone();
@@ -149,6 +157,7 @@ pub async fn serve<H: Handler>(
         let open = limits.gauge.open();
         tokio::spawn(async move {
             let _permit = permit;
+            let _slot = slot;
             let _open = open;
             let Some(tls) = handshake(&acceptor, tcp, limits.header_timeout).await else {
                 limits.gauge.handshake_failed();

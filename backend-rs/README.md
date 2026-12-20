@@ -77,6 +77,7 @@ Gateway-only knobs:
 | `AETHER_DB_CACHE_MB` | 32 | Storage page cache. |
 | `AETHER_DB_DURABILITY` | `immediate` | `eventual` batches fsyncs: ~15 % less CPU per message, but a power cut can lose the last second of acknowledged writes. |
 | `AETHER_MAX_CONNECTIONS` | 100000 | Per listener (TCP and QUIC). |
+| `AETHER_MAX_CONNECTIONS_PER_NETWORK` | 4096 | Connections one network (an IPv4 address or an IPv6 /64) may hold over TCP and QUIC together, so one host cannot take every slot; room for a large carrier NAT. TCP is checked at accept, QUIC once the handshake has proven the source address (a spoofed Initial cannot spend a victim's share). Excess TCP connections are closed at once, QUIC ones with `H3_EXCESSIVE_LOAD`; counted in `aether_connections_refused_network_total`. Loopback is exempt; 0 disables. |
 | `AETHER_HTTP3` | `true` | Serve HTTP/3 on UDP and advertise it with `Alt-Svc`. |
 | `AETHER_BACKUP_DIR` | (off) | Online backups (see *Backups*). |
 | `AETHER_BACKUP_INTERVAL` | `24h` | Time between backups (Go duration, at least `1m`). |

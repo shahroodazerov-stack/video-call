@@ -26,6 +26,7 @@ pub struct ConnGauge {
     open: AtomicU64,
     accepted: AtomicU64,
     refused: AtomicU64,
+    refused_network: AtomicU64,
     handshake_failures: AtomicU64,
 }
 
@@ -49,6 +50,11 @@ impl ConnGauge {
     /// Counts a connection turned away at the connection limit.
     pub fn refused(&self) {
         self.refused.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// Counts a connection turned away because its network already held its share.
+    pub fn refused_network(&self) {
+        self.refused_network.fetch_add(1, Ordering::Relaxed);
     }
 
     /// Counts a TLS handshake that failed or timed out.
@@ -124,6 +130,12 @@ impl Sources {
             "counter",
             "Connections refused at the limit.",
             &pick(|g| &g.refused),
+        );
+        o.labelled(
+            "aether_connections_refused_network_total",
+            "counter",
+            "Connections refused because their network (IPv4 address or IPv6 /64) held AETHER_MAX_CONNECTIONS_PER_NETWORK.",
+            &pick(|g| &g.refused_network),
         );
         o.labelled(
             "aether_tls_handshake_failures_total",
@@ -299,10 +311,12 @@ mod tests {
         let a = g.open();
         let b = g.open();
         g.refused();
+        g.refused_network();
         drop(a);
         assert_eq!(g.open.load(Ordering::Relaxed), 1);
         assert_eq!(g.accepted.load(Ordering::Relaxed), 2);
         assert_eq!(g.refused.load(Ordering::Relaxed), 1);
+        assert_eq!(g.refused_network.load(Ordering::Relaxed), 1);
         drop(b);
         assert_eq!(g.open.load(Ordering::Relaxed), 0);
     }

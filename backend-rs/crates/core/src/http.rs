@@ -307,6 +307,30 @@ fn form_decode(s: &str) -> Option<Cow<'_, str>> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RemoteAddr(pub std::net::SocketAddr);
 
+/// The unit per-network limits count: the IPv4 address (also when IPv4-mapped) or the IPv6 /64 (one subscriber's
+/// prefix). `None` for loopback, which a co-located proxy or load test shares and limits therefore exempt.
+pub fn network_key(ip: std::net::IpAddr) -> Option<[u8; 9]> {
+    let ip = match ip {
+        std::net::IpAddr::V6(v6) => v6.to_ipv4_mapped().map_or(std::net::IpAddr::V6(v6), std::net::IpAddr::V4),
+        v4 => v4,
+    };
+    if ip.is_loopback() {
+        return None;
+    }
+    let mut k = [0u8; 9];
+    match ip {
+        std::net::IpAddr::V4(v4) => {
+            k[0] = 4;
+            k[1..5].copy_from_slice(&v4.octets());
+        }
+        std::net::IpAddr::V6(v6) => {
+            k[0] = 6;
+            k[1..].copy_from_slice(&v6.octets()[..8]);
+        }
+    }
+    Some(k)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -140,7 +140,7 @@ impl Bucket {
     }
 }
 
-/// Per-network buckets (keyed by [`network_key`]) and the gateway's bucket (created on first use).
+/// Per-network buckets (keyed by [`aether_core::http::network_key`]) and the gateway's bucket (created on first use).
 type Buckets = (HashMap<[u8; 9], Bucket>, Option<Bucket>);
 
 /// [`SmsLimits`] in force: one bucket per network plus the global one.
@@ -166,7 +166,7 @@ impl SmsBudget {
         let limits = self.limits.lock().map(|l| *l).unwrap_or_default();
         let Ok(mut st) = self.state.lock() else { return Err(1000) };
         let (nets, global) = &mut *st;
-        let key = peer.and_then(network_key);
+        let key = peer.and_then(aether_core::http::network_key);
         if let Some(k) = key {
             if nets.len() > 100_000 {
                 // Buckets that refilled completely carry no state.
@@ -187,30 +187,6 @@ impl SmsBudget {
         }
         Ok(())
     }
-}
-
-/// The rate-limited unit of an address: the IPv4 address (also when IPv4-mapped) or the IPv6 /64. `None` for
-/// loopback.
-fn network_key(ip: std::net::IpAddr) -> Option<[u8; 9]> {
-    let ip = match ip {
-        std::net::IpAddr::V6(v6) => v6.to_ipv4_mapped().map_or(std::net::IpAddr::V6(v6), std::net::IpAddr::V4),
-        v4 => v4,
-    };
-    if ip.is_loopback() {
-        return None;
-    }
-    let mut k = [0u8; 9];
-    match ip {
-        std::net::IpAddr::V4(v4) => {
-            k[0] = 4;
-            k[1..5].copy_from_slice(&v4.octets());
-        }
-        std::net::IpAddr::V6(v6) => {
-            k[0] = 6;
-            k[1..].copy_from_slice(&v6.octets()[..8]);
-        }
-    }
-    Some(k)
 }
 
 #[cfg(test)]

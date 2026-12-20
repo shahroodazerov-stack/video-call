@@ -11,6 +11,7 @@ mod heap;
 mod logging;
 mod metrics;
 mod net;
+mod peers;
 mod secrets;
 mod services;
 mod tls;
@@ -123,12 +124,18 @@ async fn run(cfg: config::Config) -> Result<(), String> {
     let tls = tls::server_config(&identity, &[b"h2", b"http/1.1"]).map_err(|e| e.to_string())?;
     let listener = net::bind(cfg.http_addr).map_err(|e| format!("listen {}: {e}", cfg.http_addr))?;
     let port = listener.local_addr().map_err(|e| e.to_string())?.port();
-    let mut limits = net::Limits { max_connections: cfg.max_connections, ..net::Limits::default() };
+    // One per-network count for both transports: a host cannot double its share by mixing TCP and QUIC.
+    let per_network = peers::PeerLimit::new(cfg.max_connections_per_network);
+    let mut limits = net::Limits {
+        max_connections: cfg.max_connections,
+        per_network: per_network.clone(),
+        ..net::Limits::default()
+    };
 
     let (stop_tx, stop_rx) = watch::channel(false);
     let mut quic_gauge = None;
     let quic = if cfg.http3 {
-        let h3_limits = h3::Limits { max_connections: cfg.max_connections, ..h3::Limits::default() };
+        let h3_limits = h3::Limits { max_connections: cfg.max_connections, per_network, ..h3::Limits::default() };
         quic_gauge = Some(h3_limits.gauge.clone());
         let crypto = tls::quic_config(&identity).map_err(|e| e.to_string())?;
         let addr = std::net::SocketAddr::new(cfg.http_addr.ip(), port);

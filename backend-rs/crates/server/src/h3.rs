@@ -21,6 +21,9 @@ use std::task::{Context, Poll};
 use std::time::Duration;
 use tokio::sync::{Semaphore, watch};
 
+/// HTTP/3 `H3_EXCESSIVE_LOAD` (RFC 9114 §8.1): the peer is generating excessive load.
+const H3_EXCESSIVE_LOAD: u32 = 0x107;
+
 /// Tunables of the QUIC listener.
 #[derive(Debug, Clone)]
 pub struct Limits {
@@ -36,6 +39,9 @@ pub struct Limits {
     pub stream_window: u32,
     /// Per-connection receive window.
     pub conn_window: u32,
+    /// Connections one network may hold, counted once the handshake has proven the source address (an Initial's
+    /// address can be spoofed, and a spoofer must not be able to spend a victim network's share).
+    pub per_network: Arc<crate::peers::PeerLimit>,
     /// Connection counters (shared with `/metrics`).
     pub gauge: Arc<crate::metrics::ConnGauge>,
 }
@@ -51,6 +57,7 @@ impl Default for Limits {
             max_streams: 16,
             stream_window: 256 << 10,
             conn_window: 1 << 20,
+            per_network: crate::peers::PeerLimit::new(crate::peers::DEFAULT_PER_NETWORK),
             gauge: Arc::default(),
         }
     }
@@ -134,17 +141,22 @@ async fn connection<H: Handler>(
     let setup = async {
         let conn = incoming.await.ok()?;
         let peer = conn.remote_address();
+        let Some(slot) = limits.per_network.admit(peer.ip()) else {
+            limits.gauge.refused_network();
+            conn.close(quinn::VarInt::from_u32(H3_EXCESSIVE_LOAD), b"too many connections from this network");
+            return None;
+        };
         let h3 = h3::server::builder()
             .max_field_section_size(16 << 10)
             .send_grease(false)
             .build::<_, Bytes>(h3_quinn::Connection::new(conn))
             .await
             .ok()?;
-        Some((h3, peer))
+        Some((h3, peer, slot))
     };
     // Transient futures are boxed so they do not inflate the task, which lives as long as the connection: an idle
     // phone then costs the connection state, not the largest future it ever awaited.
-    let Ok(Some((mut h3, peer))) = Box::pin(tokio::time::timeout(limits.header_timeout, setup)).await else {
+    let Ok(Some((mut h3, peer, _slot))) = Box::pin(tokio::time::timeout(limits.header_timeout, setup)).await else {
         return;
     };
     let mut stopping = *stop.borrow();

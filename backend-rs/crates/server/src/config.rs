@@ -73,6 +73,9 @@ pub struct Config {
     pub db_durability: Durability,
     /// Concurrent TCP connections (`AETHER_MAX_CONNECTIONS`, default 100000).
     pub max_connections: usize,
+    /// Connections one network (IPv4 address or IPv6 /64) may hold over TCP and QUIC together
+    /// (`AETHER_MAX_CONNECTIONS_PER_NETWORK`, default 4096; 0 disables; loopback is exempt).
+    pub max_connections_per_network: u32,
     /// Serve HTTP/3 on UDP `http_addr` (`AETHER_HTTP3`, default true).
     pub http3: bool,
     /// Built-in TURN relay: UDP+TCP listen address (`AETHER_TURN_LISTEN`, e.g. `:3478`; empty disables it).
@@ -239,6 +242,9 @@ pub fn load_from(get: impl Fn(&str) -> String) -> Result<Config, ConfigError> {
     };
     let max_connections = usize_or(&get("AETHER_MAX_CONNECTIONS"), 100_000, 16, 10_000_000)
         .map_err(|e| err("AETHER_MAX_CONNECTIONS", e))?;
+    let max_connections_per_network =
+        usize_or(&get("AETHER_MAX_CONNECTIONS_PER_NETWORK"), crate::peers::DEFAULT_PER_NETWORK as usize, 0, 10_000_000)
+            .map_err(|e| err("AETHER_MAX_CONNECTIONS_PER_NETWORK", e))? as u32;
     let http3 = parse_bool(&or("AETHER_HTTP3", "true")).map_err(|e| err("AETHER_HTTP3", e))?;
     let backup_dir = Some(get("AETHER_BACKUP_DIR")).filter(|d| !d.is_empty()).map(PathBuf::from);
     let backup_interval = duration_or(&get("AETHER_BACKUP_INTERVAL"), Duration::from_secs(24 * 3600))
@@ -329,6 +335,7 @@ pub fn load_from(get: impl Fn(&str) -> String) -> Result<Config, ConfigError> {
         db_cache_bytes: db_cache_mb << 20,
         db_durability,
         max_connections,
+        max_connections_per_network,
         http3,
         turn_listen,
         turn_tls_listen,
