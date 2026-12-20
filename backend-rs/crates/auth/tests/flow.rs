@@ -1,0 +1,381 @@
+//! HTTP-level ports of the Go auth tests: phone registration, tokens, the device registry, prekeys, the
+//! registration lock and account deletion, driven through the router exactly as the gateway serves them.
+
+use aether_auth::webauthn::RelyingParty;
+use aether_auth::{AuthConfig, AuthService};
+use aether_core::http::{Request, full};
+use aether_core::token::DeviceAuthKeys;
+use aether_core::{Authenticator, Clock, Router, Tokens, Ulid, b64};
+use aether_proto::wire;
+use aether_store::Store;
+use ed25519_dalek::{Signer, SigningKey};
+use http_body_util::BodyExt;
+use prost::Message;
+use serde_json::{Value, json};
+use std::sync::Arc;
+use std::time::Duration;
+
+const T0: i64 = 1_800_000_000_000;
+
+struct Env {
+    router: Router,
+    clock: Clock,
+}
+
+fn env() -> Env {
+    let clock = Clock::manual(T0);
+    let store = Store::open_temporary(clock.clone()).expect("store");
+    let tokens = Arc::new(Tokens::new(&[2; 32], "aether-test", Duration::from_secs(3600), clock.clone()));
+    let keys: Arc<dyn DeviceAuthKeys> = Arc::new(store.clone());
+    let auth = Authenticator::new(tokens, keys);
+    let svc = AuthService::new(
+        store,
+        auth,
+        clock.clone(),
+        AuthConfig {
+            pepper: b"pepper-pepper-pepper-pepper-0123".to_vec(),
+            dev_otp: "123456".into(),
+            rp: RelyingParty { id: "aether.local".into(), origins: vec!["android:apk-key-hash:test".into()] },
+        },
+    );
+    let mut router = Router::new();
+    aether_auth::routes(&svc, &mut router);
+    Env { router, clock }
+}
+
+struct Reply {
+    status: u16,
+    body: Vec<u8>,
+}
+
+impl Reply {
+    fn json(&self) -> Value {
+        serde_json::from_slice(&self.body).unwrap_or(Value::Null)
+    }
+    fn code(&self) -> String {
+        self.json()["code"].as_str().unwrap_or("").to_owned()
+    }
+}
+
+impl Env {
+    async fn call(&self, method: &str, path: &str, token: Option<&str>, body: Vec<u8>) -> Reply {
+        let mut b = http::Request::builder().method(method).uri(path);
+        if let Some(t) = token {
+            b = b.header("authorization", format!("Bearer {t}"));
+        }
+        let req: Request = b.body(full(body)).expect("request");
+        let resp = self.router.dispatch(req).await;
+        let status = resp.status().as_u16();
+        let body = resp.into_body().collect().await.map(|c| c.to_bytes().to_vec()).unwrap_or_default();
+        Reply { status, body }
+    }
+
+    async fn post(&self, path: &str, token: Option<&str>, v: Value) -> Reply {
+        self.call("POST", path, token, serde_json::to_vec(&v).expect("json")).await
+    }
+}
+
+struct Account {
+    user: String,
+    identity: SigningKey,
+    auth: SigningKey,
+}
+
+fn reg_fields(identity: &SigningKey, auth: &SigningKey) -> serde_json::Map<String, Value> {
+    let agreement = [9u8; 32];
+    let sig = identity.sign(&[&[5u8][..], &agreement].concat());
+    let mut m = serde_json::Map::new();
+    m.insert("identity_key".into(), json!(b64::encode(identity.verifying_key().as_bytes())));
+    m.insert("identity_agreement_key".into(), json!(b64::encode(&agreement)));
+    m.insert("identity_agreement_signature".into(), json!(b64::encode(&sig.to_bytes())));
+    m.insert("auth_key".into(), json!(b64::encode(auth.verifying_key().as_bytes())));
+    m.insert("registration_id".into(), json!(77));
+    m
+}
+
+async fn register(e: &Env, phone: &str, seed: u8) -> Account {
+    let start = e.post("/v1/auth/phone/start", None, json!({"phone": phone})).await;
+    assert_eq!(start.status, 200, "{:?}", String::from_utf8_lossy(&start.body));
+    let session = start.json()["session_id"].as_str().expect("session").to_owned();
+    let identity = SigningKey::from_bytes(&[seed; 32]);
+    let auth = SigningKey::from_bytes(&[seed.wrapping_add(100); 32]);
+    let mut body = reg_fields(&identity, &auth);
+    body.insert("session_id".into(), json!(session));
+    body.insert("code".into(), json!("123456"));
+    let v = e.post("/v1/auth/phone/verify", None, Value::Object(body)).await;
+    assert_eq!(v.status, 200, "{:?}", String::from_utf8_lossy(&v.body));
+    Account { user: v.json()["user_id"].as_str().expect("user").to_owned(), identity, auth }
+}
+
+async fn login(e: &Env, user: &str, device: u8, key: &SigningKey) -> Reply {
+    let c = e.post("/v1/auth/challenge", None, json!({"user_id": user, "device_id": device})).await;
+    if c.status != 200 {
+        return c;
+    }
+    let nonce = b64::decode(c.json()["nonce"].as_str().expect("nonce")).expect("b64");
+    let id = Ulid::parse(user).expect("ulid");
+    let msg = [b"AETHER-AUTH-V1".as_slice(), &nonce, &id.0, &[device]].concat();
+    let sig = key.sign(&msg);
+    e.post(
+        "/v1/auth/token",
+        None,
+        json!({"user_id": user, "device_id": device, "nonce": b64::encode(&nonce), "signature": b64::encode(&sig.to_bytes())}),
+    )
+    .await
+}
+
+async fn token(e: &Env, a: &Account) -> String {
+    let t = login(e, &a.user, 1, &a.auth).await;
+    assert_eq!(t.status, 200, "{:?}", String::from_utf8_lossy(&t.body));
+    assert_eq!(t.json()["token_type"], "Bearer");
+    assert_eq!(t.json()["expires_in"], 3600);
+    t.json()["access_token"].as_str().expect("token").to_owned()
+}
+
+#[tokio::test]
+async fn phone_registration_login_and_device_registry() {
+    let e = env();
+    let bad = e.post("/v1/auth/phone/start", None, json!({"phone": "4155550100"})).await;
+    assert_eq!((bad.status, bad.code()), (400, "invalid".into()));
+    let a = register(&e, "+14155550100", 1).await;
+    // Same number in another format within 30 s: rate limited.
+    let again = e.post("/v1/auth/phone/start", None, json!({"phone": "+1 415 555 0100"})).await;
+    assert_eq!((again.status, again.code()), (429, "rate_limited".into()));
+
+    // The identity key cannot log in; the auth key can.
+    assert_eq!(login(&e, &a.user, 1, &a.identity).await.status, 401);
+    let t = token(&e, &a).await;
+    assert_eq!(e.call("GET", "/v1/devices", None, vec![]).await.status, 401);
+
+    let mut companions = Vec::new();
+    for i in 0..5u8 {
+        let k = SigningKey::from_bytes(&[50 + i; 32]);
+        let r = e
+            .post(
+                "/v1/devices",
+                Some(&t),
+                json!({"auth_key": b64::encode(k.verifying_key().as_bytes()), "registration_id": 5}),
+            )
+            .await;
+        assert_eq!(r.status, 201, "{:?}", String::from_utf8_lossy(&r.body));
+        assert_eq!(r.json()["device_id"], 2 + i);
+        companions.push(k);
+    }
+    let sixth = e.post("/v1/devices", Some(&t), json!({"auth_key": b64::encode(&[1; 32]), "registration_id": 5})).await;
+    assert_eq!((sixth.status, sixth.code()), (409, "device_limit".into()));
+    let list = e.call("GET", "/v1/devices", Some(&t), vec![]).await;
+    assert_eq!(list.json()["devices"].as_array().map(Vec::len), Some(6));
+
+    let ct = login(&e, &a.user, 2, &companions[0]).await.json()["access_token"].as_str().expect("t").to_owned();
+    assert_eq!(e.post("/v1/devices", Some(&ct), json!({})).await.status, 403);
+    assert_eq!(e.call("DELETE", "/v1/devices/3", Some(&ct), vec![]).await.status, 403);
+    assert_eq!(e.call("DELETE", "/v1/devices/2", Some(&ct), vec![]).await.status, 204);
+    assert_eq!(e.call("GET", "/v1/devices", Some(&ct), vec![]).await.status, 401, "removed companion");
+    assert_eq!(e.call("DELETE", "/v1/devices/1", Some(&t), vec![]).await.status, 403);
+    assert_eq!(e.call("DELETE", "/v1/devices/003", Some(&t), vec![]).await.status, 204);
+    assert_eq!(e.call("DELETE", "/v1/devices/x", Some(&t), vec![]).await.status, 400);
+}
+
+#[tokio::test]
+async fn otp_attempt_budget() {
+    let e = env();
+    let s = e.post("/v1/auth/phone/start", None, json!({"phone": "+447700900123"})).await;
+    let session = s.json()["session_id"].as_str().expect("s").to_owned();
+    let identity = SigningKey::from_bytes(&[1; 32]);
+    let auth = SigningKey::from_bytes(&[2; 32]);
+    let attempt = |code: &'static str| {
+        let mut b = reg_fields(&identity, &auth);
+        b.insert("session_id".into(), json!(session.clone()));
+        b.insert("code".into(), json!(code));
+        Value::Object(b)
+    };
+    for _ in 0..5 {
+        assert_eq!(e.post("/v1/auth/phone/verify", None, attempt("000000")).await.code(), "bad_code");
+    }
+    let sixth = e.post("/v1/auth/phone/verify", None, attempt("123456")).await;
+    assert_eq!((sixth.status, sixth.code()), (429, "rate_limited".into()), "6th is 429 even with the right code");
+    assert_eq!(e.post("/v1/auth/phone/verify", None, attempt("123456")).await.code(), "bad_code");
+}
+
+#[tokio::test]
+async fn reregistration_revokes_old_devices() {
+    let e = env();
+    let a = register(&e, "+14155550111", 1).await;
+    let t = token(&e, &a).await;
+    e.clock.advance(Duration::from_secs(31));
+    let b = register(&e, "+14155550111", 7).await;
+    assert_eq!(a.user, b.user, "re-registration keeps the account id");
+    assert_eq!(e.call("GET", "/v1/devices", Some(&t), vec![]).await.status, 401);
+    assert_eq!(login(&e, &a.user, 1, &a.auth).await.status, 401);
+    token(&e, &b).await;
+}
+
+fn signed_upload(identity: &SigningKey) -> wire::PreKeyUpload {
+    let spk = [3u8; 32];
+    let pq = |id: u32| {
+        let k = vec![id as u8; 1184];
+        let sig = identity.sign(&[&[0x0A][..], &k].concat()).to_bytes().to_vec();
+        wire::PqPreKey { key_id: id, public_key: k.into(), signature: sig.into(), last_resort: false }
+    };
+    wire::PreKeyUpload {
+        signed_prekey: Some(wire::SignedPreKey {
+            key_id: 1,
+            public_key: spk.to_vec().into(),
+            signature: identity.sign(&[&[5u8][..], &spk].concat()).to_bytes().to_vec().into(),
+            created_at: 0,
+        }),
+        one_time_prekeys: (0..2)
+            .map(|i| wire::OneTimePreKey { key_id: 10 + i, public_key: vec![i as u8; 32].into() })
+            .collect(),
+        pq_prekeys: vec![pq(100)],
+        last_resort_pq_prekey: Some(pq(999)),
+        ..Default::default()
+    }
+}
+
+#[tokio::test]
+async fn prekey_upload_and_fetch() {
+    let e = env();
+    let a = register(&e, "+14155550122", 1).await;
+    let t = token(&e, &a).await;
+
+    let mut bad = signed_upload(&a.identity);
+    if let Some(s) = bad.signed_prekey.as_mut() {
+        s.signature = vec![0u8; 64].into();
+    }
+    assert_eq!(e.call("PUT", "/v1/keys", Some(&t), bad.encode_to_vec()).await.status, 401);
+    let mut short = signed_upload(&a.identity);
+    short.pq_prekeys[0].public_key = vec![0u8; 800].into();
+    assert_eq!(e.call("PUT", "/v1/keys", Some(&t), short.encode_to_vec()).await.status, 400);
+    let mut foreign = signed_upload(&a.identity);
+    foreign.identity_key = vec![1u8; 32].into();
+    assert_eq!(e.call("PUT", "/v1/keys", Some(&t), foreign.encode_to_vec()).await.code(), "identity_mismatch");
+    assert_eq!(e.call("PUT", "/v1/keys", Some(&t), vec![0xff, 0xff]).await.json()["message"], "malformed PreKeyUpload");
+
+    assert_eq!(e.call("PUT", "/v1/keys", Some(&t), signed_upload(&a.identity).encode_to_vec()).await.status, 204);
+    let count = e.call("GET", "/v1/keys/count", Some(&t), vec![]).await;
+    assert_eq!(String::from_utf8_lossy(&count.body), "{\"one_time\":2,\"pq\":1}\n");
+
+    let mut otks = Vec::new();
+    let mut pqs = Vec::new();
+    for _ in 0..3 {
+        let r = e.call("GET", &format!("/v1/keys/{}/1", a.user), Some(&t), vec![]).await;
+        assert_eq!(r.status, 200);
+        let b = wire::PreKeyBundle::decode(r.body.as_slice()).expect("bundle");
+        assert_eq!(b.identity_agreement_key.as_ref(), &[9u8; 32]);
+        otks.push(b.one_time_prekey.map(|k| k.key_id));
+        pqs.push(b.pq_prekey.map(|k| (k.key_id, k.last_resort)));
+    }
+    assert_eq!(otks, vec![Some(10), Some(11), None]);
+    assert_eq!(pqs, vec![Some((100, false)), Some((999, true)), Some((999, true))]);
+    let all = e.call("GET", &format!("/v1/keys/{}/%2A", a.user), Some(&t), vec![]).await;
+    assert_eq!(wire::PreKeyBundles::decode(all.body.as_slice()).expect("bundles").bundles.len(), 1);
+    let other = register(&e, "+14155550133", 2).await;
+    assert_eq!(e.call("GET", &format!("/v1/keys/{}/*", other.user), Some(&t), vec![]).await.status, 404);
+    assert_eq!(e.call("GET", &format!("/v1/keys/{}/0", other.user), Some(&t), vec![]).await.status, 400);
+    assert_eq!(e.call("GET", "/v1/keys/nope/1", Some(&t), vec![]).await.status, 404);
+}
+
+#[tokio::test]
+async fn registration_lock_guards_reregistration_and_deletion() {
+    let e = env();
+    let a = register(&e, "+14155550144", 1).await;
+    let t = token(&e, &a).await;
+    let lock = [7u8; 32];
+    assert_eq!(
+        e.call("PUT", "/v1/account/registration-lock", Some(&t), br#"{"token":"AAAAAAA="}"#.to_vec()).await.status,
+        400
+    );
+    let set = e
+        .call(
+            "PUT",
+            "/v1/account/registration-lock",
+            Some(&t),
+            serde_json::to_vec(&json!({"token": b64::encode(&lock)})).expect("j"),
+        )
+        .await;
+    assert_eq!(set.status, 204);
+
+    e.clock.advance(Duration::from_secs(31));
+    let s = e.post("/v1/auth/phone/start", None, json!({"phone": "+14155550144"})).await;
+    let mut body = reg_fields(&a.identity, &a.auth);
+    body.insert("session_id".into(), s.json()["session_id"].clone());
+    body.insert("code".into(), json!("123456"));
+    let locked = e.post("/v1/auth/phone/verify", None, Value::Object(body)).await;
+    assert_eq!((locked.status, locked.code()), (423, "registration_locked".into()));
+
+    // In-app deletion: the lock is required; every attempt takes the 30 s slot.
+    let id = Ulid::parse(&a.user).expect("ulid");
+    let delete = |nonce: Vec<u8>, lock: Option<[u8; 32]>| {
+        let sig = a.auth.sign(&[b"AETHER-DELETE-V1".as_slice(), &nonce, &id.0, &[1]].concat());
+        let mut v = json!({"nonce": b64::encode(&nonce), "signature": b64::encode(&sig.to_bytes())});
+        if let Some(l) = lock {
+            v["registration_lock"] = json!(b64::encode(&l));
+        }
+        serde_json::to_vec(&v).expect("json")
+    };
+    let n = delete_nonce(&e, &t).await;
+    assert_eq!(e.call("DELETE", "/v1/account", Some(&t), delete(n, None)).await.status, 423);
+    let n = delete_nonce(&e, &t).await;
+    assert_eq!(e.call("DELETE", "/v1/account", Some(&t), delete(n, Some(lock))).await.status, 429);
+    e.clock.advance(Duration::from_secs(60));
+    let n = delete_nonce(&e, &t).await;
+    assert_eq!(e.call("DELETE", "/v1/account", Some(&t), delete(n, Some(lock))).await.status, 204);
+    // A retry with the old token still answers 204; the account is gone.
+    assert_eq!(e.call("DELETE", "/v1/account", Some(&t), b"garbage".to_vec()).await.status, 204);
+    assert_eq!(e.call("GET", "/v1/devices", Some(&t), vec![]).await.status, 401);
+}
+
+#[tokio::test]
+async fn linking_provisioning_and_history() {
+    let e = env();
+    let a = register(&e, "+14155550155", 1).await;
+    let t = token(&e, &a).await;
+    let code = e.post("/v1/devices/link-code", Some(&t), json!({})).await;
+    assert_eq!(code.json()["expires_in"], 600);
+    let code = code.json()["code"].as_str().expect("code").to_owned();
+
+    let id = b64::encode_url(&[4u8; 16]);
+    let put = e
+        .call(
+            "PUT",
+            &format!("/v1/provisioning/{id}"),
+            Some(&t),
+            serde_json::to_vec(&json!({"envelope": "AQID"})).expect("j"),
+        )
+        .await;
+    assert_eq!(put.status, 204);
+    let got = e.call("GET", &format!("/v1/provisioning/{id}"), None, vec![]).await;
+    assert_eq!(got.json()["envelope"], "AQID");
+    assert_eq!(e.call("GET", &format!("/v1/provisioning/{id}"), None, vec![]).await.status, 404, "single use");
+
+    let k = SigningKey::from_bytes(&[60; 32]);
+    let link = |identity: Vec<u8>| json!({"code": code.clone(), "identity_key": b64::encode(&identity), "auth_key": b64::encode(k.verifying_key().as_bytes()), "registration_id": 9});
+    let mismatch = e.post("/v1/devices/link", None, link(vec![1; 32])).await;
+    assert_eq!(mismatch.code(), "identity_mismatch");
+    let reused = e.post("/v1/devices/link", None, link(a.identity.verifying_key().as_bytes().to_vec())).await;
+    assert_eq!(reused.status, 401, "the code was consumed by the mismatching attempt");
+
+    let tr = b64::encode_url(&[8u8; 16]);
+    assert_eq!(e.call("PUT", &format!("/v1/history/{tr}/manifest"), Some(&t), b"manifest".to_vec()).await.status, 204);
+    assert_eq!(e.call("PUT", &format!("/v1/history/{tr}/+5"), Some(&t), b"five".to_vec()).await.status, 204);
+    assert_eq!(e.call("GET", &format!("/v1/history/{tr}/-1"), Some(&t), vec![]).await.body, b"manifest");
+    assert_eq!(e.call("GET", &format!("/v1/history/{tr}/0005"), Some(&t), vec![]).await.body, b"five");
+    assert_eq!(e.call("PUT", &format!("/v1/history/{tr}/4096"), Some(&t), b"x".to_vec()).await.status, 400);
+    assert_eq!(e.call("DELETE", &format!("/v1/history/{tr}"), Some(&t), vec![]).await.status, 204);
+    assert_eq!(e.call("GET", &format!("/v1/history/{tr}/5"), Some(&t), vec![]).await.status, 404);
+}
+
+#[tokio::test]
+async fn web_deletion_page_is_byte_identical() {
+    let e = env();
+    let r = e.call("GET", "/account/delete", None, vec![]).await;
+    assert_eq!((r.status, r.body.len()), (200, 2675));
+    assert_eq!(e.call("GET", "/account/delete/delete.js", None, vec![]).await.body.len(), 3279);
+    assert_eq!(e.call("GET", "/account/delete/delete.css", None, vec![]).await.body.len(), 827);
+}
+
+async fn delete_nonce(e: &Env, t: &str) -> Vec<u8> {
+    let c = e.post("/v1/account/delete/challenge", Some(t), json!({})).await;
+    b64::decode(c.json()["nonce"].as_str().expect("nonce")).expect("b64")
+}

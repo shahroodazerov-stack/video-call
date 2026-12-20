@@ -56,8 +56,8 @@ pub fn status(status: StatusCode) -> Response {
 /// a newline (json.Encoder).
 pub fn json<T: Serialize + ?Sized>(status: StatusCode, v: &T) -> Response {
     match serde_json::to_vec(v) {
-        Ok(mut b) => {
-            b.push(b'\n');
+        Ok(b) => {
+            let b = go_escape(b);
             let mut r = Response::new(full(b));
             *r.status_mut() = status;
             let h = r.headers_mut();
@@ -67,6 +67,37 @@ pub fn json<T: Serialize + ?Sized>(status: StatusCode, v: &T) -> Response {
         }
         Err(_) => ApiError::internal().into_response(),
     }
+}
+
+/// Applies `encoding/json`'s HTML escaping (`<` `>` `&` U+2028 U+2029 as `\u` escapes) and the encoder's newline.
+/// Those bytes can only occur inside JSON strings, so a byte-level pass is exact. The common case (none present)
+/// reuses the buffer.
+fn go_escape(mut b: Vec<u8>) -> Vec<u8> {
+    let needs = b.iter().enumerate().any(|(i, &c)| {
+        matches!(c, b'<' | b'>' | b'&')
+            || (c == 0xE2 && b.get(i + 1) == Some(&0x80) && matches!(b.get(i + 2), Some(0xA8 | 0xA9)))
+    });
+    if !needs {
+        b.push(b'\n');
+        return b;
+    }
+    let mut out = Vec::with_capacity(b.len() + 16);
+    let mut i = 0;
+    while i < b.len() {
+        match b[i] {
+            b'<' => out.extend_from_slice(b"\\u003c"),
+            b'>' => out.extend_from_slice(b"\\u003e"),
+            b'&' => out.extend_from_slice(b"\\u0026"),
+            0xE2 if b.get(i + 1) == Some(&0x80) && matches!(b.get(i + 2), Some(0xA8 | 0xA9)) => {
+                out.extend_from_slice(if b[i + 2] == 0xA8 { b"\\u2028" } else { b"\\u2029" });
+                i += 2;
+            }
+            c => out.push(c),
+        }
+        i += 1;
+    }
+    out.push(b'\n');
+    out
 }
 
 /// A protobuf response like Go's `httpx.WriteProto`.
@@ -212,15 +243,58 @@ pub fn parse_json<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, ApiError> {
     serde_json::from_slice(bytes).map_err(|e| ApiError::invalid(format!("invalid JSON body: {e}")))
 }
 
-/// The bearer token of the `Authorization` header (case-insensitive scheme), or "" when absent.
-pub fn bearer_token(headers: &HeaderMap) -> &str {
-    let Some(v) = headers.get(http::header::AUTHORIZATION).and_then(|v| v.to_str().ok()) else {
-        return "";
-    };
-    match v.split_once(' ') {
-        Some((scheme, token)) if scheme.eq_ignore_ascii_case("bearer") => token.trim(),
-        _ => "",
+/// The request's access token exactly as Go's `httpx.BearerToken` finds it: an `Authorization` value longer than
+/// seven bytes whose first seven are `bearer ` (any case) yields the whitespace-trimmed rest (possibly empty, and
+/// then the query is *not* consulted); otherwise the first `access_token` query parameter, percent-decoded
+/// (WebSocket clients cannot set headers).
+pub fn bearer_token<'a>(headers: &'a HeaderMap, uri: &'a http::Uri) -> Cow<'a, str> {
+    if let Some(v) = headers.get(http::header::AUTHORIZATION).map(HeaderValue::as_bytes)
+        && v.len() > 7
+        && v[..7].eq_ignore_ascii_case(b"bearer ")
+    {
+        let rest = String::from_utf8_lossy(&v[7..]);
+        return match rest {
+            Cow::Borrowed(s) => Cow::Borrowed(s.trim()),
+            Cow::Owned(s) => Cow::Owned(s.trim().to_owned()),
+        };
     }
+    query_param(uri, "access_token").unwrap_or(Cow::Borrowed(""))
+}
+
+/// The first value of query parameter `name`, percent- and `+`-decoded (Go `url.Values.Get`).
+pub fn query_param<'a>(uri: &'a http::Uri, name: &str) -> Option<Cow<'a, str>> {
+    let q = uri.query()?;
+    for pair in q.split('&') {
+        let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
+        if form_decode(k).as_deref() == Some(name) {
+            return form_decode(v);
+        }
+    }
+    None
+}
+
+fn form_decode(s: &str) -> Option<Cow<'_, str>> {
+    if !s.bytes().any(|b| b == b'%' || b == b'+') {
+        return Some(Cow::Borrowed(s));
+    }
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        match b[i] {
+            b'+' => out.push(b' '),
+            b'%' => {
+                let hex = |c: u8| (c as char).to_digit(16);
+                let hi = b.get(i + 1).copied().and_then(hex)?;
+                let lo = b.get(i + 2).copied().and_then(hex)?;
+                out.push((hi * 16 + lo) as u8);
+                i += 2;
+            }
+            c => out.push(c),
+        }
+        i += 1;
+    }
+    String::from_utf8(out).ok().map(Cow::Owned)
 }
 
 /// The client address recorded by the server on every request (for rate limiting and logs).
@@ -243,12 +317,30 @@ mod tests {
 
     #[test]
     fn bearer_parsing() {
+        let plain: http::Uri = "/v1/devices".parse().unwrap();
+        let query: http::Uri = "/v1/relay/ws?x=1&access_token=a%2Bb+c".parse().unwrap();
         let mut h = HeaderMap::new();
-        assert_eq!(bearer_token(&h), "");
-        h.insert(http::header::AUTHORIZATION, HeaderValue::from_static("bearer abc"));
-        assert_eq!(bearer_token(&h), "abc");
+        assert_eq!(bearer_token(&h, &plain), "");
+        assert_eq!(bearer_token(&h, &query), "a+b c");
+        h.insert(http::header::AUTHORIZATION, HeaderValue::from_static("bearer   abc  "));
+        assert_eq!(bearer_token(&h, &query), "abc");
+        // "Bearer " plus spaces is an empty token and does not fall back to the query (Go).
+        h.insert(http::header::AUTHORIZATION, HeaderValue::from_static("Bearer    "));
+        assert_eq!(bearer_token(&h, &query), "");
+        h.insert(http::header::AUTHORIZATION, HeaderValue::from_static("Bearer "));
+        assert_eq!(bearer_token(&h, &query), "a+b c");
         h.insert(http::header::AUTHORIZATION, HeaderValue::from_static("Basic abc"));
-        assert_eq!(bearer_token(&h), "");
+        assert_eq!(bearer_token(&h, &plain), "");
+    }
+
+    #[test]
+    fn json_escapes_like_go() {
+        assert_eq!(
+            go_escape(br#"{"m":"<&>\u2028"}"#.to_vec()),
+            br#"{"m":"\u003c\u0026\u003e\u2028"}"#.iter().copied().chain(*b"\n").collect::<Vec<u8>>()
+        );
+        let s = serde_json::to_vec(&serde_json::json!({"m": "a\u{2029}b"})).unwrap();
+        assert_eq!(go_escape(s), b"{\"m\":\"a\\u2029b\"}\n".to_vec());
     }
 
     #[test]

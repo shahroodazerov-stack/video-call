@@ -198,9 +198,10 @@ impl Authenticator {
         bool::from(want.as_bytes().ct_eq(fp.as_bytes())).then_some(p)
     }
 
-    /// The principal of a request's bearer token, or the 401 the Go middleware answers.
-    pub fn require(&self, headers: &http::HeaderMap) -> Result<Principal, ApiError> {
-        self.authenticate_token(bearer_token(headers)).ok_or_else(ApiError::unauthorized_token)
+    /// The principal of a request's access token (header or `access_token` query), or the 401 the Go middleware
+    /// answers.
+    pub fn require<B>(&self, req: &http::Request<B>) -> Result<Principal, ApiError> {
+        self.authenticate_token(&bearer_token(req.headers(), req.uri())).ok_or_else(ApiError::unauthorized_token)
     }
 }
 

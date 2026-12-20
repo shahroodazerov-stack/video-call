@@ -1,0 +1,83 @@
+//! Service errors and Go's `WriteServiceError` mapping (contract 01 §1.5; first match wins).
+
+use aether_core::http::ApiError;
+use aether_store::StoreError;
+use http::StatusCode;
+use std::borrow::Cow;
+
+/// A failure of an auth operation.
+#[derive(Debug)]
+pub enum Error {
+    /// `auth: invalid request[: detail]` → 400.
+    Invalid(Option<&'static str>),
+    /// Malformed JSON or another verbatim 400 message.
+    InvalidMsg(Cow<'static, str>),
+    BadPhone,
+    BadCode,
+    Unauthorized,
+    IdentityMismatch,
+    RegistrationLocked,
+    Forbidden,
+    TooManyAttempts,
+    RateLimited,
+    OtpUnavailable,
+    Store(StoreError),
+    Internal(String),
+}
+
+pub type Result<T> = std::result::Result<T, Error>;
+
+impl From<StoreError> for Error {
+    fn from(e: StoreError) -> Error {
+        Error::Store(e)
+    }
+}
+
+impl From<ApiError> for Error {
+    fn from(e: ApiError) -> Error {
+        Error::InvalidMsg(e.message)
+    }
+}
+
+impl Error {
+    /// The response Go's `WriteServiceError` gives.
+    pub fn api(self) -> ApiError {
+        use StatusCode as S;
+        match self {
+            Error::Invalid(None) => ApiError::invalid("auth: invalid request"),
+            Error::Invalid(Some(d)) => ApiError::invalid(format!("auth: invalid request: {d}")),
+            Error::InvalidMsg(m) => ApiError::invalid(m),
+            Error::BadPhone => ApiError::invalid("auth: phone number must be E.164 (+ and 8-15 digits)"),
+            Error::BadCode => ApiError::new(S::UNAUTHORIZED, "bad_code", "wrong or expired code"),
+            Error::Unauthorized => ApiError::new(S::UNAUTHORIZED, "unauthorized", "authentication failed"),
+            Error::IdentityMismatch => ApiError::new(
+                S::CONFLICT,
+                "identity_mismatch",
+                "auth: identity key does not match the registered identity",
+            ),
+            Error::RegistrationLocked => {
+                ApiError::new(S::LOCKED, "registration_locked", "two-step verification PIN required")
+            }
+            Error::Forbidden => ApiError::new(S::FORBIDDEN, "forbidden", "not allowed for this device"),
+            Error::TooManyAttempts => ApiError::new(S::TOO_MANY_REQUESTS, "rate_limited", "auth: too many attempts"),
+            Error::RateLimited => ApiError::new(S::TOO_MANY_REQUESTS, "rate_limited", "auth: rate limited"),
+            Error::OtpUnavailable => {
+                ApiError::new(S::SERVICE_UNAVAILABLE, "otp_unavailable", "auth: no OTP delivery configured")
+            }
+            Error::Store(StoreError::InvalidInput(_)) => ApiError::invalid("store: invalid input"),
+            Error::Store(StoreError::NotFound) => ApiError::not_found(),
+            Error::Store(StoreError::Conflict) => ApiError::new(S::CONFLICT, "conflict", "already exists"),
+            Error::Store(StoreError::DeviceLimit) => {
+                ApiError::new(S::CONFLICT, "device_limit", "at most 5 companion devices")
+            }
+            Error::Store(e) => {
+                tracing::error!(error = %e, "auth: store failure");
+                ApiError::internal()
+            }
+            Error::Internal(e) => {
+                tracing::error!(error = %e, "auth: internal failure");
+                ApiError::internal()
+            }
+        }
+    }
+}

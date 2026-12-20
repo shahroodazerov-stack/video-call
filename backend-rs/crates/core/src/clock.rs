@@ -72,3 +72,44 @@ impl std::fmt::Debug for Clock {
         }
     }
 }
+
+/// Formats Unix milliseconds like Go's `time.Time` JSON encoding in UTC: RFC 3339, fractional seconds with
+/// trailing zeros trimmed, `Z` (e.g. `2026-01-02T03:04:05.123Z`, `2026-01-02T03:04:05Z`).
+pub fn rfc3339_ms(ms: i64) -> String {
+    let secs = ms.div_euclid(1000);
+    let frac = ms.rem_euclid(1000);
+    let days = secs.div_euclid(86_400);
+    let tod = secs.rem_euclid(86_400);
+    // Howard Hinnant's days_from_civil inverse.
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = if m <= 2 { y + 1 } else { y };
+    let (h, mi, s) = (tod / 3600, tod % 3600 / 60, tod % 60);
+    let mut out = format!("{y:04}-{m:02}-{d:02}T{h:02}:{mi:02}:{s:02}");
+    if frac != 0 {
+        let f = format!("{frac:03}");
+        out.push('.');
+        out.push_str(f.trim_end_matches('0'));
+    }
+    out.push('Z');
+    out
+}
+
+#[cfg(test)]
+mod rfc3339_tests {
+    #[test]
+    fn formats_like_go() {
+        assert_eq!(super::rfc3339_ms(0), "1970-01-01T00:00:00Z");
+        assert_eq!(super::rfc3339_ms(1_767_225_600_500), "2026-01-01T00:00:00.5Z");
+        assert_eq!(super::rfc3339_ms(1_767_312_000_123), "2026-01-02T00:00:00.123Z");
+        assert_eq!(super::rfc3339_ms(951_782_400_000), "2000-02-29T00:00:00Z");
+        assert_eq!(super::rfc3339_ms(-62_135_596_800_000), "0001-01-01T00:00:00Z");
+    }
+}
