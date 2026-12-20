@@ -77,6 +77,7 @@ Gateway-only knobs:
 | `AETHER_DB_CACHE_MB` | 32 | Storage page cache. |
 | `AETHER_DB_DURABILITY` | `immediate` | `eventual` batches fsyncs: ~15 % less CPU per message, but a power cut can lose the last second of acknowledged writes. |
 | `AETHER_MAX_CONNECTIONS` | 100000 | Per listener (TCP and QUIC). |
+| `AETHER_H3_MAX_CONNECTIONS` | 40000 (at most `AETHER_MAX_CONNECTIONS`) | QUIC connections. An idle QUIC session costs about 4× a WebSocket one (46 vs 11 KiB, see *Measured cost*); past the cap new QUIC handshakes are refused and phones fall back to the WebSocket at once (and stay on it on that network for 5 min). 40 000 QUIC plus 100 000 WebSocket sessions is about 2.9 GiB, inside the unit's `MemoryHigh=3G`. |
 | `AETHER_MAX_CONNECTIONS_PER_NETWORK` | 4096 | Connections one network (an IPv4 address or an IPv6 /64) may hold over TCP and QUIC together, so one host cannot take every slot; room for a large carrier NAT. TCP is checked at accept, QUIC once the handshake has proven the source address (a spoofed Initial cannot spend a victim's share). Excess TCP connections are closed at once, QUIC ones with `H3_EXCESSIVE_LOAD`; counted in `aether_connections_refused_network_total`. Loopback is exempt; 0 disables. |
 | `AETHER_HTTP3` | `true` | Serve HTTP/3 on UDP and advertise it with `Alt-Svc`. |
 | `AETHER_BACKUP_DIR` | (off) | Online backups (see *Backups*). |
@@ -171,6 +172,6 @@ the TLS session 1.4 KiB and sent-packet tracking 1.2 KiB. The relay session task
 are boxed (2.7 KiB inlined), and its live-delivery channel block 0.3 KiB since deliveries travel as `Arc`s (1.5 KiB
 as values). CPU figures vary by about 20 % between runs on the shared container; ranges show the spread. Of an idle
 WebSocket session's 11 KiB, 4 KiB is rustls's TLS read buffer, which its buffered API keeps while a connection waits
-for data, and 1.8 KiB the AES-GCM key state of both directions. Capacity planning should therefore use the QUIC figure, since the Android client tries
-QUIC first and only falls back to WebSocket when QUIC is slow or blocked. Messages larger than a few hundred bytes are dominated by disk bandwidth, not CPU: ciphertext is detected
+for data, and 1.8 KiB the AES-GCM key state of both directions. The Android client tries QUIC first and falls back to WebSocket when QUIC is slow, blocked or refused, so
+`AETHER_H3_MAX_CONNECTIONS` bounds the expensive sessions and the rest of the fleet lands on the cheap ones. Messages larger than a few hundred bytes are dominated by disk bandwidth, not CPU: ciphertext is detected
 as incompressible and skips zstd.

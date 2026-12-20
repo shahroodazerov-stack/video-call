@@ -73,6 +73,10 @@ pub struct Config {
     pub db_durability: Durability,
     /// Concurrent TCP connections (`AETHER_MAX_CONNECTIONS`, default 100000).
     pub max_connections: usize,
+    /// Concurrent QUIC connections (`AETHER_H3_MAX_CONNECTIONS`, default 40000, at most `AETHER_MAX_CONNECTIONS`).
+    /// An idle QUIC session costs about four times a WebSocket one (46 vs 11 KiB); past this cap new QUIC
+    /// handshakes are refused and phones fall back to the WebSocket at once, so the memory ceiling holds more phones.
+    pub h3_max_connections: usize,
     /// Connections one network (IPv4 address or IPv6 /64) may hold over TCP and QUIC together
     /// (`AETHER_MAX_CONNECTIONS_PER_NETWORK`, default 4096; 0 disables; loopback is exempt).
     pub max_connections_per_network: u32,
@@ -249,6 +253,9 @@ pub fn load_from(get: impl Fn(&str) -> String) -> Result<Config, ConfigError> {
     };
     let max_connections = usize_or(&get("AETHER_MAX_CONNECTIONS"), 100_000, 16, 10_000_000)
         .map_err(|e| err("AETHER_MAX_CONNECTIONS", e))?;
+    let h3_max_connections = usize_or(&get("AETHER_H3_MAX_CONNECTIONS"), 40_000, 16, 10_000_000)
+        .map_err(|e| err("AETHER_H3_MAX_CONNECTIONS", e))?
+        .min(max_connections);
     let max_connections_per_network =
         usize_or(&get("AETHER_MAX_CONNECTIONS_PER_NETWORK"), crate::peers::DEFAULT_PER_NETWORK as usize, 0, 10_000_000)
             .map_err(|e| err("AETHER_MAX_CONNECTIONS_PER_NETWORK", e))? as u32;
@@ -349,6 +356,7 @@ pub fn load_from(get: impl Fn(&str) -> String) -> Result<Config, ConfigError> {
         db_cache_bytes: db_cache_mb << 20,
         db_durability,
         max_connections,
+        h3_max_connections,
         max_connections_per_network,
         http3,
         turn_listen,
@@ -549,6 +557,11 @@ mod tests {
     #[test]
     fn backup_settings() {
         let off = load(&[]).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!((off.max_connections, off.h3_max_connections), (100_000, 40_000));
+        let c = load(&[("AETHER_MAX_CONNECTIONS", "1000")]).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(c.h3_max_connections, 1000, "never above the overall cap");
+        let c = load(&[("AETHER_H3_MAX_CONNECTIONS", "500")]).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(c.h3_max_connections, 500);
         assert_eq!((off.backup_dir, off.backup_interval, off.backup_keep), (None, Duration::from_secs(86_400), 7));
         let on = load(&[
             ("AETHER_BACKUP_DIR", "/srv/backup"),
