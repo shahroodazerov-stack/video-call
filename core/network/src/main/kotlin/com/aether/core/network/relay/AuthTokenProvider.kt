@@ -11,6 +11,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 
 /** Supplies the relay bearer token (an EdDSA JWT bound to this device). */
@@ -99,14 +100,17 @@ class DeviceTokenAuthenticator(
             }
         }
         val ref = DeviceRef(user.toString(), device)
-        val challenge = json.decodeFromString<Challenge>(post("v1/auth/challenge", json.encodeToString(DeviceRef.serializer(), ref)))
-        val nonce = Base64.getDecoder().decode(challenge.nonce)
+        val challenge = parse<Challenge>("v1/auth/challenge", post("v1/auth/challenge", json.encodeToString(DeviceRef.serializer(), ref)))
+        val nonce = decodeNonce(challenge.nonce)
         val signature = credentials.sign(authMessage(nonce, user, device))
         val body = json.encodeToString(
             TokenRequest.serializer(),
             TokenRequest(ref.userId, device, challenge.nonce, Base64.getEncoder().encodeToString(signature)),
         )
-        val response = json.decodeFromString<TokenResponse>(post("v1/auth/token", body))
+        val response = parse<TokenResponse>("v1/auth/token", post("v1/auth/token", body))
+        if (response.accessToken.isEmpty() || response.expiresIn <= 0) {
+            throw AuthenticationException("v1/auth/token returned an unusable token")
+        }
         val fresh = CachedAuthToken(
             userId = user,
             deviceId = device,
@@ -121,6 +125,28 @@ class DeviceTokenAuthenticator(
     private fun usable(token: CachedAuthToken?, user: Ulid, device: Int): CachedAuthToken? =
         token?.takeIf { it.userId == user && it.deviceId == device && clock.nowMillis() < it.expiresAtMillis }
 
+    /**
+     * A gateway (or a captive portal in front of it) answering 200 with an unexpected body is a failed exchange, not a
+     * programming error: surface it as an [IOException] so callers retry with backoff instead of crashing.
+     */
+    private inline fun <reified T> parse(path: String, body: String): T = try {
+        json.decodeFromString<T>(body)
+    } catch (_: SerializationException) {
+        throw AuthenticationException("$path returned a malformed body")
+    } catch (_: IllegalArgumentException) {
+        throw AuthenticationException("$path returned a malformed body")
+    }
+
+    private fun decodeNonce(encoded: String): ByteArray {
+        val nonce = try {
+            Base64.getDecoder().decode(encoded)
+        } catch (_: IllegalArgumentException) {
+            throw AuthenticationException("v1/auth/challenge returned a malformed nonce")
+        }
+        if (nonce.size < MIN_NONCE_BYTES) throw AuthenticationException("v1/auth/challenge returned a short nonce")
+        return nonce
+    }
+
     private suspend fun post(path: String, body: String): String {
         val response = http.client().execute(
             HttpRequest("POST", config.url(path), body = body.toByteArray(), contentType = "application/json"),
@@ -133,6 +159,7 @@ class DeviceTokenAuthenticator(
         private val DOMAIN = "AETHER-AUTH-V1".toByteArray()
         private const val MILLIS = 1_000L
         private const val REFRESH_MARGIN_MS = 60_000L
+        private const val MIN_NONCE_BYTES = 16
 
         /** Bit-for-bit `auth.DeviceAuthMessage` of the Go backend. */
         fun authMessage(nonce: ByteArray, user: Ulid, deviceId: Int): ByteArray {

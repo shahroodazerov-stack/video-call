@@ -68,4 +68,18 @@ class RelaySessionTest {
         assertEquals(1, session.streams.presence.receive().presence.lastSeen)
         session.close("done")
     }
+
+    @Test
+    fun `closing while the read loop waits on a full stream ends the loop cleanly`() = runTest {
+        val job = session.start(this)
+        // Nobody consumes deliveries: the read loop fills the 256-frame buffer and suspends routing the next one.
+        repeat(300) {
+            pipe.server.send(RawTestCodec.encodeServer(serverFrame { deliver = encryptedMessage { serverTs = it.toLong() } }))
+        }
+        testScheduler.advanceUntilIdle()
+        session.close("user left")
+        job.join()
+        assertEquals(null, session.closed.await())
+        assertEquals(0, session.streams.deliveries.receive().deliver.serverTs)
+    }
 }

@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 
 class DeviceTokenAuthenticatorTest {
     private val cert = HeldCertificate.Builder().addSubjectAlternativeName("localhost").build()
@@ -108,5 +109,27 @@ class DeviceTokenAuthenticatorTest {
         assertEquals("jwt-2", authenticator(cache).token(forceRefresh = false))
         assertEquals("jwt-2", cache.entry?.token)
         assertEquals(2, cache.entry?.deviceId)
+    }
+
+    @Test
+    fun `a malformed gateway answer is an IOException the relay can retry, not a crash`() = runTest {
+        val auth = authenticator()
+        val bodies = listOf(
+            "<html>captive portal</html>",
+            """{"nonce":"***not base64***"}""",
+            """{"nonce":"AQI="}""",
+        )
+        for (body in bodies) {
+            server.enqueue(MockResponse.Builder().body(body).build())
+            assertThrows<AuthenticationException> { auth.token(forceRefresh = false) }
+        }
+        val nonce = Base64.getEncoder().encodeToString(ByteArray(32) { 1 })
+        server.enqueue(MockResponse.Builder().body("""{"nonce":"$nonce"}""").build())
+        server.enqueue(MockResponse.Builder().body("""{"access_token":"","expires_in":3600}""").build())
+        assertThrows<AuthenticationException> { auth.token(forceRefresh = false) }
+        assertTrue(signed.size == 1)
+
+        enqueueFlow("jwt-ok")
+        assertEquals("jwt-ok", auth.token(forceRefresh = false))
     }
 }

@@ -12,6 +12,7 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ClosedSendChannelException
 import kotlinx.coroutines.launch
 
 /** Serializes client frames into codec frames and parses server frames (implemented by `WireFrameCodec`). */
@@ -99,6 +100,9 @@ class RelaySession(
 
     val isOpen: Boolean get() = connection.isOpen && !_closed.isCompleted
 
+    @Volatile
+    private var reader: Job? = null
+
     /** Starts the read loop in [scope]. */
     fun start(scope: CoroutineScope): Job = scope.launch {
         var failure: Throwable? = null
@@ -115,10 +119,12 @@ class RelaySession(
             }
         } catch (e: java.io.IOException) {
             failure = e
+        } catch (_: ClosedSendChannelException) {
+            // close() raced a frame being routed (or a consumer-starved stream): the session already ended in order.
         } finally {
             shutdown(failure)
         }
-    }
+    }.also { reader = it }
 
     private suspend fun dispatch(frame: ServerFrame) {
         var answered = false
@@ -167,6 +173,9 @@ class RelaySession(
     fun close(reason: String) {
         connection.close(reason)
         shutdown(null)
+        // Closing a stream does not wake a read loop suspended on a full one (its frame counts as already sent), so
+        // a consumer that stopped draining would otherwise pin the loop, and the connection, forever.
+        reader?.cancel()
     }
 
     private fun shutdown(cause: Throwable?) {
