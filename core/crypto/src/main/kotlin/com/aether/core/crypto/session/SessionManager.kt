@@ -95,18 +95,18 @@ class SessionManager(
      * ratchet state, and a redelivered copy of an already-decrypted envelope is answered from that stash.
      */
     suspend fun decrypt(address: ProtocolAddress, message: CiphertextMessage): ByteArray = withSessionLock(address) {
+        val record = sessionStore.loadSession(address)
         val redelivery = coroutineContext[Redelivery]
-        val bytes = redelivery?.let { message.serialize() }
-        if (redelivery != null && bytes != null) {
-            sessionStore.loadSession(address)?.stash?.find(redelivery.tag, bytes)?.let { stashed ->
+        if (redelivery != null && record != null && !record.stash.isEmpty()) {
+            record.stash.find(redelivery.tag, message.serialize())?.let { stashed ->
                 redelivery.batch.register(settler, address, redelivery.tag)
                 SafeLogger.i(TAG) { "redelivered envelope answered from the stash" }
                 return@withSessionLock stashed
             }
         }
         when (message) {
-            is CiphertextMessage.Whisper -> decryptWhisper(address, message.ratchetMessage)
-            is CiphertextMessage.PreKey -> decryptPreKey(address, message)
+            is CiphertextMessage.Whisper -> decryptWhisper(address, record ?: throw NoSessionException("no session"), message)
+            is CiphertextMessage.PreKey -> decryptPreKey(address, record, message)
         }
     }
 
@@ -131,8 +131,8 @@ class SessionManager(
         redelivery.batch.register(settler, address, redelivery.tag)
     }
 
-    private suspend fun decryptWhisper(address: ProtocolAddress, ratchetMessage: ByteArray): ByteArray {
-        val record = sessionStore.loadSession(address) ?: throw NoSessionException("no session")
+    private suspend fun decryptWhisper(address: ProtocolAddress, record: SessionRecord, message: CiphertextMessage.Whisper): ByteArray {
+        val ratchetMessage = message.ratchetMessage
         val candidates = listOf(record.current) + record.archived
         var lastError: InvalidMessageException? = null
         candidates.forEachIndexed { index, session ->
@@ -144,17 +144,15 @@ class SessionManager(
             }
             if (result != null) {
                 val updated = session.withRatchet(result.state, clearPending = true)
-                val serialized = { CiphertextMessage.Whisper(ratchetMessage).serialize() }
-                storeDecrypted(address, record.advanced(index, updated), serialized, result.output)
+                storeDecrypted(address, record.advanced(index, updated), message::serialize, result.output)
                 return result.output
             }
         }
         throw lastError ?: InvalidMessageException("no session could decrypt")
     }
 
-    private suspend fun decryptPreKey(address: ProtocolAddress, message: CiphertextMessage.PreKey): ByteArray {
+    private suspend fun decryptPreKey(address: ProtocolAddress, existing: SessionRecord?, message: CiphertextMessage.PreKey): ByteArray {
         val header = message.header
-        val existing = sessionStore.loadSession(address)
         // Retransmitted PreKey message for a session we already built: decrypt with that session.
         val sameBase = existing?.let { rec ->
             (listOf(rec.current) + rec.archived).indexOfFirst { ConstantTime.equals(it.baseKey, header.ephemeralKey) }

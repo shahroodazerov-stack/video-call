@@ -84,8 +84,11 @@ class RedeliveryStash private constructor(private val entries: List<Entry>) {
     override fun toString(): String = "RedeliveryStash(entries=${entries.size})"
 
     companion object {
-        const val MAX_ENTRIES = 64
-        const val MAX_BYTES = 256 * 1024
+        /** At least one receive batch (`SyncConfig.batchSize`) of messages from one sender. */
+        const val MAX_ENTRIES = 128
+
+        /** The stash is rewritten with every chain update until settled: keep that write small. */
+        const val MAX_BYTES = 64 * 1024
         const val MAX_AGE_MILLIS = 24L * 60 * 60 * 1000
         private const val DIGEST_BYTES = 16
         private const val MAX_TAG = 64

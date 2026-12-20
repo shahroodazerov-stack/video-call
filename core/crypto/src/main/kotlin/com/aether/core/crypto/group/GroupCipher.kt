@@ -91,7 +91,7 @@ class GroupCipher(
         val redelivery = coroutineContext[Redelivery]
         return locked(sender, message.distributionId) {
             val record = store.loadSenderKey(sender, message.distributionId) ?: throw NoSessionException("no sender key for sender")
-            if (redelivery != null) {
+            if (redelivery != null && !record.stash.isEmpty()) {
                 record.stash.find(redelivery.tag, bytes)?.let { stashed ->
                     redelivery.batch.register(settler, sender to message.distributionId, redelivery.tag)
                     return@locked stashed
