@@ -14,6 +14,8 @@
 | Phases remaining | **0**. Follow-up work is the open gaps in §5 (see §6). |
 | Installable app | Yes. `:app` has the full Hilt graph and one `AetherNavHost` over every `AetherDestination`. `LaunchSmokeTest` (fresh install → onboarding) passes on the CI API 34 emulator. |
 | CI | Seven workflows (see the README). `android.yml` builds, lints and unit-tests every module including `:app`, and runs `connectedDebugAndroidTest` for every module on an API 34 emulator. |
+| Production gateway | `backend-rs/`: the pure-Rust gateway, wire-compatible with the Go one in `backend/` (which stays as the reference and for the docker-compose stack). It runs on one small box (target: an HP EliteDesk 705 G4, Ryzen 5 PRO 2400G, 16 GB): 15 KiB per idle WebSocket session, 49 KiB per QUIC session, about 50 µs of CPU per relayed message. Configuration, limits, quotas, metrics, backups and measured costs: [`backend-rs/README.md`](../backend-rs/README.md). |
+| Post-1.0 rework | The "Quality rework" table at the end of `PHASE_LEDGER.md` (R001…): each row is one commit `rework-NNN` with its verification. It covers gateway hardening (send budgets, mailbox, media and backup quotas, disk-full handling, SMS and pre-key fetch budgets, per-network connection caps), sealed sender, key transparency, backup pruning, and CI repairs. |
 | Branches | Verified work lands on the integration branch through `wave/*` branches, one per work package. The old `handoff/wip-*` snapshots are superseded: everything they contained has been rebuilt, tested and committed as `phase-NNN` work. Do not merge them. |
 
 ### What is done
@@ -140,9 +142,10 @@ All 200 phases are done. Work after `v1.0.0-rc1`, in priority order:
 |---|---|---|
 | G14 | Certificate pins | Needs the operator's live and backup gateway keys in `IntegrationModule.provideNetworkConfig`. |
 | G16 / G17 | Physical-device measurements | `benchmark.yml` budgets with `--enforce always` on a mid-range phone; a two-device call through a shaper for on-air Opus bitrate. |
+| EliteDesk | On-box measurements | Re-run `loadgen` (see `backend-rs/README.md`, *Measured cost*) on the target box to replace the container extrapolation, and size `AETHER_MAX_CONNECTIONS` and the systemd memory ceiling from it. |
 | G8 | Isolated-message wire size | A relay frame without the envelope and recipient ULIDs (needs gateway support) to get an isolated 100-character frame under 140 B. |
 
-Verification before any change: the phase-198 command in §3 (`clean ktlintCheck detekt lintRelease testReleaseUnitTest assembleRelease bundleRelease` with `-Paether.releaseApiUrl`/`-Paether.releaseRpId`), `./gradlew koverVerifyCore` and `cd backend && go test -race ./...`. The Gradle daemon needs the 5 GB heap set in `gradle.properties`.
+Verification before any change: the phase-198 command in §3 (`clean ktlintCheck detekt lintRelease testReleaseUnitTest assembleRelease bundleRelease` with `-Paether.releaseApiUrl`/`-Paether.releaseRpId`), `./gradlew koverVerifyCore`, `cd backend && go test -race ./...` and, for the Rust gateway, `cd backend-rs && cargo clippy --workspace --all-targets --locked -- -D warnings && cargo test --workspace`. The Gradle daemon needs the 5 GB heap set in `gradle.properties`.
 
 ---
 
