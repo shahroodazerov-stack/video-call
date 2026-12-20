@@ -75,6 +75,7 @@ Gateway-only knobs:
 | `AETHER_BACKUP_DIR` | (off) | Online backups (see *Backups*). |
 | `AETHER_BACKUP_INTERVAL` | `24h` | Time between backups (Go duration, at least `1m`). |
 | `AETHER_BACKUP_KEEP` | 7 | Snapshots kept. |
+| `AETHER_RELAY_SEND_BURST`, `AETHER_RELAY_SEND_RATE` | 2048, 64/s | Per-device relay send budget (token bucket). A send costs one plus one per fan-out recipient; prekey requests and call signals cost one. Over budget the frame gets `RATE_LIMITED` with `retry_after_ms`, and reconnecting does not refill it. |
 | `AETHER_METRICS_ADDR` | (off) | Plain-HTTP `GET /metrics` (Prometheus text), e.g. `127.0.0.1:9464`. No authentication: keep it on loopback or a VPN. |
 | `AETHER_LOG` | `info` | A level, or per-crate filters such as `warn,aether_relay=debug`. |
 
@@ -103,7 +104,8 @@ With `AETHER_METRICS_ADDR` set, `GET /metrics` serves, from counters the service
 atomic loads and two `/proc` reads):
 
 - the process: RSS, peak RSS, CPU seconds and threads;
-- connections per transport (open, accepted, refused at the limit, failed TLS handshakes) and running relay sessions;
+- connections per transport (open, accepted, refused at the limit, failed TLS handshakes), running relay sessions and
+  frames refused by the send budget;
 - storage: commits, operations, writer queue depth, file size;
 - push wake-ups by outcome and queue depth;
 - TURN allocations, relayed bytes and packets, drops, authentication failures;

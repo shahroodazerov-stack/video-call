@@ -116,6 +116,7 @@ pub fn build(cfg: &Config, clock: Clock) -> Result<Services, String> {
             aether_push::WebhookClient::new(Duration::from_secs(5)).map_err(|e| format!("otp webhook: {e}"))?;
         auth.set_otp_sender(Arc::new(OtpWebhook { url: cfg.otp_webhook_url.clone(), secret, client }));
     }
+    relay.set_send_limits(aether_relay::SendLimits { burst: cfg.relay_send_burst, per_second: cfg.relay_send_rate });
     let push = push_waker(cfg, &store, &clock_for_push)?;
     relay.set_waker(push.clone());
     // Account deletion ends the account's live relay sessions.

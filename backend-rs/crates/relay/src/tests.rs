@@ -655,3 +655,55 @@ async fn stored_messages_wake_offline_devices_with_a_push_endpoint() {
     let (_b2, _) = connect(&e, p(bob, 2)).await;
     assert_eq!(*w.log.lock().unwrap(), vec![("cancel", bob, 2)]);
 }
+
+#[tokio::test]
+async fn sends_past_the_device_budget_are_rate_limited_across_reconnects() {
+    let clock = Clock::manual(1_800_000_000_000);
+    let e = env_with(clock.clone(), TurnConfig::default());
+    e.relay.set_send_limits(crate::SendLimits { burst: 5, per_second: 2 });
+    let alice = user(&e, 1, 1).await;
+    let bob = user(&e, 2, 1).await;
+    let limited = |f: &wire::ServerFrame| match &f.body {
+        Some(server_frame::Body::Error(err)) if err.code == Code::RateLimited as i32 => Some(err.retry_after_ms),
+        _ => None,
+    };
+    let (mut a, _) = connect(&e, p(alice, 1)).await;
+    for _ in 0..5 {
+        let (_, r) = a.request(client_frame::Body::Send(msg(bob, 0, b"m"))).await;
+        assert_eq!(receipt(&r).queued_devices, 1);
+    }
+    let (_, r) = a.request(client_frame::Body::Send(msg(bob, 0, b"flood"))).await;
+    assert_eq!(limited(&r), Some(500), "one token short at 2/s");
+    // Free frames still work while the budget is spent.
+    let (_, pong) = a.request(client_frame::Body::Ping(wire::Ping { client_ts: 7 })).await;
+    assert!(matches!(pong.body, Some(server_frame::Body::Pong(_))));
+    drop(a);
+    tokio::time::sleep(Duration::from_millis(50)).await;
+
+    // A new connection resumes the spent bucket instead of starting full.
+    let (mut a, _) = connect(&e, p(alice, 1)).await;
+    let (_, r) = a.request(client_frame::Body::Send(msg(bob, 0, b"again"))).await;
+    assert!(limited(&r).is_some());
+    clock.advance(Duration::from_secs(1));
+    for _ in 0..2 {
+        let (_, r) = a.request(client_frame::Body::Send(msg(bob, 0, b"refilled"))).await;
+        assert_eq!(receipt(&r).queued_devices, 1);
+    }
+    assert!(limited(&a.request(client_frame::Body::Send(msg(bob, 0, b"x"))).await.1).is_some());
+
+    // A fan-out costs one token per recipient account.
+    clock.advance(Duration::from_secs(10));
+    let fan = |n: usize| wire::EncryptedMessage {
+        r#type: 3,
+        fanout_recipients: Bytes::from((0..n).flat_map(|_| Ulid::new().0).collect::<Vec<u8>>()),
+        ..msg(bob, 0, b"group")
+    };
+    let (_, r) = a.request(client_frame::Body::Send(fan(4))).await;
+    assert!(limited(&r).is_none(), "1 + 4 recipients fit a full bucket of 5: {r:?}");
+    let (_, r) = a.request(client_frame::Body::Send(fan(1))).await;
+    assert_eq!(limited(&r), Some(1_000), "the bucket is empty and 1 + 1 tokens take a second");
+    // Other devices have their own budget.
+    let (mut b, _) = connect(&e, p(bob, 1)).await;
+    let (_, r) = b.request(client_frame::Body::Send(msg(alice, 0, b"reply"))).await;
+    assert!(limited(&r).is_none());
+}

@@ -103,6 +103,11 @@ pub struct Config {
     pub backup_interval: Duration,
     /// Snapshots kept (`AETHER_BACKUP_KEEP`, default 7).
     pub backup_keep: usize,
+    /// Relay send budget per device: burst (`AETHER_RELAY_SEND_BURST`, default 2048 frames) and refill
+    /// (`AETHER_RELAY_SEND_RATE`, default 64 per second). Sends cost one plus one per fan-out recipient; prekey
+    /// requests and call signals cost one.
+    pub relay_send_burst: u32,
+    pub relay_send_rate: u32,
     /// Plain-HTTP `GET /metrics` listener (`AETHER_METRICS_ADDR`, e.g. `127.0.0.1:9464`; empty disables it).
     pub metrics_addr: Option<SocketAddr>,
     /// Log filter (`AETHER_LOG`, default `info`).
@@ -222,6 +227,10 @@ pub fn load_from(get: impl Fn(&str) -> String) -> Result<Config, ConfigError> {
         .and_then(|d| if d < Duration::from_secs(60) { Err("must be at least 1m".into()) } else { Ok(d) })
         .map_err(|e| err("AETHER_BACKUP_INTERVAL", e))?;
     let backup_keep = usize_or(&get("AETHER_BACKUP_KEEP"), 7, 1, 1_000).map_err(|e| err("AETHER_BACKUP_KEEP", e))?;
+    let relay_send_burst = usize_or(&get("AETHER_RELAY_SEND_BURST"), 2048, 16, 1_000_000)
+        .map_err(|e| err("AETHER_RELAY_SEND_BURST", e))? as u32;
+    let relay_send_rate = usize_or(&get("AETHER_RELAY_SEND_RATE"), 64, 1, 1_000_000)
+        .map_err(|e| err("AETHER_RELAY_SEND_RATE", e))? as u32;
     let metrics_addr = match get("AETHER_METRICS_ADDR") {
         v if v.is_empty() => None,
         v => Some(parse_addr(&v).map_err(|e| err("AETHER_METRICS_ADDR", e))?),
@@ -296,6 +305,8 @@ pub fn load_from(get: impl Fn(&str) -> String) -> Result<Config, ConfigError> {
         backup_interval,
         backup_keep,
         metrics_addr,
+        relay_send_burst,
+        relay_send_rate,
         log: or("AETHER_LOG", "info"),
     })
 }
@@ -487,6 +498,11 @@ mod tests {
         let m = load(&[("AETHER_METRICS_ADDR", "127.0.0.1:9464")]).unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(m.metrics_addr.map(|a| a.port()), Some(9464));
         assert!(load(&[("AETHER_METRICS_ADDR", "nope")]).is_err());
+        assert_eq!((off.relay_send_burst, off.relay_send_rate), (2048, 64));
+        let r = load(&[("AETHER_RELAY_SEND_BURST", "100"), ("AETHER_RELAY_SEND_RATE", "5")])
+            .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!((r.relay_send_burst, r.relay_send_rate), (100, 5));
+        assert!(load(&[("AETHER_RELAY_SEND_RATE", "0")]).is_err());
     }
 
     #[test]

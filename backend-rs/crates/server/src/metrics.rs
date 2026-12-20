@@ -132,6 +132,12 @@ impl Sources {
             &pick(|g| &g.handshake_failures),
         );
         o.metric("aether_relay_sessions", "gauge", "Relay sessions running.", self.relay.online());
+        o.metric(
+            "aether_relay_rate_limited_total",
+            "counter",
+            "Frames refused because a device's send budget was spent.",
+            self.relay.rate_limited(),
+        );
 
         let s = self.store.stats();
         o.metric("aether_store_commits_total", "counter", "Write transactions committed.", s.commits);

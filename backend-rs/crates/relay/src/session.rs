@@ -1,6 +1,7 @@
 //! One device session (contract 03 §4–§6): the read loop, live deliveries and the initial mailbox drain,
 //! multiplexed on one task.
 
+use crate::budget::Bucket;
 use crate::bus::{Delivery, REVOKE_MARKER};
 use crate::conn::{Closed, Conn, Inbound};
 use crate::{Relay, calls, pb};
@@ -110,6 +111,7 @@ pub(crate) struct Session<'a> {
     seq: u32,
     seen: Seen,
     scratch: Vec<u8>,
+    budget: Bucket,
 }
 
 /// Initial catch-up progress.
@@ -132,7 +134,9 @@ pub(crate) async fn run(relay: &Relay, p: Principal, mut conn: Conn) {
         w.cancel(p.user_id, p.device_id);
     }
     let mut stop = relay.stop.subscribe();
-    let mut s = Session { relay, p, seq: 0, seen: Seen::default(), scratch: Vec::new() };
+    let limits = relay.send_limits();
+    let budget = relay.parked.resume(p.user_id, p.device_id, limits, relay.clock.now_ms());
+    let mut s = Session { relay, p, seq: 0, seen: Seen::default(), scratch: Vec::new(), budget };
     let mut catchup = Some(Catchup { after: 0, sent: 0 });
     let end = loop {
         if *stop.borrow() {
@@ -171,6 +175,7 @@ pub(crate) async fn run(relay: &Relay, p: Principal, mut conn: Conn) {
         }
     };
     drop(live);
+    relay.parked.park(p.user_id, p.device_id, s.budget, limits, relay.clock.now_ms());
     match end {
         End::Transport(reply, peer_closed) => conn.close(reply, peer_closed).await,
         End::Revoked => conn.close(None, false).await,
@@ -246,6 +251,19 @@ impl Session<'_> {
             return self.write_raw(conn, &error_frame(Code::BadFrame, "malformed ClientFrame", 0), None).await;
         };
         let seq = cf.seq;
+        // Frames that make the gateway store, fan out or hand out something are charged to the device's budget.
+        let cost = match &cf.body {
+            Some(client_frame::Body::Send(m)) => 1 + (m.fanout_recipients.len() / 16).min(MAX_FANOUT) as u32,
+            Some(client_frame::Body::PrekeyRequest(_) | client_frame::Body::Call(_)) => 1,
+            _ => 0,
+        };
+        if cost > 0
+            && let Err(wait_ms) = self.budget.take(cost, self.relay.send_limits(), self.now())
+        {
+            self.relay.count_rate_limited();
+            let ack = (seq != 0).then_some(seq);
+            return self.write_raw(conn, &rate_limited_frame(wait_ms, seq), ack).await;
+        }
         let replies = match cf.body {
             Some(client_frame::Body::Send(m)) => self.on_send(m, pb::single_message(&payload, 2), seq).await,
             Some(client_frame::Body::Ack(a)) => self.on_ack(a, seq).await,
@@ -595,6 +613,16 @@ pub(crate) fn error_frame(code: Code, message: &str, ref_seq: u32) -> Vec<u8> {
         message: message.to_owned(),
         ref_seq,
         retry_after_ms: 0,
+    }))
+}
+
+/// `RATE_LIMITED` with the time until the device's budget covers the frame.
+pub(crate) fn rate_limited_frame(retry_after_ms: u32, ref_seq: u32) -> Vec<u8> {
+    frame(server_frame::Body::Error(wire::ServerError {
+        code: Code::RateLimited as i32,
+        message: "send budget exhausted".to_owned(),
+        ref_seq,
+        retry_after_ms,
     }))
 }
 

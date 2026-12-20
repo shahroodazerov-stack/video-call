@@ -9,6 +9,7 @@
 //! * routed messages are forwarded by rewriting their protobuf bytes (no decode/re-encode, unknown fields kept);
 //! * one serialized frame (`Bytes`) is shared by every recipient device, the mailbox rows and the bus.
 
+mod budget;
 mod bus;
 mod calls;
 mod conn;
@@ -17,6 +18,8 @@ mod session;
 #[cfg(test)]
 mod tests;
 pub mod ws;
+
+pub use budget::SendLimits;
 
 use aether_codec::Codec;
 use aether_core::http::{ApiError, Request, Response, boxed, text};
@@ -68,6 +71,9 @@ pub struct Relay {
     online: AtomicUsize,
     stop: watch::Sender<bool>,
     waker: std::sync::OnceLock<Arc<dyn Waker>>,
+    send_limits: std::sync::OnceLock<SendLimits>,
+    parked: budget::Parked,
+    rate_limited: std::sync::atomic::AtomicU64,
 }
 
 impl Relay {
@@ -82,12 +88,33 @@ impl Relay {
             online: AtomicUsize::new(0),
             waker: std::sync::OnceLock::new(),
             stop: watch::channel(false).0,
+            send_limits: std::sync::OnceLock::new(),
+            parked: budget::Parked::default(),
+            rate_limited: std::sync::atomic::AtomicU64::new(0),
         })
     }
 
     /// Installs the push waker (once; later calls are ignored).
     pub fn set_waker(&self, w: Arc<dyn Waker>) {
         let _ = self.waker.set(w);
+    }
+
+    /// Sets the per-device send budget (once; later calls are ignored). Default: [`SendLimits::default`].
+    pub fn set_send_limits(&self, limits: SendLimits) {
+        let _ = self.send_limits.set(limits);
+    }
+
+    pub(crate) fn send_limits(&self) -> SendLimits {
+        self.send_limits.get().copied().unwrap_or_default()
+    }
+
+    /// Frames refused because a device's send budget was spent, since start.
+    pub fn rate_limited(&self) -> u64 {
+        self.rate_limited.load(Ordering::Relaxed)
+    }
+
+    pub(crate) fn count_rate_limited(&self) {
+        self.rate_limited.fetch_add(1, Ordering::Relaxed);
     }
 
     /// Sessions currently running.
