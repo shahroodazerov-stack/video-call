@@ -27,6 +27,8 @@ pub fn persist_generated(cfg: &mut Config) -> Result<Vec<&'static str>, String> 
             "AETHER_PHONE_PEPPER" => cfg.phone_pepper.clone(),
             "AETHER_JWT_SEED" => cfg.jwt_seed.to_vec(),
             "AETHER_URL_SIGNING_KEY" => cfg.url_signing_key.clone(),
+            "AETHER_SEALED_SENDER_ROOT" => cfg.sealed_sender_root.to_vec(),
+            "AETHER_SEALED_SENDER_KEY" => cfg.sealed_sender_key.to_vec(),
             other => return Err(format!("secrets: no slot for {other}")),
         };
         let value = match read(&path)? {
@@ -39,15 +41,18 @@ pub fn persist_generated(cfg: &mut Config) -> Result<Vec<&'static str>, String> 
         };
         match name {
             "AETHER_PHONE_PEPPER" => cfg.phone_pepper = value,
-            "AETHER_JWT_SEED" => {
-                cfg.jwt_seed = <[u8; 32]>::try_from(value.as_slice())
-                    .map_err(|_| format!("secrets: {} must hold 32 bytes", path.display()))?;
-            }
+            "AETHER_JWT_SEED" => cfg.jwt_seed = seed(&value, &path)?,
+            "AETHER_SEALED_SENDER_ROOT" => cfg.sealed_sender_root = seed(&value, &path)?,
+            "AETHER_SEALED_SENDER_KEY" => cfg.sealed_sender_key = seed(&value, &path)?,
             _ => cfg.url_signing_key = value,
         }
     }
     cfg.generated.clear();
     Ok(written)
+}
+
+fn seed(value: &[u8], path: &Path) -> Result<[u8; 32], String> {
+    <[u8; 32]>::try_from(value).map_err(|_| format!("secrets: {} must hold 32 bytes", path.display()))
 }
 
 fn read(path: &Path) -> Result<Option<Vec<u8>>, String> {
@@ -127,7 +132,16 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let mut first = cfg(dir.path(), &[]);
         let written = persist_generated(&mut first).unwrap();
-        assert_eq!(written, ["AETHER_PHONE_PEPPER", "AETHER_JWT_SEED", "AETHER_URL_SIGNING_KEY"]);
+        assert_eq!(
+            written,
+            [
+                "AETHER_PHONE_PEPPER",
+                "AETHER_JWT_SEED",
+                "AETHER_URL_SIGNING_KEY",
+                "AETHER_SEALED_SENDER_ROOT",
+                "AETHER_SEALED_SENDER_KEY"
+            ]
+        );
 
         let mut second = cfg(dir.path(), &[]);
         assert_ne!(second.phone_pepper, first.phone_pepper, "config alone draws fresh values");
@@ -135,6 +149,8 @@ mod tests {
         assert_eq!(second.phone_pepper, first.phone_pepper);
         assert_eq!(second.jwt_seed, first.jwt_seed);
         assert_eq!(second.url_signing_key, first.url_signing_key);
+        assert_eq!(second.sealed_sender_root, first.sealed_sender_root, "clients pin the trust root");
+        assert_eq!(second.sealed_sender_key, first.sealed_sender_key);
 
         #[cfg(unix)]
         {
@@ -152,7 +168,10 @@ mod tests {
         let pepper = b64::encode(&[7u8; 32]);
         let mut c = cfg(dir.path(), &[("AETHER_PHONE_PEPPER", &pepper)]);
         let written = persist_generated(&mut c).unwrap();
-        assert_eq!(written, ["AETHER_JWT_SEED", "AETHER_URL_SIGNING_KEY"]);
+        assert_eq!(
+            written,
+            ["AETHER_JWT_SEED", "AETHER_URL_SIGNING_KEY", "AETHER_SEALED_SENDER_ROOT", "AETHER_SEALED_SENDER_KEY"]
+        );
         assert_eq!(c.phone_pepper, vec![7u8; 32]);
         assert!(!dir.path().join("secrets/phone_pepper").exists());
     }

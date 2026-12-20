@@ -41,6 +41,9 @@ import com.aether.core.sync.outbox.OutboxProcessor
 import com.aether.core.sync.prekey.PreKeyBundleSource
 import com.aether.core.sync.prekey.SessionBootstrapper
 import com.aether.core.sync.push.PushEndpointRegistry
+import com.aether.core.sync.sealed.HttpSenderCertificateApi
+import com.aether.core.sync.sealed.SealedSenderEnvelopes
+import com.aether.core.sync.sealed.SenderCertificates
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -185,5 +188,24 @@ abstract class AccountModule {
             bootstrapper: SessionBootstrapper,
             credentials: DeviceCredentials,
         ): CallSignalCipher = CallSignalCipher(sessions, devices, bootstrapper, credentials)
+
+        @Provides
+        @Singleton
+        fun provideSenderCertificates(
+            http: AuthenticatedHttp,
+            @CryptoStorage blobs: SecureBlobStore,
+            identity: IdentityStore,
+            credentials: DeviceCredentials,
+            clock: Clock,
+        ): SenderCertificates = SenderCertificates(HttpSenderCertificateApi(http), blobs, identity, credentials, clock)
+
+        @Provides
+        @Singleton
+        fun provideSealedSenderEnvelopes(
+            certificates: SenderCertificates,
+            identity: IdentityStore,
+            sessions: SessionManager,
+            clock: Clock,
+        ): SealedSenderEnvelopes = SealedSenderEnvelopes(certificates, identity, sessions, clock)
     }
 }

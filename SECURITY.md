@@ -74,9 +74,11 @@ Only the latest release and the default branch receive security fixes.
 
 The relay must route envelopes, so it necessarily handles some metadata. Being explicit about it:
 
-- **Routing metadata:** the recipient of every envelope, the authenticated sender (sealed sender is not used by the
-  default outbox, see below), envelope sizes and timestamps, and for groups and stories the list of recipient
-  accounts (`fanout_recipients`). Mailbox rows are deleted when the recipient device acknowledges them and expire after
+- **Routing metadata:** the recipient of every envelope, envelope sizes and timestamps, and for groups and stories
+  the list of recipient accounts (`fanout_recipients`). One-to-one envelopes to other accounts are sealed-sender
+  (`UNIDENTIFIED_SENDER`) whenever the device holds a sender certificate, so stored mailbox rows and delivered
+  envelopes name no sender; the relay still sees which authenticated device submitted each envelope at the moment it
+  accepts it (see below). Mailbox rows are deleted when the recipient device acknowledges them and expire after
   at most 30 days.
 - **Call signalling:** the relay routes `CallSignal` envelopes, so it sees who calls whom, when, from which device,
   the signal kind (offer, answer, ICE, ringing, hangup and its reason) and ciphertext sizes. SDP offers and answers,
@@ -123,9 +125,13 @@ maps every table to the Play Data safety form, with retention.
 These are tracked in [docs/HANDOFF.md](docs/HANDOFF.md#5-known-gaps--risks) and stated here so nobody relies on a
 protection that does not exist yet:
 
-1. **Sealed sender is implemented but not used by default.** `core/crypto/.../sealed/SealedSender.kt` and the relay's
-   `UNIDENTIFIED_SENDER` handling exist and are tested, but `SessionEnvelopeSealer` sends `CIPHERTEXT`/`PREKEY`
-   envelopes, so the relay learns the sender of each message.
+1. **Sealed sender hides the sender from storage, not from the live connection.** `SessionEnvelopeSealer` seals
+   envelopes to other accounts with a gateway-issued sender certificate (`GET /v1/certificate/sender`, Rust backend;
+   trust root pinned on first use), so mailbox rows and the recipient's envelope carry no sender. Envelopes are still
+   submitted over an authenticated connection, so a gateway that logs submissions can link sender and recipient;
+   Signal-style unauthenticated delivery with access keys is not implemented. Against the Go gateway, which issues no
+   certificates, messages go out identified. Copies to the sender's own devices and Sender-Key group traffic are
+   identified.
 2. **No server-side key-transparency log.** The client verifier (`KeyTransparency.kt`) and the local tamper-evident
    key audit log exist, but the backend serves no log heads or proofs. Key substitution by the server is detectable
    only by comparing safety numbers.

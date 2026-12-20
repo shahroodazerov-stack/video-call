@@ -120,8 +120,12 @@ class SealedSessionCipher(
         return SealedSender.seal(identityStore.getIdentityKeyPair(), recipientIdentity, senderCertificate, inner)
     }
 
-    suspend fun decrypt(envelope: ByteArray): SealedDecryption {
-        val unsealed = SealedSender.unseal(identityStore.getIdentityKeyPair(), envelope, trustRoot, clock.nowMillis())
+    /**
+     * Opens [envelope]. The sender certificate must be valid at [atMillis]: pass the relay's acceptance time of a
+     * queued envelope so a device that was offline longer than a certificate lives still reads its mailbox.
+     */
+    suspend fun decrypt(envelope: ByteArray, atMillis: Long = clock.nowMillis()): SealedDecryption {
+        val unsealed = SealedSender.unseal(identityStore.getIdentityKeyPair(), envelope, trustRoot, atMillis)
         val cert = unsealed.certificate
         val sender = ProtocolAddress(cert.senderAccountId, cert.senderDeviceId)
         val message = CiphertextMessage.deserialize(unsealed.innerMessage)

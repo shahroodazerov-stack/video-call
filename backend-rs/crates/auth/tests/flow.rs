@@ -20,6 +20,7 @@ const T0: i64 = 1_800_000_000_000;
 struct Env {
     router: Router,
     clock: Clock,
+    svc: Arc<AuthService>,
 }
 
 fn env() -> Env {
@@ -40,7 +41,7 @@ fn env() -> Env {
     );
     let mut router = Router::new();
     aether_auth::routes(&svc, &mut router);
-    Env { router, clock }
+    Env { router, clock, svc }
 }
 
 struct Reply {
@@ -378,4 +379,64 @@ async fn web_deletion_page_is_byte_identical() {
 async fn delete_nonce(e: &Env, t: &str) -> Vec<u8> {
     let c = e.post("/v1/account/delete/challenge", Some(t), json!({})).await;
     b64::decode(c.json()["nonce"].as_str().expect("nonce")).expect("b64")
+}
+
+#[tokio::test]
+async fn sender_certificates_chain_to_the_trust_root_and_bind_the_account_identity() {
+    use ed25519_dalek::{Signature, VerifyingKey};
+    let e = env();
+    let a = register(&e, "+14155550177", 21).await;
+    let t = token(&e, &a).await;
+    assert_eq!(e.call("GET", "/v1/certificate/sender", None, vec![]).await.status, 401);
+    let off = e.call("GET", "/v1/certificate/sender", Some(&t), vec![]).await;
+    assert_eq!((off.status, off.code()), (503, "sealed_sender_unavailable".into()));
+
+    let certs = aether_auth::sealed::SenderCertificates::new(&[7; 32], &[8; 32], 1, Duration::from_secs(86_400));
+    let root = certs.trust_root();
+    e.svc.set_sender_certificates(certs);
+    let r = e.call("GET", "/v1/certificate/sender", Some(&t), vec![]).await;
+    assert_eq!(r.status, 200, "{:?}", String::from_utf8_lossy(&r.body));
+    let v = r.json();
+    assert_eq!(b64::decode(v["trust_root"].as_str().unwrap()).unwrap(), root);
+    assert_eq!(v["expires_at"], T0 + 86_400_000);
+    let cert = b64::decode(v["certificate"].as_str().unwrap()).unwrap();
+
+    let take = |b: &mut &[u8], n: usize| -> Vec<u8> {
+        let (h, t) = b.split_at(n);
+        *b = t;
+        h.to_vec()
+    };
+    let len = |b: &mut &[u8]| u32::from_be_bytes(take(b, 4).try_into().unwrap()) as usize;
+    let mut outer = cert.as_slice();
+    let n = len(&mut outer);
+    let body = take(&mut outer, n);
+    let n = len(&mut outer);
+    let signature = Signature::from_slice(&take(&mut outer, n)).unwrap();
+    let mut b = body.as_slice();
+    let n = len(&mut b);
+    assert_eq!(take(&mut b, n), b"Aether_SenderCertificate_v1");
+    let n = len(&mut b);
+    assert_eq!(String::from_utf8(take(&mut b, n)).unwrap(), a.user);
+    assert_eq!(len(&mut b), 1, "device id");
+    assert_eq!(take(&mut b, 1), [1]);
+    assert_eq!(take(&mut b, 32), a.identity.verifying_key().to_bytes());
+    assert_eq!(take(&mut b, 32), [9; 32], "the published agreement key");
+    assert_eq!(i64::from_be_bytes(take(&mut b, 8).try_into().unwrap()), T0 + 86_400_000);
+    let n = len(&mut b);
+    let server = take(&mut b, n);
+    let server_key = VerifyingKey::from_bytes(server[4..36].try_into().unwrap()).unwrap();
+    server_key.verify_strict(&body, &signature).unwrap();
+    let mut root_body =
+        [&27u32.to_be_bytes()[..], b"Aether_ServerCertificate_v1", &1u32.to_be_bytes(), &server[4..36]].concat();
+    VerifyingKey::from_bytes(&root)
+        .unwrap()
+        .verify_strict(&root_body, &Signature::from_slice(&server[40..]).unwrap())
+        .unwrap();
+    root_body[10] ^= 1;
+    assert!(
+        VerifyingKey::from_bytes(&root)
+            .unwrap()
+            .verify_strict(&root_body, &Signature::from_slice(&server[40..]).unwrap())
+            .is_err()
+    );
 }

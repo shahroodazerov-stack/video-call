@@ -87,6 +87,13 @@ pub struct Config {
     pub turn_relay_ports: RangeInclusive<u16>,
     /// FCM service-account JSON path (`AETHER_FCM_CREDENTIALS`; empty disables FCM wake-ups).
     pub fcm_credentials: Option<PathBuf>,
+    /// Sealed-sender trust root, an Ed25519 seed (`AETHER_SEALED_SENDER_ROOT`, base64; generated and kept in the
+    /// data directory when unset). Clients pin its public key, so it must not change.
+    pub sealed_sender_root: [u8; 32],
+    /// Sealed-sender server signing key seed, certified by the root (`AETHER_SEALED_SENDER_KEY`; generated likewise).
+    pub sealed_sender_key: [u8; 32],
+    /// Id of that server key, bumped when it rotates (`AETHER_SEALED_SENDER_KEY_ID`, default 1).
+    pub sealed_sender_key_id: u32,
     /// Log filter (`AETHER_LOG`, default `info`).
     pub log: String,
 }
@@ -150,7 +157,13 @@ pub fn load_from(get: impl Fn(&str) -> String) -> Result<Config, ConfigError> {
     let webauthn_rp_id = or("AETHER_WEBAUTHN_RP_ID", "aether.local");
     let webauthn_origins = list(&or("AETHER_WEBAUTHN_ORIGINS", &format!("https://{webauthn_rp_id}")));
     let mut generated = Vec::new();
-    for k in ["AETHER_PHONE_PEPPER", "AETHER_JWT_SEED", "AETHER_URL_SIGNING_KEY"] {
+    for k in [
+        "AETHER_PHONE_PEPPER",
+        "AETHER_JWT_SEED",
+        "AETHER_URL_SIGNING_KEY",
+        "AETHER_SEALED_SENDER_ROOT",
+        "AETHER_SEALED_SENDER_KEY",
+    ] {
         if get(k).is_empty() {
             generated.push(k);
         }
@@ -165,7 +178,7 @@ pub fn load_from(get: impl Fn(&str) -> String) -> Result<Config, ConfigError> {
     } else {
         None
     };
-    let jwt_seed = jwt_seed(&get("AETHER_JWT_SEED")).map_err(|e| err("AETHER_JWT_SEED", e))?;
+    let jwt_seed = seed32(&get("AETHER_JWT_SEED")).map_err(|e| err("AETHER_JWT_SEED", e))?;
     let url_signing_key = secret_bytes(&get("AETHER_URL_SIGNING_KEY")).map_err(|e| err("AETHER_URL_SIGNING_KEY", e))?;
     let tls_cert = Some(get("AETHER_TLS_CERT")).filter(|s| !s.is_empty());
     let tls_key = Some(get("AETHER_TLS_KEY")).filter(|s| !s.is_empty());
@@ -204,6 +217,11 @@ pub fn load_from(get: impl Fn(&str) -> String) -> Result<Config, ConfigError> {
     };
     let turn_relay_ports =
         port_range(&or("AETHER_TURN_RELAY_PORTS", "49160-49200")).map_err(|e| err("AETHER_TURN_RELAY_PORTS", e))?;
+    let sealed_sender_root =
+        seed32(&get("AETHER_SEALED_SENDER_ROOT")).map_err(|e| err("AETHER_SEALED_SENDER_ROOT", e))?;
+    let sealed_sender_key = seed32(&get("AETHER_SEALED_SENDER_KEY")).map_err(|e| err("AETHER_SEALED_SENDER_KEY", e))?;
+    let sealed_sender_key_id = usize_or(&get("AETHER_SEALED_SENDER_KEY_ID"), 1, 1, i32::MAX as usize)
+        .map_err(|e| err("AETHER_SEALED_SENDER_KEY_ID", e))? as u32;
     let turn_secret = get("AETHER_TURN_SECRET");
     if turn_listen.is_some() && turn_secret.is_empty() {
         return Err(ConfigError("AETHER_TURN_SECRET is required with AETHER_TURN_LISTEN".into()));
@@ -235,6 +253,9 @@ pub fn load_from(get: impl Fn(&str) -> String) -> Result<Config, ConfigError> {
         livekit_api_secret,
         ignored,
         generated,
+        sealed_sender_root,
+        sealed_sender_key,
+        sealed_sender_key_id,
         data_dir: PathBuf::from(or("AETHER_DATA_DIR", "./data")),
         workers,
         blocking_threads,
@@ -333,7 +354,7 @@ fn secret_bytes(v: &str) -> Result<Vec<u8>, String> {
     Ok(k)
 }
 
-fn jwt_seed(v: &str) -> Result<[u8; 32], String> {
+fn seed32(v: &str) -> Result<[u8; 32], String> {
     if v.is_empty() {
         return Ok(aether_core::rand::bytes::<32>());
     }

@@ -21,6 +21,8 @@ pub enum Error {
     TooManyAttempts,
     RateLimited,
     OtpUnavailable,
+    SealedSenderUnavailable,
+    NoAgreementKey,
     Store(StoreError),
     Internal(String),
 }
@@ -63,6 +65,12 @@ impl Error {
             Error::RateLimited => ApiError::new(S::TOO_MANY_REQUESTS, "rate_limited", "auth: rate limited"),
             Error::OtpUnavailable => {
                 ApiError::new(S::SERVICE_UNAVAILABLE, "otp_unavailable", "auth: no OTP delivery configured")
+            }
+            Error::SealedSenderUnavailable => {
+                ApiError::new(S::SERVICE_UNAVAILABLE, "sealed_sender_unavailable", "sealed sender is not configured")
+            }
+            Error::NoAgreementKey => {
+                ApiError::new(S::CONFLICT, "no_agreement_key", "publish the identity agreement key first")
             }
             Error::Store(StoreError::InvalidInput(_)) => ApiError::invalid("store: invalid input"),
             Error::Store(StoreError::NotFound) => ApiError::not_found(),

@@ -583,6 +583,14 @@ impl Store {
         rget(&r.t(T::Identity)?, &user_id.0, dec_identity)?.map(|i| i.public_key).ok_or(StoreError::NotFound)
     }
 
+    /// The account's Ed25519 identity key and its X25519 agreement key, when published. `NotFound` without one.
+    pub fn identity_keys(&self, user_id: Ulid) -> Result<(Vec<u8>, Option<IdentityAgreement>), StoreError> {
+        let r = self.rtx()?;
+        rget(&r.t(T::Identity)?, &user_id.0, dec_identity)?
+            .map(|i| (i.public_key, i.agreement))
+            .ok_or(StoreError::NotFound)
+    }
+
     /// Publishes (overwrites) the account's X25519 identity agreement key; both fields empty clears it.
     /// `NotFound` without an identity key.
     pub async fn set_identity_agreement(&self, user_id: Ulid, a: IdentityAgreement) -> Result<(), StoreError> {

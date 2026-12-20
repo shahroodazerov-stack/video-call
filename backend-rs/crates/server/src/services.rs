@@ -11,6 +11,9 @@ use sha2::Sha256;
 use std::sync::Arc;
 use std::time::Duration;
 
+/// Lifetime of a sealed-sender certificate; clients renew well before it ends.
+const SENDER_CERTIFICATE_TTL: Duration = Duration::from_secs(24 * 3600);
+
 /// Every service, sharing one store.
 pub struct Services {
     pub store: Store,
@@ -98,6 +101,12 @@ pub fn build(cfg: &Config, clock: Clock) -> Result<Services, String> {
             rp: RelyingParty { id: cfg.webauthn_rp_id.clone(), origins: cfg.webauthn_origins.clone() },
         },
     );
+    auth.set_sender_certificates(aether_auth::sealed::SenderCertificates::new(
+        &cfg.sealed_sender_root,
+        &cfg.sealed_sender_key,
+        cfg.sealed_sender_key_id,
+        SENDER_CERTIFICATE_TTL,
+    ));
     if !cfg.otp_webhook_url.is_empty() {
         let secret = cfg.otp_webhook_secret.clone().unwrap_or_default();
         let client =

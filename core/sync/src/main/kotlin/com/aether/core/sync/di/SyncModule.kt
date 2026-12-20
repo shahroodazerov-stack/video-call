@@ -26,6 +26,7 @@ import com.aether.core.sync.outbox.SchedulerOutboxTransport
 import com.aether.core.sync.outbox.SessionEnvelopeSealer
 import com.aether.core.sync.prekey.HttpPreKeyServerApi
 import com.aether.core.sync.prekey.PreKeyBundleSource
+import com.aether.core.sync.sealed.SealedSenderEnvelopes
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -64,8 +65,13 @@ object OutboxModule {
         credentials: DeviceCredentials,
         compressor: ZstdDictionaryCompressor,
         senderKeys: SenderKeyDistributor,
-    ): OutboundEnvelopeSealer =
-        SenderKeyFanOutSealer(SessionEnvelopeSealer(sessions, devices, credentials, compressor), senderKeys, credentials, compressor)
+        sealedSender: SealedSenderEnvelopes,
+    ): OutboundEnvelopeSealer = SenderKeyFanOutSealer(
+        SessionEnvelopeSealer(sessions, devices, credentials, compressor, sealedSender),
+        senderKeys,
+        credentials,
+        compressor,
+    )
 
     @Provides
     fun provideOutboxTransport(scheduler: PriorityFrameScheduler): OutboxTransport = SchedulerOutboxTransport(scheduler)

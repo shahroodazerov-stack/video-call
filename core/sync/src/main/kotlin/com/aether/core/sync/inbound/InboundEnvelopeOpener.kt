@@ -10,6 +10,7 @@ import com.aether.core.proto.WireIds.toUlidOrNull
 import com.aether.core.proto.wire.Content
 import com.aether.core.proto.wire.EncryptedMessage
 import com.aether.core.sync.outbox.EnvelopeBurst
+import com.aether.core.sync.sealed.SealedSenderEnvelopes
 import com.google.protobuf.InvalidProtocolBufferException
 import java.io.IOException
 
@@ -37,13 +38,17 @@ fun interface InboundEnvelopeOpener {
 
 /**
  * Production opener for pairwise envelopes (`PREKEY` / `CIPHERTEXT`, as produced by `SessionEnvelopeSealer`):
- * ratchet-decrypts, then inflates the chat_v1-dictionary frame and parses `Content`.
+ * ratchet-decrypts, then inflates the chat_v1-dictionary frame and parses `Content`. `UNIDENTIFIED_SENDER`
+ * envelopes carry no sender: [sealedSender] unseals them, validating the sender certificate against the pinned trust
+ * root at the relay's acceptance time, and the certified account and device become the sender.
  */
 class SessionEnvelopeOpener(
     private val sessions: SessionManager,
     private val compressor: ZstdDictionaryCompressor,
+    private val sealedSender: SealedSenderEnvelopes? = null,
 ) : InboundEnvelopeOpener {
     override suspend fun open(envelope: EncryptedMessage): Opened {
+        if (envelope.type == EncryptedMessage.Type.UNIDENTIFIED_SENDER && sealedSender != null) return openSealed(envelope, sealedSender)
         val sender = try {
             envelope.senderUser.toUlidOrNull()
         } catch (_: IllegalArgumentException) {
@@ -65,6 +70,23 @@ class SessionEnvelopeOpener(
         } catch (_: IOException) {
             Opened.Failed(envelope, "BURST")
         }
+    }
+
+    private suspend fun openSealed(envelope: EncryptedMessage, sealed: SealedSenderEnvelopes): Opened = try {
+        val opened = sealed.open(envelope.ciphertext.toByteArray(), envelope.serverTs.takeIf { it > 0 })
+        if (opened == null) {
+            Opened.Failed(envelope, "NO_TRUST_ROOT")
+        } else {
+            decodeOpened(envelope, opened.sender.name, opened.sender.deviceId, compressor.decode(opened.plaintext))
+        }
+    } catch (e: CryptoException) {
+        Opened.Failed(envelope, "UNSEAL_${e.javaClass.simpleName}")
+    } catch (_: FrameCodecException) {
+        Opened.Failed(envelope, "CODEC")
+    } catch (_: InvalidProtocolBufferException) {
+        Opened.Failed(envelope, "CONTENT")
+    } catch (_: IOException) {
+        Opened.Failed(envelope, "BURST")
     }
 }
 

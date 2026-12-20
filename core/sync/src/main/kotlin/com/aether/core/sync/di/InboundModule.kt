@@ -44,6 +44,7 @@ import com.aether.core.sync.inbound.InboundEnvelopeOpener
 import com.aether.core.sync.inbound.OperationApplier
 import com.aether.core.sync.inbound.SessionEnvelopeOpener
 import com.aether.core.sync.outbox.OutboxProcessor
+import com.aether.core.sync.sealed.SealedSenderEnvelopes
 import com.aether.core.sync.selfsync.AccountStateSync
 import com.aether.core.sync.selfsync.ChatRefs
 import com.aether.core.sync.selfsync.SelfSyncApplier
@@ -63,8 +64,9 @@ object InboundModule {
         sessions: SessionManager,
         compressor: ZstdDictionaryCompressor,
         senderKeys: SenderKeyDistributor,
+        sealedSender: SealedSenderEnvelopes,
     ): InboundEnvelopeOpener =
-        SenderKeyEnvelopeOpener(SessionEnvelopeOpener(sessions, compressor), senderKeys, compressor)
+        SenderKeyEnvelopeOpener(SessionEnvelopeOpener(sessions, compressor, sealedSender), senderKeys, compressor)
 
     @Provides
     fun provideOperationApplier(

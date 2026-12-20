@@ -10,13 +10,14 @@ pub mod cbor;
 mod error;
 mod handlers;
 pub mod phone;
+pub mod sealed;
 pub mod webauthn;
 
 use aether_core::{Authenticator, Clock, Ulid};
 use aether_store::Store;
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, OnceLock, RwLock};
 use std::time::Duration;
 
 pub use error::Error;
@@ -74,6 +75,7 @@ pub struct AuthService {
     otp_rate: phone::Limiter,
     delete_lock_rate: phone::Limiter,
     hooks: RwLock<Hooks>,
+    sender_certs: OnceLock<sealed::SenderCertificates>,
 }
 
 impl AuthService {
@@ -86,7 +88,13 @@ impl AuthService {
             otp_rate: phone::Limiter::new(Duration::from_secs(30)),
             delete_lock_rate: phone::Limiter::new(Duration::from_secs(30)),
             hooks: RwLock::new(Hooks::default()),
+            sender_certs: OnceLock::new(),
         })
+    }
+
+    /// Enables `GET /v1/certificate/sender` (once; later calls are ignored). Without it the route answers 503.
+    pub fn set_sender_certificates(&self, certs: sealed::SenderCertificates) {
+        let _ = self.sender_certs.set(certs);
     }
 
     /// The token verifier shared with other services.

@@ -120,7 +120,7 @@ Status of every gap raised during the build. Closed gaps name the phase and the 
 | G8 | The ≥ 55 % compression and < 140 B targets do not hold for one isolated message. | **Open, accepted deviation.** Measured in phase 196 by `TextFrameWireSizeTest`: an isolated 100-character message is 186–217 B on the wire (87 B of it ratchet overhead); in an offline burst it is 86.8 B per message, and bursts save 56.9–85.2 %. Options: a shorter 1:1 envelope or a larger dictionary. See `LOW_BANDWIDTH_BENCHMARKS.md` §1. |
 | G9 | Instrumentation tests ran with `:app` excluded. | **Closed** in phase 020: every module's device tests run on the CI emulator. |
 | G10 | Data-saver transcode size on the emulator encoder (384 vs 480). | **Closed** in phase 140 (`EncoderSizePolicy` over `MediaCodecInfo.VideoCapabilities`); `DeviceMediaPipelineTest` passes on the CI emulator. |
-| G11 | Sealed sender is implemented (`SealedSender.kt`, relay `UNIDENTIFIED_SENDER`) but the default outbox sealer does not use it, so the relay learns the sender. | **Open.** Wire `SealedSender` into `SessionEnvelopeSealer` with sender certificates from the gateway. |
+| G11 | Sealed sender is implemented (`SealedSender.kt`, relay `UNIDENTIFIED_SENDER`) but the default outbox sealer does not use it, so the relay learns the sender. | **Closed** in rework R006 for 1:1 envelopes: `backend-rs` issues sender certificates (`GET /v1/certificate/sender`), `SessionEnvelopeSealer` seals with them and `SessionEnvelopeOpener` opens them. Submission is still authenticated (see `SECURITY.md` §residual risks); the Go gateway issues no certificates. |
 | G12 | The backend stores push endpoints but never sends a wake-up push. | **Closed in `backend-rs`** (`crates/push`: FCM HTTP v1 and UnifiedPush, per-device coalescing, gone endpoints cleared). The Go gateway still sends none. |
 | G13 | Key transparency: the client verifier exists, but the backend serves no log heads or proofs. | **Open.** Safety numbers are the only defence against server key substitution today. |
 | G14 | Certificate pinning is implemented but `IntegrationModule.provideNetworkConfig` passes no pins. | **Open**: needs the operator's real gateway keys (live + backup). |
@@ -138,7 +138,6 @@ All 200 phases are done. Work after `v1.0.0-rc1`, in priority order:
 
 | Item | What | Notes |
 |---|---|---|
-| G11 | Sealed sender in the default outbox | Wire `SealedSender` into `SessionEnvelopeSealer` with gateway-issued sender certificates. |
 | G14 | Certificate pins | Needs the operator's live and backup gateway keys in `IntegrationModule.provideNetworkConfig`. |
 | G13 | Key-transparency log | Backend log heads and inclusion proofs for the existing client verifier. |
 | G16 / G17 | Physical-device measurements | `benchmark.yml` budgets with `--enforce always` on a mid-range phone; a two-device call through a shaper for on-air Opus bitrate. |

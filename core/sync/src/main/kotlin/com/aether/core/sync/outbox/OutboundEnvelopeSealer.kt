@@ -10,6 +10,7 @@ import com.aether.core.network.relay.DeviceCredentials
 import com.aether.core.proto.WireIds.toByteString
 import com.aether.core.proto.wire.EncryptedMessage
 import com.aether.core.proto.wire.encryptedMessage
+import com.aether.core.sync.sealed.SealedSenderEnvelopes
 import com.google.protobuf.ByteString
 
 /** One recipient device; [ALL_DEVICES] stands for "every device of [userId]" (device directory not known yet). */
@@ -48,12 +49,17 @@ fun interface OutboundEnvelopeSealer {
  * Production sealer: compresses `Content` with the chat_v1 Zstd dictionary (before encryption, where it still
  * compresses), then encrypts it pairwise for every active device of every recipient plus the sender's other devices
  * ([OutboxPayload.Envelope.selfSync]). Group sends fan out pairwise too, stamped with the group id.
+ *
+ * With [sealedSender], envelopes to other accounts go out as `UNIDENTIFIED_SENDER` whenever this device holds a
+ * valid sender certificate, so the relay never stores who wrote them; copies to the sender's own devices, and every
+ * envelope while no certificate is available, stay identified.
  */
 class SessionEnvelopeSealer(
     private val sessions: SessionManager,
     private val devices: DeviceDao,
     private val credentials: DeviceCredentials,
     private val compressor: ZstdDictionaryCompressor,
+    private val sealedSender: SealedSenderEnvelopes? = null,
 ) : OutboundEnvelopeSealer {
     override suspend fun seal(payload: OutboxPayload.Envelope): SealResult {
         val self = credentials.userId().toString()
@@ -74,17 +80,21 @@ class SessionEnvelopeSealer(
         if (targets.isEmpty()) return if (payload.recipients.isEmpty()) SealResult.Sealed(emptyList()) else SealResult.NoDevices
 
         val plaintext = compressor.encode(payload.content)
+        val certificate = if (targets.any { it.userId != self }) sealedSender?.certificate() else null
         val envelopes = targets.map { target ->
-            val ciphertext = sessions.encrypt(ProtocolAddress(target.userId, target.deviceId), plaintext)
+            val address = ProtocolAddress(target.userId, target.deviceId)
+            val ciphertext = sessions.encrypt(address, plaintext)
+            val sealed = certificate?.takeIf { target.userId != self }?.let { sealedSender?.seal(address, it, ciphertext) }
             encryptedMessage {
                 id = payload.envelopeId.toByteString()
                 recipient = Ulid.parse(target.userId).toByteString()
                 recipientDevice = target.deviceId
-                type = when (ciphertext) {
-                    is CiphertextMessage.PreKey -> EncryptedMessage.Type.PREKEY
-                    is CiphertextMessage.Whisper -> EncryptedMessage.Type.CIPHERTEXT
+                type = when {
+                    sealed != null -> EncryptedMessage.Type.UNIDENTIFIED_SENDER
+                    ciphertext is CiphertextMessage.PreKey -> EncryptedMessage.Type.PREKEY
+                    else -> EncryptedMessage.Type.CIPHERTEXT
                 }
-                this.ciphertext = ByteString.copyFrom(ciphertext.serialize())
+                this.ciphertext = ByteString.copyFrom(sealed ?: ciphertext.serialize())
                 flags = payload.flags
                 payload.groupId?.let { groupId = it.toByteString() }
                 deliverAt = payload.deliverAtMillis

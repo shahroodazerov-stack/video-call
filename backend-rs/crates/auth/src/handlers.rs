@@ -62,6 +62,7 @@ pub fn routes(svc: &Svc, r: &mut Router) {
     authed(r, svc, "PUT /v1/keys", |s, p, req, _| s.put_keys(p, req));
     authed(r, svc, "GET /v1/keys/count", |s, p, _, _| s.key_count(p));
     authed(r, svc, "GET /v1/keys/{user}/{device}", |s, _, _, a| s.bundle(a));
+    authed(r, svc, "GET /v1/certificate/sender", |s, p, _, _| s.sender_certificate(p));
 
     authed(r, svc, "PUT /v1/account/registration-lock", |s, p, req, _| s.set_lock(p, req));
     authed(r, svc, "DELETE /v1/account/registration-lock", |s, p, _, _| s.clear_lock(p));
@@ -777,6 +778,24 @@ impl AuthService {
             pq: u32,
         }
         ok(StatusCode::OK, &Count { one_time: c.one_time, pq: c.pq })
+    }
+
+    async fn sender_certificate(self: Svc, p: Principal) -> Result<Response> {
+        let certs = self.sender_certs.get().ok_or(Error::SealedSenderUnavailable)?;
+        let (identity, agreement) = self.store.identity_keys(p.user_id)?;
+        let agreement = agreement.ok_or(Error::NoAgreementKey)?;
+        let identity: [u8; 32] = identity.try_into().map_err(|_| Error::Internal("identity key size".into()))?;
+        let agreement: [u8; 32] = agreement.key.try_into().map_err(|_| Error::Internal("agreement key size".into()))?;
+        let expires_at = self.clock.now_ms() + certs.ttl().as_millis() as i64;
+        let cert = certs.issue(&p.user_id.to_string(), p.device_id.into(), &identity, &agreement, expires_at);
+        #[derive(Serialize)]
+        struct Issued {
+            certificate: String,
+            trust_root: String,
+            expires_at: i64,
+        }
+        let out = Issued { certificate: b64::encode(&cert), trust_root: b64::encode(&certs.trust_root()), expires_at };
+        ok(StatusCode::OK, &out)
     }
 
     async fn bundle(self: Svc, a: Params) -> Result<Response> {
