@@ -8,7 +8,9 @@ on:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # Branch runs are superseded by newer pushes; a main run always finishes (GitHub keeps only the newest queued
+  # run of the group), so main gets a verdict for its latest commit even when commits land minutes apart.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
   GRADLE_OPTS: -Dorg.gradle.daemon=false
