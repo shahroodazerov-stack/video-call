@@ -463,3 +463,38 @@ async fn schema_1_files_get_their_mailbox_usage_rebuilt() {
     let s = Store::open(&path, opts(), Clock::manual(T0)).expect("reopen at schema 2");
     assert_eq!(s.pending(user.id, 1, 0, T0, 10).expect("pending").len(), 3);
 }
+
+#[tokio::test]
+async fn a_nearly_full_disk_refuses_growth_but_keeps_draining() {
+    let dir = tempfile::tempdir().expect("dir");
+    let path = dir.path().join("a.redb");
+    let clock = Clock::manual(T0);
+    let user;
+    let queued;
+    {
+        let s = Store::open(&path, StoreOptions::default(), clock.clone()).expect("open");
+        assert!(!s.space_low() && !s.poisoned());
+        user = s.register(registration(15)).await.expect("register");
+        s.enqueue(vec![sized(user.id, 1, 4), sized(user.id, 1, 4)]).await.expect("enqueue");
+        queued = s.pending(user.id, 1, 0, T0, 10).expect("pending");
+        s.close().await.expect("close");
+    }
+    // A reserve larger than any disk: the store opens in low-space mode.
+    let opts = StoreOptions { min_free_bytes: u64::MAX, ..StoreOptions::default() };
+    let s = Store::open(&path, opts, clock).expect("reopen");
+    assert!(s.space_low());
+    assert_eq!(s.enqueue(vec![sized(user.id, 1, 4)]).await, Err(StoreError::Full));
+    assert_eq!(s.register(registration(16)).await.map(|u| u.id), Err(StoreError::Full));
+    let media = MediaObject { id: Ulid::new(), owner_id: user.id, total_size: 1, ..MediaObject::default() };
+    assert_eq!(s.create_media(media).await, Err(StoreError::Full));
+    // Reads, acknowledgements, bookkeeping and deletions still work.
+    assert_eq!(s.ack(user.id, 1, &[queued[0].message_id]).await, Ok(1));
+    s.touch_device(user.id, 1, T0 + 1).await.expect("touch");
+    s.remove_device(user.id, 1).await.expect("remove");
+    assert_eq!(s.stats().mailbox_full, 0, "refusals for space are not quota refusals");
+    // A zero reserve turns the check off.
+    let s2 =
+        Store::open_temporary_with(StoreOptions { min_free_bytes: 0, ..StoreOptions::default() }, Clock::manual(T0))
+            .expect("temp");
+    assert!(!s2.space_low());
+}

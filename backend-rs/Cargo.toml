@@ -55,6 +55,7 @@ tracing-subscriber = { version = "0.3", default-features = false, features = ["s
 sha2 = "0.11"
 subtle = "2"
 thiserror = "2"
+rustix = { version = "1.1", default-features = false, features = ["std", "fs"] }
 tokio = { version = "1", features = ["rt", "rt-multi-thread", "macros", "sync", "time", "net", "io-util", "signal", "fs"] }
 
 # Size- and speed-optimised release build. `scripts/build-elitedesk.sh` adds `-C target-cpu=znver1`

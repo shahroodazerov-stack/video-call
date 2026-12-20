@@ -143,9 +143,19 @@ async fn run(cfg: config::Config) -> Result<(), String> {
     let turn_handle = turn_server.as_ref().map(|s| s.handle());
     let turn = turn_server.map(|server| tokio::spawn(server.run(stop_rx.clone())));
     let relay = svc.relay.clone();
+    let store = svc.store.clone();
+    let fatal = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let fatal_set = fatal.clone();
     tokio::spawn(async move {
-        wait_for_signal().await;
-        tracing::info!("shutting down");
+        tokio::select! {
+            () = wait_for_signal() => tracing::info!("shutting down"),
+            () = store_poisoned(&store) => {
+                // redb refuses every write until the file is reopened; a restart (systemd `Restart=on-failure`)
+                // reopens it, repairing if needed, once there is room again.
+                tracing::error!("shutting down: the database failed an I/O operation and must be reopened");
+                fatal_set.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
+        }
         // Relay sessions close first (1000 "session closed") so in-flight connections drain promptly.
         relay.shutdown();
         let _ = stop_tx.send(true);
@@ -188,8 +198,23 @@ async fn run(cfg: config::Config) -> Result<(), String> {
         let _ = t.await;
     }
     // Every acknowledged write is made durable before the process exits.
-    svc.store.close().await.map_err(|e| format!("close store: {e}"))?;
-    Ok(())
+    let closed = svc.store.close().await.map_err(|e| format!("close store: {e}"));
+    if fatal.load(std::sync::atomic::Ordering::Relaxed) {
+        return Err("database I/O failure (disk full?); exiting so the service manager restarts the gateway".into());
+    }
+    closed
+}
+
+/// Resolves once the store reports that it needs a reopen.
+async fn store_poisoned(store: &aether_store::Store) {
+    let mut tick = tokio::time::interval(Duration::from_secs(1));
+    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        tick.tick().await;
+        if store.poisoned() {
+            return;
+        }
+    }
 }
 
 /// Binds the built-in STUN/TURN relay when `AETHER_TURN_LISTEN` is set (it replaces a separate coturn).

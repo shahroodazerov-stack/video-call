@@ -242,6 +242,7 @@ impl Store {
     /// (replacing the previous last-resort key). `NotFound` for an unknown device; `InvalidInput` for a wrong key
     /// length or a key id above 2^31-1. An empty upload is a no-op.
     pub async fn put_pre_keys(&self, user_id: Ulid, device_id: u8, up: PreKeyUpload) -> Result<(), StoreError> {
+        self.room()?;
         self.write(move |w| put_pre_keys_op(w, user_id, device_id, up)).await
     }
 

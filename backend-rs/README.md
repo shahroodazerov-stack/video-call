@@ -83,6 +83,7 @@ Gateway-only knobs:
 | `AETHER_BACKUP_KEEP` | 7 | Snapshots kept. |
 | `AETHER_RELAY_SEND_BURST`, `AETHER_RELAY_SEND_RATE` | 2048, 64/s | Per-device relay send budget (token bucket). A send costs one plus one per fan-out recipient; prekey requests and call signals cost one. Over budget the frame gets `RATE_LIMITED` with `retry_after_ms`, and reconnecting does not refill it. |
 | `AETHER_MAILBOX_MAX_ENVELOPES`, `AETHER_MAILBOX_MAX_MIB` | 50 000, 64 MiB | Per-device offline mailbox quota. Copies past it are not stored; if every recipient device is full the send gets `MAILBOX_FULL` with a 60 s `retry_after_ms`, so the sender's outbox keeps the message and retries it (other traffic is not slowed). Together with the send budget this bounds what one account can write to disk. Refusals: `aether_store_mailbox_full_total`. |
+| `AETHER_DB_MIN_FREE_MIB` | 256 | Free space kept on the data directory's file system. Below it, registrations, sends, uploads and backups are refused (HTTP 503 `storage_full` with `Retry-After: 60`, relay `MAILBOX_FULL`) while reads, deliveries, acknowledgements and deletions keep working; writes resume within a second of space being freed. 0 disables the check. |
 | `AETHER_METRICS_ADDR` | (off) | Plain-HTTP `GET /metrics` (Prometheus text), e.g. `127.0.0.1:9464`. No authentication: keep it on loopback or a VPN. |
 | `AETHER_LOG` | `info` | A level, or per-crate filters such as `warn,aether_relay=debug`. |
 
@@ -113,7 +114,8 @@ atomic loads and two `/proc` reads):
 - the process: RSS, peak RSS, CPU seconds and threads;
 - connections per transport (open, accepted, refused at the limit, failed TLS handshakes), running relay sessions and
   frames refused by the send budget;
-- storage: commits, operations, writer queue depth, file size;
+- storage: commits, operations, writer queue depth, file size, envelopes refused by the mailbox quota, low-space and
+  I/O-failure flags;
 - push wake-ups by outcome and queue depth;
 - TURN allocations, relayed bytes and packets, drops, authentication failures;
 - backups: time and duration of the last success, failures.
@@ -121,7 +123,13 @@ atomic loads and two `/proc` reads):
 Worth alerting on:
 - `aether_store_queue_depth` staying above a few thousand (disk too slow; `/readyz` fails at 50 000);
 - `time() - aether_backup_last_success_timestamp_seconds` above twice the interval;
-- `process_resident_memory_bytes` nearing the unit's `MemoryHigh`.
+- `process_resident_memory_bytes` nearing the unit's `MemoryHigh`;
+- `aether_store_space_low` = 1 (free the disk or grow it: new accounts, sends and uploads are being refused).
+
+If the disk fills anyway (reserve set to 0, or another process filling it), redb refuses every write after the first
+failed one until the file is reopened. The gateway notices within a second, shuts down cleanly and exits 1;
+`Restart=on-failure` brings it back, and the restart repairs the file once there is room. Measured on a 3 MiB tmpfs:
+exit 1 on exhaustion, then a clean reopen (repair, then `mailbox_seq` resumed) and normal traffic after growing it.
 
 ## Measured cost
 

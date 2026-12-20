@@ -45,6 +45,10 @@ pub struct StoreOptions {
     pub mailbox_max_envelopes: u32,
     /// Most payload bytes queued for one device. Default 64 MiB.
     pub mailbox_max_bytes: u64,
+    /// Free space to keep on the database's file system: below it, writes that grow the database fail with
+    /// [`StoreError::Full`] while deletions and acknowledgements (which need a little space themselves in a
+    /// copy-on-write B-tree) still run. Checked once a second. Default 256 MiB; 0 disables the check.
+    pub min_free_bytes: u64,
 }
 
 impl Default for StoreOptions {
@@ -58,6 +62,7 @@ impl Default for StoreOptions {
             quick_repair: false,
             mailbox_max_envelopes: 50_000,
             mailbox_max_bytes: 64 << 20,
+            min_free_bytes: 256 << 20,
         }
     }
 }
@@ -102,6 +107,12 @@ pub(crate) struct Inner {
     pub(crate) quota: crate::mailbox::Quota,
     /// Envelopes refused by [`Inner::quota`].
     pub(crate) mailbox_full: AtomicU64,
+    /// The free-space reserve, if any, and whether the disk was below it at the last check (taken at most once a
+    /// second, by whichever caller asks first).
+    space: Option<writer::SpaceGuard>,
+    space_low: AtomicBool,
+    space_checked_ms: AtomicU64,
+    opened: std::time::Instant,
     /// Keeps a temporary database's directory alive; dropped last.
     _temp: Option<tempfile::TempDir>,
 }
@@ -161,7 +172,12 @@ impl Store {
         });
         let db = builder.create(&path).map_err(StoreError::io)?;
         let seq = init_schema(&db)?;
-        let shared = Arc::new(Shared { db, stats: Counters::default() });
+        let space = (opts.min_free_bytes > 0).then(|| writer::SpaceGuard {
+            dir: path.parent().map_or_else(|| PathBuf::from("."), Path::to_path_buf),
+            min_free: opts.min_free_bytes,
+        });
+        let space_low = AtomicBool::new(space.as_ref().is_some_and(writer::SpaceGuard::low));
+        let shared = Arc::new(Shared { db, stats: Counters::default(), poisoned: AtomicBool::new(false) });
         let (sender, rx) = mpsc::channel();
         let cfg = WriterConfig {
             max_batch: opts.max_batch.max(1),
@@ -192,6 +208,10 @@ impl Store {
                     bytes: opts.mailbox_max_bytes.max(1),
                 },
                 mailbox_full: AtomicU64::new(0),
+                space,
+                space_low,
+                space_checked_ms: AtomicU64::new(0),
+                opened: std::time::Instant::now(),
                 _temp: temp,
             }),
         })
@@ -218,6 +238,38 @@ impl Store {
             file_bytes: std::fs::metadata(&self.inner.path).map(|m| m.len()).unwrap_or(0),
             mailbox_full: self.inner.mailbox_full.load(Ordering::Relaxed),
         }
+    }
+
+    /// Whether free disk space is below [`StoreOptions::min_free_bytes`] (growing writes fail with
+    /// [`StoreError::Full`]).
+    pub fn space_low(&self) -> bool {
+        let i = &self.inner;
+        let Some(g) = &i.space else { return false };
+        let now = i.opened.elapsed().as_millis() as u64 + writer::SpaceGuard::EVERY_MS;
+        let last = i.space_checked_ms.load(Ordering::Relaxed);
+        if now.saturating_sub(last) >= writer::SpaceGuard::EVERY_MS
+            && i.space_checked_ms.compare_exchange(last, now, Ordering::Relaxed, Ordering::Relaxed).is_ok()
+        {
+            let low = g.low();
+            if i.space_low.swap(low, Ordering::Relaxed) != low {
+                if low {
+                    tracing::error!(dir = %g.dir.display(), reserve = g.min_free, "store: disk almost full, refusing growing writes");
+                } else {
+                    tracing::warn!("store: disk space recovered, accepting writes again");
+                }
+            }
+        }
+        i.space_low.load(Ordering::Relaxed)
+    }
+
+    /// Whether the database failed an I/O operation and refuses writes until it is reopened (restart the process).
+    pub fn poisoned(&self) -> bool {
+        self.inner.shared.poisoned.load(Ordering::Relaxed)
+    }
+
+    /// `Err(Full)` while the disk is almost full: called first by every operation that grows the database.
+    pub(crate) fn room(&self) -> Result<(), StoreError> {
+        if self.space_low() { Err(StoreError::Full) } else { Ok(()) }
     }
 
     /// Makes every write acknowledged so far durable (a no-op with [`Durability::Immediate`]).

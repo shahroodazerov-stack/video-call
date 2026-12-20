@@ -26,6 +26,10 @@ pub enum StoreError {
     /// The store was closed (or its writer thread is gone); no further writes are accepted.
     #[error("store: closed")]
     Closed,
+    /// The disk's free space is below [`crate::StoreOptions::min_free_bytes`]: writes that grow the database are
+    /// refused (deletions, acknowledgements and small bookkeeping writes still run) until space is freed.
+    #[error("store: storage full")]
+    Full,
     /// An I/O, corruption or engine failure. Opaque to callers.
     #[error("store: io: {0}")]
     Io(String),

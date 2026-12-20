@@ -140,6 +140,7 @@ impl Store {
     /// with the same tag. `NotFound` for an unknown user; `InvalidInput` for a bucket outside 0..=65535 or a tag
     /// that is not 32 bytes.
     pub async fn set_discovery(&self, user_id: Ulid, bucket: i32, tag: &[u8]) -> Result<(), StoreError> {
+        self.room()?;
         let tag = tag.to_vec();
         self.write(move |w| set_discovery_op(w, user_id, bucket, &tag)).await
     }

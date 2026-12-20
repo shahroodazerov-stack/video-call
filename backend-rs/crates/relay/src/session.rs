@@ -42,15 +42,20 @@ impl From<Closed> for End {
     }
 }
 
-/// A handler failure: a store/internal error (answered with INTERNAL) or a dead transport.
+/// A handler failure: the server's disk is full (answered with MAILBOX_FULL and a retry hint), a store/internal
+/// error (answered with INTERNAL) or a dead transport.
 pub(crate) enum Fail {
+    Full,
     Internal(String),
     Closed,
 }
 
 impl From<StoreError> for Fail {
     fn from(e: StoreError) -> Fail {
-        Fail::Internal(e.to_string())
+        match e {
+            StoreError::Full => Fail::Full,
+            e => Fail::Internal(e.to_string()),
+        }
     }
 }
 
@@ -164,6 +169,7 @@ pub(crate) async fn run(relay: &Relay, p: Principal, mut conn: Conn) {
                     Ok(())
                 }
                 Err(Fail::Closed) => Err(End::Transport(None, false)),
+                Err(Fail::Full) => Err(End::Transport(None, false)),
                 Err(Fail::Internal(e)) => {
                     tracing::warn!(error = %e, "relay: mailbox drain failed");
                     Err(End::Transport(None, false))
@@ -284,6 +290,8 @@ impl Session<'_> {
         let replies = match replies {
             Ok(r) => r,
             Err(Fail::Closed) => return Err(Closed),
+            // Nothing was stored: the sender keeps the message and retries, as for a full mailbox.
+            Err(Fail::Full) => vec![mailbox_full_frame(seq)],
             Err(Fail::Internal(e)) => {
                 tracing::warn!(error = %e, "relay frame failed");
                 vec![error_frame(Code::Internal, "internal error", seq)]

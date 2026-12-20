@@ -150,6 +150,18 @@ impl Sources {
             "Envelopes refused because the recipient device's mailbox was full.",
             s.mailbox_full,
         );
+        o.metric(
+            "aether_store_space_low",
+            "gauge",
+            "1 while free disk space is below AETHER_DB_MIN_FREE_MIB and growing writes are refused.",
+            u8::from(self.store.space_low()),
+        );
+        o.metric(
+            "aether_store_poisoned",
+            "gauge",
+            "1 after a database I/O failure; the gateway restarts itself.",
+            u8::from(self.store.poisoned()),
+        );
 
         let p = self.push.stats();
         o.labelled(

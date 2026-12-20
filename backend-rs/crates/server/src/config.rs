@@ -113,6 +113,10 @@ pub struct Config {
     /// `MAILBOX_FULL`, so the sender keeps it and retries.
     pub mailbox_max_envelopes: u32,
     pub mailbox_max_bytes: u64,
+    /// Disk space kept free under the data directory (`AETHER_DB_MIN_FREE_MIB`, default 256; 0 disables): below
+    /// it, registrations, sends, uploads and backups are refused (503 `storage_full`, relay `MAILBOX_FULL`) while
+    /// reads, deliveries, acknowledgements and deletions keep working.
+    pub db_min_free_bytes: u64,
     /// Plain-HTTP `GET /metrics` listener (`AETHER_METRICS_ADDR`, e.g. `127.0.0.1:9464`; empty disables it).
     pub metrics_addr: Option<SocketAddr>,
     /// Log filter (`AETHER_LOG`, default `info`).
@@ -241,6 +245,9 @@ pub fn load_from(get: impl Fn(&str) -> String) -> Result<Config, ConfigError> {
     let mailbox_max_bytes = (usize_or(&get("AETHER_MAILBOX_MAX_MIB"), 64, 1, 1 << 20)
         .map_err(|e| err("AETHER_MAILBOX_MAX_MIB", e))? as u64)
         << 20;
+    let db_min_free_bytes = (usize_or(&get("AETHER_DB_MIN_FREE_MIB"), 256, 0, 1 << 24)
+        .map_err(|e| err("AETHER_DB_MIN_FREE_MIB", e))? as u64)
+        << 20;
     let metrics_addr = match get("AETHER_METRICS_ADDR") {
         v if v.is_empty() => None,
         v => Some(parse_addr(&v).map_err(|e| err("AETHER_METRICS_ADDR", e))?),
@@ -319,6 +326,7 @@ pub fn load_from(get: impl Fn(&str) -> String) -> Result<Config, ConfigError> {
         relay_send_rate,
         mailbox_max_envelopes,
         mailbox_max_bytes,
+        db_min_free_bytes,
         log: or("AETHER_LOG", "info"),
     })
 }
@@ -521,6 +529,9 @@ mod tests {
         assert_eq!((q.mailbox_max_envelopes, q.mailbox_max_bytes), (1000, 8 << 20));
         assert!(load(&[("AETHER_MAILBOX_MAX_ENVELOPES", "10")]).is_err());
         assert!(load(&[("AETHER_MAILBOX_MAX_MIB", "0")]).is_err());
+        assert_eq!(off.db_min_free_bytes, 256 << 20);
+        let z = load(&[("AETHER_DB_MIN_FREE_MIB", "0")]).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(z.db_min_free_bytes, 0);
     }
 
     #[test]

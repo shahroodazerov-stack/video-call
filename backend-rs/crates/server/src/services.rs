@@ -39,6 +39,7 @@ pub fn build(cfg: &Config, clock: Clock) -> Result<Services, String> {
         },
         mailbox_max_envelopes: cfg.mailbox_max_envelopes,
         mailbox_max_bytes: cfg.mailbox_max_bytes,
+        min_free_bytes: cfg.db_min_free_bytes,
         ..StoreOptions::default()
     };
     let store = Store::open(&path, opts, clock.clone()).map_err(|e| format!("open {}: {e}", path.display()))?;

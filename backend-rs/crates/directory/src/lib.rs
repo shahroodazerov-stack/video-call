@@ -281,6 +281,7 @@ fn username_error(e: StoreError) -> Response {
             ApiError::new(StatusCode::CONFLICT, "username_taken", "username already taken").into_response()
         }
         StoreError::NotFound => ApiError::not_found().into_response(),
+        StoreError::Full => ApiError::storage_full().into_response(),
         e => {
             tracing::error!(error = %e, "username update failed");
             ApiError::internal().into_response()

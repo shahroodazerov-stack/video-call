@@ -332,6 +332,7 @@ impl Store {
     /// Inserts a verification session. `Conflict` for a duplicate id; `InvalidInput` unless both hashes are 32
     /// bytes (and `attempts` fits PG `smallint`).
     pub async fn create_verification(&self, v: VerificationSession) -> Result<(), StoreError> {
+        self.room()?;
         self.write(move |w| {
             check(v.phone_hash.len() == HASH_BYTES, "phone_hash must be 32 bytes")?;
             check(v.code_hash.len() == HASH_BYTES, "code_hash must be 32 bytes")?;
@@ -426,6 +427,7 @@ impl Store {
     /// `InvalidInput` without phone hash and passkey credential (or for a CHECK violation); `Conflict` when the
     /// phone matches one account and the credential another, or when a new account's id is taken.
     pub async fn register(&self, r: Registration) -> Result<User, StoreError> {
+        self.room()?;
         if r.user.phone_hash.is_none() && r.user.passkey_credential_id.is_none() {
             return Err(StoreError::invalid("account needs a phone hash or a passkey"));
         }
@@ -488,6 +490,7 @@ impl Store {
     /// longer than 1023 bytes); `NotFound` for an unknown user; `Conflict` when the credential is any account's
     /// registration passkey or already an account passkey. `created_at == 0` means now.
     pub async fn add_passkey(&self, p: AccountPasskey) -> Result<(), StoreError> {
+        self.room()?;
         if p.credential_id.is_empty() || p.public_key.is_empty() {
             return Err(StoreError::invalid("passkey needs a credential id and a public key"));
         }
@@ -635,6 +638,7 @@ impl Store {
     /// Adds a companion with the lowest free id in 2..=6 (input `device_id` ignored) and returns the stored row.
     /// `NotFound` for an unknown user; `DeviceLimit` when every id is taken.
     pub async fn add_device(&self, d: Device) -> Result<Device, StoreError> {
+        self.room()?;
         self.write(move |w| {
             let user = d.user_id;
             if !w.has(T::Users, &user.0)? {
@@ -720,6 +724,7 @@ impl Store {
     /// Parks a sealed provisioning envelope. `InvalidInput` unless the id is 16 bytes and the envelope at most
     /// 16384 bytes; `Conflict` while an unexpired envelope waits under the id (an expired one is replaced).
     pub async fn put_provisioning(&self, id: Vec<u8>, envelope: Vec<u8>, expires_at: i64) -> Result<(), StoreError> {
+        self.room()?;
         self.write(move |w| {
             let Ok(id) = <[u8; 16]>::try_from(id.as_slice()) else {
                 return fail(StoreError::invalid("provisioning id must be 16 bytes"));
@@ -775,6 +780,7 @@ impl Store {
         data: Vec<u8>,
         expires_at: i64,
     ) -> Result<(), StoreError> {
+        self.room()?;
         self.write(move |w| {
             let Ok(transfer) = <[u8; 16]>::try_from(transfer.as_slice()) else {
                 return fail(StoreError::invalid("transfer id must be 16 bytes"));

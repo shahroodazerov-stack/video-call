@@ -117,6 +117,7 @@ impl Store {
     /// Records a new upload (`received = 0`, incomplete). `InvalidInput` unless `total_size > 0`,
     /// `chunk_size == 65536` and `chunk_count > 0`, or when the owner does not exist; `Conflict` for a duplicate id.
     pub async fn create_media(&self, m: MediaObject) -> Result<(), StoreError> {
+        self.room()?;
         self.write(move |w| {
             check(m.total_size > 0, "total_size must be positive")?;
             check(m.chunk_size == MEDIA_CHUNK_SIZE, "chunk_size must be 65536")?;
@@ -147,6 +148,7 @@ impl Store {
     /// `InvalidInput` for an index outside `0..chunk_count`, a size outside 1..=65536 or a digest that is not 32
     /// bytes.
     pub async fn put_chunk(&self, c: MediaChunk, now: i64) -> Result<MediaObject, StoreError> {
+        self.room()?;
         self.write(move |w| put_chunk_op(w, c, now)).await
     }
 

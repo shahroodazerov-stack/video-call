@@ -253,6 +253,7 @@ impl Store {
     /// `server_ts == 0` means now; `expires_at == 0` means now + 30 days. Seqs increase in slice order.
     /// `InvalidInput` for a payload over 1 MiB.
     pub async fn enqueue(&self, envs: Vec<Envelope>) -> Result<usize, StoreError> {
+        self.room()?;
         if envs.is_empty() {
             return Ok(0);
         }

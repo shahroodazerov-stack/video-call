@@ -82,6 +82,7 @@ impl Error {
             Error::Store(StoreError::DeviceLimit) => {
                 ApiError::new(S::CONFLICT, "device_limit", "at most 5 companion devices")
             }
+            Error::Store(StoreError::Full) => ApiError::storage_full(),
             Error::Store(e) => {
                 tracing::error!(error = %e, "auth: store failure");
                 ApiError::internal()

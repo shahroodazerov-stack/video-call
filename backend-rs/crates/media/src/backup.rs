@@ -53,6 +53,9 @@ impl MediaService {
             Err(r) => return r,
         };
         let Some(path) = self.object_path(&p, params.get("name")) else { return invalid_name() };
+        if self.store.space_low() {
+            return ApiError::storage_full().into_response();
+        }
         let too_large = || ApiError::new(StatusCode::PAYLOAD_TOO_LARGE, "too_large", "object exceeds the size limit");
         // Stream to a temporary file: memory stays at one body frame whatever the object size.
         let blobs = self.blobs.clone();

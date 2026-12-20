@@ -169,6 +169,12 @@ impl ApiError {
             .with_header("www-authenticate", HeaderValue::from_static("Bearer realm=\"aether\""))
     }
 
+    /// 503 `storage_full` with `Retry-After: 60`: the server is short of disk space; the request may succeed later.
+    pub fn storage_full() -> ApiError {
+        ApiError::new(StatusCode::SERVICE_UNAVAILABLE, "storage_full", "server storage is full, retry later")
+            .with_header("retry-after", HeaderValue::from_static("60"))
+    }
+
     /// 500 `internal`.
     pub fn internal() -> ApiError {
         ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "internal", "internal error")

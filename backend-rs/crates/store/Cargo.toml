@@ -15,6 +15,7 @@ workspace = true
 aether-core.workspace = true
 bytes.workspace = true
 thiserror.workspace = true
+rustix.workspace = true
 tokio = { workspace = true, features = ["sync"] }
 sha2.workspace = true
 redb = { version = "5.0.1", default-features = false, features = ["std"] }

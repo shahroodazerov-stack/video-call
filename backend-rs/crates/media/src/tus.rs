@@ -37,6 +37,12 @@ fn tus_error(status: u16, code: &'static str, message: impl Into<std::borrow::Co
     r
 }
 
+fn storage_full() -> Response {
+    let mut r = ApiError::storage_full().into_response();
+    tus_headers(r.headers_mut());
+    r
+}
+
 fn with_upload(mut r: Response, m: &MediaObject) -> Response {
     upload_headers(r.headers_mut(), m);
     r
@@ -119,6 +125,9 @@ impl MediaService {
             expires_at: now + RETENTION_MS,
         };
         if let Err(e) = self.store.create_media(m).await {
+            if e == StoreError::Full {
+                return storage_full();
+            }
             tracing::warn!(error = %e, "media: create upload failed");
             return tus_error(500, "internal", "internal error");
         }
@@ -210,6 +219,10 @@ impl MediaService {
         if !bool::from(subtle::ConstantTimeEq::ct_eq(&digest[..], &want[..])) {
             return tus_error(460, "checksum_mismatch", "chunk SHA-256 does not match Upload-Checksum");
         }
+        // The blobs share the database's disk: stop before writing the chunk file, not after.
+        if self.store.space_low() {
+            return storage_full();
+        }
         let index = offset / CHUNK_SIZE as i64;
         let key = chunk_key(&m.id, index);
         let path = match self.blobs.path(&key) {
@@ -233,6 +246,7 @@ impl MediaService {
             Err(StoreError::Conflict) => {
                 tus_error(409, "chunk_conflict", "chunk already stored with a different digest")
             }
+            Err(StoreError::Full) => storage_full(),
             Err(e) => {
                 tracing::warn!(error = %e, "media: record chunk failed");
                 tus_error(500, "internal", "internal error")

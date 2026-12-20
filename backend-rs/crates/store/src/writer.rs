@@ -24,6 +24,30 @@ type RawTable<'t> = Table<'t, &'static [u8], &'static [u8]>;
 pub(crate) struct Shared {
     pub(crate) db: redb::Database,
     pub(crate) stats: Counters,
+    /// redb refuses every write after an I/O failure until the database is reopened.
+    pub(crate) poisoned: std::sync::atomic::AtomicBool,
+}
+
+/// Watches the free space of the database's file system.
+pub(crate) struct SpaceGuard {
+    pub(crate) dir: std::path::PathBuf,
+    pub(crate) min_free: u64,
+}
+
+impl SpaceGuard {
+    /// How often the free space is re-read (one `statvfs`).
+    pub(crate) const EVERY_MS: u64 = 1000;
+
+    /// Whether the file system has less than `min_free` bytes available to this process; `false` when unknown.
+    pub(crate) fn low(&self) -> bool {
+        free_bytes(&self.dir).is_some_and(|f| f < self.min_free)
+    }
+}
+
+/// Bytes available to unprivileged writers on the file system holding `dir`.
+pub(crate) fn free_bytes(dir: &std::path::Path) -> Option<u64> {
+    let st = rustix::fs::statvfs(dir).ok()?;
+    Some(st.f_bavail.saturating_mul(st.f_frsize))
 }
 
 /// Writer counters (see [`crate::StoreStats`]).
@@ -240,7 +264,6 @@ pub(crate) fn successor(prefix: &[u8]) -> Option<Vec<u8>> {
 }
 
 /// Writer settings.
-#[derive(Debug, Clone, Copy)]
 pub(crate) struct WriterConfig {
     pub(crate) max_batch: usize,
     pub(crate) eventual: bool,
@@ -317,6 +340,12 @@ pub(crate) fn run(shared: Arc<Shared>, rx: Receiver<Msg>, cfg: WriterConfig, mut
         }
         if let Err(e) = &result {
             tracing::error!(error = %e, "store: write batch failed");
+            // After an I/O failure (typically ENOSPC) redb fails every later write until the file is reopened.
+            if matches!(shared.db.begin_write(), Err(redb::TransactionError::Storage(redb::StorageError::PreviousIo)))
+                && !shared.poisoned.swap(true, Ordering::Relaxed)
+            {
+                tracing::error!("store: the database needs a reopen after an I/O failure; restart the process");
+            }
         }
         for tx in flushes.drain(..) {
             let _ = tx.send(result.clone());

@@ -253,6 +253,7 @@ dependencies = [
  "aether-core",
  "bytes",
  "redb",
+ "rustix",
  "sha2",
  "tempfile",
  "thiserror",
