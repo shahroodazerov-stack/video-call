@@ -197,6 +197,15 @@ pub enum Event {
 }
 
 /// Reads client frames. Cancel-safe: the only await point is a buffered read, so a dropped `next()` loses nothing.
+/// Drops an emptied read buffer, so a session holds no read memory between messages. Without this the buffer keeps
+/// (and on its next `reserve` reclaims) the allocation of the largest message it ever carried, up to the 256 KiB
+/// frame limit, for the life of the connection; a fresh 1 KiB allocation per message costs far less than that.
+pub(crate) fn release_if_drained(buf: &mut BytesMut) {
+    if buf.is_empty() {
+        *buf = BytesMut::new();
+    }
+}
+
 pub struct Reader<R> {
     io: R,
     buf: BytesMut,
@@ -215,7 +224,10 @@ impl<R: AsyncRead + Unpin> Reader<R> {
     pub async fn next(&mut self) -> io::Result<Event> {
         loop {
             match self.parse() {
-                Parsed::Event(e) => return Ok(e),
+                Parsed::Event(e) => {
+                    release_if_drained(&mut self.buf);
+                    return Ok(e);
+                }
                 Parsed::Need(n) => {
                     let want = n.saturating_sub(self.buf.len()).max(1024);
                     if self.buf.capacity() - self.buf.len() < want {
@@ -370,6 +382,26 @@ mod tests {
         assert_eq!(ev[1], Event::Binary(Bytes::from_static(b"hello")));
         assert_eq!(ev[2], Event::Binary(Bytes::from(vec![7u8; 70_000])));
         assert_eq!(ev[3], Event::Close(1001, String::new()));
+    }
+
+    #[tokio::test]
+    async fn a_large_message_does_not_pin_its_buffer() {
+        use tokio::io::AsyncWriteExt;
+        let (mut tx, rx) = tokio::io::duplex(512 << 10);
+        let mut r = Reader::new(rx, 256 << 10, Bytes::new());
+        tx.write_all(&masked(OP_BINARY, true, &[7u8; 200_000])).await.unwrap();
+        let big = r.next().await.unwrap();
+        assert!(matches!(&big, Event::Binary(b) if b.len() == 200_000));
+        drop(big);
+        assert_eq!(r.buf.capacity(), 0, "the drained buffer was released");
+        tx.write_all(&masked(OP_BINARY, true, b"small")).await.unwrap();
+        assert_eq!(r.next().await.unwrap(), Event::Binary(Bytes::from_static(b"small")));
+        assert_eq!(r.buf.capacity(), 0);
+        tx.write_all(&masked(OP_BINARY, true, b"one")).await.unwrap();
+        tx.write_all(&masked(OP_BINARY, true, b"two")).await.unwrap();
+        tx.flush().await.unwrap();
+        assert_eq!(r.next().await.unwrap(), Event::Binary(Bytes::from_static(b"one")));
+        assert_eq!(r.next().await.unwrap(), Event::Binary(Bytes::from_static(b"two")), "pipelined data kept");
     }
 
     #[tokio::test]

@@ -72,7 +72,9 @@ impl Conn {
                     }
                     if buf.len() >= 4 + n {
                         buf.advance(4);
-                        return Inbound::Frame(buf.split_to(n).freeze());
+                        let frame = buf.split_to(n).freeze();
+                        ws::release_if_drained(buf);
+                        return Inbound::Frame(frame);
                     }
                     buf.reserve(4 + n - buf.len());
                 }
