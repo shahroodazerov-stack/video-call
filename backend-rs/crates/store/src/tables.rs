@@ -1,0 +1,131 @@
+//! The redb tables. Every table maps raw byte keys to raw byte values (`codec` defines the layouts).
+//!
+//! | Table | Key | Value |
+//! |---|---|---|
+//! | `meta` | name | schema version (u32) / last mailbox seq (u64) |
+//! | `users` | user[16] | user record |
+//! | `users_by_phone` | phone_hash[32] | user[16] |
+//! | `users_by_credential` | credential id | user[16] |
+//! | `passkeys` | credential id | passkey record |
+//! | `passkeys_by_user` | user[16] ‖ ts(created_at)[8] ‖ credential id | — |
+//! | `identity_keys` | user[16] | identity record |
+//! | `devices` | user[16] ‖ device | device record |
+//! | `device_keys` | user[16] ‖ device | counters, last-resort id, newest two signed prekeys |
+//! | `one_time_prekeys` | user[16] ‖ device ‖ key_id[4] | public key |
+//! | `pq_prekeys` | user[16] ‖ device ‖ key_id[4] | kind, public key, signature |
+//! | `verifications` | id[16] | verification record |
+//! | `verifications_expiry` | ts(expires)[8] ‖ id[16] | — |
+//! | `challenges` | nonce[32] | challenge record |
+//! | `challenges_expiry` | ts(expires)[8] ‖ nonce[32] | — |
+//! | `challenges_by_user` | user[16] ‖ nonce[32] | — |
+//! | `provisioning` | id[16] | expiry, envelope |
+//! | `provisioning_expiry` | ts(expires)[8] ‖ id[16] | — |
+//! | `history` | user[16] ‖ transfer[16] ‖ idx[4] | expiry, data |
+//! | `history_expiry` | ts(expires)[8] ‖ user[16] ‖ transfer[16] ‖ idx[4] | — |
+//! | `mailbox` | user[16] ‖ device ‖ seq[8] | envelope record |
+//! | `mailbox_by_message` | user[16] ‖ device ‖ message[16] | seq[8] |
+//! | `mailbox_expiry` | ts(expires)[8] ‖ user[16] ‖ device ‖ seq[8] | — |
+//! | `media` | id[16] | media record (with the recorded-chunk count) |
+//! | `media_chunks` | media[16] ‖ index[4] | chunk record |
+//! | `media_by_owner` | owner[16] ‖ media[16] | — |
+//! | `usernames` | user[16] | claimed_at, name |
+//! | `usernames_by_name` | name | user[16] |
+//! | `discovery` | user[16] | bucket, tag |
+//! | `discovery_by_tag` | tag[32] | user[16] |
+//! | `discovery_by_bucket` | bucket[2] ‖ user[16] | tag[32] |
+//! | `account_deletions` | user[16] | channel, deleted_at |
+
+use redb::TableDefinition;
+
+pub(crate) type Def = TableDefinition<'static, &'static [u8], &'static [u8]>;
+
+/// Table ids (index into [`DEFS`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(usize)]
+pub(crate) enum T {
+    Meta,
+    Users,
+    UsersByPhone,
+    UsersByCredential,
+    Passkeys,
+    PasskeysByUser,
+    Identity,
+    Devices,
+    DeviceKeys,
+    OneTime,
+    Pq,
+    Verifications,
+    VerificationsExpiry,
+    Challenges,
+    ChallengesExpiry,
+    ChallengesByUser,
+    Provisioning,
+    ProvisioningExpiry,
+    History,
+    HistoryExpiry,
+    Mailbox,
+    MailboxByMessage,
+    MailboxExpiry,
+    Media,
+    MediaChunks,
+    MediaByOwner,
+    Usernames,
+    UsernamesByName,
+    Discovery,
+    DiscoveryByTag,
+    DiscoveryByBucket,
+    Deletions,
+}
+
+/// Number of tables.
+pub(crate) const COUNT: usize = T::Deletions as usize + 1;
+
+/// Definitions, in [`T`] order.
+pub(crate) const DEFS: [Def; COUNT] = [
+    TableDefinition::new("meta"),
+    TableDefinition::new("users"),
+    TableDefinition::new("users_by_phone"),
+    TableDefinition::new("users_by_credential"),
+    TableDefinition::new("passkeys"),
+    TableDefinition::new("passkeys_by_user"),
+    TableDefinition::new("identity_keys"),
+    TableDefinition::new("devices"),
+    TableDefinition::new("device_keys"),
+    TableDefinition::new("one_time_prekeys"),
+    TableDefinition::new("pq_prekeys"),
+    TableDefinition::new("verifications"),
+    TableDefinition::new("verifications_expiry"),
+    TableDefinition::new("challenges"),
+    TableDefinition::new("challenges_expiry"),
+    TableDefinition::new("challenges_by_user"),
+    TableDefinition::new("provisioning"),
+    TableDefinition::new("provisioning_expiry"),
+    TableDefinition::new("history"),
+    TableDefinition::new("history_expiry"),
+    TableDefinition::new("mailbox"),
+    TableDefinition::new("mailbox_by_message"),
+    TableDefinition::new("mailbox_expiry"),
+    TableDefinition::new("media"),
+    TableDefinition::new("media_chunks"),
+    TableDefinition::new("media_by_owner"),
+    TableDefinition::new("usernames"),
+    TableDefinition::new("usernames_by_name"),
+    TableDefinition::new("discovery"),
+    TableDefinition::new("discovery_by_tag"),
+    TableDefinition::new("discovery_by_bucket"),
+    TableDefinition::new("account_deletions"),
+];
+
+/// The definition of `t`.
+#[inline]
+pub(crate) fn def(t: T) -> Def {
+    DEFS[t as usize]
+}
+
+/// `meta` key of the schema version.
+pub(crate) const META_SCHEMA: &[u8] = b"schema_version";
+/// `meta` key of the last assigned mailbox seq.
+pub(crate) const META_MAILBOX_SEQ: &[u8] = b"mailbox_seq";
+
+/// The on-disk schema version this build reads and writes.
+pub(crate) const SCHEMA_VERSION: u32 = 1;

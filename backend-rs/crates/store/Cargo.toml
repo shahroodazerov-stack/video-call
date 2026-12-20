@@ -1,0 +1,24 @@
+[package]
+name = "aether-store"
+description = "Embedded ACID persistence of the Aether gateway (accounts, prekeys, mailbox, media metadata, directory) on redb, with a single group-commit writer thread."
+version.workspace = true
+edition.workspace = true
+# redb 5 needs Rust 1.90; the rest of the workspace builds with 1.85.
+rust-version = "1.90"
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+aether-core.workspace = true
+bytes.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["sync"] }
+redb = { version = "5.0.1", default-features = false, features = ["std"] }
+tempfile = "3.27"
+tracing = { version = "0.1.45", default-features = false, features = ["std"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros", "time"] }

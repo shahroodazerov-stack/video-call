@@ -1,0 +1,21 @@
+[package]
+name = "aether-codec"
+description = "The 1-byte-header payload framing (raw or magicless zstd with the chat_v1 dictionary) shared bit-for-bit with the Android client and the Go gateway."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+thiserror.workspace = true
+# Pure-Rust zstd (no C, no build script, `#![forbid(unsafe_code)]`, zero dependencies): dictionary compression into
+# magicless frames without dictionary id or checksum, and capped decompression. Frames it writes are verified to
+# decode with reference libzstd (what zstd-jni runs on Android) and with the Go gateway's klauspost decoder.
+zstd-rs = "0.1.0"
+
+[dev-dependencies]
+sha2.workspace = true

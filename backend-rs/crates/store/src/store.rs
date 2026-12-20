@@ -1,0 +1,351 @@
+//! The store handle: opening, the read path, the write path into the group-commit writer, stats and shutdown.
+
+use crate::error::{Corrupt, OpErr, StoreError};
+use crate::tables::{COUNT, DEFS, META_MAILBOX_SEQ, META_SCHEMA, SCHEMA_VERSION, T, def};
+use crate::writer::{self, Counters, Msg, Shared, TypedJob, W, WriterConfig};
+use aether_core::Clock;
+use redb::{ReadOnlyTable, ReadableDatabase, ReadableTable};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc;
+use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
+use std::time::Duration;
+use tokio::sync::{Semaphore, oneshot};
+
+/// When a committed write becomes durable.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Durability {
+    /// Every batch is fsynced before its waiters are answered (a crash loses nothing that was acknowledged).
+    #[default]
+    Immediate,
+    /// Batches are committed without fsync and made durable at most `flush_interval` later (or by
+    /// [`Store::flush`] / [`Store::close`]). A crash can lose the last `flush_interval` of acknowledged writes but
+    /// never leaves a partial transaction.
+    Eventual,
+}
+
+/// Store configuration.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StoreOptions {
+    /// redb page cache, in bytes (default 32 MiB).
+    pub cache_bytes: usize,
+    /// Commit durability (default [`Durability::Immediate`]).
+    pub durability: Durability,
+    /// Most operations applied in one write transaction (default 256, minimum 1).
+    pub max_batch: usize,
+    /// Most operations queued for the writer; further writers wait (async backpressure). Default 4096.
+    pub max_queue: usize,
+    /// [`Durability::Eventual`] only: the longest a committed batch stays non-durable (default 1 s).
+    pub flush_interval: Duration,
+    /// redb quick-repair: commits also persist the allocator state (2-phase commit, about one extra fsync) so a
+    /// restart after a crash does not walk the whole file. Default `false`.
+    pub quick_repair: bool,
+}
+
+impl Default for StoreOptions {
+    fn default() -> Self {
+        StoreOptions {
+            cache_bytes: 32 << 20,
+            durability: Durability::Immediate,
+            max_batch: 256,
+            max_queue: 4096,
+            flush_interval: Duration::from_secs(1),
+            quick_repair: false,
+        }
+    }
+}
+
+/// Writer counters, for metrics.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct StoreStats {
+    /// Write transactions committed (batches plus durability flushes).
+    pub commits: u64,
+    /// Write operations applied.
+    pub ops: u64,
+    /// Largest number of operations applied in one transaction so far.
+    pub max_batch_seen: u64,
+    /// Operations queued and not yet taken by the writer.
+    pub queue_depth: u64,
+    /// Size of the database file in bytes.
+    pub file_bytes: u64,
+}
+
+/// The embedded store. Cheap to clone (one `Arc`); every clone is the same database.
+///
+/// Reads are synchronous and run on the caller's thread in a redb read transaction (a consistent snapshot).
+/// Writes are `async` and run on the single writer thread, group-committed.
+#[derive(Clone)]
+pub struct Store {
+    inner: Arc<Inner>,
+}
+
+struct Inner {
+    shared: Arc<Shared>,
+    sender: mpsc::Sender<Msg>,
+    permits: Arc<Semaphore>,
+    closed: AtomicBool,
+    clock: Clock,
+    path: PathBuf,
+    thread: Mutex<Option<JoinHandle<()>>>,
+    /// Keeps a temporary database's directory alive; dropped last.
+    _temp: Option<tempfile::TempDir>,
+}
+
+impl Drop for Inner {
+    fn drop(&mut self) {
+        let (tx, _rx) = oneshot::channel();
+        let _ = self.sender.send(Msg::Shutdown(tx));
+        let handle = self.thread.lock().ok().and_then(|mut h| h.take());
+        if let Some(h) = handle {
+            // The writer finishes the queued batch, makes it durable and exits; nothing else can be queued.
+            let _ = h.join();
+        }
+    }
+}
+
+impl std::fmt::Debug for Store {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Store").field("path", &self.inner.path).finish_non_exhaustive()
+    }
+}
+
+const WRITER_STACK: usize = 512 << 10;
+
+impl Store {
+    /// Opens (creating if needed) the database file at `path`.
+    ///
+    /// Refuses a file whose schema version is newer than this build. After an unclean shutdown redb repairs the
+    /// file during the open (progress is logged).
+    pub fn open(path: &Path, opts: StoreOptions, clock: Clock) -> Result<Store, StoreError> {
+        Store::open_at(path.to_path_buf(), opts, clock, None)
+    }
+
+    /// A database in a fresh temporary directory, deleted when the last handle is dropped (tests).
+    /// Uses [`Durability::Eventual`]: a temporary database has nothing to make durable.
+    pub fn open_temporary(clock: Clock) -> Result<Store, StoreError> {
+        Store::open_temporary_with(StoreOptions { durability: Durability::Eventual, ..StoreOptions::default() }, clock)
+    }
+
+    /// Like [`Store::open_temporary`] with explicit options.
+    pub fn open_temporary_with(opts: StoreOptions, clock: Clock) -> Result<Store, StoreError> {
+        let dir = tempfile::Builder::new().prefix("aether-store-").tempdir().map_err(StoreError::io)?;
+        let path = dir.path().join("aether.redb");
+        Store::open_at(path, opts, clock, Some(dir))
+    }
+
+    fn open_at(
+        path: PathBuf,
+        opts: StoreOptions,
+        clock: Clock,
+        temp: Option<tempfile::TempDir>,
+    ) -> Result<Store, StoreError> {
+        let mut builder = redb::Database::builder();
+        builder.set_cache_size(opts.cache_bytes);
+        builder.set_repair_callback(|s| {
+            tracing::warn!(progress = s.progress(), "store: repairing the database after an unclean shutdown");
+        });
+        let db = builder.create(&path).map_err(StoreError::io)?;
+        let seq = init_schema(&db)?;
+        let shared = Arc::new(Shared { db, stats: Counters::default() });
+        let (sender, rx) = mpsc::channel();
+        let cfg = WriterConfig {
+            max_batch: opts.max_batch.max(1),
+            eventual: opts.durability == Durability::Eventual,
+            flush_interval: opts.flush_interval,
+            quick_repair: opts.quick_repair,
+        };
+        let writer_shared = shared.clone();
+        let writer_clock = clock.clone();
+        let thread = std::thread::Builder::new()
+            .name("aether-store-writer".into())
+            .stack_size(WRITER_STACK)
+            .spawn(move || writer::run(writer_shared, rx, cfg, seq, writer_clock))
+            .map_err(StoreError::io)?;
+        tracing::info!(path = %path.display(), mailbox_seq = seq, "store: opened");
+        Ok(Store {
+            inner: Arc::new(Inner {
+                shared,
+                sender,
+                permits: Arc::new(Semaphore::new(opts.max_queue.max(1))),
+                closed: AtomicBool::new(false),
+                clock,
+                path,
+                thread: Mutex::new(Some(thread)),
+                _temp: temp,
+            }),
+        })
+    }
+
+    /// The database file.
+    pub fn path(&self) -> &Path {
+        &self.inner.path
+    }
+
+    /// The store clock.
+    pub fn clock(&self) -> &Clock {
+        &self.inner.clock
+    }
+
+    /// Writer counters and the file size.
+    pub fn stats(&self) -> StoreStats {
+        let c = &self.inner.shared.stats;
+        StoreStats {
+            commits: c.commits.load(Ordering::Relaxed),
+            ops: c.ops.load(Ordering::Relaxed),
+            max_batch_seen: c.max_batch_seen.load(Ordering::Relaxed),
+            queue_depth: c.queue_depth.load(Ordering::Relaxed),
+            file_bytes: std::fs::metadata(&self.inner.path).map(|m| m.len()).unwrap_or(0),
+        }
+    }
+
+    /// Makes every write acknowledged so far durable (a no-op with [`Durability::Immediate`]).
+    pub async fn flush(&self) -> Result<(), StoreError> {
+        let (tx, rx) = oneshot::channel();
+        self.inner.sender.send(Msg::Flush(tx)).map_err(|_| StoreError::Closed)?;
+        rx.await.map_err(|_| StoreError::Closed)?
+    }
+
+    /// Stops accepting writes, lets the writer finish the queued ones, makes them durable and stops the writer.
+    /// Reads keep working until the last handle is dropped (which releases the file).
+    pub async fn close(&self) -> Result<(), StoreError> {
+        if self.inner.closed.swap(true, Ordering::AcqRel) {
+            return Ok(());
+        }
+        let (tx, rx) = oneshot::channel();
+        self.inner.sender.send(Msg::Shutdown(tx)).map_err(|_| StoreError::Closed)?;
+        rx.await.map_err(|_| StoreError::Closed)?
+    }
+
+    /// Runs `f` on the writer thread inside the current batch transaction.
+    pub(crate) async fn write<R, F>(&self, f: F) -> Result<R, StoreError>
+    where
+        R: Send + 'static,
+        F: FnOnce(&mut W<'_>) -> Result<R, OpErr> + Send + 'static,
+    {
+        if self.inner.closed.load(Ordering::Acquire) {
+            return Err(StoreError::Closed);
+        }
+        let permit = self.inner.permits.clone().acquire_owned().await.map_err(|_| StoreError::Closed)?;
+        let (tx, rx) = oneshot::channel();
+        let job = Box::new(TypedJob { f: Some(f), out: None, reply: Some(tx), _permit: permit });
+        let depth = &self.inner.shared.stats.queue_depth;
+        depth.fetch_add(1, Ordering::Relaxed);
+        if self.inner.sender.send(Msg::Job(job)).is_err() {
+            depth.fetch_sub(1, Ordering::Relaxed);
+            return Err(StoreError::Closed);
+        }
+        rx.await.map_err(|_| StoreError::Closed)?
+    }
+
+    /// Begins a read snapshot.
+    pub(crate) fn rtx(&self) -> Result<Rtx, StoreError> {
+        Ok(Rtx(self.inner.shared.db.begin_read()?))
+    }
+}
+
+/// A read snapshot.
+pub(crate) struct Rtx(redb::ReadTransaction);
+
+pub(crate) type RoTable = ReadOnlyTable<&'static [u8], &'static [u8]>;
+
+impl Rtx {
+    pub(crate) fn t(&self, t: T) -> Result<RoTable, StoreError> {
+        Ok(self.0.open_table(def(t))?)
+    }
+}
+
+/// Decodes the value under `k` in a read-only table.
+pub(crate) fn rget<X>(
+    t: &RoTable,
+    k: &[u8],
+    f: impl FnOnce(&[u8]) -> Result<X, Corrupt>,
+) -> Result<Option<X>, StoreError> {
+    match t.get(k)? {
+        Some(g) => Ok(Some(f(g.value())?)),
+        None => Ok(None),
+    }
+}
+
+/// Up to `limit` entries with `lo <= key < hi` (`hi = None`: unbounded) of a read-only table, mapped by `f`
+/// (`None` skips the entry).
+pub(crate) fn rscan<X>(
+    t: &RoTable,
+    lo: &[u8],
+    hi: Option<&[u8]>,
+    limit: usize,
+    mut f: impl FnMut(&[u8], &[u8]) -> Result<Option<X>, Corrupt>,
+) -> Result<Vec<X>, StoreError> {
+    let mut out = Vec::new();
+    if limit == 0 {
+        return Ok(out);
+    }
+    for item in t.range(writer::bounds(lo, hi))? {
+        let (k, v) = item?;
+        if let Some(x) = f(k.value(), v.value())? {
+            out.push(x);
+            if out.len() >= limit {
+                break;
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// Every entry of a read-only table whose key starts with `prefix`, mapped by `f`.
+pub(crate) fn rscan_prefix<X>(
+    t: &RoTable,
+    prefix: &[u8],
+    f: impl FnMut(&[u8], &[u8]) -> Result<Option<X>, Corrupt>,
+) -> Result<Vec<X>, StoreError> {
+    let hi = writer::successor(prefix);
+    rscan(t, prefix, hi.as_deref(), usize::MAX, f)
+}
+
+/// Creates every table, checks the schema version and loads the mailbox seq.
+fn init_schema(db: &redb::Database) -> Result<u64, StoreError> {
+    let txn = db.begin_write()?;
+    let seq;
+    {
+        for d in DEFS.iter().take(COUNT) {
+            txn.open_table(*d)?;
+        }
+        let mut meta = txn.open_table(def(T::Meta))?;
+        let version = match meta.get(META_SCHEMA)? {
+            Some(v) => Some(<[u8; 4]>::try_from(v.value()).map(u32::from_be_bytes).map_err(|_| Corrupt("meta"))?),
+            None => None,
+        };
+        match version {
+            None => {
+                meta.insert(META_SCHEMA, &SCHEMA_VERSION.to_be_bytes()[..])?;
+            }
+            Some(v) if v > SCHEMA_VERSION => {
+                return Err(StoreError::Io(format!(
+                    "database schema version {v} is newer than this binary ({SCHEMA_VERSION})"
+                )));
+            }
+            Some(v) if v < SCHEMA_VERSION => {
+                return Err(StoreError::Io(format!("database schema version {v} is not supported")));
+            }
+            Some(_) => {}
+        }
+        seq = match meta.get(META_MAILBOX_SEQ)? {
+            Some(v) => writer::meta_u64_decode(v.value())?,
+            None => 0,
+        };
+    }
+    txn.commit().map_err(StoreError::io)?;
+    Ok(seq)
+}
+
+impl aether_core::token::DeviceAuthKeys for Store {
+    fn device_auth_key(&self, user: &aether_core::Ulid, device: u8) -> Option<Vec<u8>> {
+        match self.device_auth_key_of(user, device) {
+            Ok(k) => k,
+            Err(e) => {
+                tracing::warn!(error = %e, "store: device auth key lookup failed");
+                None
+            }
+        }
+    }
+}

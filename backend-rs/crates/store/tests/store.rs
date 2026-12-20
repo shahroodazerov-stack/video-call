@@ -1,0 +1,233 @@
+//! End-to-end behaviour of the embedded store: the account lifecycle, single-use auth state, prekey bundles, the
+//! mailbox, media rows, expiry sweeping, persistence across reopen and group commit under concurrency.
+
+use aether_core::{Clock, Ulid};
+use aether_store::*;
+use bytes::Bytes;
+use std::time::Duration;
+
+const T0: i64 = 1_800_000_000_000;
+
+fn store() -> (Store, Clock) {
+    let clock = Clock::manual(T0);
+    (Store::open_temporary(clock.clone()).expect("open"), clock)
+}
+
+fn registration(phone: u8) -> Registration {
+    let id = Ulid::new();
+    Registration {
+        user: User { id, phone_hash: Some(vec![phone; 32]), created_at: T0, ..User::default() },
+        identity_key: vec![5; 32],
+        identity_agreement: None,
+        primary: Device {
+            user_id: id,
+            device_id: 1,
+            auth_key: vec![9; 32],
+            registration_id: 42,
+            created_at: T0,
+            last_seen_at: T0,
+            ..Device::default()
+        },
+    }
+}
+
+fn envelope(user: Ulid, device: u8, payload: &'static [u8]) -> Envelope {
+    Envelope {
+        user_id: user,
+        device_id: device,
+        message_id: Ulid::new(),
+        payload: Bytes::from_static(payload),
+        server_ts: T0,
+        expires_at: T0 + 3_600_000,
+        ..Envelope::default()
+    }
+}
+
+#[tokio::test]
+async fn registration_and_devices() {
+    let (s, _) = store();
+    let reg = registration(1);
+    let user = s.register(reg.clone()).await.expect("register");
+    assert_eq!(s.user_by_phone_hash(&[1; 32]).expect("by phone").id, user.id);
+    // Re-registering the number keeps the account id (Go semantics) and replaces the primary device.
+    let again = s.register(registration(1)).await.expect("re-register");
+    assert_eq!(again.id, user.id);
+    assert_eq!(s.identity_key(user.id).expect("identity"), vec![5; 32]);
+    assert_eq!(aether_core::token::DeviceAuthKeys::device_auth_key(&s, &user.id, 1), Some(vec![9; 32]));
+
+    let mut ids = Vec::new();
+    for _ in 0..5 {
+        let d = s
+            .add_device(Device { user_id: user.id, auth_key: vec![7; 32], registration_id: 1, ..Device::default() })
+            .await
+            .expect("companion");
+        ids.push(d.device_id);
+    }
+    assert_eq!(ids, vec![2, 3, 4, 5, 6]);
+    assert!(matches!(
+        s.add_device(Device { user_id: user.id, auth_key: vec![7; 32], registration_id: 1, ..Device::default() }).await,
+        Err(StoreError::DeviceLimit)
+    ));
+    s.remove_device(user.id, 4).await.expect("remove");
+    assert_eq!(s.list_devices(user.id).expect("list").len(), 5);
+    assert!(matches!(s.get_device(user.id, 4), Err(StoreError::NotFound)));
+    let d = s
+        .add_device(Device { user_id: user.id, auth_key: vec![7; 32], registration_id: 1, ..Device::default() })
+        .await
+        .expect("reuse id");
+    assert_eq!(d.device_id, 4);
+}
+
+#[tokio::test]
+async fn challenges_are_single_use_and_expire() {
+    let (s, clock) = store();
+    let c = Challenge {
+        nonce: vec![3; 32],
+        purpose: ChallengePurpose::Device,
+        user_id: Ulid::new(),
+        device_id: 1,
+        expires_at: T0 + 60_000,
+    };
+    s.put_challenge(c.clone()).await.expect("put");
+    assert_eq!(s.take_challenge(&[3; 32], clock.now_ms()).await.expect("take"), c);
+    assert!(matches!(s.take_challenge(&[3; 32], clock.now_ms()).await, Err(StoreError::NotFound)));
+
+    s.put_challenge(Challenge { nonce: vec![4; 32], ..c }).await.expect("put");
+    clock.advance(Duration::from_secs(61));
+    assert!(s.take_challenge(&[4; 32], clock.now_ms()).await.is_err());
+}
+
+#[tokio::test]
+async fn prekey_bundles_consume_one_time_keys() {
+    let (s, _) = store();
+    let user = s.register(registration(2)).await.expect("register");
+    let up = PreKeyUpload {
+        signed_pre_key: Some(SignedPreKey { key_id: 1, public_key: vec![1; 32], signature: vec![2; 64] }),
+        one_time_pre_keys: (1..=3).map(|i| OneTimePreKey { key_id: i, public_key: vec![i as u8; 32] }).collect(),
+        pq_pre_keys: Vec::new(),
+        last_resort_pq: Some(PqPreKey {
+            key_id: 99,
+            public_key: vec![8; 1184],
+            signature: vec![3; 64],
+            last_resort: true,
+        }),
+    };
+    s.put_pre_keys(user.id, 1, up).await.expect("upload");
+    assert_eq!(s.pre_key_counts(user.id, 1).expect("counts").one_time, 3);
+    let mut seen = Vec::new();
+    for _ in 0..4 {
+        let b = s.take_bundle(user.id, 1).await.expect("bundle");
+        assert_eq!(b.signed_pre_key.key_id, 1);
+        assert_eq!(b.registration_id, 42);
+        assert_eq!(b.pq_pre_key.as_ref().map(|k| k.key_id), Some(99), "last resort keeps serving");
+        seen.push(b.one_time_pre_key.map(|k| k.key_id));
+    }
+    assert_eq!(seen, vec![Some(1), Some(2), Some(3), None]);
+    assert_eq!(s.pre_key_counts(user.id, 1).expect("counts").one_time, 0);
+}
+
+#[tokio::test]
+async fn mailbox_orders_filters_and_acks() {
+    let (s, clock) = store();
+    let user = s.register(registration(3)).await.expect("register");
+    let a = envelope(user.id, 1, b"a");
+    let mut later = envelope(user.id, 1, b"later");
+    later.deliver_at = T0 + 10_000;
+    let b = envelope(user.id, 1, b"b");
+    let other = envelope(user.id, 2, b"other device");
+    s.enqueue(vec![a.clone(), later.clone(), b.clone(), other]).await.expect("enqueue");
+
+    let now = clock.now_ms();
+    let p = s.pending(user.id, 1, 0, now, 100).expect("pending");
+    assert_eq!(p.iter().map(|e| e.payload.clone()).collect::<Vec<_>>(), vec![Bytes::from("a"), Bytes::from("b")]);
+    assert!(p[0].seq < p[1].seq, "global seq is monotonic");
+    let after_first = s.pending(user.id, 1, p[0].seq, now, 100).expect("after");
+    assert_eq!(after_first.len(), 1);
+
+    clock.advance(Duration::from_secs(11));
+    assert_eq!(s.pending(user.id, 1, 0, clock.now_ms(), 100).expect("pending").len(), 3);
+    assert_eq!(s.ack(user.id, 1, &[a.message_id, b.message_id, Ulid::new()]).await.expect("ack"), 2);
+    let left = s.pending(user.id, 1, 0, clock.now_ms(), 100).expect("pending");
+    assert_eq!(left.len(), 1);
+    assert_eq!(left[0].message_id, later.message_id);
+
+    clock.advance(Duration::from_secs(3600));
+    assert!(s.pending(user.id, 1, 0, clock.now_ms(), 100).expect("pending").is_empty(), "expired");
+    let swept = s.sweep(clock.now_ms(), 10_000).await;
+    assert!(swept.mailbox >= 1, "{swept:?}");
+}
+
+#[tokio::test]
+async fn account_deletion_cascades() {
+    let (s, clock) = store();
+    let user = s.register(registration(4)).await.expect("register");
+    s.enqueue(vec![envelope(user.id, 1, b"x")]).await.expect("enqueue");
+    s.delete_account(AccountDeletion { user_id: user.id, channel: DeletionChannel::InApp, deleted_at: T0 })
+        .await
+        .expect("delete");
+    assert!(matches!(s.get_user(user.id), Err(StoreError::NotFound)));
+    assert!(matches!(s.user_by_phone_hash(&[4; 32]), Err(StoreError::NotFound)));
+    assert!(s.list_devices(user.id).expect("devices").is_empty());
+    assert!(s.pending(user.id, 1, 0, clock.now_ms(), 10).expect("mailbox").is_empty());
+    assert_eq!(s.account_deletion(user.id).expect("audit").channel, DeletionChannel::InApp);
+    // The phone number is free again.
+    s.register(registration(4)).await.expect("re-register");
+}
+
+#[tokio::test]
+async fn usernames_are_unique() {
+    let (s, _) = store();
+    let a = s.register(registration(5)).await.expect("a");
+    let b = s.register(registration(6)).await.expect("b");
+    s.set_username(a.id, "alice").await.expect("set");
+    assert!(matches!(s.set_username(b.id, "alice").await, Err(StoreError::Conflict)));
+    assert!(matches!(s.set_username(b.id, "9bad").await, Err(StoreError::InvalidInput(_))));
+    assert_eq!(s.user_by_username("alice").expect("lookup"), a.id);
+    s.set_username(a.id, "alice2").await.expect("rename");
+    s.set_username(b.id, "alice").await.expect("freed");
+}
+
+#[tokio::test]
+async fn data_survives_reopen() {
+    let dir = tempfile::tempdir().expect("dir");
+    let path = dir.path().join("a.redb");
+    let clock = Clock::manual(T0);
+    let user;
+    let first_seq;
+    {
+        let s = Store::open(&path, StoreOptions::default(), clock.clone()).expect("open");
+        user = s.register(registration(7)).await.expect("register");
+        s.enqueue(vec![envelope(user.id, 1, b"persist")]).await.expect("enqueue");
+        first_seq = s.pending(user.id, 1, 0, T0, 10).expect("pending")[0].seq;
+        s.close().await.expect("close");
+    }
+    let s = Store::open(&path, StoreOptions::default(), clock).expect("reopen");
+    assert_eq!(s.get_user(user.id).expect("user").id, user.id);
+    s.enqueue(vec![envelope(user.id, 1, b"next")]).await.expect("enqueue");
+    let p = s.pending(user.id, 1, 0, T0, 10).expect("pending");
+    assert_eq!(p.len(), 2);
+    assert!(p[1].seq > first_seq, "seq keeps rising across restarts");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn concurrent_writes_are_group_committed() {
+    let (s, _) = store();
+    let user = s.register(registration(8)).await.expect("register");
+    let mut tasks = Vec::new();
+    for _ in 0..64 {
+        let s = s.clone();
+        tasks.push(tokio::spawn(async move {
+            for _ in 0..16 {
+                s.enqueue(vec![envelope(user.id, 1, b"m")]).await.expect("enqueue");
+            }
+        }));
+    }
+    for t in tasks {
+        t.await.expect("task");
+    }
+    let p = s.pending(user.id, 1, 0, T0, 10_000).expect("pending");
+    assert_eq!(p.len(), 1024);
+    assert!(p.windows(2).all(|w| w[0].seq < w[1].seq));
+    let st = s.stats();
+    assert!(st.commits < st.ops, "batched: {st:?}");
+}
