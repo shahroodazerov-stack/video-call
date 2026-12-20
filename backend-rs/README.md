@@ -75,6 +75,7 @@ Gateway-only knobs:
 | `AETHER_BACKUP_DIR` | (off) | Online backups (see *Backups*). |
 | `AETHER_BACKUP_INTERVAL` | `24h` | Time between backups (Go duration, at least `1m`). |
 | `AETHER_BACKUP_KEEP` | 7 | Snapshots kept. |
+| `AETHER_METRICS_ADDR` | (off) | Plain-HTTP `GET /metrics` (Prometheus text), e.g. `127.0.0.1:9464`. No authentication: keep it on loopback or a VPN. |
 | `AETHER_LOG` | `info` | A level, or per-crate filters such as `warn,aether_relay=debug`. |
 
 ## Backups
@@ -95,6 +96,23 @@ mount the disk at `/var/lib/private/aether-backup` and set `AETHER_BACKUP_DIR=/v
 To restore, stop the service, copy `snapshots/<stamp>/aether.redb` and `snapshots/<stamp>/secrets/` into the data
 directory and the mirror into `<data dir>/blobs/`, then start it. On the development container a snapshot of 33 000
 entries took 30 ms while `loadgen` ran, and a gateway started from it resumed at the same mailbox sequence.
+
+## Metrics
+
+With `AETHER_METRICS_ADDR` set, `GET /metrics` serves, from counters the services already keep (a scrape is a few
+atomic loads and two `/proc` reads):
+
+- the process: RSS, peak RSS, CPU seconds and threads;
+- connections per transport (open, accepted, refused at the limit, failed TLS handshakes) and running relay sessions;
+- storage: commits, operations, writer queue depth, file size;
+- push wake-ups by outcome and queue depth;
+- TURN allocations, relayed bytes and packets, drops, authentication failures;
+- backups: time and duration of the last success, failures.
+
+Worth alerting on:
+- `aether_store_queue_depth` staying above a few thousand (disk too slow; `/readyz` fails at 50 000);
+- `time() - aether_backup_last_success_timestamp_seconds` above twice the interval;
+- `process_resident_memory_bytes` nearing the unit's `MemoryHigh`.
 
 ## Measured cost
 

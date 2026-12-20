@@ -19,6 +19,8 @@
 use aether_store::Store;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// Where a backup goes and what it copies.
@@ -55,8 +57,19 @@ const DB_FILE: &str = "aether.redb";
 /// The first backup runs this long after start-up (or one interval, if shorter), away from the start-up work.
 const FIRST_RUN_AFTER: Duration = Duration::from_secs(300);
 
+/// Outcome of the latest runs, for `/metrics`.
+#[derive(Debug, Default)]
+pub struct Status {
+    /// Unix seconds of the last successful run (0 = none yet).
+    pub last_success: AtomicI64,
+    /// Duration of the last successful run.
+    pub last_duration_ms: AtomicU64,
+    /// Failed runs since start.
+    pub failures: AtomicU64,
+}
+
 /// Runs a backup every `every` until the process exits. Failures are logged and retried at the next interval.
-pub async fn run_periodically(store: Store, plan: Plan, every: Duration) {
+pub async fn run_periodically(store: Store, plan: Plan, every: Duration, status: Arc<Status>) {
     let start = tokio::time::Instant::now() + FIRST_RUN_AFTER.min(every);
     let mut tick = tokio::time::interval_at(start, every);
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -65,7 +78,15 @@ pub async fn run_periodically(store: Store, plan: Plan, every: Duration) {
         let started = std::time::Instant::now();
         let (store, plan) = (store.clone(), plan.clone());
         let now = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
-        match tokio::task::spawn_blocking(move || run_once(&store, &plan, now)).await {
+        let result = tokio::task::spawn_blocking(move || run_once(&store, &plan, now)).await;
+        let took_ms = started.elapsed().as_millis() as u64;
+        if matches!(result, Ok(Ok(_))) {
+            status.last_success.store(now, Ordering::Relaxed);
+            status.last_duration_ms.store(took_ms, Ordering::Relaxed);
+        } else {
+            status.failures.fetch_add(1, Ordering::Relaxed);
+        }
+        match result {
             Ok(Ok(r)) => tracing::info!(
                 snapshot = %r.snapshot.display(),
                 entries = r.entries,
@@ -73,7 +94,7 @@ pub async fn run_periodically(store: Store, plan: Plan, every: Duration) {
                 blob_bytes = r.blob_bytes,
                 blobs_retired = r.blobs_retired,
                 snapshots_pruned = r.snapshots_pruned,
-                took_ms = started.elapsed().as_millis() as u64,
+                took_ms,
                 "backup: done"
             ),
             Ok(Err(e)) => tracing::error!(error = %e, "backup: failed"),

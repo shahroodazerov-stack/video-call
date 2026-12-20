@@ -103,6 +103,8 @@ pub struct Config {
     pub backup_interval: Duration,
     /// Snapshots kept (`AETHER_BACKUP_KEEP`, default 7).
     pub backup_keep: usize,
+    /// Plain-HTTP `GET /metrics` listener (`AETHER_METRICS_ADDR`, e.g. `127.0.0.1:9464`; empty disables it).
+    pub metrics_addr: Option<SocketAddr>,
     /// Log filter (`AETHER_LOG`, default `info`).
     pub log: String,
 }
@@ -220,6 +222,10 @@ pub fn load_from(get: impl Fn(&str) -> String) -> Result<Config, ConfigError> {
         .and_then(|d| if d < Duration::from_secs(60) { Err("must be at least 1m".into()) } else { Ok(d) })
         .map_err(|e| err("AETHER_BACKUP_INTERVAL", e))?;
     let backup_keep = usize_or(&get("AETHER_BACKUP_KEEP"), 7, 1, 1_000).map_err(|e| err("AETHER_BACKUP_KEEP", e))?;
+    let metrics_addr = match get("AETHER_METRICS_ADDR") {
+        v if v.is_empty() => None,
+        v => Some(parse_addr(&v).map_err(|e| err("AETHER_METRICS_ADDR", e))?),
+    };
     let opt_addr = |k: &str| -> Result<Option<SocketAddr>, ConfigError> {
         let v = get(k);
         if v.is_empty() { Ok(None) } else { parse_addr(&v).map(Some).map_err(|e| err(k, e)) }
@@ -289,6 +295,7 @@ pub fn load_from(get: impl Fn(&str) -> String) -> Result<Config, ConfigError> {
         backup_dir,
         backup_interval,
         backup_keep,
+        metrics_addr,
         log: or("AETHER_LOG", "info"),
     })
 }
@@ -476,6 +483,10 @@ mod tests {
         assert_eq!((on.backup_interval, on.backup_keep), (Duration::from_secs(6 * 3600), 28));
         assert!(load(&[("AETHER_BACKUP_INTERVAL", "30s")]).is_err());
         assert!(load(&[("AETHER_BACKUP_KEEP", "0")]).is_err());
+        assert_eq!(off.metrics_addr, None);
+        let m = load(&[("AETHER_METRICS_ADDR", "127.0.0.1:9464")]).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(m.metrics_addr.map(|a| a.port()), Some(9464));
+        assert!(load(&[("AETHER_METRICS_ADDR", "nope")]).is_err());
     }
 
     #[test]

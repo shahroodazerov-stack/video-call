@@ -23,6 +23,8 @@ pub struct Services {
     pub calls: Arc<aether_calls::CallsService>,
     pub directory: Arc<aether_directory::DirectoryService>,
     pub preview: Arc<aether_preview::PreviewService>,
+    /// The push wake-up scheduler (its counters feed `/metrics`).
+    pub push: Arc<PushWaker>,
 }
 
 /// Opens the database under `AETHER_DATA_DIR` and builds the services.
@@ -114,7 +116,8 @@ pub fn build(cfg: &Config, clock: Clock) -> Result<Services, String> {
             aether_push::WebhookClient::new(Duration::from_secs(5)).map_err(|e| format!("otp webhook: {e}"))?;
         auth.set_otp_sender(Arc::new(OtpWebhook { url: cfg.otp_webhook_url.clone(), secret, client }));
     }
-    relay.set_waker(push_waker(cfg, &store, &clock_for_push)?);
+    let push = push_waker(cfg, &store, &clock_for_push)?;
+    relay.set_waker(push.clone());
     // Account deletion ends the account's live relay sessions.
     auth.set_revoker(relay.clone());
     // Account deletion erases uploaded media, then backups (Go order), before the account rows go.
@@ -122,7 +125,7 @@ pub fn build(cfg: &Config, clock: Clock) -> Result<Services, String> {
     auth.add_purger(Arc::new(aether_media::BackupPurger(media.clone())));
     // Registration publishes the number's discovery entry (bucket + OPRF tag).
     auth.set_discovery(oprf);
-    Ok(Services { store, auth, relay, media, calls, directory, preview })
+    Ok(Services { store, auth, relay, media, calls, directory, preview, push })
 }
 
 impl Services {
@@ -171,7 +174,14 @@ fn push_waker(cfg: &Config, store: &Store, clock: &Clock) -> Result<Arc<PushWake
 }
 
 /// Adapts the push scheduler to the relay's waker hook.
-struct PushWaker(aether_push::Pusher);
+pub struct PushWaker(aether_push::Pusher);
+
+impl PushWaker {
+    /// The scheduler's counters.
+    pub fn stats(&self) -> aether_push::PushStats {
+        self.0.stats()
+    }
+}
 
 impl aether_relay::Waker for PushWaker {
     fn wake(&self, user: aether_core::Ulid, device: u8, endpoint: &aether_store::PushEndpoint) {

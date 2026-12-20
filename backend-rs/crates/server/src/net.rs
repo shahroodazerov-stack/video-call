@@ -42,6 +42,8 @@ pub struct Limits {
     pub h2_keepalive: Duration,
     /// Optional `Alt-Svc` value advertising HTTP/3.
     pub alt_svc: Option<http::HeaderValue>,
+    /// Connection counters (shared with `/metrics`).
+    pub gauge: Arc<crate::metrics::ConnGauge>,
 }
 
 impl Default for Limits {
@@ -54,6 +56,7 @@ impl Default for Limits {
             h2_conn_window: 1 << 20,
             h2_keepalive: Duration::from_secs(30),
             alt_svc: None,
+            gauge: Arc::default(),
         }
     }
 }
@@ -143,9 +146,14 @@ pub async fn serve<H: Handler>(
         let limits = limits.clone();
         let builder = builder.clone();
         let watcher = graceful.watcher();
+        let open = limits.gauge.open();
         tokio::spawn(async move {
             let _permit = permit;
-            let Some(tls) = handshake(&acceptor, tcp, limits.header_timeout).await else { return };
+            let _open = open;
+            let Some(tls) = handshake(&acceptor, tcp, limits.header_timeout).await else {
+                limits.gauge.handshake_failed();
+                return;
+            };
             let service = service_fn(move |req: hyper::Request<Incoming>| {
                 let handler = handler.clone();
                 let limits = limits.clone();

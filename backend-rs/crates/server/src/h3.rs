@@ -36,6 +36,8 @@ pub struct Limits {
     pub stream_window: u32,
     /// Per-connection receive window.
     pub conn_window: u32,
+    /// Connection counters (shared with `/metrics`).
+    pub gauge: Arc<crate::metrics::ConnGauge>,
 }
 
 impl Default for Limits {
@@ -49,6 +51,7 @@ impl Default for Limits {
             max_streams: 16,
             stream_window: 256 << 10,
             conn_window: 1 << 20,
+            gauge: Arc::default(),
         }
     }
 }
@@ -103,14 +106,17 @@ pub async fn serve<H: Handler>(
             _ = shutdown.changed() => break,
         };
         let Ok(permit) = permits.clone().try_acquire_owned() else {
+            limits.gauge.refused();
             incoming.refuse();
             continue;
         };
         let handler = handler.clone();
         let limits = limits.clone();
         let stop = shutdown.clone();
+        let open = limits.gauge.open();
         tokio::spawn(async move {
             let _permit = permit;
+            let _open = open;
             connection(incoming, handler, &limits, stop).await;
         });
     }

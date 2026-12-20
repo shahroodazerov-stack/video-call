@@ -9,6 +9,7 @@ mod config;
 mod h3;
 mod heap;
 mod logging;
+mod metrics;
 mod net;
 mod secrets;
 mod services;
@@ -125,8 +126,10 @@ async fn run(cfg: config::Config) -> Result<(), String> {
     let mut limits = net::Limits { max_connections: cfg.max_connections, ..net::Limits::default() };
 
     let (stop_tx, stop_rx) = watch::channel(false);
+    let mut quic_gauge = None;
     let quic = if cfg.http3 {
         let h3_limits = h3::Limits { max_connections: cfg.max_connections, ..h3::Limits::default() };
+        quic_gauge = Some(h3_limits.gauge.clone());
         let crypto = tls::quic_config(&identity).map_err(|e| e.to_string())?;
         let addr = std::net::SocketAddr::new(cfg.http_addr.ip(), port);
         let endpoint = h3::bind(addr, crypto, &h3_limits).map_err(|e| format!("listen udp {addr}: {e}"))?;
@@ -136,8 +139,9 @@ async fn run(cfg: config::Config) -> Result<(), String> {
     } else {
         None
     };
-    let turn =
-        start_turn(&cfg, &identity, clock.clone()).await?.map(|server| tokio::spawn(server.run(stop_rx.clone())));
+    let turn_server = start_turn(&cfg, &identity, clock.clone()).await?;
+    let turn_handle = turn_server.as_ref().map(|s| s.handle());
+    let turn = turn_server.map(|server| tokio::spawn(server.run(stop_rx.clone())));
     let relay = svc.relay.clone();
     tokio::spawn(async move {
         wait_for_signal().await;
@@ -148,10 +152,30 @@ async fn run(cfg: config::Config) -> Result<(), String> {
     });
     tokio::spawn(heap::trim_periodically());
     tokio::spawn(services::sweep_periodically(svc.store.clone(), clock, Duration::from_secs(60)));
-    if let Some(dir) = &cfg.backup_dir {
+    let backup_status = cfg.backup_dir.as_ref().map(|dir| {
         let plan = backup::Plan { dir: dir.clone(), data_dir: cfg.data_dir.clone(), keep: cfg.backup_keep };
         tracing::info!(dir = %dir.display(), every_s = cfg.backup_interval.as_secs(), keep = cfg.backup_keep, "backups on");
-        tokio::spawn(backup::run_periodically(svc.store.clone(), plan, cfg.backup_interval));
+        let status = Arc::new(backup::Status::default());
+        tokio::spawn(backup::run_periodically(svc.store.clone(), plan, cfg.backup_interval, status.clone()));
+        status
+    });
+    if let Some(addr) = cfg.metrics_addr {
+        let sources = Arc::new(metrics::Sources {
+            store: svc.store.clone(),
+            relay: svc.relay.clone(),
+            push: svc.push.clone(),
+            turn: turn_handle,
+            tcp: limits.gauge.clone(),
+            quic: quic_gauge,
+            backup: backup_status,
+            started: std::time::Instant::now(),
+        });
+        let stop = stop_rx.clone();
+        tokio::spawn(async move {
+            if let Err(e) = metrics::serve(addr, sources, stop).await {
+                tracing::error!(%addr, error = %e, "metrics listener failed");
+            }
+        });
     }
 
     let transports = if quic.is_some() { "h3/udp, h2+ws/tcp" } else { "h2+ws/tcp" };
