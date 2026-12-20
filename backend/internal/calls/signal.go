@@ -116,19 +116,19 @@ func (s *Signaler) Handle(ctx context.Context, from auth.Principal, sig *wire.Ca
 	msgID := ulid.ID{}
 	switch p := sig.Payload.(type) {
 	case *wire.CallSignal_Offer:
-		if p.Offer.GetSdp() == "" {
+		if p.Offer.GetSdp() == "" && len(p.Offer.GetSealed()) == 0 {
 			return nil, ErrBadSignal
 		}
 	case *wire.CallSignal_Answer:
-		if p.Answer.GetSdp() == "" {
+		if p.Answer.GetSdp() == "" && len(p.Answer.GetSealed()) == 0 {
 			return nil, ErrBadSignal
 		}
 	case *wire.CallSignal_IceRestart:
-		if p.IceRestart.GetSdp() == "" {
+		if p.IceRestart.GetSdp() == "" && len(p.IceRestart.GetSealed()) == 0 {
 			return nil, ErrBadSignal
 		}
 	case *wire.CallSignal_Ice:
-		if len(p.Ice.GetCandidates()) == 0 {
+		if len(p.Ice.GetCandidates()) == 0 && len(p.Ice.GetSealed()) == 0 {
 			return nil, ErrBadSignal
 		}
 	case *wire.CallSignal_Ringing:

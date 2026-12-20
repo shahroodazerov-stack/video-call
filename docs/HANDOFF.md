@@ -121,10 +121,10 @@ Status of every gap raised during the build. Closed gaps name the phase and the 
 | G9 | Instrumentation tests ran with `:app` excluded. | **Closed** in phase 020: every module's device tests run on the CI emulator. |
 | G10 | Data-saver transcode size on the emulator encoder (384 vs 480). | **Closed** in phase 140 (`EncoderSizePolicy` over `MediaCodecInfo.VideoCapabilities`); `DeviceMediaPipelineTest` passes on the CI emulator. |
 | G11 | Sealed sender is implemented (`SealedSender.kt`, relay `UNIDENTIFIED_SENDER`) but the default outbox sealer does not use it, so the relay learns the sender. | **Open.** Wire `SealedSender` into `SessionEnvelopeSealer` with sender certificates from the gateway. |
-| G12 | The backend stores push endpoints but never sends a wake-up push. | **Open.** Add an FCM/UnifiedPush sender to the relay for devices without a live connection. |
+| G12 | The backend stores push endpoints but never sends a wake-up push. | **Closed in `backend-rs`** (`crates/push`: FCM HTTP v1 and UnifiedPush, per-device coalescing, gone endpoints cleared). The Go gateway still sends none. |
 | G13 | Key transparency: the client verifier exists, but the backend serves no log heads or proofs. | **Open.** Safety numbers are the only defence against server key substitution today. |
 | G14 | Certificate pinning is implemented but `IntegrationModule.provideNetworkConfig` passes no pins. | **Open**: needs the operator's real gateway keys (live + backup). |
-| G15 | Call signalling (`CallSignal`) is TLS-protected but not end-to-end encrypted; the server sees SDP and ICE candidates. | **Open, documented** in `SECURITY.md`. Call media is end-to-end encrypted (SFrame). |
+| G15 | Call signalling (`CallSignal`) is TLS-protected but not end-to-end encrypted; the server sees SDP and ICE candidates. | **Closed** in rework R005: `CallSignalCipher` seals offers, answers, ICE restarts and candidates per callee device with the pairwise ratchet; both gateways route the sealed variants. |
 | G16 | Device budgets (cold-start TTID < 350 ms, scroll P95 < 8.33 ms, Doze drain < 1.5 %/12 h) are measured only on the CI emulator, where they are reported but not enforced. Idle PSS < 120 MB is asserted in `benchmark.yml`. | **Open**: needs a physical mid-range device run with `--enforce always`. |
 | G17 | The on-air Opus bitrate and "zero call drop" under 32 kbps / 25 % loss / 800 ms RTT are not measured; only the negotiated SDP and the FSM are (`Epoch8GateTest`). | **Open**: needs a two-device call through a network shaper. |
 | G18 | No account-deletion path: the backend has no route that deletes a `users` row (or backup objects), so only devices, username, passkeys, registration lock and push endpoint can be removed. Google Play requires in-app and web account deletion. | **Closed.** `DELETE /v1/account` (device-signed single-use challenge plus the registration-lock token when set), web page `/account/delete` (OTP bound to the deletion purpose), media and backup purge, relay session revoke, `account_deletions` tombstone (migration 0009); app: Settings › Security › Delete account with local wipe (`AndroidLocalDataWiper`). See `backend/internal/auth/deletion.go` and `store/DATA_SAFETY.md`. |
@@ -139,11 +139,9 @@ All 200 phases are done. Work after `v1.0.0-rc1`, in priority order:
 | Item | What | Notes |
 |---|---|---|
 | G11 | Sealed sender in the default outbox | Wire `SealedSender` into `SessionEnvelopeSealer` with gateway-issued sender certificates. |
-| G12 | Wake-up push sender | FCM / UnifiedPush sender in the relay for devices without a live connection. |
 | G14 | Certificate pins | Needs the operator's live and backup gateway keys in `IntegrationModule.provideNetworkConfig`. |
 | G13 | Key-transparency log | Backend log heads and inclusion proofs for the existing client verifier. |
 | G16 / G17 | Physical-device measurements | `benchmark.yml` budgets with `--enforce always` on a mid-range phone; a two-device call through a shaper for on-air Opus bitrate. |
-| G15 | E2EE call signalling | Encrypt `CallSignal` SDP/ICE with the session ratchet. |
 | G8 | Isolated-message wire size | Shorter 1:1 envelope or a larger dictionary to get an isolated 100-character frame under 140 B. |
 
 Verification before any change: the phase-198 command in §3 (`clean ktlintCheck detekt lintRelease testReleaseUnitTest assembleRelease bundleRelease` with `-Paether.releaseApiUrl`/`-Paether.releaseRpId`), `./gradlew koverVerifyCore` and `cd backend && go test -race ./...`. The Gradle daemon needs the 5 GB heap set in `gradle.properties`.

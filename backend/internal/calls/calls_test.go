@@ -170,6 +170,47 @@ func TestSignalRouting(t *testing.T) {
 			t.Fatalf("ice routes %+v", rs)
 		}
 	}
+	// End-to-end sealed variants carry no SDP or candidates in clear: routed by kind, payload relayed byte-exact.
+	sealed := []byte{0x02, 0xde, 0xad, 0xbe, 0xef}
+	for _, p := range []any{
+		&wire.CallSignal_Offer{Offer: &wire.CallSignal_SdpOffer{Sealed: sealed}},
+		&wire.CallSignal_Answer{Answer: &wire.CallSignal_SdpAnswer{Sealed: sealed}},
+		&wire.CallSignal_Ice{Ice: &wire.CallSignal_IceCandidates{Sealed: sealed}},
+		&wire.CallSignal_IceRestart{IceRestart: &wire.CallSignal_IceRestartOffer{Sealed: sealed}},
+	} {
+		s := &wire.CallSignal{CallId: callID, ToUser: e.bob.Bytes(), ToDevice: 2}
+		switch v := p.(type) {
+		case *wire.CallSignal_Offer:
+			s.Payload = v
+		case *wire.CallSignal_Answer:
+			s.Payload = v
+		case *wire.CallSignal_Ice:
+			s.Payload = v
+		case *wire.CallSignal_IceRestart:
+			s.Payload = v
+		}
+		if _, err := e.sig.Handle(ctx, alice1, s); err != nil {
+			t.Fatalf("sealed %T: %v", p, err)
+		}
+		rs := e.router.take()
+		if len(rs) == 0 || rs[0].devices[0] != 2 {
+			t.Fatalf("sealed routes %+v", rs)
+		}
+		c := rs[0].frame.GetCall()
+		got := c.GetOffer().GetSealed()
+		if got == nil {
+			got = c.GetAnswer().GetSealed()
+		}
+		if got == nil {
+			got = c.GetIce().GetSealed()
+		}
+		if got == nil {
+			got = c.GetIceRestart().GetSealed()
+		}
+		if string(got) != string(sealed) {
+			t.Fatalf("sealed %T relayed as %x", p, got)
+		}
+	}
 	// Hangup is queued (mailbox id) so offline devices can show a missed call.
 	if _, err := e.sig.Handle(ctx, alice1, &wire.CallSignal{CallId: callID, ToUser: e.bob.Bytes(),
 		Payload: &wire.CallSignal_Hangup{Hangup: &wire.CallSignal_HangupDetail{Reason: wire.CallSignal_HangupDetail_NORMAL}}}); err != nil {

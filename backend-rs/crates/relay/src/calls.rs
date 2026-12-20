@@ -62,10 +62,10 @@ pub(crate) async fn handle(
         return err(UNKNOWN_CALLEE);
     }
     let msg_id = match &sig.payload {
-        Some(call_signal::Payload::Offer(o)) if !o.sdp.is_empty() => Ulid([0; 16]),
-        Some(call_signal::Payload::Answer(a)) if !a.sdp.is_empty() => Ulid([0; 16]),
-        Some(call_signal::Payload::Ice(i)) if !i.candidates.is_empty() => Ulid([0; 16]),
-        Some(call_signal::Payload::IceRestart(r)) if !r.sdp.is_empty() => Ulid([0; 16]),
+        Some(call_signal::Payload::Offer(o)) if !o.sdp.is_empty() || !o.sealed.is_empty() => Ulid([0; 16]),
+        Some(call_signal::Payload::Answer(a)) if !a.sdp.is_empty() || !a.sealed.is_empty() => Ulid([0; 16]),
+        Some(call_signal::Payload::Ice(i)) if !i.candidates.is_empty() || !i.sealed.is_empty() => Ulid([0; 16]),
+        Some(call_signal::Payload::IceRestart(r)) if !r.sdp.is_empty() || !r.sealed.is_empty() => Ulid([0; 16]),
         Some(call_signal::Payload::Ringing(_)) => Ulid([0; 16]),
         // Stored so an offline device can record the missed call.
         Some(call_signal::Payload::Hangup(_)) => Ulid::new(),

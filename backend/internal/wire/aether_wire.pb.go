@@ -5633,10 +5633,14 @@ func (x *SelfSync_Folder) GetDeleted() bool {
 	return false
 }
 
+// End-to-end sealing (offer, answer, ice, ice_restart): the sender encrypts the whole cleartext variant (a
+// CallSignal carrying only call_id and that variant) with the pairwise Double Ratchet session for to_device and
+// sends the variant with only `sealed` set. Gateways route on the variant kind and never see SDP or candidates.
 type CallSignal_SdpOffer struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Sdp           string                 `protobuf:"bytes,1,opt,name=sdp,proto3" json:"sdp,omitempty"`
 	Video         bool                   `protobuf:"varint,2,opt,name=video,proto3" json:"video,omitempty"`
+	Sealed        []byte                 `protobuf:"bytes,3,opt,name=sealed,proto3" json:"sealed,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -5685,9 +5689,17 @@ func (x *CallSignal_SdpOffer) GetVideo() bool {
 	return false
 }
 
+func (x *CallSignal_SdpOffer) GetSealed() []byte {
+	if x != nil {
+		return x.Sealed
+	}
+	return nil
+}
+
 type CallSignal_SdpAnswer struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Sdp           string                 `protobuf:"bytes,1,opt,name=sdp,proto3" json:"sdp,omitempty"`
+	Sealed        []byte                 `protobuf:"bytes,2,opt,name=sealed,proto3" json:"sealed,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -5727,6 +5739,13 @@ func (x *CallSignal_SdpAnswer) GetSdp() string {
 		return x.Sdp
 	}
 	return ""
+}
+
+func (x *CallSignal_SdpAnswer) GetSealed() []byte {
+	if x != nil {
+		return x.Sealed
+	}
+	return nil
 }
 
 type CallSignal_IceCandidate struct {
@@ -5792,6 +5811,7 @@ func (x *CallSignal_IceCandidate) GetSdpMlineIndex() uint32 {
 type CallSignal_IceCandidates struct {
 	state         protoimpl.MessageState     `protogen:"open.v1"`
 	Candidates    []*CallSignal_IceCandidate `protobuf:"bytes,1,rep,name=candidates,proto3" json:"candidates,omitempty"`
+	Sealed        []byte                     `protobuf:"bytes,2,opt,name=sealed,proto3" json:"sealed,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -5833,10 +5853,18 @@ func (x *CallSignal_IceCandidates) GetCandidates() []*CallSignal_IceCandidate {
 	return nil
 }
 
+func (x *CallSignal_IceCandidates) GetSealed() []byte {
+	if x != nil {
+		return x.Sealed
+	}
+	return nil
+}
+
 type CallSignal_IceRestartOffer struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// New offer with fresh ICE credentials (network change, 2G drop).
 	Sdp           string `protobuf:"bytes,1,opt,name=sdp,proto3" json:"sdp,omitempty"`
+	Sealed        []byte `protobuf:"bytes,2,opt,name=sealed,proto3" json:"sealed,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -5876,6 +5904,13 @@ func (x *CallSignal_IceRestartOffer) GetSdp() string {
 		return x.Sdp
 	}
 	return ""
+}
+
+func (x *CallSignal_IceRestartOffer) GetSealed() []byte {
+	if x != nil {
+		return x.Sealed
+	}
+	return nil
 }
 
 type CallSignal_HangupDetail struct {
@@ -6511,7 +6546,7 @@ const file_aether_wire_proto_rawDesc = "" +
 	"\tStoryView\x12\x19\n" +
 	"\bstory_id\x18\x01 \x01(\fR\astoryId\x12%\n" +
 	"\x0ereaction_emoji\x18\x02 \x01(\tR\rreactionEmoji\x12\x1b\n" +
-	"\tviewed_at\x18\x03 \x01(\x04R\bviewedAt\"\x99\n" +
+	"\tviewed_at\x18\x03 \x01(\x04R\bviewedAt\"\xf9\n" +
 	"\n" +
 	"\n" +
 	"CallSignal\x12\x17\n" +
@@ -6530,22 +6565,26 @@ const file_aether_wire_proto_rawDesc = "" +
 	" \x01(\v2'.aether.wire.v1.CallSignal.HangupDetailH\x00R\x06hangup\x12V\n" +
 	"\fturn_request\x18\v \x01(\v21.aether.wire.v1.CallSignal.TurnCredentialsRequestH\x00R\vturnRequest\x12L\n" +
 	"\x10turn_credentials\x18\f \x01(\v2\x1f.aether.wire.v1.TurnCredentialsH\x00R\x0fturnCredentials\x12D\n" +
-	"\aringing\x18\r \x01(\v2(.aether.wire.v1.CallSignal.RingingNoticeH\x00R\aringing\x1a2\n" +
+	"\aringing\x18\r \x01(\v2(.aether.wire.v1.CallSignal.RingingNoticeH\x00R\aringing\x1aJ\n" +
 	"\bSdpOffer\x12\x10\n" +
 	"\x03sdp\x18\x01 \x01(\tR\x03sdp\x12\x14\n" +
-	"\x05video\x18\x02 \x01(\bR\x05video\x1a\x1d\n" +
+	"\x05video\x18\x02 \x01(\bR\x05video\x12\x16\n" +
+	"\x06sealed\x18\x03 \x01(\fR\x06sealed\x1a5\n" +
 	"\tSdpAnswer\x12\x10\n" +
-	"\x03sdp\x18\x01 \x01(\tR\x03sdp\x1am\n" +
+	"\x03sdp\x18\x01 \x01(\tR\x03sdp\x12\x16\n" +
+	"\x06sealed\x18\x02 \x01(\fR\x06sealed\x1am\n" +
 	"\fIceCandidate\x12\x1c\n" +
 	"\tcandidate\x18\x01 \x01(\tR\tcandidate\x12\x17\n" +
 	"\asdp_mid\x18\x02 \x01(\tR\x06sdpMid\x12&\n" +
-	"\x0fsdp_mline_index\x18\x03 \x01(\rR\rsdpMlineIndex\x1aX\n" +
+	"\x0fsdp_mline_index\x18\x03 \x01(\rR\rsdpMlineIndex\x1ap\n" +
 	"\rIceCandidates\x12G\n" +
 	"\n" +
 	"candidates\x18\x01 \x03(\v2'.aether.wire.v1.CallSignal.IceCandidateR\n" +
-	"candidates\x1a#\n" +
+	"candidates\x12\x16\n" +
+	"\x06sealed\x18\x02 \x01(\fR\x06sealed\x1a;\n" +
 	"\x0fIceRestartOffer\x12\x10\n" +
-	"\x03sdp\x18\x01 \x01(\tR\x03sdp\x1a\xcd\x01\n" +
+	"\x03sdp\x18\x01 \x01(\tR\x03sdp\x12\x16\n" +
+	"\x06sealed\x18\x02 \x01(\fR\x06sealed\x1a\xcd\x01\n" +
 	"\fHangupDetail\x12F\n" +
 	"\x06reason\x18\x01 \x01(\x0e2..aether.wire.v1.CallSignal.HangupDetail.ReasonR\x06reason\"u\n" +
 	"\x06Reason\x12\x16\n" +

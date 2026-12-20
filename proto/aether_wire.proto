@@ -758,12 +758,17 @@ message CallSignal {
     RingingNotice ringing = 13;
   }
 
+  // End-to-end sealing (offer, answer, ice, ice_restart): the sender encrypts the whole cleartext variant (a
+  // CallSignal carrying only call_id and that variant) with the pairwise Double Ratchet session for to_device and
+  // sends the variant with only `sealed` set. Gateways route on the variant kind and never see SDP or candidates.
   message SdpOffer {
     string sdp = 1;
     bool video = 2;
+    bytes sealed = 3;
   }
   message SdpAnswer {
     string sdp = 1;
+    bytes sealed = 2;
   }
   message IceCandidate {
     string candidate = 1;
@@ -772,10 +777,12 @@ message CallSignal {
   }
   message IceCandidates {
     repeated IceCandidate candidates = 1;
+    bytes sealed = 2;
   }
   message IceRestartOffer {
     // New offer with fresh ICE credentials (network change, 2G drop).
     string sdp = 1;
+    bytes sealed = 2;
   }
   message HangupDetail {
     enum Reason {

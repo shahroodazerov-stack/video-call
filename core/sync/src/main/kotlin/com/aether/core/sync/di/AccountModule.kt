@@ -30,6 +30,7 @@ import com.aether.core.sync.account.LocalDataWiper
 import com.aether.core.sync.backup.BackupKeySource
 import com.aether.core.sync.backup.StoredBackupKeySource
 import com.aether.core.sync.calls.CallKeySender
+import com.aether.core.sync.calls.CallSignalCipher
 import com.aether.core.sync.calls.GroupCallRooms
 import com.aether.core.sync.discovery.DiscoveryApi
 import com.aether.core.sync.discovery.HttpDiscoveryApi
@@ -175,5 +176,14 @@ abstract class AccountModule {
             devices: DeviceDao,
             clock: Clock,
         ): SessionBootstrapper = SessionBootstrapper(bundles, sessions, users, devices, clock)
+
+        @Provides
+        @Singleton
+        fun provideCallSignalCipher(
+            sessions: SessionManager,
+            devices: DeviceDao,
+            bootstrapper: SessionBootstrapper,
+            credentials: DeviceCredentials,
+        ): CallSignalCipher = CallSignalCipher(sessions, devices, bootstrapper, credentials)
     }
 }

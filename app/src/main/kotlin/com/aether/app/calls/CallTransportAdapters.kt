@@ -1,5 +1,6 @@
 package com.aether.app.calls
 
+import com.aether.app.di.ApplicationScope
 import com.aether.core.common.id.Ulid
 import com.aether.core.common.log.SafeLogger
 import com.aether.core.database.dao.UserDao
@@ -11,6 +12,7 @@ import com.aether.core.sync.account.AccountState
 import com.aether.core.sync.account.AccountStore
 import com.aether.core.sync.calls.CallKeyInbox
 import com.aether.core.sync.calls.CallKeySender
+import com.aether.core.sync.calls.CallSignalCipher
 import com.aether.core.sync.calls.GroupCallRooms
 import com.aether.core.webrtc.e2ee.CallKeyDistributor
 import com.aether.core.webrtc.e2ee.CallKeyEnvelope
@@ -23,20 +25,32 @@ import com.aether.core.webrtc.session.LocalCallIdentity
 import com.aether.core.webrtc.signaling.CallSignalingTransport
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.shareIn
 
-/** Call signaling over the relay WebSocket: `ClientFrame.call` out, `ServerFrame.call` in (P0 lane on the gateway). */
+/**
+ * Call signaling over the relay stream: `ClientFrame.call` out, `ServerFrame.call` in (P0 lane on the gateway). SDP and
+ * ICE are end-to-end sealed per callee device by [CallSignalCipher]; incoming signals are opened exactly once (shared
+ * upstream: a ratchet message key can only be used once, and both the call manager and TURN lookups collect).
+ */
 @Singleton
-class RelayCallSignalingTransport @Inject constructor(private val relay: RelayClient) : CallSignalingTransport {
+class RelayCallSignalingTransport @Inject constructor(
+    private val relay: RelayClient,
+    private val cipher: CallSignalCipher,
+    @ApplicationScope scope: CoroutineScope,
+) : CallSignalingTransport {
     override suspend fun send(signal: CallSignal) {
-        relay.post(ClientFrame.newBuilder().setCall(signal).build())
+        cipher.seal(signal).forEach { relay.post(ClientFrame.newBuilder().setCall(it).build()) }
     }
 
-    override val incoming: Flow<CallSignal> = relay.calls.filter { it.hasCall() }.map { it.call }
+    override val incoming: Flow<CallSignal> = relay.calls.filter { it.hasCall() }
+        .mapNotNull { cipher.open(it.call) }
+        .shareIn(scope, SharingStarted.WhileSubscribed())
 }
 
 /**

@@ -555,7 +555,8 @@ async fn call_signalling() {
         to_device,
         payload: Some(payload),
     };
-    let offer = call_signal::Payload::Offer(call_signal::SdpOffer { sdp: "v=0".into(), video: true });
+    let offer =
+        call_signal::Payload::Offer(call_signal::SdpOffer { sdp: "v=0".into(), video: true, ..Default::default() });
     let (_, r) = a.request(client_frame::Body::Call(sig(0, offer))).await;
     assert!(r.body.is_none());
     for b in &mut bs {
@@ -567,7 +568,7 @@ async fn call_signalling() {
     let answer = wire::CallSignal {
         to_user: Bytes::copy_from_slice(&alice.0),
         to_device: 1,
-        ..sig(1, call_signal::Payload::Answer(call_signal::SdpAnswer { sdp: "v=0".into() }))
+        ..sig(1, call_signal::Payload::Answer(call_signal::SdpAnswer { sdp: "v=0".into(), ..Default::default() }))
     };
     bs[1].request(client_frame::Body::Call(answer)).await;
     assert!(matches!(a.recv().await.unwrap().body, Some(server_frame::Body::Call(_))));
@@ -575,6 +576,13 @@ async fn call_signalling() {
         let Some(server_frame::Body::Call(c)) = bs[i].recv().await.unwrap().body else { panic!("no hangup") };
         assert!(matches!(c.payload, Some(call_signal::Payload::Hangup(h)) if h.reason == 6));
     }
+    // End-to-end sealed ICE: no candidates in clear, routed to the target device with the ciphertext intact.
+    let sealed = Bytes::from_static(&[0x02, 0xde, 0xad, 0xbe, 0xef]);
+    let ice = call_signal::Payload::Ice(call_signal::IceCandidates { candidates: vec![], sealed: sealed.clone() });
+    let (_, r) = a.request(client_frame::Body::Call(sig(2, ice))).await;
+    assert!(r.body.is_none(), "sealed ice rejected: {r:?}");
+    let Some(server_frame::Body::Call(c)) = bs[1].recv().await.unwrap().body else { panic!("no sealed ice") };
+    assert!(matches!(c.payload, Some(call_signal::Payload::Ice(i)) if i.sealed == sealed && i.candidates.is_empty()));
     let ringing = call_signal::Payload::Ringing(call_signal::RingingNotice {});
     let (_, r) = a.request(client_frame::Body::Call(sig(0, ringing))).await;
     assert_eq!(error(&r).1, "calls: malformed call signal");

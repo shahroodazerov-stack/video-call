@@ -78,10 +78,12 @@ The relay must route envelopes, so it necessarily handles some metadata. Being e
   default outbox, see below), envelope sizes and timestamps, and for groups and stories the list of recipient
   accounts (`fanout_recipients`). Mailbox rows are deleted when the recipient device acknowledges them and expire after
   at most 30 days.
-- **Call signalling:** `CallSignal` messages (SDP offers/answers, ICE candidates, hangups) travel through the relay
-  over TLS but are **not** end-to-end encrypted, so the server can see who calls whom, when, and the ICE candidates,
-  which include IP addresses unless "Protect IP address in calls" forces relay-only ICE. Call media and the SFrame keys
-  are end-to-end encrypted.
+- **Call signalling:** the relay routes `CallSignal` envelopes, so it sees who calls whom, when, from which device,
+  the signal kind (offer, answer, ICE, ringing, hangup and its reason) and ciphertext sizes. SDP offers and answers,
+  ICE restarts and ICE candidates are end-to-end sealed per callee device with the pairwise Double Ratchet session
+  (`CallSignalCipher`); the client drops content-bearing signals that arrive unsealed or whose inner call id or kind
+  differs from the envelope. TURN servers still see the IP addresses of the devices that use them. Call media and the
+  SFrame keys are end-to-end encrypted.
 - **Presence:** online state and last-seen times pass through the relay (not stored in Postgres).
 - **Account data:** an HMAC of the phone number (the number itself is seen transiently to send the OTP), device public
   keys and registration ids, linked-device count and last-seen time, push tokens, passkey public keys, an optional
@@ -130,9 +132,9 @@ protection that does not exist yet:
 3. **No certificate pins are configured.** Pinning with backup pins and expiry is implemented in `:core:network`
    (`CertificatePins.kt`, `CertificatePinningPolicy`), but `IntegrationModule.provideNetworkConfig` passes no pins, so
    the app relies on system WebPKI validation over TLS 1.3. Operators should add pins for their gateway.
-4. **Call signalling is not end-to-end encrypted** (see above).
-5. **The backend sends no push wake-ups.** Devices register FCM or UnifiedPush endpoints, but no backend code path
-   sends a push. Delivery relies on the relay connection and the mailbox drain on reconnect.
+4. **The Go gateway sends no push wake-ups.** Devices register FCM or UnifiedPush endpoints; the Rust backend
+   (`backend-rs/crates/push`) sends content-free wake-ups to devices without a live connection, the Go gateway does
+   not, so with it delivery relies on the relay connection and the mailbox drain on reconnect.
 
 ## Security verification
 
