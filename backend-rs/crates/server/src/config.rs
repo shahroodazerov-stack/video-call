@@ -107,8 +107,8 @@ pub struct Config {
     /// Snapshots kept (`AETHER_BACKUP_KEEP`, default 7).
     pub backup_keep: usize,
     /// Relay send budget per device: burst (`AETHER_RELAY_SEND_BURST`, default 2048 frames) and refill
-    /// (`AETHER_RELAY_SEND_RATE`, default 64 per second). Sends cost one plus one per fan-out recipient; prekey
-    /// requests and call signals cost one.
+    /// (`AETHER_RELAY_SEND_RATE`, default 64 per second). Sends cost one plus one per fan-out recipient; peer
+    /// receipts, presence, prekey requests and call signals cost one.
     pub relay_send_burst: u32,
     pub relay_send_rate: u32,
     /// Window phones spread their reconnects over when the gateway restarts (`AETHER_RESTART_RECONNECT_SPREAD_SECS`,

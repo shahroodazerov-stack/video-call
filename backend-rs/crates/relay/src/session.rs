@@ -267,10 +267,15 @@ impl Session<'_> {
             return self.write_raw(conn, &error_frame(Code::BadFrame, "malformed ClientFrame", 0), None).await;
         };
         let seq = cf.seq;
-        // Frames that make the gateway store, fan out or hand out something are charged to the device's budget.
+        // Frames that make the gateway store, fan out or hand out something are charged to the device's budget:
+        // sends, peer receipts (stored in the sender's and this account's mailboxes), presence (a device-list read and
+        // a live fan-out), prekey requests and call signals. Server-delivery acks only delete this device's own rows.
         let cost = match &cf.body {
             Some(client_frame::Body::Send(m)) => 1 + (m.fanout_recipients.len() / 16).min(MAX_FANOUT) as u32,
-            Some(client_frame::Body::PrekeyRequest(_) | client_frame::Body::Call(_)) => 1,
+            Some(client_frame::Body::Ack(a)) if a.kind != ACK_SERVER_DELIVERY => 1,
+            Some(
+                client_frame::Body::Presence(_) | client_frame::Body::PrekeyRequest(_) | client_frame::Body::Call(_),
+            ) => 1,
             _ => 0,
         };
         if cost > 0
@@ -278,6 +283,11 @@ impl Session<'_> {
         {
             self.relay.count_rate_limited();
             let ack = (seq != 0).then_some(seq);
+            // Presence is best-effort and posted without waiting: over budget it is dropped, not answered with an
+            // error the client would treat as a refused send.
+            if matches!(cf.body, Some(client_frame::Body::Presence(_))) {
+                return if ack.is_some() { self.write_raw(conn, &[], ack).await } else { Ok(()) };
+            }
             return self.write_raw(conn, &rate_limited_frame(wait_ms, seq), ack).await;
         }
         let replies = match cf.body {

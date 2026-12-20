@@ -755,6 +755,57 @@ async fn sends_past_the_device_budget_are_rate_limited_across_reconnects() {
 }
 
 #[tokio::test]
+async fn receipts_and_presence_spend_the_device_budget() {
+    let clock = Clock::manual(1_800_000_000_000);
+    let e = env_with(clock.clone(), TurnConfig::default());
+    e.relay.set_send_limits(crate::SendLimits { burst: 3, per_second: 1 });
+    let alice = user(&e, 1, 1).await;
+    let bob = user(&e, 2, 1).await;
+    let (mut a, _) = connect(&e, p(alice, 1)).await;
+    let (mut b, _) = connect(&e, p(bob, 1)).await;
+    let read_receipt = || {
+        client_frame::Body::Ack(wire::AckBatch {
+            kind: 3,
+            message_ids: Bytes::from(vec![7; 16 * 1000]),
+            sender_user: Bytes::copy_from_slice(&bob.0),
+            ..Default::default()
+        })
+    };
+    for _ in 0..3 {
+        let (_, r) = a.request(read_receipt()).await;
+        assert!(r.body.is_none(), "receipt accepted: {r:?}");
+    }
+    // A receipt flood would fill the sender's mailbox; past the budget it is refused with a retry hint.
+    let (_, r) = a.request(read_receipt()).await;
+    assert!(matches!(r.body, Some(server_frame::Body::Error(ref x)) if x.code == Code::RateLimited as i32));
+    assert_eq!(b.all().await.len(), 3, "only the receipts within budget reached bob");
+    // Presence over budget is dropped without an error (the request is still acknowledged).
+    let typing = || {
+        client_frame::Body::Presence(wire::PresenceUpdate {
+            chat_id: Bytes::copy_from_slice(&bob.0),
+            state: 1,
+            ..Default::default()
+        })
+    };
+    let (early, r) = a.request(typing()).await;
+    assert!(early.is_empty() && r.body.is_none(), "dropped silently: {r:?}");
+    assert!(b.all().await.is_empty());
+    // Server-delivery acks stay free: they only delete this device's own mailbox rows.
+    let (_, r) = a
+        .request(client_frame::Body::Ack(wire::AckBatch {
+            kind: 1,
+            message_ids: Bytes::from(vec![7; 16]),
+            ..Default::default()
+        }))
+        .await;
+    assert!(r.body.is_none(), "{r:?}");
+    clock.advance(Duration::from_secs(1));
+    let (_, r) = a.request(typing()).await;
+    assert!(r.body.is_none());
+    assert!(matches!(b.recv().await.and_then(|f| f.body), Some(server_frame::Body::Presence(_))));
+}
+
+#[tokio::test]
 async fn sends_to_full_mailboxes_are_refused_with_a_retry_hint() {
     let opts = StoreOptions {
         durability: aether_store::Durability::Eventual,

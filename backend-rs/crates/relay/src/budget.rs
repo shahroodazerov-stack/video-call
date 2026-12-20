@@ -1,5 +1,5 @@
 //! Per-device send budgets: a token bucket charged for every frame that makes the gateway store, fan out or hand
-//! out something (sends, prekey requests, call signals), so one account cannot flood a mailbox, the disk or another
+//! out something (sends, peer receipts, presence, prekey requests, call signals), so one account cannot flood a mailbox, the disk or another
 //! account's one-time prekeys. Over budget the frame is refused with `RATE_LIMITED` and `retry_after_ms`, which
 //! clients honour by backing off (`CircuitBreaker.trip`).
 //!
