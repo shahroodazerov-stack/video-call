@@ -1,0 +1,600 @@
+//! Session-level tests ported from Go's `relay_test.go` and `calls/signal_test.go`, driven over the stream
+//! transport in process.
+
+use crate::conn::{ChannelBody, Conn};
+use crate::{Relay, TurnConfig};
+use aether_codec::Codec;
+use aether_core::{Authenticator, Clock, Principal, Tokens, Ulid};
+use aether_proto::Message;
+use aether_proto::wire::{self, call_signal, client_frame, server_error::Code, server_frame};
+use aether_store::{Device, Registration, Store, User};
+use bytes::{Buf, Bytes, BytesMut};
+use http_body_util::BodyExt;
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::sync::mpsc;
+
+struct Env {
+    relay: Arc<Relay>,
+    store: Store,
+}
+
+fn env_with(clock: Clock, turn: TurnConfig) -> Env {
+    let store = Store::open_temporary(clock.clone()).expect("store");
+    let tokens = Arc::new(Tokens::new(&[3; 32], "t", Duration::from_secs(60), clock.clone()));
+    let authn = Authenticator::new(tokens, Arc::new(store.clone()));
+    Env { relay: Relay::new(store.clone(), authn, clock, turn), store }
+}
+
+fn env() -> Env {
+    env_with(Clock::system(), TurnConfig::default())
+}
+
+/// Registers a user with `devices` devices (ids 1..=n).
+async fn user(e: &Env, phone: u8, devices: u8) -> Ulid {
+    let id = Ulid::new();
+    let dev =
+        |d: u8| Device { user_id: id, device_id: d, auth_key: vec![d; 32], registration_id: 7, ..Device::default() };
+    e.store
+        .register(Registration {
+            user: User { id, phone_hash: Some(vec![phone; 32]), ..User::default() },
+            identity_key: vec![5; 32],
+            identity_agreement: None,
+            primary: dev(1),
+        })
+        .await
+        .expect("register");
+    for d in 2..=devices {
+        e.store.add_device(dev(d)).await.expect("device");
+    }
+    id
+}
+
+/// A `pending` time after every test message is deliverable and before the 30-day default expiry.
+fn soon() -> i64 {
+    Clock::system().now_ms().max(1_800_000_000_000) + 1000
+}
+
+fn p(user: Ulid, device: u8) -> Principal {
+    Principal { user_id: user, device_id: device }
+}
+
+struct Client {
+    tx: mpsc::Sender<Bytes>,
+    body: ChannelBody,
+    buf: BytesMut,
+    next_seq: u32,
+}
+
+impl Client {
+    async fn send(&mut self, mut cf: wire::ClientFrame) -> u32 {
+        if cf.seq == 0 {
+            self.next_seq += 1;
+            cf.seq = self.next_seq;
+        }
+        self.send_raw(&Codec::shared().encode(&cf.encode_to_vec())).await;
+        cf.seq
+    }
+
+    async fn send_raw(&mut self, codec_frame: &[u8]) {
+        let mut b = (codec_frame.len() as u32).to_be_bytes().to_vec();
+        b.extend_from_slice(codec_frame);
+        self.tx.send(Bytes::from(b)).await.expect("send");
+    }
+
+    /// The next server frame, or None after 300 ms of silence / when the session ended.
+    async fn recv(&mut self) -> Option<wire::ServerFrame> {
+        self.recv_within(Duration::from_millis(300)).await
+    }
+
+    async fn recv_within(&mut self, wait: Duration) -> Option<wire::ServerFrame> {
+        loop {
+            if self.buf.len() >= 4 {
+                let n = u32::from_be_bytes(self.buf[..4].try_into().unwrap()) as usize;
+                if self.buf.len() >= 4 + n {
+                    self.buf.advance(4);
+                    let f = self.buf.split_to(n);
+                    let payload = Codec::shared().decode(&f).expect("codec");
+                    return Some(wire::ServerFrame::decode(&payload[..]).expect("server frame"));
+                }
+            }
+            match tokio::time::timeout(wait, self.body.frame()).await {
+                Ok(Some(Ok(f))) => self.buf.extend_from_slice(&f.into_data().unwrap()),
+                _ => return None,
+            }
+        }
+    }
+
+    /// Sends `body` and returns (frames before the ack, the acking frame).
+    async fn request(&mut self, body: client_frame::Body) -> (Vec<wire::ServerFrame>, wire::ServerFrame) {
+        let seq = self.send(wire::ClientFrame { seq: 0, body: Some(body) }).await;
+        let mut early = Vec::new();
+        loop {
+            let f = self.recv_within(Duration::from_secs(2)).await.expect("reply");
+            if f.ack_seq.contains(&seq) {
+                return (early, f);
+            }
+            early.push(f);
+        }
+    }
+
+    /// Drains frames until 300 ms of silence.
+    async fn all(&mut self) -> Vec<wire::ServerFrame> {
+        let mut v = Vec::new();
+        while let Some(f) = self.recv().await {
+            v.push(f);
+        }
+        v
+    }
+}
+
+/// Opens a session and completes the ping handshake; returns the client and frames that arrived before the pong.
+async fn connect(e: &Env, who: Principal) -> (Client, Vec<wire::ServerFrame>) {
+    let (tx, rx) = mpsc::channel(64);
+    let req = http::Request::new(aether_core::http::boxed(ChannelBody { rx }));
+    let (conn, body) = Conn::stream(req);
+    tokio::spawn(e.relay.clone().run(who, conn));
+    let mut c = Client { tx, body, buf: BytesMut::new(), next_seq: 0 };
+    let (early, pong) = c.request(client_frame::Body::Ping(wire::Ping { client_ts: 1 })).await;
+    assert!(matches!(pong.body, Some(server_frame::Body::Pong(wire::Pong { client_ts: 1, .. }))));
+    (c, early)
+}
+
+fn msg(to: Ulid, device: u32, text: &'static [u8]) -> wire::EncryptedMessage {
+    wire::EncryptedMessage {
+        id: Bytes::copy_from_slice(&Ulid::new().0),
+        sender_user: Bytes::from(vec![0xee; 16]),
+        sender_device: 9,
+        recipient: Bytes::copy_from_slice(&to.0),
+        recipient_device: device,
+        r#type: 1,
+        ciphertext: Bytes::from_static(text),
+        ..Default::default()
+    }
+}
+
+fn receipt(f: &wire::ServerFrame) -> &wire::ServerReceipt {
+    match &f.body {
+        Some(server_frame::Body::Receipt(r)) => r,
+        other => panic!("expected receipt, got {other:?}"),
+    }
+}
+
+fn delivered(f: &wire::ServerFrame) -> &wire::EncryptedMessage {
+    match &f.body {
+        Some(server_frame::Body::Deliver(m)) => m,
+        other => panic!("expected delivery, got {other:?}"),
+    }
+}
+
+fn error(f: &wire::ServerFrame) -> (i32, &str, u32) {
+    match &f.body {
+        Some(server_frame::Body::Error(e)) => (e.code, e.message.as_str(), e.ref_seq),
+        other => panic!("expected error, got {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn live_fan_out_to_every_recipient_device() {
+    let e = env();
+    let alice = user(&e, 1, 1).await;
+    let bob = user(&e, 2, 3).await;
+    let (mut a, _) = connect(&e, p(alice, 1)).await;
+    let mut bs = Vec::new();
+    for d in 1..=3 {
+        bs.push(connect(&e, p(bob, d)).await.0);
+    }
+    let m = msg(bob, 0, b"hi");
+    let (_, r) = a.request(client_frame::Body::Send(m.clone())).await;
+    let rc = receipt(&r);
+    assert_eq!((rc.message_id.clone(), rc.delivered_devices, rc.queued_devices), (m.id.clone(), 3, 3));
+    assert_ne!(rc.server_ts, 0);
+    for b in &mut bs {
+        let f = b.recv().await.expect("delivery");
+        let d = delivered(&f);
+        assert_eq!(&d.sender_user[..], &alice.0, "forged sender overwritten");
+        assert_eq!(d.sender_device, 1);
+        assert_eq!(d.server_ts, rc.server_ts);
+        assert_eq!(d.ciphertext, m.ciphertext);
+    }
+    let (_, r) = a.request(client_frame::Body::Send(msg(bob, 2, b"two"))).await;
+    assert_eq!(receipt(&r).queued_devices, 1);
+    assert!(bs[0].recv().await.is_none());
+    assert!(bs[1].recv().await.is_some());
+    assert!(bs[2].recv().await.is_none());
+    assert_eq!(e.relay.online(), 4);
+}
+
+#[tokio::test]
+async fn self_sync_skips_the_sending_device() {
+    let e = env();
+    let alice = user(&e, 1, 2).await;
+    let (mut a1, _) = connect(&e, p(alice, 1)).await;
+    let (mut a2, _) = connect(&e, p(alice, 2)).await;
+    let (_, r) = a1.request(client_frame::Body::Send(msg(alice, 0, b"note"))).await;
+    assert_eq!(receipt(&r).queued_devices, 1);
+    assert!(a2.recv().await.is_some());
+    assert!(a1.recv().await.is_none());
+}
+
+#[tokio::test]
+async fn offline_mailbox_drain_and_ack() {
+    let e = env();
+    let alice = user(&e, 1, 1).await;
+    let bob = user(&e, 2, 1).await;
+    let (mut a, _) = connect(&e, p(alice, 1)).await;
+    let mut ids = Vec::new();
+    for t in [&b"1"[..], b"2", b"3"] {
+        let m = wire::EncryptedMessage { ciphertext: Bytes::from_static(t), ..msg(bob, 0, b"x") };
+        ids.push(m.id.clone());
+        let (_, r) = a.request(client_frame::Body::Send(m)).await;
+        assert_eq!((receipt(&r).delivered_devices, receipt(&r).queued_devices), (1, 1));
+    }
+    let (mut b, mut early) = connect(&e, p(bob, 1)).await;
+    early.extend(b.all().await);
+    let got: Vec<_> = early.iter().map(|f| delivered(f).id.clone()).collect();
+    assert_eq!(got, ids, "drained in mailbox order");
+    let mut acked = ids[0].to_vec();
+    acked.extend_from_slice(&ids[1]);
+    let (_, r) = b
+        .request(client_frame::Body::Ack(wire::AckBatch {
+            kind: 1,
+            message_ids: Bytes::from(acked),
+            ..Default::default()
+        }))
+        .await;
+    assert!(r.body.is_none(), "empty acking frame");
+    let (mut b2, mut early) = connect(&e, p(bob, 1)).await;
+    early.extend(b2.all().await);
+    assert_eq!(early.len(), 1);
+    assert_eq!(delivered(&early[0]).id, ids[2]);
+}
+
+#[tokio::test]
+async fn ephemeral_sealed_and_validation() {
+    let e = env();
+    let alice = user(&e, 1, 1).await;
+    let bob = user(&e, 2, 1).await;
+    let (mut a, _) = connect(&e, p(alice, 1)).await;
+    let (mut b, _) = connect(&e, p(bob, 1)).await;
+    let eph = wire::EncryptedMessage { flags: 4, ..msg(bob, 0, b"typing-ish") };
+    let (_, r) = a.request(client_frame::Body::Send(eph)).await;
+    assert_eq!((receipt(&r).delivered_devices, receipt(&r).queued_devices), (1, 0));
+    assert!(b.recv().await.is_some());
+    assert!(e.store.pending(bob, 1, 0, soon(), 10).unwrap().is_empty(), "never persisted");
+
+    let sealed = wire::EncryptedMessage { r#type: 5, ..msg(bob, 0, b"sealed") };
+    a.request(client_frame::Body::Send(sealed)).await;
+    let f = b.recv().await.unwrap();
+    let d = delivered(&f);
+    assert!(d.sender_user.is_empty() && d.sender_device == 0);
+
+    let cases: Vec<(wire::EncryptedMessage, i32, &str)> = vec![
+        (
+            wire::EncryptedMessage { id: Bytes::from_static(b"short"), ..msg(bob, 0, b"x") },
+            1,
+            "message id must be a 16-byte ULID",
+        ),
+        (msg(Ulid::new(), 0, b"x"), 4, "recipient has no such devices"),
+        (
+            wire::EncryptedMessage { recipient: Bytes::from_static(b"r"), ..msg(bob, 0, b"x") },
+            4,
+            "recipient must be a 16-byte user id",
+        ),
+        (
+            wire::EncryptedMessage { ciphertext: Bytes::from(vec![0; 200 << 10]), ..msg(bob, 0, b"") },
+            6,
+            "ciphertext empty or too large",
+        ),
+        (msg(bob, 0, b""), 6, "ciphertext empty or too large"),
+        (msg(bob, 7, b"x"), 4, "no such device"),
+        (wire::EncryptedMessage { expires_at: 1, ..msg(bob, 9, b"x") }, 1, "envelope already expired"),
+    ];
+    for (m, code, text) in cases {
+        let (_, r) = a.request(client_frame::Body::Send(m)).await;
+        let (c, t, ref_seq) = error(&r);
+        assert_eq!((c, t), (code, text));
+        assert_eq!(ref_seq, a.next_seq);
+    }
+}
+
+#[tokio::test]
+async fn control_frames_and_errors() {
+    let e = env();
+    let alice = user(&e, 1, 2).await;
+    let (mut a, _) = connect(&e, p(alice, 1)).await;
+    a.send_raw(&[0x7f, 1, 2, 3]).await;
+    assert_eq!(error(&a.recv().await.unwrap()), (1, "undecodable frame", 0));
+    a.send_raw(&Codec::shared().encode(&[0xff, 0xff, 0xff])).await;
+    assert_eq!(error(&a.recv().await.unwrap()), (1, "malformed ClientFrame", 0));
+    a.send_raw(&[0x00]).await;
+    let f = a.recv().await.unwrap();
+    assert_eq!(error(&f), (1, "frame type not accepted by the relay", 0));
+    assert!(f.ack_seq.is_empty());
+    let (_, r) = a.request(client_frame::Body::Story(wire::StoryFrame::default())).await;
+    assert_eq!(error(&r).1, "frame type not accepted by the relay");
+    // A seq-0 frame still gets its (empty) reply, without an ack.
+    a.send_raw(
+        &Codec::shared().encode(
+            &wire::ClientFrame { seq: 0, body: Some(client_frame::Body::Presence(wire::PresenceUpdate::default())) }
+                .encode_to_vec(),
+        ),
+    )
+    .await;
+    let f = a.recv().await.unwrap();
+    assert!(f.body.is_none() && f.ack_seq.is_empty() && f.seq > 0);
+    let (_, r) = a
+        .request(client_frame::Body::PrekeyRequest(wire::PreKeyBundleRequest {
+            user_id: Bytes::copy_from_slice(&alice.0),
+            device_id: 0,
+        }))
+        .await;
+    assert_eq!(error(&r).0, Code::PrekeysExhausted as i32, "no signed prekeys published");
+}
+
+#[tokio::test]
+async fn server_sequence_is_monotonic() {
+    let e = env();
+    let alice = user(&e, 1, 1).await;
+    let bob = user(&e, 2, 1).await;
+    let (mut a, _) = connect(&e, p(alice, 1)).await;
+    let (mut b, _) = connect(&e, p(bob, 1)).await;
+    for _ in 0..20 {
+        a.send(wire::ClientFrame { seq: 0, body: Some(client_frame::Body::Send(msg(bob, 0, b"m"))) }).await;
+    }
+    // The sender's session blocks on its replies until they are read (backpressure, as Go's blocking writes).
+    assert_eq!(a.all().await.len(), 20);
+    let mut last = 0;
+    let mut n = 0;
+    while let Some(f) = b.recv().await {
+        assert!(f.seq > last);
+        last = f.seq;
+        n += 1;
+    }
+    assert_eq!(n, 20);
+}
+
+#[tokio::test]
+async fn receipts_route_to_sender_and_readers_other_devices() {
+    let e = env();
+    let alice = user(&e, 1, 1).await;
+    let bob = user(&e, 2, 2).await;
+    let (mut a, _) = connect(&e, p(alice, 1)).await;
+    let (mut b1, _) = connect(&e, p(bob, 1)).await;
+    let (mut b2, _) = connect(&e, p(bob, 2)).await;
+    let ids = Bytes::from(vec![4u8; 32]);
+    let (_, r) = b1
+        .request(client_frame::Body::Ack(wire::AckBatch {
+            kind: 3,
+            message_ids: ids.clone(),
+            sender_user: Bytes::copy_from_slice(&alice.0),
+            ..Default::default()
+        }))
+        .await;
+    assert!(r.body.is_none());
+    for c in [&mut a, &mut b2] {
+        let f = c.recv().await.expect("receipt");
+        let Some(server_frame::Body::Ack(ack)) = f.body else { panic!("not an ack") };
+        assert_eq!((ack.kind, ack.message_ids.clone(), &ack.sender_user[..]), (3, ids.clone(), &bob.0[..]));
+    }
+    assert!(b1.recv().await.is_none());
+    let (_, r) = b1
+        .request(client_frame::Body::Ack(wire::AckBatch {
+            kind: 3,
+            message_ids: Bytes::from(vec![1; 17]),
+            ..Default::default()
+        }))
+        .await;
+    assert_eq!(error(&r).1, "message_ids must be concatenated 16-byte ids (max 1000)");
+}
+
+#[tokio::test]
+async fn typing_is_live_only() {
+    let e = env();
+    let alice = user(&e, 1, 1).await;
+    let bob = user(&e, 2, 1).await;
+    let (mut a, _) = connect(&e, p(alice, 1)).await;
+    let (mut b, _) = connect(&e, p(bob, 1)).await;
+    a.request(client_frame::Body::Presence(wire::PresenceUpdate {
+        user_id: Bytes::from(vec![0xee; 16]),
+        state: 2,
+        chat_id: Bytes::copy_from_slice(&bob.0),
+        last_seen: 0,
+    }))
+    .await;
+    let f = b.recv().await.unwrap();
+    let Some(server_frame::Body::Presence(u)) = f.body else { panic!("not presence") };
+    assert_eq!((&u.user_id[..], u.state), (&alice.0[..], 2));
+    assert!(e.store.pending(bob, 1, 0, soon(), 10).unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn sync_cursor_pages() {
+    let e = env();
+    let alice = user(&e, 1, 1).await;
+    let bob = user(&e, 2, 1).await;
+    let (mut a, _) = connect(&e, p(alice, 1)).await;
+    for _ in 0..5 {
+        a.request(client_frame::Body::Send(msg(bob, 0, b"m"))).await;
+    }
+    let pend = e.store.pending(bob, 1, 0, soon(), 10).unwrap();
+    assert_eq!(pend.len(), 5);
+    let (mut b, mut early) = connect(&e, p(bob, 1)).await;
+    early.extend(b.all().await);
+    assert_eq!(early.len(), 5);
+    let sync = |pos: i64, limit| {
+        client_frame::Body::Sync(wire::SyncCursor { stream_pos: pos.to_string(), limit, ..Default::default() })
+    };
+    let (before, ack) = b.request(sync(pend[1].seq, 2)).await;
+    assert!(ack.body.is_none());
+    assert_eq!(before.len(), 1, "only the cursor: the rows were already sent on this connection");
+    let Some(server_frame::Body::Sync(c)) = &before[0].body else { panic!("no cursor") };
+    assert!(c.has_more);
+    assert_eq!(c.stream_pos, pend[3].seq.to_string());
+    let (before, _) = b.request(sync(pend[3].seq, 2)).await;
+    let Some(server_frame::Body::Sync(c)) = &before[0].body else { panic!("no cursor") };
+    assert!(!c.has_more);
+    assert_eq!(c.stream_pos, pend[4].seq.to_string());
+    let (before, _) = b
+        .request(client_frame::Body::Sync(wire::SyncCursor { stream_pos: "garbage".into(), ..Default::default() }))
+        .await;
+    let Some(server_frame::Body::Sync(c)) = &before.last().unwrap().body else { panic!("no cursor") };
+    assert_eq!(c.stream_pos, pend[4].seq.to_string());
+}
+
+#[tokio::test]
+async fn sender_key_fan_out() {
+    let e = env();
+    let alice = user(&e, 1, 2).await;
+    let bob = user(&e, 2, 2).await;
+    let carol = user(&e, 3, 1).await;
+    let (mut a1, _) = connect(&e, p(alice, 1)).await;
+    let (mut a2, _) = connect(&e, p(alice, 2)).await;
+    let (mut b1, _) = connect(&e, p(bob, 1)).await;
+    let group = Ulid::new();
+    let mut list = Vec::new();
+    for u in [bob, carol, Ulid::new(), alice, bob] {
+        list.extend_from_slice(&u.0);
+    }
+    let m = wire::EncryptedMessage { r#type: 3, fanout_recipients: Bytes::from(list), ..msg(group, 0, b"group") };
+    let (_, r) = a1.request(client_frame::Body::Send(m.clone())).await;
+    assert_eq!((receipt(&r).delivered_devices, receipt(&r).queued_devices), (4, 4));
+    for c in [&mut a2, &mut b1] {
+        let f = c.recv().await.expect("copy");
+        let d = delivered(&f);
+        assert!(d.fanout_recipients.is_empty());
+        assert_eq!(&d.recipient[..], &group.0[..]);
+        assert_eq!(&d.sender_user[..], &alice.0[..]);
+        assert!(c.recv().await.is_none(), "duplicate list entry delivered once");
+    }
+    assert!(a1.recv().await.is_none());
+    assert_eq!(e.store.pending(carol, 1, 0, soon(), 10).unwrap().len(), 1);
+    let bad = [
+        (wire::EncryptedMessage { r#type: 1, ..m.clone() }, "fan-out requires a SENDER_KEY envelope"),
+        (
+            wire::EncryptedMessage { fanout_recipients: Bytes::from(vec![1; 17]), ..m.clone() },
+            "fanout_recipients must be at most 1024 16-byte ids",
+        ),
+        (
+            wire::EncryptedMessage { fanout_recipients: Bytes::from(vec![1; 16 * 1025]), ..m.clone() },
+            "fanout_recipients must be at most 1024 16-byte ids",
+        ),
+        (
+            wire::EncryptedMessage { recipient_device: 1, ..m.clone() },
+            "fan-out envelopes address every device and are stored",
+        ),
+        (
+            wire::EncryptedMessage { fanout_recipients: Bytes::from(vec![9; 32]), ..m.clone() },
+            "no fan-out recipient has a device",
+        ),
+    ];
+    for (m, want) in bad {
+        let (_, r) = a1.request(client_frame::Body::Send(m)).await;
+        assert_eq!(error(&r).1, want);
+    }
+}
+
+#[tokio::test]
+async fn scheduled_delivery_waits_for_deliver_at() {
+    let e = env();
+    let alice = user(&e, 1, 1).await;
+    let bob = user(&e, 2, 1).await;
+    let (mut a, _) = connect(&e, p(alice, 1)).await;
+    let (mut b, _) = connect(&e, p(bob, 1)).await;
+    let at = Clock::system().now_ms() + 600;
+    let m = wire::EncryptedMessage { deliver_at: at as u64, ..msg(bob, 0, b"later") };
+    let (_, r) = a.request(client_frame::Body::Send(m)).await;
+    assert_eq!((receipt(&r).delivered_devices, receipt(&r).queued_devices), (0, 1));
+    assert!(b.recv().await.is_none());
+    assert!(e.store.pending(bob, 1, 0, at - 1, 10).unwrap().is_empty());
+    assert!(b.recv_within(Duration::from_secs(2)).await.is_some(), "published live at deliver_at");
+}
+
+#[tokio::test]
+async fn revoke_ends_only_the_accounts_sessions() {
+    let e = env();
+    let alice = user(&e, 1, 2).await;
+    let bob = user(&e, 2, 1).await;
+    let (mut a1, _) = connect(&e, p(alice, 1)).await;
+    let (mut a2, _) = connect(&e, p(alice, 2)).await;
+    let (mut b, _) = connect(&e, p(bob, 1)).await;
+    e.relay.revoke_sessions(alice, &[1, 2]);
+    for c in [&mut a1, &mut a2] {
+        let f = c.recv().await.expect("error frame");
+        assert_eq!(error(&f), (2, "account deleted", 0));
+        assert!(c.recv_within(Duration::from_secs(1)).await.is_none(), "session ended");
+    }
+    let (_, pong) = b.request(client_frame::Body::Ping(wire::Ping { client_ts: 5 })).await;
+    assert!(matches!(pong.body, Some(server_frame::Body::Pong(_))));
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert_eq!(e.relay.online(), 1);
+}
+
+#[tokio::test]
+async fn call_signalling() {
+    let e = env_with(
+        Clock::manual(1_800_000_000_000),
+        TurnConfig {
+            secret: b"aether-turn-secret".to_vec(),
+            uris: vec!["turn:t.example:3478".into()],
+            ttl: Duration::from_secs(86_400),
+        },
+    );
+    let alice = user(&e, 1, 1).await;
+    let bob = user(&e, 2, 3).await;
+    let (mut a, _) = connect(&e, p(alice, 1)).await;
+    let mut bs = Vec::new();
+    for d in 1..=3 {
+        bs.push(connect(&e, p(bob, d)).await.0);
+    }
+    let sig = |to_device, payload| wire::CallSignal {
+        call_id: Bytes::from_static(b"call-1"),
+        from_user: Bytes::from(vec![0xee; 16]),
+        from_device: 9,
+        to_user: Bytes::copy_from_slice(&bob.0),
+        to_device,
+        payload: Some(payload),
+    };
+    let offer = call_signal::Payload::Offer(call_signal::SdpOffer { sdp: "v=0".into(), video: true });
+    let (_, r) = a.request(client_frame::Body::Call(sig(0, offer))).await;
+    assert!(r.body.is_none());
+    for b in &mut bs {
+        let f = b.recv().await.expect("offer");
+        let Some(server_frame::Body::Call(c)) = f.body else { panic!("not a call") };
+        assert_eq!((&c.from_user[..], c.from_device), (&alice.0[..], 1));
+    }
+    // Bob answers on device 2: alice gets the answer, bob's devices 1 and 3 get ANSWERED_ELSEWHERE.
+    let answer = wire::CallSignal {
+        to_user: Bytes::copy_from_slice(&alice.0),
+        to_device: 1,
+        ..sig(1, call_signal::Payload::Answer(call_signal::SdpAnswer { sdp: "v=0".into() }))
+    };
+    bs[1].request(client_frame::Body::Call(answer)).await;
+    assert!(matches!(a.recv().await.unwrap().body, Some(server_frame::Body::Call(_))));
+    for i in [0, 2] {
+        let Some(server_frame::Body::Call(c)) = bs[i].recv().await.unwrap().body else { panic!("no hangup") };
+        assert!(matches!(c.payload, Some(call_signal::Payload::Hangup(h)) if h.reason == 6));
+    }
+    let ringing = call_signal::Payload::Ringing(call_signal::RingingNotice {});
+    let (_, r) = a.request(client_frame::Body::Call(sig(0, ringing))).await;
+    assert_eq!(error(&r).1, "calls: malformed call signal");
+    let empty = call_signal::Payload::Offer(call_signal::SdpOffer::default());
+    let (_, r) = a
+        .request(client_frame::Body::Call(wire::CallSignal { to_user: Bytes::from(vec![9; 16]), ..sig(0, empty) }))
+        .await;
+    assert_eq!(error(&r).1, "calls: unknown callee or device", "unknown callee reported before payload validation");
+    let (_, r) = a
+        .request(client_frame::Body::Call(sig(
+            0,
+            call_signal::Payload::TurnRequest(call_signal::TurnCredentialsRequest {}),
+        )))
+        .await;
+    let Some(server_frame::Body::Call(c)) = r.body else { panic!("no credentials") };
+    let Some(call_signal::Payload::TurnCredentials(t)) = c.payload else { panic!("no credentials") };
+    assert_eq!(t.username, format!("1800086400:{alice}"));
+    assert_eq!(t.ttl_s, 86_400);
+    // Hangups are stored for offline devices.
+    let hang = call_signal::Payload::Hangup(call_signal::HangupDetail { reason: 1 });
+    a.request(client_frame::Body::Call(sig(0, hang))).await;
+    assert_eq!(e.store.pending(bob, 3, 0, soon(), 10).unwrap().len(), 1);
+}

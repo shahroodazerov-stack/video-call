@@ -1,0 +1,32 @@
+[package]
+name = "aether-relay"
+description = "The message relay (contract 03): WebSocket and length-prefixed stream sessions over the embedded mailbox, an in-process live bus, and call signalling."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+aether-auth = { path = "../auth" }
+aether-codec = { path = "../codec" }
+aether-core.workspace = true
+aether-proto.workspace = true
+aether-store = { path = "../store" }
+aether-turn = { path = "../turn" }
+bytes.workspace = true
+http.workspace = true
+http-body.workspace = true
+http-body-util.workspace = true
+hyper.workspace = true
+hyper-util.workspace = true
+prost.workspace = true
+sha1 = "0.11"
+tokio.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros", "time", "test-util"] }

@@ -107,9 +107,12 @@ async fn run(cfg: config::Config) -> Result<(), String> {
     let limits = net::Limits { max_connections: cfg.max_connections, ..net::Limits::default() };
 
     let (stop_tx, stop_rx) = watch::channel(false);
+    let relay = svc.relay.clone();
     tokio::spawn(async move {
         wait_for_signal().await;
         tracing::info!("shutting down");
+        // Relay sessions close first (1000 "session closed") so in-flight connections drain promptly.
+        relay.shutdown();
         let _ = stop_tx.send(true);
     });
     tokio::spawn(heap::trim_periodically());

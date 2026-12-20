@@ -1,0 +1,175 @@
+//! The relay (contract 03): long-lived device sessions over WebSocket (`GET /v1/relay/ws`) or a length-prefixed
+//! duplex stream (`POST /v1/relay/stream`), routing end-to-end encrypted envelopes, receipts, typing and call
+//! signals between devices, with the embedded store's mailbox for offline devices.
+//!
+//! Resource model, sized for one 4-core box holding tens of thousands of mostly idle phones:
+//! * **one task per session**: the read loop, live deliveries and the initial mailbox drain are multiplexed by a
+//!   `select!` over cancel-safe sources, so an idle session is a parked future, a small read buffer and a bus
+//!   channel — no per-session threads, no extra tasks, no timers;
+//! * routed messages are forwarded by rewriting their protobuf bytes (no decode/re-encode, unknown fields kept);
+//! * one serialized frame (`Bytes`) is shared by every recipient device, the mailbox rows and the bus.
+
+mod bus;
+mod calls;
+mod conn;
+mod pb;
+mod session;
+#[cfg(test)]
+mod tests;
+pub mod ws;
+
+use aether_codec::Codec;
+use aether_core::http::{ApiError, Request, Response, boxed, text};
+use aether_core::{Authenticator, Clock, Principal, Router, Ulid};
+use aether_store::Store;
+use http::StatusCode;
+use http::header::{self, HeaderValue};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
+use tokio::sync::watch;
+
+pub use bus::{Bus, Delivery, REVOKE_MARKER};
+pub use conn::MAX_FRAME;
+
+/// The stream transport's content type.
+pub const STREAM_CONTENT_TYPE: &str = "application/vnd.aether.frames";
+
+/// TURN REST credentials handed out over call signalling (coturn `use-auth-secret`).
+#[derive(Debug, Clone, Default)]
+pub struct TurnConfig {
+    pub secret: Vec<u8>,
+    pub uris: Vec<String>,
+    pub ttl: Duration,
+}
+
+impl TurnConfig {
+    fn enabled(&self) -> bool {
+        !self.secret.is_empty() && !self.uris.is_empty()
+    }
+}
+
+/// The relay service.
+pub struct Relay {
+    store: Store,
+    authn: Authenticator,
+    clock: Clock,
+    codec: &'static Codec,
+    bus: Arc<Bus>,
+    turn: TurnConfig,
+    online: AtomicUsize,
+    stop: watch::Sender<bool>,
+}
+
+impl Relay {
+    pub fn new(store: Store, authn: Authenticator, clock: Clock, turn: TurnConfig) -> Arc<Relay> {
+        Arc::new(Relay {
+            store,
+            authn,
+            clock,
+            codec: Codec::shared(),
+            bus: Arc::new(Bus::default()),
+            turn,
+            online: AtomicUsize::new(0),
+            stop: watch::channel(false).0,
+        })
+    }
+
+    /// Sessions currently running.
+    pub fn online(&self) -> usize {
+        self.online.load(Ordering::Relaxed)
+    }
+
+    /// The live bus.
+    pub fn bus(&self) -> &Arc<Bus> {
+        &self.bus
+    }
+
+    /// Ends every session (close 1000 "session closed") and cancels scheduled deliveries; for shutdown.
+    pub fn shutdown(&self) {
+        self.stop.send_replace(true);
+    }
+
+    /// Ends the live sessions of `user`'s `devices` (account deletion, §10).
+    pub fn revoke_sessions(&self, user: Ulid, devices: &[u8]) {
+        let d = Delivery { message_id: REVOKE_MARKER, frame: bytes::Bytes::new() };
+        for &dev in devices {
+            self.bus.publish(user, dev, &d);
+        }
+    }
+
+    fn authenticate(&self, req: &Request) -> Result<Principal, Response> {
+        self.authn.require(req).map_err(ApiError::into_response)
+    }
+
+    async fn serve_ws(self: Arc<Self>, mut req: Request) -> Response {
+        let p = match self.authenticate(&req) {
+            Ok(p) => p,
+            Err(r) => return r,
+        };
+        let accept = match ws::check_handshake(req.method(), req.version(), req.headers()) {
+            Ok(a) => a,
+            Err(refusal) => {
+                let mut r = text(refusal.status, &refusal.message);
+                for (k, v) in refusal.headers {
+                    r.headers_mut().insert(k, v);
+                }
+                return r;
+            }
+        };
+        let on_upgrade = hyper::upgrade::on(&mut req);
+        let relay = self.clone();
+        tokio::spawn(async move {
+            if let Ok(upgraded) = on_upgrade.await {
+                relay.run(p, conn::Conn::websocket(upgraded)).await;
+            }
+        });
+        let mut r = http::Response::new(aether_core::http::empty());
+        *r.status_mut() = StatusCode::SWITCHING_PROTOCOLS;
+        let h = r.headers_mut();
+        h.insert(header::UPGRADE, HeaderValue::from_static("websocket"));
+        h.insert(header::CONNECTION, HeaderValue::from_static("Upgrade"));
+        if let Ok(v) = HeaderValue::from_str(&accept.accept) {
+            h.insert(header::SEC_WEBSOCKET_ACCEPT, v);
+        }
+        if let Some(p) = accept.protocol {
+            h.insert(header::SEC_WEBSOCKET_PROTOCOL, p);
+        }
+        r
+    }
+
+    async fn serve_stream(self: Arc<Self>, req: Request) -> Response {
+        let p = match self.authenticate(&req) {
+            Ok(p) => p,
+            Err(r) => return r,
+        };
+        let (conn, body) = conn::Conn::stream(req);
+        tokio::spawn(self.clone().run(p, conn));
+        // Returned at once so the 200 headers go out before any frame (Cronet waits for them, G-16).
+        let mut r = http::Response::new(boxed(body));
+        let h = r.headers_mut();
+        h.insert(header::CONTENT_TYPE, HeaderValue::from_static(STREAM_CONTENT_TYPE));
+        h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+        r
+    }
+
+    async fn run(self: Arc<Self>, p: Principal, conn: conn::Conn) {
+        self.online.fetch_add(1, Ordering::Relaxed);
+        session::run(&self, p, conn).await;
+        self.online.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
+impl aether_auth::SessionRevoker for Relay {
+    fn revoke(&self, user: Ulid, devices: &[u8]) {
+        self.revoke_sessions(user, devices);
+    }
+}
+
+/// Registers the relay's routes.
+pub fn routes(relay: &Arc<Relay>, router: &mut Router) {
+    let r = relay.clone();
+    router.route("GET /v1/relay/ws", move |req, _| r.clone().serve_ws(req));
+    let r = relay.clone();
+    router.route("POST /v1/relay/stream", move |req, _| r.clone().serve_stream(req));
+}

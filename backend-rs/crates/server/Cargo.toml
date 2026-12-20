@@ -18,6 +18,7 @@ path = "src/main.rs"
 aether-auth = { path = "../auth" }
 aether-core.workspace = true
 aether-push = { path = "../push" }
+aether-relay = { path = "../relay" }
 aether-store = { path = "../store" }
 hmac = "0.13"
 sha2.workspace = true

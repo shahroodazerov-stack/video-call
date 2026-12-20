@@ -15,6 +15,7 @@ use std::time::Duration;
 pub struct Services {
     pub store: Store,
     pub auth: Arc<AuthService>,
+    pub relay: Arc<aether_relay::Relay>,
 }
 
 /// Opens the database under `AETHER_DATA_DIR` and builds the services.
@@ -34,6 +35,16 @@ pub fn build(cfg: &Config, clock: Clock) -> Result<Services, String> {
     let tokens = Arc::new(Tokens::new(&cfg.jwt_seed, cfg.jwt_issuer.clone(), cfg.access_ttl, clock.clone()));
     let keys: Arc<dyn DeviceAuthKeys> = Arc::new(store.clone());
     let authenticator = Authenticator::new(tokens, keys);
+    let relay = aether_relay::Relay::new(
+        store.clone(),
+        authenticator.clone(),
+        clock.clone(),
+        aether_relay::TurnConfig {
+            secret: cfg.turn_secret.as_bytes().to_vec(),
+            uris: cfg.turn_uris.clone(),
+            ttl: cfg.turn_ttl,
+        },
+    );
     let auth = AuthService::new(
         store.clone(),
         authenticator,
@@ -50,13 +61,16 @@ pub fn build(cfg: &Config, clock: Clock) -> Result<Services, String> {
             aether_push::WebhookClient::new(Duration::from_secs(5)).map_err(|e| format!("otp webhook: {e}"))?;
         auth.set_otp_sender(Arc::new(OtpWebhook { url: cfg.otp_webhook_url.clone(), secret, client }));
     }
-    Ok(Services { store, auth })
+    // Account deletion ends the account's live relay sessions.
+    auth.set_revoker(relay.clone());
+    Ok(Services { store, auth, relay })
 }
 
 impl Services {
     /// Registers every route.
     pub fn routes(&self, router: &mut Router) {
         aether_auth::routes(&self.auth, router);
+        aether_relay::routes(&self.relay, router);
     }
 }
 

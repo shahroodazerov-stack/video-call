@@ -345,7 +345,8 @@ fn store_upload(u: wire::PreKeyUpload) -> aether_store::PreKeyUpload {
     }
 }
 
-fn wire_bundle(b: aether_store::Bundle) -> wire::PreKeyBundle {
+/// The wire form of a consumed prekey bundle (shared with the relay's `prekey_request`).
+pub fn wire_bundle(b: aether_store::Bundle) -> wire::PreKeyBundle {
     let (ak, asig) = b.identity_agreement.map_or((Vec::new(), Vec::new()), |a| (a.key, a.signature));
     wire::PreKeyBundle {
         user_id: Bytes::copy_from_slice(&b.user_id.0),

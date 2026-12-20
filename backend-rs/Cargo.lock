@@ -93,12 +93,35 @@ dependencies = [
 ]
 
 [[package]]
+name = "aether-relay"
+version = "0.1.0"
+dependencies = [
+ "aether-auth",
+ "aether-codec",
+ "aether-core",
+ "aether-proto",
+ "aether-store",
+ "aether-turn",
+ "bytes",
+ "http",
+ "http-body",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "prost",
+ "sha1",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "aether-server"
 version = "0.1.0"
 dependencies = [
  "aether-auth",
  "aether-core",
  "aether-push",
+ "aether-relay",
  "aether-store",
  "bytes",
  "graviola",

@@ -1,0 +1,144 @@
+//! The live bus (contract 03 §8.1): per-device fan-out of frames to the sessions of this process.
+//!
+//! Single-replica by design — the whole gateway runs on one box — so the bus is a sharded map of bounded channels.
+//! A full channel drops the delivery (the mailbox still holds every persisted frame; only ephemeral ones are lost),
+//! exactly like Go's `MemoryBus`; publishing never blocks a sender behind a slow reader.
+
+use aether_core::Ulid;
+use bytes::Bytes;
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use tokio::sync::mpsc;
+
+/// Per-subscriber channel capacity (Go: 256).
+pub const SUBSCRIBER_CAPACITY: usize = 256;
+
+const SHARDS: usize = 32;
+
+/// One frame for one device: its mailbox message id (zero for live-only frames) and the serialized `ServerFrame`
+/// without `seq`.
+#[derive(Debug, Clone)]
+pub struct Delivery {
+    pub message_id: Ulid,
+    pub frame: Bytes,
+}
+
+/// The revoke marker: an empty delivery with this id ends a session (account deletion, §10).
+pub const REVOKE_MARKER: Ulid = Ulid([0xff; 16]);
+
+type Key = (Ulid, u8);
+type Subscribers = Vec<(u64, mpsc::Sender<Delivery>)>;
+
+/// In-process bus.
+pub struct Bus {
+    shards: Box<[Mutex<HashMap<Key, Subscribers>>]>,
+    next_id: AtomicU64,
+}
+
+impl Default for Bus {
+    fn default() -> Self {
+        Bus { shards: (0..SHARDS).map(|_| Mutex::new(HashMap::new())).collect(), next_id: AtomicU64::new(1) }
+    }
+}
+
+impl Bus {
+    fn shard(&self, key: &Key) -> &Mutex<HashMap<Key, Subscribers>> {
+        // ULID bytes 6.. are random: a cheap, well-spread shard index.
+        let i = (usize::from(key.0.0[15]) ^ usize::from(key.1)) % SHARDS;
+        &self.shards[i]
+    }
+
+    /// Sends `d` to every current subscriber of `(user, device)` without blocking. Returns whether the bus
+    /// accepted it (always true, as Go's memory bus: a missing or full subscriber is not an error).
+    pub fn publish(&self, user: Ulid, device: u8, d: &Delivery) -> bool {
+        let key = (user, device);
+        let shard = self.shard(&key).lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(subs) = shard.get(&key) {
+            for (_, tx) in subs {
+                // A full channel drops; a closed one is about to unsubscribe.
+                let _ = tx.try_send(d.clone());
+            }
+        }
+        true
+    }
+
+    /// Subscribes to `(user, device)`; deliveries published after this returns are received until the
+    /// subscription is dropped.
+    pub fn subscribe(self: &Arc<Self>, user: Ulid, device: u8) -> Subscription {
+        let (tx, rx) = mpsc::channel(SUBSCRIBER_CAPACITY);
+        let id = self.next_id.fetch_add(1, Ordering::Relaxed);
+        let key = (user, device);
+        self.shard(&key).lock().unwrap_or_else(|e| e.into_inner()).entry(key).or_default().push((id, tx));
+        Subscription { bus: self.clone(), key, id, rx }
+    }
+
+    /// Number of live subscriptions (tests and metrics).
+    pub fn subscriptions(&self) -> usize {
+        self.shards
+            .iter()
+            .map(|s| s.lock().unwrap_or_else(|e| e.into_inner()).values().map(Vec::len).sum::<usize>())
+            .sum()
+    }
+}
+
+/// A live subscription; unregisters on drop.
+pub struct Subscription {
+    bus: Arc<Bus>,
+    key: Key,
+    id: u64,
+    pub rx: mpsc::Receiver<Delivery>,
+}
+
+impl Drop for Subscription {
+    fn drop(&mut self) {
+        let mut shard = self.bus.shard(&self.key).lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(subs) = shard.get_mut(&self.key) {
+            subs.retain(|(id, _)| *id != self.id);
+            if subs.is_empty() {
+                shard.remove(&self.key);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn d(n: u8) -> Delivery {
+        Delivery { message_id: Ulid([n; 16]), frame: Bytes::from(vec![n]) }
+    }
+
+    #[tokio::test]
+    async fn fans_out_to_every_subscriber_of_the_device_only() {
+        let bus = Arc::new(Bus::default());
+        let u = Ulid([7; 16]);
+        let mut a = bus.subscribe(u, 1);
+        let mut b = bus.subscribe(u, 1);
+        let mut other = bus.subscribe(u, 2);
+        assert!(bus.publish(u, 1, &d(1)));
+        assert_eq!(a.rx.recv().await.unwrap().frame[0], 1);
+        assert_eq!(b.rx.recv().await.unwrap().frame[0], 1);
+        assert!(other.rx.try_recv().is_err());
+        drop(a);
+        drop(b);
+        drop(other);
+        assert_eq!(bus.subscriptions(), 0);
+    }
+
+    #[tokio::test]
+    async fn full_channel_drops_instead_of_blocking() {
+        let bus = Arc::new(Bus::default());
+        let u = Ulid([1; 16]);
+        let mut s = bus.subscribe(u, 1);
+        for i in 0..(SUBSCRIBER_CAPACITY + 10) {
+            bus.publish(u, 1, &d(i as u8));
+        }
+        let mut n = 0;
+        while s.rx.try_recv().is_ok() {
+            n += 1;
+        }
+        assert_eq!(n, SUBSCRIBER_CAPACITY);
+    }
+}

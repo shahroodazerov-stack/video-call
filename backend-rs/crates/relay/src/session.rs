@@ -1,0 +1,686 @@
+//! One device session (contract 03 §4–§6): the read loop, live deliveries and the initial mailbox drain,
+//! multiplexed on one task.
+
+use crate::bus::{Delivery, REVOKE_MARKER};
+use crate::conn::{Closed, Conn, Inbound};
+use crate::{Relay, calls, pb};
+use aether_core::{Principal, Ulid};
+use aether_proto::Message;
+use aether_proto::wire::{self, client_frame, server_error::Code, server_frame};
+use aether_store::{Envelope, StoreError};
+use bytes::Bytes;
+use std::collections::{HashSet, VecDeque};
+use std::hash::{BuildHasherDefault, Hasher};
+
+const DRAIN_PAGE: usize = 100;
+const MAX_SYNC_LIMIT: usize = 500;
+const INITIAL_DRAIN_LIMIT: usize = MAX_SYNC_LIMIT * 1000;
+const MAX_CIPHERTEXT: usize = 192 << 10;
+const DEDUPE_WINDOW: usize = 4096;
+const SCHEDULE_HORIZON_MS: i64 = 24 * 3600 * 1000;
+const MAX_ACK_IDS: usize = 1000;
+const MAX_FANOUT: usize = 1024;
+const MAILBOX_RETENTION_MS: i64 = 30 * 24 * 3600 * 1000;
+const MAX_DEVICE: u32 = 6;
+
+const TYPE_SENDER_KEY: i32 = 3;
+const TYPE_UNIDENTIFIED_SENDER: i32 = 5;
+const FLAG_EPHEMERAL: u32 = 4;
+const ACK_SERVER_DELIVERY: i32 = 1;
+
+/// Why a session ended.
+enum End {
+    /// Transport gone or must close; WebSocket close reply and whether the peer initiated it.
+    Transport(Option<(u16, String)>, bool),
+    Revoked,
+}
+
+impl From<Closed> for End {
+    fn from(_: Closed) -> End {
+        End::Transport(None, false)
+    }
+}
+
+/// A handler failure: a store/internal error (answered with INTERNAL) or a dead transport.
+pub(crate) enum Fail {
+    Internal(String),
+    Closed,
+}
+
+impl From<StoreError> for Fail {
+    fn from(e: StoreError) -> Fail {
+        Fail::Internal(e.to_string())
+    }
+}
+
+impl From<Closed> for Fail {
+    fn from(_: Closed) -> Fail {
+        Fail::Closed
+    }
+}
+
+type Replies = Result<Vec<Vec<u8>>, Fail>;
+
+/// Hashes the random tail of a ULID (bytes 8..16); ids are only compared within one connection.
+#[derive(Default)]
+struct IdHasher(u64);
+
+impl Hasher for IdHasher {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+    fn write(&mut self, bytes: &[u8]) {
+        for chunk in bytes.chunks(8) {
+            let mut b = [0u8; 8];
+            b[..chunk.len()].copy_from_slice(chunk);
+            self.0 = self.0.rotate_left(29) ^ u64::from_le_bytes(b).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        }
+    }
+}
+
+/// The per-connection de-duplication window (§4.3): FIFO of the last 4096 mailbox ids sent.
+#[derive(Default)]
+struct Seen {
+    set: HashSet<[u8; 16], BuildHasherDefault<IdHasher>>,
+    ring: VecDeque<[u8; 16]>,
+}
+
+impl Seen {
+    /// False if `id` was already sent on this connection. Zero ids are never de-duplicated.
+    fn mark(&mut self, id: &Ulid) -> bool {
+        if id.is_zero() {
+            return true;
+        }
+        if !self.set.insert(id.0) {
+            return false;
+        }
+        self.ring.push_back(id.0);
+        if self.ring.len() > DEDUPE_WINDOW {
+            if let Some(old) = self.ring.pop_front() {
+                self.set.remove(&old);
+            }
+        }
+        true
+    }
+}
+
+pub(crate) struct Session<'a> {
+    relay: &'a Relay,
+    p: Principal,
+    seq: u32,
+    seen: Seen,
+    scratch: Vec<u8>,
+}
+
+/// Initial catch-up progress.
+struct Catchup {
+    after: i64,
+    sent: usize,
+}
+
+enum Event {
+    Live(Option<Delivery>),
+    In(Inbound),
+    Drain,
+    Stop,
+}
+
+pub(crate) async fn run(relay: &Relay, p: Principal, mut conn: Conn) {
+    // Subscribe before the drain starts (§6.5): nothing published after this point can be missed.
+    let mut live = relay.bus.subscribe(p.user_id, p.device_id);
+    let mut stop = relay.stop.subscribe();
+    let mut s = Session { relay, p, seq: 0, seen: Seen::default(), scratch: Vec::new() };
+    let mut catchup = Some(Catchup { after: 0, sent: 0 });
+    let end = loop {
+        if *stop.borrow() {
+            break End::Transport(None, false);
+        }
+        let ev = tokio::select! {
+            d = live.rx.recv() => Event::Live(d),
+            i = conn.read() => Event::In(i),
+            () = std::future::ready(()), if catchup.is_some() => Event::Drain,
+            _ = stop.changed() => Event::Stop,
+        };
+        let step = match ev {
+            Event::Live(Some(d)) => s.deliver(&mut conn, d).await,
+            Event::Live(None) | Event::Stop => Err(End::Transport(None, false)),
+            Event::In(Inbound::Frame(raw)) => s.on_frame(&mut conn, &raw).await.map_err(End::from),
+            Event::In(Inbound::Ping(p)) => conn.pong(&p).await.map_err(End::from),
+            Event::In(Inbound::End(reply)) => {
+                let peer = reply.as_ref().is_some_and(|(_, r)| r.is_empty());
+                Err(End::Transport(reply, peer))
+            }
+            Event::Drain => match s.catchup_page(&mut conn, catchup.as_mut()).await {
+                Ok(true) => Ok(()),
+                Ok(false) => {
+                    catchup = None;
+                    Ok(())
+                }
+                Err(Fail::Closed) => Err(End::Transport(None, false)),
+                Err(Fail::Internal(e)) => {
+                    tracing::warn!(error = %e, "relay: mailbox drain failed");
+                    Err(End::Transport(None, false))
+                }
+            },
+        };
+        if let Err(end) = step {
+            break end;
+        }
+    };
+    drop(live);
+    match end {
+        End::Transport(reply, peer_closed) => conn.close(reply, peer_closed).await,
+        End::Revoked => conn.close(None, false).await,
+    }
+}
+
+impl Session<'_> {
+    fn now(&self) -> i64 {
+        self.relay.clock.now_ms()
+    }
+
+    /// Writes a serialized `ServerFrame` (no seq), adding `ack_seq` when given and this connection's next seq.
+    async fn write_raw(&mut self, conn: &mut Conn, frame: &[u8], ack: Option<u32>) -> Result<(), Closed> {
+        self.seq = self.seq.wrapping_add(1);
+        let buf = &mut self.scratch;
+        buf.clear();
+        buf.extend_from_slice(frame);
+        if let Some(a) = ack {
+            pb::put_len(buf, 13, pb::varint_len(u64::from(a)));
+            pb::put_varint(buf, u64::from(a));
+        }
+        buf.push(0x08);
+        pb::put_varint(buf, u64::from(self.seq));
+        let r = conn.write(self.relay.codec, buf).await;
+        if self.scratch.capacity() > 64 << 10 {
+            self.scratch = Vec::new();
+        }
+        r
+    }
+
+    /// §4.5: a live or drained delivery.
+    async fn deliver(&mut self, conn: &mut Conn, d: Delivery) -> Result<(), End> {
+        if d.message_id == REVOKE_MARKER && d.frame.is_empty() {
+            let _ = self.write_raw(conn, &error_frame(Code::Unauthorized, "account deleted", 0), None).await;
+            return Err(End::Revoked);
+        }
+        if !self.seen.mark(&d.message_id) {
+            return Ok(());
+        }
+        self.write_raw(conn, &d.frame, None).await.map_err(End::from)
+    }
+
+    async fn deliver_fail(&mut self, conn: &mut Conn, d: Delivery) -> Result<(), Fail> {
+        match self.deliver(conn, d).await {
+            Ok(()) => Ok(()),
+            Err(_) => Err(Fail::Closed),
+        }
+    }
+
+    /// One page of the initial catch-up; Ok(false) when it is complete.
+    async fn catchup_page(&mut self, conn: &mut Conn, c: Option<&mut Catchup>) -> Result<bool, Fail> {
+        let Some(c) = c else { return Ok(false) };
+        let page = DRAIN_PAGE.min(INITIAL_DRAIN_LIMIT - c.sent);
+        let envs = self.relay.store.pending(self.p.user_id, self.p.device_id, c.after, self.now(), page)?;
+        let n = envs.len();
+        for e in envs {
+            c.after = e.seq;
+            self.deliver_fail(conn, Delivery { message_id: e.message_id, frame: e.payload }).await?;
+        }
+        c.sent += n;
+        Ok(n == page && c.sent < INITIAL_DRAIN_LIMIT)
+    }
+
+    /// §4.6: one inbound codec frame.
+    async fn on_frame(&mut self, conn: &mut Conn, raw: &[u8]) -> Result<(), Closed> {
+        let payload = match self.relay.codec.decode(raw) {
+            Ok(p) => Bytes::from(p),
+            Err(_) => {
+                return self.write_raw(conn, &error_frame(Code::BadFrame, "undecodable frame", 0), None).await;
+            }
+        };
+        let Ok(cf) = wire::ClientFrame::decode(payload.clone()) else {
+            return self.write_raw(conn, &error_frame(Code::BadFrame, "malformed ClientFrame", 0), None).await;
+        };
+        let seq = cf.seq;
+        let replies = match cf.body {
+            Some(client_frame::Body::Send(m)) => self.on_send(m, pb::single_message(&payload, 2), seq).await,
+            Some(client_frame::Body::Ack(a)) => self.on_ack(a, seq).await,
+            Some(client_frame::Body::Presence(u)) => self.on_presence(u),
+            Some(client_frame::Body::Sync(c)) => self.on_sync(conn, c).await,
+            Some(client_frame::Body::Ping(p)) => Ok(vec![frame(server_frame::Body::Pong(wire::Pong {
+                client_ts: p.client_ts,
+                server_ts: self.now() as u64,
+            }))]),
+            Some(client_frame::Body::PrekeyRequest(r)) => self.on_prekey_request(r, seq).await,
+            Some(client_frame::Body::Call(c)) => {
+                calls::handle(self.relay, self.p, c, pb::single_message(&payload, 5), seq).await
+            }
+            Some(client_frame::Body::Group(_) | client_frame::Body::Story(_)) | None => {
+                Ok(vec![error_frame(Code::BadFrame, "frame type not accepted by the relay", seq)])
+            }
+        };
+        let replies = match replies {
+            Ok(r) => r,
+            Err(Fail::Closed) => return Err(Closed),
+            Err(Fail::Internal(e)) => {
+                tracing::warn!(error = %e, "relay frame failed");
+                vec![error_frame(Code::Internal, "internal error", seq)]
+            }
+        };
+        for (i, f) in replies.iter().enumerate() {
+            let ack = (i == 0 && seq != 0).then_some(seq);
+            self.write_raw(conn, f, ack).await?;
+        }
+        Ok(())
+    }
+
+    /// §5.1 / §5.2.
+    async fn on_send(&mut self, m: wire::EncryptedMessage, raw: Option<&[u8]>, seq: u32) -> Replies {
+        let e = |code, msg| Ok(vec![error_frame(code, msg, seq)]);
+        if m.id.len() != 16 {
+            return e(Code::BadFrame, "message id must be a 16-byte ULID");
+        }
+        if m.recipient.len() != 16 {
+            return e(Code::UnknownRecipient, "recipient must be a 16-byte user id");
+        }
+        if m.ciphertext.is_empty() || m.ciphertext.len() > MAX_CIPHERTEXT {
+            return e(Code::PayloadTooLarge, "ciphertext empty or too large");
+        }
+        let now = self.now();
+        let recipient = ulid(&m.recipient);
+        let id = ulid(&m.id);
+        let deliver_at = if m.deliver_at > 0 { m.deliver_at as i64 } else { 0 };
+        if !m.fanout_recipients.is_empty() {
+            if m.r#type != TYPE_SENDER_KEY {
+                return e(Code::BadFrame, "fan-out requires a SENDER_KEY envelope");
+            }
+            let list = &m.fanout_recipients;
+            if list.len() % 16 != 0 || list.len() / 16 > MAX_FANOUT {
+                return e(Code::BadFrame, "fanout_recipients must be at most 1024 16-byte ids");
+            }
+            if m.recipient_device != 0 || m.flags & FLAG_EPHEMERAL != 0 {
+                return e(Code::BadFrame, "fan-out envelopes address every device and are stored");
+            }
+            let Some(expires_at) = expiry_of(m.expires_at, now) else {
+                return e(Code::BadFrame, "envelope already expired");
+            };
+            let frame = deliver_frame(raw, &m, &[2, 3, 8, 13], Some(self.p), now as u64);
+            let mut seen: Vec<&[u8]> = Vec::with_capacity(list.len() / 16);
+            let (mut live, mut queued) = (0u32, 0u32);
+            for user in list.chunks_exact(16) {
+                if seen.contains(&user) {
+                    continue;
+                }
+                seen.push(user);
+                let user = ulid(user);
+                let devices = self.relay.devices_of(user, 0, Some(self.p))?;
+                if devices.is_empty() {
+                    continue;
+                }
+                let (l, q) = self.relay.route(user, &devices, id, frame.clone(), deliver_at, expires_at).await?;
+                live += l;
+                queued += q;
+            }
+            if queued == 0 {
+                return e(Code::UnknownRecipient, "no fan-out recipient has a device");
+            }
+            return Ok(vec![receipt(&m.id, now as u64, live, queued)]);
+        }
+        let Some(expires_at) = expiry_of(m.expires_at, now) else {
+            return e(Code::BadFrame, "envelope already expired");
+        };
+        if m.recipient_device > MAX_DEVICE {
+            return e(Code::UnknownRecipient, "no such device");
+        }
+        let devices = self.relay.devices_of(recipient, m.recipient_device as u8, Some(self.p))?;
+        if devices.is_empty() {
+            return e(Code::UnknownRecipient, "recipient has no such devices");
+        }
+        let sender = (m.r#type != TYPE_UNIDENTIFIED_SENDER).then_some(self.p);
+        let frame = deliver_frame(raw, &m, &[2, 3, 8], sender, now as u64);
+        let (msg_id, deliver_at) = if m.flags & FLAG_EPHEMERAL != 0 { (Ulid([0; 16]), 0) } else { (id, deliver_at) };
+        let (live, queued) = self.relay.route(recipient, &devices, msg_id, frame, deliver_at, expires_at).await?;
+        Ok(vec![receipt(&m.id, now as u64, live, queued)])
+    }
+
+    /// §5.3.
+    async fn on_ack(&mut self, a: wire::AckBatch, seq: u32) -> Replies {
+        if a.message_ids.len() % 16 != 0 || a.message_ids.len() / 16 > MAX_ACK_IDS {
+            return Ok(vec![error_frame(
+                Code::BadFrame,
+                "message_ids must be concatenated 16-byte ids (max 1000)",
+                seq,
+            )]);
+        }
+        if a.kind == ACK_SERVER_DELIVERY {
+            let ids: Vec<Ulid> = a.message_ids.chunks_exact(16).map(ulid).collect();
+            self.relay.store.ack(self.p.user_id, self.p.device_id, &ids).await?;
+            return Ok(vec![Vec::new()]);
+        }
+        if a.sender_user.len() != 16 {
+            return Ok(vec![error_frame(Code::BadFrame, "receipt needs sender_user", seq)]);
+        }
+        let sender = ulid(&a.sender_user);
+        let receipt = wire::AckBatch {
+            kind: a.kind,
+            message_ids: a.message_ids,
+            chat_id: a.chat_id,
+            sender_user: Bytes::copy_from_slice(&self.p.user_id.0),
+            ts: self.now() as u64,
+        };
+        let f = Bytes::from(frame(server_frame::Body::Ack(receipt)));
+        let mut targets = vec![sender];
+        if sender != self.p.user_id {
+            targets.push(self.p.user_id);
+        }
+        for t in targets {
+            let devices = self.relay.devices_of(t, 0, Some(self.p))?;
+            if devices.is_empty() {
+                continue;
+            }
+            self.relay.route(t, &devices, Ulid::new(), f.clone(), 0, 0).await?;
+        }
+        Ok(vec![Vec::new()])
+    }
+
+    /// §5.4: typing/online, live only, to the user whose id is `chat_id`.
+    fn on_presence(&mut self, u: wire::PresenceUpdate) -> Replies {
+        if u.chat_id.len() != 16 {
+            return Ok(vec![Vec::new()]);
+        }
+        let chat = ulid(&u.chat_id);
+        let out = wire::PresenceUpdate {
+            user_id: Bytes::copy_from_slice(&self.p.user_id.0),
+            state: u.state,
+            chat_id: u.chat_id,
+            last_seen: self.now() as u64,
+        };
+        let devices = self.relay.devices_of(chat, 0, Some(self.p))?;
+        if !devices.is_empty() {
+            let f = Bytes::from(frame(server_frame::Body::Presence(out)));
+            self.relay.publish(chat, &devices, &Delivery { message_id: Ulid([0; 16]), frame: f });
+        }
+        Ok(vec![Vec::new()])
+    }
+
+    /// §5.5: an explicit catch-up page, answered with a cursor frame and then the (acking) empty frame.
+    async fn on_sync(&mut self, conn: &mut Conn, c: wire::SyncCursor) -> Replies {
+        let mut after: i64 = c.stream_pos.parse().unwrap_or(0);
+        let limit = if c.limit == 0 || c.limit as usize > MAX_SYNC_LIMIT { MAX_SYNC_LIMIT } else { c.limit as usize };
+        let mut sent = 0;
+        let mut has_more = true;
+        while sent < limit {
+            let page = DRAIN_PAGE.min(limit - sent);
+            let envs = self.relay.store.pending(self.p.user_id, self.p.device_id, after, self.now(), page)?;
+            let n = envs.len();
+            for e in envs {
+                after = e.seq;
+                self.deliver_fail(conn, Delivery { message_id: e.message_id, frame: e.payload }).await?;
+            }
+            sent += n;
+            if n < page {
+                has_more = false;
+                break;
+            }
+        }
+        let cursor = wire::SyncCursor {
+            stream_pos: after.to_string(),
+            has_more,
+            server_ts: self.now() as u64,
+            ..Default::default()
+        };
+        self.write_raw(conn, &frame(server_frame::Body::Sync(cursor)), None).await?;
+        Ok(vec![Vec::new()])
+    }
+
+    /// §5.7: consumes one bundle per requested device.
+    async fn on_prekey_request(&mut self, r: wire::PreKeyBundleRequest, seq: u32) -> Replies {
+        if r.user_id.len() != 16 {
+            return Ok(vec![error_frame(Code::UnknownRecipient, "bad user id", seq)]);
+        }
+        let user = ulid(&r.user_id);
+        let devices = if r.device_id != 0 { vec![r.device_id as u8] } else { self.relay.devices_of(user, 0, None)? };
+        let mut out = Vec::new();
+        for d in devices {
+            match self.relay.store.take_bundle(user, d).await {
+                Ok(b) => out.push(frame(server_frame::Body::PrekeyBundle(aether_auth::wire_bundle(b)))),
+                Err(StoreError::NotFound) => {}
+                Err(e) => return Err(e.into()),
+            }
+        }
+        if out.is_empty() {
+            return Ok(vec![error_frame(Code::PrekeysExhausted, "no bundles available", seq)]);
+        }
+        Ok(out)
+    }
+}
+
+impl Relay {
+    /// §6.1: the device ids of `user` (optionally only `only`), minus `exclude`.
+    pub(crate) fn devices_of(&self, user: Ulid, only: u8, exclude: Option<Principal>) -> Result<Vec<u8>, StoreError> {
+        let devs = match self.store.list_devices(user) {
+            Ok(d) => d,
+            Err(StoreError::NotFound) => return Ok(Vec::new()),
+            Err(e) => return Err(e),
+        };
+        Ok(devs
+            .iter()
+            .map(|d| d.device_id)
+            .filter(|&d| only == 0 || d == only)
+            .filter(|&d| exclude.is_none_or(|x| x.user_id != user || x.device_id != d))
+            .collect())
+    }
+
+    /// Publishes to each device; returns how many publishes the bus accepted.
+    pub(crate) fn publish(&self, user: Ulid, devices: &[u8], d: &Delivery) -> u32 {
+        devices.iter().filter(|&&dev| self.bus.publish(user, dev, d)).count() as u32
+    }
+
+    /// §6.2: persist (non-zero id) then publish, or schedule the publish for `deliver_at`.
+    pub(crate) async fn route(
+        &self,
+        user: Ulid,
+        devices: &[u8],
+        msg_id: Ulid,
+        frame: Bytes,
+        deliver_at: i64,
+        expires_at: i64,
+    ) -> Result<(u32, u32), StoreError> {
+        let now = self.clock.now_ms();
+        let mut queued = 0;
+        if !msg_id.is_zero() {
+            let envs = devices
+                .iter()
+                .map(|&d| Envelope {
+                    user_id: user,
+                    device_id: d,
+                    message_id: msg_id,
+                    seq: 0,
+                    payload: frame.clone(),
+                    server_ts: now,
+                    deliver_at: deliver_at.max(0),
+                    expires_at,
+                })
+                .collect();
+            self.store.enqueue(envs).await?;
+            queued = devices.len() as u32;
+        }
+        let d = Delivery { message_id: msg_id, frame };
+        if deliver_at != 0 && deliver_at > now {
+            let wait = deliver_at - now;
+            if wait <= SCHEDULE_HORIZON_MS {
+                let bus = self.bus.clone();
+                let devices = devices.to_vec();
+                let mut stop = self.stop.subscribe();
+                tokio::spawn(async move {
+                    tokio::select! {
+                        () = tokio::time::sleep(std::time::Duration::from_millis(wait as u64)) => {
+                            for dev in devices {
+                                bus.publish(user, dev, &d);
+                            }
+                        }
+                        _ = stop.changed() => {}
+                    }
+                });
+            }
+            return Ok((0, queued));
+        }
+        Ok((self.publish(user, devices, &d), queued))
+    }
+}
+
+/// §6.4: the stored expiry (0 = mailbox default), or None when already expired.
+fn expiry_of(expires_at: u64, now: i64) -> Option<i64> {
+    if expires_at == 0 {
+        return Some(0);
+    }
+    let at = expires_at as i64;
+    if at <= now {
+        return None;
+    }
+    Some(at.min(now.saturating_add(MAILBOX_RETENTION_MS)))
+}
+
+fn ulid(b: &[u8]) -> Ulid {
+    let mut a = [0u8; 16];
+    a.copy_from_slice(&b[..16]);
+    Ulid(a)
+}
+
+/// A serialized `ServerFrame` with only `body` set (no seq, no ack).
+pub(crate) fn frame(body: server_frame::Body) -> Vec<u8> {
+    wire::ServerFrame { body: Some(body), ..Default::default() }.encode_to_vec()
+}
+
+pub(crate) fn error_frame(code: Code, message: &str, ref_seq: u32) -> Vec<u8> {
+    frame(server_frame::Body::Error(wire::ServerError {
+        code: code as i32,
+        message: message.to_owned(),
+        ref_seq,
+        retry_after_ms: 0,
+    }))
+}
+
+fn receipt(id: &Bytes, server_ts: u64, delivered: u32, queued: u32) -> Vec<u8> {
+    frame(server_frame::Body::Receipt(wire::ServerReceipt {
+        message_id: id.clone(),
+        server_ts,
+        delivered_devices: delivered,
+        queued_devices: queued,
+    }))
+}
+
+/// `ServerFrame{deliver: m'}` where m' is the client's message with fields `drop` removed and the server's sender
+/// stamp (`sender`, None for sealed sender) and `server_ts` appended. Forwards the client's bytes when available.
+fn deliver_frame(
+    raw: Option<&[u8]>,
+    m: &wire::EncryptedMessage,
+    drop: &[u32],
+    sender: Option<Principal>,
+    server_ts: u64,
+) -> Bytes {
+    let mut inner = Vec::with_capacity(raw.map_or(0, <[u8]>::len) + 40);
+    let copied = raw.is_some_and(|r| pb::copy_without(r, drop, &mut inner));
+    if !copied {
+        inner.clear();
+        let mut c = m.clone();
+        c.sender_user = Bytes::new();
+        c.sender_device = 0;
+        c.server_ts = 0;
+        if drop.contains(&13) {
+            c.fanout_recipients = Bytes::new();
+        }
+        c.encode(&mut inner).ok();
+    }
+    if let Some(p) = sender {
+        pb::put_bytes(&mut inner, 2, &p.user_id.0);
+        pb::put_uint(&mut inner, 3, u64::from(p.device_id));
+    }
+    pb::put_uint(&mut inner, 8, server_ts);
+    let mut out = Vec::with_capacity(inner.len() + 6);
+    pb::put_len(&mut out, 2, inner.len());
+    out.extend_from_slice(&inner);
+    Bytes::from(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dedupe_window_is_fifo_4096() {
+        let mut s = Seen::default();
+        let id = |n: u32| {
+            let mut a = [1u8; 16];
+            a[12..].copy_from_slice(&n.to_be_bytes());
+            Ulid(a)
+        };
+        assert!(s.mark(&Ulid([0; 16])) && s.mark(&Ulid([0; 16])), "zero ids are never deduplicated");
+        for n in 0..4096 {
+            assert!(s.mark(&id(n)));
+        }
+        assert!(!s.mark(&id(0)));
+        assert!(s.mark(&id(4096)), "evicts id 0");
+        assert!(s.mark(&id(0)));
+        assert!(!s.mark(&id(4096)));
+    }
+
+    #[test]
+    fn expiry_rules() {
+        assert_eq!(expiry_of(0, 1000), Some(0));
+        assert_eq!(expiry_of(1000, 1000), None);
+        assert_eq!(expiry_of(1001, 1000), Some(1001));
+        assert_eq!(expiry_of(u64::MAX, 1000), None, "wraps negative as in Go");
+        assert_eq!(expiry_of(1000 + 90 * 86_400_000, 1000), Some(1000 + MAILBOX_RETENTION_MS));
+    }
+
+    #[test]
+    fn go_reference_frames() {
+        // §4.2 table: Pong{42, 1765000000000} with ack_seq [1] parses equal to the Go bytes.
+        let f = frame(server_frame::Body::Pong(wire::Pong { client_ts: 42, server_ts: 1_765_000_000_000 }));
+        let mut b = f.clone();
+        pb::put_len(&mut b, 13, 1);
+        b.push(1);
+        b.extend_from_slice(&[0x08, 0x03]);
+        let go = hex("6a01014a09082a1080e4ca91af330803");
+        assert_eq!(wire::ServerFrame::decode(&b[..]).unwrap(), wire::ServerFrame::decode(&go[..]).unwrap());
+        let e = error_frame(Code::UnknownRecipient, "no such device", 7);
+        assert_eq!(hex_of(&e), "62140804120e6e6f2073756368206465766963651807");
+    }
+
+    #[test]
+    fn deliver_frame_matches_go_and_keeps_unknown_fields() {
+        let m = wire::EncryptedMessage {
+            id: Bytes::from((1..=16).collect::<Vec<u8>>()),
+            sender_user: Bytes::from(vec![9; 16]),
+            sender_device: 5,
+            recipient: Bytes::from((0x40..=0x4f).collect::<Vec<u8>>()),
+            r#type: 1,
+            ciphertext: Bytes::from_static(b"sealed"),
+            ..Default::default()
+        };
+        let mut raw = m.encode_to_vec();
+        pb::put_bytes(&mut raw, 200, b"future");
+        let p = Principal { user_id: Ulid(std::array::from_fn(|i| 0x20 + i as u8)), device_id: 1 };
+        let f = deliver_frame(Some(&raw), &m, &[2, 3, 8], Some(p), 1_765_000_000_000);
+        let go = hex(
+            "12490a100102030405060708090a0b0c0d0e0f101210202122232425262728292a2b2c2d2e2f18012210404142434445464748494a4b4c4d4e4f30013a067365616c65644080e4ca91af33",
+        );
+        assert_eq!(wire::ServerFrame::decode(&f[..]).unwrap(), wire::ServerFrame::decode(&go[..]).unwrap());
+        assert!(f.windows(6).any(|w| w == b"future"), "unknown field forwarded");
+        let sealed = deliver_frame(None, &m, &[2, 3, 8], None, 7);
+        let Some(server_frame::Body::Deliver(d)) = wire::ServerFrame::decode(&sealed[..]).unwrap().body else {
+            panic!("not a delivery")
+        };
+        assert!(d.sender_user.is_empty() && d.sender_device == 0 && d.server_ts == 7);
+    }
+
+    fn hex(s: &str) -> Vec<u8> {
+        (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect()
+    }
+
+    fn hex_of(b: &[u8]) -> String {
+        b.iter().map(|x| format!("{x:02x}")).collect()
+    }
+}
