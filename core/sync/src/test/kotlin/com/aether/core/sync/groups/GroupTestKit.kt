@@ -89,12 +89,15 @@ internal val testCompressor: ZstdDictionaryCompressor by lazy {
 }
 
 /**
- * In-process stand-in for the Go relay's routing rules (`backend/internal/relay`): the server stamps the sender,
+ * In-process stand-in for the relay's routing rules (`backend-rs/crates/relay`): the server stamps the sender,
  * addressed sends go to one or every device of the recipient, and a `SENDER_KEY` envelope with `fanout_recipients` is
  * copied to every device of every listed user except the sending device (list stripped, recipient = distribution).
  * One mailbox per device, in arrival order; ids already delivered to a device are dropped (mailbox de-duplication).
  */
 class SimRelay(private val clock: FakeClock) {
+    /** `false` behaves like the Go gateway, which stamps the sender even on `SENDER_HIDDEN` fan-out. */
+    var honourSenderHidden = true
+
     private val directory = LinkedHashMap<String, MutableList<Int>>()
     private val mailboxes = LinkedHashMap<ProtocolAddress, MutableList<EncryptedMessage>>()
     private val seen = HashMap<ProtocolAddress, MutableSet<com.google.protobuf.ByteString>>()
@@ -108,10 +111,12 @@ class SimRelay(private val clock: FakeClock) {
 
     fun accept(from: ProtocolAddress, message: EncryptedMessage): ServerFrame {
         uplink += message
-        val stamped = message.toBuilder()
-            .setSenderUser(Ulid.parse(from.name).toByteString())
-            .setSenderDevice(from.deviceId)
-            .setServerTs(clock.nowMillis())
+        val stamped = message.toBuilder().setServerTs(clock.nowMillis())
+        // Like the Rust relay: a SENDER_HIDDEN fan-out is stored without its sender (the Go gateway stamps it anyway).
+        val hidden = !message.fanoutRecipients.isEmpty && message.flags and EncryptedMessage.Flag.SENDER_HIDDEN_VALUE != 0
+        if (!(hidden && honourSenderHidden)) {
+            stamped.setSenderUser(Ulid.parse(from.name).toByteString()).setSenderDevice(from.deviceId)
+        }
         val targets: List<ProtocolAddress> = if (!message.fanoutRecipients.isEmpty) {
             require(message.type == EncryptedMessage.Type.SENDER_KEY) { "fan-out requires SENDER_KEY" }
             stamped.clearFanoutRecipients()

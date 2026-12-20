@@ -51,6 +51,11 @@ class SenderKeyFanOutTest {
         val text = sends.single { WireIds.unpackIds(it.fanoutRecipients).map(Ulid::toString).toSet() == setOf(bob.userId, carol.userId) }
         assertEquals(0, text.recipientDevice)
         assertEquals(id.toByteString(), text.recipient)
+        // Rework 030: the copies the relay stores carry no sender; members attribute it from the verified chain.
+        assertTrue(text.flags and EncryptedMessage.Flag.SENDER_HIDDEN_VALUE != 0)
+        val opened = bob.opened.filterIsInstance<Opened.Decrypted>().single { it.envelope.id == text.id }
+        assertTrue(opened.envelope.senderUser.isEmpty)
+        assertEquals(alice.userId to 1, opened.senderUser to opened.senderDevice)
         assertEquals(listOf("standup in 5"), bob.texts(id))
         assertEquals(listOf("standup in 5"), carol.texts(id))
 
@@ -99,7 +104,34 @@ class SenderKeyFanOutTest {
         carol.sendGroupText(id, "let me back in")
         net.deliverAll()
         assertEquals(listOf("before", "after"), bob.texts(id))
-        assertTrue(bob.failures().contains("SKEY_NOT_MEMBER"))
+        // With the sender hidden, bob no longer holds any chain of carol's to attribute the message to.
+        assertTrue(bob.failures().toString(), bob.failures().any { it == "SKEY_NOT_MEMBER" || it == "DECRYPT_NoSessionException" })
+    }
+
+    @Test
+    fun `a relay that still stamps the sender (the Go gateway) is understood too`() = runBlocking<Unit> {
+        net.relay.honourSenderHidden = false
+        val id = groupOfThree()
+        carol.sendGroupText(id, "stamped")
+        net.deliverAll()
+        val copy = bob.opened.filterIsInstance<Opened.Decrypted>().last()
+        assertEquals(Ulid.parse(carol.userId).toByteString(), copy.envelope.senderUser)
+        assertEquals(listOf("stamped"), bob.texts(id))
+        assertEquals(listOf("stamped"), alice.texts(id))
+    }
+
+    @Test
+    fun `a sender-hidden message from a member removed later is refused`() = runBlocking<Unit> {
+        val id = groupOfThree()
+        carol.sendGroupText(id, "hello")
+        carol.outbox.drain()
+        val held = net.relay.take(bob.address).last { it.type == EncryptedMessage.Type.SENDER_KEY }
+        assertTrue(held.senderUser.isEmpty)
+        // bob still holds carol's chain but learns she was removed before the copy arrives.
+        val member = requireNotNull(bob.db.groupDao().member(id, carol.userId))
+        bob.db.groupDao().upsertMembers(listOf(member.copy(status = MemberStatus.REMOVED)))
+        assertTrue(!bob.receive(held))
+        assertEquals("SKEY_NOT_MEMBER", (bob.opened.last() as Opened.Failed).reason)
     }
 
     @Test

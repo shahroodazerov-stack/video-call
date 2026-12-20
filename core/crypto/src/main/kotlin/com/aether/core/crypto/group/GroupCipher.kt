@@ -1,5 +1,6 @@
 package com.aether.core.crypto.group
 
+import com.aether.core.crypto.CryptoException
 import com.aether.core.crypto.DuplicateMessageException
 import com.aether.core.crypto.InvalidMessageException
 import com.aether.core.crypto.InvalidSignatureException
@@ -58,6 +59,7 @@ class GroupCipher(
             if (record.state(message.keyId) != null) return@locked
             val state = SenderKeyState(message.keyId, message.iteration, message.chainKey.copyOf(), message.signingPublic.copyOf(), null)
             store.storeSenderKey(sender, message.distributionId, record.withState(state))
+            store.indexSender(sender, message.distributionId, message.keyId)
         }
 
     suspend fun encrypt(distributionId: UUID, plaintext: ByteArray): ByteArray = locked(localAddress, distributionId) {
@@ -93,9 +95,54 @@ class GroupCipher(
         }
     }
 
+    /**
+     * Decrypts a message whose envelope names no sender (the relay was asked not to stamp one): the sender is the
+     * device whose chain [SenderKeyMessage.keyId] we hold and whose signing key verifies the message. A candidate
+     * that does not verify is skipped without touching its state, so a chain-id collision cannot corrupt a chain.
+     *
+     * Chains installed before the sender index existed are found through [fallback] (the devices that may write to
+     * the distribution); a hit is indexed, so each such chain takes the slow path once.
+     *
+     * @throws NoSessionException when no chain we hold produced the message.
+     */
+    suspend fun decryptUnidentified(
+        bytes: ByteArray,
+        fallback: suspend () -> Collection<ProtocolAddress> = { emptyList() },
+    ): Pair<ProtocolAddress, ByteArray> {
+        val message = SenderKeyMessage.deserialize(bytes)
+        val indexed = store.sendersOf(message.distributionId, message.keyId)
+        var failure: CryptoException? = null
+        for (sender in indexed) {
+            try {
+                return sender to decrypt(sender, bytes)
+            } catch (e: InvalidSignatureException) {
+                failure = e
+            } catch (e: NoSessionException) {
+                // A stale index entry: the chain was dropped or replaced.
+                failure = failure ?: e
+            }
+        }
+        for (sender in fallback().filter { it !in indexed }) {
+            val plaintext = try {
+                decrypt(sender, bytes)
+            } catch (e: InvalidSignatureException) {
+                failure = e
+                continue
+            } catch (_: NoSessionException) {
+                continue
+            }
+            store.indexSender(sender, message.distributionId, message.keyId)
+            return sender to plaintext
+        }
+        throw failure ?: NoSessionException("no sender holds this sender key chain")
+    }
+
     /** Drops everything we hold from [sender] in this group (member removed or left). */
     suspend fun forgetSender(sender: ProtocolAddress, distributionId: UUID) = locked(sender, distributionId) {
-        store.loadSenderKey(sender, distributionId)?.states?.forEach { it.destroy() }
+        store.loadSenderKey(sender, distributionId)?.states?.forEach {
+            store.unindexSender(sender, distributionId, it.keyId)
+            it.destroy()
+        }
         store.deleteSenderKey(sender, distributionId)
     }
 

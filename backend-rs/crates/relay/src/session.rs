@@ -27,6 +27,7 @@ const MAX_DEVICE: u32 = 6;
 const TYPE_SENDER_KEY: i32 = 3;
 const TYPE_UNIDENTIFIED_SENDER: i32 = 5;
 const FLAG_EPHEMERAL: u32 = 4;
+const FLAG_SENDER_HIDDEN: u32 = 16;
 const ACK_SERVER_DELIVERY: i32 = 1;
 
 /// Why a session ended.
@@ -334,7 +335,8 @@ impl Session<'_> {
             let Some(expires_at) = expiry_of(m.expires_at, now) else {
                 return e(Code::BadFrame, "envelope already expired");
             };
-            let frame = deliver_frame(raw, &m, &[2, 3, 8, 13], Some(self.p), now as u64);
+            let sender = (m.flags & FLAG_SENDER_HIDDEN == 0).then_some(self.p);
+            let frame = deliver_frame(raw, &m, &[2, 3, 8, 13], sender, now as u64);
             let mut seen: Vec<&[u8]> = Vec::with_capacity(list.len() / 16);
             let (mut live, mut queued, mut full) = (0u32, 0u32, false);
             for user in list.chunks_exact(16) {

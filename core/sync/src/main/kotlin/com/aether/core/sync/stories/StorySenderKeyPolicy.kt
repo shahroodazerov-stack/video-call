@@ -28,6 +28,9 @@ class StorySenderKeyPolicy(
     override suspend fun mayReceive(sender: String, distribution: Ulid): Boolean =
         delegate.mayReceive(sender, distribution) && (isGroup(distribution) || !blocked(sender))
 
+    override suspend fun writers(distribution: Ulid): Collection<String> =
+        if (isGroup(distribution)) delegate.writers(distribution) else emptyList()
+
     private suspend fun isGroup(distribution: Ulid) = groups.get(distribution) != null
 
     private suspend fun blocked(user: String) = users.get(user)?.isBlocked == true

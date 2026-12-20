@@ -77,9 +77,9 @@ The relay must route envelopes, so it necessarily handles some metadata. Being e
 - **Routing metadata:** the recipient of every envelope, envelope sizes and timestamps, and for groups and stories
   the list of recipient accounts (`fanout_recipients`). One-to-one envelopes to other accounts are sealed-sender
   (`UNIDENTIFIED_SENDER`) whenever the device holds a sender certificate, so stored mailbox rows and delivered
-  envelopes name no sender; the relay still sees which authenticated device submitted each envelope at the moment it
-  accepts it (see below). Mailbox rows are deleted when the recipient device acknowledges them and expire after
-  at most 30 days.
+  envelopes name no sender, and group Sender-Key copies are stored without one (`SENDER_HIDDEN`); the relay still
+  sees which authenticated device submitted each envelope at the moment it accepts it (see below). Mailbox rows are
+  deleted when the recipient device acknowledges them and expire after at most 30 days.
 - **Call signalling:** the relay routes `CallSignal` envelopes, so it sees who calls whom, when, from which device,
   the signal kind (offer, answer, ICE, ringing, hangup and its reason) and ciphertext sizes. SDP offers and answers,
   ICE restarts and ICE candidates are end-to-end sealed per callee device with the pairwise Double Ratchet session
@@ -130,8 +130,11 @@ protection that does not exist yet:
    trust root pinned on first use), so mailbox rows and the recipient's envelope carry no sender. Envelopes are still
    submitted over an authenticated connection, so a gateway that logs submissions can link sender and recipient;
    Signal-style unauthenticated delivery with access keys is not implemented. Against the Go gateway, which issues no
-   certificates, messages go out identified. Copies to the sender's own devices and Sender-Key group traffic are
-   identified.
+   certificates, messages go out identified. Copies to the sender's own devices are identified. Sender-Key group and
+   channel fan-out is flagged `SENDER_HIDDEN`: both gateways store and deliver those copies without a sender, and
+   members attribute each message to the device whose chain id it names and whose Ed25519 key verifies it
+   (`GroupCipher.decryptUnidentified`); the submitting connection is still authenticated, as above. Story fan-out
+   keeps the stamped sender, since a story's viewers have no member list to attribute it against.
 2. **Key transparency is monitored and gossiped pairwise.** The Rust gateway appends every account's identity (signing
    and agreement key) to an append-only Merkle log (`backend-rs/crates/store/src/kt.rs`) and serves signed heads with
    inclusion and consistency proofs at `GET /v1/kt/{user}`. Clients pin the log key on first use, check each peer's

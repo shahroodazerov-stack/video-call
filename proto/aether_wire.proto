@@ -131,6 +131,9 @@ message EncryptedMessage {
     EPHEMERAL = 4;
     // Message is a multi-device self-sync copy.
     SELF_SYNC = 8;
+    // SENDER_KEY fan-out whose sender the relay must not stamp on the delivered copies: receivers attribute it
+    // from the Sender-Key chain id and its signature (rework 030). Relays that ignore the flag still stamp it.
+    SENDER_HIDDEN = 16;
   }
   // 16-byte ULID chosen by the sender (the outbox id); also the de-duplication key.
   bytes id = 1;

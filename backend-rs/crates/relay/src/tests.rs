@@ -499,6 +499,31 @@ async fn sender_key_fan_out() {
 }
 
 #[tokio::test]
+async fn hidden_sender_fan_out_is_not_stamped() {
+    let e = env();
+    let alice = user(&e, 1, 2).await;
+    let bob = user(&e, 2, 1).await;
+    let (mut a1, _) = connect(&e, p(alice, 1)).await;
+    let (mut a2, _) = connect(&e, p(alice, 2)).await;
+    let (mut b1, _) = connect(&e, p(bob, 1)).await;
+    let group = Ulid::new();
+    let list: Vec<u8> = [alice, bob].iter().flat_map(|u| u.0).collect();
+    let base = wire::EncryptedMessage { r#type: 3, fanout_recipients: Bytes::from(list), ..msg(group, 0, b"g") };
+    let hidden = wire::EncryptedMessage { flags: 16, ..base };
+    let (_, r) = a1.request(client_frame::Body::Send(hidden)).await;
+    assert_eq!(receipt(&r).delivered_devices, 2);
+    for c in [&mut a2, &mut b1] {
+        let f = c.recv().await.expect("copy");
+        let d = delivered(&f);
+        assert!(d.sender_user.is_empty(), "the relay does not name the sender");
+        assert_eq!(d.sender_device, 0);
+        assert_eq!(d.flags, 16);
+        assert!(d.server_ts > 0);
+    }
+    assert!(a1.recv().await.is_none(), "the sending device is still excluded");
+}
+
+#[tokio::test]
 async fn scheduled_delivery_waits_for_deliver_at() {
     let e = env();
     let alice = user(&e, 1, 1).await;

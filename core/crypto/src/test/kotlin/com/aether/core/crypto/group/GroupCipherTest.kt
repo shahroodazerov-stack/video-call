@@ -5,6 +5,7 @@ import com.aether.core.crypto.InvalidMessageException
 import com.aether.core.crypto.InvalidSignatureException
 import com.aether.core.crypto.NoSessionException
 import com.aether.core.crypto.identity.ProtocolAddress
+import com.aether.core.crypto.keystore.InMemorySecureBlobStore
 import com.aether.core.crypto.testing.TestParty
 import java.util.UUID
 import kotlinx.coroutines.runBlocking
@@ -145,5 +146,73 @@ class GroupCipherTest {
         a.encrypt(groupId, byteArrayOf(1))
         val rec = store.loadSenderKey(ProtocolAddress("a", 1), groupId)!!
         assertEquals(1, SenderKeyRecord.deserialize(rec.serialize()).states.single().currentIteration)
+    }
+
+    @Test
+    fun `a message without a named sender is attributed by its chain and signature`() = runTest {
+        val store = PersistentSenderKeyStore.inMemory()
+        val receiver = GroupCipher(store, ProtocolAddress("r", 1))
+        val aAddr = ProtocolAddress("a", 1)
+        val cAddr = ProtocolAddress("c", 2)
+        val a = GroupCipher(PersistentSenderKeyStore.inMemory(), aAddr)
+        val c = GroupCipher(PersistentSenderKeyStore.inMemory(), cAddr)
+        val fromA = a.createDistributionMessage(groupId)
+        // c's chain claims a's chain id and is indexed first: a collision (or a forgery) must neither win attribution
+        // nor corrupt a's chain.
+        val fromC = c.createDistributionMessage(groupId)
+        val colliding = SenderKeyDistributionMessage(groupId, fromA.keyId, 0, fromC.chainKey, fromC.signingPublic)
+        receiver.processDistributionMessage(cAddr, colliding)
+        receiver.processDistributionMessage(aAddr, fromA)
+        assertEquals(listOf(cAddr, aAddr), store.sendersOf(groupId, fromA.keyId))
+        repeat(3) { i ->
+            val (sender, plaintext) = receiver.decryptUnidentified(a.encrypt(groupId, "a$i".toByteArray()))
+            assertEquals(aAddr, sender)
+            assertEquals("a$i", String(plaintext))
+        }
+        // c's real chain id was never distributed to us, and a forged signature is not attributed to anyone.
+        assertThrows<NoSessionException> { runBlocking { receiver.decryptUnidentified(c.encrypt(groupId, "c0".toByteArray())) } }
+        val forged = a.encrypt(groupId, "forged".toByteArray()).also { it[it.size - 1] = (it[it.size - 1].toInt() xor 1).toByte() }
+        assertThrows<InvalidSignatureException> { runBlocking { receiver.decryptUnidentified(forged) } }
+        receiver.forgetSender(aAddr, groupId)
+        // Only the colliding chain is left under that id, and it does not verify a's messages.
+        assertThrows<InvalidSignatureException> { runBlocking { receiver.decryptUnidentified(a.encrypt(groupId, "gone".toByteArray())) } }
+        assertEquals(listOf(cAddr), store.sendersOf(groupId, fromA.keyId))
+    }
+
+    @Test
+    fun `the sender index survives a reload and ignores a replayed distribution`() = runTest {
+        val blobs = InMemorySecureBlobStore()
+        val aAddr = ProtocolAddress("a", 3)
+        val a = GroupCipher(PersistentSenderKeyStore.inMemory(), aAddr)
+        val skdm = a.createDistributionMessage(groupId)
+        val first = GroupCipher(PersistentSenderKeyStore(blobs), ProtocolAddress("r", 1))
+        first.processDistributionMessage(aAddr, skdm)
+        first.processDistributionMessage(aAddr, skdm)
+        val reloaded = PersistentSenderKeyStore(blobs)
+        assertEquals(listOf(aAddr), reloaded.sendersOf(groupId, skdm.keyId))
+        val (sender, _) = GroupCipher(reloaded, ProtocolAddress("r", 1)).decryptUnidentified(a.encrypt(groupId, "hi".toByteArray()))
+        assertEquals(aAddr, sender)
+    }
+
+    @Test
+    fun `a chain installed before the sender index is found through the fallback once`() = runTest {
+        val store = PersistentSenderKeyStore.inMemory()
+        val receiver = GroupCipher(store, ProtocolAddress("r", 1))
+        val aAddr = ProtocolAddress("a", 2)
+        val bAddr = ProtocolAddress("b", 1)
+        val a = GroupCipher(PersistentSenderKeyStore.inMemory(), aAddr)
+        val b = GroupCipher(PersistentSenderKeyStore.inMemory(), bAddr)
+        val skdm = a.createDistributionMessage(groupId)
+        receiver.processDistributionMessage(aAddr, skdm)
+        receiver.processDistributionMessage(bAddr, b.createDistributionMessage(groupId))
+        store.unindexSender(aAddr, groupId, skdm.keyId)
+        val first = a.encrypt(groupId, "one".toByteArray())
+        assertThrows<NoSessionException> { runBlocking { receiver.decryptUnidentified(first) } }
+        var asked = 0
+        val (sender, plaintext) = receiver.decryptUnidentified(first) { listOf(bAddr, ProtocolAddress("z", 1), aAddr).also { asked++ } }
+        assertEquals(aAddr to "one", sender to String(plaintext))
+        assertEquals(listOf(aAddr), store.sendersOf(groupId, skdm.keyId))
+        receiver.decryptUnidentified(a.encrypt(groupId, "two".toByteArray())) { error("indexed now").also { asked++ } }
+        assertEquals(1, asked)
     }
 }

@@ -27,4 +27,6 @@ class GroupSenderKeyPolicy(private val groups: GroupDao) : SenderKeyPolicy {
         if (groups.get(distribution) == null) return true
         return groups.member(distribution, sender)?.status == MemberStatus.ACTIVE
     }
+
+    override suspend fun writers(distribution: Ulid): Collection<String> = groups.activeMembers(distribution).map { it.userId }
 }

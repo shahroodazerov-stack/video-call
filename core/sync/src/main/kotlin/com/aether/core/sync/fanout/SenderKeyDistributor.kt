@@ -162,9 +162,11 @@ class SenderKeyDistributor(
     /**
      * Decrypts a `SENDER_KEY` envelope. The distribution inside the signed message must match the envelope's group, and
      * the sender must be allowed by the policy (a removed member's messages are refused even with a valid chain).
+     * An envelope without a sender (`SENDER_HIDDEN` fan-out) is attributed by [GroupCipher.decryptUnidentified].
      */
     suspend fun open(envelope: EncryptedMessage): OpenResult {
-        val sender = senderOf(envelope) ?: return OpenResult.Rejected("BAD_SENDER")
+        val stamped = senderOf(envelope)
+        if (stamped == null && !envelope.senderUser.isEmpty) return OpenResult.Rejected("BAD_SENDER")
         val bytes = envelope.ciphertext.toByteArray()
         val message = try {
             SenderKeyMessage.deserialize(bytes)
@@ -174,12 +176,33 @@ class SenderKeyDistributor(
         val distribution = ulidOf(message.distributionId)
         val claimed = runCatching { envelope.groupId.toUlidOrNull() ?: envelope.recipient.toUlidOrNull() }.getOrNull()
         if (claimed != distribution) return OpenResult.Rejected("SKEY_WRONG_DISTRIBUTION")
-        if (!policy.mayReceive(sender.name, distribution)) return OpenResult.Rejected("SKEY_NOT_MEMBER")
-        return try {
-            OpenResult.Opened(sender, crypto.cipher().decrypt(sender, bytes))
-        } catch (e: CryptoException) {
-            OpenResult.Rejected("DECRYPT_${e.javaClass.simpleName}")
+        if (stamped != null && !policy.mayReceive(stamped.name, distribution)) return OpenResult.Rejected("SKEY_NOT_MEMBER")
+        val opened = decrypt(stamped, bytes, distribution)
+        // A sender-hidden envelope names its author only once its chain verified; the membership check follows.
+        if (stamped == null && opened is OpenResult.Opened && !policy.mayReceive(opened.sender.name, distribution)) {
+            opened.plaintext.wipe()
+            return OpenResult.Rejected("SKEY_NOT_MEMBER")
         }
+        return opened
+    }
+
+    private suspend fun decrypt(stamped: ProtocolAddress?, bytes: ByteArray, distribution: Ulid): OpenResult = try {
+        val cipher = crypto.cipher()
+        val (sender, plaintext) = if (stamped != null) {
+            stamped to cipher.decrypt(stamped, bytes)
+        } else {
+            cipher.decryptUnidentified(bytes) { writerDevices(distribution) }
+        }
+        OpenResult.Opened(sender, plaintext)
+    } catch (e: CryptoException) {
+        OpenResult.Rejected("DECRYPT_${e.javaClass.simpleName}")
+    }
+
+    private suspend fun writerDevices(distribution: Ulid): List<ProtocolAddress> {
+        val self = crypto.address()
+        return policy.writers(distribution)
+            .flatMap { user -> devices.activeDevices(user).map { ProtocolAddress(user, it.deviceId) } }
+            .filter { it != self }
     }
 
     sealed interface OpenResult {

@@ -22,6 +22,12 @@ interface SenderKeyPolicy {
 
     /** Whether a Sender-Key message from [sender] under [distribution] is accepted. */
     suspend fun mayReceive(sender: String, distribution: Ulid): Boolean
+
+    /**
+     * Accounts that may write to [distribution], tried when a sender-hidden message names a chain the sender index
+     * does not know (chains installed before the index existed). Empty when the set is unknown.
+     */
+    suspend fun writers(distribution: Ulid): Collection<String> = emptyList()
 }
 
 /** This device's protocol address, resolved lazily from the registered credentials. */

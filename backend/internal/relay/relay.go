@@ -481,7 +481,11 @@ func (r *Relay) handleFanout(ctx context.Context, p auth.Principal, m *wire.Encr
 	out := proto.Clone(m).(*wire.EncryptedMessage)
 	out.FanoutRecipients = nil
 	out.Recipient = distribution.Bytes()
-	out.SenderUser, out.SenderDevice = p.UserID.Bytes(), uint32(p.DeviceID)
+	out.SenderUser, out.SenderDevice = nil, 0
+	if m.GetFlags()&uint32(wire.EncryptedMessage_SENDER_HIDDEN) == 0 {
+		// SENDER_HIDDEN: the stored copies name no sender; receivers attribute it by the Sender-Key chain's signature.
+		out.SenderUser, out.SenderDevice = p.UserID.Bytes(), uint32(p.DeviceID)
+	}
 	out.ServerTs = uint64(now.UnixMilli())
 	var deliverAt time.Time
 	if m.GetDeliverAt() > 0 {

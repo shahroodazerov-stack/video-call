@@ -582,6 +582,29 @@ func TestSenderKeyFanOutCopiesOneCiphertextToEveryMemberDevice(t *testing.T) {
 	c1.quiet(10 * time.Millisecond)
 }
 
+// Rework 030: a SENDER_HIDDEN fan-out is stored and delivered without the sender's identity.
+func TestSenderHiddenFanOutIsNotStamped(t *testing.T) {
+	e := newEnv(t, nil)
+	alice, bob := e.user(2), e.user(1)
+	group := ulid.New()
+	a1, a2, b1 := e.connect(alice, 1), e.connect(alice, 2), e.connect(bob, 1)
+	m := &wire.EncryptedMessage{
+		Id: ulid.New().Bytes(), Recipient: group.Bytes(), Type: wire.EncryptedMessage_SENDER_KEY, Ciphertext: randBytes(64),
+		GroupId: group.Bytes(), Flags: uint32(wire.EncryptedMessage_SENDER_HIDDEN),
+		FanoutRecipients: append(append([]byte{}, alice.Bytes()...), bob.Bytes()...),
+	}
+	if r := sendMsg(a1, m); r.DeliveredDevices != 2 {
+		t.Fatalf("receipt %+v", r)
+	}
+	for _, c := range []*client{a2, b1} {
+		d := c.next().GetDeliver()
+		if d == nil || len(d.SenderUser) != 0 || d.SenderDevice != 0 || d.ServerTs == 0 {
+			t.Fatalf("hidden sender stamped: %v", d)
+		}
+	}
+	a1.quiet(20 * time.Millisecond)
+}
+
 // Phase 161: a story is one Sender-Key fan-out whose expires_at bounds its mailbox lifetime on the server.
 func TestStoryFanOutExpiresFromTheMailbox(t *testing.T) {
 	e := newEnv(t, nil)

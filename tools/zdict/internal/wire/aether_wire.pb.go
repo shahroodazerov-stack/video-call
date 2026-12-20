@@ -184,23 +184,28 @@ const (
 	EncryptedMessage_EPHEMERAL EncryptedMessage_Flag = 4
 	// Message is a multi-device self-sync copy.
 	EncryptedMessage_SELF_SYNC EncryptedMessage_Flag = 8
+	// SENDER_KEY fan-out whose sender the relay must not stamp on the delivered copies: receivers attribute it
+	// from the Sender-Key chain id and its signature (rework 030). Relays that ignore the flag still stamp it.
+	EncryptedMessage_SENDER_HIDDEN EncryptedMessage_Flag = 16
 )
 
 // Enum value maps for EncryptedMessage_Flag.
 var (
 	EncryptedMessage_Flag_name = map[int32]string{
-		0: "FLAG_NONE",
-		1: "SILENT",
-		2: "URGENT",
-		4: "EPHEMERAL",
-		8: "SELF_SYNC",
+		0:  "FLAG_NONE",
+		1:  "SILENT",
+		2:  "URGENT",
+		4:  "EPHEMERAL",
+		8:  "SELF_SYNC",
+		16: "SENDER_HIDDEN",
 	}
 	EncryptedMessage_Flag_value = map[string]int32{
-		"FLAG_NONE": 0,
-		"SILENT":    1,
-		"URGENT":    2,
-		"EPHEMERAL": 4,
-		"SELF_SYNC": 8,
+		"FLAG_NONE":     0,
+		"SILENT":        1,
+		"URGENT":        2,
+		"EPHEMERAL":     4,
+		"SELF_SYNC":     8,
+		"SENDER_HIDDEN": 16,
 	}
 )
 
@@ -6105,7 +6110,7 @@ const file_aether_wire_proto_rawDesc = "" +
 	"\x11PAYLOAD_TOO_LARGE\x10\x06\x12\f\n" +
 	"\bINTERNAL\x10\a\x12\x15\n" +
 	"\x11PREKEYS_EXHAUSTED\x10\b\x12\x10\n" +
-	"\fMAILBOX_FULL\x10\t\"\xb3\x05\n" +
+	"\fMAILBOX_FULL\x10\t\"\xc6\x05\n" +
 	"\x10EncryptedMessage\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\fR\x02id\x12\x1f\n" +
 	"\vsender_user\x18\x02 \x01(\fR\n" +
@@ -6137,7 +6142,7 @@ const file_aether_wire_proto_rawDesc = "" +
 	"\n" +
 	"SENDER_KEY\x10\x03\x12\x1b\n" +
 	"\x17SENDER_KEY_DISTRIBUTION\x10\x04\x12\x17\n" +
-	"\x13UNIDENTIFIED_SENDER\x10\x05\"K\n" +
+	"\x13UNIDENTIFIED_SENDER\x10\x05\"^\n" +
 	"\x04Flag\x12\r\n" +
 	"\tFLAG_NONE\x10\x00\x12\n" +
 	"\n" +
@@ -6145,7 +6150,8 @@ const file_aether_wire_proto_rawDesc = "" +
 	"\n" +
 	"\x06URGENT\x10\x02\x12\r\n" +
 	"\tEPHEMERAL\x10\x04\x12\r\n" +
-	"\tSELF_SYNC\x10\b\"\x86\v\n" +
+	"\tSELF_SYNC\x10\b\x12\x11\n" +
+	"\rSENDER_HIDDEN\x10\x10\"\x86\v\n" +
 	"\aContent\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12+\n" +
 	"\x05reply\x18\x02 \x01(\v2\x15.aether.wire.v1.ReplyR\x05reply\x12A\n" +

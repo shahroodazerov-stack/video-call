@@ -15,7 +15,8 @@ import com.google.protobuf.ByteString
 /**
  * Routes outbox payloads (Phase 110): a payload with a Sender-Key distribution becomes **one** `SENDER_KEY` envelope
  * whose `fanout_recipients` lists every receiving account (our own, when we have other devices); the relay copies it
- * to each of their devices. Everything else goes to the pairwise [pairwise] sealer.
+ * to each of their devices without stamping our identity on group copies (`SENDER_HIDDEN`). Everything else
+ * goes to the pairwise [pairwise] sealer.
  */
 class SenderKeyFanOutSealer(
     private val pairwise: OutboundEnvelopeSealer,
@@ -42,7 +43,9 @@ class SenderKeyFanOutSealer(
                 recipient = distribution.toByteString()
                 type = EncryptedMessage.Type.SENDER_KEY
                 this.ciphertext = ByteString.copyFrom(ciphertext)
-                flags = payload.flags
+                // Group copies carry no sender: members attribute it by Sender-Key chain id and signature. Stories keep
+                // it (a story audience has no member list for receivers to fall back on).
+                flags = if (payload.groupId != null) payload.flags or EncryptedMessage.Flag.SENDER_HIDDEN_VALUE else payload.flags
                 groupId = (payload.groupId ?: distribution).toByteString()
                 groupEpoch = epoch
                 deliverAt = payload.deliverAtMillis
