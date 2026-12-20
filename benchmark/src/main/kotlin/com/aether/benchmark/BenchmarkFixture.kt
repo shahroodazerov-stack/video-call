@@ -7,6 +7,7 @@ import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
+import java.io.File
 import java.util.regex.Pattern
 
 /**
@@ -48,8 +49,33 @@ private const val UI_TIMEOUT_MS = 10_000L
 private const val FLING_PASSES = 3
 
 private fun MacrobenchmarkScope.find(tag: String): UiObject2 {
-    check(device.wait(Until.hasObject(By.res(tag)), UI_TIMEOUT_MS)) { "'$tag' did not appear" }
+    if (!device.wait(Until.hasObject(By.res(tag)), UI_TIMEOUT_MS)) {
+        // The window hierarchy is what a failed journey needs to be diagnosed; it lands in the CI artifact.
+        InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")?.let { dir ->
+            device.dumpWindowHierarchy(File(dir, "missing-$tag-window.xml"))
+        }
+        error("'$tag' did not appear")
+    }
     return device.findObject(By.res(tag))
+}
+
+/**
+ * Flings [listTag] with every touch inside the part of the list nothing covers. Home scrolls under a frosted top bar
+ * (status bar + large title + tab pills, about a fifth of the screen) and the conversation under its header and
+ * composer: a swipe that starts on one of those never reaches the list, so `fling(UP)` from the default margins
+ * left Home scrolled down and the pinned rows off screen. The top margin clears [overlayTag] when it is shown.
+ */
+private fun MacrobenchmarkScope.flingList(listTag: String, direction: Direction, overlayTag: String? = null) {
+    val list = find(listTag)
+    val bounds = list.visibleBounds
+    val height = bounds.height()
+    val overlayBottom = overlayTag?.let { device.findObject(By.res(it))?.visibleBounds?.bottom } ?: bounds.top
+    val top = maxOf((height * TOP_MARGIN).toInt(), overlayBottom - bounds.top + OVERLAY_CLEARANCE_PX)
+        .coerceAtMost(height / 2)
+    val side = bounds.width() / GESTURE_MARGIN_DIVISOR
+    list.setGestureMargins(side, top, side, (height * BOTTOM_MARGIN).toInt())
+    list.fling(direction)
+    device.waitForIdle()
 }
 
 /** Waits until Home has rendered the hydrated chat list. */
@@ -59,11 +85,8 @@ fun MacrobenchmarkScope.waitForHome() {
 
 /** Flings the chat list down and back up, so rows are composed, recycled and re-bound. */
 fun MacrobenchmarkScope.scrollHome() {
-    val list = find("home-list")
-    list.setGestureMargin(device.displayWidth / GESTURE_MARGIN_DIVISOR)
-    repeat(FLING_PASSES) { list.fling(Direction.DOWN) }
-    repeat(FLING_PASSES) { list.fling(Direction.UP) }
-    device.waitForIdle()
+    repeat(FLING_PASSES) { flingList(HOME_LIST, Direction.DOWN, HOME_TOP_BAR) }
+    repeat(FLING_PASSES) { flingList(HOME_LIST, Direction.UP, HOME_TOP_BAR) }
 }
 
 /**
@@ -74,8 +97,7 @@ fun MacrobenchmarkScope.openChat(chatId: String) {
     val row = "home-row-$chatId"
     var flings = 0
     while (!device.hasObject(By.res(row)) && flings < MAX_FLINGS_TO_ROW) {
-        find("home-list").apply { setGestureMargin(device.displayWidth / GESTURE_MARGIN_DIVISOR) }.fling(Direction.UP)
-        device.waitForIdle()
+        flingList(HOME_LIST, Direction.UP, HOME_TOP_BAR)
         flings++
     }
     find(row).click()
@@ -85,11 +107,8 @@ fun MacrobenchmarkScope.openChat(chatId: String) {
 
 /** The timeline is reverse-laid-out (newest at the bottom): flinging UP reveals older messages and pages them in. */
 fun MacrobenchmarkScope.scrollConversation(passes: Int = FLING_PASSES) {
-    val timeline = find("timeline")
-    timeline.setGestureMargin(device.displayWidth / GESTURE_MARGIN_DIVISOR)
-    repeat(passes) { timeline.fling(Direction.UP) }
-    repeat(passes) { timeline.fling(Direction.DOWN) }
-    device.waitForIdle()
+    repeat(passes) { flingList(TIMELINE, Direction.UP) }
+    repeat(passes) { flingList(TIMELINE, Direction.DOWN) }
 }
 
 /** Types and sends a message; with no backend it stays queued in the outbox, which is the offline-first path. */
@@ -124,6 +143,14 @@ private fun MacrobenchmarkScope.navigateBackUntil(tag: String) {
 
 private val VOICE_CALL: Pattern = Pattern.compile("Voice call", Pattern.CASE_INSENSITIVE)
 private const val GESTURE_MARGIN_DIVISOR = 5
+private const val HOME_LIST = "home-list"
+private const val HOME_TOP_BAR = "home-top-bar"
+private const val TIMELINE = "timeline"
+
+/** Fractions of the list height kept clear of touches: below the overlaid top bar, above the composer/nav bar. */
+private const val TOP_MARGIN = 0.3f
+private const val BOTTOM_MARGIN = 0.2f
+private const val OVERLAY_CLEARANCE_PX = 48
 private const val CALL_SCREEN_TIMEOUT_MS = 3_000L
 private const val BACK_TIMEOUT_MS = 2_000L
 private const val MAX_BACK_PRESSES = 3
