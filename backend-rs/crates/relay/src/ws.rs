@@ -22,6 +22,8 @@ pub const OP_PONG: u8 = 0xA;
 
 /// Close codes.
 pub const CLOSE_NORMAL: u16 = 1000;
+/// RFC 6455 §7.4.1 registry: the server is restarting; reconnect later.
+pub const CLOSE_SERVICE_RESTART: u16 = 1012;
 pub const CLOSE_PROTOCOL: u16 = 1002;
 pub const CLOSE_TOO_BIG: u16 = 1009;
 

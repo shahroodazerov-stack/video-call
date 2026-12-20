@@ -111,6 +111,9 @@ pub struct Config {
     /// requests and call signals cost one.
     pub relay_send_burst: u32,
     pub relay_send_rate: u32,
+    /// Window phones spread their reconnects over when the gateway restarts (`AETHER_RESTART_RECONNECT_SPREAD_SECS`,
+    /// default 30, at most 600; 0 reconnects at once). Sent to every live session as `SERVER_RESTARTING` on shutdown.
+    pub restart_spread: Duration,
     /// Per-device offline mailbox bounds: envelopes (`AETHER_MAILBOX_MAX_ENVELOPES`, default 50 000) and payload
     /// MiB (`AETHER_MAILBOX_MAX_MIB`, default 64). A send whose every recipient device is full is refused with
     /// `MAILBOX_FULL`, so the sender keeps it and retries.
@@ -259,6 +262,9 @@ pub fn load_from(get: impl Fn(&str) -> String) -> Result<Config, ConfigError> {
         .map_err(|e| err("AETHER_RELAY_SEND_BURST", e))? as u32;
     let relay_send_rate = usize_or(&get("AETHER_RELAY_SEND_RATE"), 64, 1, 1_000_000)
         .map_err(|e| err("AETHER_RELAY_SEND_RATE", e))? as u32;
+    let restart_spread = usize_or(&get("AETHER_RESTART_RECONNECT_SPREAD_SECS"), 30, 0, 600)
+        .map_err(|e| err("AETHER_RESTART_RECONNECT_SPREAD_SECS", e))?;
+    let restart_spread = Duration::from_secs(restart_spread as u64);
     let mailbox_max_envelopes = usize_or(&get("AETHER_MAILBOX_MAX_ENVELOPES"), 50_000, 100, 10_000_000)
         .map_err(|e| err("AETHER_MAILBOX_MAX_ENVELOPES", e))? as u32;
     let mailbox_max_bytes = (usize_or(&get("AETHER_MAILBOX_MAX_MIB"), 64, 1, 1 << 20)
@@ -357,6 +363,7 @@ pub fn load_from(get: impl Fn(&str) -> String) -> Result<Config, ConfigError> {
         metrics_addr,
         relay_send_burst,
         relay_send_rate,
+        restart_spread,
         mailbox_max_envelopes,
         mailbox_max_bytes,
         db_min_free_bytes,
@@ -562,6 +569,10 @@ mod tests {
             .unwrap_or_else(|e| panic!("{e}"));
         assert_eq!((r.relay_send_burst, r.relay_send_rate), (100, 5));
         assert!(load(&[("AETHER_RELAY_SEND_RATE", "0")]).is_err());
+        assert_eq!(off.restart_spread, Duration::from_secs(30));
+        let r = load(&[("AETHER_RESTART_RECONNECT_SPREAD_SECS", "0")]).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(r.restart_spread, Duration::ZERO);
+        assert!(load(&[("AETHER_RESTART_RECONNECT_SPREAD_SECS", "601")]).is_err());
         assert_eq!((off.mailbox_max_envelopes, off.mailbox_max_bytes), (50_000, 64 << 20));
         let q = load(&[("AETHER_MAILBOX_MAX_ENVELOPES", "1000"), ("AETHER_MAILBOX_MAX_MIB", "8")])
             .unwrap_or_else(|e| panic!("{e}"));

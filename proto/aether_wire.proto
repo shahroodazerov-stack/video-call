@@ -94,12 +94,15 @@ message ServerError {
     // Every recipient device's offline mailbox is at its quota. Transient and specific to this message: retry it
     // after retry_after_ms without slowing other traffic.
     MAILBOX_FULL = 9;
+    // The gateway is shutting down for a restart and is about to close the session. Wait a random delay of up to
+    // retry_after_ms before reconnecting, so a whole fleet of phones does not hit the restarted gateway at once.
+    SERVER_RESTARTING = 10;
   }
   Code code = 1;
   string message = 2;
   // ClientFrame.seq the error refers to (0 if none).
   uint32 ref_seq = 3;
-  // Retry hint for RATE_LIMITED and MAILBOX_FULL.
+  // Retry hint for RATE_LIMITED and MAILBOX_FULL; the reconnect spread for SERVER_RESTARTING.
   uint32 retry_after_ms = 4;
 }
 

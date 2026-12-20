@@ -3,6 +3,7 @@ package com.aether.core.network.transport
 import com.aether.core.common.log.SafeLogger
 import com.aether.core.common.time.Clock
 import com.aether.core.proto.wire.ClientFrame
+import com.aether.core.proto.wire.ServerError
 import com.aether.core.proto.wire.ServerFrame
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
@@ -95,6 +96,15 @@ class RelaySession(
 
     val streams = RelayStreams()
 
+    /**
+     * The reconnect window the gateway announced with an unsolicited `SERVER_RESTARTING` before closing this session,
+     * or null when it sent none. The client waits a random delay within it so a restart is not followed by every
+     * device reconnecting in the same second.
+     */
+    @Volatile
+    var restartSpreadMillis: Long? = null
+        private set
+
     /** Completes with the failure cause (or null for an orderly close) when the read loop ends. */
     val closed: Deferred<Throwable?> get() = _closed
 
@@ -134,7 +144,11 @@ class RelaySession(
             waiter.reply.complete(frame)
             answered = true
         }
-        if (!answered && frame.bodyCase != ServerFrame.BodyCase.BODY_NOT_SET) streams.route(frame)
+        if (answered || frame.bodyCase == ServerFrame.BodyCase.BODY_NOT_SET) return
+        if (frame.hasError() && frame.error.code == ServerError.Code.SERVER_RESTARTING) {
+            restartSpreadMillis = frame.error.retryAfterMs.toLong() and UINT_MASK
+        }
+        streams.route(frame)
     }
 
     /** Sends [frame] and suspends until the relay's acknowledging reply (which may be a `ServerError`). */
@@ -199,5 +213,6 @@ class RelaySession(
     private companion object {
         const val TAG = "RelaySession"
         const val NANOS_PER_MILLI = 1_000_000L
+        const val UINT_MASK = 0xFFFF_FFFFL
     }
 }

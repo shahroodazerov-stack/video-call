@@ -15,7 +15,9 @@ import com.aether.core.network.transport.TransportException
 import com.aether.core.network.transport.TransportKind
 import com.aether.core.network.transport.TransportUnauthorizedException
 import com.aether.core.proto.wire.ClientFrame
+import com.aether.core.proto.wire.ServerError
 import com.aether.core.proto.wire.pong
+import com.aether.core.proto.wire.serverError
 import com.aether.core.proto.wire.serverFrame
 import com.aether.core.proto.wire.serverReceipt
 import com.google.protobuf.ByteString
@@ -169,6 +171,29 @@ class RelayClientTest {
         }
         advanceTimeBy(10_000)
         assertTrue(gateway.pipes.size in 2..12, "connections in 10 s: ${gateway.pipes.size}")
+    }
+
+    @Test
+    fun `a restart notice spreads the reconnect over the announced window, even across a network change`() = runTest {
+        val gateway = ScriptedGateway(backgroundScope)
+        val connectivity = FakeConnectivity()
+        val relay = client(gateway, connectivity)
+        relay.start(backgroundScope)
+        relay.session.first { it != null && it.isOpen }
+        // A long, healthy session: without the notice its clean close would reconnect at once.
+        advanceTimeBy(60_000)
+        val notice = serverFrame { error = serverError { code = ServerError.Code.SERVER_RESTARTING; retryAfterMs = 20_000 } }
+        gateway.pipes.single().server.send(RawTestCodec.encodeServer(notice))
+        gateway.pipes.single().server.close("service restart")
+        val waiting = relay.state.first { it is ConnectionState.WaitingToRetry }
+        val delay = (waiting as ConnectionState.WaitingToRetry).delayMillis
+        assertTrue(delay in 1..20_000, "restart delay $delay ms")
+        connectivity.switchTo(FakeConnectivity.cellular(2))
+        advanceTimeBy(delay - 1)
+        assertEquals(1, gateway.pipes.size, "reconnected before its slot in the spread")
+        advanceTimeBy(2)
+        relay.session.first { it != null && it.isOpen }
+        assertEquals(2, gateway.pipes.size)
     }
 
     @Test

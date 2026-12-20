@@ -84,7 +84,7 @@ class RelayClient(
     private val estimator: NetworkQualityEstimator,
     private val doze: DozeState,
     private val clock: Clock,
-    random: Random = Random.Default,
+    private val random: Random = Random.Default,
     private val prober: NatTimeoutProber = NatTimeoutProber(),
     private val breaker: CircuitBreaker = CircuitBreaker(clock),
 ) : RelayFrameSink {
@@ -303,6 +303,19 @@ class RelayClient(
         sleepOrWake(delayMillis, resettable = true)
     }
 
+    /**
+     * The gateway announced a restart: reconnect after a uniformly random delay within its [spreadMillis] window
+     * (capped at [MAX_RESTART_SPREAD_MS]), so the whole fleet does not handshake with the new process at once. A
+     * network change does not cut the wait short; that is exactly when every phone would otherwise line up again.
+     */
+    private suspend fun awaitRestart(spreadMillis: Long) {
+        backoff.reset()
+        val delayMillis = random.nextLong(spreadMillis.coerceIn(0, MAX_RESTART_SPREAD_MS) + 1)
+        SafeLogger.i(TAG) { "gateway restarting; reconnect in ${delayMillis}ms" }
+        _state.value = ConnectionState.WaitingToRetry(delayMillis, backoff.attempts)
+        sleepOrWake(delayMillis, resettable = false)
+    }
+
     /** Sleeps [millis]; a backoff sleep ([resettable]) ends early when the network comes back. */
     private suspend fun sleepOrWake(millis: Long, resettable: Boolean) {
         while (wake.tryReceive().isSuccess) Unit // drop stale wake-ups
@@ -378,7 +391,9 @@ class RelayClient(
         // connections without answering anything is still retried with growing delays instead of in a tight loop.
         val lasted = clock.monotonicNanos() - startedNanos >= STABLE_SESSION_NANOS
         if (lasted || progressed.get()) backoff.reset()
+        val spread = session.restartSpreadMillis
         when {
+            spread != null -> awaitRestart(spread)
             cause != null -> failed(cause)
             !lasted -> {
                 val delayMillis = backoff.next()
@@ -395,5 +410,6 @@ class RelayClient(
         const val MIN_BREAKER_POLL_MS = 1_000L
         const val MIGRATION_PROBE_MS = 5_000L
         const val STABLE_SESSION_NANOS = 30_000_000_000L
+        const val MAX_RESTART_SPREAD_MS = 600_000L
     }
 }

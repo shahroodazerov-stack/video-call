@@ -52,21 +52,25 @@ const (
 	// Every recipient device's offline mailbox is at its quota. Transient and specific to this message: retry it
 	// after retry_after_ms without slowing other traffic.
 	ServerError_MAILBOX_FULL ServerError_Code = 9
+	// The gateway is shutting down for a restart and is about to close the session. Wait a random delay of up to
+	// retry_after_ms before reconnecting, so a whole fleet of phones does not hit the restarted gateway at once.
+	ServerError_SERVER_RESTARTING ServerError_Code = 10
 )
 
 // Enum value maps for ServerError_Code.
 var (
 	ServerError_Code_name = map[int32]string{
-		0: "CODE_UNSPECIFIED",
-		1: "BAD_FRAME",
-		2: "UNAUTHORIZED",
-		3: "RATE_LIMITED",
-		4: "UNKNOWN_RECIPIENT",
-		5: "STALE_DEVICE_LIST",
-		6: "PAYLOAD_TOO_LARGE",
-		7: "INTERNAL",
-		8: "PREKEYS_EXHAUSTED",
-		9: "MAILBOX_FULL",
+		0:  "CODE_UNSPECIFIED",
+		1:  "BAD_FRAME",
+		2:  "UNAUTHORIZED",
+		3:  "RATE_LIMITED",
+		4:  "UNKNOWN_RECIPIENT",
+		5:  "STALE_DEVICE_LIST",
+		6:  "PAYLOAD_TOO_LARGE",
+		7:  "INTERNAL",
+		8:  "PREKEYS_EXHAUSTED",
+		9:  "MAILBOX_FULL",
+		10: "SERVER_RESTARTING",
 	}
 	ServerError_Code_value = map[string]int32{
 		"CODE_UNSPECIFIED":  0,
@@ -79,6 +83,7 @@ var (
 		"INTERNAL":          7,
 		"PREKEYS_EXHAUSTED": 8,
 		"MAILBOX_FULL":      9,
+		"SERVER_RESTARTING": 10,
 	}
 )
 
@@ -1539,7 +1544,7 @@ type ServerError struct {
 	Message string                 `protobuf:"bytes,2,opt,name=message,proto3" json:"message,omitempty"`
 	// ClientFrame.seq the error refers to (0 if none).
 	RefSeq uint32 `protobuf:"varint,3,opt,name=ref_seq,json=refSeq,proto3" json:"ref_seq,omitempty"`
-	// Retry hint for RATE_LIMITED and MAILBOX_FULL.
+	// Retry hint for RATE_LIMITED and MAILBOX_FULL; the reconnect spread for SERVER_RESTARTING.
 	RetryAfterMs  uint32 `protobuf:"varint,4,opt,name=retry_after_ms,json=retryAfterMs,proto3" json:"retry_after_ms,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -6094,12 +6099,12 @@ const file_aether_wire_proto_rawDesc = "" +
 	"message_id\x18\x01 \x01(\fR\tmessageId\x12\x1b\n" +
 	"\tserver_ts\x18\x02 \x01(\x04R\bserverTs\x12+\n" +
 	"\x11delivered_devices\x18\x03 \x01(\rR\x10deliveredDevices\x12%\n" +
-	"\x0equeued_devices\x18\x04 \x01(\rR\rqueuedDevices\"\xea\x02\n" +
+	"\x0equeued_devices\x18\x04 \x01(\rR\rqueuedDevices\"\x81\x03\n" +
 	"\vServerError\x124\n" +
 	"\x04code\x18\x01 \x01(\x0e2 .aether.wire.v1.ServerError.CodeR\x04code\x12\x18\n" +
 	"\amessage\x18\x02 \x01(\tR\amessage\x12\x17\n" +
 	"\aref_seq\x18\x03 \x01(\rR\x06refSeq\x12$\n" +
-	"\x0eretry_after_ms\x18\x04 \x01(\rR\fretryAfterMs\"\xcb\x01\n" +
+	"\x0eretry_after_ms\x18\x04 \x01(\rR\fretryAfterMs\"\xe2\x01\n" +
 	"\x04Code\x12\x14\n" +
 	"\x10CODE_UNSPECIFIED\x10\x00\x12\r\n" +
 	"\tBAD_FRAME\x10\x01\x12\x10\n" +
@@ -6110,7 +6115,9 @@ const file_aether_wire_proto_rawDesc = "" +
 	"\x11PAYLOAD_TOO_LARGE\x10\x06\x12\f\n" +
 	"\bINTERNAL\x10\a\x12\x15\n" +
 	"\x11PREKEYS_EXHAUSTED\x10\b\x12\x10\n" +
-	"\fMAILBOX_FULL\x10\t\"\xc6\x05\n" +
+	"\fMAILBOX_FULL\x10\t\x12\x15\n" +
+	"\x11SERVER_RESTARTING\x10\n" +
+	"\"\xc6\x05\n" +
 	"\x10EncryptedMessage\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\fR\x02id\x12\x1f\n" +
 	"\vsender_user\x18\x02 \x01(\fR\n" +

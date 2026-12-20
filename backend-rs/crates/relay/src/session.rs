@@ -146,7 +146,7 @@ pub(crate) async fn run(relay: &Relay, p: Principal, mut conn: Conn) {
     let mut catchup = Some(Catchup { after: 0, sent: 0 });
     let end = loop {
         if *stop.borrow() {
-            break End::Transport(None, false);
+            break s.restarting(&mut conn).await;
         }
         let ev = tokio::select! {
             d = live.rx.recv() => Event::Live(d),
@@ -156,7 +156,8 @@ pub(crate) async fn run(relay: &Relay, p: Principal, mut conn: Conn) {
         };
         let step = match ev {
             Event::Live(Some(d)) => s.deliver(&mut conn, d).await,
-            Event::Live(None) | Event::Stop => Err(End::Transport(None, false)),
+            Event::Stop => Err(s.restarting(&mut conn).await),
+            Event::Live(None) => Err(End::Transport(None, false)),
             Event::In(Inbound::Frame(raw)) => s.on_frame(&mut conn, &raw).await.map_err(End::from),
             Event::In(Inbound::Ping(p)) => conn.pong(&p).await.map_err(End::from),
             Event::In(Inbound::End(reply)) => {
@@ -211,6 +212,14 @@ impl Session<'_> {
             self.scratch = Vec::new();
         }
         r
+    }
+
+    /// Shutdown: tells the device the gateway is restarting and how long to spread its reconnect over, then closes
+    /// (WebSocket 1012 "service restart"; the HTTP/3 stream body just ends after the frame).
+    async fn restarting(&mut self, conn: &mut Conn) -> End {
+        let spread = self.relay.restart_spread_ms();
+        let _ = self.write_raw(conn, &restarting_frame(spread), None).await;
+        End::Transport(Some((crate::ws::CLOSE_SERVICE_RESTART, "service restart".into())), false)
     }
 
     /// §4.5: a live or drained delivery.
@@ -653,6 +662,16 @@ pub(crate) fn rate_limited_frame(retry_after_ms: u32, ref_seq: u32) -> Vec<u8> {
 
 /// How long a sender waits before retrying a message whose recipient's mailboxes are all full.
 pub(crate) const MAILBOX_FULL_RETRY_MS: u32 = 60_000;
+
+/// `SERVER_RESTARTING` with the window the device should spread its reconnect over.
+fn restarting_frame(spread_ms: u32) -> Vec<u8> {
+    frame(server_frame::Body::Error(wire::ServerError {
+        code: Code::ServerRestarting as i32,
+        message: "gateway restarting".to_owned(),
+        ref_seq: 0,
+        retry_after_ms: spread_ms,
+    }))
+}
 
 fn mailbox_full_frame(ref_seq: u32) -> Vec<u8> {
     frame(server_frame::Body::Error(wire::ServerError {

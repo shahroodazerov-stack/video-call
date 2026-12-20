@@ -648,9 +648,12 @@ Details per frame type:
 - **Orderly close.** A server close with no error (WS 1000, or clean stream EOF) triggers an **immediate reconnect
   with no backoff**. A server that closes connections cleanly in a loop (for example a "too many connections"
   close) therefore causes a tight reconnect loop. Use a non-1000 code, or an HTTP error, for rejections.
-- **Graceful server shutdown.** Today Go `wsConn.Close` uses `websocket.StatusNormalClosure` (1000), so clients
-  reconnect at once and will hit the next replica. That is fine with more than one replica; with a single
-  instance, clients retry immediately (see Q2).
+- **Graceful server shutdown.** The Rust gateway sends every live session an unsolicited `SERVER_RESTARTING`
+  with `retry_after_ms` = `AETHER_RESTART_RECONNECT_SPREAD_SECS` (default 30 s), then closes with WS 1012 (or ends
+  the HTTP/3 stream). `RelaySession.restartSpreadMillis` records it, and `RelayClient` waits a uniformly random
+  delay within that window (capped at 10 min) before reconnecting; a network change does not cut the wait short.
+  A restart of a single gateway therefore brings the fleet's TLS handshakes back over the window, not in one
+  second. The Go gateway still closes with 1000 and no notice.
 - **401 on the handshake.** The next attempt uses `forceRefresh = true`.
 
 ---
@@ -767,6 +770,8 @@ Other outbox constants: `MAX_IDS_PER_ACK = 1000`.
 | `PAYLOAD_TOO_LARGE` | 6 | **permanent** (outbox). Go `maxCiphertext = 192<<10`. |
 | `INTERNAL` | 7 | transient |
 | `PREKEYS_EXHAUSTED` | 8 | transient (not used by the client; prekeys go over HTTP) |
+| `MAILBOX_FULL` | 9 | outbox retries after `retry_after_ms` (the recipient's offline queue is full) |
+| `SERVER_RESTARTING` | 10 | unsolicited before a shutdown close; reconnect after a random delay within `retry_after_ms` |
 
 ---
 

@@ -74,7 +74,11 @@ pub struct Relay {
     send_limits: std::sync::OnceLock<SendLimits>,
     parked: budget::Parked,
     rate_limited: std::sync::atomic::AtomicU64,
+    restart_spread_ms: std::sync::atomic::AtomicU32,
 }
+
+/// Default window over which phones spread their reconnects after a restart (`ServerError.SERVER_RESTARTING`).
+pub const DEFAULT_RESTART_SPREAD_MS: u32 = 30_000;
 
 impl Relay {
     pub fn new(store: Store, authn: Authenticator, clock: Clock, turn: TurnConfig) -> Arc<Relay> {
@@ -91,6 +95,7 @@ impl Relay {
             send_limits: std::sync::OnceLock::new(),
             parked: budget::Parked::default(),
             rate_limited: std::sync::atomic::AtomicU64::new(0),
+            restart_spread_ms: std::sync::atomic::AtomicU32::new(DEFAULT_RESTART_SPREAD_MS),
         })
     }
 
@@ -102,6 +107,15 @@ impl Relay {
     /// Sets the per-device send budget (once; later calls are ignored). Default: [`SendLimits::default`].
     pub fn set_send_limits(&self, limits: SendLimits) {
         let _ = self.send_limits.set(limits);
+    }
+
+    /// Sets the reconnect spread announced to every session on [`Relay::shutdown`] (0: reconnect at once).
+    pub fn set_restart_spread_ms(&self, ms: u32) {
+        self.restart_spread_ms.store(ms, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    pub(crate) fn restart_spread_ms(&self) -> u32 {
+        self.restart_spread_ms.load(std::sync::atomic::Ordering::Relaxed)
     }
 
     pub(crate) fn send_limits(&self) -> SendLimits {

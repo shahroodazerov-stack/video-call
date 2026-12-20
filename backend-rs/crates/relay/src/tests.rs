@@ -560,6 +560,23 @@ async fn revoke_ends_only_the_accounts_sessions() {
 }
 
 #[tokio::test]
+async fn shutdown_tells_every_session_to_spread_its_reconnect() {
+    let e = env();
+    let alice = user(&e, 1, 2).await;
+    let (mut a1, _) = connect(&e, p(alice, 1)).await;
+    let (mut a2, _) = connect(&e, p(alice, 2)).await;
+    e.relay.set_restart_spread_ms(45_000);
+    e.relay.shutdown();
+    for c in [&mut a1, &mut a2] {
+        let f = c.recv().await.expect("restart notice");
+        let (code, _, ref_seq) = error(&f);
+        assert_eq!((code, ref_seq), (wire::server_error::Code::ServerRestarting as i32, 0));
+        assert!(matches!(&f.body, Some(server_frame::Body::Error(x)) if x.retry_after_ms == 45_000));
+        assert!(c.recv_within(Duration::from_secs(1)).await.is_none(), "session ended");
+    }
+}
+
+#[tokio::test]
 async fn call_signalling() {
     let e = env_with(
         Clock::manual(1_800_000_000_000),
