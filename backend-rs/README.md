@@ -106,7 +106,8 @@ sessions. TURN is therefore the part that scales horizontally:
   `AETHER_TURN_RELAY_PORTS` (and optionally `AETHER_TURN_TLS_LISTEN` with a certificate) and the gateway's
   `AETHER_TURN_SECRET`. It opens no database, writes nothing to disk and serves no HTTP; `AETHER_METRICS_ADDR` still
   exposes its `aether_turn_*` counters and process figures. Credentials are TURN REST (HMAC of an expiry and the
-  user id), so any node with the secret verifies them without talking to the gateway.
+  user id), so any node with the secret verifies them without talking to the gateway. `deploy/aether-turn.service`
+  is the unit for such a box (read-only sandbox, 1 GiB memory cap, no state directory, every core available).
 - List every node's URIs in the gateway's `AETHER_TURN_URIS`. A WebRTC client allocates on every TURN server it is
   given, so instead of the whole list each user gets the URIs of two hosts chosen by rendezvous hashing on the user
   id (`aether_turn::pick`): a primary and a fallback, the same on every request, and adding a node moves only the

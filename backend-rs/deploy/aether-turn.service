@@ -1,0 +1,64 @@
+# systemd unit for an extra call-media box: aether-server in the TURN-only role (README "Scaling out").
+#
+#   install -m 0755 target/release/aether-server /usr/local/bin/
+#   install -m 0644 deploy/aether-turn.service /etc/systemd/system/
+#   install -m 0644 deploy/sysctl.d/90-aether.conf /etc/sysctl.d/ && sysctl --system
+#   install -d -m 0700 /etc/aether && install -m 0600 /dev/null /etc/aether/turn.env
+#   # turn.env: AETHER_TURN_LISTEN, AETHER_TURN_EXTERNAL_IP, AETHER_TURN_RELAY_PORTS and the gateway's AETHER_TURN_SECRET
+#   systemctl daemon-reload && systemctl enable --now aether-turn
+[Unit]
+Description=Aether TURN relay node
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/aether-server
+EnvironmentFile=/etc/aether/turn.env
+Environment=AETHER_ROLE=turn
+Environment=MALLOC_ARENA_MAX=2
+# Nothing is written: no state directory, and the whole file system is read-only.
+DynamicUser=yes
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+NoNewPrivileges=yes
+
+# A TURN allocation holds one UDP socket and a few hundred bytes of state; relaying is socket-bound, so give the
+# runtime every core the box can spare (AETHER_WORKERS) and leave CPUAffinity unset.
+LimitNOFILE=1048576
+MemoryHigh=768M
+MemoryMax=1G
+TasksMax=128
+Nice=-5
+
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+UMask=0077
+
+Restart=on-failure
+RestartSec=2s
+TimeoutStopSec=5s
+KillSignal=SIGTERM
+
+[Install]
+WantedBy=multi-user.target
