@@ -28,6 +28,7 @@ import com.aether.core.proto.wire.Ping
 import com.aether.core.proto.wire.ServerError
 import com.aether.core.proto.wire.ServerFrame
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.random.Random
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -311,11 +312,15 @@ class RelayClient(
     private suspend fun runSession(connection: FrameConnection, link: LinkSnapshot) = coroutineScope {
         currentLink = link
         lateinit var heartbeat: HeartbeatController
+        val progressed = AtomicBoolean(false)
         val session = RelaySession(
             connection,
             codec,
             clock,
-            onRoundTrip = { estimator.recordRtt(it) },
+            onRoundTrip = {
+                progressed.set(true)
+                estimator.recordRtt(it)
+            },
             onActivity = { heartbeat.onActivity() },
         )
         heartbeat = HeartbeatController(
@@ -332,9 +337,24 @@ class RelayClient(
         )
         val reader = session.start(this)
         val pumps = listOf(
-            launch { for (f in session.streams.deliveries) _deliveries.send(f) },
-            launch { for (f in session.streams.receipts) _receipts.send(f) },
-            launch { for (f in session.streams.sync) _sync.send(f) },
+            launch {
+                for (f in session.streams.deliveries) {
+                    progressed.set(true)
+                    _deliveries.send(f)
+                }
+            },
+            launch {
+                for (f in session.streams.receipts) {
+                    progressed.set(true)
+                    _receipts.send(f)
+                }
+            },
+            launch {
+                for (f in session.streams.sync) {
+                    progressed.set(true)
+                    _sync.send(f)
+                }
+            },
             launch { for (f in session.streams.calls) _calls.emit(f) },
             launch { for (f in session.streams.presence) _presence.emit(f) },
             launch { for (f in session.streams.control) _control.emit(f) },
@@ -352,13 +372,15 @@ class RelayClient(
         reader.join()
         pumps.forEach { it.join() }
         SafeLogger.i(TAG) { "session ended (${cause?.javaClass?.simpleName ?: "closed"})" }
-        // Backoff resets only once a session has proven stable; a gateway that accepts and promptly drops (or
-        // cleanly closes) connections is retried with growing delays instead of in a tight loop.
-        val stable = clock.monotonicNanos() - startedNanos >= STABLE_SESSION_NANOS
-        if (stable) backoff.reset()
+        // Backoff resets once a session has proven useful: it lasted, or the gateway acknowledged or delivered traffic
+        // on it. On a flaky radio, resets cut short sessions that are moving messages; growing the delay towards 60 s
+        // there would stall delivery while the link works. A gateway that accepts and promptly drops (or cleanly closes)
+        // connections without answering anything is still retried with growing delays instead of in a tight loop.
+        val lasted = clock.monotonicNanos() - startedNanos >= STABLE_SESSION_NANOS
+        if (lasted || progressed.get()) backoff.reset()
         when {
             cause != null -> failed(cause)
-            !stable -> {
+            !lasted -> {
                 val delayMillis = backoff.next()
                 _state.value = ConnectionState.WaitingToRetry(delayMillis, backoff.attempts)
                 sleepOrWake(delayMillis, resettable = true)

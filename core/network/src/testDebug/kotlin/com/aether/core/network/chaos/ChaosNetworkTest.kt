@@ -75,11 +75,14 @@ class ChaosNetworkTest {
         val net = ChaosNetwork(ChaosConfig.UMTS_3G.withResets(1.0).scaled(0.01))
         val pipe = LocalFramePipe()
         val chaos = ChaosFrameConnection(pipe.client, net)
-        val error = runCatching { chaos.send(byteArrayOf(1)) }.exceptionOrNull()
-        assertTrue(error is TransportException)
+        // The reset strikes when the frame reaches the other side, not when it is handed to the socket.
+        chaos.send(byteArrayOf(1))
+        val closedBy = withTimeout(10_000) { runCatching { chaos.incoming.receive() }.exceptionOrNull() }
+        assertTrue(closedBy is TransportException, "incoming fails with the reset: $closedBy")
         assertFalse(chaos.isOpen)
         assertFalse(pipe.client.isOpen, "the real socket is torn down too")
-        assertTrue(runCatching { chaos.incoming.receive() }.exceptionOrNull() is TransportException)
+        assertTrue(runCatching { chaos.send(byteArrayOf(2)) }.exceptionOrNull() is TransportException)
+        assertTrue(withTimeout(1_000) { pipe.server.incoming.receiveCatching() }.isClosed, "the reset frame never arrived")
     }
 
     @Test

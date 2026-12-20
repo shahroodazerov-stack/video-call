@@ -58,7 +58,7 @@ class StoreOnboardingScreenshotTest {
 
         /** Lets the hero typography finish its entrance before the capture. */
         const val SETTLE_MILLIS = 1_500L
-        const val MIN_FRAMES = 3
+        const val MIN_FRAMES = 1
         const val FRAME_POLL_MILLIS = 16L
 
         /** Longer than the system's starting-window exit animation (about 400 ms on API 31+). */

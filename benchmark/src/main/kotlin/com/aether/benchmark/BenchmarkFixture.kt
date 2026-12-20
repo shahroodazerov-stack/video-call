@@ -66,9 +66,19 @@ fun MacrobenchmarkScope.scrollHome() {
     device.waitForIdle()
 }
 
-/** Opens a pinned fixture conversation from Home and waits for its timeline. */
+/**
+ * Opens a pinned fixture conversation from Home and waits for its timeline. Pinned chats sit at the top of the list,
+ * which [scrollHome]'s flings do not always return to exactly, so the list is flung up until the row is on screen.
+ */
 fun MacrobenchmarkScope.openChat(chatId: String) {
-    find("home-row-$chatId").click()
+    val row = "home-row-$chatId"
+    var flings = 0
+    while (!device.hasObject(By.res(row)) && flings < MAX_FLINGS_TO_ROW) {
+        find("home-list").apply { setGestureMargin(device.displayWidth / GESTURE_MARGIN_DIVISOR) }.fling(Direction.UP)
+        device.waitForIdle()
+        flings++
+    }
+    find(row).click()
     find("timeline")
     device.waitForIdle()
 }
@@ -117,3 +127,4 @@ private const val GESTURE_MARGIN_DIVISOR = 5
 private const val CALL_SCREEN_TIMEOUT_MS = 3_000L
 private const val BACK_TIMEOUT_MS = 2_000L
 private const val MAX_BACK_PRESSES = 3
+private const val MAX_FLINGS_TO_ROW = 10

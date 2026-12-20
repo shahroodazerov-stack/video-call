@@ -68,7 +68,6 @@ dependencies = [
  "http",
  "http-body",
  "http-body-util",
- "hyper",
  "serde",
  "serde_json",
  "sha2",

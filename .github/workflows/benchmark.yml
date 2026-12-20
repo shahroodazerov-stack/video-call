@@ -108,6 +108,7 @@ jobs:
             -Pandroid.testInstrumentationRunnerArguments.class=${{ env.BENCHMARK_CLASSES }}
             -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.enabledRules=Macrobenchmark
             -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR
+            || { mkdir -p benchmark/build/logcat; adb logcat -d -b main,crash,system > benchmark/build/logcat/logcat.txt; exit 1; }
       # Emulator numbers are reported, not enforced (see the script's --enforce auto); a missing metric still fails.
       - name: Check spec budgets
         run: >-
@@ -121,6 +122,7 @@ jobs:
           path: |
             benchmark/build/outputs/connected_android_test_additional_output/**
             benchmark/build/reports/androidTests/**
+            benchmark/build/logcat/**
           if-no-files-found: ignore
 
   doze-battery:
@@ -161,6 +163,7 @@ jobs:
             ./gradlew :benchmark:connectedBenchmarkReleaseAndroidTest
             -Pandroid.testInstrumentationRunnerArguments.class=com.aether.benchmark.DozeBatteryTest
             -Pandroid.testInstrumentationRunnerArguments.aether.doze.windowMinutes=10
+            || { mkdir -p benchmark/build/logcat; adb logcat -d -b main,crash,system > benchmark/build/logcat/logcat.txt; exit 1; }
       # The emulator's power profile is synthetic: drain numbers are reported, not enforced (--enforce auto).
       - name: Battery report
         run: >-
@@ -174,4 +177,5 @@ jobs:
           path: |
             benchmark/build/outputs/connected_android_test_additional_output/**
             benchmark/build/reports/androidTests/**
+            benchmark/build/logcat/**
           if-no-files-found: ignore

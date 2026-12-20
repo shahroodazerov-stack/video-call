@@ -19,7 +19,9 @@ import kotlinx.coroutines.launch
 /**
  * Socket wrapper of the chaos simulator: every frame in either direction pays serialization at the link rate,
  * latency/jitter and loss recovery, stays in order (the [FrameConnection] contract is a reliable stream), and may
- * trigger a connection reset. A scheduled airplane flap kills the connection the moment the radio goes down.
+ * trigger a connection reset when it arrives (frames that arrived before the reset are delivered; the ones behind it
+ * are lost with the connection, whose queued bytes stop occupying the radio). A scheduled airplane flap kills the
+ * connection the moment the radio goes down.
  */
 class ChaosFrameConnection(private val inner: FrameConnection, private val network: ChaosNetwork) : FrameConnection {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -38,6 +40,10 @@ class ChaosFrameConnection(private val inner: FrameConnection, private val netwo
         scope.launch {
             for ((frame, at) in toServer) {
                 network.time.sleepUntil(at)
+                if (network.drawReset()) {
+                    fail(TransportException("chaos: connection reset"))
+                    return@launch
+                }
                 try {
                     inner.send(frame)
                 } catch (e: IOException) {
@@ -48,10 +54,6 @@ class ChaosFrameConnection(private val inner: FrameConnection, private val netwo
         scope.launch {
             try {
                 for (frame in inner.incoming) {
-                    if (network.drawReset()) {
-                        fail(TransportException("chaos: connection reset by peer"))
-                        return@launch
-                    }
                     toClient.send(frame to network.downlink.schedule(frame.size.toLong()).deliverAt)
                 }
                 toClient.close()
@@ -63,6 +65,12 @@ class ChaosFrameConnection(private val inner: FrameConnection, private val netwo
             try {
                 for ((frame, at) in toClient) {
                     network.time.sleepUntil(at)
+                    // The reset is drawn as the frame arrives, so every frame clocked in before it was delivered (a burst
+                    // the server wrote at once does not all die with a reset drawn while reading it off the socket).
+                    if (network.drawReset()) {
+                        fail(TransportException("chaos: connection reset by peer"))
+                        return@launch
+                    }
                     _incoming.send(frame)
                 }
                 _incoming.close()
@@ -82,8 +90,8 @@ class ChaosFrameConnection(private val inner: FrameConnection, private val netwo
 
     override suspend fun send(frame: ByteArray) {
         if (!isOpen) throw TransportException("chaos: connection closed")
-        if (network.isDown() || network.drawReset()) {
-            val error = TransportException(if (network.isDown()) "chaos: airplane mode" else "chaos: connection reset")
+        if (network.isDown()) {
+            val error = TransportException("chaos: airplane mode")
             fail(error)
             throw error
         }
@@ -95,6 +103,7 @@ class ChaosFrameConnection(private val inner: FrameConnection, private val netwo
     }
 
     override fun close(reason: String) {
+        if (open) network.connectionDropped()
         open = false
         _incoming.close()
         toServer.close()
@@ -105,6 +114,7 @@ class ChaosFrameConnection(private val inner: FrameConnection, private val netwo
     private fun fail(cause: IOException) {
         if (!open) return
         open = false
+        network.connectionDropped()
         // Fail the visible channel before touching the real socket, whose orderly close would race ahead of it.
         _incoming.close(cause)
         toServer.close()

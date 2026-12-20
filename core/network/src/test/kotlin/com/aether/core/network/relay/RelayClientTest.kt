@@ -172,6 +172,26 @@ class RelayClientTest {
     }
 
     @Test
+    fun `sessions that carry acknowledged traffic keep the reconnect delay short despite repeated resets`() = runTest {
+        val gateway = ScriptedGateway(backgroundScope)
+        val relay = client(gateway, FakeConnectivity())
+        relay.start(backgroundScope)
+        val started = testScheduler.currentTime
+        // A flaky radio: every session delivers one message, then the connection is reset.
+        repeat(RESETS) { i ->
+            val session = relay.session.first { it != null && it.isOpen }!!
+            assertEquals(i, relay.request(sendFrame(i)).receipt.messageId.byteAt(0).toInt())
+            gateway.pipes.last().sever()
+            relay.session.first { it !== session }
+        }
+        relay.session.first { it != null && it.isOpen }
+        val elapsed = testScheduler.currentTime - started
+        assertEquals(RESETS + 1, gateway.pipes.size)
+        // Each reconnect waits one base backoff draw (0.5–1.5 s); compounding would reach tens of seconds per attempt.
+        assertTrue(elapsed < RESETS * 2_000L, "$RESETS resets took $elapsed ms")
+    }
+
+    @Test
     fun `circuit opens after repeated failures instead of hammering the gateway`() = runTest {
         val gateway = ScriptedGateway(backgroundScope)
         repeat(50) { gateway.failures += TransportException("503") }
@@ -228,5 +248,9 @@ class RelayClientTest {
         val second = relay.session.first { it != null && it !== first }
         assertTrue(second!!.isOpen)
         assertEquals(2, gateway.pipes.size)
+    }
+
+    private companion object {
+        const val RESETS = 10
     }
 }

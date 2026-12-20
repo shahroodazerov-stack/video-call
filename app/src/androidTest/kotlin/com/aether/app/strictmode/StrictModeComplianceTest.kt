@@ -13,12 +13,16 @@ import org.junit.runner.RunWith
 
 /**
  * Phase 190 — cold launch, recreation and idle on the real graph must produce zero StrictMode violations that pass
- * through Aether code and zero main-thread stalls detected by the ANR watchdog.
+ * through Aether code (anywhere in the process run) and zero main-thread stalls detected by the ANR watchdog while it
+ * runs.
  */
 @RunWith(AndroidJUnit4::class)
 class StrictModeComplianceTest {
     @Test
     fun launchAndIdleProduceNoViolationsFromAetherCode() {
+        // Stalls are judged for this launch only: other tests in the same instrumentation process (store screenshots
+        // rendering heavy scenes on the emulator's software GPU) may have blocked the main thread before it started.
+        val earlier = ViolationLog.all().size
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             InstrumentationRegistry.getInstrumentation().waitForIdleSync()
             scenario.recreate()
@@ -27,7 +31,7 @@ class StrictModeComplianceTest {
         }
         val ours = ViolationLog.fromAetherCode()
         assertTrue("StrictMode violations in Aether code: $ours", ours.isEmpty())
-        val stalls = ViolationLog.all().filter { it.type == DebugDiagnosticsInitializer.ANR_TYPE }
+        val stalls = ViolationLog.all().drop(earlier).filter { it.type == DebugDiagnosticsInitializer.ANR_TYPE }
         assertTrue("main thread stalls: $stalls", stalls.isEmpty())
     }
 

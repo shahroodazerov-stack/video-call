@@ -128,6 +128,17 @@ class ChaosLink internal constructor(
         return Slot(sent, at)
     }
 
+    /**
+     * A connection died: the bytes it still had queued are never transmitted, so the radio is free from now on instead
+     * of staying booked for them. Frames other connections already scheduled keep their slots.
+     */
+    @Synchronized
+    fun releaseQueued() {
+        val now = time.nowMillis()
+        txFree = min(txFree, now)
+        lastDelivery = min(lastDelivery, now)
+    }
+
     private companion object {
         /** TCP/IP + TLS record overhead per transmission. */
         const val PACKET_OVERHEAD = 66L
@@ -147,6 +158,12 @@ class ChaosNetwork(val config: ChaosConfig) {
 
     /** True while a scheduled airplane-mode flap has the radio off. */
     fun isDown(): Boolean = config.flaps?.isDown(time.nowMillis()) == true
+
+    /** A connection on this radio died; its unsent bytes no longer occupy either direction. */
+    fun connectionDropped() {
+        uplink.releaseQueued()
+        downlink.releaseQueued()
+    }
 
     @Synchronized
     fun drawReset(): Boolean = config.resetRate > 0 && resets.nextDouble() < config.resetRate
