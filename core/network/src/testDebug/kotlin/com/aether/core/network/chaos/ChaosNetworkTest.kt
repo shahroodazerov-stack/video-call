@@ -80,6 +80,8 @@ class ChaosNetworkTest {
         val closedBy = withTimeout(10_000) { runCatching { chaos.incoming.receive() }.exceptionOrNull() }
         assertTrue(closedBy is TransportException, "incoming fails with the reset: $closedBy")
         assertFalse(chaos.isOpen)
+        // fail() closes the visible channel first, then the real socket on the chaos thread: wait for that teardown.
+        withTimeout(1_000) { while (pipe.client.isOpen) delay(5) }
         assertFalse(pipe.client.isOpen, "the real socket is torn down too")
         assertTrue(runCatching { chaos.send(byteArrayOf(2)) }.exceptionOrNull() is TransportException)
         assertTrue(withTimeout(1_000) { pipe.server.incoming.receiveCatching() }.isClosed, "the reset frame never arrived")
