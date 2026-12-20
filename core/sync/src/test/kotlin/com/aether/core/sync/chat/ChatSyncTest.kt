@@ -8,6 +8,8 @@ import com.aether.core.database.model.MessageType
 import com.aether.core.database.model.OutboxKind
 import com.aether.core.proto.WireIds.toByteString
 import com.aether.core.proto.wire.Content
+import com.aether.core.proto.wire.content
+import com.aether.core.proto.wire.disappearingTimer
 import com.aether.core.proto.wire.encryptedMessage
 import com.aether.core.sync.crdt.CrdtOperationApplier
 import com.aether.core.sync.crdt.HybridLogicalClock
@@ -25,6 +27,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -59,7 +62,7 @@ class ChatSyncTest {
         receiver.messageDao(),
         CrdtOperationApplier(
             receiver.messageDao(), receiver.reactionDao(), receiver.pollDao(), receiver.checklistDao(),
-            HybridLogicalClock(sender.clock), receiver.pinDao(),
+            HybridLogicalClock(sender.clock), receiver.pinDao(), receiver.chatDao(), receiver.groupDao(),
         ),
         polls = receiver.pollDao(),
     )
@@ -94,6 +97,42 @@ class ChatSyncTest {
     }
 
     private suspend fun receiverChatId(): Ulid = receiver.chatDao().findDirectChat(Fixtures.SELF)!!.id
+
+    @Test
+    fun theDisappearingTimerIsSharedWithThePeerAndALateOlderChangeLoses(): Unit = runBlocking {
+        seed()
+        sender.messages.send(chat.id, OutgoingContent.Text("hello"))
+        deliverNew()
+        sender.chats.setDisappearingTimer(chat.id, 3_600L)
+        val first = deliverNew().single()
+        assertEquals(OutboxKind.DISAPPEARING_TIMER, first.kind)
+        assertEquals(3_600L, receiver.chatDao().get(receiverChatId())!!.disappearingTimerSeconds)
+
+        sender.clock.advanceBy(1_000)
+        sender.chats.setDisappearingTimer(chat.id, null)
+        deliverNew()
+        assertNull(receiver.chatDao().get(receiverChatId())!!.disappearingTimerSeconds)
+        // A redelivered (older) change does not bring the timer back.
+        redeliver(first)
+        assertNull(receiver.chatDao().get(receiverChatId())!!.disappearingTimerSeconds)
+        assertNull(sender.db.chatDao().get(chat.id)!!.disappearingTimerSeconds)
+    }
+
+    @Test
+    fun aTimerOutsideTheOfferedValuesIsIgnored(): Unit = runBlocking {
+        seed()
+        sender.messages.send(chat.id, OutgoingContent.Text("hello"))
+        deliverNew()
+        val forged = sender.outbox.newOperation(
+            OutboxKind.DISAPPEARING_TIMER,
+            chat.id,
+            null,
+            listOf(Fixtures.PEER),
+            content { disappearingTimer = disappearingTimer { seconds = 42 } }.toByteArray(),
+        )
+        redeliver(forged)
+        assertNull(receiver.chatDao().get(receiverChatId())!!.disappearingTimerSeconds)
+    }
 
     @Test
     fun reactionRemovalSyncsAsATombstoneThatSurvivesALateAdd(): Unit = runBlocking {

@@ -14,6 +14,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -119,9 +120,30 @@ class GroupProtocolSuiteTest {
     }
 
     @Test
+    fun `an admin's disappearing timer reaches every member and a plain member's is refused`() = runBlocking<Unit> {
+        val id = groupOfThree()
+        val route = alice.addressing.route(id)
+        assertTrue(alice.operations.setDisappearingTimer(id, 3_600L, route.recipients, route.groupId))
+        net.deliverAll()
+        listOf(alice, bob, carol).forEach { assertEquals(it.name, 3_600L, it.db.chatDao().get(id)!!.disappearingTimerSeconds) }
+
+        // Members may not edit group info by default: a member's forged change is dropped everywhere else.
+        val bobRoute = bob.addressing.route(id)
+        assertTrue(bob.operations.setDisappearingTimer(id, 30L, bobRoute.recipients, bobRoute.groupId))
+        net.deliverAll()
+        listOf(alice, carol).forEach { assertEquals(it.name, 3_600L, it.db.chatDao().get(id)!!.disappearingTimerSeconds) }
+
+        // Turning it off is a change like any other.
+        assertTrue(alice.operations.setDisappearingTimer(id, null, route.recipients, route.groupId))
+        net.deliverAll()
+        listOf(alice, carol).forEach { assertNull(it.name, it.db.chatDao().get(id)!!.disappearingTimerSeconds) }
+    }
+
+    @Test
     fun `disappearing group messages carry the timer and purge on a member after reading`() = runBlocking<Unit> {
         val id = groupOfThree()
-        alice.db.chatDao().setDisappearingTimer(id, 30L, net.now())
+        val route = alice.addressing.route(id)
+        assertTrue(alice.operations.setDisappearingTimer(id, 30L, route.recipients, route.groupId))
         val sent = alice.messages.send(id, OutgoingContent.Text("burn after reading")).messageId
         net.deliverAll()
         assertEquals(30L, alice.db.messageDao().get(sent)!!.expireTimerSeconds)

@@ -96,6 +96,7 @@ enum class OutboxKind(override val code: Int) : CodedEnum {
     SELF_SYNC(13),
     MEDIA_UPLOAD(14),
     CALL_SIGNAL(15),
+    DISAPPEARING_TIMER(16),
 }
 
 /**

@@ -44,5 +44,15 @@ object AetherMigrations {
         }
     }
 
-    val ALL: List<Migration> = listOf(MIGRATION_1_2, MIGRATION_2_3)
+    /**
+     * 3 → 4: the disappearing-message timer becomes a chat-wide setting synced between participants; its HLC lets
+     * concurrent changes converge last-writer-wins. Timers already set keep stamp 0, so any synced change wins.
+     */
+    val MIGRATION_3_4: Migration = object : Migration(3, 4) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE `chats` ADD COLUMN `disappearing_timer_hlc` INTEGER NOT NULL DEFAULT 0")
+        }
+    }
+
+    val ALL: List<Migration> = listOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
 }

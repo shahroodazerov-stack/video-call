@@ -2,6 +2,7 @@ package com.aether.core.sync.crdt
 
 import com.aether.core.common.id.Ulid
 import com.aether.core.database.DatabaseTransactionRunner
+import com.aether.core.database.dao.ChatDao
 import com.aether.core.database.dao.MessageDao
 import com.aether.core.database.dao.PinDao
 import com.aether.core.database.dao.ReactionDao
@@ -10,6 +11,7 @@ import com.aether.core.database.entity.ReactionEntity
 import com.aether.core.database.model.OutboxKind
 import com.aether.core.proto.WireIds.toByteString
 import com.aether.core.proto.wire.content
+import com.aether.core.proto.wire.disappearingTimer
 import com.aether.core.proto.wire.edit
 import com.aether.core.proto.wire.pin
 import com.aether.core.proto.wire.reaction
@@ -30,6 +32,8 @@ class LocalOperations(
     private val messages: MessageDao,
     private val reactions: ReactionDao,
     private val pins: PinDao,
+    /** Needed only by [setDisappearingTimer]. */
+    private val chats: ChatDao? = null,
     private val selfUserId: suspend () -> String,
 ) {
     suspend fun react(
@@ -116,6 +120,23 @@ class LocalOperations(
         }.also { outbox.wake() }
     }
 
+    /**
+     * Sets the chat's disappearing timer (`null` = off) for every participant: applied here with a fresh HLC and
+     * sent as a `DisappearingTimer` operation, which peers apply last-writer-wins on the same stamp. Returns false if
+     * a newer change already holds (nothing is sent then).
+     */
+    suspend fun setDisappearingTimer(chatId: Ulid, seconds: Long?, recipients: List<String>, groupId: Ulid? = null): Boolean {
+        val dao = requireNotNull(chats) { "LocalOperations was built without a ChatDao" }
+        val id = hlc.nextOperationId()
+        val stamp = HybridLogicalClock.of(id)
+        val body = content { disappearingTimer = disappearingTimer { this.seconds = (seconds ?: 0L).toInt() } }
+        return transaction {
+            val applied = dao.setDisappearingTimer(chatId, seconds, stamp, at(stamp)) > 0
+            if (applied) queue(OutboxKind.DISAPPEARING_TIMER, chatId, null, recipients, body.toByteArray(), id, groupId)
+            applied
+        }.also { outbox.wake() }
+    }
+
     private fun pinBody(messageId: Ulid, unpin: Boolean, stamp: Long): ByteArray = content {
         pin = pin {
             targetId = messageId.toByteString()
@@ -127,7 +148,7 @@ class LocalOperations(
     private suspend fun queue(
         kind: OutboxKind,
         chatId: Ulid,
-        target: Ulid,
+        target: Ulid?,
         recipients: List<String>,
         body: ByteArray,
         id: Ulid,

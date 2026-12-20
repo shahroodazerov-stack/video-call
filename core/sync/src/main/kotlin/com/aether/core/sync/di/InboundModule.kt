@@ -78,7 +78,9 @@ object InboundModule {
         checklists: ChecklistDao,
         hlc: HybridLogicalClock,
         pins: PinDao,
-    ): OperationApplier = CrdtOperationApplier(messages, reactions, polls, checklists, hlc, pins)
+        chats: ChatDao,
+        groups: GroupDao,
+    ): OperationApplier = CrdtOperationApplier(messages, reactions, polls, checklists, hlc, pins, chats, groups)
 
     @Provides
     @Singleton
@@ -144,8 +146,9 @@ object InboundModule {
         messages: MessageDao,
         reactions: ReactionDao,
         pins: PinDao,
+        chats: ChatDao,
         credentials: DeviceCredentials,
-    ): LocalOperations = LocalOperations(transaction, hlc, outbox, messages, reactions, pins) { credentials.userId().toString() }
+    ): LocalOperations = LocalOperations(transaction, hlc, outbox, messages, reactions, pins, chats) { credentials.userId().toString() }
 
     @Provides
     fun provideInboundSource(relay: RelayClient): InboundSource = RelayInboundSource(relay)

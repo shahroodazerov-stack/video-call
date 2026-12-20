@@ -224,6 +224,13 @@ message Content {
   // most once a day and only when it changed, so a gateway that shows two users different logs is caught. Never a bubble
   // on its own: it rides on an ordinary message.
   bytes kt_head = 36;
+  // The chat's disappearing-message timer was set (0 = off) by the sender. Last writer wins by the operation's HLC
+  // (recovered from the envelope id); in groups only admins, or members when EDIT_GROUP_INFO is allowed. Never a bubble.
+  DisappearingTimer disappearing_timer = 37;
+}
+
+message DisappearingTimer {
+  uint32 seconds = 1;
 }
 
 message Reply {

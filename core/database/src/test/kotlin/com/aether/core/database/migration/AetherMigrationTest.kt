@@ -85,6 +85,26 @@ class AetherMigrationTest {
         }
     }
 
+    /** 3 → 4: a timer set before the upgrade survives with stamp 0, so the first synced change replaces it. */
+    @Test
+    fun timersSurviveMigrationToVersion4() {
+        val name = "migration-3-4-timer.db"
+        helper.createDatabase(name, 3).use { db ->
+            db.execSQL(
+                "INSERT INTO chats (id, type, unread_count, unread_mention_count, is_marked_unread, is_archived, is_locked, " +
+                    "mute_mentions_override, disappearing_timer_seconds, is_screen_secure, created_at, updated_at, hlc) " +
+                    "VALUES ('01J0000000000000000000CHAT', 1, 0, 0, 0, 0, 0, 0, 3600, 0, 0, 0, 0)",
+            )
+        }
+        helper.runMigrationsAndValidate(name, 4, true, AetherMigrations.MIGRATION_3_4).use { db ->
+            db.query("SELECT disappearing_timer_seconds, disappearing_timer_hlc FROM chats").use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals(3600L, c.getLong(0))
+                assertEquals(0L, c.getLong(1))
+            }
+        }
+    }
+
     private companion object {
         const val DB_NAME = "migration-baseline.db"
     }

@@ -17,6 +17,7 @@ import com.aether.core.database.relation.ChatListItem
 import com.aether.core.database.relation.PinnedMessageWithMessage
 import com.aether.core.network.relay.DeviceCredentials
 import com.aether.core.proto.wire.AckBatch
+import com.aether.core.sync.crdt.LocalOperations
 import com.aether.core.sync.outbox.OutboxProcessor
 import com.aether.core.sync.selfsync.AccountStateSync
 import java.time.Instant
@@ -107,6 +108,7 @@ class RoomChatRepository @Inject constructor(
     private val clock: Clock,
     private val dispatchers: AetherDispatchers,
     private val accountState: AccountStateSync,
+    private val operations: LocalOperations,
 ) : ChatRepository {
     private fun now(): Instant = Instant.ofEpochMilli(clock.nowMillis())
 
@@ -171,8 +173,11 @@ class RoomChatRepository @Inject constructor(
     }
 
     override suspend fun setDisappearingTimer(chatId: Ulid, seconds: Long?) {
-        require(seconds == null || seconds in MessageRules.DISAPPEARING_TIMERS) { "unsupported timer" }
-        withContext(dispatchers.io) { chats.setDisappearingTimer(chatId, seconds, now()) }
+        require(DisappearingTimerPolicy.isValid(seconds)) { "unsupported timer" }
+        val allowed = withContext(dispatchers.io) { DisappearingTimerPolicy.mayChange(chats, groups, chatId, selfUserId()) }
+        check(allowed) { "not allowed to change this chat's timer" }
+        val route = addressing.route(chatId)
+        operations.setDisappearingTimer(chatId, seconds, route.recipients, route.groupId)
     }
 
     override suspend fun directChatWith(userId: String): Ulid? = withContext(dispatchers.io) { chats.findDirectChat(userId)?.id }

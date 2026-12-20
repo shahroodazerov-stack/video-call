@@ -76,7 +76,9 @@ class ChatHarness(
         { _, _ -> error("no network in chat tests") }, clock, dispatchers,
     )
     val addressing = ChatAddressing(db.chatDao(), db.groupDao(), credentials)
-    val operations = LocalOperations(transactions, hlc, outbox, db.messageDao(), db.reactionDao(), db.pinDao()) { Fixtures.SELF }
+    val operations = LocalOperations(
+        transactions, hlc, outbox, db.messageDao(), db.reactionDao(), db.pinDao(), db.chatDao(),
+    ) { Fixtures.SELF }
     val dispatcher = MessageDispatcher(db.messageDao(), outbox, addressing, dispatchers)
     val shredder = SecureFileShredder(dispatchers)
     val scheduled = ScheduledSendScheduler(db.messageDao(), dispatcher, timer, clock, dispatchers)
@@ -130,6 +132,7 @@ class ChatHarness(
         clock = clock,
         dispatchers = dispatchers,
         accountState = accountState,
+        operations = operations,
     )
 
     override fun close() {

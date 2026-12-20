@@ -144,8 +144,10 @@ class ContentApplier(
     /** New direct chats take the first message's ULID as their id (unique, time-ordered). */
     private fun directChatId(messageId: Ulid?): Ulid = requireNotNull(messageId)
 
-    private fun Content.isOperation(): Boolean =
-        hasReaction() || hasEdit() || hasRevoke() || hasPollVote() || hasPin() || (hasChecklist() && checklist.op != ChecklistOp.Op.CREATE)
+    private fun Content.isOperation(): Boolean = hasReaction() || hasEdit() || hasRevoke() || hasPollVote() || hasPin() ||
+        hasDisappearingTimer() || isChecklistChange()
+
+    private fun Content.isChecklistChange(): Boolean = hasChecklist() && checklist.op != ChecklistOp.Op.CREATE
 
     private fun Content.messageType(): MessageType = when {
         hasPoll() -> MessageType.POLL

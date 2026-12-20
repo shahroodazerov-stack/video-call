@@ -56,6 +56,11 @@ data class ChatEntity(
     @ColumnInfo(name = "mute_mentions_override") val muteMentionsOverride: Boolean = false,
     /** Disappearing-message timer for new messages; `null` = off. */
     @ColumnInfo(name = "disappearing_timer_seconds") val disappearingTimerSeconds: Long? = null,
+    /**
+     * HLC of the `DisappearingTimer` operation that set [disappearingTimerSeconds]: the timer is shared by every
+     * participant and converges last-writer-wins on this stamp (0 = never set).
+     */
+    @ColumnInfo(name = "disappearing_timer_hlc", defaultValue = "0") val disappearingTimerHlc: Long = 0,
     /** Per-chat FLAG_SECURE (Phase 055). */
     @ColumnInfo(name = "is_screen_secure") val isScreenSecure: Boolean = false,
     @ColumnInfo(name = "theme_id") val themeId: String? = null,

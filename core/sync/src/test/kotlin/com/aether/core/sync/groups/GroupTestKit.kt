@@ -269,7 +269,7 @@ class Device(val network: GroupNetwork, val name: String, val userId: String, de
     )
     val communities = CommunityRepository(db.communityDao(), db.groupDao(), groups, ulids, clock, self)
     val invites = GroupInviteRepository(tx, db.groupDao(), db.userDao(), db.dbMetaDao(), groups, events, distributor, clock, self)
-    private val addressing = ChatAddressing(db.chatDao(), db.groupDao(), credentials)
+    val addressing = ChatAddressing(db.chatDao(), db.groupDao(), credentials)
     private val dispatcher = MessageDispatcher(db.messageDao(), outbox, addressing, dispatchers)
 
     val timer = RecordingTimer()
@@ -287,6 +287,8 @@ class Device(val network: GroupNetwork, val name: String, val userId: String, de
         db.folderDao(),
     )
 
+    val operations = LocalOperations(tx, hlc, outbox, db.messageDao(), db.reactionDao(), db.pinDao(), db.chatDao()) { userId }
+
     /** The real chat send path (permissions, Slow Mode, mentions) on this device. */
     val messages = RoomMessageRepository(
         transaction = tx,
@@ -298,7 +300,7 @@ class Device(val network: GroupNetwork, val name: String, val userId: String, de
         checklists = db.checklistDao(),
         outbox = outbox,
         outboxRows = db.outboxDao(),
-        operations = LocalOperations(tx, hlc, outbox, db.messageDao(), db.reactionDao(), db.pinDao()) { userId },
+        operations = operations,
         hlc = hlc,
         addressing = addressing,
         dispatcher = dispatcher,
@@ -386,7 +388,9 @@ class Device(val network: GroupNetwork, val name: String, val userId: String, de
                 db.chatDao(),
                 db.userDao(),
                 db.messageDao(),
-                CrdtOperationApplier(db.messageDao(), db.reactionDao(), db.pollDao(), db.checklistDao(), hlc, db.pinDao()),
+                CrdtOperationApplier(
+                    db.messageDao(), db.reactionDao(), db.pollDao(), db.checklistDao(), hlc, db.pinDao(), db.chatDao(), db.groupDao(),
+                ),
                 polls = db.pollDao(),
             ) { userId },
             applier,

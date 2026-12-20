@@ -1,7 +1,9 @@
 package com.aether.core.sync.crdt
 
 import com.aether.core.common.id.Ulid
+import com.aether.core.database.dao.ChatDao
 import com.aether.core.database.dao.ChecklistDao
+import com.aether.core.database.dao.GroupDao
 import com.aether.core.database.dao.MessageDao
 import com.aether.core.database.dao.PinDao
 import com.aether.core.database.dao.PollDao
@@ -12,6 +14,7 @@ import com.aether.core.database.entity.ReactionEntity
 import com.aether.core.proto.WireIds.toUlidOrNull
 import com.aether.core.proto.wire.ChecklistOp
 import com.aether.core.proto.wire.Content
+import com.aether.core.sync.chat.DisappearingTimerPolicy
 import com.aether.core.sync.inbound.Opened
 import com.aether.core.sync.inbound.OperationApplier
 import com.google.protobuf.ByteString
@@ -31,6 +34,8 @@ import java.time.Instant
  * Within one sync batch operations are applied in [OpStamp] order (HLC, then operation ULID), which makes the result
  * independent of arrival order inside the batch.
  * - **Pins**: LWW per (chat, message) by the HLC carried in the `Pin` operation; unpins leave tombstones (Phase 109).
+ * - **Disappearing timer**: one LWW register per chat (`chats.disappearing_timer_hlc`); only participants allowed by
+ *   [DisappearingTimerPolicy] may set it, and only to a value the UI offers.
  */
 class CrdtOperationApplier(
     private val messages: MessageDao,
@@ -39,6 +44,8 @@ class CrdtOperationApplier(
     private val checklists: ChecklistDao,
     private val hlc: HybridLogicalClock,
     private val pins: PinDao? = null,
+    private val chats: ChatDao? = null,
+    private val groups: GroupDao? = null,
 ) : OperationApplier {
     override suspend fun apply(chatId: Ulid, operationId: Ulid, item: Opened.Decrypted, receivedAt: Instant): Boolean {
         val stamp = HybridLogicalClock.of(operationId)
@@ -52,6 +59,7 @@ class CrdtOperationApplier(
             content.hasPollVote() -> applyVote(content, item.senderUser, at, stamp)
             content.hasChecklist() -> applyChecklist(content.checklist, item.senderUser, at, stamp)
             content.hasPin() -> applyPin(chatId, content, item.senderUser)
+            content.hasDisappearingTimer() -> applyTimer(chatId, content.disappearingTimer.seconds, item.senderUser, at, stamp)
             else -> false
         }
     }
@@ -81,6 +89,14 @@ class CrdtOperationApplier(
             dao.pin(pin)
             dao.isPinned(chatId, target)
         }
+    }
+
+    private suspend fun applyTimer(chatId: Ulid, wireSeconds: Int, sender: String, at: Instant, stamp: Long): Boolean {
+        val dao = chats ?: return false
+        val seconds = wireSeconds.toUInt().toLong().takeIf { it > 0 }
+        if (!DisappearingTimerPolicy.isValid(seconds)) return false
+        if (!DisappearingTimerPolicy.mayChange(dao, groups, chatId, sender)) return false
+        return dao.setDisappearingTimer(chatId, seconds, stamp, at) > 0
     }
 
     private suspend fun applyEdit(content: Content, sender: String, at: Instant, stamp: Long): Boolean {

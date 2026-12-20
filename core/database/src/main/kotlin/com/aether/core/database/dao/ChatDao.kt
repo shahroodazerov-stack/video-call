@@ -228,8 +228,17 @@ abstract class ChatDao {
     @Query("SELECT * FROM chats WHERE type = 5 ORDER BY created_at LIMIT 1")
     abstract suspend fun findNoteToSelf(): ChatEntity?
 
-    @Query("UPDATE chats SET disappearing_timer_seconds = :seconds, updated_at = :at WHERE id = :id")
-    abstract suspend fun setDisappearingTimer(id: Ulid, seconds: Long?, at: Instant): Int
+    /**
+     * Sets the chat's disappearing timer if [hlc] is newer than the stamp of the change that set the current one
+     * (last writer wins); returns 1 if it was applied.
+     */
+    @Query(
+        """
+        UPDATE chats SET disappearing_timer_seconds = :seconds, disappearing_timer_hlc = :hlc, updated_at = :at
+        WHERE id = :id AND disappearing_timer_hlc < :hlc
+        """,
+    )
+    abstract suspend fun setDisappearingTimer(id: Ulid, seconds: Long?, hlc: Long, at: Instant): Int
 
     @Query("UPDATE chats SET is_screen_secure = :secure, updated_at = :at WHERE id = :id")
     abstract suspend fun setScreenSecure(id: Ulid, secure: Boolean, at: Instant): Int
