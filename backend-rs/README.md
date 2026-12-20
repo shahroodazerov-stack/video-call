@@ -72,13 +72,29 @@ Gateway-only knobs:
 | `AETHER_DB_DURABILITY` | `immediate` | `eventual` batches fsyncs: ~15 % less CPU per message, but a power cut can lose the last second of acknowledged writes. |
 | `AETHER_MAX_CONNECTIONS` | 100000 | Per listener (TCP and QUIC). |
 | `AETHER_HTTP3` | `true` | Serve HTTP/3 on UDP and advertise it with `Alt-Svc`. |
+| `AETHER_BACKUP_DIR` | (off) | Online backups (see *Backups*). |
+| `AETHER_BACKUP_INTERVAL` | `24h` | Time between backups (Go duration, at least `1m`). |
+| `AETHER_BACKUP_KEEP` | 7 | Snapshots kept. |
 | `AETHER_LOG` | `info` | A level, or per-crate filters such as `warn,aether_relay=debug`. |
 
 ## Backups
 
-Everything lives in `AETHER_DATA_DIR`. Back up `aether.redb`, `blobs/` and `secrets/` together: without the phone
-pepper every account's phone lookup and contact discovery entry is unreadable, and without the JWT seed every device
-must sign in again. Stop the service (or copy from a filesystem snapshot) so the database file is consistent.
+Everything lives in `AETHER_DATA_DIR`: `aether.redb`, `blobs/` and `secrets/` belong together (without the phone
+pepper every account's phone lookup and contact discovery entry is unreadable; without the JWT seed every device must
+sign in again).
+
+Set `AETHER_BACKUP_DIR` and the gateway backs itself up while it keeps serving. Every `AETHER_BACKUP_INTERVAL`
+(default `24h`, first run five minutes after start-up) it writes `snapshots/<UTC stamp>/aether.redb`, a consistent copy
+of the database taken from one read snapshot (writers are never blocked; the copy is also compacted), and
+`snapshots/<UTC stamp>/secrets/`. It mirrors `blobs/` incrementally into `blobs/`, copying only new or replaced
+objects, and moves objects the live store has deleted into `trash/<UTC stamp>/` until no kept snapshot can reference
+them. It keeps the newest `AETHER_BACKUP_KEEP` snapshots (default 7). A half-written snapshot is never listed and is
+removed by the next run. Put the directory on a second disk: the unit already provides `/var/lib/aether-backup`, so
+mount the disk at `/var/lib/private/aether-backup` and set `AETHER_BACKUP_DIR=/var/lib/aether-backup`.
+
+To restore, stop the service, copy `snapshots/<stamp>/aether.redb` and `snapshots/<stamp>/secrets/` into the data
+directory and the mirror into `<data dir>/blobs/`, then start it. On the development container a snapshot of 33 000
+entries took 30 ms while `loadgen` ran, and a gateway started from it resumed at the same mailbox sequence.
 
 ## Measured cost
 

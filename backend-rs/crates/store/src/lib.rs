@@ -23,6 +23,7 @@ mod kt;
 mod mailbox;
 mod media;
 mod model;
+mod snapshot;
 mod store;
 mod sweep;
 mod tables;
@@ -35,5 +36,6 @@ pub use kt::{
     verify_inclusion as kt_verify_inclusion,
 };
 pub use model::*;
+pub use snapshot::SnapshotStats;
 pub use store::{Durability, Store, StoreOptions, StoreStats};
 pub use sweep::SweepStats;

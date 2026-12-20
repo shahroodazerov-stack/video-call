@@ -97,6 +97,12 @@ pub struct Config {
     /// Key-transparency log signing key, an Ed25519 seed (`AETHER_KT_LOG_KEY`; generated and kept like the other
     /// secrets). Clients pin its public key: changing it makes every client reject the log.
     pub kt_log_key: [u8; 32],
+    /// Online backups: snapshots, secrets and a blob mirror go here (`AETHER_BACKUP_DIR`; empty disables them).
+    pub backup_dir: Option<PathBuf>,
+    /// Time between backups (`AETHER_BACKUP_INTERVAL`, Go duration, default `24h`, at least `1m`).
+    pub backup_interval: Duration,
+    /// Snapshots kept (`AETHER_BACKUP_KEEP`, default 7).
+    pub backup_keep: usize,
     /// Log filter (`AETHER_LOG`, default `info`).
     pub log: String,
 }
@@ -209,6 +215,11 @@ pub fn load_from(get: impl Fn(&str) -> String) -> Result<Config, ConfigError> {
     let max_connections = usize_or(&get("AETHER_MAX_CONNECTIONS"), 100_000, 16, 10_000_000)
         .map_err(|e| err("AETHER_MAX_CONNECTIONS", e))?;
     let http3 = parse_bool(&or("AETHER_HTTP3", "true")).map_err(|e| err("AETHER_HTTP3", e))?;
+    let backup_dir = Some(get("AETHER_BACKUP_DIR")).filter(|d| !d.is_empty()).map(PathBuf::from);
+    let backup_interval = duration_or(&get("AETHER_BACKUP_INTERVAL"), Duration::from_secs(24 * 3600))
+        .and_then(|d| if d < Duration::from_secs(60) { Err("must be at least 1m".into()) } else { Ok(d) })
+        .map_err(|e| err("AETHER_BACKUP_INTERVAL", e))?;
+    let backup_keep = usize_or(&get("AETHER_BACKUP_KEEP"), 7, 1, 1_000).map_err(|e| err("AETHER_BACKUP_KEEP", e))?;
     let opt_addr = |k: &str| -> Result<Option<SocketAddr>, ConfigError> {
         let v = get(k);
         if v.is_empty() { Ok(None) } else { parse_addr(&v).map(Some).map_err(|e| err(k, e)) }
@@ -275,6 +286,9 @@ pub fn load_from(get: impl Fn(&str) -> String) -> Result<Config, ConfigError> {
         turn_external_ip,
         turn_relay_ports,
         fcm_credentials: Some(get("AETHER_FCM_CREDENTIALS")).filter(|s| !s.is_empty()).map(PathBuf::from),
+        backup_dir,
+        backup_interval,
+        backup_keep,
         log: or("AETHER_LOG", "info"),
     })
 }
@@ -446,6 +460,22 @@ mod tests {
         for (vars, want) in cases {
             assert_eq!(load(vars).err().map(|e| e.0), Some((*want).to_owned()), "{vars:?}");
         }
+    }
+
+    #[test]
+    fn backup_settings() {
+        let off = load(&[]).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!((off.backup_dir, off.backup_interval, off.backup_keep), (None, Duration::from_secs(86_400), 7));
+        let on = load(&[
+            ("AETHER_BACKUP_DIR", "/srv/backup"),
+            ("AETHER_BACKUP_INTERVAL", "6h"),
+            ("AETHER_BACKUP_KEEP", "28"),
+        ])
+        .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(on.backup_dir.as_deref(), Some(std::path::Path::new("/srv/backup")));
+        assert_eq!((on.backup_interval, on.backup_keep), (Duration::from_secs(6 * 3600), 28));
+        assert!(load(&[("AETHER_BACKUP_INTERVAL", "30s")]).is_err());
+        assert!(load(&[("AETHER_BACKUP_KEEP", "0")]).is_err());
     }
 
     #[test]

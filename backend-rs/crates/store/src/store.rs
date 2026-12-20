@@ -241,6 +241,11 @@ impl Store {
         rx.await.map_err(|_| StoreError::Closed)?
     }
 
+    /// Begins a raw redb read transaction (whole-database copies).
+    pub(crate) fn begin_read(&self) -> Result<redb::ReadTransaction, StoreError> {
+        Ok(self.inner.shared.db.begin_read()?)
+    }
+
     /// Begins a read snapshot.
     pub(crate) fn rtx(&self) -> Result<Rtx, StoreError> {
         Ok(Rtx(self.inner.shared.db.begin_read()?))

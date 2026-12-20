@@ -4,6 +4,7 @@
 //! the listeners; any start-up failure logs `gateway stopped` with the error and exits 1. SIGINT/SIGTERM stop
 //! accepting, then drain in-flight requests for at most ten seconds.
 
+mod backup;
 mod config;
 mod h3;
 mod heap;
@@ -147,6 +148,11 @@ async fn run(cfg: config::Config) -> Result<(), String> {
     });
     tokio::spawn(heap::trim_periodically());
     tokio::spawn(services::sweep_periodically(svc.store.clone(), clock, Duration::from_secs(60)));
+    if let Some(dir) = &cfg.backup_dir {
+        let plan = backup::Plan { dir: dir.clone(), data_dir: cfg.data_dir.clone(), keep: cfg.backup_keep };
+        tracing::info!(dir = %dir.display(), every_s = cfg.backup_interval.as_secs(), keep = cfg.backup_keep, "backups on");
+        tokio::spawn(backup::run_periodically(svc.store.clone(), plan, cfg.backup_interval));
+    }
 
     let transports = if quic.is_some() { "h3/udp, h2+ws/tcp" } else { "h2+ws/tcp" };
     tracing::info!(addr = %cfg.http_addr, workers = cfg.workers, transports, "gateway listening");

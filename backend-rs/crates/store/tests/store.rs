@@ -309,3 +309,68 @@ async fn identities_are_logged_append_only_with_verifiable_proofs() {
     assert_eq!(s.kt_backfill().await.unwrap(), 0, "every logged identity is already present");
     assert_eq!(s.kt_backfill().await.unwrap(), 0);
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn online_snapshots_are_consistent_and_open_as_a_store() {
+    let dir = tempfile::tempdir().expect("dir");
+    let clock = Clock::manual(T0);
+    let s = Store::open(&dir.path().join("live.redb"), StoreOptions::default(), clock.clone()).expect("open");
+    let user = s.register(registration(9)).await.expect("register");
+    // ~12 MiB of mailbox rows: more than one copy batch.
+    for chunk in 0..30 {
+        let envs = (0..100)
+            .map(|i| Envelope {
+                payload: Bytes::from(vec![(chunk * 100 + i) as u8; 4096]),
+                ..envelope(user.id, 1, b"")
+            })
+            .collect();
+        s.enqueue(envs).await.expect("enqueue");
+    }
+    // Writers keep going while the snapshot runs; it sees one consistent point in time.
+    let writer = {
+        let s = s.clone();
+        tokio::spawn(async move {
+            for _ in 0..200 {
+                s.enqueue(vec![envelope(user.id, 1, b"during")]).await.expect("enqueue during snapshot");
+            }
+        })
+    };
+    let dest = dir.path().join("snapshot.redb");
+    let snap = {
+        let (s, dest) = (s.clone(), dest.clone());
+        tokio::task::spawn_blocking(move || s.snapshot_to(&dest)).await.expect("join").expect("snapshot")
+    };
+    writer.await.expect("writer");
+    assert!(snap.entries >= 3_001 && snap.bytes > 12_000_000, "{snap:?}");
+    assert!(!dir.path().join("snapshot.redb.partial").exists());
+
+    let copy = Store::open(&dest, StoreOptions::default(), clock.clone()).expect("open the snapshot");
+    assert_eq!(copy.get_user(user.id).expect("user").id, user.id);
+    let rows = copy.pending(user.id, 1, 0, T0, 10_000).expect("pending");
+    assert!((3_000..=3_200).contains(&rows.len()), "{}", rows.len());
+    assert!(rows.windows(2).all(|w| w[0].seq < w[1].seq));
+    assert!(rows[..3_000].iter().enumerate().all(|(i, r)| r.payload.len() == 4096 && r.payload[0] == i as u8));
+    let live = s.pending(user.id, 1, 0, T0, 10_000).expect("pending");
+    assert_eq!(live.len(), 3_200, "the live store kept every write");
+    assert_eq!(
+        &live[..rows.len()].iter().map(|r| r.seq).collect::<Vec<_>>(),
+        &rows.iter().map(|r| r.seq).collect::<Vec<_>>()
+    );
+    // The copy is a working database, and its free space is gone.
+    copy.enqueue(vec![envelope(user.id, 1, b"restored")]).await.expect("write to the restored copy");
+    copy.close().await.expect("close copy");
+    drop(copy);
+    assert!(std::fs::metadata(&dest).expect("size").len() <= std::fs::metadata(s.path()).expect("size").len());
+
+    // A second snapshot replaces the first.
+    let again = tokio::task::spawn_blocking({
+        let (s, dest) = (s.clone(), dest.clone());
+        move || s.snapshot_to(&dest)
+    })
+    .await
+    .expect("join")
+    .expect("snapshot again");
+    assert!(again.entries >= snap.entries);
+    let copy = Store::open(&dest, StoreOptions::default(), clock).expect("open the second snapshot");
+    assert_eq!(copy.pending(user.id, 1, 0, T0, 10_000).expect("pending").len(), 3_200);
+}

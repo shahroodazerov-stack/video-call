@@ -18,8 +18,11 @@ Environment=AETHER_DATA_DIR=/var/lib/aether
 # glibc keeps one malloc arena per thread by default; two arenas are plenty for a 2-worker runtime and stop RSS
 # from creeping up with fragmented, mostly empty arenas.
 Environment=MALLOC_ARENA_MAX=2
-StateDirectory=aether
+# aether-backup is where online backups go when AETHER_BACKUP_DIR points at it (mount a second disk at
+# /var/lib/private/aether-backup first; see README "Backups").
+StateDirectory=aether aether-backup
 StateDirectoryMode=0700
+#Environment=AETHER_BACKUP_DIR=/var/lib/aether-backup
 DynamicUser=yes
 # Bind 443/3478 without root.
 AmbientCapabilities=CAP_NET_BIND_SERVICE
