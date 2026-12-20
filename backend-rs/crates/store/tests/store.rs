@@ -498,3 +498,32 @@ async fn a_nearly_full_disk_refuses_growth_but_keeps_draining() {
             .expect("temp");
     assert!(!s2.space_low());
 }
+
+#[tokio::test]
+async fn media_uploads_are_bounded_by_the_account_quota() {
+    let clock = Clock::manual(T0);
+    let opts = StoreOptions { durability: Durability::Eventual, media_quota_bytes: 1000, ..StoreOptions::default() };
+    let s = Store::open_temporary_with(opts, clock.clone()).expect("open");
+    let a = s.register(registration(17)).await.expect("register");
+    let b = s.register(registration(18)).await.expect("register");
+    let upload = |owner: Ulid, size: i64, expires_at: i64| MediaObject {
+        id: Ulid::new(),
+        owner_id: owner,
+        total_size: size,
+        chunk_size: 65_536,
+        chunk_count: 1,
+        created_at: T0,
+        expires_at,
+        ..MediaObject::default()
+    };
+    let soon = T0 + 60_000;
+    let later = T0 + 3_600_000;
+    s.create_media(upload(a.id, 600, soon)).await.expect("first");
+    assert_eq!(s.create_media(upload(a.id, 401, later)).await, Err(StoreError::QuotaExceeded));
+    s.create_media(upload(a.id, 400, later)).await.expect("exactly at the quota");
+    s.create_media(upload(b.id, 1000, later)).await.expect("another account");
+    // An expired upload stops counting before the sweep removes it.
+    clock.advance(Duration::from_secs(120));
+    s.create_media(upload(a.id, 600, later)).await.expect("room freed by expiry");
+    assert_eq!(s.create_media(upload(a.id, 1, later)).await, Err(StoreError::QuotaExceeded));
+}

@@ -40,6 +40,7 @@ pub fn build(cfg: &Config, clock: Clock) -> Result<Services, String> {
         mailbox_max_envelopes: cfg.mailbox_max_envelopes,
         mailbox_max_bytes: cfg.mailbox_max_bytes,
         min_free_bytes: cfg.db_min_free_bytes,
+        media_quota_bytes: cfg.media_quota_bytes,
         ..StoreOptions::default()
     };
     let store = Store::open(&path, opts, clock.clone()).map_err(|e| format!("open {}: {e}", path.display()))?;
@@ -70,6 +71,7 @@ pub fn build(cfg: &Config, clock: Clock) -> Result<Services, String> {
             url_ttl: cfg.media_url_ttl,
         },
     );
+    media.set_backup_quota(cfg.backup_quota_bytes);
     let calls = aether_calls::CallsService::new(
         authenticator.clone(),
         clock.clone(),

@@ -120,6 +120,10 @@ pub struct Config {
     /// SMS spend limits: verification codes per network (IPv4 address or IPv6 /64) per hour
     /// (`AETHER_SMS_PER_NETWORK_HOURLY`, default 10) and per gateway per hour (`AETHER_SMS_HOURLY`, default 1000).
     /// Only codes actually sent by SMS count; loopback peers only count against the gateway limit.
+    /// Per-account storage quotas: declared bytes of unexpired media uploads (`AETHER_MEDIA_QUOTA_MIB`, default
+    /// 4096) and bytes of backup objects (`AETHER_BACKUP_QUOTA_MIB`, default 2048); 0 disables either.
+    pub media_quota_bytes: u64,
+    pub backup_quota_bytes: u64,
     pub sms_per_network_hourly: u32,
     pub sms_hourly: u32,
     /// Plain-HTTP `GET /metrics` listener (`AETHER_METRICS_ADDR`, e.g. `127.0.0.1:9464`; empty disables it).
@@ -253,6 +257,11 @@ pub fn load_from(get: impl Fn(&str) -> String) -> Result<Config, ConfigError> {
     let db_min_free_bytes = (usize_or(&get("AETHER_DB_MIN_FREE_MIB"), 256, 0, 1 << 24)
         .map_err(|e| err("AETHER_DB_MIN_FREE_MIB", e))? as u64)
         << 20;
+    let mib = |name: &str, def: usize| -> Result<u64, ConfigError> {
+        Ok((usize_or(&get(name), def, 0, 1 << 30).map_err(|e| err(name, e))? as u64) << 20)
+    };
+    let media_quota_bytes = mib("AETHER_MEDIA_QUOTA_MIB", 4096)?;
+    let backup_quota_bytes = mib("AETHER_BACKUP_QUOTA_MIB", 2048)?;
     let sms_per_network_hourly = usize_or(&get("AETHER_SMS_PER_NETWORK_HOURLY"), 10, 1, 1_000_000)
         .map_err(|e| err("AETHER_SMS_PER_NETWORK_HOURLY", e))? as u32;
     let sms_hourly =
@@ -338,6 +347,8 @@ pub fn load_from(get: impl Fn(&str) -> String) -> Result<Config, ConfigError> {
         db_min_free_bytes,
         sms_per_network_hourly,
         sms_hourly,
+        media_quota_bytes,
+        backup_quota_bytes,
         log: or("AETHER_LOG", "info"),
     })
 }
@@ -548,6 +559,10 @@ mod tests {
             .unwrap_or_else(|e| panic!("{e}"));
         assert_eq!((sms.sms_per_network_hourly, sms.sms_hourly), (4, 50));
         assert!(load(&[("AETHER_SMS_HOURLY", "0")]).is_err());
+        assert_eq!((off.media_quota_bytes, off.backup_quota_bytes), (4 << 30, 2 << 30));
+        let q = load(&[("AETHER_MEDIA_QUOTA_MIB", "0"), ("AETHER_BACKUP_QUOTA_MIB", "10")])
+            .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!((q.media_quota_bytes, q.backup_quota_bytes), (0, 10 << 20));
     }
 
     #[test]

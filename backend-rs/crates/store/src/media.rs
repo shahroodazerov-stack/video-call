@@ -83,6 +83,20 @@ pub(crate) fn delete_owner_rows(w: &mut W<'_>, owner: &Ulid) -> Result<(), OpErr
     Ok(())
 }
 
+/// Declared bytes of `owner`'s unexpired uploads (expired ones wait for the sweep but no longer count).
+fn held_bytes(w: &mut W<'_>, owner: &Ulid) -> Result<u64, OpErr> {
+    let ids = w.scan_prefix(T::MediaByOwner, &owner.0, |k, _| crate::codec::ulid_at(k, 16).map(Some))?;
+    let now = w.now;
+    let mut held = 0u64;
+    for id in ids {
+        let live = w.get_with(T::Media, &id.0, |v| dec_media(id, v).map(|(m, _)| (m.expires_at > now).then_some(m)))?;
+        if let Some(Some(m)) = live {
+            held = held.saturating_add(m.total_size.max(0) as u64);
+        }
+    }
+    Ok(held)
+}
+
 fn put_chunk_op(w: &mut W<'_>, c: MediaChunk, now: i64) -> Result<MediaObject, OpErr> {
     let id = c.media_id;
     let Some((mut m, mut chunks)) = w.get_with(T::Media, &id.0, |v| dec_media(id, v))? else {
@@ -115,9 +129,11 @@ fn put_chunk_op(w: &mut W<'_>, c: MediaChunk, now: i64) -> Result<MediaObject, O
 
 impl Store {
     /// Records a new upload (`received = 0`, incomplete). `InvalidInput` unless `total_size > 0`,
-    /// `chunk_size == 65536` and `chunk_count > 0`, or when the owner does not exist; `Conflict` for a duplicate id.
+    /// `chunk_size == 65536` and `chunk_count > 0`, or when the owner does not exist; `Conflict` for a duplicate id;
+    /// `QuotaExceeded` when the owner's unexpired uploads plus this one would pass the media quota.
     pub async fn create_media(&self, m: MediaObject) -> Result<(), StoreError> {
         self.room()?;
+        let quota = self.inner.media_quota;
         self.write(move |w| {
             check(m.total_size > 0, "total_size must be positive")?;
             check(m.chunk_size == MEDIA_CHUNK_SIZE, "chunk_size must be 65536")?;
@@ -127,6 +143,9 @@ impl Store {
             }
             if !w.has(T::Users, &m.owner_id.0)? {
                 return fail(StoreError::invalid("media owner does not exist"));
+            }
+            if quota > 0 && held_bytes(w, &m.owner_id)?.saturating_add(m.total_size.max(0) as u64) > quota {
+                return fail(StoreError::QuotaExceeded);
             }
             let m = MediaObject { received: 0, completed_at: 0, ..m };
             w.put(T::Media, &m.id.0, &enc_media(&m, 0))?;

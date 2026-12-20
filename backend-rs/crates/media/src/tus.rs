@@ -128,6 +128,13 @@ impl MediaService {
             if e == StoreError::Full {
                 return storage_full();
             }
+            if e == StoreError::QuotaExceeded {
+                return tus_error(
+                    413,
+                    "quota_exceeded",
+                    "the account's media quota is used up; older uploads expire after 30 days",
+                );
+            }
             tracing::warn!(error = %e, "media: create upload failed");
             return tus_error(500, "internal", "internal error");
         }

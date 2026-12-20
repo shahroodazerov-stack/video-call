@@ -57,6 +57,26 @@ impl MediaService {
             return ApiError::storage_full().into_response();
         }
         let too_large = || ApiError::new(StatusCode::PAYLOAD_TOO_LARGE, "too_large", "object exceeds the size limit");
+        let over_quota =
+            || ApiError::new(StatusCode::PAYLOAD_TOO_LARGE, "quota_exceeded", "the account's backup quota is used up");
+        // Room left under the account's quota; the object being replaced frees its current size.
+        let quota = self.backup_quota.load(std::sync::atomic::Ordering::Relaxed);
+        let room = if quota == 0 {
+            u64::MAX
+        } else {
+            let ns = self.blobs.namespace_dir(&p.user_id.to_string());
+            let old = path.clone();
+            let used = blobs::blocking(move || {
+                let replaced = std::fs::metadata(&old).map(|m| m.len()).unwrap_or(0);
+                Blobs::namespace_bytes(&ns).map(|n| n.saturating_sub(replaced))
+            })
+            .await;
+            match used {
+                Ok(used) if used >= quota => return over_quota().into_response(),
+                Ok(used) => quota - used,
+                Err(_) => return internal("store object"),
+            }
+        };
         // Stream to a temporary file: memory stays at one body frame whatever the object size.
         let blobs = self.blobs.clone();
         let target = path.clone();
@@ -75,6 +95,10 @@ impl MediaService {
             written += data.len() as u64;
             if written > MAX_BACKUP_OBJECT {
                 failed = Some(too_large().into_response());
+                break;
+            }
+            if written > room {
+                failed = Some(over_quota().into_response());
                 break;
             }
             let Some(mut f) = file.take() else { break };

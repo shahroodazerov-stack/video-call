@@ -49,6 +49,9 @@ pub struct StoreOptions {
     /// [`StoreError::Full`] while deletions and acknowledgements (which need a little space themselves in a
     /// copy-on-write B-tree) still run. Checked once a second. Default 256 MiB; 0 disables the check.
     pub min_free_bytes: u64,
+    /// Upload bytes one account may hold at a time (declared sizes of its unexpired uploads, complete or not);
+    /// [`Store::create_media`] fails with [`StoreError::QuotaExceeded`] past it. Default 4 GiB; 0 disables it.
+    pub media_quota_bytes: u64,
 }
 
 impl Default for StoreOptions {
@@ -63,6 +66,7 @@ impl Default for StoreOptions {
             mailbox_max_envelopes: 50_000,
             mailbox_max_bytes: 64 << 20,
             min_free_bytes: 256 << 20,
+            media_quota_bytes: 4 << 30,
         }
     }
 }
@@ -105,6 +109,8 @@ pub(crate) struct Inner {
     pub(crate) mailbox_cursor: Mutex<Vec<u8>>,
     /// Per-device mailbox bounds.
     pub(crate) quota: crate::mailbox::Quota,
+    /// [`StoreOptions::media_quota_bytes`] (0 = none).
+    pub(crate) media_quota: u64,
     /// Envelopes refused by [`Inner::quota`].
     pub(crate) mailbox_full: AtomicU64,
     /// The free-space reserve, if any, and whether the disk was below it at the last check (taken at most once a
@@ -208,6 +214,7 @@ impl Store {
                     bytes: opts.mailbox_max_bytes.max(1),
                 },
                 mailbox_full: AtomicU64::new(0),
+                media_quota: opts.media_quota_bytes,
                 space,
                 space_low,
                 space_checked_ms: AtomicU64::new(0),

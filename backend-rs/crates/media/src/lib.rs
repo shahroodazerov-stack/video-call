@@ -53,7 +53,12 @@ pub struct MediaService {
     public_url: String,
     /// Serialises PATCHes per upload (contract G-M2: blob and row stay consistent under racing retries).
     patch_locks: Box<[tokio::sync::Mutex<()>]>,
+    /// Bytes of backup objects one account may keep (0 = unlimited).
+    backup_quota: std::sync::atomic::AtomicU64,
 }
+
+/// Default [`MediaService::set_backup_quota`]: 2 GiB per account.
+pub const DEFAULT_BACKUP_QUOTA: u64 = 2 << 30;
 
 impl MediaService {
     pub fn new(store: Store, blobs: Arc<Blobs>, authn: Authenticator, clock: Clock, cfg: MediaConfig) -> Arc<Self> {
@@ -65,7 +70,14 @@ impl MediaService {
             signer: Signer::new(cfg.url_key, cfg.url_ttl.as_secs() as i64),
             public_url: cfg.public_url.trim_end_matches('/').to_owned(),
             patch_locks: (0..64).map(|_| tokio::sync::Mutex::new(())).collect(),
+            backup_quota: std::sync::atomic::AtomicU64::new(DEFAULT_BACKUP_QUOTA),
         })
+    }
+
+    /// Bytes of backup objects one account may keep; a PUT that would pass it gets 413 `quota_exceeded` (a
+    /// replaced object's old size does not count). 0 removes the limit.
+    pub fn set_backup_quota(&self, bytes: u64) {
+        self.backup_quota.store(bytes, std::sync::atomic::Ordering::Relaxed);
     }
 
     fn now(&self) -> i64 {

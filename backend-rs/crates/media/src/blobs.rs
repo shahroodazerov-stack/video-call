@@ -167,6 +167,33 @@ impl Blobs {
     }
 
     /// Backup object names in `ns`, sorted by bytes, starting with `prefix`, at most `max`.
+    /// Total size of the backup objects in `ns` (in-progress temporary files excluded); 0 for a missing namespace.
+    pub fn namespace_bytes(ns: &Path) -> Result<u64, BlobError> {
+        fn walk(dir: &Path, depth: u8, total: &mut u64) -> io::Result<()> {
+            let rd = match std::fs::read_dir(dir) {
+                Ok(rd) => rd,
+                Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+                Err(e) => return Err(e),
+            };
+            for ent in rd {
+                let ent = ent?;
+                if ent.file_name().to_str().is_some_and(|n| n.starts_with(".tmp-")) {
+                    continue;
+                }
+                let ty = ent.file_type()?;
+                if ty.is_dir() && depth < 2 {
+                    walk(&ent.path(), depth + 1, total)?;
+                } else if ty.is_file() {
+                    *total = total.saturating_add(ent.metadata()?.len());
+                }
+            }
+            Ok(())
+        }
+        let mut total = 0;
+        walk(ns, 0, &mut total)?;
+        Ok(total)
+    }
+
     pub fn list_backup(ns: &Path, prefix: &str, max: usize) -> Result<Vec<String>, BlobError> {
         let mut names = Vec::new();
         let rd = match std::fs::read_dir(ns) {

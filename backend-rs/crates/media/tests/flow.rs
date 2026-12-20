@@ -395,3 +395,36 @@ async fn backup_objects_are_isolated_per_account() {
     assert_eq!(aether_auth::AccountPurger::purge(&purger, alice_id).await, Ok(1008));
     assert_eq!(e.call("GET", "/v1/backup/list", Some(&alice), &[], vec![]).await.body, b"{\"names\":[]}\n");
 }
+
+#[tokio::test]
+async fn backup_objects_are_bounded_by_the_account_quota() {
+    let e = env();
+    e.svc.set_backup_quota(100);
+    let (_, alice) = e.user(31).await;
+    let (_, bob) = e.user(32).await;
+    let put = |t: &str, name: &str, n: usize| {
+        let (t, path) = (t.to_owned(), format!("/v1/backup/objects/{name}"));
+        let e = &e;
+        async move {
+            let r = e.call("PUT", &path, Some(&t), &[], vec![7; n]).await;
+            (r.status, r.code())
+        }
+    };
+    assert_eq!(put(&alice, "chunk/a", 60).await.0, 204);
+    assert_eq!(put(&alice, "chunk/b", 60).await, (413, "quota_exceeded".to_owned()));
+    assert_eq!(
+        e.call("HEAD", "/v1/backup/objects/chunk/b", Some(&alice), &[], vec![]).await.status,
+        404,
+        "nothing kept"
+    );
+    // Replacing an object frees its old size first.
+    assert_eq!(put(&alice, "chunk/a", 90).await.0, 204);
+    assert_eq!(put(&alice, "chunk/c", 20).await.0, 413);
+    // Other accounts have their own quota; shrinking an object makes room.
+    assert_eq!(put(&bob, "chunk/a", 100).await.0, 204);
+    assert_eq!(put(&alice, "chunk/a", 10).await.0, 204);
+    assert_eq!(put(&alice, "chunk/c", 20).await.0, 204);
+    // 0 lifts the limit.
+    e.svc.set_backup_quota(0);
+    assert_eq!(put(&bob, "chunk/b", 1000).await.0, 204);
+}
