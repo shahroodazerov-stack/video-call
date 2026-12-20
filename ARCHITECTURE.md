@@ -401,7 +401,10 @@ flowchart LR
    and pushes it to connected devices through the Redis Streams bus. Rows are deleted on acknowledgement and expire
    after at most 30 days.
 6. **Receive.** `SyncEngine` (phase 069) opens deliveries in batches, each in one short transaction, and acknowledges
-   them only after the batch committed; redeliveries are deduplicated by ULID. Conflicts (edits, pins, reactions,
+   them only after the batch committed; redeliveries are deduplicated by ULID. Each plaintext is stashed in the same
+   crypto-store write that advances its ratchet or Sender-Key chain (`Redelivery`, rework 031) and dropped after the
+   commit, so an envelope redelivered after a crash between "chain advanced" and "message stored" still opens; a
+   ciphertext replayed under another envelope id is still a duplicate. Conflicts (edits, pins, reactions,
    self-sync) are resolved with a hybrid logical clock, last-writer-wins (phase 070).
 7. **Wake-up and migration.** `HeartbeatController` adapts keep-alives (≥ 100 s while dozing or on 2G); Wi-Fi ↔ cellular
    handovers re-attach the session and resume the outbox (`ReattachCoordinator`, phase 071). Push tokens (FCM or

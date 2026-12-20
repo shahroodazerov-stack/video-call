@@ -12,9 +12,13 @@ import com.aether.core.crypto.primitives.Ed25519
 import com.aether.core.crypto.primitives.Hkdf
 import com.aether.core.crypto.primitives.HmacSha256
 import com.aether.core.crypto.primitives.wipeAll
+import com.aether.core.crypto.session.Redelivery
+import com.aether.core.crypto.session.RedeliveryOwner
+import com.aether.core.crypto.session.RedeliveryStash
 import java.security.SecureRandom
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -28,6 +32,8 @@ class GroupCipher(
     private val store: SenderKeyStore,
     private val localAddress: ProtocolAddress,
     private val random: SecureRandom = CryptoRandom.secure,
+    /** Wall clock for [RedeliveryStash] ages. */
+    private val clock: () -> Long = System::currentTimeMillis,
 ) {
     private val locks = ConcurrentHashMap<Pair<ProtocolAddress, UUID>, Mutex>()
 
@@ -76,10 +82,21 @@ class GroupCipher(
         SenderKeyMessage(distributionId, state.keyId, iteration, ciphertext, signature).serialize()
     }
 
+    /**
+     * Decrypts a message from [sender]. Inside a [Redelivery] context the plaintext is stashed with the advanced chain,
+     * and a redelivered copy of an already-decrypted envelope is answered from that stash (see [Redelivery]).
+     */
     suspend fun decrypt(sender: ProtocolAddress, bytes: ByteArray): ByteArray {
         val message = SenderKeyMessage.deserialize(bytes)
+        val redelivery = coroutineContext[Redelivery]
         return locked(sender, message.distributionId) {
             val record = store.loadSenderKey(sender, message.distributionId) ?: throw NoSessionException("no sender key for sender")
+            if (redelivery != null) {
+                record.stash.find(redelivery.tag, bytes)?.let { stashed ->
+                    redelivery.batch.register(settler, sender to message.distributionId, redelivery.tag)
+                    return@locked stashed
+                }
+            }
             val state = record.state(message.keyId)?.copy() ?: throw NoSessionException("unknown sender key epoch")
             if (!Ed25519.verify(state.signingPublic, message.signedPart(), message.signature)) {
                 throw InvalidSignatureException("sender key message signature")
@@ -90,8 +107,25 @@ class GroupCipher(
             } finally {
                 wipeAll(seed)
             }
-            store.storeSenderKey(sender, message.distributionId, record.replacing(state))
+            val advanced = record.replacing(state)
+            if (redelivery == null) {
+                store.storeSenderKey(sender, message.distributionId, advanced)
+            } else {
+                val stash = advanced.stash.with(redelivery.tag, bytes, plaintext, clock())
+                store.storeSenderKey(sender, message.distributionId, advanced.withStash(stash))
+                redelivery.batch.register(settler, sender to message.distributionId, redelivery.tag)
+            }
             plaintext
+        }
+    }
+
+    private val settler = RedeliveryOwner { key, tags ->
+        val (sender, distributionId) = key as Pair<*, *>
+        if (sender !is ProtocolAddress || distributionId !is UUID) return@RedeliveryOwner
+        locked(sender, distributionId) {
+            val record = store.loadSenderKey(sender, distributionId) ?: return@locked
+            val next = record.stash.without(tags)
+            if (next.size != record.stash.size) store.storeSenderKey(sender, distributionId, record.withStash(next))
         }
     }
 

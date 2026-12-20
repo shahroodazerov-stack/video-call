@@ -3,6 +3,9 @@ package com.aether.core.sync.engine
 import com.aether.core.common.dispatchers.AetherDispatchers
 import com.aether.core.common.log.SafeLogger
 import com.aether.core.common.time.Clock
+import com.aether.core.crypto.CryptoException
+import com.aether.core.crypto.session.Redelivery
+import com.aether.core.crypto.session.RedeliveryBatch
 import com.aether.core.database.DatabaseTransactionRunner
 import com.aether.core.database.dao.SyncStateDao
 import com.aether.core.database.entity.SyncStateEntity
@@ -17,6 +20,7 @@ import com.aether.core.sync.inbound.InboundApplier
 import com.aether.core.sync.inbound.InboundEnvelopeOpener
 import com.aether.core.sync.inbound.Opened
 import com.google.protobuf.ByteString
+import java.io.IOException
 import java.time.Instant
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -138,9 +142,16 @@ class SyncEngine(
     suspend fun processBatch(frames: List<ServerFrame>, ackSink: ServerAckSink = acks): List<Opened.Decrypted> {
         val envelopes = frames.filter { it.hasDeliver() }.map { it.deliver }
         if (envelopes.isEmpty()) return emptyList()
-        // Ratchet state must advance in arrival order: open sequentially.
-        val opened = withContext(dispatchers.default) { envelopes.map { opener.open(it) } }
-            .flatMap { if (it is Opened.Burst) it.items else listOf(it) }
+        // Ratchet state must advance in arrival order: open sequentially. Each plaintext is stashed with the chain state
+        // it advanced (Redelivery) until the batch is committed, so a crash before the commit cannot lose it.
+        val redelivery = RedeliveryBatch()
+        val opened = withContext(dispatchers.default) {
+            envelopes.map { envelope ->
+                val tag = envelope.id.toByteArray()
+                if (tag.size != ENVELOPE_ID_BYTES) return@map opener.open(envelope)
+                withContext(Redelivery(tag, redelivery)) { opener.open(envelope) }
+            }
+        }.flatMap { if (it is Opened.Burst) it.items else listOf(it) }
         val receivedAt = Instant.ofEpochMilli(clock.nowMillis())
         val failed = opened.count { it is Opened.Failed }
         val changed = withContext(dispatchers.io) {
@@ -150,6 +161,7 @@ class SyncEngine(
         }
         val applied = changed.size
         opened.filterIsInstance<Opened.Failed>().forEach { SafeLogger.w(TAG) { "undecryptable envelope: ${it.reason}" } }
+        settle(redelivery)
         ackSink.acknowledge(envelopes.map { it.id })
         if (changed.isNotEmpty()) _applied.tryEmit(changed)
         _progress.update {
@@ -196,8 +208,21 @@ class SyncEngine(
         }
     }
 
+    /** The batch is stored: drop its stashed plaintexts. A failure only leaves them until the stash's own bounds. */
+    private suspend fun settle(redelivery: RedeliveryBatch) {
+        if (redelivery.isEmpty) return
+        try {
+            withContext(dispatchers.default) { redelivery.settle() }
+        } catch (e: CryptoException) {
+            SafeLogger.w(TAG, e) { "redelivery stash not settled" }
+        } catch (e: IOException) {
+            SafeLogger.w(TAG, e) { "redelivery stash not settled" }
+        }
+    }
+
     private companion object {
         const val TAG = "SyncEngine"
+        const val ENVELOPE_ID_BYTES = 16
         const val APPLIED_BUFFER = 64
     }
 }

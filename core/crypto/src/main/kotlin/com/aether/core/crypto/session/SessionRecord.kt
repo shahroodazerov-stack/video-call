@@ -49,33 +49,48 @@ class SessionState(
  * All sessions with one peer device: the [current] one plus up to [MAX_ARCHIVED] previous ones (kept
  * to decrypt in-flight messages after a simultaneous initiation or a session reset).
  */
-class SessionRecord(val current: SessionState, val archived: List<SessionState> = emptyList()) {
+class SessionRecord(
+    val current: SessionState,
+    val archived: List<SessionState> = emptyList(),
+    /** Plaintexts awaiting the receiver's commit ([Redelivery]); written atomically with the ratchet state. */
+    val stash: RedeliveryStash = RedeliveryStash.EMPTY,
+) {
     fun promote(newCurrent: SessionState, replacedIndex: Int? = null): SessionRecord {
         val rest = archived.filterIndexed { i, _ -> i != replacedIndex }
-        return SessionRecord(newCurrent, (listOf(current) + rest).take(MAX_ARCHIVED))
+        return SessionRecord(newCurrent, (listOf(current) + rest).take(MAX_ARCHIVED), stash)
     }
+
+    /** [updated] replaces the session at [index] (0 = current, else archived[index - 1], which is promoted). */
+    fun advanced(index: Int, updated: SessionState): SessionRecord =
+        if (index == 0) SessionRecord(updated, archived, stash) else promote(updated, index - 1)
+
+    fun withStash(next: RedeliveryStash): SessionRecord = SessionRecord(current, archived, next)
 
     fun serialize(): ByteArray {
         val w = ByteWriter(4096).byte(VERSION)
         current.write(w)
         w.int(archived.size)
         archived.forEach { it.write(w) }
+        stash.write(w)
         return w.toByteArray()
     }
 
     companion object {
-        private const val VERSION = 1
+        private const val VERSION = 2
+        private const val VERSION_WITHOUT_STASH = 1
         const val MAX_ARCHIVED = 3
 
         fun deserialize(bytes: ByteArray): SessionRecord {
             val r = ByteReader(bytes)
-            if (r.byte() != VERSION) throw MalformedDataException("session record version")
+            val version = r.byte()
+            if (version != VERSION && version != VERSION_WITHOUT_STASH) throw MalformedDataException("session record version")
             val current = SessionState.read(r)
             val n = r.int()
             if (n !in 0..MAX_ARCHIVED) throw MalformedDataException("archived session count")
             val archived = List(n) { SessionState.read(r) }
+            val stash = if (version == VERSION) RedeliveryStash.read(r) else RedeliveryStash.EMPTY
             r.expectEnd()
-            return SessionRecord(current, archived)
+            return SessionRecord(current, archived, stash)
         }
     }
 }

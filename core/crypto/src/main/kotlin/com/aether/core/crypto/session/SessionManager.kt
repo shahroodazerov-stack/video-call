@@ -19,6 +19,7 @@ import com.aether.core.crypto.ratchet.DoubleRatchet
 import com.aether.core.crypto.ratchet.RatchetResult
 import java.security.SecureRandom
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -78,7 +79,7 @@ class SessionManager(
             throw UntrustedIdentityException("identity not trusted for sending")
         }
         val result = ratchet.encrypt(session.ratchet, plaintext, session.associatedData)
-        sessionStore.storeSession(address, SessionRecord(session.withRatchet(result.state), record.archived))
+        sessionStore.storeSession(address, record.advanced(0, session.withRatchet(result.state)))
         val pending = session.pendingPreKey
         if (pending != null) {
             CiphertextMessage.PreKey(identityStore.getLocalRegistrationId(), pending, result.output)
@@ -89,11 +90,45 @@ class SessionManager(
 
     suspend fun decrypt(address: ProtocolAddress, message: ByteArray): ByteArray = decrypt(address, CiphertextMessage.deserialize(message))
 
+    /**
+     * Decrypts [message] from [address]. Inside a [Redelivery] context the plaintext is also stashed with the new
+     * ratchet state, and a redelivered copy of an already-decrypted envelope is answered from that stash.
+     */
     suspend fun decrypt(address: ProtocolAddress, message: CiphertextMessage): ByteArray = withSessionLock(address) {
+        val redelivery = coroutineContext[Redelivery]
+        val bytes = redelivery?.let { message.serialize() }
+        if (redelivery != null && bytes != null) {
+            sessionStore.loadSession(address)?.stash?.find(redelivery.tag, bytes)?.let { stashed ->
+                redelivery.batch.register(settler, address, redelivery.tag)
+                SafeLogger.i(TAG) { "redelivered envelope answered from the stash" }
+                return@withSessionLock stashed
+            }
+        }
         when (message) {
             is CiphertextMessage.Whisper -> decryptWhisper(address, message.ratchetMessage)
             is CiphertextMessage.PreKey -> decryptPreKey(address, message)
         }
+    }
+
+    private val settler = RedeliveryOwner { key, tags ->
+        val address = key as ProtocolAddress
+        withSessionLock(address) {
+            val record = sessionStore.loadSession(address) ?: return@withSessionLock
+            if (record.stash.isEmpty()) return@withSessionLock
+            val next = record.stash.without(tags)
+            if (next.size != record.stash.size) sessionStore.storeSession(address, record.withStash(next))
+        }
+    }
+
+    /** Stores [record] after a successful decryption, stashing [plaintext] when a [Redelivery] context is active. */
+    private suspend fun storeDecrypted(address: ProtocolAddress, record: SessionRecord, ciphertext: () -> ByteArray, plaintext: ByteArray) {
+        val redelivery = coroutineContext[Redelivery]
+        if (redelivery == null) {
+            sessionStore.storeSession(address, record)
+            return
+        }
+        sessionStore.storeSession(address, record.withStash(record.stash.with(redelivery.tag, ciphertext(), plaintext, clock.nowMillis())))
+        redelivery.batch.register(settler, address, redelivery.tag)
     }
 
     private suspend fun decryptWhisper(address: ProtocolAddress, ratchetMessage: ByteArray): ByteArray {
@@ -109,8 +144,8 @@ class SessionManager(
             }
             if (result != null) {
                 val updated = session.withRatchet(result.state, clearPending = true)
-                val newRecord = if (index == 0) SessionRecord(updated, record.archived) else record.promote(updated, index - 1)
-                sessionStore.storeSession(address, newRecord)
+                val serialized = { CiphertextMessage.Whisper(ratchetMessage).serialize() }
+                storeDecrypted(address, record.advanced(index, updated), serialized, result.output)
                 return result.output
             }
         }
@@ -124,7 +159,7 @@ class SessionManager(
         val sameBase = existing?.let { rec ->
             (listOf(rec.current) + rec.archived).indexOfFirst { ConstantTime.equals(it.baseKey, header.ephemeralKey) }
         } ?: -1
-        if (sameBase >= 0) return decryptWithExisting(address, checkNotNull(existing), sameBase, message.ratchetMessage)
+        if (sameBase >= 0) return decryptWithExisting(address, checkNotNull(existing), sameBase, message)
 
         if (!identityStore.isTrustedIdentity(address, header.identityKey, Direction.RECEIVING)) {
             throw UntrustedIdentityException("identity not trusted for receiving")
@@ -141,7 +176,7 @@ class SessionManager(
         val session = SessionState(
             result.state, header.identityKey, pqxdh.associatedData, null, header.ephemeralKey, message.registrationId, clock.nowMillis(),
         )
-        sessionStore.storeSession(address, existing?.promote(session) ?: SessionRecord(session))
+        storeDecrypted(address, existing?.promote(session) ?: SessionRecord(session), message::serialize, result.output)
         identityStore.saveIdentity(address, header.identityKey)
         opk?.let { preKeyStore.removeOneTimePreKey(it.id) }
         preKeyStore.markKyberPreKeyUsed(kyber.id)
@@ -153,12 +188,11 @@ class SessionManager(
         address: ProtocolAddress,
         record: SessionRecord,
         index: Int,
-        ratchetMessage: ByteArray,
+        message: CiphertextMessage.PreKey,
     ): ByteArray {
         val session = if (index == 0) record.current else record.archived[index - 1]
-        val result = ratchet.decrypt(session.ratchet, ratchetMessage, session.associatedData)
-        val updated = session.withRatchet(result.state)
-        sessionStore.storeSession(address, if (index == 0) SessionRecord(updated, record.archived) else record.promote(updated, index - 1))
+        val result = ratchet.decrypt(session.ratchet, message.ratchetMessage, session.associatedData)
+        storeDecrypted(address, record.advanced(index, session.withRatchet(result.state)), message::serialize, result.output)
         return result.output
     }
 

@@ -3,8 +3,19 @@ package com.aether.core.sync.engine
 import com.aether.core.common.dispatchers.AetherDispatchers
 import com.aether.core.common.id.Ulid
 import com.aether.core.common.time.FakeClock
+import com.aether.core.crypto.identity.LocalKeyBootstrapper
+import com.aether.core.crypto.identity.PersistentIdentityStore
+import com.aether.core.crypto.identity.PersistentPreKeyStore
+import com.aether.core.crypto.identity.ProtocolAddress
+import com.aether.core.crypto.keystore.InMemorySecureBlobStore
+import com.aether.core.crypto.pqxdh.PreKeyBundleFactory
+import com.aether.core.crypto.session.PersistentSessionStore
+import com.aether.core.crypto.session.SessionManager
 import com.aether.core.database.DatabaseTransactionRunner
 import com.aether.core.database.entity.SyncStateEntity
+import com.aether.core.network.codec.FrameHeader
+import com.aether.core.network.codec.ZstdDictionaryCompressor
+import com.aether.core.network.codec.ZstdDictionarySource
 import com.aether.core.proto.WireIds.toByteString
 import com.aether.core.proto.wire.ClientFrame
 import com.aether.core.proto.wire.Content
@@ -16,6 +27,7 @@ import com.aether.core.proto.wire.syncCursor
 import com.aether.core.sync.inbound.ContentApplier
 import com.aether.core.sync.inbound.InboundEnvelopeOpener
 import com.aether.core.sync.inbound.Opened
+import com.aether.core.sync.inbound.SessionEnvelopeOpener
 import com.aether.core.sync.testing.Fixtures
 import com.aether.core.sync.testing.TestTransactions
 import com.aether.core.sync.testing.inMemoryDatabase
@@ -164,5 +176,70 @@ class SyncEngineTest {
         assertEquals(listOf("41", "43"), source.requests.map { it.sync.streamPos })
         assertEquals("44", db.syncStateDao().get(SyncStateEntity.SCOPE_MAILBOX)!!.cursor)
         withTimeout(10_000) { engine.progress.first { it.applied == 3L } }
+    }
+
+    @Test
+    fun aCrashBetweenDecryptAndCommitDoesNotLoseTheMessage(): Unit = runBlocking {
+        val dictionary = java.io.File("../network/src/main/assets/zdict/chat_v1.zdict").readBytes()
+        val compressor = ZstdDictionaryCompressor(ZstdDictionarySource { v -> dictionary.takeIf { v == FrameHeader.DICT_CHAT_V1 } })
+        val peer = SessionParty(Fixtures.PEER)
+        val self = SessionParty(Fixtures.SELF)
+        peer.bootstrap()
+        self.bootstrap()
+        peer.sessions.processPreKeyBundle(self.address, self.bundle())
+        val id = fx.ulids.next()
+        val plaintext = compressor.encode(content { text = "survives the crash" }.toByteArray())
+        val sealed = peer.sessions.encrypt(self.address, plaintext)
+        val frame = serverFrame {
+            deliver = encryptedMessage {
+                this.id = id.toByteString()
+                senderUser = Ulid.parse(Fixtures.PEER).toByteString()
+                senderDevice = 1
+                type = com.aether.core.proto.wire.EncryptedMessage.Type.PREKEY
+                ciphertext = ByteString.copyFrom(sealed.serialize())
+            }
+        }
+        var crash = true
+        val crashing = object : DatabaseTransactionRunner {
+            override suspend fun <T> invoke(block: suspend () -> T): T {
+                if (crash) {
+                    crash = false
+                    // The ratchet already advanced and was persisted; the process dies before the database commit.
+                    error("process died")
+                }
+                return runner(block)
+            }
+        }
+        val realEngine = SyncEngine(
+            source, SessionEnvelopeOpener(self.sessions, compressor), ContentApplier(db.chatDao(), db.userDao(), db.messageDao()),
+            db.syncStateDao(), crashing, { ids -> synchronized(acked) { acked += ids } }, clock, dispatchers,
+        )
+        runCatching { realEngine.processBatch(listOf(frame)) }
+        assertTrue("nothing acknowledged before the commit", acked.isEmpty())
+
+        // The relay redelivers the unacknowledged envelope after the restart.
+        assertEquals(1, realEngine.processBatch(listOf(frame)).size)
+        assertEquals("survives the crash", db.messageDao().get(id)?.body)
+        assertEquals(listOf(id.toByteString()), acked.toList())
+        assertTrue(self.sessionStore.loadSession(peer.address)!!.stash.isEmpty())
+
+        // A later duplicate (the ack was lost) is still a duplicate: acknowledged, never stored twice.
+        assertTrue(realEngine.processBatch(listOf(frame)).isEmpty())
+        assertEquals(1L, realEngine.progress.value.undecryptable)
+        compressor.close()
+    }
+
+    private class SessionParty(user: String) {
+        private val clock = FakeClock()
+        private val blobs = InMemorySecureBlobStore()
+        private val identity = PersistentIdentityStore(blobs, clock)
+        private val preKeys = PersistentPreKeyStore(blobs)
+        val sessionStore = PersistentSessionStore(blobs)
+        val sessions = SessionManager(identity, preKeys, sessionStore, clock)
+        val address = ProtocolAddress(user, 1)
+
+        suspend fun bootstrap() = LocalKeyBootstrapper(identity, preKeys, clock).bootstrap(2)
+
+        suspend fun bundle(): com.aether.core.crypto.pqxdh.PreKeyBundle = PreKeyBundleFactory(identity, preKeys).create(1, emptySet())
     }
 }
