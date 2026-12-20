@@ -24,6 +24,7 @@ import com.google.protobuf.ByteString
 import kotlin.random.Random
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -80,7 +81,12 @@ class RelayClientTest {
         }
     }
 
-    private fun TestScope.client(gateway: ScriptedGateway, connectivity: FakeConnectivity, tokens: AuthTokenProvider = Tokens()) =
+    private fun TestScope.client(
+        gateway: ScriptedGateway,
+        connectivity: FakeConnectivity,
+        tokens: AuthTokenProvider = Tokens(),
+        foreground: MutableStateFlow<Boolean> = MutableStateFlow(false),
+    ) =
         RelayClient(
             socket = AetherTransportSocket(null, gateway, FakeClock()),
             codec = RawTestCodec,
@@ -90,6 +96,7 @@ class RelayClientTest {
             doze = FakeDoze(),
             clock = SchedulerClock(testScheduler),
             random = Random(3),
+            foreground = foreground,
         )
 
     private fun sendFrame(id: Int) = ClientFrame.newBuilder().setSend(
@@ -192,6 +199,45 @@ class RelayClientTest {
         advanceTimeBy(delay - 1)
         assertEquals(1, gateway.pipes.size, "reconnected before its slot in the spread")
         advanceTimeBy(2)
+        relay.session.first { it != null && it.isOpen }
+        assertEquals(2, gateway.pipes.size)
+    }
+
+    private suspend fun ScriptedGateway.announceRestart(spreadMillis: Int) {
+        val notice = serverFrame { error = serverError { code = ServerError.Code.SERVER_RESTARTING; retryAfterMs = spreadMillis } }
+        pipes.last().server.send(RawTestCodec.encodeServer(notice))
+        pipes.last().server.close("service restart")
+    }
+
+    @Test
+    fun `a phone in use reconnects within a short window after a restart notice`() = runTest {
+        val gateway = ScriptedGateway(backgroundScope)
+        val relay = client(gateway, FakeConnectivity(), foreground = MutableStateFlow(true))
+        relay.start(backgroundScope)
+        relay.session.first { it != null && it.isOpen }
+        advanceTimeBy(60_000)
+        gateway.announceRestart(600_000)
+        relay.state.first { it is ConnectionState.WaitingToRetry }
+        advanceTimeBy(3_001)
+        relay.session.first { it != null && it.isOpen }
+        assertEquals(2, gateway.pipes.size)
+    }
+
+    @Test
+    fun `opening the app during a restart wait cuts it short`() = runTest {
+        val gateway = ScriptedGateway(backgroundScope)
+        val foreground = MutableStateFlow(false)
+        val relay = client(gateway, FakeConnectivity(), foreground = foreground)
+        relay.start(backgroundScope)
+        relay.session.first { it != null && it.isOpen }
+        advanceTimeBy(60_000)
+        gateway.announceRestart(600_000)
+        val waiting = relay.state.first { it is ConnectionState.WaitingToRetry } as ConnectionState.WaitingToRetry
+        assertTrue(waiting.delayMillis > 10_000, "seeded draw from the 10 min window: ${waiting.delayMillis}")
+        advanceTimeBy(5_000)
+        assertEquals(1, gateway.pipes.size)
+        foreground.value = true
+        advanceTimeBy(3_001)
         relay.session.first { it != null && it.isOpen }
         assertEquals(2, gateway.pipes.size)
     }

@@ -11,10 +11,12 @@ import com.aether.core.network.http.NetworkConfig
 import com.aether.core.network.nqe.ConnectivityMonitor
 import com.aether.core.network.nqe.NetworkQualityEstimator
 import com.aether.core.network.preview.LinkPreviewClient
+import com.aether.core.network.relay.AppVisibility
 import com.aether.core.network.relay.AuthTokenCache
 import com.aether.core.network.relay.AuthTokenProvider
 import com.aether.core.network.relay.DeviceCredentials
 import com.aether.core.network.relay.DeviceTokenAuthenticator
+import com.aether.core.network.relay.ProcessAppVisibility
 import com.aether.core.network.relay.RelayClient
 import com.aether.core.network.scheduler.CallActivity
 import com.aether.core.network.scheduler.PriorityFrameScheduler
@@ -98,7 +100,12 @@ object RelayModule {
         estimator: NetworkQualityEstimator,
         doze: DozeState,
         clock: Clock,
-    ): RelayClient = RelayClient(socket, codec, tokens, connectivity, estimator, doze, clock)
+        visibility: AppVisibility,
+    ): RelayClient = RelayClient(socket, codec, tokens, connectivity, estimator, doze, clock, foreground = visibility.foreground)
+
+    @Provides
+    @Singleton
+    fun provideAppVisibility(): AppVisibility = ProcessAppVisibility()
 
     @Provides
     @Singleton

@@ -651,7 +651,8 @@ Details per frame type:
 - **Graceful server shutdown.** The Rust gateway sends every live session an unsolicited `SERVER_RESTARTING`
   with `retry_after_ms` = `AETHER_RESTART_RECONNECT_SPREAD_SECS` (default 30 s), then closes with WS 1012 (or ends
   the HTTP/3 stream). `RelaySession.restartSpreadMillis` records it, and `RelayClient` waits a uniformly random
-  delay within that window (capped at 10 min) before reconnecting; a network change does not cut the wait short.
+  delay within that window (capped at 10 min) before reconnecting; a network change does not cut the wait short,
+  but a phone in the foreground (or opened during the wait) draws again from a 3 s window (`AppVisibility`).
   A restart of a single gateway therefore brings the fleet's TLS handshakes back over the window, not in one
   second. The Go gateway still closes with 1000 and no notice.
 - **401 on the handshake.** The next attempt uses `forceRefresh = true`.

@@ -87,6 +87,8 @@ class RelayClient(
     private val random: Random = Random.Default,
     private val prober: NatTimeoutProber = NatTimeoutProber(),
     private val breaker: CircuitBreaker = CircuitBreaker(clock),
+    /** True while the user can see the app; shortens the wait after a gateway restart notice. */
+    private val foreground: StateFlow<Boolean> = MutableStateFlow(false),
 ) : RelayFrameSink {
     private val backoff = DecorrelatedJitterBackoff(random = random)
     private val wake = Channel<Unit>(Channel.CONFLATED)
@@ -310,10 +312,18 @@ class RelayClient(
      */
     private suspend fun awaitRestart(spreadMillis: Long) {
         backoff.reset()
-        val delayMillis = random.nextLong(spreadMillis.coerceIn(0, MAX_RESTART_SPREAD_MS) + 1)
+        val window = spreadMillis.coerceIn(0, MAX_RESTART_SPREAD_MS)
+        val delayMillis = random.nextLong(window + 1)
         SafeLogger.i(TAG) { "gateway restarting; reconnect in ${delayMillis}ms" }
         _state.value = ConnectionState.WaitingToRetry(delayMillis, backoff.attempts)
-        sleepOrWake(delayMillis, resettable = false)
+        // A phone in use (or opened during the wait) draws again from a short window: few phones are in the
+        // foreground at once, and their user is watching the connection indicator.
+        val opened = withTimeoutOrNull(delayMillis) { foreground.first { it } } != null
+        if (opened) {
+            val short = random.nextLong(minOf(window, FOREGROUND_RESTART_SPREAD_MS) + 1)
+            _state.value = ConnectionState.WaitingToRetry(short, backoff.attempts)
+            delay(short)
+        }
     }
 
     /** Sleeps [millis]; a backoff sleep ([resettable]) ends early when the network comes back. */
@@ -411,5 +421,6 @@ class RelayClient(
         const val MIGRATION_PROBE_MS = 5_000L
         const val STABLE_SESSION_NANOS = 30_000_000_000L
         const val MAX_RESTART_SPREAD_MS = 600_000L
+        const val FOREGROUND_RESTART_SPREAD_MS = 3_000L
     }
 }
