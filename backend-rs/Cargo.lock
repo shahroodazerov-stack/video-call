@@ -96,9 +96,13 @@ dependencies = [
 name = "aether-server"
 version = "0.1.0"
 dependencies = [
+ "aether-auth",
  "aether-core",
+ "aether-push",
+ "aether-store",
  "bytes",
  "graviola",
+ "hmac",
  "http",
  "http-body-util",
  "hyper",
@@ -109,6 +113,7 @@ dependencies = [
  "rustls-pki-types",
  "serde",
  "serde_json",
+ "sha2",
  "thiserror",
  "tokio",
  "tokio-rustls",

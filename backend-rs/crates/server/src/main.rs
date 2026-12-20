@@ -8,6 +8,7 @@ mod config;
 mod heap;
 mod logging;
 mod net;
+mod services;
 mod tls;
 mod wellknown;
 
@@ -80,8 +81,22 @@ async fn run(cfg: config::Config) -> Result<(), String> {
         );
     }
 
+    // Outbound TLS clients (push, webhooks) use the process-default provider: the same pure-Rust graviola stack.
+    let _ = rustls_graviola::default_provider().install_default();
+    let clock = aether_core::Clock::system();
+    let svc = services::build(&cfg, clock.clone())?;
+
     let mut router = Router::new();
-    wellknown::health_routes(&mut router, Vec::new());
+    let store = svc.store.clone();
+    let db_check: wellknown::Check = (
+        "store",
+        Arc::new(move || match store.stats().queue_depth {
+            d if d > 50_000 => Err(format!("write queue backed up ({d})")),
+            _ => Ok(()),
+        }),
+    );
+    wellknown::health_routes(&mut router, vec![db_check]);
+    svc.routes(&mut router);
     let assetlinks = wellknown::assetlinks_body(&cfg.android_packages, &cfg.android_cert_sha256)?;
     wellknown::assetlinks_route(&mut router, assetlinks);
     let app = Arc::new(App { router });
@@ -98,9 +113,12 @@ async fn run(cfg: config::Config) -> Result<(), String> {
         let _ = stop_tx.send(true);
     });
     tokio::spawn(heap::trim_periodically());
+    tokio::spawn(services::sweep_periodically(svc.store.clone(), clock, Duration::from_secs(60)));
 
     tracing::info!(addr = %cfg.http_addr, workers = cfg.workers, "gateway listening");
     net::serve(listener, tokio_rustls::TlsAcceptor::from(tls), app, limits, stop_rx, DRAIN).await;
+    // Every acknowledged write is made durable before the process exits.
+    svc.store.close().await.map_err(|e| format!("close store: {e}"))?;
     Ok(())
 }
 

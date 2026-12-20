@@ -15,7 +15,12 @@ name = "aether-server"
 path = "src/main.rs"
 
 [dependencies]
+aether-auth = { path = "../auth" }
 aether-core.workspace = true
+aether-push = { path = "../push" }
+aether-store = { path = "../store" }
+hmac = "0.13"
+sha2.workspace = true
 bytes.workspace = true
 http.workspace = true
 http-body-util.workspace = true

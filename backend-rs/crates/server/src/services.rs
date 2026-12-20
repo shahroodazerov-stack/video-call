@@ -1,0 +1,132 @@
+//! Assembles the services on one store and wires their cross-service hooks.
+
+use crate::config::{self, Config};
+use aether_auth::webauthn::RelyingParty;
+use aether_auth::{AuthConfig, AuthService, BoxFuture, OtpSender};
+use aether_core::token::DeviceAuthKeys;
+use aether_core::{Authenticator, Clock, Router, Tokens};
+use aether_store::{Store, StoreOptions};
+use hmac::{Hmac, KeyInit, Mac};
+use sha2::Sha256;
+use std::sync::Arc;
+use std::time::Duration;
+
+/// Every service, sharing one store.
+pub struct Services {
+    pub store: Store,
+    pub auth: Arc<AuthService>,
+}
+
+/// Opens the database under `AETHER_DATA_DIR` and builds the services.
+pub fn build(cfg: &Config, clock: Clock) -> Result<Services, String> {
+    std::fs::create_dir_all(&cfg.data_dir).map_err(|e| format!("data dir {}: {e}", cfg.data_dir.display()))?;
+    let path = cfg.data_dir.join("aether.redb");
+    let opts = StoreOptions {
+        cache_bytes: cfg.db_cache_bytes,
+        durability: match cfg.db_durability {
+            config::Durability::Immediate => aether_store::Durability::Immediate,
+            config::Durability::Eventual => aether_store::Durability::Eventual,
+        },
+        ..StoreOptions::default()
+    };
+    let store = Store::open(&path, opts, clock.clone()).map_err(|e| format!("open {}: {e}", path.display()))?;
+
+    let tokens = Arc::new(Tokens::new(&cfg.jwt_seed, cfg.jwt_issuer.clone(), cfg.access_ttl, clock.clone()));
+    let keys: Arc<dyn DeviceAuthKeys> = Arc::new(store.clone());
+    let authenticator = Authenticator::new(tokens, keys);
+    let auth = AuthService::new(
+        store.clone(),
+        authenticator,
+        clock,
+        AuthConfig {
+            pepper: cfg.phone_pepper.clone(),
+            dev_otp: cfg.dev_otp.clone(),
+            rp: RelyingParty { id: cfg.webauthn_rp_id.clone(), origins: cfg.webauthn_origins.clone() },
+        },
+    );
+    if !cfg.otp_webhook_url.is_empty() {
+        let secret = cfg.otp_webhook_secret.clone().unwrap_or_default();
+        let client =
+            aether_push::WebhookClient::new(Duration::from_secs(5)).map_err(|e| format!("otp webhook: {e}"))?;
+        auth.set_otp_sender(Arc::new(OtpWebhook { url: cfg.otp_webhook_url.clone(), secret, client }));
+    }
+    Ok(Services { store, auth })
+}
+
+impl Services {
+    /// Registers every route.
+    pub fn routes(&self, router: &mut Router) {
+        aether_auth::routes(&self.auth, router);
+    }
+}
+
+/// Go's webhook OTP sender: `POST <url>` with `{"code","to","ttl_s"}` signed by `X-Aether-Signature`.
+struct OtpWebhook {
+    url: String,
+    secret: Vec<u8>,
+    client: aether_push::WebhookClient,
+}
+
+impl OtpWebhook {
+    fn body(e164: &str, code: &str, ttl: Duration) -> Vec<u8> {
+        #[derive(serde::Serialize)]
+        struct Body<'a> {
+            code: &'a str,
+            to: &'a str,
+            ttl_s: u64,
+        }
+        serde_json::to_vec(&Body { code, to: e164, ttl_s: ttl.as_secs() }).unwrap_or_default()
+    }
+
+    fn signature(secret: &[u8], body: &[u8]) -> String {
+        let Ok(mut mac) = <Hmac<Sha256> as KeyInit>::new_from_slice(secret) else { return String::new() };
+        mac.update(body);
+        aether_auth::phone::hex(&mac.finalize().into_bytes())
+    }
+}
+
+impl OtpSender for OtpWebhook {
+    fn send<'a>(&'a self, e164: &'a str, code: &'a str, ttl: Duration) -> BoxFuture<'a, Result<(), String>> {
+        Box::pin(async move {
+            let body = Self::body(e164, code, ttl);
+            let headers = [
+                ("content-type", "application/json".to_owned()),
+                ("x-aether-signature", Self::signature(&self.secret, &body)),
+            ];
+            match self.client.post(&self.url, &headers, body).await? {
+                s if (200..300).contains(&s) => Ok(()),
+                s => Err(format!("webhook answered {s}")),
+            }
+        })
+    }
+}
+
+/// Deletes expired auth state and mailbox rows every `interval`, a bounded batch at a time.
+pub async fn sweep_periodically(store: Store, clock: Clock, interval: Duration) {
+    let mut tick = tokio::time::interval(interval);
+    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    tick.tick().await;
+    loop {
+        tick.tick().await;
+        let s = store.sweep(clock.now_ms(), 10_000).await;
+        if s.total() > 0 {
+            tracing::debug!(rows = s.total(), "store: swept expired rows");
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::OtpWebhook;
+    use std::time::Duration;
+
+    #[test]
+    fn webhook_go_vector() {
+        let body = OtpWebhook::body("+447700900123", "042133", Duration::from_secs(600));
+        assert_eq!(body, br#"{"code":"042133","to":"+447700900123","ttl_s":600}"#);
+        assert_eq!(
+            OtpWebhook::signature(b"webhook-secret-webhook-secret-01", &body),
+            "fbb7a4215e18cf156c82173c824abea13bf33a2b3f5ef06efe3256e2202ab21a"
+        );
+    }
+}
