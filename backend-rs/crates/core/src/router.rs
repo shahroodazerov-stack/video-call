@@ -97,7 +97,10 @@ impl Router {
     /// Dispatches a request.
     pub async fn dispatch(&self, req: Request) -> Response {
         let path = req.uri().path().to_owned();
-        if path.split('/').any(|s| s == "." || s == "..") {
+        // Go checks the decoded path, so `%2E%2E` and `%2F..%2F` are dot segments too.
+        let decoded = percent_decode(&path);
+        let decoded = decoded.as_deref().unwrap_or(&path);
+        if decoded.split('/').any(|s| s == "." || s == "..") {
             return ApiError::new(StatusCode::BAD_REQUEST, "invalid_path", "path must not contain dot segments")
                 .into_response();
         }

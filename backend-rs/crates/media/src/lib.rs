@@ -1,0 +1,154 @@
+//! Media and backup objects (contract 04 §1–§2): tus 1.0.0 resumable uploads in fixed 64 KiB chunks, HMAC-signed
+//! ranged downloads that re-verify every chunk digest, and the per-account encrypted backup namespace — all on the
+//! local filesystem ([`blobs`]) with metadata in the embedded store.
+//!
+//! Memory posture: uploads hold at most one 64 KiB chunk per request; downloads and backup reads stream 64 KiB at
+//! a time through a 2-slot channel; backup writes stream to a temporary file. Nothing scales with object size.
+
+mod backup;
+pub mod blobs;
+mod body;
+mod download;
+pub mod httpdate;
+pub mod serve;
+pub mod signer;
+mod tus;
+
+use aether_auth::{AccountPurger, BoxFuture};
+use aether_core::http::{ApiError, Request, Response};
+use aether_core::{Authenticator, Clock, Principal, Router, Ulid};
+use aether_store::Store;
+use blobs::Blobs;
+use signer::Signer;
+use std::sync::Arc;
+use std::time::Duration;
+
+/// Fixed upload/storage chunk (one tus PATCH = one chunk).
+pub const CHUNK_SIZE: usize = 64 << 10;
+/// Largest media object (2 GiB of ciphertext).
+pub const MAX_UPLOAD_SIZE: i64 = 2 << 30;
+/// Media retention after creation.
+pub const RETENTION_MS: i64 = 30 * 24 * 3600 * 1000;
+/// Largest backup object.
+pub const MAX_BACKUP_OBJECT: u64 = 5 << 20;
+
+/// Static configuration.
+#[derive(Debug, Clone)]
+pub struct MediaConfig {
+    /// Origin used in tus `Location` and signed URLs (no trailing slash).
+    pub public_url: String,
+    /// HMAC key for download URLs (≥ 32 bytes).
+    pub url_key: Vec<u8>,
+    /// Signed-URL lifetime.
+    pub url_ttl: Duration,
+}
+
+/// The media + backup service.
+pub struct MediaService {
+    store: Store,
+    blobs: Arc<Blobs>,
+    authn: Authenticator,
+    clock: Clock,
+    signer: Signer,
+    public_url: String,
+    /// Serialises PATCHes per upload (contract G-M2: blob and row stay consistent under racing retries).
+    patch_locks: Box<[tokio::sync::Mutex<()>]>,
+}
+
+impl MediaService {
+    pub fn new(store: Store, blobs: Arc<Blobs>, authn: Authenticator, clock: Clock, cfg: MediaConfig) -> Arc<Self> {
+        Arc::new(MediaService {
+            store,
+            blobs,
+            authn,
+            clock,
+            signer: Signer::new(cfg.url_key, cfg.url_ttl.as_secs() as i64),
+            public_url: cfg.public_url.trim_end_matches('/').to_owned(),
+            patch_locks: (0..64).map(|_| tokio::sync::Mutex::new(())).collect(),
+        })
+    }
+
+    fn now(&self) -> i64 {
+        self.clock.now_ms()
+    }
+
+    fn principal(&self, req: &Request) -> Result<Principal, Response> {
+        self.authn.require(req).map_err(ApiError::into_response)
+    }
+
+    fn patch_lock(&self, id: &Ulid) -> &tokio::sync::Mutex<()> {
+        &self.patch_locks[usize::from(id.0[15]) % self.patch_locks.len()]
+    }
+
+    /// Deletes every upload of `user` with its chunk files; returns the number of chunk files removed.
+    async fn purge_media(&self, user: Ulid) -> Result<u64, String> {
+        let mut total = 0;
+        for id in self.store.media_owned_by(user).map_err(|e| e.to_string())? {
+            let chunks = match self.store.chunks(id) {
+                Ok(c) => c,
+                Err(aether_store::StoreError::NotFound) => Vec::new(),
+                Err(e) => return Err(e.to_string()),
+            };
+            let paths: Vec<_> = chunks.iter().filter_map(|c| self.blobs.path(&c.object_key).ok()).collect();
+            let n = paths.len() as u64;
+            let blobs = self.blobs.clone();
+            blobs::blocking(move || blobs.remove_all(&paths)).await.map_err(|e| e.to_string())?;
+            total += n;
+            match self.store.delete_media(id).await {
+                Ok(()) | Err(aether_store::StoreError::NotFound) => {}
+                Err(e) => return Err(e.to_string()),
+            }
+        }
+        Ok(total)
+    }
+}
+
+/// Media IDs with full 80-bit randomness (contract G-M1: neighbours are not guessable), still time-ordered.
+fn random_id(now_ms: i64) -> Ulid {
+    let mut id = [0u8; 16];
+    id[..6].copy_from_slice(&(now_ms as u64).to_be_bytes()[2..]);
+    aether_core::rand::fill(&mut id[6..]);
+    Ulid(id)
+}
+
+/// Erases an account's uploads (account deletion).
+pub struct MediaPurger(pub Arc<MediaService>);
+
+impl AccountPurger for MediaPurger {
+    fn purge(&self, user: Ulid) -> BoxFuture<'_, Result<u64, String>> {
+        Box::pin(self.0.purge_media(user))
+    }
+}
+
+/// Erases an account's backup namespace (account deletion).
+pub struct BackupPurger(pub Arc<MediaService>);
+
+impl AccountPurger for BackupPurger {
+    fn purge(&self, user: Ulid) -> BoxFuture<'_, Result<u64, String>> {
+        Box::pin(self.0.purge_backup(user))
+    }
+}
+
+/// Registers the media and backup routes.
+pub fn routes(svc: &Arc<MediaService>, r: &mut Router) {
+    macro_rules! route {
+        ($pattern:literal, $method:ident) => {{
+            let s = svc.clone();
+            r.route($pattern, move |req, params| s.clone().$method(req, params));
+        }};
+    }
+    route!("OPTIONS /v1/media/uploads", tus_options);
+    route!("OPTIONS /v1/media/uploads/{id}", tus_options);
+    route!("POST /v1/media/uploads", tus_create);
+    route!("HEAD /v1/media/uploads/{id}", tus_head);
+    route!("PATCH /v1/media/uploads/{id}", tus_patch);
+    route!("DELETE /v1/media/uploads/{id}", tus_delete);
+    route!("POST /v1/media/{id}/url", sign_url);
+    route!("GET /v1/media/{id}", download);
+    route!("PUT /v1/backup/objects/{name...}", backup_put);
+    // HEAD first: on equally specific patterns the router keeps the first registered, and a GET pattern also
+    // answers HEAD.
+    route!("HEAD /v1/backup/objects/{name...}", backup_head);
+    route!("GET /v1/backup/objects/{name...}", backup_get);
+    route!("GET /v1/backup/list", backup_list);
+}

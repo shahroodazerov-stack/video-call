@@ -54,6 +54,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "aether-media"
+version = "0.1.0"
+dependencies = [
+ "aether-auth",
+ "aether-core",
+ "aether-store",
+ "bytes",
+ "hmac",
+ "http",
+ "http-body",
+ "http-body-util",
+ "serde",
+ "serde_json",
+ "sha2",
+ "subtle",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "aether-proto"
 version = "0.1.0"
 dependencies = [
@@ -120,6 +142,7 @@ version = "0.1.0"
 dependencies = [
  "aether-auth",
  "aether-core",
+ "aether-media",
  "aether-push",
  "aether-relay",
  "aether-store",

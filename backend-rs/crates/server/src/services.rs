@@ -16,6 +16,7 @@ pub struct Services {
     pub store: Store,
     pub auth: Arc<AuthService>,
     pub relay: Arc<aether_relay::Relay>,
+    pub media: Arc<aether_media::MediaService>,
 }
 
 /// Opens the database under `AETHER_DATA_DIR` and builds the services.
@@ -45,6 +46,19 @@ pub fn build(cfg: &Config, clock: Clock) -> Result<Services, String> {
             ttl: cfg.turn_ttl,
         },
     );
+    let blobs = aether_media::blobs::Blobs::open(cfg.data_dir.join("blobs"), true)
+        .map_err(|e| format!("blob dir {}: {e}", cfg.data_dir.join("blobs").display()))?;
+    let media = aether_media::MediaService::new(
+        store.clone(),
+        Arc::new(blobs),
+        authenticator.clone(),
+        clock.clone(),
+        aether_media::MediaConfig {
+            public_url: cfg.public_url.clone(),
+            url_key: cfg.url_signing_key.clone(),
+            url_ttl: cfg.media_url_ttl,
+        },
+    );
     let auth = AuthService::new(
         store.clone(),
         authenticator,
@@ -63,7 +77,10 @@ pub fn build(cfg: &Config, clock: Clock) -> Result<Services, String> {
     }
     // Account deletion ends the account's live relay sessions.
     auth.set_revoker(relay.clone());
-    Ok(Services { store, auth, relay })
+    // Account deletion erases uploaded media, then backups (Go order), before the account rows go.
+    auth.add_purger(Arc::new(aether_media::MediaPurger(media.clone())));
+    auth.add_purger(Arc::new(aether_media::BackupPurger(media.clone())));
+    Ok(Services { store, auth, relay, media })
 }
 
 impl Services {
@@ -71,6 +88,7 @@ impl Services {
     pub fn routes(&self, router: &mut Router) {
         aether_auth::routes(&self.auth, router);
         aether_relay::routes(&self.relay, router);
+        aether_media::routes(&self.media, router);
     }
 }
 

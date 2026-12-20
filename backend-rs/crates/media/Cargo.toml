@@ -1,0 +1,32 @@
+[package]
+name = "aether-media"
+description = "Media (tus resumable uploads, HMAC-signed ranged downloads) and the encrypted backup object store (contract 04), on the local filesystem."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+aether-auth = { path = "../auth" }
+aether-core.workspace = true
+aether-store = { path = "../store" }
+bytes.workspace = true
+hmac = "0.13"
+http.workspace = true
+http-body.workspace = true
+http-body-util.workspace = true
+serde.workspace = true
+sha2.workspace = true
+subtle.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros", "time"] }
+serde_json.workspace = true
