@@ -425,7 +425,8 @@ class OutboxProcessor(
             ServerError.Code.BAD_FRAME, ServerError.Code.UNKNOWN_RECIPIENT, ServerError.Code.PAYLOAD_TOO_LARGE -> true
             else -> false
         }
-        val retryAfter = error.retryAfterMs.toLong().takeIf { error.code == ServerError.Code.RATE_LIMITED && it > 0 }
+        // RATE_LIMITED (this device's send budget) and MAILBOX_FULL (the recipient's offline queue) both name the wait.
+        val retryAfter = error.retryAfterMs.toLong().takeIf { error.code in SERVER_PACED && it > 0 }
         return Outcome.Fail(error.code.name, permanent, retryAfter)
     }
 
@@ -472,6 +473,7 @@ class OutboxProcessor(
     }
 
     private companion object {
+        val SERVER_PACED = setOf(ServerError.Code.RATE_LIMITED, ServerError.Code.MAILBOX_FULL)
         const val TAG = "Outbox"
         const val MAX_IDS_PER_ACK = 1_000
         const val MAX_EXPONENT = 20

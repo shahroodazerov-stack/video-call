@@ -6,7 +6,7 @@ use crate::writer::{self, Counters, Msg, Shared, TypedJob, W, WriterConfig};
 use aether_core::Clock;
 use redb::{ReadOnlyTable, ReadableDatabase, ReadableTable};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
@@ -41,6 +41,10 @@ pub struct StoreOptions {
     /// redb quick-repair: commits also persist the allocator state (2-phase commit, about one extra fsync) so a
     /// restart after a crash does not walk the whole file. Default `false`.
     pub quick_repair: bool,
+    /// Most envelopes queued for one device; further envelopes for it are refused until it drains. Default 50 000.
+    pub mailbox_max_envelopes: u32,
+    /// Most payload bytes queued for one device. Default 64 MiB.
+    pub mailbox_max_bytes: u64,
 }
 
 impl Default for StoreOptions {
@@ -52,6 +56,8 @@ impl Default for StoreOptions {
             max_queue: 4096,
             flush_interval: Duration::from_secs(1),
             quick_repair: false,
+            mailbox_max_envelopes: 50_000,
+            mailbox_max_bytes: 64 << 20,
         }
     }
 }
@@ -69,6 +75,8 @@ pub struct StoreStats {
     pub queue_depth: u64,
     /// Size of the database file in bytes.
     pub file_bytes: u64,
+    /// Envelopes refused because their device's mailbox was full.
+    pub mailbox_full: u64,
 }
 
 /// The embedded store. Cheap to clone (one `Arc`); every clone is the same database.
@@ -90,6 +98,10 @@ pub(crate) struct Inner {
     thread: Mutex<Option<JoinHandle<()>>>,
     /// Where the next mailbox sweep resumes (empty = the start).
     pub(crate) mailbox_cursor: Mutex<Vec<u8>>,
+    /// Per-device mailbox bounds.
+    pub(crate) quota: crate::mailbox::Quota,
+    /// Envelopes refused by [`Inner::quota`].
+    pub(crate) mailbox_full: AtomicU64,
     /// Keeps a temporary database's directory alive; dropped last.
     _temp: Option<tempfile::TempDir>,
 }
@@ -175,6 +187,11 @@ impl Store {
                 path,
                 thread: Mutex::new(Some(thread)),
                 mailbox_cursor: Mutex::new(Vec::new()),
+                quota: crate::mailbox::Quota {
+                    envelopes: opts.mailbox_max_envelopes.max(1),
+                    bytes: opts.mailbox_max_bytes.max(1),
+                },
+                mailbox_full: AtomicU64::new(0),
                 _temp: temp,
             }),
         })
@@ -199,6 +216,7 @@ impl Store {
             max_batch_seen: c.max_batch_seen.load(Ordering::Relaxed),
             queue_depth: c.queue_depth.load(Ordering::Relaxed),
             file_bytes: std::fs::metadata(&self.inner.path).map(|m| m.len()).unwrap_or(0),
+            mailbox_full: self.inner.mailbox_full.load(Ordering::Relaxed),
         }
     }
 
@@ -334,6 +352,13 @@ fn init_schema(db: &redb::Database) -> Result<u64, StoreError> {
                 return Err(StoreError::Io(format!(
                     "database schema version {v} is newer than this binary ({SCHEMA_VERSION})"
                 )));
+            }
+            Some(1) => {
+                drop(meta);
+                let devices = crate::mailbox::rebuild_usage(&txn)?;
+                tracing::info!(devices, "store: upgraded schema 1 -> 2 (mailbox usage rebuilt)");
+                meta = txn.open_table(def(T::Meta))?;
+                meta.insert(META_SCHEMA, &SCHEMA_VERSION.to_be_bytes()[..])?;
             }
             Some(v) if v < SCHEMA_VERSION => {
                 return Err(StoreError::Io(format!("database schema version {v} is not supported")));

@@ -374,3 +374,92 @@ async fn online_snapshots_are_consistent_and_open_as_a_store() {
     let copy = Store::open(&dest, StoreOptions::default(), clock).expect("open the second snapshot");
     assert_eq!(copy.pending(user.id, 1, 0, T0, 10_000).expect("pending").len(), 3_200);
 }
+
+fn sized(user: Ulid, device: u8, n: usize) -> Envelope {
+    Envelope { payload: Bytes::from(vec![7; n]), ..envelope(user, device, b"") }
+}
+
+#[tokio::test]
+async fn mailbox_quota_refuses_until_the_device_drains() {
+    let clock = Clock::manual(T0);
+    let opts = StoreOptions {
+        durability: Durability::Eventual,
+        mailbox_max_envelopes: 3,
+        mailbox_max_bytes: 1000,
+        ..StoreOptions::default()
+    };
+    let s = Store::open_temporary_with(opts, clock.clone()).expect("open");
+    let user = s.register(registration(11)).await.expect("register");
+    let other = s.register(registration(12)).await.expect("register");
+    // The envelope cap: the fourth of a batch is refused, the others and another account's are stored.
+    let batch = vec![sized(user.id, 1, 10), sized(user.id, 1, 10), sized(other.id, 1, 10), sized(user.id, 1, 10)];
+    assert_eq!(s.enqueue(batch).await.expect("enqueue"), 0);
+    assert_eq!(s.enqueue(vec![sized(user.id, 1, 10)]).await.expect("enqueue"), 1);
+    assert_eq!(s.stats().mailbox_full, 1);
+    // A duplicate of a queued message is ignored, not refused.
+    let queued = s.pending(user.id, 1, 0, T0, 10).expect("pending");
+    assert_eq!(queued.len(), 3);
+    let dup = Envelope { message_id: queued[0].message_id, ..sized(user.id, 1, 10) };
+    assert_eq!(s.enqueue(vec![dup]).await.expect("enqueue"), 0);
+    // An ack frees room (duplicate ids count once).
+    let id = queued[0].message_id;
+    assert_eq!(s.ack(user.id, 1, &[id, id]).await.expect("ack"), 1);
+    assert_eq!(s.enqueue(vec![sized(user.id, 1, 10), sized(user.id, 1, 10)]).await.expect("enqueue"), 1);
+    // The byte cap: 3 rows of 10 B leave 970 B on the other account.
+    assert_eq!(s.enqueue(vec![sized(other.id, 1, 991)]).await.expect("enqueue"), 1);
+    assert_eq!(s.enqueue(vec![sized(other.id, 1, 990)]).await.expect("enqueue"), 0);
+    // Expiry frees room through the sweep.
+    clock.advance(Duration::from_secs(2 * 3600));
+    let now = clock.now_ms();
+    assert_eq!(s.sweep(now, 100).await.mailbox, 5);
+    let fresh = |n| Envelope { expires_at: now + 3_600_000, ..sized(user.id, 1, n) };
+    assert_eq!(s.enqueue(vec![fresh(10), fresh(10), fresh(10), fresh(10)]).await.expect("enqueue"), 1);
+    assert_eq!(s.stats().mailbox_full, 4);
+}
+
+#[tokio::test]
+async fn removing_a_device_resets_its_mailbox_usage() {
+    let opts = StoreOptions { durability: Durability::Eventual, mailbox_max_envelopes: 2, ..StoreOptions::default() };
+    let s = Store::open_temporary_with(opts, Clock::manual(T0)).expect("open");
+    let user = s.register(registration(13)).await.expect("register");
+    let second = Device { device_id: 2, ..registration(13).primary };
+    let second = || Device { user_id: user.id, ..second.clone() };
+    s.add_device(second()).await.expect("add");
+    let three = || (0..3).map(|_| sized(user.id, 2, 1)).collect::<Vec<_>>();
+    assert_eq!(s.enqueue(three()).await.expect("enqueue"), 1);
+    s.remove_device(user.id, 2).await.expect("remove");
+    s.add_device(second()).await.expect("re-add");
+    assert_eq!(s.enqueue(three()).await.expect("enqueue"), 1, "a fresh device starts empty");
+    assert_eq!(s.pending(user.id, 2, 0, T0, 10).expect("pending").len(), 2);
+}
+
+#[tokio::test]
+async fn schema_1_files_get_their_mailbox_usage_rebuilt() {
+    let dir = tempfile::tempdir().expect("dir");
+    let path = dir.path().join("a.redb");
+    let clock = Clock::manual(T0);
+    let opts = || StoreOptions { mailbox_max_envelopes: 3, ..StoreOptions::default() };
+    let user;
+    {
+        let s = Store::open(&path, opts(), clock.clone()).expect("open");
+        user = s.register(registration(14)).await.expect("register");
+        s.enqueue(vec![sized(user.id, 1, 5), sized(user.id, 1, 5)]).await.expect("enqueue");
+        s.close().await.expect("close");
+    }
+    {
+        // Turn the file back into what a schema 1 build wrote: no usage table.
+        let db = redb::Database::open(&path).expect("raw open");
+        let txn = db.begin_write().expect("txn");
+        let usage: redb::TableDefinition<&[u8], &[u8]> = redb::TableDefinition::new("mailbox_usage");
+        assert!(txn.delete_table(usage).expect("delete"));
+        let meta: redb::TableDefinition<&[u8], &[u8]> = redb::TableDefinition::new("meta");
+        txn.open_table(meta).expect("meta").insert(&b"schema_version"[..], &1u32.to_be_bytes()[..]).expect("put");
+        txn.commit().expect("commit");
+    }
+    let s = Store::open(&path, opts(), clock).expect("upgrade");
+    assert_eq!(s.enqueue(vec![sized(user.id, 1, 5), sized(user.id, 1, 5)]).await.expect("enqueue"), 1);
+    s.close().await.expect("close");
+    drop(s);
+    let s = Store::open(&path, opts(), Clock::manual(T0)).expect("reopen at schema 2");
+    assert_eq!(s.pending(user.id, 1, 0, T0, 10).expect("pending").len(), 3);
+}

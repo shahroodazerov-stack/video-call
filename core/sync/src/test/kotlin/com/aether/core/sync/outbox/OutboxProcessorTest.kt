@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -181,6 +182,24 @@ class OutboxProcessorTest {
         assertEquals(MessageStatus.FAILED, db.messageDao().get(limited.message.id)!!.status)
         assertEquals(OutboxState.FAILED_PERMANENT, db.outboxDao().observeForChat(chat.id).first().single().state)
         assertNull(db.outboxDao().nextAttemptAt())
+    }
+
+    @Test
+    fun aFullRecipientMailboxDefersOnlyThatMessageForTheServerHint() = runBlocking {
+        val chat = newChat()
+        val accept = respond
+        respond = { serverFrame { error = serverError { code = ServerError.Code.MAILBOX_FULL; retryAfterMs = 60_000 } } }
+        val waiting = fx.outgoing(chat.id, "later")
+        processor.enqueueMessage(waiting, listOf(Fixtures.PEER), "later".toByteArray())
+        processor.drain()
+        assertEquals(Instant.ofEpochMilli(clock.nowMillis() + 60_000), db.outboxDao().nextAttemptAt())
+        assertEquals("MAILBOX_FULL", db.outboxDao().observeForChat(chat.id).first().single().lastErrorCode)
+        assertNotEquals(MessageStatus.FAILED, db.messageDao().get(waiting.message.id)!!.status)
+
+        respond = accept
+        clock.advanceBy(60_000)
+        assertEquals(1, processor.drain())
+        assertEquals(MessageStatus.SENT, db.messageDao().get(waiting.message.id)!!.status)
     }
 
     @Test

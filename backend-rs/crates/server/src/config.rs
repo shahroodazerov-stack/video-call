@@ -108,6 +108,11 @@ pub struct Config {
     /// requests and call signals cost one.
     pub relay_send_burst: u32,
     pub relay_send_rate: u32,
+    /// Per-device offline mailbox bounds: envelopes (`AETHER_MAILBOX_MAX_ENVELOPES`, default 50 000) and payload
+    /// MiB (`AETHER_MAILBOX_MAX_MIB`, default 64). A send whose every recipient device is full is refused with
+    /// `MAILBOX_FULL`, so the sender keeps it and retries.
+    pub mailbox_max_envelopes: u32,
+    pub mailbox_max_bytes: u64,
     /// Plain-HTTP `GET /metrics` listener (`AETHER_METRICS_ADDR`, e.g. `127.0.0.1:9464`; empty disables it).
     pub metrics_addr: Option<SocketAddr>,
     /// Log filter (`AETHER_LOG`, default `info`).
@@ -231,6 +236,11 @@ pub fn load_from(get: impl Fn(&str) -> String) -> Result<Config, ConfigError> {
         .map_err(|e| err("AETHER_RELAY_SEND_BURST", e))? as u32;
     let relay_send_rate = usize_or(&get("AETHER_RELAY_SEND_RATE"), 64, 1, 1_000_000)
         .map_err(|e| err("AETHER_RELAY_SEND_RATE", e))? as u32;
+    let mailbox_max_envelopes = usize_or(&get("AETHER_MAILBOX_MAX_ENVELOPES"), 50_000, 100, 10_000_000)
+        .map_err(|e| err("AETHER_MAILBOX_MAX_ENVELOPES", e))? as u32;
+    let mailbox_max_bytes = (usize_or(&get("AETHER_MAILBOX_MAX_MIB"), 64, 1, 1 << 20)
+        .map_err(|e| err("AETHER_MAILBOX_MAX_MIB", e))? as u64)
+        << 20;
     let metrics_addr = match get("AETHER_METRICS_ADDR") {
         v if v.is_empty() => None,
         v => Some(parse_addr(&v).map_err(|e| err("AETHER_METRICS_ADDR", e))?),
@@ -307,6 +317,8 @@ pub fn load_from(get: impl Fn(&str) -> String) -> Result<Config, ConfigError> {
         metrics_addr,
         relay_send_burst,
         relay_send_rate,
+        mailbox_max_envelopes,
+        mailbox_max_bytes,
         log: or("AETHER_LOG", "info"),
     })
 }
@@ -503,6 +515,12 @@ mod tests {
             .unwrap_or_else(|e| panic!("{e}"));
         assert_eq!((r.relay_send_burst, r.relay_send_rate), (100, 5));
         assert!(load(&[("AETHER_RELAY_SEND_RATE", "0")]).is_err());
+        assert_eq!((off.mailbox_max_envelopes, off.mailbox_max_bytes), (50_000, 64 << 20));
+        let q = load(&[("AETHER_MAILBOX_MAX_ENVELOPES", "1000"), ("AETHER_MAILBOX_MAX_MIB", "8")])
+            .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!((q.mailbox_max_envelopes, q.mailbox_max_bytes), (1000, 8 << 20));
+        assert!(load(&[("AETHER_MAILBOX_MAX_ENVELOPES", "10")]).is_err());
+        assert!(load(&[("AETHER_MAILBOX_MAX_MIB", "0")]).is_err());
     }
 
     #[test]

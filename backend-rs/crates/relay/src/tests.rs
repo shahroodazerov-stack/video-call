@@ -7,7 +7,7 @@ use aether_codec::Codec;
 use aether_core::{Authenticator, Clock, Principal, Tokens, Ulid};
 use aether_proto::Message;
 use aether_proto::wire::{self, call_signal, client_frame, server_error::Code, server_frame};
-use aether_store::{Device, Registration, Store, User};
+use aether_store::{Device, Registration, Store, StoreOptions, User};
 use bytes::{Buf, Bytes, BytesMut};
 use http_body_util::BodyExt;
 use std::sync::Arc;
@@ -20,7 +20,11 @@ struct Env {
 }
 
 fn env_with(clock: Clock, turn: TurnConfig) -> Env {
-    let store = Store::open_temporary(clock.clone()).expect("store");
+    env_opts(clock, turn, StoreOptions { durability: aether_store::Durability::Eventual, ..StoreOptions::default() })
+}
+
+fn env_opts(clock: Clock, turn: TurnConfig, opts: StoreOptions) -> Env {
+    let store = Store::open_temporary_with(opts, clock.clone()).expect("store");
     let tokens = Arc::new(Tokens::new(&[3; 32], "t", Duration::from_secs(60), clock.clone()));
     let authn = Authenticator::new(tokens, Arc::new(store.clone()));
     Env { relay: Relay::new(store.clone(), authn, clock, turn), store }
@@ -706,4 +710,46 @@ async fn sends_past_the_device_budget_are_rate_limited_across_reconnects() {
     let (mut b, _) = connect(&e, p(bob, 1)).await;
     let (_, r) = b.request(client_frame::Body::Send(msg(alice, 0, b"reply"))).await;
     assert!(limited(&r).is_none());
+}
+
+#[tokio::test]
+async fn sends_to_full_mailboxes_are_refused_with_a_retry_hint() {
+    let opts = StoreOptions {
+        durability: aether_store::Durability::Eventual,
+        mailbox_max_envelopes: 2,
+        ..StoreOptions::default()
+    };
+    let e = env_opts(Clock::system(), TurnConfig::default(), opts);
+    let alice = user(&e, 1, 1).await;
+    let bob = user(&e, 2, 2).await;
+    let carol = user(&e, 3, 1).await;
+    let full = |f: &wire::ServerFrame| match &f.body {
+        Some(server_frame::Body::Error(err)) if err.code == Code::MailboxFull as i32 => Some(err.retry_after_ms),
+        _ => None,
+    };
+    let (mut a, _) = connect(&e, p(alice, 1)).await;
+    for _ in 0..2 {
+        let (_, r) = a.request(client_frame::Body::Send(msg(bob, 0, b"m"))).await;
+        assert_eq!(receipt(&r).queued_devices, 2);
+    }
+    // Both of bob's mailboxes are full: refused, and nothing is stored or published.
+    let (_, r) = a.request(client_frame::Body::Send(msg(bob, 0, b"over"))).await;
+    assert_eq!(full(&r), Some(crate::session::MAILBOX_FULL_RETRY_MS));
+    assert_eq!(e.store.stats().mailbox_full, 2);
+    // Device 1 drains one envelope: the next send is stored there only.
+    let first = e.store.pending(bob, 1, 0, soon(), 10).expect("pending")[0].message_id;
+    assert_eq!(e.store.ack(bob, 1, &[first]).await.expect("ack"), 1);
+    let (_, r) = a.request(client_frame::Body::Send(msg(bob, 0, b"partial"))).await;
+    assert_eq!(receipt(&r).queued_devices, 1);
+    assert_eq!(e.store.pending(bob, 1, 0, soon(), 10).expect("pending").len(), 2);
+    // A fan-out is refused only when every recipient is full; carol still gets hers.
+    let fan = |users: &[Ulid]| wire::EncryptedMessage {
+        r#type: 3,
+        fanout_recipients: Bytes::from(users.iter().flat_map(|u| u.0).collect::<Vec<u8>>()),
+        ..msg(bob, 0, b"group")
+    };
+    let (_, r) = a.request(client_frame::Body::Send(fan(&[bob]))).await;
+    assert_eq!(full(&r), Some(crate::session::MAILBOX_FULL_RETRY_MS));
+    let (_, r) = a.request(client_frame::Body::Send(fan(&[bob, carol]))).await;
+    assert_eq!(receipt(&r).queued_devices, 1);
 }

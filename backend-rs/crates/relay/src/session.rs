@@ -328,7 +328,7 @@ impl Session<'_> {
             };
             let frame = deliver_frame(raw, &m, &[2, 3, 8, 13], Some(self.p), now as u64);
             let mut seen: Vec<&[u8]> = Vec::with_capacity(list.len() / 16);
-            let (mut live, mut queued) = (0u32, 0u32);
+            let (mut live, mut queued, mut full) = (0u32, 0u32, false);
             for user in list.chunks_exact(16) {
                 if seen.contains(&user) {
                     continue;
@@ -339,9 +339,16 @@ impl Session<'_> {
                 if devices.is_empty() {
                     continue;
                 }
-                let (l, q) = self.relay.route(user, &devices, id, frame.clone(), deliver_at, expires_at).await?;
+                let Some((l, q)) = self.relay.route(user, &devices, id, frame.clone(), deliver_at, expires_at).await?
+                else {
+                    full = true;
+                    continue;
+                };
                 live += l;
                 queued += q;
+            }
+            if queued == 0 && full {
+                return Ok(vec![mailbox_full_frame(seq)]);
             }
             if queued == 0 {
                 return e(Code::UnknownRecipient, "no fan-out recipient has a device");
@@ -361,7 +368,10 @@ impl Session<'_> {
         let sender = (m.r#type != TYPE_UNIDENTIFIED_SENDER).then_some(self.p);
         let frame = deliver_frame(raw, &m, &[2, 3, 8], sender, now as u64);
         let (msg_id, deliver_at) = if m.flags & FLAG_EPHEMERAL != 0 { (Ulid([0; 16]), 0) } else { (id, deliver_at) };
-        let (live, queued) = self.relay.route(recipient, &devices, msg_id, frame, deliver_at, expires_at).await?;
+        let Some((live, queued)) = self.relay.route(recipient, &devices, msg_id, frame, deliver_at, expires_at).await?
+        else {
+            return Ok(vec![mailbox_full_frame(seq)]);
+        };
         Ok(vec![receipt(&m.id, now as u64, live, queued)])
     }
 
@@ -498,7 +508,9 @@ impl Relay {
         devices.iter().filter(|&&dev| self.bus.publish(user, dev, d)).count() as u32
     }
 
-    /// §6.2: persist (non-zero id) then publish, or schedule the publish for `deliver_at`.
+    /// §6.2: persist (non-zero id) then publish, or schedule the publish for `deliver_at`. Returns (published,
+    /// stored), or `None` when every device's mailbox was full: then nothing is published either, and the sender
+    /// is told to retry (`MAILBOX_FULL`), so the message is neither lost nor delivered twice.
     pub(crate) async fn route(
         &self,
         user: Ulid,
@@ -507,7 +519,7 @@ impl Relay {
         frame: Bytes,
         deliver_at: i64,
         expires_at: i64,
-    ) -> Result<(u32, u32), StoreError> {
+    ) -> Result<Option<(u32, u32)>, StoreError> {
         let now = self.clock.now_ms();
         let mut queued = 0;
         if !msg_id.is_zero() {
@@ -524,8 +536,11 @@ impl Relay {
                     expires_at,
                 })
                 .collect();
-            self.store.enqueue(envs).await?;
-            queued = devices.len() as u32;
+            let full = self.store.enqueue(envs).await?;
+            if full >= devices.len() {
+                return Ok(None);
+            }
+            queued = (devices.len() - full) as u32;
         }
         let d = Delivery { message_id: msg_id, frame };
         if deliver_at != 0 && deliver_at > now {
@@ -548,7 +563,7 @@ impl Relay {
                     }
                 });
             }
-            return Ok((0, queued));
+            return Ok(Some((0, queued)));
         }
         let mut missed: Vec<u8> = Vec::new();
         for &dev in devices {
@@ -565,7 +580,7 @@ impl Relay {
         {
             wake_missed(&**w, &self.store, user, &missed);
         }
-        Ok((delivered, queued))
+        Ok(Some((delivered, queued)))
     }
 }
 
@@ -623,6 +638,18 @@ pub(crate) fn rate_limited_frame(retry_after_ms: u32, ref_seq: u32) -> Vec<u8> {
         message: "send budget exhausted".to_owned(),
         ref_seq,
         retry_after_ms,
+    }))
+}
+
+/// How long a sender waits before retrying a message whose recipient's mailboxes are all full.
+pub(crate) const MAILBOX_FULL_RETRY_MS: u32 = 60_000;
+
+fn mailbox_full_frame(ref_seq: u32) -> Vec<u8> {
+    frame(server_frame::Body::Error(wire::ServerError {
+        code: Code::MailboxFull as i32,
+        message: "recipient mailbox full".to_owned(),
+        ref_seq,
+        retry_after_ms: MAILBOX_FULL_RETRY_MS,
     }))
 }
 

@@ -37,6 +37,8 @@ pub fn build(cfg: &Config, clock: Clock) -> Result<Services, String> {
             config::Durability::Immediate => aether_store::Durability::Immediate,
             config::Durability::Eventual => aether_store::Durability::Eventual,
         },
+        mailbox_max_envelopes: cfg.mailbox_max_envelopes,
+        mailbox_max_bytes: cfg.mailbox_max_bytes,
         ..StoreOptions::default()
     };
     let store = Store::open(&path, opts, clock.clone()).map_err(|e| format!("open {}: {e}", path.display()))?;

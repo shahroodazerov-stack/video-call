@@ -35,6 +35,7 @@
 //! | `account_deletions` | user[16] | channel, deleted_at |
 //! | `kt_nodes` | level[1] ‖ index[8] | hash[32] of the perfect subtree (level 0: leaves) |
 //! | `kt_accounts` | user[16] | index[8] of the account's latest key-transparency leaf |
+//! | `mailbox_usage` | user[16] ‖ device | queued envelopes[4] ‖ queued payload bytes[8] (absent = empty) |
 
 use redb::TableDefinition;
 
@@ -77,10 +78,11 @@ pub(crate) enum T {
     Deletions,
     KtNodes,
     KtAccounts,
+    MailboxUsage,
 }
 
 /// Number of tables.
-pub(crate) const COUNT: usize = T::KtAccounts as usize + 1;
+pub(crate) const COUNT: usize = T::MailboxUsage as usize + 1;
 
 /// Definitions, in [`T`] order.
 pub(crate) const DEFS: [Def; COUNT] = [
@@ -117,6 +119,7 @@ pub(crate) const DEFS: [Def; COUNT] = [
     TableDefinition::new("account_deletions"),
     TableDefinition::new("kt_nodes"),
     TableDefinition::new("kt_accounts"),
+    TableDefinition::new("mailbox_usage"),
 ];
 
 /// The definition of `t`.
@@ -138,5 +141,6 @@ pub(crate) const META_KT_SIZE: &[u8] = b"kt_size";
 /// `meta` key set once identities that predate the log have been appended.
 pub(crate) const META_KT_BACKFILLED: &[u8] = b"kt_backfilled";
 
-/// The on-disk schema version this build reads and writes.
-pub(crate) const SCHEMA_VERSION: u32 = 1;
+/// The on-disk schema version this build reads and writes. Version 1 files are upgraded in place on open (2 added
+/// `mailbox_usage`, rebuilt from the mailbox).
+pub(crate) const SCHEMA_VERSION: u32 = 2;

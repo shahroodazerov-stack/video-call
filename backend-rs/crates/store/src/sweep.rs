@@ -122,14 +122,10 @@ pub(crate) fn sweep_mailbox(w: &mut W<'_>, now: i64, budget: &mut usize, cursor:
         Some((k, _)) if rows.len() == visit => crate::writer::successor(k).unwrap_or_default(),
         _ => Vec::new(),
     };
-    let mut n = 0;
-    for (rk, expired) in &rows {
-        if *expired && crate::mailbox::delete_row(w, rk)? {
-            n += 1;
-        }
-    }
-    *budget -= n as usize;
-    Ok(n)
+    let expired: Vec<[u8; 25]> = rows.into_iter().filter_map(|(rk, e)| e.then_some(rk)).collect();
+    let n = crate::mailbox::delete_rows(w, &expired)?;
+    *budget -= n;
+    Ok(n as u64)
 }
 
 impl Store {

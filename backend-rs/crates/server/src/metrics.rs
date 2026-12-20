@@ -144,6 +144,12 @@ impl Sources {
         o.metric("aether_store_operations_total", "counter", "Write operations applied.", s.ops);
         o.metric("aether_store_queue_depth", "gauge", "Writes waiting for the writer thread.", s.queue_depth);
         o.metric("aether_store_file_bytes", "gauge", "Database file size.", s.file_bytes);
+        o.metric(
+            "aether_store_mailbox_full_total",
+            "counter",
+            "Envelopes refused because the recipient device's mailbox was full.",
+            s.mailbox_full,
+        );
 
         let p = self.push.stats();
         o.labelled(
