@@ -36,7 +36,8 @@ import org.robolectric.RobolectricTestRunner
  * established 1:1 session: `Content` → chat_v1 dictionary codec → Double Ratchet (header encryption) →
  * `EncryptedMessage` → `ClientFrame` → `WireFrameCodec`, both for an isolated message and for the offline burst that
  * `OutboxProcessor` seals as one envelope. Prints the byte breakdown that LOW_BANDWIDTH_BENCHMARKS.md quotes. An isolated
- * frame does not meet the 140-byte target (ratchet header encryption alone adds 87 bytes, see gap G8), so that test
+ * frame does not meet the 140-byte target (the compact ratchet format still adds 60 bytes and the relay frame 48, see gap
+ * G8), so that test
  * pins the measured upper bound; the burst test asserts the 140-byte budget per message.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -132,8 +133,8 @@ class TextFrameWireSizeTest {
         /** Master prompt section 7: a 100-character encrypted text frame under 140 bytes. */
         const val BUDGET_BYTES = 140
 
-        /** Largest isolated frame measured for [MESSAGES] (217 B); see gap G8 in docs/HANDOFF.md. */
-        const val SINGLE_FRAME_BOUND = 217
+        /** Largest isolated frame measured for [MESSAGES] (190 B; 217 B before the compact ratchet header), gap G8. */
+        const val SINGLE_FRAME_BOUND = 190
         const val MESSAGE_ID = "01JFZ8Q4V6Y3W2X1N0M9K8J7H6"
 
         /** Realistic 100-character chat lines (ASCII; length asserted). */

@@ -4,6 +4,7 @@ import com.aether.core.common.ConstantTime
 import com.aether.core.crypto.DuplicateMessageException
 import com.aether.core.crypto.InvalidMessageException
 import com.aether.core.crypto.NoSessionException
+import com.aether.core.crypto.primitives.AesCtr
 import com.aether.core.crypto.primitives.AesGcm
 import com.aether.core.crypto.primitives.CryptoRandom
 import com.aether.core.crypto.primitives.Hkdf
@@ -31,6 +32,60 @@ internal class RatchetHeader(val dh: ByteArray, val pn: Int, val n: Int) {
     }
 }
 
+/**
+ * Compact header encoding for the v2 wire format: `dh(32) || uvarint(pn) || uvarint(n)` (34 bytes while both
+ * counters are below 128). Varints are canonical (shortest form) and capped at five bytes / [Int.MAX_VALUE].
+ */
+internal object CompactHeader {
+    private const val MAX_VARINT_BYTES = 5
+    const val MIN_BYTES = X25519.KEY_BYTES + 2
+    const val MAX_BYTES = X25519.KEY_BYTES + 2 * MAX_VARINT_BYTES
+    private const val LOW_BITS = 0x7f
+    private const val MORE = 0x80
+    private const val SHIFT = 7
+
+    fun serialize(header: RatchetHeader): ByteArray {
+        val out = java.io.ByteArrayOutputStream(MAX_BYTES)
+        out.write(header.dh)
+        varint(out, header.pn)
+        varint(out, header.n)
+        return out.toByteArray()
+    }
+
+    /** Parses a header at the start of [bytes]; returns it with its encoded length, or null if malformed. */
+    fun parsePrefix(bytes: ByteArray): Pair<RatchetHeader, Int>? {
+        if (bytes.size < MIN_BYTES) return null
+        val pn = readVarint(bytes, X25519.KEY_BYTES) ?: return null
+        val n = readVarint(bytes, pn.second) ?: return null
+        return RatchetHeader(bytes.copyOfRange(0, X25519.KEY_BYTES), pn.first, n.first) to n.second
+    }
+
+    private fun varint(out: java.io.ByteArrayOutputStream, value: Int) {
+        var v = value
+        while (v >= MORE) {
+            out.write((v and LOW_BITS) or MORE)
+            v = v ushr SHIFT
+        }
+        out.write(v)
+    }
+
+    /** Value and the offset after it; null when truncated, too long, non-canonical or above [Int.MAX_VALUE]. */
+    private fun readVarint(bytes: ByteArray, start: Int): Pair<Int, Int>? {
+        var value = 0L
+        var i = start
+        while (i < bytes.size && i - start < MAX_VARINT_BYTES) {
+            val b = bytes[i].toInt() and 0xff
+            value = value or ((b and LOW_BITS).toLong() shl (SHIFT * (i - start)))
+            i++
+            if (b and MORE == 0) {
+                val canonical = b != 0 || i - start == 1
+                return if (canonical && value <= Int.MAX_VALUE) value.toInt() to i else null
+            }
+        }
+        return null
+    }
+}
+
 /** Result of a ratchet operation: the successor state (persist it atomically) and the output. */
 class RatchetResult(val state: RatchetState, val output: ByteArray) {
     override fun toString(): String = "RatchetResult($state, output=${output.size}B)"
@@ -42,9 +97,18 @@ class RatchetResult(val state: RatchetState, val output: ByteArray) {
  * KDF_RK = HKDF-SHA256(salt = RK, ikm = DH output) → RK' || CK [|| NHK]
  * KDF_CK = (HMAC(CK, 0x02), HMAC(CK, 0x01)) → (CK', MK)
  * ENCRYPT(MK) = AES-256-GCM with key/nonce from HKDF(MK); AD = session AD || wire prefix || header bytes.
- * HENCRYPT(HK) = AES-256-GCM with a random 96-bit nonce over the 40-byte header.
  *
- * Wire format: `version(1) || mode(1) || header (40 bytes plain | 68 bytes encrypted) || ciphertext||tag`.
+ * Wire formats:
+ * - v1 plain (`0x31 0x00`): `version || mode || header(40) || ciphertext||tag`; AD = session AD || prefix || header.
+ * - v2 header-encrypted (`0x32`, every header-encryption session sends this): `version || hct || htag(8) ||
+ *   ciphertext||tag`, 59 bytes of overhead instead of 86. The body is sealed first with AD = session AD || version ||
+ *   compact header ([CompactHeader]); its 16-byte GCM tag (unique per message key) is the synthetic IV of
+ *   `hct = AES-256-CTR(HKDF(HK).enc, tag) ⊕ header`, and `htag = HMAC-SHA256(HKDF(HK).mac, version || tag || hct)`
+ *   truncated to 8 bytes picks the header key and authenticates the header before any ratchet step. Forging a header
+ *   needs the header key; flipping body or header bits breaks the MAC or the body tag.
+ * - v1 header-encrypted (`0x31 0x01`, accepted on receive only): header sealed with AES-256-GCM under HK with a random
+ *   nonce (68 bytes).
+ *
  * Out-of-order delivery is supported through a skipped-message-key cache bounded to [MAX_SKIP] keys per
  * gap and [MAX_SKIPPED_TOTAL] keys overall (oldest evicted first).
  */
@@ -86,15 +150,49 @@ class DoubleRatchet(private val random: SecureRandom = CryptoRandom.secure) {
         s.cks = nextCk
         val header = RatchetHeader(s.dhs.publicKey, s.pn, s.ns)
         s.ns += 1
-        val prefix = byteArrayOf(VERSION, if (s.headerEncryption) MODE_HE else MODE_PLAIN)
-        val headerBytes = if (s.headerEncryption) {
-            hencrypt(checkNotNull(s.hks) { "header key missing" }, header.serialize())
+        val output = if (s.headerEncryption) {
+            encryptCompact(checkNotNull(s.hks) { "header key missing" }, header, mk, plaintext, associatedData)
         } else {
-            header.serialize()
+            val prefix = byteArrayOf(VERSION, MODE_PLAIN)
+            val headerBytes = header.serialize()
+            prefix + headerBytes + messageEncrypt(mk, plaintext, associatedData + prefix + headerBytes)
         }
+        wipeAll(mk)
+        return RatchetResult(s, output)
+    }
+
+    /**
+     * Writes the v1 header-encrypted format that rc1 clients sent, so compatibility tests can prove such messages
+     * (still queued in mailboxes or outboxes after an upgrade) keep decrypting. Not used for sending.
+     */
+    internal fun encryptV1HeaderEncrypted(state: RatchetState, plaintext: ByteArray, associatedData: ByteArray): RatchetResult {
+        check(state.headerEncryption) { "v1 header encryption needs a header-encryption session" }
+        val s = state.copy()
+        val cks = s.cks ?: throw NoSessionException("sending chain not initialised (await first reply)")
+        val (nextCk, mk) = kdfCk(cks)
+        wipeAll(cks)
+        s.cks = nextCk
+        val header = RatchetHeader(s.dhs.publicKey, s.pn, s.ns)
+        s.ns += 1
+        val prefix = byteArrayOf(VERSION, MODE_HE)
+        val headerBytes = AesGcm.seal(checkNotNull(s.hks) { "header key missing" }, header.serialize(), HEADER_AD, random)
         val body = messageEncrypt(mk, plaintext, associatedData + prefix + headerBytes)
         wipeAll(mk)
         return RatchetResult(s, prefix + headerBytes + body)
+    }
+
+    private fun encryptCompact(hk: ByteArray, header: RatchetHeader, mk: ByteArray, plaintext: ByteArray, ad: ByteArray): ByteArray {
+        val headerPlain = CompactHeader.serialize(header)
+        val body = messageEncrypt(mk, plaintext, ad + COMPACT_PREFIX + headerPlain)
+        val tag = body.copyOfRange(body.size - AES_TAG, body.size)
+        val (encKey, macKey) = headerKeys(hk)
+        return try {
+            val hct = AesCtr.xor(encKey, tag, headerPlain)
+            val htag = HmacSha256.mac(macKey, COMPACT_PREFIX, tag, hct).copyOf(HEADER_MAC_BYTES)
+            COMPACT_PREFIX + hct + htag + body
+        } finally {
+            wipeAll(encKey, macKey)
+        }
     }
 
     /**
@@ -103,21 +201,37 @@ class DoubleRatchet(private val random: SecureRandom = CryptoRandom.secure) {
      * @throws DuplicateMessageException if the message key was already used.
      */
     fun decrypt(state: RatchetState, message: ByteArray, associatedData: ByteArray): RatchetResult {
-        if (message.size < 2 || message[0] != VERSION) throw InvalidMessageException("unknown ratchet message version")
-        val he = when (message[1]) {
+        if (message.isEmpty()) throw InvalidMessageException("empty ratchet message")
+        val s = state.copy()
+        val plaintext = when (message[0]) {
+            VERSION_COMPACT -> {
+                if (!state.headerEncryption) throw InvalidMessageException("ratchet mode mismatch")
+                if (message.size < COMPACT_MIN_BYTES) throw InvalidMessageException("ratchet message too short")
+                decryptHe(s) { hk -> openCompact(hk, message, associatedData) }
+            }
+            VERSION -> decryptV1(s, message, associatedData)
+            else -> throw InvalidMessageException("unknown ratchet message version")
+        }
+        return RatchetResult(s, plaintext)
+    }
+
+    private fun decryptV1(s: RatchetState, message: ByteArray, associatedData: ByteArray): ByteArray {
+        val he = when (message.getOrNull(1)) {
             MODE_PLAIN -> false
             MODE_HE -> true
             else -> throw InvalidMessageException("unknown ratchet mode")
         }
-        if (he != state.headerEncryption) throw InvalidMessageException("ratchet mode mismatch")
+        if (he != s.headerEncryption) throw InvalidMessageException("ratchet mode mismatch")
         val headerLen = if (he) ENCRYPTED_HEADER_BYTES else RatchetHeader.HEADER_BYTES
         if (message.size < 2 + headerLen + AES_TAG) throw InvalidMessageException("ratchet message too short")
         val headerBytes = message.copyOfRange(2, 2 + headerLen)
         val body = message.copyOfRange(2 + headerLen, message.size)
         val ad = associatedData + message.copyOfRange(0, 2) + headerBytes
-        val s = state.copy()
-        val plaintext = if (he) decryptHe(s, headerBytes, body, ad) else decryptPlain(s, headerBytes, body, ad)
-        return RatchetResult(s, plaintext)
+        return if (he) {
+            decryptHe(s) { hk -> hdecrypt(hk, headerBytes)?.let { Opened(it, body, ad) } }
+        } else {
+            decryptPlain(s, headerBytes, body, ad)
+        }
     }
 
     private fun decryptPlain(s: RatchetState, headerBytes: ByteArray, body: ByteArray, ad: ByteArray): ByteArray {
@@ -134,25 +248,49 @@ class DoubleRatchet(private val random: SecureRandom = CryptoRandom.secure) {
         return consume(nextReceivingKey(s), body, ad)
     }
 
-    private fun decryptHe(s: RatchetState, encHeader: ByteArray, body: ByteArray, ad: ByteArray): ByteArray {
+    /** A header opened under one header key, with the body and the AD the body was sealed with. */
+    private class Opened(val header: RatchetHeader, val body: ByteArray, val ad: ByteArray)
+
+    private fun decryptHe(s: RatchetState, open: (ByteArray) -> Opened?): ByteArray {
         val chainIds = s.skipped.values.map { it.chainId }.distinctBy { it.contentHashCode() }
         for (hk in chainIds) {
-            val header = hdecrypt(hk, encHeader) ?: continue
-            s.skipped.remove(SkippedKey.key(hk, header.n))?.let { return consume(it.messageKey, body, ad) }
+            val opened = open(hk) ?: continue
+            s.skipped.remove(SkippedKey.key(hk, opened.header.n))?.let { return consume(it.messageKey, opened.body, opened.ad) }
         }
-        val currentHeader = s.hkr?.let { hdecrypt(it, encHeader) }
-        val header: RatchetHeader
-        if (currentHeader != null) {
-            header = currentHeader
-            if (header.n < s.nr) throw DuplicateMessageException(header.n)
+        val current = s.hkr?.let(open)
+        val opened: Opened
+        if (current != null) {
+            opened = current
+            if (opened.header.n < s.nr) throw DuplicateMessageException(opened.header.n)
         } else {
-            header = s.nhkr?.let { hdecrypt(it, encHeader) } ?: throw InvalidMessageException("header authentication failed")
-            skipMessageKeys(s, header.pn)
-            dhRatchet(s, header)
+            opened = s.nhkr?.let(open) ?: throw InvalidMessageException("header authentication failed")
+            skipMessageKeys(s, opened.header.pn)
+            dhRatchet(s, opened.header)
         }
-        skipMessageKeys(s, header.n)
-        return consume(nextReceivingKey(s), body, ad)
+        skipMessageKeys(s, opened.header.n)
+        return consume(nextReceivingKey(s), opened.body, opened.ad)
     }
+
+    /** Opens a v2 header under [hk]: decrypts the longest possible header window, parses it, then checks the MAC. */
+    private fun openCompact(hk: ByteArray, message: ByteArray, associatedData: ByteArray): Opened? {
+        val tag = message.copyOfRange(message.size - AES_TAG, message.size)
+        val window = minOf(CompactHeader.MAX_BYTES, message.size - 1 - HEADER_MAC_BYTES - AES_TAG)
+        val (encKey, macKey) = headerKeys(hk)
+        try {
+            val plain = AesCtr.xor(encKey, tag, message.copyOfRange(1, 1 + window))
+            val (header, length) = CompactHeader.parsePrefix(plain) ?: return null
+            val hct = message.copyOfRange(1, 1 + length)
+            val htag = message.copyOfRange(1 + length, 1 + length + HEADER_MAC_BYTES)
+            if (!HmacSha256.verify(macKey, htag, COMPACT_PREFIX, tag, hct)) return null
+            val body = message.copyOfRange(1 + length + HEADER_MAC_BYTES, message.size)
+            return Opened(header, body, associatedData + COMPACT_PREFIX + plain.copyOfRange(0, length))
+        } finally {
+            wipeAll(encKey, macKey)
+        }
+    }
+
+    private fun headerKeys(hk: ByteArray): Pair<ByteArray, ByteArray> =
+        HmacSha256.mac(hk, HEADER_ENC_LABEL) to HmacSha256.mac(hk, HEADER_MAC_LABEL)
 
     private fun nextReceivingKey(s: RatchetState): ByteArray {
         val ckr = s.ckr ?: throw InvalidMessageException("receiving chain not initialised")
@@ -238,8 +376,6 @@ class DoubleRatchet(private val random: SecureRandom = CryptoRandom.secure) {
         }
     }
 
-    private fun hencrypt(hk: ByteArray, header: ByteArray): ByteArray = AesGcm.seal(hk, header, HEADER_AD, random)
-
     private fun hdecrypt(hk: ByteArray, encHeader: ByteArray): RatchetHeader? = try {
         RatchetHeader.parse(AesGcm.open(hk, encHeader, HEADER_AD))
     } catch (expected: InvalidMessageException) {
@@ -250,10 +386,19 @@ class DoubleRatchet(private val random: SecureRandom = CryptoRandom.secure) {
         const val MAX_SKIP = 2000
         const val MAX_SKIPPED_TOTAL = 2000
         const val VERSION: Byte = 0x31
+        const val VERSION_COMPACT: Byte = 0x32
         const val MODE_PLAIN: Byte = 0
         const val MODE_HE: Byte = 1
         const val ENCRYPTED_HEADER_BYTES = 12 + RatchetHeader.HEADER_BYTES + 16
         private const val AES_TAG = 16
+        const val HEADER_MAC_BYTES = 8
+
+        /** Fixed v2 overhead with both counters below 128: version, 34-byte header, header MAC, body tag. */
+        const val COMPACT_OVERHEAD_BYTES = 1 + CompactHeader.MIN_BYTES + HEADER_MAC_BYTES + AES_TAG
+        private const val COMPACT_MIN_BYTES = COMPACT_OVERHEAD_BYTES
+        private val COMPACT_PREFIX = byteArrayOf(VERSION_COMPACT)
+        private val HEADER_ENC_LABEL = "Aether_Ratchet_HeaderV2_Enc".toByteArray()
+        private val HEADER_MAC_LABEL = "Aether_Ratchet_HeaderV2_Mac".toByteArray()
         private const val INFO_ROOT = "Aether_Ratchet_RootChain"
         private const val INFO_MESSAGE = "Aether_Ratchet_MessageKeys"
         private val HEADER_AD = "Aether_Ratchet_Header".toByteArray()

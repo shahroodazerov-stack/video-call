@@ -6,6 +6,7 @@ import java.security.GeneralSecurityException
 import java.security.SecureRandom
 import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.IvParameterSpec
 import javax.crypto.spec.SecretKeySpec
 import org.bouncycastle.crypto.InvalidCipherTextException
 import org.bouncycastle.crypto.modes.ChaCha20Poly1305
@@ -95,5 +96,21 @@ object ChaChaPoly : Aead {
         val n = cipher.processBytes(input, 0, input.size, out, 0)
         val total = n + cipher.doFinal(out, n)
         return if (total == out.size) out else out.copyOf(total)
+    }
+}
+
+/**
+ * AES-256-CTR keystream XOR (no authentication: callers MAC the output). Used for the compact ratchet header, where
+ * the 16-byte initial counter block is the body's AES-GCM tag (a synthetic IV), so no nonce travels on the wire.
+ */
+object AesCtr {
+    const val IV_BYTES = 16
+
+    fun xor(key: ByteArray, iv: ByteArray, input: ByteArray): ByteArray {
+        if (key.size != Aead.KEY_BYTES) throw InvalidKeyException("AES-256 key must be 32 bytes")
+        if (iv.size != IV_BYTES) throw InvalidKeyException("CTR initial counter block must be 16 bytes")
+        val cipher = Cipher.getInstance("AES/CTR/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"), IvParameterSpec(iv))
+        return cipher.doFinal(input)
     }
 }

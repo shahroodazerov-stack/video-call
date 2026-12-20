@@ -210,10 +210,12 @@ per-address lock; `PersistentSessionStore` keeps the records in the hardware-sea
 
 ### 3.2 Double Ratchet with header encryption (phase 045)
 
-`DoubleRatchet.kt` follows the Signal specification with the header-encryption variant: every message carries a
-2-byte version/mode prefix, a 68-byte AES-GCM-sealed header (12-byte nonce, 40-byte header, 16-byte tag) and an
-AES-256-GCM body whose key and nonce are derived from the chain's message key. Skipped keys are bounded. The exact
-on-the-wire cost (87 bytes of ratchet overhead per message) is measured in
+`DoubleRatchet.kt` follows the Signal specification with the header-encryption variant. The body is AES-256-GCM
+with key and nonce derived from the chain's message key; the header (ratchet key and varint counters, 34 bytes) is
+encrypted with AES-256-CTR under a key derived from the header key, using the body's GCM tag as a synthetic IV, and
+authenticated with an 8-byte HMAC that also selects the header key. Version 1 messages (a 68-byte AES-GCM-sealed
+header with a random nonce) are still accepted. Skipped keys are bounded. The exact on-the-wire cost (60 bytes of
+ratchet overhead per message, 87 in v1) is measured in
 [`LOW_BANDWIDTH_BENCHMARKS.md`](LOW_BANDWIDTH_BENCHMARKS.md#1-text-messages).
 
 ### 3.3 Sender Keys for groups and stories (phases 048, 110, 161)

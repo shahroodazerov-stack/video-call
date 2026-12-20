@@ -151,4 +151,70 @@ class DoubleRatchetTest {
     }
 
     private fun containsSub(h: ByteArray, n: ByteArray) = (0..h.size - n.size).any { i -> n.indices.all { h[i + it] == n[it] } }
+
+    @org.junit.jupiter.api.Test
+    fun `header-encrypted messages use the compact format and fit its overhead`() {
+        val p = Pair(true)
+        val msg = p.aliceSends("hello")
+        assertEquals(DoubleRatchet.VERSION_COMPACT, msg[0])
+        assertEquals(DoubleRatchet.COMPACT_OVERHEAD_BYTES + "hello".length, msg.size)
+        assertEquals("hello", p.bobReceives(msg))
+    }
+
+    @org.junit.jupiter.api.Test
+    fun `every flipped bit of a compact message is rejected without touching the state`() {
+        val p = Pair(true)
+        assertEquals("a0", p.bobReceives(p.aliceSends("a0")))
+        val msg = p.aliceSends("payload")
+        for (i in msg.indices) {
+            for (bit in 0 until 8) {
+                val bad = msg.copyOf().also { it[i] = (it[i].toInt() xor (1 shl bit)).toByte() }
+                assertThrows<InvalidMessageException>("byte $i bit $bit") { ratchet.decrypt(p.bob, bad, ad) }
+            }
+        }
+        assertThrows<InvalidMessageException> { ratchet.decrypt(p.bob, msg.copyOf(msg.size - 1), ad) }
+        assertThrows<InvalidMessageException> { ratchet.decrypt(p.bob, msg, "other AD".toByteArray()) }
+        assertEquals("payload", p.bobReceives(msg))
+    }
+
+    @org.junit.jupiter.api.Test
+    fun `counters past one varint byte round trip, out of order`() {
+        val p = Pair(true)
+        val sent = (0 until 300).map { p.aliceSends("m$it") }
+        assertEquals(DoubleRatchet.COMPACT_OVERHEAD_BYTES + 1 + "m299".length, sent[299].size)
+        assertEquals("m299", p.bobReceives(sent[299]))
+        assertEquals("m130", p.bobReceives(sent[130]))
+        assertEquals("m0", p.bobReceives(sent[0]))
+        assertEquals("b", p.aliceReceives(p.bobSends("b")))
+        assertEquals("next", p.bobReceives(p.aliceSends("next")))
+        assertEquals("m5", p.bobReceives(sent[5]))
+    }
+
+    @org.junit.jupiter.api.Test
+    fun `v1 header-encrypted messages from rc1 senders still decrypt, mixed with compact ones`() {
+        val p = Pair(true)
+        val legacy = ratchet.encryptV1HeaderEncrypted(p.alice, "old".toByteArray(), ad).also { p.alice = it.state }.output
+        assertEquals(DoubleRatchet.VERSION, legacy[0])
+        assertEquals(DoubleRatchet.MODE_HE, legacy[1])
+        val compact = p.aliceSends("new")
+        assertEquals("new", p.bobReceives(compact))
+        assertEquals("old", p.bobReceives(legacy))
+        assertEquals("reply", p.aliceReceives(p.bobSends("reply")))
+        assertThrows<InvalidMessageException> { ratchet.decrypt(Pair(false).bob, compact, ad) }
+    }
+
+    @org.junit.jupiter.api.Test
+    fun `compact header varints are canonical and bounded`() {
+        val dh = ByteArray(X25519.KEY_BYTES) { 7 }
+        for (value in listOf(0, 1, 127, 128, 16_383, 16_384, Int.MAX_VALUE)) {
+            val bytes = CompactHeader.serialize(RatchetHeader(dh, value, 3))
+            val (header, length) = checkNotNull(CompactHeader.parsePrefix(bytes + byteArrayOf(9, 9)))
+            assertEquals(value, header.pn)
+            assertEquals(3, header.n)
+            assertEquals(bytes.size, length)
+        }
+        assertEquals(null, CompactHeader.parsePrefix(dh + byteArrayOf(0x80.toByte(), 0x00, 0x01)))
+        assertEquals(null, CompactHeader.parsePrefix(dh + byteArrayOf(0xff.toByte(), 0xff.toByte(), 0xff.toByte(), 0xff.toByte(), 0x0f, 0)))
+        assertEquals(null, CompactHeader.parsePrefix(dh + byteArrayOf(0x80.toByte())))
+    }
 }

@@ -31,28 +31,32 @@ Targets come from the definition-of-done matrix in [`docs/MASTER_PROMPT.md`](doc
 
 It seals five realistic 100-character chat lines exactly the way `SessionEnvelopeSealer` does on an established 1:1
 session: `Content{text}` → chat_v1 dictionary codec → Double Ratchet with header encryption → `EncryptedMessage` →
-`ClientFrame` → `WireFrameCodec`. Results from the run recorded in this phase:
+`ClientFrame` → `WireFrameCodec`. Results with the compact (v2) ratchet header of rework R008; the phase 196 run
+with the v1 header is in brackets:
 
 | Message | `Content` | After dictionary codec | Ratchet ciphertext | `ClientFrame` on the wire |
 |---|---|---|---|---|
-| 1 | 102 B | 66 B | 153 B | 202 B |
-| 2 | 102 B | 52 B | 139 B | 186 B |
-| 3 | 102 B | 66 B | 153 B | 202 B |
-| 4 | 102 B | 66 B | 153 B | 202 B |
-| 5 | 102 B | 81 B | 168 B | 217 B |
+| 1 | 102 B | 66 B | 126 B (153) | 174 B (202) |
+| 2 | 102 B | 52 B | 112 B (139) | 160 B (186) |
+| 3 | 102 B | 66 B | 126 B (153) | 174 B (202) |
+| 4 | 102 B | 66 B | 126 B (153) | 174 B (202) |
+| 5 | 102 B | 81 B | 141 B (168) | 190 B (217) |
 
-**Minimum 186 B, median 202 B, maximum 217 B.** Stream transports add a 4-byte length prefix. Where the bytes go:
+**Minimum 160 B, median 174 B, maximum 190 B** (13.5 % less than v1). Stream transports add a 4-byte length prefix.
+Where the bytes go:
 
 | Layer | Bytes | Source |
 |---|---|---|
 | Dictionary-compressed `Content` | 52–81 | `ZstdDictionaryCompressor` (1-byte codec header included) |
-| Ratchet overhead | **87** | 1 B message type, 2 B version/mode, 68 B encrypted header (12 B nonce + 40 B header + 16 B tag), 16 B body tag (`DoubleRatchet.kt`) |
+| Ratchet overhead | **60** (v1: 87) | 1 B message type, 1 B version, 34 B encrypted header (32 B ratchet key + varint counters, AES-CTR under the body tag as synthetic IV), 8 B header MAC, 16 B body tag (`DoubleRatchet.kt`) |
 | `EncryptedMessage` fields | 43 | 16 B envelope ULID, 16 B recipient ULID, device, type, length prefixes |
 | `ClientFrame` + codec header | 6 | `seq`, oneof tag and length, 1-byte codec header (ciphertext does not compress, so the frame goes raw) |
 
-**Verdict: an isolated 100-character message does not meet the < 140 B target.** The ratchet overhead from header
-encryption and the two 16-byte identifiers already use 119 bytes before any text is counted. The test pins the
-measured upper bound (217 B), so any growth fails the build. This is gap **G8** in
+**Verdict: an isolated 100-character message does not meet the < 140 B target.** The ratchet overhead and the two
+16-byte identifiers still use 92 bytes before any text is counted, leaving 48 B for 100 characters (3.8 bits per
+character, beyond a static dictionary on short text). Getting there would need a new relay frame without the
+envelope and recipient identifiers, which both gateways use for de-duplication and routing. The test pins the
+measured upper bound (190 B), so any growth fails the build. This is gap **G8** in
 [`docs/HANDOFF.md`](docs/HANDOFF.md#5-known-gaps--risks).
 
 ### 1.2 The same messages in an offline burst
@@ -62,7 +66,7 @@ them as one `EnvelopeBurst`. The test's second case measures the five messages a
 
 | Burst plaintext | After dictionary codec | Ratchet ciphertext | `ClientFrame` | Per message |
 |---|---|---|---|---|
-| 614 B | 298 B (51.5 % saved) | 385 B | 434 B | **86.8 B** |
+| 614 B | 298 B (51.5 % saved) | 358 B (v1: 385) | 407 B (v1: 434) | **81.4 B** (v1: 86.8) |
 
 The test asserts the per-message cost stays below 140 B.
 
