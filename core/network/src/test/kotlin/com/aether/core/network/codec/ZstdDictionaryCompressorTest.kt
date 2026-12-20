@@ -89,6 +89,21 @@ class ZstdDictionaryCompressorTest {
     }
 
     @Test
+    fun `random looking payloads skip the compressor while structured ones do not`() {
+        val random = Random(7)
+        for (n in listOf(49, 64, 115, 300, 1000, 4096)) {
+            assertTrue(ZstdDictionaryCompressor.looksIncompressible(random.nextBytes(n)), "$n random bytes")
+        }
+        val text = "hey, are we still on for dinner tonight? I can bring dessert if you want ".repeat(8).encodeToByteArray()
+        assertTrue(!ZstdDictionaryCompressor.looksIncompressible(text))
+        assertTrue(!ZstdDictionaryCompressor.looksIncompressible(ByteArray(500)))
+        val mixed = text.copyOf(300) + random.nextBytes(300)
+        assertTrue(!ZstdDictionaryCompressor.looksIncompressible(mixed))
+        // Every held-out chat burst still gets a compression attempt.
+        assertTrue(fixtureBursts().none { ZstdDictionaryCompressor.looksIncompressible(it) })
+    }
+
+    @Test
     fun `serialized Content bursts built on device round trip and shrink`() {
         val texts = listOf(
             "hey are you still coming tonight?",

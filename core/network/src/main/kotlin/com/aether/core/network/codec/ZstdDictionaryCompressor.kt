@@ -35,9 +35,12 @@ class ZstdDictionaryCompressor(
         require(currentVersion in 1..FrameHeader.MAX_DICT_VERSION) { "dictionary version must be 1..15" }
     }
 
-    /** Frames [payload]: compressed with the current dictionary if it is > 48 bytes and shrinks, raw otherwise. */
+    /**
+     * Frames [payload]: compressed with the current dictionary if it is > 48 bytes, does not look like random data
+     * (see [looksIncompressible]) and shrinks; raw otherwise.
+     */
     fun encode(payload: ByteArray): ByteArray {
-        if (payload.size > FrameHeader.MIN_COMPRESS_SIZE) {
+        if (payload.size > FrameHeader.MIN_COMPRESS_SIZE && !looksIncompressible(payload)) {
             val dict = dictionary(currentVersion)
             if (dict != null) {
                 val body = ZstdCompressCtx().use { ctx ->
@@ -122,5 +125,26 @@ class ZstdDictionaryCompressor(
         const val DEFAULT_LEVEL = 19
         const val DEFAULT_MAX_DECODED = 4 shl 20
         private const val MIN_FRAME_BODY = 5
+        private const val ENTROPY_SAMPLE = 1024
+        private const val RANDOM_LIKENESS = 0.9
+
+        /**
+         * Whether [payload] is (almost) uniformly random, as a transport frame wrapping ciphertext is, so zstd cannot
+         * shrink it. Compares the distinct byte values in the first KiB with what random bytes of that length show
+         * (`256·(1−(255/256)ⁿ)`); structured or text payloads use markedly fewer. Skipping level-19 compression of
+         * such frames saves CPU and battery on every send without changing any frame that would have shrunk in
+         * practice. Same rule as the Rust gateway's codec.
+         */
+        fun looksIncompressible(payload: ByteArray): Boolean {
+            val n = minOf(payload.size, ENTROPY_SAMPLE)
+            val seen = LongArray(4)
+            for (i in 0 until n) {
+                val b = payload[i].toInt() and 0xff
+                seen[b ushr 6] = seen[b ushr 6] or (1L shl (b and 63))
+            }
+            val distinct = seen.sumOf { java.lang.Long.bitCount(it) }
+            val expected = 256.0 * (1.0 - Math.pow(255.0 / 256.0, n.toDouble()))
+            return distinct >= RANDOM_LIKENESS * expected
+        }
     }
 }
