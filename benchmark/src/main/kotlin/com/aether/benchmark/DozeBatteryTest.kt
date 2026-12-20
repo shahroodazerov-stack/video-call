@@ -31,8 +31,19 @@ class DozeBatteryTest {
     fun setUp() {
         BenchmarkFixture.prepare()
         shell("am force-stop ${BenchmarkFixture.PACKAGE}")
-        shell("monkey -p ${BenchmarkFixture.PACKAGE} -c android.intent.category.LAUNCHER 1")
-        check(device.wait(Until.hasObject(By.res("home-list")), LAUNCH_TIMEOUT_MS)) { "Home did not appear" }
+        // A freshly booted emulator can still be asleep or on the keyguard, where the launch never surfaces.
+        device.wakeUp()
+        shell("wm dismiss-keyguard")
+        val launched = (1..LAUNCH_ATTEMPTS).any {
+            shell("monkey -p ${BenchmarkFixture.PACKAGE} -c android.intent.category.LAUNCHER 1")
+            device.wait(Until.hasObject(By.res("home-list")), LAUNCH_TIMEOUT_MS)
+        }
+        if (!launched) {
+            InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")?.let { dir ->
+                device.dumpWindowHierarchy(File(dir, "doze-launch-window.xml"))
+            }
+        }
+        check(launched) { "Home did not appear" }
         // Let startup work (relay connect attempts, WorkManager scheduling) settle before measuring.
         Thread.sleep(SETTLE_MS)
         device.pressHome()
@@ -84,7 +95,8 @@ class DozeBatteryTest {
         const val WINDOW_ARG = "aether.doze.windowMinutes"
         const val DEFAULT_WINDOW_MINUTES = 10L
         const val MILLIS_PER_MINUTE = 60_000L
-        const val LAUNCH_TIMEOUT_MS = 20_000L
+        const val LAUNCH_TIMEOUT_MS = 45_000L
+        const val LAUNCH_ATTEMPTS = 2
         const val SETTLE_MS = 15_000L
     }
 }
