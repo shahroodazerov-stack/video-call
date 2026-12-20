@@ -173,6 +173,15 @@ private fun secondLine(row: ChatRowUi): SecondLine {
             }
             SecondLine(sender, body, live = false, draft = false)
         }
+        is ChatPreview.TimerNotice -> {
+            val body = stringResource(if (preview.on) R.string.home_preview_timer_on else R.string.home_preview_timer_off)
+            val sender = when {
+                preview.fromSelf -> stringResource(R.string.home_you) + ":"
+                preview.sender != null -> preview.sender + ":"
+                else -> null
+            }
+            SecondLine(sender, body, live = false, draft = false)
+        }
     }
 }
 

@@ -4,6 +4,7 @@ import com.aether.core.database.entity.UserEntity
 import com.aether.core.database.model.ChatType
 import com.aether.core.database.model.MessageStatus
 import com.aether.core.database.model.MessageType
+import com.aether.core.database.model.SystemEvent
 import com.aether.core.database.relation.ChatListItem
 import com.aether.core.designsystem.avatar.AvatarUiModel
 import com.aether.core.designsystem.icon.MessageTickStatus
@@ -63,6 +64,11 @@ class ChatRowMapper(private val zone: ZoneId, private val locale: Locale) {
         val preview = when {
             last == null -> ChatPreview.Empty
             last.isRevoked -> ChatPreview.Deleted
+            last.systemEvent == SystemEvent.DISAPPEARING_TIMER -> ChatPreview.TimerNotice(
+                on = last.systemValue != null,
+                fromSelf = last.isOutgoing,
+                sender = if (kind == ChatKind.Group && !last.isOutgoing) last.senderUserId?.let { names[it]?.displayName } else null,
+            )
             else -> ChatPreview.Message(
                 kind = previewKind(last.type),
                 text = MessageText.of(last.type, last.body)?.lineSequence()?.firstOrNull { it.isNotBlank() }?.trim()?.take(MAX_PREVIEW),
@@ -97,7 +103,7 @@ class ChatRowMapper(private val zone: ZoneId, private val locale: Locale) {
             pinned = chat.pinnedAt != null,
             draft = item.draft?.text?.trim()?.takeIf { it.isNotEmpty() }?.take(MAX_PREVIEW),
             activity = live,
-            tick = last?.takeIf { it.isOutgoing && !it.isRevoked }?.status?.let(::tick),
+            tick = last?.takeIf { it.isOutgoing && !it.isRevoked && it.type != MessageType.SYSTEM }?.status?.let(::tick),
             archived = chat.isArchived,
         )
     }

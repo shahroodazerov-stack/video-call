@@ -8,6 +8,7 @@ import com.aether.core.database.entity.UserEntity
 import com.aether.core.database.model.ChatType
 import com.aether.core.database.model.MessageStatus
 import com.aether.core.database.model.MessageType
+import com.aether.core.database.model.SystemEvent
 import com.aether.core.database.relation.ChatListItem
 import com.aether.core.designsystem.icon.MessageTickStatus
 import com.aether.core.sync.chat.ChatActivity
@@ -81,6 +82,18 @@ class ChatRowMapperTest {
         assertEquals(LiveActivity(ActivityKind.RecordingVoice, "Grace"), row.activity)
         assertNull(row.tick)
         assertEquals(setOf("grace"), ChatRowMapper.nameIds(listOf(item(group, message(false))), emptyMap()))
+    }
+
+    @Test
+    fun `a disappearing-timer notice previews as the change, with its author and no tick`() {
+        val notice = message(outgoing = false, MessageType.SYSTEM, body = null)
+            .copy(systemEvent = SystemEvent.DISAPPEARING_TIMER, systemValue = 3_600L)
+        val group = mapper.map(item(chat(ChatType.GROUP), notice), now, null, mapOf("grace" to grace), "me")
+        assertEquals(ChatPreview.TimerNotice(on = true, fromSelf = false, sender = "Grace"), group.preview)
+        val off = notice.copy(isOutgoing = true, senderUserId = "me", status = MessageStatus.SENT, systemValue = null)
+        val mine = mapper.map(item(chat(), off), now, null, emptyMap(), "me")
+        assertEquals(ChatPreview.TimerNotice(on = false, fromSelf = true, sender = null), mine.preview)
+        assertNull(mine.tick)
     }
 
     @Test

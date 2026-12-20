@@ -3,8 +3,11 @@ package com.aether.core.sync.inbound
 import com.aether.core.common.id.Ulid
 import com.aether.core.database.model.ChatType
 import com.aether.core.database.model.MessageStatus
+import com.aether.core.database.model.MessageType
 import com.aether.core.proto.WireIds.toUlidOrNull
 import com.aether.core.proto.wire.Content
+import com.aether.core.proto.wire.DisappearingTimer
+import com.aether.core.proto.wire.Edit
 import com.aether.core.proto.wire.EncryptedMessage
 import com.aether.core.sync.crdt.CrdtOperationApplier
 import com.aether.core.sync.groups.Device
@@ -72,6 +75,7 @@ class OwnDeviceCopyTest {
             db.messageDao(),
             CrdtOperationApplier(
                 db.messageDao(), db.reactionDao(), db.pollDao(), db.checklistDao(), device.hlc, db.pinDao(), db.chatDao(), db.groupDao(),
+                selfUserId = { device.userId },
             ),
             polls = db.pollDao(),
         ) { device.userId }
@@ -131,7 +135,34 @@ class OwnDeviceCopyTest {
         assertFalse("nothing became a direct chat", alice2.db.chatDao().findDirectChat(alice.userId) != null)
     }
 
+    @Test
+    fun `a 1-1 timer change and an edit made on one device apply to the same chat on the other`() = runBlocking {
+        network.connectAll()
+        val sentId = id()
+        applyOn(alice2, open(alice2, seal(text("see you at 5"), listOf(bob.userId), sentId).copyFor(alice2)))
+        val chat = alice2.db.chatDao().findDirectChat(bob.userId)!!
+
+        val timer = Content.newBuilder().setDisappearingTimer(DisappearingTimer.newBuilder().setSeconds(HOUR)).build()
+        val timerId = alice.hlc.nextOperationId()
+        applyOn(alice2, open(alice2, seal(timer.toByteArray(), listOf(bob.userId), timerId).copyFor(alice2)))
+        assertEquals(HOUR.toLong(), alice2.db.chatDao().get(chat.id)!!.disappearingTimerSeconds)
+        val notice = alice2.db.messageDao().get(timerId)!!
+        assertEquals(chat.id, notice.chatId)
+        assertEquals(MessageType.SYSTEM, notice.type)
+        assertTrue("my own change reads as mine", notice.isOutgoing)
+
+        val edit = Content.newBuilder().setEdit(
+            Edit.newBuilder().setTargetId(ByteString.copyFrom(sentId.toBytes())).setText("see you at 6"),
+        ).build()
+        val editId = alice.hlc.nextOperationId()
+        applyOn(alice2, open(alice2, seal(edit.toByteArray(), listOf(bob.userId), editId).copyFor(alice2)))
+        assertEquals("see you at 6", alice2.db.messageDao().get(sentId)!!.body)
+        assertEquals(0, alice2.db.chatDao().get(chat.id)!!.unreadCount)
+        assertNull("no chat with the account itself", alice2.db.chatDao().findDirectChat(alice.userId))
+    }
+
     private companion object {
+        const val HOUR = 3_600
         const val SENT_AT = 1_700_000_000_000L
     }
 }

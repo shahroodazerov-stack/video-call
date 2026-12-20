@@ -102,4 +102,6 @@
     <string name="search_filter_documents">Documents</string>
     <string name="search_filter_audio">Audio</string>
     <string name="search_filter_unread">Unread</string>
+    <string name="home_preview_timer_on">Set disappearing messages</string>
+    <string name="home_preview_timer_off">Turned off disappearing messages</string>
 </resources>
