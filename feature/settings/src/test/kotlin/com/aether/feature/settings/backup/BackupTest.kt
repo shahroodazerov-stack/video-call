@@ -48,6 +48,9 @@ private class MemoryBlobStore : BackupBlobStore {
     }
     override suspend fun get(name: String): ByteArray = blobs[name]?.copyOf() ?: throw java.io.FileNotFoundException(name)
     override suspend fun list(prefix: String) = blobs.keys.filter { it.startsWith(prefix) }
+    override suspend fun delete(name: String) {
+        blobs.remove(name)
+    }
 }
 
 private class RecordingScheduler : BackupScheduler {

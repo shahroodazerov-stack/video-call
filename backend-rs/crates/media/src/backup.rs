@@ -1,4 +1,5 @@
-//! The encrypted backup object store (contract 04 §2): one opaque namespace per account.
+//! The encrypted backup object store (contract 04 §2): one opaque namespace per account. Objects are stored,
+//! checked, read, listed and deleted; clients delete the chunks and manifests of retired backup generations.
 
 use crate::blobs::{self, BlobError, Blobs};
 use crate::{MAX_BACKUP_OBJECT, MediaService, body};
@@ -198,6 +199,21 @@ impl MediaService {
             h.insert(http::header::CONTENT_LENGTH, v);
         }
         r
+    }
+
+    /// Deletes one object (idempotent: a missing object is 204 too), so a client can retire old backup generations
+    /// and stay under its quota.
+    pub(crate) async fn backup_delete(self: Arc<Self>, req: Request, params: Params) -> Response {
+        let p = match self.principal(&req) {
+            Ok(p) => p,
+            Err(r) => return r,
+        };
+        let Some(path) = self.object_path(&p, params.get("name")) else { return invalid_name() };
+        let blobs = self.blobs.clone();
+        match blobs::blocking(move || blobs.remove_all(&[path])).await {
+            Ok(()) => bare(StatusCode::NO_CONTENT),
+            Err(_) => internal("delete object"),
+        }
     }
 
     pub(crate) async fn backup_list(self: Arc<Self>, req: Request, _params: Params) -> Response {

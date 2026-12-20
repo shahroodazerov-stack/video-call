@@ -162,5 +162,6 @@ pub fn routes(svc: &Arc<MediaService>, r: &mut Router) {
     // answers HEAD.
     route!("HEAD /v1/backup/objects/{name...}", backup_head);
     route!("GET /v1/backup/objects/{name...}", backup_get);
+    route!("DELETE /v1/backup/objects/{name...}", backup_delete);
     route!("GET /v1/backup/list", backup_list);
 }

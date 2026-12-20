@@ -428,3 +428,32 @@ async fn backup_objects_are_bounded_by_the_account_quota() {
     e.svc.set_backup_quota(0);
     assert_eq!(put(&bob, "chunk/b", 1000).await.0, 204);
 }
+
+#[tokio::test]
+async fn deleting_backup_objects_frees_the_quota_and_is_idempotent() {
+    let e = env();
+    e.svc.set_backup_quota(100);
+    let (_, alice) = e.user(33).await;
+    let (_, bob) = e.user(34).await;
+    let long = format!("chunk/{}", "a".repeat(240));
+    for (name, n) in [("chunk/a", 60), (long.as_str(), 30)] {
+        let r = e.call("PUT", &format!("/v1/backup/objects/{name}"), Some(&alice), &[], vec![7; n]).await;
+        assert_eq!(r.status, 204, "{name}");
+    }
+    assert_eq!(e.call("PUT", "/v1/backup/objects/chunk/b", Some(&alice), &[], vec![7; 60]).await.status, 413);
+    // Another account's delete of the same name touches only its own namespace.
+    assert_eq!(e.call("DELETE", "/v1/backup/objects/chunk/a", Some(&bob), &[], vec![]).await.status, 204);
+    assert_eq!(e.call("HEAD", "/v1/backup/objects/chunk/a", Some(&alice), &[], vec![]).await.status, 200);
+    for name in ["chunk/a", long.as_str(), "chunk/a"] {
+        let r = e.call("DELETE", &format!("/v1/backup/objects/{name}"), Some(&alice), &[], vec![]).await;
+        assert_eq!(r.status, 204, "{name}");
+        let r = e.call("HEAD", &format!("/v1/backup/objects/{name}"), Some(&alice), &[], vec![]).await;
+        assert_eq!(r.status, 404, "{name}");
+    }
+    let r = e.call("GET", "/v1/backup/list", Some(&alice), &[], vec![]).await;
+    assert_eq!(r.body, b"{\"names\":[]}\n");
+    assert_eq!(e.call("PUT", "/v1/backup/objects/chunk/b", Some(&alice), &[], vec![7; 100]).await.status, 204);
+    assert_eq!(e.call("DELETE", "/v1/backup/objects/chunk/a..b", Some(&alice), &[], vec![]).await.status, 400);
+    assert_eq!(e.call("DELETE", "/v1/backup/objects/chunk/b", None, &[], vec![]).await.status, 401);
+    assert_eq!(e.call("HEAD", "/v1/backup/objects/chunk/b", Some(&alice), &[], vec![]).await.status, 200);
+}

@@ -6,6 +6,7 @@
 //	GET  /v1/backup/objects/{name...}   fetch
 //	HEAD /v1/backup/objects/{name...}   existence (chunk de-duplication)
 //	GET  /v1/backup/list?prefix=...     names under a prefix, sorted
+//	DELETE /v1/backup/objects/{name...} remove (idempotent; clients retire old backup generations)
 //
 // The whole namespace is erased when the account is deleted (PurgeAccount).
 package backup
@@ -58,6 +59,7 @@ func (s *Service) Routes(mux *http.ServeMux, authn func(http.Handler) http.Handl
 	mux.Handle("PUT /v1/backup/objects/{name...}", authn(http.HandlerFunc(s.put)))
 	mux.Handle("HEAD /v1/backup/objects/{name...}", authn(http.HandlerFunc(s.head)))
 	mux.Handle("GET /v1/backup/objects/{name...}", authn(http.HandlerFunc(s.get)))
+	mux.Handle("DELETE /v1/backup/objects/{name...}", authn(http.HandlerFunc(s.remove)))
 	mux.Handle("GET /v1/backup/list", authn(http.HandlerFunc(s.list)))
 }
 
@@ -156,6 +158,19 @@ func (s *Service) get(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = w.Write(b)
+}
+
+// remove deletes one object; a missing object is 204 too, so a retried delete is harmless.
+func (s *Service) remove(w http.ResponseWriter, r *http.Request) {
+	key, ok := objectKey(w, r)
+	if !ok {
+		return
+	}
+	if err := s.Objects.Delete(r.Context(), []string{key}); err != nil {
+		httpx.WriteError(w, http.StatusInternalServerError, "internal", "delete object")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 type listResponse struct {

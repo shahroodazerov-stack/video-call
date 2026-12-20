@@ -23,6 +23,10 @@ class InMemoryBackupBlobStore : BackupBlobStore {
     override suspend fun get(name: String): ByteArray = objects[name]?.copyOf() ?: throw IOException("missing object")
 
     override suspend fun list(prefix: String) = objects.keys.filter { it.startsWith(prefix) }.sorted()
+
+    override suspend fun delete(name: String) {
+        objects.remove(name)
+    }
 }
 
 class FakeSnapshotSource(var streams: Map<String, ByteArray>, var media: List<MediaManifestEntry> = emptyList()) : BackupSnapshotSource {

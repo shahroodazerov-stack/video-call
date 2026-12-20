@@ -15,6 +15,9 @@ interface BackupBlobStore {
     suspend fun get(name: String): ByteArray
 
     suspend fun list(prefix: String): List<String>
+
+    /** Removes [name]; removing a missing object succeeds. */
+    suspend fun delete(name: String)
 }
 
 /** One logical stream of the snapshot (e.g. "db" = SQLCipher export, "prefs"). */
@@ -89,4 +92,6 @@ data class BackupResult(
     val reusedChunks: Int,
     val uploadedBytes: Long,
     val merkleRoot: ByteArray,
+    val retiredGenerations: Int = 0,
+    val deletedChunks: Int = 0,
 )

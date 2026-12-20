@@ -56,6 +56,10 @@ class BackupStorageTest {
                     response(204)
                 }
                 request.method == "HEAD" -> response(if (name in objects) 200 else 404)
+                request.method == "DELETE" -> {
+                    objects.remove(name)
+                    response(204)
+                }
                 else -> objects[name]?.let(::ok) ?: response(404, """{"code":"not_found"}""".toByteArray())
             }
         }
@@ -88,6 +92,10 @@ class BackupStorageTest {
         assertArrayEquals(byteArrayOf(1, 2), store.get("chunk/ab"))
         store.put("manifest/01", byteArrayOf(3))
         assertEquals(listOf("chunk/ab"), store.list("chunk/"))
+        store.delete("chunk/ab")
+        store.delete("chunk/ab")
+        assertFalse(store.exists("chunk/ab"))
+        assertEquals(listOf("manifest/01"), store.list(""))
         try {
             store.get("chunk/missing")
             error("expected FileNotFoundException")

@@ -10,7 +10,6 @@ import com.aether.core.crypto.MalformedDataException
 import com.aether.core.crypto.WrongBackupKeyException
 import com.aether.core.crypto.primitives.Sha
 import com.aether.core.crypto.primitives.wipeAll
-import com.aether.core.crypto.util.ByteReader
 import com.aether.core.crypto.util.MerkleTree
 import com.github.luben.zstd.Zstd
 import com.github.luben.zstd.ZstdException
@@ -60,7 +59,8 @@ class BackupRestorer(
     private val dispatchers: AetherDispatchers,
 ) {
     /** Reads the (unencrypted) KDF descriptor so the UI knows whether to ask for a recovery key or a passkey. */
-    suspend fun descriptor(backupIdHex: String? = null): KdfDescriptor = parseBlob(fetchManifestBlob(resolveId(backupIdHex))).descriptor
+    suspend fun descriptor(backupIdHex: String? = null): KdfDescriptor =
+        BackupFormat.parseManifestBlob(fetchManifestBlob(resolveId(backupIdHex))).descriptor
 
     suspend fun restore(
         credential: BackupCredential,
@@ -69,7 +69,7 @@ class BackupRestorer(
         onProgress: (restored: Long, total: Long) -> Unit = { _, _ -> },
     ): RestoreResult = withContext(dispatchers.io) {
         val id = resolveId(backupIdHex)
-        val parsed = parseBlob(fetchManifestBlob(id))
+        val parsed = BackupFormat.parseManifestBlob(fetchManifestBlob(id))
         val keys = withContext(dispatchers.default) { BackupKeys.derive(credential, parsed.descriptor) }
         try {
             if (!ConstantTime.equals(BackupFormat.headerMac(keys, parsed.header), parsed.mac)) throw WrongBackupKeyException()
@@ -154,23 +154,7 @@ class BackupRestorer(
 
     private suspend fun fetchManifestBlob(id: ByteArray) = blobStore.get(BackupFormat.manifestName(id))
 
-    private class ParsedBlob(val header: ByteArray, val descriptor: KdfDescriptor, val mac: ByteArray, val sealed: ByteArray)
-
-    private fun parseBlob(blob: ByteArray): ParsedBlob {
-        val r = ByteReader(blob)
-        val header = r.bytes(MAX_HEADER)
-        val mac = r.raw(32)
-        val sealed = r.rest()
-        val hr = ByteReader(header)
-        if (!hr.raw(BackupFormat.MAGIC.size).contentEquals(BackupFormat.MAGIC)) throw MalformedDataException("not an Aether backup")
-        if (hr.byte() != BackupFormat.FORMAT_VERSION) throw MalformedDataException("unsupported backup version")
-        val descriptor = KdfDescriptor.read(hr)
-        hr.expectEnd()
-        return ParsedBlob(header, descriptor, mac, sealed)
-    }
-
     private companion object {
         const val TAG = "BackupRestorer"
-        const val MAX_HEADER = 1024
     }
 }

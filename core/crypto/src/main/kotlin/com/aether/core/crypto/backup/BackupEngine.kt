@@ -1,18 +1,26 @@
 package com.aether.core.crypto.backup
 
+import com.aether.core.common.ConstantTime
 import com.aether.core.common.dispatchers.AetherDispatchers
+import com.aether.core.common.hexToBytes
 import com.aether.core.common.log.SafeLogger
 import com.aether.core.common.time.Clock
 import com.aether.core.common.toHex
+import com.aether.core.crypto.CryptoException
+import com.aether.core.crypto.MalformedDataException
 import com.aether.core.crypto.primitives.AesGcm
 import com.aether.core.crypto.primitives.CryptoRandom
 import com.aether.core.crypto.primitives.Hkdf
 import com.aether.core.crypto.primitives.HmacSha256
 import com.aether.core.crypto.primitives.Sha
 import com.aether.core.crypto.primitives.wipeAll
+import com.aether.core.crypto.util.ByteReader
 import com.aether.core.crypto.util.ByteWriter
 import com.aether.core.crypto.util.MerkleTree
 import com.github.luben.zstd.Zstd
+import com.github.luben.zstd.ZstdException
+import java.io.FileNotFoundException
+import java.io.IOException
 import java.security.SecureRandom
 import kotlinx.coroutines.withContext
 
@@ -71,6 +79,52 @@ internal object BackupFormat {
     }
 
     const val MAX_MANIFEST = 256L * 1024 * 1024
+    private const val MAX_HEADER = 1024
+
+    /** A stored manifest object: plain header (magic, version, KDF descriptor), its HMAC, and the sealed manifest. */
+    class ManifestBlob(val header: ByteArray, val descriptor: KdfDescriptor, val mac: ByteArray, val sealed: ByteArray)
+
+    fun parseManifestBlob(blob: ByteArray): ManifestBlob {
+        val r = ByteReader(blob)
+        val header = r.bytes(MAX_HEADER)
+        val mac = r.raw(32)
+        val sealed = r.rest()
+        val hr = ByteReader(header)
+        if (!hr.raw(MAGIC.size).contentEquals(MAGIC)) throw MalformedDataException("not an Aether backup")
+        if (hr.byte() != FORMAT_VERSION) throw MalformedDataException("unsupported backup version")
+        val descriptor = KdfDescriptor.read(hr)
+        hr.expectEnd()
+        return ManifestBlob(header, descriptor, mac, sealed)
+    }
+
+    /**
+     * The manifest inside [blob] if it was written under [keys] and names [backupId]; null for a manifest of another
+     * key (a recovery-key change), a corrupt object, or one stored under the wrong name.
+     */
+    fun openOwnManifest(keys: BackupKeys, backupId: ByteArray, blob: ByteArray): BackupManifest? = try {
+        val parsed = parseManifestBlob(blob)
+        if (!ConstantTime.equals(headerMac(keys, parsed.header), parsed.mac)) {
+            null
+        } else {
+            BackupManifest.deserialize(openManifest(keys, parsed.header, parsed.sealed))
+                .takeIf { ConstantTime.equals(it.backupId, backupId) }
+        }
+    } catch (e: CryptoException) {
+        SafeLogger.w(TAG) { "unreadable manifest skipped: ${e.javaClass.simpleName}" }
+        null
+    } catch (e: ZstdException) {
+        SafeLogger.w(TAG) { "unreadable manifest skipped: ${e.javaClass.simpleName}" }
+        null
+    }
+
+    private const val TAG = "BackupFormat"
+}
+
+/** What one [BackupEngine.prune] removed. */
+data class PruneResult(val retiredGenerations: Int, val deletedChunks: Int) {
+    companion object {
+        val NONE = PruneResult(0, 0)
+    }
 }
 
 /**
@@ -89,7 +143,12 @@ class BackupEngine(
     private val dispatchers: AetherDispatchers,
     private val chunker: ContentDefinedChunker = ContentDefinedChunker(),
     private val random: SecureRandom = CryptoRandom.secure,
+    private val retainedGenerations: Int = DEFAULT_RETAINED_GENERATIONS,
 ) {
+    init {
+        require(retainedGenerations >= 1) { "at least the newest generation is kept" }
+    }
+
     suspend fun createBackup(keys: BackupKeys, sequence: Long): BackupResult = withContext(dispatchers.io) {
         var uploaded = 0
         var reused = 0
@@ -126,11 +185,64 @@ class BackupEngine(
         blobStore.put(BackupFormat.manifestName(backupId), blob)
         uploadedBytes += blob.size
         blobStore.put(BackupFormat.LATEST, backupId)
-        SafeLogger.i(TAG) { "backup seq=$sequence uploaded=$uploaded reused=$reused bytes=$uploadedBytes" }
-        BackupResult(backupId.toHex(), sequence, uploaded, reused, uploadedBytes, root)
+        // The new generation is complete; retiring old ones is best effort and the next backup retries it.
+        val pruned = try {
+            prune(keys, backupId)
+        } catch (e: IOException) {
+            SafeLogger.w(TAG) { "prune deferred: ${e.javaClass.simpleName}" }
+            PruneResult.NONE
+        }
+        SafeLogger.i(TAG) {
+            "backup seq=$sequence uploaded=$uploaded reused=$reused bytes=$uploadedBytes " +
+                "retired=${pruned.retiredGenerations} deleted=${pruned.deletedChunks}"
+        }
+        BackupResult(backupId.toHex(), sequence, uploaded, reused, uploadedBytes, root, pruned.retiredGenerations, pruned.deletedChunks)
     }
 
-    private companion object {
-        const val TAG = "BackupEngine"
+    /**
+     * Retires every generation of this key beyond the newest [retainedGenerations] (by sequence, then creation time;
+     * [current] is always kept) and deletes the chunks only retired generations reference.
+     *
+     * Only known garbage is deleted: a chunk no manifest references (an upload in flight, or one left by an
+     * interrupted backup) is never touched, so a concurrent backup cannot lose a chunk it just uploaded. Manifests
+     * of another key or that do not open are left alone. Manifests go first, so a failure part-way never leaves a
+     * manifest pointing at a missing chunk. A read failure aborts before anything is deleted.
+     */
+    suspend fun prune(keys: BackupKeys, current: ByteArray): PruneResult = withContext(dispatchers.io) {
+        val generations = blobStore.list(BackupFormat.MANIFEST_PREFIX).mapNotNull { name ->
+            val hex = name.removePrefix(BackupFormat.MANIFEST_PREFIX)
+            if (!BACKUP_ID.matches(hex)) return@mapNotNull null
+            val blob = try {
+                blobStore.get(name)
+            } catch (e: FileNotFoundException) {
+                SafeLogger.w(TAG, e) { "manifest vanished while pruning" }
+                return@mapNotNull null
+            }
+            val id = hex.hexToBytes()
+            BackupFormat.openOwnManifest(keys, id, blob)?.let { name to it }
+        }
+        val ordered = generations.sortedWith(
+            compareByDescending<Pair<String, BackupManifest>> { it.second.backupId.contentEquals(current) }
+                .thenByDescending { it.second.sequence }
+                .thenByDescending { it.second.createdAtMillis },
+        )
+        val kept = ordered.take(retainedGenerations)
+        val retired = ordered.drop(retainedGenerations)
+        if (retired.isEmpty()) return@withContext PruneResult.NONE
+        val live = kept.flatMapTo(HashSet()) { (_, m) -> m.chunkNames() }
+        val garbage = retired.flatMapTo(LinkedHashSet()) { (_, m) -> m.chunkNames() }.apply { removeAll(live) }
+        retired.forEach { (name, _) -> blobStore.delete(name) }
+        garbage.forEach { blobStore.delete(it) }
+        PruneResult(retired.size, garbage.size)
+    }
+
+    private fun BackupManifest.chunkNames(): Sequence<String> =
+        streams.asSequence().flatMap { s -> s.chunks.asSequence().map { BackupFormat.chunkName(it.id) } }
+
+    companion object {
+        /** The newest generation plus one fallback. */
+        const val DEFAULT_RETAINED_GENERATIONS = 2
+        private val BACKUP_ID = Regex("^[0-9a-f]{32}$")
+        private const val TAG = "BackupEngine"
     }
 }

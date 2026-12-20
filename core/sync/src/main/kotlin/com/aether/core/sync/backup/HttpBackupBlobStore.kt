@@ -14,7 +14,7 @@ import kotlinx.serialization.json.Json
 /**
  * [BackupBlobStore] over the gateway's `/v1/backup/objects` and `/v1/backup/list` endpoints: an opaque
  * per-account object namespace holding the BackupEngine's encrypted chunks, sealed manifests and `latest` pointer
- * (the server only ever sees ciphertext).
+ * (the server only ever sees ciphertext). Retired generations are deleted object by object.
  */
 class HttpBackupBlobStore(private val http: AuthenticatedHttp) : BackupBlobStore {
     @Serializable
@@ -50,6 +50,10 @@ class HttpBackupBlobStore(private val http: AuthenticatedHttp) : BackupBlobStore
         } catch (e: SerializationException) {
             throw IOException("malformed backup listing", e)
         }
+    }
+
+    override suspend fun delete(name: String) {
+        http.execute(HttpRequest("DELETE", objectUrl(name), category = TrafficCategory.BACKUP))
     }
 
     private fun objectUrl(name: String): String {

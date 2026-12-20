@@ -134,3 +134,34 @@ func TestPurgeAccountErasesOnlyThatNamespace(t *testing.T) {
 		t.Fatalf("bob's backup damaged: %d", code)
 	}
 }
+
+// Deleting an object is per account and idempotent, so clients can retire old backup generations.
+func TestDeleteRemovesOnlyTheCallersObject(t *testing.T) {
+	alice, bob, blobs := setup(t)
+	for _, c := range []client{alice, bob} {
+		if code, _ := c.do("PUT", "/v1/backup/objects/chunk/ab12", []byte("x")); code != 204 {
+			t.Fatalf("put: %d", code)
+		}
+	}
+	for i := 0; i < 2; i++ {
+		if code, _ := alice.do("DELETE", "/v1/backup/objects/chunk/ab12", nil); code != 204 {
+			t.Fatalf("delete %d: %d", i, code)
+		}
+	}
+	if code, _ := alice.do("HEAD", "/v1/backup/objects/chunk/ab12", nil); code != 404 {
+		t.Fatalf("alice's object survived: %d", code)
+	}
+	if code, _ := bob.do("HEAD", "/v1/backup/objects/chunk/ab12", nil); code != 200 {
+		t.Fatalf("bob's object deleted: %d", code)
+	}
+	if code, _ := alice.do("DELETE", "/v1/backup/objects/Chunk/AB", nil); code != 400 {
+		t.Fatalf("bad name: %d", code)
+	}
+	anon := client{alice.t, alice.srv, "nobody"}
+	if code, _ := anon.do("DELETE", "/v1/backup/objects/chunk/ab12", nil); code != 401 {
+		t.Fatalf("anonymous delete: %d", code)
+	}
+	if blobs.Len() != 1 {
+		t.Fatalf("stored %d objects", blobs.Len())
+	}
+}
