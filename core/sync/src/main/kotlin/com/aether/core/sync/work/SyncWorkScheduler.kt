@@ -27,6 +27,7 @@ import kotlinx.coroutines.launch
  *   earliest `next_attempt_at`; the worker re-arms it while rows remain.
  * - **Backup**: daily, on an unmetered network while charging with a healthy battery and storage; [backupNow]
  *   chains `outbox flush → backup` so the backup includes everything just sent.
+ * - **Database maintenance**: daily while idle on the charger ([DatabaseMaintenanceWorker]).
  * - **Prekeys**: the 12-hourly replenish check plus [afterRegistration], which chains `prekey upload → outbox flush`
  *   so messages queued before registration finished go out once peers can establish sessions.
  */
@@ -43,6 +44,10 @@ class SyncWorkScheduler(
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, BACKUP_BACKOFF_MINUTES, TimeUnit.MINUTES)
             .build()
         workManager().enqueueUniquePeriodicWork(BACKUP_PERIODIC, ExistingPeriodicWorkPolicy.KEEP, backup)
+        val maintenance = PeriodicWorkRequestBuilder<DatabaseMaintenanceWorker>(MAINTENANCE_PERIOD_HOURS, TimeUnit.HOURS)
+            .setConstraints(maintenanceConstraints)
+            .build()
+        workManager().enqueueUniquePeriodicWork(MAINTENANCE_PERIODIC, ExistingPeriodicWorkPolicy.KEEP, maintenance)
     }
 
     /** Keeps a flush armed while the outbox has pending rows. */
@@ -90,14 +95,23 @@ class SyncWorkScheduler(
     companion object {
         const val OUTBOX_FLUSH = "aether.outbox.flush"
         const val BACKUP_PERIODIC = "aether.backup.periodic"
+        const val MAINTENANCE_PERIODIC = "aether.database.maintenance"
         const val BACKUP_CHAIN = "aether.backup.now"
         const val REGISTRATION_CHAIN = "aether.registration.chain"
         private const val BACKUP_PERIOD_HOURS = 24L
+        private const val MAINTENANCE_PERIOD_HOURS = 24L
         private const val BACKUP_BACKOFF_MINUTES = 15L
         private const val PREKEY_BACKOFF_SECONDS = 10L
         private const val FLUSH_BACKOFF_SECONDS = 30L
 
         private val connected = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+
+        /** Rewriting the database is disk- and CPU-heavy: only while the phone is idle on the charger. */
+        val maintenanceConstraints: Constraints = Constraints.Builder()
+            .setRequiresDeviceIdle(true)
+            .setRequiresCharging(true)
+            .setRequiresStorageNotLow(true)
+            .build()
 
         val backupConstraints: Constraints = Constraints.Builder()
             .setRequiredNetworkType(NetworkType.UNMETERED)

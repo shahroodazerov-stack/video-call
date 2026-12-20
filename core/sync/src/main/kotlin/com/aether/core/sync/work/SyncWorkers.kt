@@ -1,17 +1,21 @@
 package com.aether.core.sync.work
 
 import android.content.Context
+import android.database.SQLException
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import com.aether.core.common.dispatchers.AetherDispatchers
 import com.aether.core.common.log.SafeLogger
 import com.aether.core.crypto.backup.BackupEngine
 import com.aether.core.crypto.backup.BackupQuotaExceededException
+import com.aether.core.database.maintenance.DatabaseMaintenance
 import com.aether.core.sync.backup.BackupKeySource
 import com.aether.core.sync.outbox.OutboxProcessor
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import java.io.IOException
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -68,5 +72,32 @@ class BackupWorker @AssistedInject constructor(
     companion object {
         private const val TAG = "BackupWorker"
         const val MAX_ATTEMPTS = 5
+    }
+}
+
+/** Database housekeeping (index merge and check, planner statistics, space reclaim) while idle and charging. */
+@HiltWorker
+class DatabaseMaintenanceWorker @AssistedInject constructor(
+    @Assisted context: Context,
+    @Assisted params: WorkerParameters,
+    private val maintenance: DatabaseMaintenance,
+    private val dispatchers: AetherDispatchers,
+) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result = withContext(dispatchers.io) {
+        try {
+            val report = maintenance.run(diskFreeBytes = applicationContext.filesDir.usableSpace)
+            SafeLogger.i(TAG) {
+                "maintenance: index ok=${report.indexConsistent}, ${report.freeBytes} of ${report.sizeBytes} B free, " +
+                    "vacuumed=${report.vacuumed}"
+            }
+            Result.success()
+        } catch (e: SQLException) {
+            SafeLogger.w(TAG, e) { "maintenance failed" }
+            Result.failure()
+        }
+    }
+
+    companion object {
+        private const val TAG = "DbMaintenanceWorker"
     }
 }

@@ -73,6 +73,9 @@ class SyncWorkSchedulerTest {
         assertTrue(backup.constraints.requiresCharging())
         assertTrue(backup.constraints.requiresBatteryNotLow())
         assertEquals(1, workManager.getWorkInfosForUniqueWork("aether.prekey.replenish.periodic").get().size)
+        val maintenance = infos(SyncWorkScheduler.MAINTENANCE_PERIODIC).single()
+        assertTrue(maintenance.constraints.requiresDeviceIdle())
+        assertTrue(maintenance.constraints.requiresCharging())
     }
 
     @Test
