@@ -179,6 +179,27 @@ struct EncoderState {
     body: Vec<u8>,
 }
 
+/// Bytes sampled by [`looks_incompressible`].
+const ENTROPY_SAMPLE: usize = 1024;
+
+/// Whether `payload` is (almost) uniformly random — what an end-to-end encrypted relay frame mostly is — so zstd
+/// cannot shrink it and should not be run (it costs 5–20 µs per frame for nothing). The test compares the number of
+/// distinct byte values in a sample with the number uniformly random bytes of that length would show
+/// (`256·(1−(255/256)ⁿ)`): structured or text payloads use markedly fewer. Only a frame that looks at least 90 %
+/// as diverse as random skips compression, so anything with real redundancy is still compressed. One pass over at
+/// most 1 KiB; a false "compressible" only costs the attempt it would have cost anyway.
+pub fn looks_incompressible(payload: &[u8]) -> bool {
+    let sample = &payload[..payload.len().min(ENTROPY_SAMPLE)];
+    let mut seen = [0u64; 4];
+    for &b in sample {
+        seen[usize::from(b >> 6)] |= 1 << (b & 63);
+    }
+    let distinct: u32 = seen.iter().map(|w| w.count_ones()).sum();
+    let n = sample.len() as i32;
+    let expected = 256.0 * (1.0 - (255.0f64 / 256.0).powi(n));
+    f64::from(distinct) >= 0.9 * expected
+}
+
 /// The body of a frame whose header byte was accepted.
 enum Body<'a> {
     Raw(&'a [u8]),
@@ -254,7 +275,7 @@ impl Codec {
     /// body is strictly shorter than the payload, otherwise `0x00` + payload. The returned vector is allocated once,
     /// at its exact size.
     pub fn encode(&self, payload: &[u8]) -> Vec<u8> {
-        if payload.len() > MIN_COMPRESS_SIZE {
+        if payload.len() > MIN_COMPRESS_SIZE && !looks_incompressible(payload) {
             let compressed = self.with_encoder(payload.len(), |state| {
                 state.body.clear();
                 compress_body(&mut state.compressor, &self.encoder_dict, payload, &mut state.body).then(|| {
@@ -275,7 +296,7 @@ impl Codec {
     /// returns the number of bytes appended. The body is compressed straight into `out`.
     pub fn encode_into(&self, payload: &[u8], out: &mut Vec<u8>) -> usize {
         let start = out.len();
-        if payload.len() > MIN_COMPRESS_SIZE {
+        if payload.len() > MIN_COMPRESS_SIZE && !looks_incompressible(payload) {
             out.push(HEADER_ZSTD_CHAT_V1);
             let shrank = self
                 .with_encoder(payload.len(), |state| {
@@ -453,6 +474,29 @@ fn frame_end(body: &[u8], header: &FrameHeader) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn entropy_gate_skips_random_and_keeps_structure() {
+        let mut x = 0x2545_f491_4f6c_dd1du64;
+        let random: Vec<u8> = (0..4096)
+            .map(|_| {
+                x ^= x << 13;
+                x ^= x >> 7;
+                x ^= x << 17;
+                (x >> 24) as u8
+            })
+            .collect();
+        for n in [49, 64, 115, 300, 1000, 4096] {
+            assert!(looks_incompressible(&random[..n]), "{n} random bytes");
+        }
+        let text = "hey, are we still on for dinner tonight? I can bring dessert if you want 🙂 ".repeat(8);
+        assert!(!looks_incompressible(text.as_bytes()));
+        assert!(!looks_incompressible(&[0u8; 500]));
+        // Half structure, half random still gets a compression attempt.
+        let mut mixed = text.as_bytes()[..300].to_vec();
+        mixed.extend_from_slice(&random[..300]);
+        assert!(!looks_incompressible(&mixed));
+    }
 
     #[test]
     fn header_constants() {

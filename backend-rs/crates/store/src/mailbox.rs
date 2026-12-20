@@ -5,7 +5,7 @@
 //! order and become visible atomically with their rows, so a reader that has seen seq N never later observes a
 //! new row with a smaller seq for the same device.
 
-use crate::codec::{Dec, Enc, arr_at, dev_key, key, ts};
+use crate::codec::{Dec, Enc, arr_at, dev_key, key};
 use crate::error::{Corrupt, OpErr, StoreError};
 use crate::model::limits::MAX_ENVELOPE_PAYLOAD;
 use crate::model::{Envelope, MAILBOX_RETENTION_MS};
@@ -23,50 +23,38 @@ fn message_key(dk: &[u8; 17], message: &Ulid) -> [u8; 33] {
     key(&[dk, &message.0])
 }
 
-pub(crate) fn expiry_key(expires_at: i64, row: &[u8; 25]) -> [u8; 33] {
-    key(&[&ts(expires_at), row])
-}
-
 fn enc_row(message: &Ulid, server_ts: i64, deliver_at: i64, expires_at: i64, payload: &[u8]) -> Vec<u8> {
     let mut e = Enc::new(16 + 24 + payload.len());
     e.raw(&message.0).i64(server_ts).i64(deliver_at).i64(expires_at).raw(payload);
     e.done()
 }
 
-struct Row<'a> {
+pub(crate) struct Row<'a> {
     message: Ulid,
     server_ts: i64,
     deliver_at: i64,
-    expires_at: i64,
+    pub(crate) expires_at: i64,
     payload: &'a [u8],
 }
 
-fn dec_row(b: &[u8]) -> Result<Row<'_>, Corrupt> {
+pub(crate) fn dec_row(b: &[u8]) -> Result<Row<'_>, Corrupt> {
     let mut d = Dec::new(b, "mailbox")?;
     Ok(Row { message: d.ulid()?, server_ts: d.i64()?, deliver_at: d.i64()?, expires_at: d.i64()?, payload: d.rest() })
 }
 
 /// Deletes every mailbox row of a device (`dk` = user ‖ device) with its index entries.
 pub(crate) fn purge_device(w: &mut W<'_>, dk: &[u8; 17]) -> Result<(), OpErr> {
-    let rows = w.scan_prefix(T::Mailbox, dk, |k, v| Ok(Some((arr_at::<25>(k, 0)?, dec_row(v)?.expires_at))))?;
-    if rows.is_empty() {
-        return Ok(());
-    }
-    for (rk, exp) in &rows {
-        w.del(T::MailboxExpiry, &expiry_key(*exp, rk))?;
-    }
     w.purge_prefix(T::Mailbox, dk)?;
     w.purge_prefix(T::MailboxByMessage, dk)
 }
 
-/// Removes one mailbox row by key with its index entries; returns whether it existed.
+/// Removes one mailbox row by key with its index entry; returns whether it existed.
 pub(crate) fn delete_row(w: &mut W<'_>, rk: &[u8; 25]) -> Result<bool, OpErr> {
-    let Some((msg, exp)) = w.take_with(T::Mailbox, rk, |v| dec_row(v).map(|r| (r.message, r.expires_at)))? else {
+    let Some(msg) = w.take_with(T::Mailbox, rk, |v| dec_row(v).map(|r| r.message))? else {
         return Ok(false);
     };
     let dk: [u8; 17] = arr_at(rk, 0)?;
     w.del(T::MailboxByMessage, &message_key(&dk, &msg))?;
-    w.del(T::MailboxExpiry, &expiry_key(exp, rk))?;
     Ok(true)
 }
 
@@ -92,7 +80,6 @@ fn enqueue_op(w: &mut W<'_>, envs: &[Envelope]) -> Result<(), OpErr> {
         let rk = row_key(&dk, seq);
         w.put(T::Mailbox, &rk, &enc_row(&e.message_id, server_ts, e.deliver_at, expires_at, &e.payload))?;
         w.put(T::MailboxByMessage, &mk, &seq.to_be_bytes())?;
-        w.put(T::MailboxExpiry, &expiry_key(expires_at, &rk), &[])?;
     }
     Ok(())
 }

@@ -24,7 +24,6 @@
 //! | `history_expiry` | ts(expires)[8] ‖ user[16] ‖ transfer[16] ‖ idx[4] | — |
 //! | `mailbox` | user[16] ‖ device ‖ seq[8] | envelope record |
 //! | `mailbox_by_message` | user[16] ‖ device ‖ message[16] | seq[8] |
-//! | `mailbox_expiry` | ts(expires)[8] ‖ user[16] ‖ device ‖ seq[8] | — |
 //! | `media` | id[16] | media record (with the recorded-chunk count) |
 //! | `media_chunks` | media[16] ‖ index[4] | chunk record |
 //! | `media_by_owner` | owner[16] ‖ media[16] | — |
@@ -65,7 +64,6 @@ pub(crate) enum T {
     HistoryExpiry,
     Mailbox,
     MailboxByMessage,
-    MailboxExpiry,
     Media,
     MediaChunks,
     MediaByOwner,
@@ -104,7 +102,6 @@ pub(crate) const DEFS: [Def; COUNT] = [
     TableDefinition::new("history_expiry"),
     TableDefinition::new("mailbox"),
     TableDefinition::new("mailbox_by_message"),
-    TableDefinition::new("mailbox_expiry"),
     TableDefinition::new("media"),
     TableDefinition::new("media_chunks"),
     TableDefinition::new("media_by_owner"),
@@ -121,6 +118,10 @@ pub(crate) const DEFS: [Def; COUNT] = [
 pub(crate) fn def(t: T) -> Def {
     DEFS[t as usize]
 }
+
+/// Tables of earlier layouts, deleted when found. `mailbox_expiry` indexed rows by expiry; the sweep now walks
+/// the mailbox with a cursor instead, saving one B-tree update on every enqueue and every acknowledgement.
+pub(crate) const RETIRED: [Def; 1] = [TableDefinition::new("mailbox_expiry")];
 
 /// `meta` key of the schema version.
 pub(crate) const META_SCHEMA: &[u8] = b"schema_version";

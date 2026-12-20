@@ -231,3 +231,32 @@ async fn concurrent_writes_are_group_committed() {
     let st = s.stats();
     assert!(st.commits < st.ops, "batched: {st:?}");
 }
+
+#[tokio::test]
+async fn mailbox_sweep_walks_with_a_wrapping_cursor() {
+    let (s, clock) = store();
+    let user = s.register(registration(9)).await.expect("register");
+    let mut envs = Vec::new();
+    for i in 0..25u8 {
+        let mut e = envelope(user.id, 1, b"x");
+        e.payload = Bytes::from(vec![i]);
+        // Every other row expires in a minute; the rest live an hour.
+        if i % 2 == 0 {
+            e.expires_at = T0 + 60_000;
+        }
+        envs.push(e);
+    }
+    s.enqueue(envs).await.expect("enqueue");
+    clock.advance(Duration::from_secs(120));
+    // A budget of 4 visits at most 4 rows per call; repeated calls cover the table and wrap around.
+    let mut deleted = 0;
+    for _ in 0..20 {
+        deleted += s.sweep(clock.now_ms(), 4).await.mailbox;
+    }
+    assert_eq!(deleted, 13);
+    let left = s.pending(user.id, 1, 0, clock.now_ms(), 100).expect("pending");
+    assert_eq!(left.len(), 12);
+    // Acks still find rows through the message index after a sweep.
+    assert_eq!(s.ack(user.id, 1, &[left[0].message_id]).await.expect("ack"), 1);
+    assert_eq!(s.sweep(clock.now_ms(), 100).await.mailbox, 0);
+}

@@ -77,10 +77,10 @@ pub struct StoreStats {
 /// Writes are `async` and run on the single writer thread, group-committed.
 #[derive(Clone)]
 pub struct Store {
-    inner: Arc<Inner>,
+    pub(crate) inner: Arc<Inner>,
 }
 
-struct Inner {
+pub(crate) struct Inner {
     shared: Arc<Shared>,
     sender: mpsc::Sender<Msg>,
     permits: Arc<Semaphore>,
@@ -88,6 +88,8 @@ struct Inner {
     clock: Clock,
     path: PathBuf,
     thread: Mutex<Option<JoinHandle<()>>>,
+    /// Where the next mailbox sweep resumes (empty = the start).
+    pub(crate) mailbox_cursor: Mutex<Vec<u8>>,
     /// Keeps a temporary database's directory alive; dropped last.
     _temp: Option<tempfile::TempDir>,
 }
@@ -172,6 +174,7 @@ impl Store {
                 clock,
                 path,
                 thread: Mutex::new(Some(thread)),
+                mailbox_cursor: Mutex::new(Vec::new()),
                 _temp: temp,
             }),
         })
@@ -309,6 +312,9 @@ fn init_schema(db: &redb::Database) -> Result<u64, StoreError> {
     {
         for d in DEFS.iter().take(COUNT) {
             txn.open_table(*d)?;
+        }
+        for d in crate::tables::RETIRED {
+            txn.delete_table(d)?;
         }
         let mut meta = txn.open_table(def(T::Meta))?;
         let version = match meta.get(META_SCHEMA)? {

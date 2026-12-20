@@ -105,17 +105,31 @@ pub(crate) fn sweep_history(w: &mut W<'_>, now: i64, budget: &mut usize) -> Resu
     Ok(keys.len() as u64)
 }
 
-pub(crate) fn sweep_mailbox(w: &mut W<'_>, now: i64, budget: &mut usize) -> Result<u64, OpErr> {
-    let keys = expired_keys(w, T::MailboxExpiry, now, *budget)?;
-    for k in &keys {
-        let rk: [u8; 25] = arr_at(k, 8)?;
-        if !crate::mailbox::delete_row(w, &rk)? {
-            // Orphaned index entry: remove it alone.
-            w.del(T::MailboxExpiry, k)?;
+/// Visits up to `budget` mailbox rows from `cursor` (wrapping at the end) and deletes the expired ones. Reads
+/// already treat expired rows as absent, so this is garbage collection only: a steady walk instead of an expiry
+/// index keeps every enqueue and acknowledgement one B-tree update cheaper. Returns the rows deleted.
+pub(crate) fn sweep_mailbox(w: &mut W<'_>, now: i64, budget: &mut usize, cursor: &mut Vec<u8>) -> Result<u64, OpErr> {
+    if *budget == 0 {
+        return Ok(0);
+    }
+    let visit = *budget;
+    let rows = w.scan(T::Mailbox, cursor, None, visit, |k, v| {
+        let expired = crate::mailbox::dec_row(v)?.expires_at <= now;
+        Ok(Some((arr_at::<25>(k, 0)?, expired)))
+    })?;
+    *cursor = match rows.last() {
+        // A short page reached the end: start over next time.
+        Some((k, _)) if rows.len() == visit => crate::writer::successor(k).unwrap_or_default(),
+        _ => Vec::new(),
+    };
+    let mut n = 0;
+    for (rk, expired) in &rows {
+        if *expired && crate::mailbox::delete_row(w, rk)? {
+            n += 1;
         }
     }
-    *budget -= keys.len();
-    Ok(keys.len() as u64)
+    *budget -= n as usize;
+    Ok(n)
 }
 
 impl Store {
@@ -127,6 +141,7 @@ impl Store {
         if budget == 0 {
             return SweepStats::default();
         }
+        let mut cursor = self.inner.mailbox_cursor.lock().map(|c| c.clone()).unwrap_or_default();
         let r = self
             .write(move |w| {
                 let mut left = budget;
@@ -134,12 +149,15 @@ impl Store {
                 let verifications = sweep_verifications(w, now_ms, &mut left)?;
                 let provisioning = sweep_provisioning(w, now_ms, &mut left)?;
                 let history = sweep_history(w, now_ms, &mut left)?;
-                let mailbox = sweep_mailbox(w, now_ms, &mut left)?;
-                Ok(SweepStats { challenges, verifications, provisioning, history, mailbox })
+                let mailbox = sweep_mailbox(w, now_ms, &mut left, &mut cursor)?;
+                Ok((SweepStats { challenges, verifications, provisioning, history, mailbox }, cursor))
             })
             .await;
         match r {
-            Ok(s) => {
+            Ok((s, next)) => {
+                if let Ok(mut c) = self.inner.mailbox_cursor.lock() {
+                    *c = next;
+                }
                 if s.total() > 0 {
                     tracing::debug!(deleted = s.total(), "store: swept expired rows");
                 }
