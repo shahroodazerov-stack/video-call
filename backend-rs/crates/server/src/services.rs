@@ -19,6 +19,7 @@ pub struct Services {
     pub media: Arc<aether_media::MediaService>,
     pub calls: Arc<aether_calls::CallsService>,
     pub directory: Arc<aether_directory::DirectoryService>,
+    pub preview: Arc<aether_preview::PreviewService>,
 }
 
 /// Opens the database under `AETHER_DATA_DIR` and builds the services.
@@ -85,6 +86,7 @@ pub fn build(cfg: &Config, clock: Clock) -> Result<Services, String> {
         oprf.clone(),
         aether_directory::Limits::default(),
     );
+    let preview = aether_preview::PreviewService::new(authenticator.clone(), clock.clone())?;
     let clock_for_push = clock.clone();
     let auth = AuthService::new(
         store.clone(),
@@ -110,7 +112,7 @@ pub fn build(cfg: &Config, clock: Clock) -> Result<Services, String> {
     auth.add_purger(Arc::new(aether_media::BackupPurger(media.clone())));
     // Registration publishes the number's discovery entry (bucket + OPRF tag).
     auth.set_discovery(oprf);
-    Ok(Services { store, auth, relay, media, calls, directory })
+    Ok(Services { store, auth, relay, media, calls, directory, preview })
 }
 
 impl Services {
@@ -121,6 +123,7 @@ impl Services {
         aether_media::routes(&self.media, router);
         aether_calls::routes(&self.calls, router);
         aether_directory::routes(&self.directory, router);
+        aether_preview::routes(&self.preview, router);
     }
 }
 

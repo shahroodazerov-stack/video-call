@@ -2,7 +2,7 @@
 
 A single-binary, wire-compatible Rust replacement for the Go gateway in `../backend`, built to carry a whole Aether
 deployment on one HP EliteDesk 705 G4 SFF (Ryzen 5 PRO 2400G, 4 cores / 8 threads, 16 GB). Storage (redb), the
-message bus, blob storage, push wake-ups and the STUN/TURN relay are all in-process: no PostgreSQL, Redis, MinIO or
+message bus, blob storage, push wake-ups, the link-preview proxy and the STUN/TURN relay are all in-process: no PostgreSQL, Redis, MinIO or
 coturn to run beside it. Engineering rules are in [`CONVENTIONS.md`](CONVENTIONS.md); the wire contract it honours is
 [`docs/contract/`](docs/contract).
 
@@ -13,7 +13,7 @@ scripts/build-elitedesk.sh
 ```
 
 That is `cargo build --release` with `-C target-cpu=znver1` (AVX2, BMI2, ADX, AES-NI, SHA-NI on Zen 1). The binary is
-about 9.7 MB and links dynamically only to glibc (libc, libm, libgcc_s). Use a plain `cargo build --release` for other CPUs.
+about 10.5 MB and links dynamically only to glibc (libc, libm, libgcc_s). Use a plain `cargo build --release` for other CPUs.
 
 Before committing: `cargo fmt --all && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace`.
 

@@ -17,7 +17,6 @@ type Result<T> = std::result::Result<T, UrlError>;
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Mode {
     Path,
-    PathSegment,
     Host,
     Zone,
     UserPassword,
@@ -33,8 +32,22 @@ fn should_escape(c: u8, mode: Mode) -> bool {
     if matches!(mode, Mode::Host | Mode::Zone)
         && matches!(
             c,
-            b'!' | b'$' | b'&' | b'\'' | b'(' | b')' | b'*' | b'+' | b',' | b';' | b'=' | b':' | b'[' | b']' | b'<'
-                | b'>' | b'"'
+            b'!' | b'$'
+                | b'&'
+                | b'\''
+                | b'('
+                | b')'
+                | b'*'
+                | b'+'
+                | b','
+                | b';'
+                | b'='
+                | b':'
+                | b'['
+                | b']'
+                | b'<'
+                | b'>'
+                | b'"'
         )
     {
         return false;
@@ -43,7 +56,6 @@ fn should_escape(c: u8, mode: Mode) -> bool {
         b'-' | b'_' | b'.' | b'~' => return false,
         b'$' | b'&' | b'+' | b',' | b'/' | b':' | b';' | b'=' | b'?' | b'@' => match mode {
             Mode::Path => return c == b'?',
-            Mode::PathSegment => return c == b'/' || c == b';' || c == b',' || c == b'?',
             Mode::UserPassword => return c == b'@' || c == b'/' || c == b'?' || c == b':',
             Mode::QueryComponent => return true,
             Mode::Fragment => return false,
@@ -135,7 +147,20 @@ fn valid_encoded(s: &[u8], mode: Mode) -> bool {
     s.iter().all(|&c| {
         matches!(
             c,
-            b'!' | b'$' | b'&' | b'\'' | b'(' | b')' | b'*' | b'+' | b',' | b';' | b'=' | b':' | b'@' | b'[' | b']'
+            b'!' | b'$'
+                | b'&'
+                | b'\''
+                | b'('
+                | b')'
+                | b'*'
+                | b'+'
+                | b','
+                | b';'
+                | b'='
+                | b':'
+                | b'@'
+                | b'['
+                | b']'
                 | b'%'
         ) || !should_escape(c, mode)
     })
@@ -404,7 +429,7 @@ fn resolve_path(base: &[u8], reference: &[u8]) -> Vec<u8> {
     let mut dst: Vec<u8> = Vec::with_capacity(full.len() + 1);
     dst.push(b'/');
     let mut first = true;
-    let mut last_elem: &[u8] = &[];
+    let mut last_elem: &[u8];
     let mut remaining: &[u8] = &full;
     loop {
         let (elem, rest, found) = match find(remaining, b'/') {
@@ -504,8 +529,10 @@ impl GoUrl {
         if !self.opaque.is_empty() {
             buf.extend_from_slice(&self.opaque);
         } else {
-            if !self.scheme.is_empty() || !self.host.is_empty() || self.user.is_some() {
-                if !(self.omit_host && self.host.is_empty() && self.user.is_none()) {
+            if (!self.scheme.is_empty() || !self.host.is_empty() || self.user.is_some())
+                && !(self.omit_host && self.host.is_empty() && self.user.is_none())
+            {
+                {
                     if !self.host.is_empty() || !self.path.is_empty() || self.user.is_some() {
                         buf.extend_from_slice(b"//");
                     }
@@ -660,7 +687,9 @@ mod tests {
     use super::*;
 
     fn s(raw: &str) -> String {
-        parse(raw.as_bytes()).map(|u| String::from_utf8_lossy(&u.to_bytes()).into_owned()).unwrap_or_else(|_| "ERR".into())
+        parse(raw.as_bytes())
+            .map(|u| String::from_utf8_lossy(&u.to_bytes()).into_owned())
+            .unwrap_or_else(|_| "ERR".into())
     }
 
     #[test]

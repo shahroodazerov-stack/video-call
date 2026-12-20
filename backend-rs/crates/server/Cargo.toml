@@ -21,6 +21,7 @@ aether-core.workspace = true
 aether-directory = { path = "../directory" }
 aether-push = { path = "../push" }
 aether-media = { path = "../media" }
+aether-preview = { path = "../preview" }
 aether-relay = { path = "../relay" }
 aether-store = { path = "../store" }
 aether-turn = { path = "../turn" }

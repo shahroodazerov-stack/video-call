@@ -19,9 +19,15 @@ pub enum ThumbHashError {
     Length(usize, usize),
 }
 
+// Go `math.Cos` constants, verbatim from src/math/sin.go: the literals carry more digits than an f64 holds, and
+// keeping them as written makes the port checkable against the source.
+#[allow(clippy::excessive_precision)]
 const PI4A: f64 = 7.853_981_256_484_985_351_56e-1;
+#[allow(clippy::excessive_precision)]
 const PI4B: f64 = 3.774_894_707_930_798_176_68e-8;
+#[allow(clippy::excessive_precision)]
 const PI4C: f64 = 2.695_151_429_079_059_526_45e-15;
+#[allow(clippy::excessive_precision)]
 const SIN: [f64; 6] = [
     1.589_623_015_765_465_680_60e-10,
     -2.505_074_776_285_780_728_66e-8,
@@ -30,6 +36,7 @@ const SIN: [f64; 6] = [
     8.333_333_333_322_118_588_78e-3,
     -1.666_666_666_666_663_072_95e-1,
 ];
+#[allow(clippy::excessive_precision)]
 const COS: [f64; 6] = [
     -1.135_853_652_138_768_173_00e-11,
     2.087_570_084_197_473_167_78e-9,
@@ -65,7 +72,8 @@ pub(crate) fn go_cos(x: f64) -> f64 {
     let y = if j == 1 || j == 2 {
         z + z * zz * ((((((SIN[0] * zz) + SIN[1]) * zz + SIN[2]) * zz + SIN[3]) * zz + SIN[4]) * zz + SIN[5])
     } else {
-        1.0 - 0.5 * zz + zz * zz * ((((((COS[0] * zz) + COS[1]) * zz + COS[2]) * zz + COS[3]) * zz + COS[4]) * zz + COS[5])
+        1.0 - 0.5 * zz
+            + zz * zz * ((((((COS[0] * zz) + COS[1]) * zz + COS[2]) * zz + COS[3]) * zz + COS[4]) * zz + COS[5])
     };
     if sign { -y } else { y }
 }
@@ -219,7 +227,6 @@ pub(crate) fn thumb_size(width: u32, height: u32) -> (u32, u32) {
 /// Every source pixel falls into exactly one cell because the grid is never larger than the image; a cell's sum
 /// is order-independent, so the result equals Go's row-major loop.
 pub(crate) struct BoxFilter {
-    width: u32,
     height: u32,
     tw: u32,
     th: u32,
@@ -234,7 +241,7 @@ impl BoxFilter {
     pub(crate) fn new(width: u32, height: u32) -> BoxFilter {
         let (tw, th) = thumb_size(width, height);
         let x_bounds = (0..=tw).map(|tx| (u64::from(tx) * u64::from(width) / u64::from(tw)) as u32).collect();
-        BoxFilter { width, height, tw, th, sums: vec![[0; 4]; (tw * th) as usize], x_bounds }
+        BoxFilter { height, tw, th, sums: vec![[0; 4]; (tw * th) as usize], x_bounds }
     }
 
     fn y_bound(&self, ty: u32) -> u32 {
@@ -271,11 +278,6 @@ impl BoxFilter {
             Err(i) => i - 1,
         };
         accumulate(&mut self.sums[(ty * self.tw) as usize + tx], rgba);
-    }
-
-    /// Image width.
-    pub(crate) fn width(&self) -> u32 {
-        self.width
     }
 
     /// Averages every cell into straight 8-bit RGBA and encodes the ThumbHash.
@@ -343,9 +345,8 @@ pub(crate) fn ycbcr(y: u8, cb: u8, cr: u8) -> [u32; 4] {
     let yy1 = i32::from(y) * 0x10101;
     let cb1 = i32::from(cb) - 128;
     let cr1 = i32::from(cr) - 128;
-    let clamp = |v: i32| -> u32 {
-        if (v as u32) & 0xff00_0000 == 0 { (v >> 8) as u32 } else { (!(v >> 31) & 0xffff) as u32 }
-    };
+    let clamp =
+        |v: i32| -> u32 { if (v as u32) & 0xff00_0000 == 0 { (v >> 8) as u32 } else { (!(v >> 31) & 0xffff) as u32 } };
     [clamp(yy1 + 91881 * cr1), clamp(yy1 - 22554 * cb1 - 46802 * cr1), clamp(yy1 + 116_130 * cb1), 0xffff]
 }
 
@@ -396,10 +397,7 @@ mod tests {
     #[test]
     fn golden_vectors_v_th_7_to_10() {
         // V-TH-7: the test page's 320×160 gradient, color.RGBA{x, y, 128, 255}.
-        assert_eq!(
-            image_hash(320, 160, |x, y| rgb(x as u8, y as u8, 128)),
-            "da360a2c94045b97818778887777047148e077"
-        );
+        assert_eq!(image_hash(320, 160, |x, y| rgb(x as u8, y as u8, 128)), "da360a2c94045b97818778887777047148e077");
         // V-TH-8: 400×100 all-zero RGBA (fully transparent black).
         assert_eq!(image_hash(400, 100, |_, _| [0; 4]), "0008820180000000000000000000000000000000000000");
         // V-TH-9: 250×173 NRGBA gradient with alpha.
