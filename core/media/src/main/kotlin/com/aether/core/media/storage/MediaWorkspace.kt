@@ -16,9 +16,23 @@ import javax.inject.Singleton
  *  - `files/media/upload-sessions` tus upload URLs of unfinished uploads (resume across process death)
  */
 @Singleton
-class MediaWorkspace(private val filesRoot: File, private val cacheRoot: File) {
+class MediaWorkspace private constructor(roots: Lazy<Roots>) {
+    constructor(filesRoot: File, cacheRoot: File) : this(lazyOf(Roots(filesRoot, cacheRoot)))
+
+    /**
+     * `Context.getFilesDir`/`getCacheDir` hit the disk, and this singleton is often created on the main thread while a
+     * screen's graph is built: the roots resolve on first use instead, which is always on an IO dispatcher.
+     */
     @Inject
-    constructor(@ApplicationContext context: Context) : this(File(context.filesDir, "media"), File(context.cacheDir, "media"))
+    constructor(@ApplicationContext context: Context) : this(
+        lazy { Roots(File(context.filesDir, "media"), File(context.cacheDir, "media")) },
+    )
+
+    private class Roots(val files: File, val cache: File)
+
+    private val roots by roots
+    private val filesRoot: File get() = roots.files
+    private val cacheRoot: File get() = roots.cache
 
     val outgoingDir: File get() = dir(filesRoot, "outgoing")
     val chunkCacheDir: File get() = dir(cacheRoot, "chunks")
