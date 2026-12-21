@@ -8,6 +8,7 @@ import com.aether.feature.chat.conversation.ConversationRoute
 import com.aether.feature.chat.forward.ForwardRoute
 import com.aether.feature.chat.info.ContactInfoRoute
 import com.aether.feature.chat.info.SafetyNumberRoute
+import com.aether.feature.chat.info.SharedMediaRoute
 import com.aether.feature.chat.media.viewer.MediaViewerRoute
 import com.aether.feature.chat.scheduled.ScheduledRoute
 import com.aether.feature.chat.starred.StarredRoute
@@ -36,6 +37,9 @@ fun NavGraphBuilder.chatGraph(navigator: AetherNavigator) {
     }
     composable<AetherDestination.ContactInfo> {
         ContactInfoRoute(onNavigate = { navigator.navigate(it) }, onBack = navigator::back)
+    }
+    composable<AetherDestination.SharedMedia> {
+        SharedMediaRoute(onNavigate = { navigator.navigate(it) }, onBack = navigator::back)
     }
     composable<AetherDestination.SafetyNumber> {
         SafetyNumberRoute(onBack = navigator::back)

@@ -267,4 +267,5 @@
         <item quantity="one">%d topic</item>
         <item quantity="other">%d topics</item>
     </plurals>
+    <string name="groups_info_shared_media">Media, links and docs</string>
 </resources>

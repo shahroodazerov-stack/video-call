@@ -3,6 +3,7 @@ package com.aether.feature.groups.navigation
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -115,9 +116,19 @@ private fun groupInfoNavigation(navigator: AetherNavigator, groupId: String) = G
     onCommunity = { communityId -> navigator.navigate(AetherDestination.Community(communityId)) },
 )
 
-/** Rows later phases add to the group profile: per-chat notifications (117). Hidden once the user left the group. */
+/**
+ * Rows later phases add to the group profile: shared media, per-chat notifications (117) and export. All but shared
+ * media are hidden once the user left the group.
+ */
 @Composable
 private fun GroupInfoPowerRows(header: GroupHeaderUi, navigator: AetherNavigator) {
+    // What was shared stays browsable after leaving: the messages are still on this device.
+    GroupsRow(
+        title = stringResource(R.string.groups_info_shared_media),
+        icon = Icons.Rounded.PhotoLibrary,
+        onClick = { navigator.navigate(AetherDestination.SharedMedia(header.id)) },
+        modifier = Modifier.testTag("group-info-shared-media"),
+    )
     if (!header.isMember) return
     GroupsRow(
         title = stringResource(R.string.groups_info_notifications),

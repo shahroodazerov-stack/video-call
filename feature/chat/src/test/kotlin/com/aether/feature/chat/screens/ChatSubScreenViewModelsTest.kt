@@ -25,6 +25,7 @@ import com.aether.feature.chat.data.MediaUploads
 import com.aether.feature.chat.forward.ForwardViewModel
 import com.aether.feature.chat.info.ContactInfoViewModel
 import com.aether.feature.chat.info.SafetyNumberViewModel
+import com.aether.feature.chat.info.SharedMediaViewModel
 import com.aether.feature.chat.info.SharedTab
 import com.aether.feature.chat.scheduled.ScheduledViewModel
 import com.aether.feature.chat.starred.StarredViewModel
@@ -241,6 +242,20 @@ class ChatSubScreenViewModelsTest {
         advanceUntilIdle()
         assertEquals(SharedTab.VOICE, vm.state.value.tab)
         coVerify { chats.setDisappearingTimer(ulid(50), 86_400) }
+    }
+
+    @Test
+    fun `shared media titles the chat and switches tabs`() = runTest {
+        every { chats.observeChat(ulid(50)) } returns MutableStateFlow(ChatSnapshot(chat(50).copy(title = "Climbers"), null, null, 5))
+        val args = SavedStateHandle(mapOf(SharedMediaViewModel.ARG_CHAT_ID to ulid(50).toString()))
+        val vm = SharedMediaViewModel(args, chats, messages, clock)
+        collect(vm.state)
+        advanceUntilIdle()
+        assertEquals("Climbers", vm.state.value.title)
+        assertEquals(ulid(50).toString(), vm.state.value.chatId)
+        vm.selectTab(SharedTab.DOCS)
+        advanceUntilIdle()
+        assertEquals(SharedTab.DOCS, vm.state.value.tab)
     }
 
     @Test

@@ -234,8 +234,8 @@ fun ContactInfoScreen(
             item(key = "header") { ProfileHeader(state, onNavigate) }
             item(key = "cards") { SettingsCards(state, formatters, onNavigate) { timerSheet = true } }
             item(key = "block") { BlockCard(state.isBlocked, state.name) { blockSheet = true } }
-            item(key = "tabs") { Tabs(state.tab, onTab) }
-            sharedItems(state, shared, formatters, onNavigate)
+            item(key = "tabs") { SharedTabs(state.tab, onTab) }
+            sharedItems(state.chatId, state.tab, shared, formatters, onNavigate)
         }
     }
 }
@@ -419,7 +419,7 @@ private fun TimerPicker(current: Long?, formatters: ChatFormatters, onPick: (Lon
 }
 
 @Composable
-private fun Tabs(selected: SharedTab, onTab: (SharedTab) -> Unit) {
+internal fun SharedTabs(selected: SharedTab, onTab: (SharedTab) -> Unit) {
     val colors = AetherTheme.colors
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         SharedTab.entries.forEach { tab ->
@@ -439,18 +439,19 @@ private fun Tabs(selected: SharedTab, onTab: (SharedTab) -> Unit) {
     }
 }
 
-private fun LazyListScope.sharedItems(
-    state: ContactInfoUiState,
+/** The shared media / docs / links / voice list of one chat, used by contact info and the chat's media screen. */
+internal fun LazyListScope.sharedItems(
+    chatId: String?,
+    tab: SharedTab,
     shared: LazyPagingItems<MessageUiModel>,
     formatters: ChatFormatters,
     onNavigate: (AetherDestination) -> Unit,
 ) {
-    val chatId = state.chatId
     if (shared.itemCount == 0) {
         item(key = "shared-empty") { EmptyNote(stringResource(R.string.chat_info_tab_empty)) }
         return
     }
-    if (state.tab == SharedTab.MEDIA) {
+    if (tab == SharedTab.MEDIA) {
         val rows = (shared.itemCount + GRID - 1) / GRID
         items(count = rows, key = { "row-$it" }) { row ->
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -468,7 +469,7 @@ private fun LazyListScope.sharedItems(
     } else {
         items(count = shared.itemCount, key = { index -> shared.peek(index)?.id ?: "pending-$index" }) { index ->
             val message = shared[index] ?: return@items
-            val title = when (state.tab) {
+            val title = when (tab) {
                 SharedTab.DOCS -> message.attachments.firstOrNull()?.fileName ?: stringResource(R.string.chat_document)
                 SharedTab.LINKS -> message.linkPreview?.title ?: message.linkPreview?.url.orEmpty()
                 else -> stringResource(R.string.chat_voice_message) + " · " + ChatFormatters.duration(
