@@ -23,12 +23,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 21
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5
       - name: Module boundaries
         run: scripts/gradle_retry.sh verifyModuleBoundaries
       - name: Static analysis
@@ -64,13 +64,13 @@ jobs:
         run: scripts/gradle_retry.sh assembleDebug
       - name: Upload test reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: unit-test-reports
           path: "**/build/reports/tests/**"
           if-no-files-found: ignore
       - name: Upload debug APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: aether-debug-apk
           path: app/build/outputs/apk/debug/*.apk
@@ -85,12 +85,12 @@ jobs:
       matrix:
         api: [34]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 21
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -111,7 +111,7 @@ jobs:
           script: ./gradlew connectedDebugAndroidTest --continue
       - name: Upload instrumentation reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: instrumentation-reports-${{ matrix.api }}
           path: "**/build/reports/androidTests/**"
@@ -121,7 +121,7 @@ jobs:
     name: Go backend tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Detect backend
         id: detect
         run: echo "present=$([ -f backend/go.mod ] && echo true || echo false)" >> "$GITHUB_OUTPUT"

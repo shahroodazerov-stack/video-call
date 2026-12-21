@@ -41,7 +41,7 @@ class EncryptedChunkDataSource(
             throw DataSourceException(e, PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND)
         }
         if (dataSpec.position > resolved.plaintextLength) {
-            throw DataSourceException(DataSourceException.POSITION_OUT_OF_RANGE)
+            throw DataSourceException(PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE)
         }
         uri = dataSpec.uri
         spec = resolved
