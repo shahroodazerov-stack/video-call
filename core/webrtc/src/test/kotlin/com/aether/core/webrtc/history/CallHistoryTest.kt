@@ -28,9 +28,9 @@ import org.junit.jupiter.api.Test
 class CallHistoryTest {
     private val quality = CallQualitySummary(24, null, 80, 1.5f, 4.2f, 1_000, 2_000, relayed = true)
 
-    private fun ended(reason: CallEndReason, connected: Long?) = EndedCall(
+    private fun ended(reason: CallEndReason, connected: Long?, peer: ByteArray = byteArrayOf(0x0a, 0x1b)) = EndedCall(
         callId = "c0ffee",
-        peer = CallPeer(byteArrayOf(0x0a, 0x1b), "Alex"),
+        peer = CallPeer(peer, "Alex"),
         direction = CallDirectionKind.INCOMING,
         video = true,
         reason = reason,
@@ -88,5 +88,21 @@ class CallHistoryTest {
         repo.record(ended(CallEndReason.HANGUP_LOCAL, connected = 2_000))
         coVerify { dao.finish(id, CallOutcome.ANSWERED, any(), any(), any()) }
         coVerify(exactly = 0) { dao.upsert(any()) }
+    }
+
+    @Test
+    fun `account ids are logged in the same ULID form as users and chats`() = runTest {
+        val account = UlidGenerator(FakeClock()).next()
+        val chat = UlidGenerator(FakeClock(5)).next()
+        val dao = mockk<CallLogDao>(relaxed = true)
+        val chats = mockk<ChatDao>()
+        coEvery { dao.findByCallId("c0ffee") } returns null
+        coEvery { chats.findDirectChat(account.toString()) } returns mockk { coEvery { id } returns chat }
+        val saved = slot<CallLogEntity>()
+        coEvery { dao.upsert(capture(saved)) } returns Unit
+
+        repository(dao, chats).record(ended(CallEndReason.HANGUP_REMOTE, connected = 2_000, peer = account.toBytes()))
+        assertEquals(account.toString(), saved.captured.peerUserId)
+        assertEquals(chat, saved.captured.chatId)
     }
 }

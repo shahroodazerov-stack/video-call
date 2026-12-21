@@ -3,6 +3,7 @@ package com.aether.core.webrtc.history
 import androidx.paging.PagingSource
 import com.aether.core.common.dispatchers.AetherDispatchers
 import com.aether.core.common.hexToBytes
+import com.aether.core.common.id.Ulid
 import com.aether.core.common.id.UlidGenerator
 import com.aether.core.common.log.SafeLogger
 import com.aether.core.common.toHex
@@ -92,7 +93,7 @@ class CallHistoryRepository internal constructor(
             dao.finish(existing.id, outcome, connectedAt, endedAt, quality)
             return
         }
-        val peer = call.peer.userId.toHex()
+        val peer = accountId(call.peer.userId)
         dao.upsert(
             CallLogEntity(
                 id = ids.next(),
@@ -132,11 +133,20 @@ class CallHistoryRepository internal constructor(
     /** 1-tap call-back from a history row. */
     fun callBack(entry: CallLogEntity): Job? {
         val peer = entry.peerUserId ?: return null
-        return calls.get().startCall(peer.hexToBytes(), video = entry.type == CallType.VIDEO)
+        val bytes = Ulid.parseOrNull(peer)?.toBytes() ?: runCatching { peer.hexToBytes() }.getOrNull() ?: return null
+        return calls.get().startCall(bytes, video = entry.type == CallType.VIDEO)
     }
 
     companion object {
         private const val TAG = "CallHistory"
+        private const val ULID_BYTES = 16
+
+        /**
+         * Account ids are stored as ULID strings everywhere else (users, chats), so the log uses the same form: that is
+         * what links a row to the contact's name and to the 1:1 chat. Other lengths fall back to hex.
+         */
+        fun accountId(userId: ByteArray): String =
+            if (userId.size == ULID_BYTES) Ulid.fromBytes(userId).toString() else userId.toHex()
 
         fun outcomeOf(reason: CallEndReason, connected: Boolean): CallOutcome = when (reason) {
             CallEndReason.HANGUP_LOCAL, CallEndReason.HANGUP_REMOTE -> if (connected) CallOutcome.ANSWERED else CallOutcome.FAILED
