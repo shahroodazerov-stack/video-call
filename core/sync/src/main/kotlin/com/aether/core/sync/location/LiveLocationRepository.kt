@@ -2,6 +2,7 @@ package com.aether.core.sync.location
 
 import com.aether.core.common.id.Ulid
 import com.aether.core.common.log.SafeLogger
+import com.aether.core.common.result.runCatchingCancellable
 import com.aether.core.common.time.Clock
 import com.aether.core.database.dao.DbMetaDao
 import com.aether.core.database.dao.MessageDao
@@ -277,7 +278,7 @@ class LiveLocationRepository(
                 .distinctUntilChanged()
                 .flatMapLatest { cadence -> cadence?.let { c -> source.updates(c).map { it to c } } ?: emptyFlow() }
                 .collect { (fix, cadence) ->
-                    runCatching { onFix(fix, cadence) }.onFailure { SafeLogger.w(TAG, it) { "live location update failed" } }
+                    runCatchingCancellable { onFix(fix, cadence) }.onFailure { SafeLogger.w(TAG, it) { "live location update failed" } }
                 }
         }
         // One watcher per tracking run: it ends with the run instead of piling up across start/stop cycles.

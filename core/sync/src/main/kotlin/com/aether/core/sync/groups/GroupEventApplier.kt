@@ -2,6 +2,7 @@ package com.aether.core.sync.groups
 
 import com.aether.core.common.id.Ulid
 import com.aether.core.common.log.SafeLogger
+import com.aether.core.common.result.runCatchingCancellable
 import com.aether.core.database.dao.ChatDao
 import com.aether.core.database.dao.CommunityDao
 import com.aether.core.database.dao.GroupDao
@@ -165,7 +166,7 @@ class GroupEventApplier(
     private fun distributeLater(groupId: Ulid, members: List<String>) {
         if (members.isEmpty()) return
         scope.launch {
-            runCatching { distributor.refresh(groupId, members) }
+            runCatchingCancellable { distributor.refresh(groupId, members) }
                 .onFailure { SafeLogger.w(TAG, it) { "sender key distribution failed" } }
         }
     }

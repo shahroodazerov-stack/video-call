@@ -7,6 +7,7 @@ import androidx.paging.map
 import com.aether.core.common.id.Ulid
 import com.aether.core.common.id.UlidGenerator
 import com.aether.core.common.log.SafeLogger
+import com.aether.core.common.result.runCatchingCancellable
 import com.aether.core.common.time.Clock
 import com.aether.core.common.wipe
 import com.aether.core.database.DatabaseTransactionRunner
@@ -473,7 +474,7 @@ class GroupRepository(
      * hold the log key; for anyone else this is a no-op. Never fails the action it records.
      */
     internal suspend fun logAdminAction(groupId: Ulid, action: AdminAction, targets: List<String> = emptyList(), detail: String? = null) {
-        runCatching {
+        runCatchingCancellable {
             val selfId = self()
             val sealed = adminLog.record(groupId, selfId, action, targets, detail) ?: return
             val admins = groups.activeMembers(groupId)
@@ -498,7 +499,7 @@ class GroupRepository(
 
     internal fun background(what: String, block: suspend () -> Any) {
         scope.launch {
-            runCatching { block() }.onFailure { SafeLogger.w(TAG, it) { "group background $what failed" } }
+            runCatchingCancellable { block() }.onFailure { SafeLogger.w(TAG, it) { "group background $what failed" } }
         }
     }
 

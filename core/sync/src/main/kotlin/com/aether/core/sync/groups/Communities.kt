@@ -2,6 +2,7 @@ package com.aether.core.sync.groups
 
 import com.aether.core.common.id.Ulid
 import com.aether.core.common.id.UlidGenerator
+import com.aether.core.common.result.runCatchingCancellable
 import com.aether.core.common.time.Clock
 import com.aether.core.database.dao.CommunityDao
 import com.aether.core.database.dao.GroupDao
@@ -111,7 +112,7 @@ class CommunityRepository(
         val all = groupsOf(loaded)
         val added = linkedSetOf<String>()
         all.forEach { group ->
-            runCatching { repository.addMembers(group.id, userIds) }.onSuccess { added += it }
+            runCatchingCancellable { repository.addMembers(group.id, userIds) }.onSuccess { added += it }
         }
         return added.toList()
     }

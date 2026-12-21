@@ -3,6 +3,7 @@ package com.aether.core.sync.groups
 import com.aether.core.common.id.Ulid
 import com.aether.core.common.id.UlidGenerator
 import com.aether.core.common.log.SafeLogger
+import com.aether.core.common.result.runCatchingCancellable
 import com.aether.core.common.time.Clock
 import com.aether.core.database.DatabaseTransactionRunner
 import com.aether.core.database.dao.ChannelDao
@@ -497,7 +498,7 @@ class ChannelRepository(
         if (!flushScheduled.add(channelId)) return
         scope.launch {
             delay(statsDebounceMillis)
-            runCatching { flushStats(channelId) }.onFailure {
+            runCatchingCancellable { flushStats(channelId) }.onFailure {
                 flushScheduled.remove(channelId)
                 SafeLogger.w(TAG, it) { "channel stats publication failed" }
             }
