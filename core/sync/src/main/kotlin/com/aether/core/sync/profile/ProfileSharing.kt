@@ -15,6 +15,9 @@ import com.aether.core.database.entity.UserEntity
 import com.aether.core.database.model.OutboxKind
 import com.aether.core.database.model.OutboxPriority
 import com.aether.core.database.model.toImmutableBytes
+import com.aether.core.database.prefs.AudiencePolicy
+import com.aether.core.database.prefs.PrivacyPreferences
+import com.aether.core.database.prefs.PrivacySetting
 import com.aether.core.proto.WireIds.toByteString
 import com.aether.core.proto.WireIds.toUlidOrNull
 import com.aether.core.proto.wire.MediaAttachment
@@ -36,14 +39,17 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Where our uploaded profile photo lives: id, media key and plaintext hash (the key never leaves the sealed store). */
@@ -71,9 +77,16 @@ class ProfileSharing(
     private val self: SelfUserId,
     private val clock: Clock,
     private val dispatchers: AetherDispatchers,
+    /** The Privacy Center: who may see our photo ([PrivacySetting.ProfilePhoto]) and about ([PrivacySetting.Bio]). */
+    private val privacy: Flow<PrivacyPreferences>,
 ) {
     /** Sends our profile to whoever is missing its current version; reacts to edits and to new contacts. */
-    fun start(scope: CoroutineScope): Job = users.observeSelf()
+    fun start(scope: CoroutineScope): Job = scope.launch {
+        launch { reshareOnAudienceChange() }
+        shareWhenAwaited()
+    }
+
+    private suspend fun shareWhenAwaited() = users.observeSelf()
         .map { it?.profileVersion ?: 0L }
         .distinctUntilChanged()
         .flatMapLatest { version -> if (version == 0L) flowOf(0) else users.observeAwaitingProfile(version) }
@@ -88,7 +101,37 @@ class ProfileSharing(
                 SafeLogger.w(TAG, e) { "profile not shared" }
             }
         }
-        .launchIn(scope)
+        .collect()
+
+    /**
+     * A change of who may see our photo or about is a new profile version, so everyone gets a card that matches the
+     * new rules (one without the photo makes their copy go away). The last applied rules are kept, so a change made
+     * while this was not running is caught at the next start.
+     */
+    private suspend fun reshareOnAudienceChange() = privacy
+        .map { audienceKey(it) }
+        .distinctUntilChanged()
+        .collect { key ->
+            try {
+                withContext(dispatchers.io) {
+                    val stored = blobs.read(AUDIENCE_BLOB)?.toString(Charsets.UTF_8)
+                    if (stored != key) {
+                        if (stored != null) bumpVersion()
+                        blobs.write(AUDIENCE_BLOB, key.toByteArray(Charsets.UTF_8))
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                SafeLogger.w(TAG, e) { "profile audience change not applied" }
+            }
+        }
+
+    private suspend fun bumpVersion() = transaction {
+        val me = users.get(self()) ?: return@transaction
+        if (me.profileVersion == 0L) return@transaction
+        users.upsert(me.copy(profileVersion = maxOf(clock.nowMillis(), me.profileVersion + 1)))
+    }
 
     /** Records the photo just uploaded for our profile ([pointer] null: no photo). */
     suspend fun setAvatar(pointer: AvatarPointer?) = withContext(dispatchers.io) {
@@ -106,53 +149,67 @@ class ProfileSharing(
         }
     }
 
-    /** Fans our current profile out to the peers that do not have it yet (bounded per pass); returns how many. */
+    /**
+     * Fans our current profile out to the people who do not have it yet (bounded per pass); returns how many. Each
+     * recipient gets the photo and about only if the Privacy Center lets them see it, so there is one card (and one
+     * outbox operation) per combination.
+     */
     suspend fun shareNow(): Int = withContext(dispatchers.io) {
         val selfId = self()
         val me = users.get(selfId) ?: return@withContext 0
         val version = me.profileVersion.takeIf { it > 0 } ?: return@withContext 0
         val peers = users.peersAwaitingProfile(version, BATCH)
         if (peers.isEmpty()) return@withContext 0
-        val card = cardOf(me)
-        val body = content {
-            profile = card
-            sentAt = clock.nowMillis()
+        val rules = privacy.first()
+        val photoAudience = rules.audience(PrivacySetting.ProfilePhoto)
+        val aboutAudience = rules.audience(PrivacySetting.Bio)
+        val variants = peers.groupBy { peer ->
+            AudiencePolicy.allows(photoAudience, peer.id, peer.isContact) to AudiencePolicy.allows(aboutAudience, peer.id, peer.isContact)
         }
-        val entry = outbox.newOperation(
-            kind = OutboxKind.PROFILE,
-            chatId = null,
-            targetMessageId = null,
-            recipients = peers,
-            content = body.toByteArray(),
-            priority = OutboxPriority.P2_RECEIPTS_AND_PRESENCE,
-        )
+        val pointer = if (variants.keys.any { it.first }) liveAvatar(me) else null
+        val sentAt = clock.nowMillis()
+        val entries = try {
+            variants.map { (shown, recipients) ->
+                val card = cardOf(me, pointer.takeIf { shown.first }, withAbout = shown.second)
+                outbox.newOperation(
+                    kind = OutboxKind.PROFILE,
+                    chatId = null,
+                    targetMessageId = null,
+                    recipients = recipients.map { it.id },
+                    content = content {
+                        profile = card
+                        this.sentAt = sentAt
+                    }.toByteArray(),
+                    priority = OutboxPriority.P2_RECEIPTS_AND_PRESENCE,
+                )
+            }
+        } finally {
+            pointer?.mediaKey?.wipe()
+        }
         transaction {
-            outbox.enqueue(entry)
-            users.markProfileShared(peers, version)
+            entries.forEach { outbox.enqueue(it) }
+            users.markProfileShared(peers.map { it.id }, version)
         }
-        SafeLogger.i(TAG) { "profile shared with ${peers.size} contacts" }
+        SafeLogger.i(TAG) { "profile shared with ${peers.size} people" }
         peers.size
     }
 
-    private suspend fun cardOf(me: UserEntity): ProfileCard {
-        val pointer = liveAvatar(me)
-        return profileCard {
-            displayName = me.displayName
-            me.about?.let { about = it }
-            version = me.profileVersion
-            val id = pointer?.mediaId?.let(Ulid::parseOrNull)
-            if (pointer != null && id != null && me.avatarLocalPath != null) {
-                avatar = mediaAttachment {
-                    mediaId = id.toByteString()
-                    kind = MediaAttachment.Kind.IMAGE
-                    mime = AVATAR_MIME
-                    mediaKey = ByteString.copyFrom(pointer.mediaKey)
-                    sha256 = ByteString.copyFrom(pointer.sha256)
-                    size = File(me.avatarLocalPath).length()
-                    me.avatarThumbHash?.let { thumbHash = ByteString.copyFrom(it.toByteArray()) }
-                }
+    private fun cardOf(me: UserEntity, pointer: AvatarPointer?, withAbout: Boolean): ProfileCard = profileCard {
+        displayName = me.displayName
+        if (withAbout) me.about?.let { about = it }
+        version = me.profileVersion
+        val id = pointer?.mediaId?.let(Ulid::parseOrNull)
+        if (pointer != null && id != null && me.avatarLocalPath != null) {
+            avatar = mediaAttachment {
+                mediaId = id.toByteString()
+                kind = MediaAttachment.Kind.IMAGE
+                mime = AVATAR_MIME
+                mediaKey = ByteString.copyFrom(pointer.mediaKey)
+                sha256 = ByteString.copyFrom(pointer.sha256)
+                size = File(me.avatarLocalPath).length()
+                me.avatarThumbHash?.let { thumbHash = ByteString.copyFrom(it.toByteArray()) }
             }
-        }.also { pointer?.mediaKey?.wipe() }
+        }
     }
 
     /**
@@ -251,7 +308,15 @@ class ProfileSharing(
 
     companion object {
         private const val TAG = "ProfileSharing"
+
+        /** The photo and about audiences as text, to tell whether they changed since our profile was last shared. */
+        internal fun audienceKey(rules: PrivacyPreferences): String =
+            listOf(PrivacySetting.ProfilePhoto, PrivacySetting.Bio).joinToString(";") { setting ->
+                val audience = rules.audience(setting)
+                "${setting.name}=${audience.rule.name}:${audience.exceptions.sorted().joinToString(",")}"
+            }
         const val AVATAR_BLOB = "profile.avatar.v1"
+        private const val AUDIENCE_BLOB = "profile.audience.v1"
         private const val AVATAR_MIME = "image/webp"
         private const val DEBOUNCE_MILLIS = 2_000L
         private const val BATCH = 256

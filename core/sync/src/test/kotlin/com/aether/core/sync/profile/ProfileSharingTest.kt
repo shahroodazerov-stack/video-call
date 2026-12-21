@@ -2,8 +2,18 @@ package com.aether.core.sync.profile
 
 import com.aether.core.common.id.Ulid
 import com.aether.core.crypto.keystore.InMemorySecureBlobStore
+import com.aether.core.database.entity.ChatEntity
+import com.aether.core.database.entity.GroupEntity
+import com.aether.core.database.entity.GroupMemberEntity
 import com.aether.core.database.entity.UserEntity
+import com.aether.core.database.model.ChatType
+import com.aether.core.database.model.GroupRole
+import com.aether.core.database.model.MemberStatus
 import com.aether.core.database.model.OutboxKind
+import com.aether.core.database.prefs.AudienceRule
+import com.aether.core.database.prefs.AudienceSetting
+import com.aether.core.database.prefs.PrivacyPreferences
+import com.aether.core.database.prefs.PrivacySetting
 import com.aether.core.proto.WireIds.toByteString
 import com.aether.core.proto.wire.Content
 import com.aether.core.proto.wire.EncryptedMessage
@@ -20,7 +30,10 @@ import com.google.protobuf.ByteString
 import java.io.File
 import java.nio.file.Files
 import java.time.Instant
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -49,6 +62,7 @@ class ProfileSharingTest {
         }
     }
     private val blobs = InMemorySecureBlobStore()
+    private val privacy = MutableStateFlow(PrivacyPreferences())
     private val sharing = ProfileSharing(
         h.transactions,
         h.db.userDao(),
@@ -59,6 +73,7 @@ class ProfileSharingTest {
         { Fixtures.SELF },
         h.clock,
         h.dispatchers,
+        privacy,
     )
     private val users = h.db.userDao()
 
@@ -200,7 +215,98 @@ class ProfileSharingTest {
         assertEquals(RENEWED, Ulid.fromBytes(profileCards().last().second.profile.avatar.mediaId.toByteArray()).toString())
     }
 
+    private fun rules(photo: AudienceRule, bio: AudienceRule) = PrivacyPreferences(
+        audiences = PrivacyPreferences.DEFAULT_AUDIENCES +
+            mapOf(PrivacySetting.ProfilePhoto to AudienceSetting(photo), PrivacySetting.Bio to AudienceSetting(bio)),
+    )
+
+    private suspend fun seedGroup(members: List<String>, announcement: Boolean = false): Ulid {
+        val id = h.fx.ulids.next()
+        val at = h.fx.now()
+        h.db.groupDao().create(
+            ChatEntity(id = id, type = ChatType.GROUP, title = "Team", createdAt = at, updatedAt = at),
+            GroupEntity(
+                id = id,
+                chatId = id,
+                name = "Team",
+                createdBy = Fixtures.SELF,
+                isAnnouncement = announcement,
+                createdAt = at,
+                updatedAt = at,
+            ),
+            (members + Fixtures.SELF).map { GroupMemberEntity(id, it, GroupRole.MEMBER, MemberStatus.ACTIVE, joinedAt = at) },
+        )
+        return id
+    }
+
+    private suspend fun seedProfileWithPhoto() {
+        sharing.setAvatar(AvatarPointer("01HZZZZZZZZZZZZZZZZZZZZZZM", ByteArray(32) { 9 }, ByteArray(32) { 1 }))
+        val avatarFile = File(dir, "self.webp").apply { writeBytes(ByteArray(10)) }
+        val me = users.get(Fixtures.SELF)!!
+        users.upsert(
+            me.copy(isSelf = true, displayName = "Ada", about = "Hi", avatarLocalPath = avatarFile.absolutePath, profileVersion = 3),
+        )
+    }
+
+    @Test
+    fun photoAndAboutFollowThePrivacyCenter(): Unit = runBlocking {
+        h.fx.seedChat(h.db)
+        users.upsert(h.fx.user(STRANGER).copy(isContact = false))
+        seedGroup(listOf(STRANGER))
+        seedProfileWithPhoto()
+        privacy.value = rules(photo = AudienceRule.MyContacts, bio = AudienceRule.Nobody)
+
+        assertEquals(2, sharing.shareNow())
+        val cards = profileCards().associate { (recipients, content) -> recipients.single() to content.profile }
+        assertTrue("a contact sees the photo", cards.getValue(Fixtures.PEER).hasAvatar())
+        assertFalse("a group member who is not a contact does not", cards.getValue(STRANGER).hasAvatar())
+        assertTrue("nobody sees the about", cards.values.all { it.about.isEmpty() && it.displayName == "Ada" })
+    }
+
+    @Test
+    fun fellowGroupMembersGetOurProfileButNotAnnouncementFeedMembers(): Unit = runBlocking {
+        users.upsertAll(
+            listOf(h.fx.user(Fixtures.SELF).copy(isSelf = true), h.fx.user(STRANGER).copy(isContact = false), h.fx.user(LURKER)),
+        )
+        seedGroup(listOf(STRANGER))
+        seedGroup(listOf(LURKER), announcement = true)
+        users.upsert(users.get(Fixtures.SELF)!!.copy(displayName = "Ada", profileVersion = 3))
+
+        assertEquals(1, sharing.shareNow())
+        assertEquals(listOf(STRANGER), profileCards().single().first)
+
+        // Their card makes the unnamed group member show their name.
+        sharing.applyInbound(fromPeer(profileCard { displayName = "Sam"; version = 1 }, sender = STRANGER))
+        assertEquals("Sam", users.get(STRANGER)!!.displayName)
+    }
+
+    @Test
+    fun changingWhoSeesThePhotoSharesTheProfileAgain(): Unit = runBlocking {
+        h.fx.seedChat(h.db)
+        seedProfileWithPhoto()
+        val job = sharing.start(this)
+        try {
+            withTimeout(5_000) { while (blobs.read("profile.audience.v1") == null) delay(10) }
+            assertEquals("the first rules seen are only recorded", 3L, users.get(Fixtures.SELF)!!.profileVersion)
+            h.clock.advanceBy(1_000)
+            privacy.value = rules(photo = AudienceRule.Nobody, bio = AudienceRule.Everyone)
+            withTimeout(5_000) { while (users.get(Fixtures.SELF)!!.profileVersion == 3L) delay(10) }
+            assertTrue(users.get(Fixtures.SELF)!!.profileVersion > 3L)
+        } finally {
+            job.cancel()
+        }
+    }
+
+    @Test
+    fun audienceKeyChangesWithTheRulesOnly() {
+        val base = ProfileSharing.audienceKey(PrivacyPreferences())
+        assertEquals(base, ProfileSharing.audienceKey(PrivacyPreferences(silenceUnknownCallers = true)))
+        assertFalse(base == ProfileSharing.audienceKey(rules(AudienceRule.MyContacts, AudienceRule.Everyone)))
+    }
+
     private companion object {
         const val RENEWED = "01HZZZZZZZZZZZZZZZZZZZZZZR"
+        const val STRANGER = "01HZZZZZZZZZZZZZZZZZZZZZZS"
+        const val LURKER = "01HZZZZZZZZZZZZZZZZZZZZZZT"
     }
 }

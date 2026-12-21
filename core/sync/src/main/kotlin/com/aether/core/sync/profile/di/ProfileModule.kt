@@ -7,6 +7,7 @@ import com.aether.core.crypto.di.CryptoStorage
 import com.aether.core.crypto.keystore.SecureBlobStore
 import com.aether.core.database.DatabaseTransactionRunner
 import com.aether.core.database.dao.UserDao
+import com.aether.core.database.prefs.PrivacyPreferencesRepository
 import com.aether.core.sync.groups.ContentInterceptor
 import com.aether.core.sync.groups.SelfUserId
 import com.aether.core.sync.outbox.OutboxProcessor
@@ -38,6 +39,7 @@ object ProfileModule {
         self: SelfUserId,
         clock: Clock,
         dispatchers: AetherDispatchers,
+        privacy: PrivacyPreferencesRepository,
     ): ProfileSharing = ProfileSharing(
         transaction,
         users,
@@ -48,6 +50,7 @@ object ProfileModule {
         self,
         clock,
         dispatchers,
+        privacy.preferences,
     )
 
     @Provides

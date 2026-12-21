@@ -8,6 +8,22 @@ import com.aether.core.database.entity.UserEntity
 import java.time.Instant
 import kotlinx.coroutines.flow.Flow
 
+/** Someone our profile goes to; [isContact] decides the photo and about audiences. */
+data class ProfilePeer(val id: String, val isContact: Boolean)
+
+private const val PROFILE_AUDIENCE = """
+    u.is_blocked = 0 AND u.is_self = 0 AND u.profile_shared_version < :version AND (
+        EXISTS (SELECT 1 FROM chats c WHERE c.peer_user_id = u.id AND c.type = 1 AND c.is_request = 0)
+        OR EXISTS (
+            SELECT 1 FROM group_members m
+            JOIN group_members me ON me.group_id = m.group_id AND me.status = 1
+            JOIN users s ON s.id = me.user_id AND s.is_self = 1
+            JOIN groups g ON g.id = m.group_id AND g.is_announcement = 0
+            WHERE m.user_id = u.id AND m.status = 1
+        )
+    )
+"""
+
 @Dao
 interface UserDao {
     @Upsert
@@ -72,28 +88,21 @@ interface UserDao {
     suspend fun delete(id: String): Int
 
     /**
-     * Peers of accepted 1:1 chats (not blocked, not ourselves) that have not been sent our profile at [version] yet,
-     * most recently active first.
+     * People who see our profile and have not been sent it at [version] yet: peers of accepted 1:1 chats and fellow
+     * active members of the groups we are in (not community announcement feeds, whose members do not see each other),
+     * never blocked users or ourselves; contacts first.
      */
     @Query(
-        """
-        SELECT u.id FROM users u JOIN chats c ON c.peer_user_id = u.id AND c.type = 1
-        WHERE c.is_request = 0 AND u.is_blocked = 0 AND u.is_self = 0 AND u.profile_shared_version < :version
-        ORDER BY c.last_message_at IS NULL, c.last_message_at DESC LIMIT :limit
-        """,
+        "SELECT u.id AS id, u.is_contact AS isContact FROM users u WHERE $PROFILE_AUDIENCE " +
+            "ORDER BY u.is_contact DESC, u.updated_at DESC LIMIT :limit",
     )
-    suspend fun peersAwaitingProfile(version: Long, limit: Int): List<String>
+    suspend fun peersAwaitingProfile(version: Long, limit: Int): List<ProfilePeer>
 
     @Query("UPDATE users SET profile_shared_version = :version WHERE id IN (:ids)")
     suspend fun markProfileShared(ids: List<String>, version: Long): Int
 
-    /** Changes whenever a peer starts waiting for our profile (a new accepted chat), so it can be sent to them. */
-    @Query(
-        """
-        SELECT COUNT(*) FROM users u JOIN chats c ON c.peer_user_id = u.id AND c.type = 1
-        WHERE c.is_request = 0 AND u.is_blocked = 0 AND u.is_self = 0 AND u.profile_shared_version < :version
-        """,
-    )
+    /** Changes whenever someone starts waiting for our profile (a new accepted chat or group member). */
+    @Query("SELECT COUNT(*) FROM users u WHERE $PROFILE_AUDIENCE")
     fun observeAwaitingProfile(version: Long): Flow<Int>
 }
 
