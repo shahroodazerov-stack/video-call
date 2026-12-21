@@ -16,6 +16,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.unmockkAll
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -161,5 +162,32 @@ class CallNotificationAndroidTest {
         val shadow = shadowOf(service)
         assertEquals(CallNotificationFactory.NOTIFICATION_ID, shadow.lastForegroundNotificationId)
         assertEquals(CallNotificationFactory.CHANNEL_ONGOING, shadow.lastForegroundNotification.channelId)
+    }
+
+    @Test
+    fun aCallCancelledBeforeItsServiceStartsStillEntersTheForegroundBeforeStopping() {
+        val controller = CallForegroundController(context, factory)
+        val entryPoint = mockk<CallForegroundService.ServiceEntryPoint> { every { callForegroundController() } returns controller }
+        mockkStatic(EntryPointAccessors::class)
+        every { EntryPointAccessors.fromApplication(any(), CallForegroundService.ServiceEntryPoint::class.java) } returns entryPoint
+        val app = shadowOf(context as Application)
+
+        controller.show(model(CallNotificationKind.INCOMING))
+        assertEquals(CallForegroundService::class.java.name, app.nextStartedService.component?.className)
+        // Ringing is cancelled before the service ran: stopping it now would crash the app, so it stops itself.
+        controller.stop()
+        assertNull(app.nextStoppedService)
+        val service = Robolectric.buildService(CallForegroundService::class.java, Intent()).create().startCommand(0, 1).get()
+        val shadow = shadowOf(service)
+        assertEquals(CallNotificationFactory.NOTIFICATION_ID, shadow.lastForegroundNotificationId)
+        assertTrue(shadow.isForegroundStopped)
+        assertTrue(shadow.isStoppedBySelf)
+        assertFalse(runBlocking { controller.awaitMediaProjectionType(timeoutMs = 10) })
+
+        // With the start handled, a later call stops its running service directly again.
+        controller.show(model(CallNotificationKind.ONGOING))
+        Robolectric.buildService(CallForegroundService::class.java, Intent()).create().startCommand(0, 2).get()
+        controller.stop()
+        assertEquals(CallForegroundService::class.java.name, app.nextStoppedService.component?.className)
     }
 }

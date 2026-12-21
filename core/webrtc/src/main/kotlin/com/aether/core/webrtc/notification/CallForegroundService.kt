@@ -14,6 +14,7 @@ import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -63,12 +64,31 @@ class CallForegroundController @Inject constructor(
     private val activeTypes = MutableStateFlow(0)
     val current: StateFlow<CallNotificationModel?> = _current.asStateFlow()
 
+    /** The last model shown: the notification a service that must still enter the foreground (see [stop]) uses. */
+    @Volatile internal var lastShown: CallNotificationModel? = null
+        private set
+
+    /** A startForegroundService() whose service has not called startForeground() yet. */
+    private val foregroundPending = AtomicBoolean(false)
+
     fun show(model: CallNotificationModel) {
         factory.ensureChannels()
         val wasRunning = _current.value != null
+        lastShown = model
         _current.value = model
         val intent = Intent(context, CallForegroundService::class.java)
-        if (wasRunning) context.startService(intent) else ContextCompat.startForegroundService(context, intent)
+        if (wasRunning) {
+            context.startService(intent)
+        } else {
+            foregroundPending.set(true)
+            try {
+                ContextCompat.startForegroundService(context, intent)
+            } catch (e: IllegalStateException) {
+                // Not started (a background start on Android 12+): nothing is pending.
+                foregroundPending.set(false)
+                throw e
+            }
+        }
     }
 
     /** Waits until the service runs with the mediaProjection type (needed before screen capture starts). */
@@ -80,13 +100,26 @@ class CallForegroundController @Inject constructor(
     }
 
     internal fun onForegroundStarted(types: Int) {
-        activeTypes.value = types
+        foregroundPending.set(false)
+        // A service entering the foreground only to stop (the call already ended) leaves no types behind.
+        if (_current.value != null) activeTypes.value = types
     }
 
+    /** The service handled its start without entering the foreground (no notification to show, or refused). */
+    internal fun onStartHandled() {
+        foregroundPending.set(false)
+    }
+
+    /**
+     * Ends the call notification. A service started with startForegroundService() that is brought down before it
+     * called startForeground() crashes the app ("did not then call Service.startForeground()"), which a call
+     * cancelled within milliseconds of ringing would do; while that start is pending the service is left to stop
+     * itself once it has entered the foreground.
+     */
     fun stop() {
         activeTypes.value = 0
         _current.value = null
-        context.stopService(Intent(context, CallForegroundService::class.java))
+        if (!foregroundPending.get()) context.stopService(Intent(context, CallForegroundService::class.java))
     }
 
     internal fun notificationFor(model: CallNotificationModel) = factory.build(model)
@@ -116,7 +149,10 @@ class CallForegroundService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val model = controller.current.value
         if (model == null) {
-            stopSelf()
+            // The call ended before this start was handled: the OS still requires startForeground() first.
+            controller.lastShown?.let { startForegroundAs(it, phoneCallType()) }
+            controller.onStartHandled()
+            stopInForeground(startId)
             return START_NOT_STICKY
         }
         val types = CallServiceTypes.forCall(
@@ -127,13 +163,27 @@ class CallForegroundService : Service() {
             cameraGranted = granted(android.Manifest.permission.CAMERA),
             screenSharing = model.screenSharing,
         )
-        if (startForegroundAs(model, types)) return START_NOT_STICKY
         // A type the OS refused (a background start of microphone/camera, a revoked permission): phoneCall alone.
-        val fallback = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL else 0
-        if (fallback != types && startForegroundAs(model, fallback)) return START_NOT_STICKY
-        // Neither was allowed: the call goes on without the service rather than crashing the process.
-        stopSelf()
+        val fallback = phoneCallType()
+        val started = startForegroundAs(model, types) || fallback != types && startForegroundAs(model, fallback)
+        if (!started) {
+            // Neither was allowed: the call goes on without the service rather than crashing the process.
+            controller.onStartHandled()
+            stopSelf(startId)
+        } else if (controller.current.value == null) {
+            // stop() ran while the start was pending and left the stopping to this service.
+            stopInForeground(startId)
+        }
         return START_NOT_STICKY
+    }
+
+    private fun phoneCallType(): Int =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL else 0
+
+    /** Leaves the foreground and stops, unless a newer start (another call) is queued behind [startId]. */
+    private fun stopInForeground(startId: Int) {
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        stopSelf(startId)
     }
 
     /**
