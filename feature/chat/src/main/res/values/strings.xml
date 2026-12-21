@@ -75,6 +75,7 @@
     <string name="chat_transcribe_failed">Couldn\'t transcribe. Tap to try again</string>
     <string name="chat_transcript_hide">Hide transcript</string>
     <string name="chat_media_waiting">Tap to load</string>
+    <string name="chat_media_expired">No longer available</string>
     <plurals name="chat_thread_replies">
         <item quantity="one">%d reply</item>
         <item quantity="other">%d replies</item>

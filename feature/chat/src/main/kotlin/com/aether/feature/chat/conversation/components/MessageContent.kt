@@ -283,7 +283,11 @@ private fun VisualMedia(message: MessageUiModel, attachment: AttachmentUi, actio
             .aspectRatio(ratio)
             .clip(RoundedCornerShape(16.dp))
             .clickable {
-                if (attachment.localPath == null) host?.download(attachment.id) else actions.onOpenMedia(message, 0)
+                when {
+                    attachment.expired -> Unit
+                    attachment.localPath == null -> host?.download(attachment.id)
+                    else -> actions.onOpenMedia(message, 0)
+                }
             }
             .semantics { contentDescription = description },
     ) {
@@ -307,7 +311,10 @@ private fun VisualMedia(message: MessageUiModel, attachment: AttachmentUi, actio
 
 @Composable
 private fun TransferBadge(attachment: AttachmentUi, modifier: Modifier) {
-    val label = attachment.progress?.let { "${(it * PERCENT).toInt()}%" } ?: stringResource(R.string.chat_media_waiting)
+    val label = when {
+        attachment.expired -> stringResource(R.string.chat_media_expired)
+        else -> attachment.progress?.let { "${(it * PERCENT).toInt()}%" } ?: stringResource(R.string.chat_media_waiting)
+    }
     Text(
         label,
         style = AetherTheme.typography.labelSmall,

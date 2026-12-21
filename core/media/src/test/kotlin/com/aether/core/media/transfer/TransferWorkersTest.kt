@@ -18,6 +18,7 @@ import com.aether.core.media.cache.MediaCacheManager
 import com.aether.core.media.transfer.download.MediaDownloadScheduler
 import com.aether.core.media.transfer.download.MediaDownloadWorker
 import com.aether.core.media.transfer.download.MediaIntegrityException
+import com.aether.core.media.transfer.download.MediaUnavailableException
 import com.aether.core.media.transfer.download.ResumableMediaDownloader
 import com.aether.core.media.transfer.upload.MediaUploadException
 import com.aether.core.media.transfer.upload.MediaUploadScheduler
@@ -101,6 +102,8 @@ class TransferWorkersTest {
         coVerify { cache.trim(null) }
 
         coEvery { downloader.download(id, any()) } throws MediaIntegrityException("bad tag")
+        assertEquals(ListenableWorker.Result.failure(), worker<MediaDownloadWorker>(id.toString()).doWork())
+        coEvery { downloader.download(id, any()) } throws MediaUnavailableException("expired")
         assertEquals(ListenableWorker.Result.failure(), worker<MediaDownloadWorker>(id.toString()).doWork())
         coEvery { downloader.download(id, any()) } throws IOException("reset")
         assertEquals(ListenableWorker.Result.retry(), worker<MediaDownloadWorker>(id.toString()).doWork())

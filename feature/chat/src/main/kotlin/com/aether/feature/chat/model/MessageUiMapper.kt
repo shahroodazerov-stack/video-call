@@ -195,6 +195,7 @@ class MessageUiMapper(private val selfUserId: String, private val now: () -> Ins
             isUploaded = a.remoteId != null,
             transcription = a.transcription,
             pageCount = a.pageCount,
+            expired = a.localPath == null && a.transferState == TransferState.EXPIRED,
         )
     }
 

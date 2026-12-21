@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.media3.common.C
 import androidx.media3.datasource.DataSpec
 import com.aether.core.common.time.FakeClock
+import com.aether.core.database.model.TransferState
 import com.aether.core.media.storage.MediaWorkspace
 import com.aether.core.media.testing.FakeMediaServer
 import com.aether.core.media.testing.MediaDbFixture
@@ -13,6 +14,7 @@ import com.aether.core.media.transfer.download.EncryptedChunkReader
 import com.aether.core.media.transfer.download.EncryptedChunkStore
 import com.aether.core.media.transfer.download.EncryptedMediaUris
 import com.aether.core.media.transfer.download.MediaIntegrityException
+import com.aether.core.media.transfer.download.MediaUnavailableException
 import com.aether.core.media.transfer.download.RangeChunkFetcher
 import com.aether.core.media.transfer.download.ResumableMediaDownloader
 import com.aether.core.media.transfer.download.RoomEncryptedMediaResolver
@@ -145,5 +147,19 @@ class EncryptedChunkDataSourceTest {
         val file = downloader.download(id)
         assertArrayEquals(plaintext, file.readBytes())
         assertEquals(file.absolutePath, fixture.db.attachmentDao().get(id)!!.localPath)
+    }
+
+    @Test
+    fun anObjectTheServerDroppedEndsAsExpiredInsteadOfRetrying() = runTest {
+        val id = checkNotNull(EncryptedMediaUris.attachmentId(uri))
+        fixture.db.attachmentDao().setLocalPath(id, null, java.time.Instant.EPOCH)
+        server.uploads.remove(mediaId)
+        val downloader = ResumableMediaDownloader(fixture.db.attachmentDao(), reader(), store(), workspace, clock, TestDispatchers())
+        try {
+            downloader.download(id)
+            fail("an object the server no longer has cannot be downloaded")
+        } catch (expected: MediaUnavailableException) {
+            assertEquals(TransferState.EXPIRED, fixture.db.attachmentDao().get(id)!!.transferState)
+        }
     }
 }

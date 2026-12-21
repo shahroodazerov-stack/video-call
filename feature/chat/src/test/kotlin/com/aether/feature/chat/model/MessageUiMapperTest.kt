@@ -1,12 +1,15 @@
 package com.aether.feature.chat.model
 
+import com.aether.core.database.entity.AttachmentEntity
 import com.aether.core.database.entity.MessageEntity
 import com.aether.core.database.entity.PollEntity
 import com.aether.core.database.entity.PollOptionEntity
 import com.aether.core.database.entity.PollVoteEntity
 import com.aether.core.database.entity.ReactionEntity
+import com.aether.core.database.model.AttachmentKind
 import com.aether.core.database.model.MessageStatus
 import com.aether.core.database.model.MessageType
+import com.aether.core.database.model.TransferState
 import com.aether.core.database.relation.MessageWithRelations
 import com.aether.core.database.relation.PollWithOptionsAndVotes
 import com.aether.core.designsystem.icon.MessageTickStatus
@@ -30,6 +33,43 @@ class MessageUiMapperTest {
         reactions: List<ReactionEntity> = emptyList(),
         poll: PollWithOptionsAndVotes? = null,
     ) = MessageWithRelations(entity, null, emptyList(), reactions, null, emptyList(), null, null, emptyList(), poll, emptyList(), null)
+
+    private fun photo(state: TransferState, localPath: String? = null) = AttachmentEntity(
+        id = ulid(3),
+        messageId = ulid(1),
+        position = 0,
+        kind = AttachmentKind.IMAGE,
+        mimeType = "image/webp",
+        sizeBytes = 1_000,
+        remoteId = "r1",
+        localPath = localPath,
+        transferState = state,
+        createdAt = now,
+        updatedAt = now,
+    )
+
+    @Test
+    fun `a photo the server dropped is marked expired unless a local copy exists`() {
+        fun mapped(a: AttachmentEntity) = mapper.map(
+            MessageWithRelations(
+                entity(type = MessageType.IMAGE, outgoing = false, body = null),
+                null,
+                listOf(a),
+                emptyList(),
+                null,
+                emptyList(),
+                null,
+                null,
+                emptyList(),
+                null,
+                emptyList(),
+                null,
+            ),
+        ).attachments.single()
+        assertTrue(mapped(photo(TransferState.EXPIRED)).expired)
+        assertFalse(mapped(photo(TransferState.EXPIRED, localPath = "/files/p.webp")).expired)
+        assertFalse(mapped(photo(TransferState.REMOTE)).expired)
+    }
 
     private fun entity(
         type: MessageType = MessageType.TEXT,

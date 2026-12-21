@@ -45,6 +45,8 @@ data class AttachmentUi(
     val isUploaded: Boolean,
     val transcription: String?,
     val pageCount: Int?,
+    /** The server no longer has the bytes (uploads expire after 30 days) and there is no local copy. */
+    val expired: Boolean = false,
 )
 
 @Immutable

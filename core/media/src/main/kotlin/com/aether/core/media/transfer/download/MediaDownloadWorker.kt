@@ -39,6 +39,9 @@ class MediaDownloadWorker @AssistedInject constructor(
             Result.success()
         } catch (e: CancellationException) {
             throw e
+        } catch (e: MediaUnavailableException) {
+            SafeLogger.w(TAG, e) { "media expired on the server; not retrying" }
+            Result.failure()
         } catch (e: MediaIntegrityException) {
             SafeLogger.e(TAG, e) { "download failed integrity checks" }
             Result.failure()

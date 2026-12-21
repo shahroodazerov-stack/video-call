@@ -9,6 +9,7 @@ import com.aether.core.database.dao.AttachmentDao
 import com.aether.core.database.model.TransferState
 import com.aether.core.media.storage.MediaWorkspace
 import com.aether.core.media.transfer.MediaChunking
+import com.aether.core.media.transfer.tus.TusException
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
@@ -59,7 +60,15 @@ class ResumableMediaDownloader @Inject constructor(
                         if (pending.isEmpty()) break
                         for (chunk in pending) {
                             ensureActive()
-                            val plaintext = reader.read(spec, chunk.chunkIndex.toLong())
+                            val plaintext = try {
+                                reader.read(spec, chunk.chunkIndex.toLong())
+                            } catch (e: TusException) {
+                                if (!e.isGone) throw e
+                                part.delete()
+                                dao.deleteChunks(attachmentId)
+                                dao.updateTransfer(attachmentId, TransferState.EXPIRED, 0, now())
+                                throw MediaUnavailableException("media no longer on the server", e)
+                            }
                             raf.seek(chunk.chunkIndex.toLong() * MediaChunking.PLAINTEXT_CHUNK)
                             raf.write(plaintext)
                             plaintext.wipe()

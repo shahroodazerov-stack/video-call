@@ -10,6 +10,9 @@ import javax.inject.Singleton
 /** A chunk failed authentication twice (fresh download included): the object is corrupt or was tampered with. */
 class MediaIntegrityException(message: String, cause: Throwable? = null) : IOException(message, cause)
 
+/** The server no longer has the object (uploads expire after 30 days): retrying cannot help. */
+class MediaUnavailableException(message: String, cause: Throwable? = null) : IOException(message, cause)
+
 /**
  * Cache-first chunk access: ciphertext from [EncryptedChunkStore] or the network ([ChunkFetcher]), then AES-GCM
  * decryption bound to the chunk index and count. A cached chunk that fails authentication is discarded and fetched
