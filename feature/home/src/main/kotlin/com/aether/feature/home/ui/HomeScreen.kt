@@ -326,7 +326,10 @@ private fun FilterEmpty(tab: HomeTab) {
     )
 }
 
-/** "+" opens what can be started: a chat with a contact, a group, a channel, a community, or adding someone new. */
+/**
+ * "+" opens what can be started: a chat with a contact, a group, a channel, the communities list (which also creates
+ * one), or adding someone new.
+ */
 @Composable
 private fun NewMenu(actions: HomeActions) {
     var open by remember { mutableStateOf(false) }

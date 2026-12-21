@@ -260,4 +260,11 @@
         <item quantity="other">%1$s files weren\'t on this phone and were left out</item>
     </plurals>
     <string name="groups_info_export">Export chat</string>
+    <string name="groups_communities_title">Communities</string>
+    <string name="groups_communities_new">New community</string>
+    <string name="groups_communities_empty">You aren\'t in any communities yet. Create one to bring several groups and an announcement feed together.</string>
+    <plurals name="groups_communities_topics">
+        <item quantity="one">%d topic</item>
+        <item quantity="other">%d topics</item>
+    </plurals>
 </resources>

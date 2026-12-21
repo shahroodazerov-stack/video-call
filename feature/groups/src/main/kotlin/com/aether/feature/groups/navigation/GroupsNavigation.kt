@@ -16,6 +16,7 @@ import com.aether.feature.groups.R
 import com.aether.feature.groups.channel.ChannelRoute
 import com.aether.feature.groups.channel.CreateChannelRoute
 import com.aether.feature.groups.common.GroupsRow
+import com.aether.feature.groups.community.CommunitiesRoute
 import com.aether.feature.groups.community.CommunityRoute
 import com.aether.feature.groups.community.CreateCommunityRoute
 import com.aether.feature.groups.create.CreateGroupRoute
@@ -83,6 +84,13 @@ fun NavGraphBuilder.groupsGraph(navigator: AetherNavigator) {
     composable<AetherDestination.ChatExport> { ChatExportRoute(onBack = navigator::back) }
     composable<AetherDestination.Community> {
         CommunityRoute(onBack = navigator::back, onOpenChat = { chatId -> navigator.navigate(AetherDestination.Chat(chatId)) })
+    }
+    composable<AetherDestination.Communities> {
+        CommunitiesRoute(
+            onBack = navigator::back,
+            onOpen = { id -> navigator.navigate(AetherDestination.Community(id)) },
+            onCreate = { navigator.navigate(AetherDestination.CreateCommunity) },
+        )
     }
     composable<AetherDestination.CreateCommunity> {
         CreateCommunityRoute(
