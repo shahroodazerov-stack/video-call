@@ -260,6 +260,14 @@
         <item quantity="other">%1$s files weren\'t on this phone and were left out</item>
     </plurals>
     <string name="groups_info_export">Export chat</string>
+    <string name="groups_info_clear_history">Clear history</string>
+    <string name="groups_info_clear_title">Clear this chat?</string>
+    <string name="groups_info_clear_body">All messages and media in this group are deleted from this device. Other members keep their copy.</string>
+    <string name="groups_info_clear_confirm">Clear history</string>
+    <string name="groups_info_delete">Delete group</string>
+    <string name="groups_info_delete_title">Delete this group?</string>
+    <string name="groups_info_delete_body">The group and everything in it is removed from this device. This can\'t be undone.</string>
+    <string name="groups_info_delete_confirm">Delete</string>
     <string name="groups_communities_title">Communities</string>
     <string name="groups_communities_new">New community</string>
     <string name="groups_communities_empty">You aren\'t in any communities yet. Create one to bring several groups and an announcement feed together.</string>

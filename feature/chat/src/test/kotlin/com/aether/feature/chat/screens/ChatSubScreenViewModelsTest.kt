@@ -13,6 +13,7 @@ import com.aether.core.database.model.MessageStatus
 import com.aether.core.database.model.MessageType
 import com.aether.core.database.relation.ChatListItem
 import com.aether.core.database.relation.MessageWithRelations
+import com.aether.core.sync.chat.ChatHistoryEraser
 import com.aether.core.sync.chat.ChatRepository
 import com.aether.core.sync.chat.ChatSnapshot
 import com.aether.core.sync.chat.ForwardResult
@@ -42,6 +43,7 @@ import java.time.Instant
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -60,6 +62,7 @@ import org.junit.jupiter.api.extension.ExtendWith
 class ChatSubScreenViewModelsTest {
     private val chats = mockk<ChatRepository>(relaxed = true) { coEvery { selfUserId() } returns "me" }
     private val messages = mockk<MessageRepository>(relaxed = true)
+    private val eraser = mockk<ChatHistoryEraser>(relaxed = true)
     private val clock = FakeClock(1_780_000_000_000L)
 
     private fun TestScope.collect(flow: Flow<*>) {
@@ -229,7 +232,7 @@ class ChatSubScreenViewModelsTest {
         every { chats.observeChat(ulid(50)) } returns MutableStateFlow(
             ChatSnapshot(chat(50, peer = "alice").copy(disappearingTimerSeconds = 3_600), user("alice", "Alice"), null, 2),
         )
-        val vm = ContactInfoViewModel(SavedStateHandle(mapOf(ContactInfoViewModel.ARG_USER_ID to "alice")), chats, messages, clock)
+        val vm = ContactInfoViewModel(SavedStateHandle(mapOf(ContactInfoViewModel.ARG_USER_ID to "alice")), chats, messages, clock, eraser)
         collect(vm.state)
         advanceUntilIdle()
         val state = vm.state.value
@@ -242,6 +245,21 @@ class ChatSubScreenViewModelsTest {
         advanceUntilIdle()
         assertEquals(SharedTab.VOICE, vm.state.value.tab)
         coVerify { chats.setDisappearingTimer(ulid(50), 86_400) }
+    }
+
+    @Test
+    fun `contact info clears or deletes the direct chat and reports the deletion`() = runTest {
+        every { chats.observeUser("alice") } returns flowOf(user("alice", "Alice"))
+        coEvery { chats.directChatWith("alice") } returns ulid(50)
+        coEvery { eraser.deleteChat(ulid(50)) } returns true
+        val vm = ContactInfoViewModel(SavedStateHandle(mapOf(ContactInfoViewModel.ARG_USER_ID to "alice")), chats, messages, clock, eraser)
+        advanceUntilIdle()
+        vm.clearHistory()
+        advanceUntilIdle()
+        coVerify { eraser.clearHistory(ulid(50)) }
+        vm.deleteChat()
+        advanceUntilIdle()
+        assertEquals(Unit, vm.deleted.first())
     }
 
     @Test

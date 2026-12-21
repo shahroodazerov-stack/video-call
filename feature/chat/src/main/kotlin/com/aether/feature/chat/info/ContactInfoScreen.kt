@@ -24,6 +24,8 @@ import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Palette
@@ -36,6 +38,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -73,6 +76,7 @@ import com.aether.core.designsystem.glass.AetherGlassSurface
 import com.aether.core.designsystem.placeholder.ThumbHashImage
 import com.aether.core.designsystem.scaffold.AetherScaffold
 import com.aether.core.designsystem.theme.AetherTheme
+import com.aether.core.sync.chat.ChatHistoryEraser
 import com.aether.core.sync.chat.ChatRepository
 import com.aether.core.sync.chat.MessageRepository
 import com.aether.core.sync.chat.MessageRules
@@ -91,6 +95,7 @@ import java.io.File
 import java.time.Instant
 import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -100,6 +105,7 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -133,7 +139,12 @@ class ContactInfoViewModel @Inject constructor(
     private val chats: ChatRepository,
     private val messages: MessageRepository,
     private val clock: Clock,
+    private val eraser: ChatHistoryEraser,
 ) : ViewModel() {
+    private val deletedEvents = Channel<Unit>(Channel.CONFLATED)
+
+    /** Fires once the chat is gone: the conversation underneath this profile no longer exists. */
+    val deleted: Flow<Unit> = deletedEvents.receiveAsFlow()
     private val userId: String = requireNotNull(savedStateHandle.get<String>(ARG_USER_ID))
     private val tab = MutableStateFlow(SharedTab.MEDIA)
     private val chatId = MutableStateFlow<Ulid?>(null)
@@ -183,6 +194,18 @@ class ContactInfoViewModel @Inject constructor(
         viewModelScope.launch { chats.setBlocked(userId, blocked) }
     }
 
+    /** Deletes every message and media file of the 1:1 chat on this device; the chat itself stays. */
+    fun clearHistory() {
+        val id = chatId.value ?: return
+        viewModelScope.launch { eraser.clearHistory(id) }
+    }
+
+    /** Removes the 1:1 chat from this device entirely (the contact is kept). */
+    fun deleteChat() {
+        val id = chatId.value ?: return
+        viewModelScope.launch { if (eraser.deleteChat(id)) deletedEvents.send(Unit) }
+    }
+
     companion object {
         const val ARG_USER_ID = "userId"
         private const val STOP_MILLIS = 5_000L
@@ -190,10 +213,25 @@ class ContactInfoViewModel @Inject constructor(
 }
 
 @Composable
-fun ContactInfoRoute(onNavigate: (AetherDestination) -> Unit, onBack: () -> Unit, viewModel: ContactInfoViewModel = hiltViewModel()) {
+fun ContactInfoRoute(
+    onNavigate: (AetherDestination) -> Unit,
+    onBack: () -> Unit,
+    onChatDeleted: () -> Unit = onBack,
+    viewModel: ContactInfoViewModel = hiltViewModel(),
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val shared = viewModel.shared.collectAsLazyPagingItems()
-    ContactInfoScreen(state, shared, onNavigate, viewModel::selectTab, viewModel::setDisappearing, onBack, viewModel::setBlocked)
+    LaunchedEffect(viewModel) { viewModel.deleted.collect { onChatDeleted() } }
+    ContactInfoScreen(
+        state,
+        shared,
+        onNavigate,
+        viewModel::selectTab,
+        viewModel::setDisappearing,
+        onBack,
+        viewModel::setBlocked,
+        onErase = { clear -> if (clear) viewModel.clearHistory() else viewModel.deleteChat() },
+    )
 }
 
 @Composable
@@ -205,10 +243,12 @@ fun ContactInfoScreen(
     onDisappearing: (Long?) -> Unit,
     onBack: () -> Unit,
     onBlock: (Boolean) -> Unit = {},
+    onErase: (clear: Boolean) -> Unit = {},
 ) {
     val formatters = rememberChatFormatters()
     var timerSheet by rememberSaveable { mutableStateOf(false) }
     var blockSheet by rememberSaveable { mutableStateOf(false) }
+    var eraseSheet by rememberSaveable { mutableStateOf<Boolean?>(null) }
     AetherScaffold(
         modifier = Modifier.testTag("contact-info"),
         topBar = { ChatTopBar(stringResource(R.string.chat_info_title), onBack) },
@@ -225,6 +265,13 @@ fun ContactInfoScreen(
                     blockSheet = false
                 }
             }
+            ChatSheet(visible = eraseSheet != null, onDismiss = { eraseSheet = null }) {
+                val clear = eraseSheet ?: true
+                EraseConfirm(clear) {
+                    onErase(clear)
+                    eraseSheet = null
+                }
+            }
         },
     ) { padding ->
         LazyColumn(
@@ -233,7 +280,9 @@ fun ContactInfoScreen(
         ) {
             item(key = "header") { ProfileHeader(state, onNavigate) }
             item(key = "cards") { SettingsCards(state, formatters, onNavigate) { timerSheet = true } }
-            item(key = "block") { BlockCard(state.isBlocked, state.name) { blockSheet = true } }
+            item(key = "block") {
+                BlockCard(state.isBlocked, state.name, hasChat = state.chatId != null, onErase = { eraseSheet = it }) { blockSheet = true }
+            }
             item(key = "tabs") { SharedTabs(state.tab, onTab) }
             sharedItems(state.chatId, state.tab, shared, formatters, onNavigate)
         }
@@ -374,11 +423,37 @@ private fun SettingsCards(
 }
 
 @Composable
-private fun BlockCard(blocked: Boolean, name: String, onClick: () -> Unit) {
+private fun BlockCard(blocked: Boolean, name: String, hasChat: Boolean, onErase: (clear: Boolean) -> Unit, onClick: () -> Unit) {
     AetherGlassSurface(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), shape = RoundedCornerShape(22.dp)) {
-        val label = if (blocked) stringResource(R.string.chat_info_unblock, name) else stringResource(R.string.chat_info_block, name)
-        SheetRow(Icons.Rounded.Block, label, onClick, destructive = !blocked, tag = "info-block")
+        Column {
+            if (hasChat) {
+                val clear = stringResource(R.string.chat_info_clear)
+                SheetRow(Icons.Rounded.DeleteSweep, clear, { onErase(true) }, destructive = true, tag = "info-clear")
+                val delete = stringResource(R.string.chat_info_delete)
+                SheetRow(Icons.Rounded.Delete, delete, { onErase(false) }, destructive = true, tag = "info-delete")
+            }
+            val label = if (blocked) stringResource(R.string.chat_info_unblock, name) else stringResource(R.string.chat_info_block, name)
+            SheetRow(Icons.Rounded.Block, label, onClick, destructive = !blocked, tag = "info-block")
+        }
     }
+}
+
+@Composable
+private fun EraseConfirm(clear: Boolean, onConfirm: () -> Unit) {
+    SheetTitle(stringResource(if (clear) R.string.chat_info_clear_title else R.string.chat_info_delete_title))
+    Text(
+        stringResource(if (clear) R.string.chat_info_clear_body else R.string.chat_info_delete_body),
+        style = AetherTheme.typography.body,
+        color = AetherTheme.colors.inkSecondary,
+        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+    )
+    SheetRow(
+        if (clear) Icons.Rounded.DeleteSweep else Icons.Rounded.Delete,
+        stringResource(if (clear) R.string.chat_info_clear else R.string.chat_info_delete),
+        onConfirm,
+        destructive = true,
+        tag = "info-erase-confirm",
+    )
 }
 
 @Composable

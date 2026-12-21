@@ -36,7 +36,11 @@ fun NavGraphBuilder.chatGraph(navigator: AetherNavigator) {
         ScheduledRoute(onBack = navigator::back)
     }
     composable<AetherDestination.ContactInfo> {
-        ContactInfoRoute(onNavigate = { navigator.navigate(it) }, onBack = navigator::back)
+        ContactInfoRoute(
+            onNavigate = { navigator.navigate(it) },
+            onBack = navigator::back,
+            onChatDeleted = { navigator.navigate(AetherDestination.Home, popUpToHome = true) },
+        )
     }
     composable<AetherDestination.SharedMedia> {
         SharedMediaRoute(onNavigate = { navigator.navigate(it) }, onBack = navigator::back)

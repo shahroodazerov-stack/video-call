@@ -21,6 +21,7 @@ import com.aether.feature.groups.community.CommunitiesRoute
 import com.aether.feature.groups.community.CommunityRoute
 import com.aether.feature.groups.community.CreateCommunityRoute
 import com.aether.feature.groups.create.CreateGroupRoute
+import com.aether.feature.groups.erase.GroupEraseRows
 import com.aether.feature.groups.export.ChatExportRoute
 import com.aether.feature.groups.info.GroupHeaderUi
 import com.aether.feature.groups.info.GroupInfoNavigation
@@ -117,8 +118,8 @@ private fun groupInfoNavigation(navigator: AetherNavigator, groupId: String) = G
 )
 
 /**
- * Rows later phases add to the group profile: shared media, per-chat notifications (117) and export. All but shared
- * media are hidden once the user left the group.
+ * Rows later phases add to the group profile: shared media, per-chat notifications (117), export, and clearing or
+ * deleting the chat on this device. Notifications and export are hidden once the user left the group.
  */
 @Composable
 private fun GroupInfoPowerRows(header: GroupHeaderUi, navigator: AetherNavigator) {
@@ -129,17 +130,23 @@ private fun GroupInfoPowerRows(header: GroupHeaderUi, navigator: AetherNavigator
         onClick = { navigator.navigate(AetherDestination.SharedMedia(header.id)) },
         modifier = Modifier.testTag("group-info-shared-media"),
     )
-    if (!header.isMember) return
-    GroupsRow(
-        title = stringResource(R.string.groups_info_notifications),
-        icon = Icons.Rounded.Notifications,
-        onClick = { navigator.navigate(AetherDestination.ChatMute(header.id)) },
-        modifier = Modifier.testTag("group-info-notifications"),
-    )
-    GroupsRow(
-        title = stringResource(R.string.groups_info_export),
-        icon = Icons.Rounded.IosShare,
-        onClick = { navigator.navigate(AetherDestination.ChatExport(header.id)) },
-        modifier = Modifier.testTag("group-info-export"),
+    if (header.isMember) {
+        GroupsRow(
+            title = stringResource(R.string.groups_info_notifications),
+            icon = Icons.Rounded.Notifications,
+            onClick = { navigator.navigate(AetherDestination.ChatMute(header.id)) },
+            modifier = Modifier.testTag("group-info-notifications"),
+        )
+        GroupsRow(
+            title = stringResource(R.string.groups_info_export),
+            icon = Icons.Rounded.IosShare,
+            onClick = { navigator.navigate(AetherDestination.ChatExport(header.id)) },
+            modifier = Modifier.testTag("group-info-export"),
+        )
+    }
+    GroupEraseRows(
+        chatId = header.id,
+        isMember = header.isMember,
+        onDeleted = { navigator.navigate(AetherDestination.Home, popUpToHome = true) },
     )
 }

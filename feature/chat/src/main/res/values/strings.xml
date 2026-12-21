@@ -327,6 +327,12 @@
     <string name="chat_exact_time_reveal">Show details</string>
     <string name="chat_selected_single">Selected</string>
     <string name="chat_info_export">Export chat</string>
+    <string name="chat_info_clear">Clear chat</string>
+    <string name="chat_info_clear_title">Clear this chat?</string>
+    <string name="chat_info_clear_body">All messages and media in this chat are deleted from this device. The other person keeps their copy.</string>
+    <string name="chat_info_delete">Delete chat</string>
+    <string name="chat_info_delete_title">Delete this chat?</string>
+    <string name="chat_info_delete_body">The chat and everything in it is removed from this device. This can\'t be undone.</string>
     <string name="chat_info_block">Block %1$s</string>
     <string name="chat_info_unblock">Unblock %1$s</string>
     <string name="chat_info_block_body">They won\'t be able to message or call you, and you won\'t see their stories. They aren\'t told. Groups you share are unaffected.</string>
