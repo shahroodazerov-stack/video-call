@@ -866,16 +866,9 @@ impl AuthService {
         let user = Ulid::parse(a.get("user")).map_err(|_| Error::Store(StoreError::NotFound))?;
         self.fetch_budget.take(p.user_id, user, self.clock.now_ms()).map_err(Error::Throttled)?;
         if a.get("device") == "*" {
-            let mut devices = self.store.list_devices(user)?;
-            devices.sort_by_key(|d| d.device_id);
-            let mut bundles = Vec::with_capacity(devices.len());
-            for d in devices {
-                match self.store.take_bundle(user, d.device_id).await {
-                    Ok(b) => bundles.push(wire_bundle(b)),
-                    Err(StoreError::NotFound) => {}
-                    Err(e) => return Err(e.into()),
-                }
-            }
+            let mut devices: Vec<u8> = self.store.list_devices(user)?.iter().map(|d| d.device_id).collect();
+            devices.sort_unstable();
+            let bundles: Vec<_> = self.store.take_bundles(user, devices).await?.into_iter().map(wire_bundle).collect();
             if bundles.is_empty() {
                 return Err(Error::Store(StoreError::NotFound));
             }

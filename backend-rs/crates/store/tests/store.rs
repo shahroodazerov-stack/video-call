@@ -127,6 +127,41 @@ async fn prekey_bundles_consume_one_time_keys() {
 }
 
 #[tokio::test]
+async fn take_bundles_serves_every_device_with_keys_in_one_commit() {
+    let (s, _) = store();
+    let user = s.register(registration(4)).await.expect("register");
+    s.add_device(Device {
+        user_id: user.id,
+        device_id: 2,
+        auth_key: vec![2; 32],
+        registration_id: 9,
+        ..Device::default()
+    })
+    .await
+    .expect("device 2");
+    let up = |first: u32| PreKeyUpload {
+        signed_pre_key: Some(SignedPreKey { key_id: 1, public_key: vec![1; 32], signature: vec![2; 64] }),
+        one_time_pre_keys: (first..first + 2).map(|i| OneTimePreKey { key_id: i, public_key: vec![4; 32] }).collect(),
+        pq_pre_keys: Vec::new(),
+        last_resort_pq: None,
+    };
+    s.put_pre_keys(user.id, 1, up(10)).await.expect("upload 1");
+    // Device 2 has no signed prekey yet and device 7 does not exist: both are left out, not errors.
+    let got = s.take_bundles(user.id, vec![2, 1, 7]).await.expect("bundles");
+    assert_eq!(
+        got.iter().map(|b| (b.device_id, b.one_time_pre_key.as_ref().map(|k| k.key_id))).collect::<Vec<_>>(),
+        vec![(1, Some(10))]
+    );
+    s.put_pre_keys(user.id, 2, up(20)).await.expect("upload 2");
+    let got = s.take_bundles(user.id, vec![1, 2]).await.expect("bundles");
+    let ids: Vec<_> = got.iter().map(|b| (b.device_id, b.one_time_pre_key.as_ref().map(|k| k.key_id))).collect();
+    assert_eq!(ids, vec![(1, Some(11)), (2, Some(20))], "each call consumes one key per device");
+    assert_eq!(s.pre_key_counts(user.id, 1).expect("counts").one_time, 0);
+    assert_eq!(s.pre_key_counts(user.id, 2).expect("counts").one_time, 1);
+    assert!(s.take_bundles(Ulid::new(), vec![1]).await.expect("unknown user").is_empty());
+}
+
+#[tokio::test]
 async fn mailbox_orders_filters_and_acks() {
     let (s, clock) = store();
     let user = s.register(registration(3)).await.expect("register");

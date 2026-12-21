@@ -253,6 +253,23 @@ impl Store {
         self.write(move |w| take_bundle_op(w, user_id, device_id)).await
     }
 
+    /// [`Store::take_bundle`] for each of `devices` in one transaction (one commit), in the given order; devices
+    /// without a bundle (`NotFound`) are left out.
+    pub async fn take_bundles(&self, user_id: Ulid, devices: Vec<u8>) -> Result<Vec<Bundle>, StoreError> {
+        self.write(move |w| {
+            let mut out = Vec::with_capacity(devices.len());
+            for d in devices {
+                match take_bundle_op(w, user_id, d) {
+                    Ok(b) => out.push(b),
+                    Err(OpErr::Store(StoreError::NotFound)) => {}
+                    Err(e) => return Err(e),
+                }
+            }
+            Ok(out)
+        })
+        .await
+    }
+
     /// Remaining one-time keys of a device; `{0, 0}` (no error) for an unknown device.
     pub fn pre_key_counts(&self, user_id: Ulid, device_id: u8) -> Result<PreKeyCounts, StoreError> {
         let r = self.rtx()?;

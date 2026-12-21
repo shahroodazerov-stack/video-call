@@ -543,14 +543,14 @@ impl Session<'_> {
         }
         let user = ulid(&r.user_id);
         let devices = if r.device_id != 0 { vec![r.device_id as u8] } else { self.relay.devices_of(user, 0, None)? };
-        let mut out = Vec::new();
-        for d in devices {
-            match self.relay.store.take_bundle(user, d).await {
-                Ok(b) => out.push(frame(server_frame::Body::PrekeyBundle(aether_auth::wire_bundle(b)))),
-                Err(StoreError::NotFound) => {}
-                Err(e) => return Err(e.into()),
-            }
-        }
+        let out: Vec<_> = self
+            .relay
+            .store
+            .take_bundles(user, devices)
+            .await?
+            .into_iter()
+            .map(|b| frame(server_frame::Body::PrekeyBundle(aether_auth::wire_bundle(b))))
+            .collect();
         if out.is_empty() {
             return Ok(vec![error_frame(Code::PrekeysExhausted, "no bundles available", seq)]);
         }
