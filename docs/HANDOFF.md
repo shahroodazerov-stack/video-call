@@ -143,7 +143,6 @@ All 200 phases are done. Work after `v1.0.0-rc1`, in priority order:
 | G14 | Certificate pins | Needs the operator's live and backup gateway keys in `IntegrationModule.provideNetworkConfig`. |
 | G16 / G17 | Physical-device measurements | `benchmark.yml` budgets with `--enforce always` on a mid-range phone; a two-device call through a shaper for on-air Opus bitrate. |
 | EliteDesk | On-box measurements | Re-run `loadgen` (see `backend-rs/README.md`, *Measured cost*) on the target box to replace the container extrapolation, and size `AETHER_MAX_CONNECTIONS`, `AETHER_H3_MAX_CONNECTIONS` and the systemd memory ceiling from it. |
-| Call log ids | Legacy rows | Call-history rows written before R101 hold the peer id in hex, so they show no name; new rows use the ULID form. A one-off rewrite (hex → ULID for 32-character ids) would fix old installs if any exist. |
 | G8 | Isolated-message wire size | A relay frame without the envelope and recipient ULIDs (needs gateway support) to get an isolated 100-character frame under 140 B. |
 
 Verification before any change: the phase-198 command in §3 (`clean ktlintCheck detekt lintRelease testReleaseUnitTest assembleRelease bundleRelease` with `-Paether.releaseApiUrl`/`-Paether.releaseRpId`), `./gradlew koverVerifyCore`, `cd backend && go test -race ./...` and, for the Rust gateway, `cd backend-rs && cargo clippy --workspace --all-targets --locked -- -D warnings && cargo test --workspace`. The Gradle daemon needs the 5 GB heap set in `gradle.properties`.

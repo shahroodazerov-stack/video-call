@@ -25,6 +25,7 @@ import dagger.Lazy
 import java.time.Instant
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -58,7 +59,7 @@ enum class CallQualityGrade {
 /**
  * Call History hub data (Phase 159). Writes one `call_logs` row per finished call (as a [CallLifecycleListener]),
  * de-duplicated by signaling call id, and exposes the paged lists, the missed-call badge and 1-tap call-back.
- * Peer rows are keyed by the lowercase hex user id.
+ * Peer rows are keyed by the account's ULID string, like users and chats (rows from older builds are rewritten once).
  */
 @Singleton
 class CallHistoryRepository internal constructor(
@@ -78,6 +79,25 @@ class CallHistoryRepository internal constructor(
     ) : this(dao, chats, ids, calls, dispatchers.io)
 
     private val scope = CoroutineScope(SupervisorJob() + io)
+
+    init {
+        scope.launch { repairLegacyPeers() }
+    }
+
+    /** Rewrites hex peer ids from older builds into the ULID form, linking those rows to the contact and the chat. */
+    internal suspend fun repairLegacyPeers() {
+        try {
+            dao.legacyHexPeers().forEach { legacy ->
+                val bytes = runCatching { legacy.hexToBytes() }.getOrNull() ?: return@forEach
+                val peer = accountId(bytes)
+                dao.rewritePeer(legacy, peer, chats.findDirectChat(peer)?.id)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            SafeLogger.w(TAG, e) { "legacy call-log ids not rewritten" }
+        }
+    }
 
     override fun onCallEnded(call: EndedCall) {
         scope.launch { record(call) }

@@ -68,6 +68,13 @@ interface CallLogDao {
     @Query("DELETE FROM call_logs WHERE id IN (:ids)")
     suspend fun delete(ids: List<Ulid>): Int
 
+    /** Peer ids written in the legacy hex form (32 characters) before call logs used ULID strings. */
+    @Query("SELECT DISTINCT peer_user_id FROM call_logs WHERE length(peer_user_id) = 32")
+    suspend fun legacyHexPeers(): List<String>
+
+    @Query("UPDATE call_logs SET peer_user_id = :peer, chat_id = COALESCE(chat_id, :chatId) WHERE peer_user_id = :legacy")
+    suspend fun rewritePeer(legacy: String, peer: String, chatId: Ulid?): Int
+
     @Query("DELETE FROM call_logs WHERE started_at < :before")
     suspend fun deleteOlderThan(before: Instant): Int
 }

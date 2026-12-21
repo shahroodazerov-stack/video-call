@@ -105,4 +105,16 @@ class CallHistoryTest {
         assertEquals(account.toString(), saved.captured.peerUserId)
         assertEquals(chat, saved.captured.chatId)
     }
+
+    @Test
+    fun `legacy hex peer ids are rewritten to the ULID form`() = runTest {
+        val account = UlidGenerator(FakeClock()).next()
+        val hex = account.toBytes().joinToString("") { "%02x".format(it) }
+        val dao = mockk<CallLogDao>(relaxed = true)
+        val chats = mockk<ChatDao>()
+        coEvery { dao.legacyHexPeers() } returns listOf(hex)
+        coEvery { chats.findDirectChat(account.toString()) } returns null
+        repository(dao, chats).repairLegacyPeers()
+        coVerify { dao.rewritePeer(hex, account.toString(), null) }
+    }
 }
