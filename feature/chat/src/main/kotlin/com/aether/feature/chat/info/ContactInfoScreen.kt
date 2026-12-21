@@ -241,6 +241,7 @@ fun ContactInfoRoute(
         viewModel::setBlocked,
         onErase = { clear -> if (clear) viewModel.clearHistory() else viewModel.deleteChat() },
         onScreenSecure = viewModel::setScreenSecure,
+        recentCalls = { RecentCallsRoute(onNavigate) },
     )
 }
 
@@ -255,6 +256,7 @@ fun ContactInfoScreen(
     onBlock: (Boolean) -> Unit = {},
     onErase: (clear: Boolean) -> Unit = {},
     onScreenSecure: (Boolean) -> Unit = {},
+    recentCalls: @Composable () -> Unit = {},
 ) {
     val formatters = rememberChatFormatters()
     var timerSheet by rememberSaveable { mutableStateOf(false) }
@@ -291,6 +293,7 @@ fun ContactInfoScreen(
         ) {
             item(key = "header") { ProfileHeader(state, onNavigate) }
             item(key = "cards") { SettingsCards(state, formatters, onNavigate, onScreenSecure) { timerSheet = true } }
+            item(key = "calls") { recentCalls() }
             item(key = "block") {
                 BlockCard(state.isBlocked, state.name, hasChat = state.chatId != null, onErase = { eraseSheet = it }) { blockSheet = true }
             }

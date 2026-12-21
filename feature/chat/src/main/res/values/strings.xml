@@ -220,6 +220,11 @@
     <string name="chat_info_about">About</string>
     <string name="chat_info_username">\@%1$s</string>
     <string name="chat_info_starred">Starred messages</string>
+    <string name="chat_info_calls">Recent calls</string>
+    <string name="chat_info_call_incoming">Incoming</string>
+    <string name="chat_info_call_outgoing">Outgoing</string>
+    <string name="chat_info_call_missed">Missed</string>
+    <string name="chat_info_call_back">Call back</string>
     <string name="chat_info_tab_media">Media</string>
     <string name="chat_info_tab_docs">Docs</string>
     <string name="chat_info_tab_links">Links</string>

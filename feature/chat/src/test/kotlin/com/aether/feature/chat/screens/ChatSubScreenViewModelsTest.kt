@@ -5,13 +5,19 @@ import com.aether.core.common.id.Ulid
 import com.aether.core.common.time.FakeClock
 import com.aether.core.crypto.fingerprint.SafetyNumber
 import com.aether.core.crypto.fingerprint.VerificationResult
+import com.aether.core.database.dao.CallLogDao
+import com.aether.core.database.entity.CallLogEntity
 import com.aether.core.database.entity.ChatEntity
 import com.aether.core.database.entity.MessageEntity
 import com.aether.core.database.entity.MessageReminderEntity
 import com.aether.core.database.entity.UserEntity
+import com.aether.core.database.model.CallDirection
+import com.aether.core.database.model.CallOutcome
+import com.aether.core.database.model.CallType
 import com.aether.core.database.model.ChatType
 import com.aether.core.database.model.MessageStatus
 import com.aether.core.database.model.MessageType
+import com.aether.core.database.relation.CallLogWithPeer
 import com.aether.core.database.relation.ChatListItem
 import com.aether.core.database.relation.MessageWithRelations
 import com.aether.core.sync.chat.ChatHistoryEraser
@@ -26,6 +32,7 @@ import com.aether.core.sync.chat.SendOptions
 import com.aether.feature.chat.data.MediaUploads
 import com.aether.feature.chat.forward.ForwardViewModel
 import com.aether.feature.chat.info.ContactInfoViewModel
+import com.aether.feature.chat.info.RecentCallsViewModel
 import com.aether.feature.chat.info.SafetyNumberQr
 import com.aether.feature.chat.info.SafetyNumberViewModel
 import com.aether.feature.chat.info.ScanResult
@@ -328,5 +335,28 @@ class ChatSubScreenViewModelsTest {
         assertFalse(vm.state.value.scanning)
         assertEquals(ScanResult.MISMATCH, vm.state.value.scanResult)
         coVerify { safety.verifyScanned("alice", match { it.contentEquals(payload) }) }
+    }
+
+    @Test
+    fun `recent calls list the chat's latest calls`() = runTest {
+        val chatId = ulid(40)
+        coEvery { chats.directChatWith("alice") } returns chatId
+        val missed = CallLogEntity(
+            id = ulid(41),
+            callId = "c1",
+            chatId = chatId,
+            peerUserId = "alice",
+            direction = CallDirection.INCOMING,
+            type = CallType.VIDEO,
+            outcome = CallOutcome.MISSED,
+            startedAt = Instant.ofEpochMilli(clock.nowMillis()),
+        )
+        val logs = mockk<CallLogDao> { every { observeForChat(chatId, any()) } returns flowOf(listOf(CallLogWithPeer(missed, null))) }
+        val vm = RecentCallsViewModel(SavedStateHandle(mapOf(ContactInfoViewModel.ARG_USER_ID to "alice")), chats, logs)
+        collect(vm.state)
+        advanceUntilIdle()
+        val call = vm.state.value.calls.single()
+        assertEquals(chatId.toString(), vm.state.value.chatId)
+        assertTrue(call.missed && call.incoming && call.video)
     }
 }
