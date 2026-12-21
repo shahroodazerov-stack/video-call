@@ -11,6 +11,7 @@ dependencies {
     implementation(projects.core.database)
     implementation(projects.core.crypto)
     implementation(projects.core.sync)
+    implementation(projects.core.network)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.activity.compose)

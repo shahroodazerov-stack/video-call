@@ -11,6 +11,7 @@ import com.aether.feature.settings.backup.BackupRoute
 import com.aether.feature.settings.devices.LinkedDevicesRoute
 import com.aether.feature.settings.diagnostics.DiagnosticsRoute
 import com.aether.feature.settings.language.LanguageRoute
+import com.aether.feature.settings.network.NetworkLabRoute
 import com.aether.feature.settings.notifications.NotificationStudioRoute
 import com.aether.feature.settings.privacy.PrivacyDashboardRoute
 import com.aether.feature.settings.root.SettingsRootRoute
@@ -20,8 +21,8 @@ import com.aether.feature.settings.theme.ThemeStudioRoute
 
 /**
  * Registers every `:feature:settings` destination. `:app` calls this inside its `NavHost`; cross-feature targets
- * ([AetherDestination.LinkDeviceScanner], [AetherDestination.NetworkLab]) are routed through [navigator] and registered by
- * their owning features. Each screen runs inside [SettingsEnvironment] so the accessibility preferences (high-contrast
+ * ([AetherDestination.LinkDeviceScanner]) is routed through [navigator] and registered by
+ * its owning feature. Each screen runs inside [SettingsEnvironment] so the accessibility preferences (high-contrast
  * outlines, reduced motion, larger touch targets) apply everywhere.
  */
 fun NavGraphBuilder.settingsGraph(navigator: AetherNavigator) {
@@ -64,6 +65,9 @@ fun NavGraphBuilder.settingsGraph(navigator: AetherNavigator) {
     }
     composable<AetherDestination.Accessibility> {
         SettingsEnvironment { AccessibilityRoute(onBack = navigator::back) }
+    }
+    composable<AetherDestination.NetworkLab> {
+        SettingsEnvironment { NetworkLabRoute(onBack = navigator::back) }
     }
     composable<AetherDestination.Diagnostics> {
         SettingsEnvironment { DiagnosticsRoute(onBack = navigator::back) }
