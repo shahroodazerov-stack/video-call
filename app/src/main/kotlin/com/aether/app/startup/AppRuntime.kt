@@ -10,6 +10,7 @@ import com.aether.core.crypto.identity.IdentityStore
 import com.aether.core.crypto.prekey.PreKeyReplenishWorker
 import com.aether.core.database.dao.ChatDao
 import com.aether.core.database.prefs.NotificationPreferencesRepository
+import com.aether.core.network.heartbeat.AndroidDozeMonitor
 import com.aether.core.network.http.HttpRttProbe
 import com.aether.core.network.nqe.ActiveRttProber
 import com.aether.core.network.nqe.ConnectivityMonitor
@@ -25,6 +26,7 @@ import com.aether.core.sync.metering.BandwidthRecorder
 import com.aether.core.sync.outbox.OutboxProcessor
 import com.aether.core.sync.push.NotificationDispatcher
 import com.aether.core.sync.push.PushManager
+import com.aether.core.sync.runtime.MessagingRuntime
 import com.aether.core.sync.stories.StoryRuntime
 import com.aether.core.sync.transparency.KeyTransparencyMonitor
 import com.aether.core.sync.work.SyncWorkScheduler
@@ -78,9 +80,12 @@ class AppRuntime @Inject constructor(
     private val auditLog: Lazy<SecurityAuditLogProvider>,
     private val identities: Lazy<IdentityStore>,
     private val identityNotices: Lazy<IdentityChangeNotices>,
+    private val messaging: Lazy<MessagingRuntime>,
+    private val doze: AndroidDozeMonitor,
 ) {
     fun start(scope: CoroutineScope) {
         connectivity.start()
+        doze.start()
         estimator.start(scope)
         ActiveRttProber(estimator, rttProbe, clock).start(scope)
         bandwidth.start(scope)
@@ -101,6 +106,8 @@ class AppRuntime @Inject constructor(
         scheduler.get().start(this)
         sync.get().start(this)
         reattach.get().start(this)
+        // Session bootstrap, media release, presence, the background flush and timers; before the outbox loop drains.
+        messaging.get().start(this)
         outbox.get().start(this)
         push.get().start(this)
         notifications.get().start(this)
