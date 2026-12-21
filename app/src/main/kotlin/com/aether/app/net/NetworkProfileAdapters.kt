@@ -1,7 +1,10 @@
 package com.aether.app.net
 
+import android.annotation.SuppressLint
 import android.net.ConnectivityManager
+import android.net.Network
 import android.net.NetworkCapabilities
+import android.os.Build
 import com.aether.app.di.ApplicationScope
 import com.aether.core.common.time.Clock
 import com.aether.core.media.network.MediaNetworkProfile
@@ -51,12 +54,26 @@ fun interface RoamingProbe {
     fun isRoaming(): Boolean
 }
 
-class ConnectivityRoamingProbe @Inject constructor(private val connectivity: ConnectivityManager) : RoamingProbe {
+class ConnectivityRoamingProbe(private val connectivity: ConnectivityManager, private val sdkInt: Int) : RoamingProbe {
+    @Inject constructor(connectivity: ConnectivityManager) : this(connectivity, Build.VERSION.SDK_INT)
+
     override fun isRoaming(): Boolean {
-        val caps = connectivity.getNetworkCapabilities(connectivity.activeNetwork) ?: return false
-        return caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) &&
-            !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_ROAMING)
+        val network = connectivity.activeNetwork ?: return false
+        val caps = connectivity.getNetworkCapabilities(network) ?: return false
+        if (!caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) return false
+        return if (sdkInt >= Build.VERSION_CODES.P) notRoamingMissing(caps) else legacyRoaming(network)
     }
+
+    @SuppressLint("InlinedApi") // Only reached on API 28+, behind the sdkInt check.
+    private fun notRoamingMissing(caps: NetworkCapabilities): Boolean =
+        !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_ROAMING)
+
+    /**
+     * Android 8.x does not know NET_CAPABILITY_NOT_ROAMING (API 28) and answers `false` for it, which would make every
+     * cellular network look roaming there; NetworkInfo's flag is the one it maintains.
+     */
+    @Suppress("DEPRECATION")
+    private fun legacyRoaming(network: Network): Boolean = connectivity.getNetworkInfo(network)?.isRoaming == true
 }
 
 /** Media view of the estimator: profile plus metered/roaming facts that gate auto-download. */
