@@ -37,6 +37,9 @@ sealed interface TranscriptionStatus {
     data object NoSpeech : TranscriptionStatus
 
     data object Failed : TranscriptionStatus
+
+    /** This device cannot run the speech engine: nothing is downloaded and the action is not offered again. */
+    data object Unsupported : TranscriptionStatus
 }
 
 /**
@@ -61,7 +64,7 @@ class VoiceTranscriptions @Inject constructor(
         val id = Ulid.parseOrNull(attachmentId) ?: return
         val current = _states.value[attachmentId]
         if (current is TranscriptionStatus.Working || current is TranscriptionStatus.Downloading) return
-        val model = model() ?: return set(attachmentId, TranscriptionStatus.Failed)
+        val model = usableModel(attachmentId) ?: return
         try {
             if (!withContext(dispatchers.io) { models.isInstalled(model) }) {
                 if (!allowDownload) return set(attachmentId, TranscriptionStatus.NeedsModel(model.archiveBytes))
@@ -84,6 +87,18 @@ class VoiceTranscriptions @Inject constructor(
             SafeLogger.w(TAG, e) { "voice note transcription unavailable" }
             set(attachmentId, TranscriptionStatus.Failed)
         }
+    }
+
+    /** The model to transcribe with, or null once the reason there is none is reported (no model, or no engine). */
+    private suspend fun usableModel(attachmentId: String): TranscriptionModel? {
+        val model = model()
+        val status = when {
+            model == null -> TranscriptionStatus.Failed
+            !withContext(dispatchers.io) { transcriber.engineAvailable } -> TranscriptionStatus.Unsupported
+            else -> return model
+        }
+        set(attachmentId, status)
+        return null
     }
 
     private suspend fun install(attachmentId: String, model: TranscriptionModel) = coroutineScope {

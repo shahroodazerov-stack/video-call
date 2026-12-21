@@ -40,7 +40,9 @@ class VoiceTranscriptionsTest {
         }
     }
     private var spoken = "see you at nine"
+    private var engine = true
     private val transcriber = mockk<Transcriber> {
+        every { engineAvailable } answers { engine }
         coEvery { transcribe(any(), "en", any()) } answers { Transcript(spoken, "en", 2_000) }
     }
     private val attachments = mockk<AttachmentDao>(relaxed = true) {
@@ -71,5 +73,14 @@ class VoiceTranscriptionsTest {
         coEvery { transcriber.transcribe(any(), any(), any()) } throws IOException("bad audio")
         transcriptions.transcribe(note.toString(), allowDownload = false)
         assertEquals(TranscriptionStatus.Failed, transcriptions.states.value[note.toString()])
+    }
+
+    @Test
+    fun `a device that cannot run the engine is never offered a model download`() = runTest {
+        engine = false
+        transcriptions.transcribe(note.toString(), allowDownload = true)
+        assertEquals(TranscriptionStatus.Unsupported, transcriptions.states.value[note.toString()])
+        coVerify(exactly = 0) { models.install(any()) }
+        coVerify(exactly = 0) { transcriber.transcribe(any(), any(), any()) }
     }
 }

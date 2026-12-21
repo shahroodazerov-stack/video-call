@@ -28,6 +28,17 @@ class VoskTranscriber @Inject constructor(
 
     override fun isReady(language: String): Boolean = models.modelFor(language)?.let(models::isInstalled) == true
 
+    /** Loads the native engine once; a device that cannot (ABI, 16 KB pages) never gets a model offered. */
+    override val engineAvailable: Boolean by lazy {
+        try {
+            speechEngine { LibVosk.setLogLevel(LogLevel.WARNINGS) }
+            true
+        } catch (e: TranscriptionUnavailableException) {
+            SafeLogger.w(TAG, e) { "speech engine unavailable on this device" }
+            false
+        }
+    }
+
     override suspend fun transcribe(audio: File, language: String, onPartial: (String) -> Unit): Transcript {
         val descriptor = models.modelFor(language) ?: throw TranscriptionUnavailableException("no model for language")
         if (!models.isInstalled(descriptor)) throw TranscriptionUnavailableException("model not installed")

@@ -399,6 +399,7 @@ private fun TranscribeAction(attachmentId: String, host: ChatMediaHost, outgoing
         TranscriptionStatus.Working -> stringResource(R.string.chat_transcribing)
         TranscriptionStatus.NoSpeech -> stringResource(R.string.chat_transcribe_no_speech)
         TranscriptionStatus.Failed -> stringResource(R.string.chat_transcribe_failed)
+        TranscriptionStatus.Unsupported -> stringResource(R.string.chat_transcribe_unsupported)
     }
     val action: (() -> Unit)? = when (status) {
         null, TranscriptionStatus.Failed -> ({ host.transcribe(attachmentId, allowDownload = false) })

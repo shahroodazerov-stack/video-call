@@ -76,6 +76,7 @@
     <string name="chat_transcribing">Transcribing…</string>
     <string name="chat_transcribe_no_speech">No speech recognized</string>
     <string name="chat_transcribe_failed">Couldn\'t transcribe. Tap to try again</string>
+    <string name="chat_transcribe_unsupported">Transcription isn\'t available on this device</string>
     <string name="chat_transcript_hide">Hide transcript</string>
     <string name="chat_media_waiting">Tap to load</string>
     <string name="chat_media_expired">No longer available</string>

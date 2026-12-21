@@ -22,6 +22,12 @@ interface Transcriber {
     fun isReady(language: String): Boolean
 
     /**
+     * Whether this device can run the speech engine at all. When it cannot, no model should be offered for download.
+     * May load the native engine: call it off the main thread.
+     */
+    val engineAvailable: Boolean get() = true
+
+    /**
      * Transcribes a decrypted local audio file. [onPartial] receives the running hypothesis for live display.
      * Throws [TranscriptionUnavailableException] when the model is missing.
      */

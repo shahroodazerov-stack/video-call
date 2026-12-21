@@ -81,6 +81,15 @@ class TranscriptionTest {
     }
 
     @Test
+    fun aHostWithoutTheNativeEngineReportsItUnavailable() {
+        // The unit-test JVM has no libvosk for its platform, like a device whose page size the libraries do not fit.
+        val model = TranscriptionModel("vosk-en", "en", server.url("/en.zip").toString(), "00", 1)
+        val transcriber = VoskTranscriber(manager(model, StandardTestDispatcher()), SingleAetherDispatchers(StandardTestDispatcher()))
+        assertFalse(transcriber.engineAvailable)
+        assertFalse(transcriber.engineAvailable)
+    }
+
+    @Test
     fun installsVerifiedModelAtomically() = runTest {
         val archive = zipOf("vosk-small/conf/model.conf" to "--min-active=200", "vosk-small/am/final.mdl" to "weights")
         server.enqueue(MockResponse.Builder().body(Buffer().write(archive)).build())
