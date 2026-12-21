@@ -260,6 +260,8 @@
         <item quantity="other">%1$s files weren\'t on this phone and were left out</item>
     </plurals>
     <string name="groups_info_export">Export chat</string>
+    <string name="groups_info_screen_secure">Screen security</string>
+    <string name="groups_info_screen_secure_body">Block screenshots and hide this chat in Recents on this device.</string>
     <string name="groups_info_clear_history">Clear history</string>
     <string name="groups_info_clear_title">Clear this chat?</string>
     <string name="groups_info_clear_body">All messages and media in this group are deleted from this device. Other members keep their copy.</string>

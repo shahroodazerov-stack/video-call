@@ -21,7 +21,7 @@ import com.aether.feature.groups.community.CommunitiesRoute
 import com.aether.feature.groups.community.CommunityRoute
 import com.aether.feature.groups.community.CreateCommunityRoute
 import com.aether.feature.groups.create.CreateGroupRoute
-import com.aether.feature.groups.erase.GroupEraseRows
+import com.aether.feature.groups.device.GroupDeviceRows
 import com.aether.feature.groups.export.ChatExportRoute
 import com.aether.feature.groups.info.GroupHeaderUi
 import com.aether.feature.groups.info.GroupInfoNavigation
@@ -144,7 +144,7 @@ private fun GroupInfoPowerRows(header: GroupHeaderUi, navigator: AetherNavigator
             modifier = Modifier.testTag("group-info-export"),
         )
     }
-    GroupEraseRows(
+    GroupDeviceRows(
         chatId = header.id,
         isMember = header.isMember,
         onDeleted = { navigator.navigate(AetherDestination.Home, popUpToHome = true) },

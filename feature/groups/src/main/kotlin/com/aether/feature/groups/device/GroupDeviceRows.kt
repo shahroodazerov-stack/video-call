@@ -1,15 +1,18 @@
-package com.aether.feature.groups.erase
+package com.aether.feature.groups.device
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -17,26 +20,46 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.aether.core.common.id.Ulid
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.sync.chat.ChatHistoryEraser
+import com.aether.core.sync.chat.ChatRepository
 import com.aether.feature.groups.R
 import com.aether.feature.groups.common.GroupsRow
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 
-/** Clears a group's history on this device, or deletes the whole chat once the user has left it. */
+/**
+ * What a group's profile controls on this device only: screen security, clearing the history, and deleting the
+ * whole chat once the user has left it.
+ */
 @HiltViewModel
-class GroupEraseViewModel @Inject constructor(private val eraser: ChatHistoryEraser) : ViewModel() {
+class GroupDeviceViewModel @Inject constructor(
+    private val eraser: ChatHistoryEraser,
+    private val chats: ChatRepository,
+) : ViewModel() {
     private val deletedEvents = Channel<Unit>(Channel.CONFLATED)
 
     /** Fires once the chat is gone, so the screen can leave a profile that no longer exists. */
     val deleted: Flow<Unit> = deletedEvents.receiveAsFlow()
+
+    fun observeScreenSecure(chatId: String): Flow<Boolean> {
+        val id = Ulid.parseOrNull(chatId) ?: return flowOf(false)
+        return chats.observeChat(id).map { it?.chat?.isScreenSecure == true }
+    }
+
+    fun setScreenSecure(chatId: String, secure: Boolean) {
+        val id = Ulid.parseOrNull(chatId) ?: return
+        viewModelScope.launch { chats.setScreenSecure(id, secure) }
+    }
 
     fun clear(chatId: String) {
         val id = Ulid.parseOrNull(chatId) ?: return
@@ -51,16 +74,27 @@ class GroupEraseViewModel @Inject constructor(private val eraser: ChatHistoryEra
 
 private enum class EraseAction { CLEAR, DELETE }
 
-/** "Clear history" for every group; "Delete group" only after leaving (members would just receive it again). */
+/**
+ * Screen security and "Clear history" for every group; "Delete group" only after leaving (members would just
+ * receive it again).
+ */
 @Composable
-fun GroupEraseRows(
+fun GroupDeviceRows(
     chatId: String,
     isMember: Boolean,
     onDeleted: () -> Unit,
-    viewModel: GroupEraseViewModel = hiltViewModel(),
+    viewModel: GroupDeviceViewModel = hiltViewModel(),
 ) {
     var confirm by rememberSaveable { mutableStateOf<EraseAction?>(null) }
     LaunchedEffect(viewModel) { viewModel.deleted.collect { onDeleted() } }
+    val secure by remember(chatId) { viewModel.observeScreenSecure(chatId) }.collectAsStateWithLifecycle(false)
+    GroupsRow(
+        title = stringResource(R.string.groups_info_screen_secure),
+        icon = Icons.Rounded.Security,
+        subtitle = stringResource(R.string.groups_info_screen_secure_body),
+        onClick = { viewModel.setScreenSecure(chatId, !secure) },
+        modifier = Modifier.testTag("group-info-screen-secure"),
+    ) { Switch(checked = secure, onCheckedChange = null) }
     GroupsRow(
         title = stringResource(R.string.groups_info_clear_history),
         icon = Icons.Rounded.DeleteSweep,

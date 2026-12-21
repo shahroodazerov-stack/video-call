@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Chat
@@ -35,6 +36,7 @@ import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -129,6 +131,7 @@ data class ContactInfoUiState(
     val disappearingSeconds: Long? = null,
     val tab: SharedTab = SharedTab.MEDIA,
     val isBlocked: Boolean = false,
+    val isScreenSecure: Boolean = false,
 )
 
 /** Phase 098 — contact profile with safety-number card, per-chat overrides, disappearing timer and shared media. */
@@ -169,6 +172,7 @@ class ContactInfoViewModel @Inject constructor(
             disappearingSeconds = snap?.chat?.disappearingTimerSeconds,
             tab = t,
             isBlocked = user?.isBlocked == true,
+            isScreenSecure = snap?.chat?.isScreenSecure == true,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MILLIS), ContactInfoUiState(userId = userId))
 
@@ -192,6 +196,11 @@ class ContactInfoViewModel @Inject constructor(
 
     fun setBlocked(blocked: Boolean) {
         viewModelScope.launch { chats.setBlocked(userId, blocked) }
+    }
+
+    fun setScreenSecure(secure: Boolean) {
+        val id = chatId.value ?: return
+        viewModelScope.launch { chats.setScreenSecure(id, secure) }
     }
 
     /** Deletes every message and media file of the 1:1 chat on this device; the chat itself stays. */
@@ -231,6 +240,7 @@ fun ContactInfoRoute(
         onBack,
         viewModel::setBlocked,
         onErase = { clear -> if (clear) viewModel.clearHistory() else viewModel.deleteChat() },
+        onScreenSecure = viewModel::setScreenSecure,
     )
 }
 
@@ -244,6 +254,7 @@ fun ContactInfoScreen(
     onBack: () -> Unit,
     onBlock: (Boolean) -> Unit = {},
     onErase: (clear: Boolean) -> Unit = {},
+    onScreenSecure: (Boolean) -> Unit = {},
 ) {
     val formatters = rememberChatFormatters()
     var timerSheet by rememberSaveable { mutableStateOf(false) }
@@ -279,7 +290,7 @@ fun ContactInfoScreen(
             modifier = Modifier.fillMaxSize(),
         ) {
             item(key = "header") { ProfileHeader(state, onNavigate) }
-            item(key = "cards") { SettingsCards(state, formatters, onNavigate) { timerSheet = true } }
+            item(key = "cards") { SettingsCards(state, formatters, onNavigate, onScreenSecure) { timerSheet = true } }
             item(key = "block") {
                 BlockCard(state.isBlocked, state.name, hasChat = state.chatId != null, onErase = { eraseSheet = it }) { blockSheet = true }
             }
@@ -362,6 +373,7 @@ private fun SettingsCards(
     state: ContactInfoUiState,
     formatters: ChatFormatters,
     onNavigate: (AetherDestination) -> Unit,
+    onScreenSecure: (Boolean) -> Unit,
     onTimer: () -> Unit,
 ) {
     val colors = AetherTheme.colors
@@ -403,6 +415,7 @@ private fun SettingsCards(
                 )
                 val timer = state.disappearingSeconds?.let(formatters::timer) ?: stringResource(R.string.chat_info_off)
                 SheetRow(Icons.Rounded.Timer, stringResource(R.string.chat_info_disappearing) + " · " + timer, onTimer, tag = "info-timer")
+                ScreenSecurityRow(state.isScreenSecure, onScreenSecure)
                 SheetRow(
                     Icons.Rounded.IosShare,
                     stringResource(R.string.chat_info_export),
@@ -435,6 +448,27 @@ private fun BlockCard(blocked: Boolean, name: String, hasChat: Boolean, onErase:
             val label = if (blocked) stringResource(R.string.chat_info_unblock, name) else stringResource(R.string.chat_info_block, name)
             SheetRow(Icons.Rounded.Block, label, onClick, destructive = !blocked, tag = "info-block")
         }
+    }
+}
+
+@Composable
+private fun ScreenSecurityRow(secure: Boolean, onChange: (Boolean) -> Unit) {
+    val colors = AetherTheme.colors
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .toggleable(secure, role = Role.Switch, onValueChange = onChange)
+            .padding(horizontal = 20.dp, vertical = 10.dp)
+            .testTag("info-screen-secure"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Rounded.Security, contentDescription = null, tint = colors.ink)
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.chat_info_screen_secure), style = AetherTheme.typography.body, color = colors.ink)
+            Text(stringResource(R.string.chat_info_screen_secure_body), style = AetherTheme.typography.caption, color = colors.inkSecondary)
+        }
+        Switch(checked = secure, onCheckedChange = null)
     }
 }
 

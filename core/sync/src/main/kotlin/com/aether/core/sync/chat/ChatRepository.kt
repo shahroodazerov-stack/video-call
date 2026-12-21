@@ -60,6 +60,9 @@ interface ChatRepository {
      */
     suspend fun setBlocked(userId: String, blocked: Boolean): Boolean
 
+    /** Per-chat screen security: the window is FLAG_SECURE while this chat is on screen (no screenshots, blank in Recents). */
+    suspend fun setScreenSecure(chatId: Ulid, secure: Boolean): Boolean
+
     /** Every non-vault chat (forward picker), pinned first. */
     fun observeChats(): Flow<List<ChatListItem>>
 
@@ -172,6 +175,9 @@ class RoomChatRepository @Inject constructor(
 
     override suspend fun setBlocked(userId: String, blocked: Boolean): Boolean =
         withContext(dispatchers.io) { users.setBlocked(userId, blocked, now()) > 0 }
+
+    override suspend fun setScreenSecure(chatId: Ulid, secure: Boolean): Boolean =
+        withContext(dispatchers.io) { chats.setScreenSecure(chatId, secure, now()) > 0 }
 
     override fun observeChats(): Flow<List<ChatListItem>> =
         combine(

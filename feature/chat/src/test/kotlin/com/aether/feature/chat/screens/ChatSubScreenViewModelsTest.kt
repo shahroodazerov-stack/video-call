@@ -248,7 +248,7 @@ class ChatSubScreenViewModelsTest {
     }
 
     @Test
-    fun `contact info clears or deletes the direct chat and reports the deletion`() = runTest {
+    fun `contact info secures, clears or deletes the direct chat and reports the deletion`() = runTest {
         every { chats.observeUser("alice") } returns flowOf(user("alice", "Alice"))
         coEvery { chats.directChatWith("alice") } returns ulid(50)
         coEvery { eraser.deleteChat(ulid(50)) } returns true
@@ -257,6 +257,9 @@ class ChatSubScreenViewModelsTest {
         vm.clearHistory()
         advanceUntilIdle()
         coVerify { eraser.clearHistory(ulid(50)) }
+        vm.setScreenSecure(true)
+        advanceUntilIdle()
+        coVerify { chats.setScreenSecure(ulid(50), true) }
         vm.deleteChat()
         advanceUntilIdle()
         assertEquals(Unit, vm.deleted.first())

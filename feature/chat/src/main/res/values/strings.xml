@@ -327,6 +327,8 @@
     <string name="chat_exact_time_reveal">Show details</string>
     <string name="chat_selected_single">Selected</string>
     <string name="chat_info_export">Export chat</string>
+    <string name="chat_info_screen_secure">Screen security</string>
+    <string name="chat_info_screen_secure_body">Block screenshots and hide this chat in Recents on this device.</string>
     <string name="chat_info_clear">Clear chat</string>
     <string name="chat_info_clear_title">Clear this chat?</string>
     <string name="chat_info_clear_body">All messages and media in this chat are deleted from this device. The other person keeps their copy.</string>
