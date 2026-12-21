@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.provider.ContactsContract
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -18,7 +19,9 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -73,6 +76,7 @@ import com.aether.core.designsystem.wallpaper.AetherChatWallpaper
 import com.aether.core.media.gallery.GalleryPickerSheet
 import com.aether.core.media.playback.VoiceMiniPlayer
 import com.aether.core.media.sticker.StickerDrawer
+import com.aether.core.media.trim.VideoTrimmerScreen
 import com.aether.core.media.voice.VoiceRecorderBar
 import com.aether.core.sync.chat.OutgoingContent
 import com.aether.core.sync.chat.ReminderPreset
@@ -311,6 +315,23 @@ fun ConversationRoute(
             media = media,
             onDismiss = { galleryOpen = false },
         )
+        val trim by media.trimming.collectAsStateWithLifecycle()
+        trim?.let { request ->
+            BackHandler(onBack = media::cancelTrim)
+            Box(Modifier.fillMaxSize().testTag("chat-trimmer")) {
+                VideoTrimmerScreen(
+                    source = request.uri,
+                    trimmer = media.trimmer,
+                    preset = request.preset,
+                    onDone = media::sendTrimmed,
+                    modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(),
+                )
+                IconButton(
+                    onClick = media::cancelTrim,
+                    modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().testTag("chat-trimmer-close"),
+                ) { Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.chat_trim_cancel)) }
+            }
+        }
     }
 }
 

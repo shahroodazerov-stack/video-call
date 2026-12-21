@@ -1,6 +1,7 @@
 package com.aether.feature.chat.media
 
 import android.net.Uri
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -27,6 +28,9 @@ import com.aether.core.media.sticker.StickerPackStore
 import com.aether.core.media.thumbnail.ThumbnailLoader
 import com.aether.core.media.transfer.download.EncryptedMediaUris
 import com.aether.core.media.transfer.download.MediaDownloadScheduler
+import com.aether.core.media.trim.TrimResult
+import com.aether.core.media.trim.VideoTrimmer
+import com.aether.core.media.video.VideoPreset
 import com.aether.core.media.voice.RecordedVoiceNote
 import com.aether.core.media.voice.VoiceNoteRecorderController
 import com.aether.core.sync.chat.MessageRepository
@@ -43,9 +47,11 @@ import java.io.File
 import java.io.IOException
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -74,6 +80,7 @@ class ChatMediaViewModel @Inject constructor(
     private val expressions: ExpressionSender,
     private val stickerMaker: StickerMaker,
     private val stickerPacks: StickerPackStore,
+    private val clips: TrimmedClips,
 ) : ViewModel(), ChatMediaHost {
     private val chatId: Ulid = Ulid.parse(requireNotNull(savedStateHandle.get<String>(ConversationViewModel.ARG_CHAT_ID)))
 
@@ -188,11 +195,37 @@ class ChatMediaViewModel @Inject constructor(
         uploads.enqueue(result.pendingUploads)
     }
 
-    /** Sends the gallery selection as one album; the picker's read grants last while this screen is open. */
+    /**
+     * Sends the gallery selection as one album; the picker's read grants last while this screen is open. A single
+     * video opens the trimmer first ([trimming]); the export is sent from [sendTrimmed].
+     */
     fun sendGallery(selection: GallerySelection) {
         if (selection.uris.isEmpty()) return
         val hd = selection.quality != ImageSendQuality.STANDARD
-        viewModelScope.launch { files.sendGallery(chatId, selection.uris, hd) }
+        viewModelScope.launch {
+            val single = selection.uris.singleOrNull()
+            if (single != null && clips.isVideo(single)) {
+                _trimming.value = TrimRequest(single, if (hd) VideoPreset.HD else VideoPreset.STANDARD)
+            } else {
+                files.sendGallery(chatId, selection.uris, hd)
+            }
+        }
+    }
+
+    private val _trimming = MutableStateFlow<TrimRequest?>(null)
+
+    /** The video waiting in the trimmer, if any. */
+    val trimming: StateFlow<TrimRequest?> = _trimming.asStateFlow()
+
+    val trimmer: VideoTrimmer get() = clips.trimmer
+
+    fun cancelTrim() {
+        _trimming.value = null
+    }
+
+    fun sendTrimmed(result: TrimResult) {
+        _trimming.value = null
+        viewModelScope.launch { sendAttachment(clips.attachment(result), replyTo = null, threadRootId = null) }
     }
 
     /** Sends picked files as documents, one message each. */
@@ -211,3 +244,7 @@ class ChatMediaViewModel @Inject constructor(
         const val STOP_TIMEOUT_MS = 5_000L
     }
 }
+
+/** A picked video waiting in the trimmer, exported at [preset] (HD when the gallery's HD toggle was on). */
+@Immutable
+data class TrimRequest(val uri: Uri, val preset: VideoPreset)

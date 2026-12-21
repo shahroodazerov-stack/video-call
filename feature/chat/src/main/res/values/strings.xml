@@ -335,4 +335,5 @@
     <string name="chat_info_unblock_confirm">Unblock</string>
     <string name="chat_blocked_banner">You blocked this contact. Unblock to send messages.</string>
     <string name="chat_blocked_unblock">Unblock</string>
+    <string name="chat_trim_cancel">Cancel trimming</string>
 </resources>
