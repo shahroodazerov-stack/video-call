@@ -863,6 +863,22 @@ func (s *Store) AccountDeletion(_ context.Context, id ulid.ID) (store.AccountDel
 	return d, nil
 }
 
+func (s *Store) ExpiredMedia(_ context.Context, now, createdBefore time.Time, limit int) ([]ulid.ID, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []ulid.ID
+	for id, m := range s.media {
+		if m.CreatedAt.Before(createdBefore) && m.ExpiresAt.Before(now) {
+			out = append(out, id)
+		}
+	}
+	slices.SortFunc(out, func(a, b ulid.ID) int { return bytes.Compare(a[:], b[:]) })
+	if len(out) > limit {
+		out = out[:limit]
+	}
+	return out, nil
+}
+
 func (s *Store) MediaOwnedBy(_ context.Context, owner ulid.ID) ([]ulid.ID, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

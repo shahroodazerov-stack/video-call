@@ -374,23 +374,78 @@ func (s *Service) PurgeAccount(ctx context.Context, user ulid.ID) (int, error) {
 	}
 	total := 0
 	for _, id := range ids {
-		chunks, err := s.Store.Chunks(ctx, id)
-		if err != nil && !errors.Is(err, store.ErrNotFound) {
-			return total, err
-		}
-		keys := make([]string, 0, len(chunks))
-		for _, c := range chunks {
-			keys = append(keys, c.ObjectKey)
-		}
-		if err := s.Blobs.Delete(ctx, keys); err != nil {
-			return total, err
-		}
-		total += len(keys)
-		if err := s.Store.DeleteMedia(ctx, id); err != nil && !errors.Is(err, store.ErrNotFound) {
+		n, err := s.removeUpload(ctx, id)
+		total += n
+		if err != nil {
 			return total, err
 		}
 	}
 	return total, nil
+}
+
+// ReapExpired deletes up to limit expired uploads, chunk bytes first, and returns how many went. An expired upload
+// is never served again (410), so without this its bytes would stay in the bucket for good.
+func (s *Service) ReapExpired(ctx context.Context, limit int) (int, error) {
+	now := s.now()
+	ids, err := s.Store.ExpiredMedia(ctx, now, now.Add(-Retention), limit)
+	if err != nil {
+		return 0, err
+	}
+	for _, id := range ids {
+		if _, err := s.removeUpload(ctx, id); err != nil {
+			return 0, err
+		}
+	}
+	return len(ids), nil
+}
+
+// ReapPeriodically runs ReapExpired every interval, in batches until nothing expired is left, until ctx ends.
+func (s *Service) ReapPeriodically(ctx context.Context, interval time.Duration) {
+	t := time.NewTicker(interval)
+	defer t.Stop()
+	for {
+		total := 0
+		for {
+			n, err := s.ReapExpired(ctx, reapBatch)
+			total += n
+			if err != nil {
+				s.log().Warn("media: expired uploads not removed", "err", err)
+				break
+			}
+			if n < reapBatch {
+				break
+			}
+		}
+		if total > 0 {
+			s.log().Info("media: removed expired uploads", "uploads", total)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
+const reapBatch = 256
+
+// removeUpload deletes one upload's chunk bytes, then its rows; it returns the number of chunk objects removed.
+func (s *Service) removeUpload(ctx context.Context, id ulid.ID) (int, error) {
+	chunks, err := s.Store.Chunks(ctx, id)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return 0, err
+	}
+	keys := make([]string, 0, len(chunks))
+	for _, c := range chunks {
+		keys = append(keys, c.ObjectKey)
+	}
+	if err := s.Blobs.Delete(ctx, keys); err != nil {
+		return 0, err
+	}
+	if err := s.Store.DeleteMedia(ctx, id); err != nil && !errors.Is(err, store.ErrNotFound) {
+		return len(keys), err
+	}
+	return len(keys), nil
 }
 
 var _ auth.AccountPurger = (*Service)(nil)

@@ -113,6 +113,32 @@ func (s *Store) DeleteMedia(ctx context.Context, id ulid.ID) error {
 	return nil
 }
 
+func (s *Store) ExpiredMedia(ctx context.Context, now, createdBefore time.Time, limit int) ([]ulid.ID, error) {
+	rows, err := s.pool.Query(ctx,
+		`SELECT id FROM media_objects WHERE id < $1 AND expires_at < $2 ORDER BY id LIMIT $3`,
+		ulidTimePrefix(createdBefore), now, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []ulid.ID
+	for rows.Next() {
+		var id []byte
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, idOf(id))
+	}
+	return out, rows.Err()
+}
+
+// ulidTimePrefix is the 48-bit big-endian millisecond prefix of ULIDs minted at t: every id created earlier sorts
+// below it.
+func ulidTimePrefix(t time.Time) []byte {
+	ms := uint64(max(t.UnixMilli(), 0))
+	return []byte{byte(ms >> 40), byte(ms >> 32), byte(ms >> 24), byte(ms >> 16), byte(ms >> 8), byte(ms)}
+}
+
 func (s *Store) MediaOwnedBy(ctx context.Context, owner ulid.ID) ([]ulid.ID, error) {
 	rows, err := s.pool.Query(ctx, `SELECT id FROM media_objects WHERE owner_id = $1 ORDER BY id`, owner[:])
 	if err != nil {

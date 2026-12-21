@@ -198,6 +198,10 @@ func New(cfg *config.Config, st Stores, checks []server.Check, sender auth.OTPSe
 		PublicURL: cfg.PublicURL,
 	}
 	a.Media.Routes(mux, a.Auth.Middleware)
+	// Expired uploads are never served again; their chunk bytes and rows go hourly.
+	reapCtx, stopReap := context.WithCancel(context.Background())
+	go a.Media.ReapPeriodically(reapCtx, time.Hour)
+	a.closers = append(a.closers, stopReap)
 
 	turn := &calls.TURN{Secret: []byte(cfg.TURNSecret), URIs: cfg.TURNURIs, TTL: cfg.TURNTTL}
 	var rooms calls.RoomRegistry = calls.NewMemoryRooms()

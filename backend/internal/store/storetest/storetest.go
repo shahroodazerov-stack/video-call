@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -500,6 +501,20 @@ func Media(t *testing.T, accounts store.AccountStore, ms store.MediaStore) {
 	wg.Wait()
 	if got, _ := ms.GetMedia(ctx, m2.ID); got.Received != m2.TotalSize || got.CompletedAt.IsZero() {
 		t.Fatalf("concurrent completion: %+v", got)
+	}
+	// Expired uploads are listed for the reaper; live ones are not.
+	past := now.Add(-40 * 24 * time.Hour)
+	stale := store.MediaObject{ID: ulid.NewGenerator(func() time.Time { return past }).Next(), OwnerID: owner.ID, TotalSize: 10,
+		ChunkSize: 65536, ChunkCount: 1, CreatedAt: past, ExpiresAt: past.Add(30 * 24 * time.Hour)}
+	if err := ms.CreateMedia(ctx, stale); err != nil {
+		t.Fatal(err)
+	}
+	expired, err := ms.ExpiredMedia(ctx, now, now.Add(-30*24*time.Hour), 1000)
+	if err != nil || !slices.Contains(expired, stale.ID) || slices.Contains(expired, m.ID) || slices.Contains(expired, m2.ID) {
+		t.Fatalf("expired media: %v %v", expired, err)
+	}
+	if err := ms.DeleteMedia(ctx, stale.ID); err != nil {
+		t.Fatal(err)
 	}
 	if err := ms.DeleteMedia(ctx, m.ID); err != nil {
 		t.Fatal(err)

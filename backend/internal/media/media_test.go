@@ -399,3 +399,33 @@ func TestPurgeAccountDeletesOnlyTheOwnersUploads(t *testing.T) {
 		t.Fatalf("second purge %d, %v", n, err)
 	}
 }
+
+// Expired uploads leave the blob store and the database; live ones stay.
+func TestReapExpiredRemovesOnlyExpiredUploads(t *testing.T) {
+	blobs := media.NewMemoryBlobs()
+	f := newFixture(t, blobs)
+	alice := f.user()
+	data := randBytes(media.ChunkSize + 100)
+	old := f.create(alice, len(data))
+	f.upload(alice, old, data)
+	*f.clock = f.clock.Add(20 * 24 * time.Hour)
+	recent := f.create(alice, 10)
+	f.upload(alice, recent, data[:10])
+	ctx := context.Background()
+	if n, err := f.media.ReapExpired(ctx, 16); err != nil || n != 0 {
+		t.Fatalf("nothing has expired yet: %d, %v", n, err)
+	}
+	*f.clock = f.clock.Add(11 * 24 * time.Hour)
+	if n, err := f.media.ReapExpired(ctx, 16); err != nil || n != 1 {
+		t.Fatalf("reaped %d, %v", n, err)
+	}
+	if blobs.Len() != 1 {
+		t.Fatalf("chunks left %d, want the recent upload's 1", blobs.Len())
+	}
+	if f.offset(alice, recent) != 10 {
+		t.Fatal("the recent upload was damaged")
+	}
+	if n, err := f.media.ReapExpired(ctx, 16); err != nil || n != 0 {
+		t.Fatalf("second pass %d, %v", n, err)
+	}
+}

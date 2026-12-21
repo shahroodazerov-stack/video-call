@@ -316,6 +316,9 @@ type MediaStore interface {
 	DeleteMedia(ctx context.Context, id ulid.ID) error
 	// MediaOwnedBy lists the ids of every media object uploaded by owner.
 	MediaOwnedBy(ctx context.Context, owner ulid.ID) ([]ulid.ID, error)
+	// ExpiredMedia lists up to limit ids of uploads whose ExpiresAt is before now, oldest first. Media ids begin
+	// with their creation time, so only ids created before createdBefore are read.
+	ExpiredMedia(ctx context.Context, now, createdBefore time.Time, limit int) ([]ulid.ID, error)
 }
 
 // DirectoryStore is the public account directory: optional @usernames, so people can connect without sharing phone
