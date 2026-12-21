@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** What the viewer shows for one message. */
 @Immutable
@@ -91,7 +92,7 @@ class MediaViewerViewModel @Inject constructor(
         if (visual.isNotEmpty()) return MediaViewerState.Visual(visual.map(::albumItem).toImmutableList())
         val doc = sorted.firstOrNull() ?: return MediaViewerState.Missing
         val name = doc.fileName ?: doc.id.toString()
-        val file = doc.localPath?.let(::File)?.takeIf { it.isFile }
+        val file = withContext(dispatchers.io) { doc.localPath?.let(::File)?.takeIf { it.isFile } }
         val info = file?.let { documents.inspect(it, name, doc.mimeType) }
         return MediaViewerState.Document(name, file, info, downloadProgress(doc))
     }

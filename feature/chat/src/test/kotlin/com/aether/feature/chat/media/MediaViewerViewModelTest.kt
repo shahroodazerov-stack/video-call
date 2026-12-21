@@ -1,7 +1,7 @@
 package com.aether.feature.chat.media
 
 import androidx.lifecycle.SavedStateHandle
-import com.aether.core.common.dispatchers.AetherDispatchers
+import com.aether.core.common.dispatchers.SingleAetherDispatchers
 import com.aether.core.common.id.Ulid
 import com.aether.core.database.dao.AttachmentDao
 import com.aether.core.database.entity.AttachmentEntity
@@ -73,7 +73,7 @@ class MediaViewerViewModelTest {
         downloads,
         floating,
         mockk<ThumbnailLoader>(relaxed = true),
-        mockk<AetherDispatchers>(relaxed = true),
+        SingleAetherDispatchers(UnconfinedTestDispatcher()),
     )
 
     @Test

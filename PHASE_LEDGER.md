@@ -364,3 +364,4 @@ contain its own hash).
 | R148 | 200 | Hand-off notes summarise R142–R147 | DONE | docs/HANDOFF.md | docs only | pending |
 | R149 | 200 | Local agent worktrees (`.claude/worktrees/`) are git-ignored so they cannot be committed by accident | DONE | .gitignore | `git status` clean | pending |
 | R150 | 159 | Call history and group member pages off the main thread | DONE | CallHistoryViewModel.kt, GroupInfoViewModel.kt, CallHistoryViewModelTest.kt | gate feature:calls, feature:groups → exit 0 | pending |
+| R151 | 136 | Media viewer checks the file on the IO dispatcher | DONE | MediaViewerViewModel.kt, MediaViewerViewModelTest.kt | gate feature:chat → exit 0 | pending |
