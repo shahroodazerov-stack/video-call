@@ -48,13 +48,12 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -250,7 +249,7 @@ fun ConversationRoute(
     val items = viewModel.timeline.collectAsLazyPagingItems()
     val catalog by viewModel.emojiCatalogState.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
     val context = LocalContext.current
     var toast by remember { mutableStateOf<Int?>(null) }
     val shareTitle = stringResource(R.string.chat_share_title)
@@ -276,7 +275,7 @@ fun ConversationRoute(
                 is ConversationEffect.Navigate -> onNavigate(effect.destination)
                 is ConversationEffect.ShowMessage -> toast = effect.text
                 is ConversationEffect.CopyText -> {
-                    clipboard.setText(AnnotatedString(effect.text))
+                    clipboard.copyText(effect.text)
                     toast = R.string.chat_copied
                 }
                 is ConversationEffect.ShareText -> context.startActivity(

@@ -31,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -42,7 +43,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -56,10 +57,12 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.chat.R
+import com.aether.feature.chat.conversation.copyText
 import kotlin.math.sin
 import kotlin.random.Random
 import kotlinx.collections.immutable.ImmutableSet
 import kotlinx.collections.immutable.toImmutableSet
+import kotlinx.coroutines.launch
 
 /** Colors a markdown block renders with (bubble ink differs for outgoing/incoming). */
 data class MarkdownColors(val ink: Color, val accent: Color, val codeBackground: Color, val quoteBar: Color)
@@ -195,7 +198,8 @@ private fun spoilerPhase(): Float {
 
 @Composable
 private fun CodeBlockView(block: MarkdownBlock.CodeBlock, colors: MarkdownColors) {
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
+    val clipScope = rememberCoroutineScope()
     val typography = AetherTheme.typography
     val palette = AetherTheme.colors
     val highlighted = remember(block, colors) {
@@ -228,7 +232,7 @@ private fun CodeBlockView(block: MarkdownBlock.CodeBlock, colors: MarkdownColors
             )
             val copyLabel = stringResource(R.string.chat_code_copy)
             Box(
-                Modifier.clip(RoundedCornerShape(8.dp)).clickable { clipboard.setText(AnnotatedString(block.code)) }.padding(6.dp),
+                Modifier.clip(RoundedCornerShape(8.dp)).clickable { clipScope.launch { clipboard.copyText(block.code) } }.padding(6.dp),
             ) {
                 Icon(Icons.Rounded.ContentCopy, contentDescription = copyLabel, tint = colors.ink, modifier = Modifier.size(16.dp))
             }
