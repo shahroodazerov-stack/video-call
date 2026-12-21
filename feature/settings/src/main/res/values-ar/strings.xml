@@ -9,6 +9,7 @@
     <string name="settings_action_cancel">إلغاء</string>
     <string name="settings_action_save">حفظ</string>
     <string name="settings_username_format">\@%1$s</string>
+    <string name="settings_root_profile_edit">تعديل الملف الشخصي</string>
     <string name="settings_root_profile_missing">لا يزال ملفك الشخصي قيد الإعداد</string>
     <string name="settings_root_section_account">الحساب</string>
     <string name="settings_root_section_personalize">التخصيص</string>

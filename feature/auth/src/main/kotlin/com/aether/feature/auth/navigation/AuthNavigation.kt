@@ -43,4 +43,7 @@ fun NavGraphBuilder.authGraph(navigator: AetherNavigator) {
     composable<AetherDestination.ProfileSetup> {
         ProfileSetupRoute(onDone = { navigator.navigate(AetherDestination.Home, popUpToHome = true) })
     }
+    composable<AetherDestination.EditProfile> {
+        ProfileSetupRoute(onDone = navigator::back, onBack = navigator::back)
+    }
 }

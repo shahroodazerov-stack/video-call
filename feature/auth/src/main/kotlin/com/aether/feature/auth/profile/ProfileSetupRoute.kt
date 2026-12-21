@@ -30,7 +30,7 @@ import javax.inject.Inject
 class AvatarCameraViewModel @Inject constructor(val engine: CameraCaptureEngine, val thumbnails: ThumbnailLoader) : ViewModel()
 
 @Composable
-fun ProfileSetupRoute(onDone: () -> Unit, viewModel: ProfileSetupViewModel = hiltViewModel()) {
+fun ProfileSetupRoute(onDone: () -> Unit, onBack: (() -> Unit)? = null, viewModel: ProfileSetupViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val currentOnDone by rememberUpdatedState(onDone)
@@ -74,6 +74,6 @@ fun ProfileSetupRoute(onDone: () -> Unit, viewModel: ProfileSetupViewModel = hil
             onClose = { cameraOpen = false },
         )
     } else {
-        ProfileSetupScreen(state, actions)
+        ProfileSetupScreen(state, actions, onBack = onBack)
     }
 }

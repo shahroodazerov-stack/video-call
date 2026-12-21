@@ -9,6 +9,7 @@
     <string name="settings_action_cancel">Cancelar</string>
     <string name="settings_action_save">Guardar</string>
     <string name="settings_username_format">\@%1$s</string>
+    <string name="settings_root_profile_edit">Editar perfil</string>
     <string name="settings_root_profile_missing">Tu perfil aún se está configurando</string>
     <string name="settings_root_section_account">Cuenta</string>
     <string name="settings_root_section_personalize">Personalizar</string>

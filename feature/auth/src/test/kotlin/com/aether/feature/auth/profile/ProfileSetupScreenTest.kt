@@ -86,4 +86,14 @@ class ProfileSetupScreenTest {
         rule.onNodeWithTag(ProfileSetupTestTags.STUDIO_CANCEL).performClick()
         assertTrue(log.containsAll(listOf("use", "cancel")))
     }
+
+    @Test
+    fun editingFromSettingsHasBackAndSave() {
+        var back = 0
+        rule.setContent { AetherTheme { ProfileSetupScreen(ProfileSamples.form, ProfileSamples.actions(log), onBack = { back++ }) } }
+        rule.onNodeWithText("Edit profile").assertIsDisplayed()
+        rule.onNodeWithTag(ProfileSetupTestTags.BACK).performClick()
+        assertEquals(1, back)
+        rule.onNodeWithText("Save").performScrollTo().assertIsDisplayed()
+    }
 }

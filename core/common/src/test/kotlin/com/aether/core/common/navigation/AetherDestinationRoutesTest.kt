@@ -14,6 +14,7 @@ class AetherDestinationRoutesTest {
         AetherDestination.Onboarding,
         AetherDestination.PhoneAuth,
         AetherDestination.ProfileSetup,
+        AetherDestination.EditProfile,
         AetherDestination.AddContact,
         AetherDestination.LinkDeviceScanner(fromSettings = true),
         AetherDestination.Home,

@@ -12,6 +12,7 @@
     <string name="settings_username_format">\@%1$s</string>
 
     <!-- Root -->
+    <string name="settings_root_profile_edit">Edit profile</string>
     <string name="settings_root_profile_missing">Your profile is still being set up</string>
     <string name="settings_root_section_account">Account</string>
     <string name="settings_root_section_personalize">Personalize</string>

@@ -69,6 +69,9 @@
     <string name="profile_about">About</string>
     <string name="profile_about_count">%1$d / %2$d</string>
     <string name="profile_continue">Continue</string>
+    <string name="profile_edit_title">Edit profile</string>
+    <string name="profile_save">Save</string>
+    <string name="profile_back">Back</string>
     <string name="profile_error_name_required">Add your name to continue.</string>
     <string name="profile_error_username_taken">That username was just taken. Try another.</string>
     <string name="profile_error_username_invalid">That username is not allowed.</string>

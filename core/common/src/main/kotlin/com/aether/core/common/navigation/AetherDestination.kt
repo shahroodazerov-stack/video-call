@@ -15,6 +15,9 @@ sealed interface AetherDestination {
     @Serializable data object Onboarding : AetherDestination
     @Serializable data object PhoneAuth : AetherDestination
     @Serializable data object ProfileSetup : AetherDestination
+
+    /** The same profile editor after onboarding (Settings → your profile): saves and returns. */
+    @Serializable data object EditProfile : AetherDestination
     @Serializable data object AddContact : AetherDestination
     @Serializable data class LinkDeviceScanner(val fromSettings: Boolean = false) : AetherDestination
 

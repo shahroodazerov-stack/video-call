@@ -1,5 +1,6 @@
 package com.aether.feature.settings.root
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -25,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -49,7 +51,13 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
 @Immutable
-data class SettingsProfileUi(val id: String, val displayName: String, val about: String?, val username: String?)
+data class SettingsProfileUi(
+    val id: String,
+    val displayName: String,
+    val about: String?,
+    val username: String?,
+    val avatarPath: String? = null,
+)
 
 @Immutable
 data class SettingsRootUiState(val profile: SettingsProfileUi? = null)
@@ -57,7 +65,9 @@ data class SettingsRootUiState(val profile: SettingsProfileUi? = null)
 @HiltViewModel
 class SettingsRootViewModel @Inject constructor(userDao: UserDao) : ViewModel() {
     val state: StateFlow<SettingsRootUiState> = userDao.observeSelf()
-        .map { self -> SettingsRootUiState(self?.let { SettingsProfileUi(it.id, it.displayName, it.about, it.username) }) }
+        .map { self ->
+            SettingsRootUiState(self?.let { SettingsProfileUi(it.id, it.displayName, it.about, it.username, it.avatarLocalPath) })
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), SettingsRootUiState())
 
     private companion object {
@@ -109,7 +119,7 @@ private fun SettingsEntry.icon() = when (this) {
 @Composable
 fun SettingsRootScreen(state: SettingsRootUiState, onNavigate: (AetherDestination) -> Unit, onBack: () -> Unit) {
     SettingsScreenScaffold(title = stringResource(R.string.settings_title), onBack = onBack) {
-        item(key = "profile") { ProfileHeader(state.profile) }
+        item(key = "profile") { ProfileHeader(state.profile) { onNavigate(AetherDestination.EditProfile) } }
         SettingsEntry.entries.groupBy { it.section }.forEach { (section, entries) ->
             item(key = "section-$section") {
                 SettingsSection(title = stringResource(SectionTitles[section])) {
@@ -129,11 +139,15 @@ fun SettingsRootScreen(state: SettingsRootUiState, onNavigate: (AetherDestinatio
 }
 
 @Composable
-private fun ProfileHeader(profile: SettingsProfileUi?) {
+private fun ProfileHeader(profile: SettingsProfileUi?, onEdit: () -> Unit) {
     val colors = AetherTheme.colors
     SettingsSection(title = null) {
         Row(
-            Modifier.fillMaxWidth().padding(16.dp),
+            Modifier
+                .fillMaxWidth()
+                .clickable(role = Role.Button, onClickLabel = stringResource(R.string.settings_root_profile_edit), onClick = onEdit)
+                .padding(16.dp)
+                .testTag("settings-profile"),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -145,7 +159,11 @@ private fun ProfileHeader(profile: SettingsProfileUi?) {
                     color = colors.inkSecondary,
                 )
             } else {
-                AetherAvatar(AvatarUiModel(profile.id, profile.displayName), size = 64.dp, contentDescription = null)
+                AetherAvatar(
+                    AvatarUiModel(profile.id, profile.displayName, imageUrl = profile.avatarPath?.let { "file://$it" }),
+                    size = 64.dp,
+                    contentDescription = null,
+                )
                 Column(Modifier.weight(1f)) {
                     Text(
                         profile.displayName,

@@ -9,6 +9,7 @@
     <string name="settings_action_cancel">रद्द करें</string>
     <string name="settings_action_save">सहेजें</string>
     <string name="settings_username_format">\@%1$s</string>
+    <string name="settings_root_profile_edit">प्रोफ़ाइल संपादित करें</string>
     <string name="settings_root_profile_missing">आपकी प्रोफ़ाइल अभी सेट की जा रही है</string>
     <string name="settings_root_section_account">खाता</string>
     <string name="settings_root_section_personalize">मनमुताबिक बनाएं</string>

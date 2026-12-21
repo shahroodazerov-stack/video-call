@@ -22,6 +22,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -52,6 +56,7 @@ import com.aether.feature.auth.phone.Title
 
 object ProfileSetupTestTags {
     const val ROOT = "profile-setup"
+    const val BACK = "profile-back"
     const val AVATAR = "profile-avatar"
     const val CHOOSE_PHOTO = "profile-photo-choose"
     const val TAKE_PHOTO = "profile-photo-take"
@@ -86,7 +91,13 @@ class ProfileSetupActions(
 )
 
 @Composable
-fun ProfileSetupScreen(state: ProfileSetupUiState, actions: ProfileSetupActions, modifier: Modifier = Modifier) {
+fun ProfileSetupScreen(
+    state: ProfileSetupUiState,
+    actions: ProfileSetupActions,
+    modifier: Modifier = Modifier,
+    /** Set when editing an existing profile from Settings: shows a back arrow and "Save" instead of "Continue". */
+    onBack: (() -> Unit)? = null,
+) {
     val colors = AetherTheme.colors
     Box(modifier.fillMaxSize().background(colors.canvas).testTag(ProfileSetupTestTags.ROOT)) {
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -99,7 +110,16 @@ fun ProfileSetupScreen(state: ProfileSetupUiState, actions: ProfileSetupActions,
                 Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Title(stringResource(R.string.profile_title))
+                if (onBack != null) {
+                    IconButton(onClick = onBack, modifier = Modifier.testTag(ProfileSetupTestTags.BACK)) {
+                        Icon(
+                            Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = stringResource(R.string.profile_back),
+                            tint = colors.ink,
+                        )
+                    }
+                }
+                Title(stringResource(if (onBack != null) R.string.profile_edit_title else R.string.profile_title))
                 Body(stringResource(R.string.profile_body))
                 AvatarPicker(state, actions)
                 AuthTextField(
@@ -126,7 +146,12 @@ fun ProfileSetupScreen(state: ProfileSetupUiState, actions: ProfileSetupActions,
                     modifier = Modifier.align(Alignment.End),
                 )
                 state.error?.let { ProfileErrorText(it) }
-                PrimaryButton(stringResource(R.string.profile_continue), state.canSave, ProfileSetupTestTags.CONTINUE, actions.onSave)
+                PrimaryButton(
+                    stringResource(if (onBack != null) R.string.profile_save else R.string.profile_continue),
+                    state.canSave,
+                    ProfileSetupTestTags.CONTINUE,
+                    actions.onSave,
+                )
             }
         }
         AnimatedVisibility(state.studio != null, enter = fadeIn(AetherTheme.motion.fade()), exit = fadeOut(AetherTheme.motion.fade())) {
