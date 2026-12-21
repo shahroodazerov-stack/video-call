@@ -166,6 +166,7 @@ object HomeSamples {
         onOpenChat = { log += "chat:$it" },
         onSearch = { log += "search" },
         onAddContact = { log += "add" },
+        onNewGroup = { log += "new-group" },
         onSettings = { log += "settings" },
         onMyStory = { log += "my-story" },
         onOpenStory = { log += "story:$it" },

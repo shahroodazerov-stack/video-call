@@ -73,12 +73,15 @@ class HomeScreenTest {
         show(HomeSamples.populated)
         rule.onNodeWithTag(HomeTestTags.SEARCH).performClick()
         rule.onNodeWithTag(HomeTestTags.ADD_CONTACT).performClick()
+        rule.onNodeWithTag(HomeTestTags.NEW_CONTACT).performClick()
+        rule.onNodeWithTag(HomeTestTags.ADD_CONTACT).performClick()
+        rule.onNodeWithTag(HomeTestTags.NEW_GROUP).performClick()
         rule.onNodeWithTag(HomeTestTags.SETTINGS).performClick()
         rule.onNodeWithTag(HomeTestTags.MY_STORY).performClick()
         rule.onNodeWithTag(HomeTestTags.story("u-ada")).performClick()
         rule.onNodeWithTag(HomeTestTags.LIST).performScrollToNode(hasTestTag(HomeTestTags.ARCHIVED))
         rule.onNodeWithTag(HomeTestTags.ARCHIVED).performClick()
-        assertEquals(listOf("search", "add", "settings", "my-story", "story:u-ada", "archived"), log)
+        assertEquals(listOf("search", "add", "new-group", "settings", "my-story", "story:u-ada", "archived"), log)
     }
 
     @Test

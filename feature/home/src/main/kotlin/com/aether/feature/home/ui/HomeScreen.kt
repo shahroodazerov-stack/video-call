@@ -22,6 +22,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -29,7 +31,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
@@ -69,6 +73,11 @@ object HomeTestTags {
     const val TITLE = "home-title"
     const val SEARCH = "home-search"
     const val ADD_CONTACT = "home-add-contact"
+    const val NEW_CHAT = "home-new-chat"
+    const val NEW_GROUP = "home-new-group"
+    const val NEW_CHANNEL = "home-new-channel"
+    const val NEW_COMMUNITY = "home-new-community"
+    const val NEW_CONTACT = "home-new-contact"
     const val SETTINGS = "home-settings"
     const val STORIES = "home-stories"
     const val MY_STORY = "home-my-story"
@@ -110,6 +119,10 @@ class HomeActions(
     val onMyStory: () -> Unit,
     val onOpenStory: (String) -> Unit,
     val onArchived: () -> Unit,
+    val onNewChat: () -> Unit = {},
+    val onNewGroup: () -> Unit = {},
+    val onNewChannel: () -> Unit = {},
+    val onNewCommunity: () -> Unit = {},
 )
 
 /** Tab, folder and vault callbacks (Phase 086); navigation stays in [HomeActions]. */
@@ -266,7 +279,7 @@ private fun TopBar(collapse: Float, topInset: Dp, pills: Dp, actions: HomeAction
                 horizontalArrangement = Arrangement.spacedBy(0.dp),
             ) {
                 BarAction(Icons.Filled.Search, stringResource(R.string.home_search), HomeTestTags.SEARCH, actions.onSearch)
-                BarAction(Icons.Filled.Add, stringResource(R.string.home_add_contact), HomeTestTags.ADD_CONTACT, actions.onAddContact)
+                NewMenu(actions)
                 BarAction(Icons.Filled.Settings, stringResource(R.string.home_settings), HomeTestTags.SETTINGS, actions.onSettings)
             }
             // Interpolate the size only: the two styles mix em and sp letter spacing, which TextStyle.lerp rejects.
@@ -298,6 +311,33 @@ private fun FilterEmpty(tab: HomeTab) {
         textAlign = TextAlign.Center,
         modifier = Modifier.fillMaxWidth().padding(32.dp).testTag(HomeTestTags.FOLDER_EMPTY),
     )
+}
+
+/** "+" opens what can be started: a chat with a contact, a group, a channel, a community, or adding someone new. */
+@Composable
+private fun NewMenu(actions: HomeActions) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        BarAction(Icons.Filled.Add, stringResource(R.string.home_new), HomeTestTags.ADD_CONTACT) { open = true }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            listOf(
+                Triple(R.string.home_new_chat, HomeTestTags.NEW_CHAT, actions.onNewChat),
+                Triple(R.string.home_new_group, HomeTestTags.NEW_GROUP, actions.onNewGroup),
+                Triple(R.string.home_new_channel, HomeTestTags.NEW_CHANNEL, actions.onNewChannel),
+                Triple(R.string.home_new_community, HomeTestTags.NEW_COMMUNITY, actions.onNewCommunity),
+                Triple(R.string.home_add_contact, HomeTestTags.NEW_CONTACT, actions.onAddContact),
+            ).forEach { (label, tag, action) ->
+                DropdownMenuItem(
+                    text = { Text(stringResource(label)) },
+                    onClick = {
+                        open = false
+                        action()
+                    },
+                    modifier = Modifier.testTag(tag),
+                )
+            }
+        }
+    }
 }
 
 @Composable
