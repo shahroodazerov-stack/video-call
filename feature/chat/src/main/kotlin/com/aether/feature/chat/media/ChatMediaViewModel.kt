@@ -81,10 +81,17 @@ class ChatMediaViewModel @Inject constructor(
     private val stickerMaker: StickerMaker,
     private val stickerPacks: StickerPackStore,
     private val clips: TrimmedClips,
+    private val voiceTranscriptions: VoiceTranscriptions,
 ) : ViewModel(), ChatMediaHost {
     private val chatId: Ulid = Ulid.parse(requireNotNull(savedStateHandle.get<String>(ConversationViewModel.ARG_CHAT_ID)))
 
     override val voiceState: StateFlow<VoicePlaybackState> = playback.state
+
+    override val transcriptions: StateFlow<Map<String, TranscriptionStatus>> = voiceTranscriptions.states
+
+    override fun transcribe(attachmentId: String, allowDownload: Boolean) {
+        viewModelScope.launch { voiceTranscriptions.transcribe(attachmentId, allowDownload) }
+    }
 
     private val _notices = MutableSharedFlow<Int>(extraBufferCapacity = 1)
 

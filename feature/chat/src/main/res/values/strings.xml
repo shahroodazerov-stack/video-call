@@ -67,6 +67,12 @@
     <string name="chat_contact_message">Message</string>
     <string name="chat_contact_add">Add to contacts</string>
     <string name="chat_transcript_show">Show transcript</string>
+    <string name="chat_transcribe">Transcribe</string>
+    <string name="chat_transcribe_download">Download speech model (%1$s) to transcribe</string>
+    <string name="chat_transcribe_downloading">Downloading speech model… %1$d%%</string>
+    <string name="chat_transcribing">Transcribing…</string>
+    <string name="chat_transcribe_no_speech">No speech recognized</string>
+    <string name="chat_transcribe_failed">Couldn\'t transcribe. Tap to try again</string>
     <string name="chat_transcript_hide">Hide transcript</string>
     <string name="chat_media_waiting">Tap to load</string>
     <plurals name="chat_thread_replies">

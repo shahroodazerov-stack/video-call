@@ -1,6 +1,7 @@
 package com.aether.feature.chat.conversation.components
 
 import android.net.Uri
+import android.text.format.Formatter
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -47,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -77,7 +79,9 @@ import com.aether.core.media.sticker.StickerImage
 import com.aether.feature.chat.R
 import com.aether.feature.chat.markdown.MarkdownColors
 import com.aether.feature.chat.markdown.MarkdownText
+import com.aether.feature.chat.media.ChatMediaHost
 import com.aether.feature.chat.media.LocalChatMediaHost
+import com.aether.feature.chat.media.TranscriptionStatus
 import com.aether.feature.chat.media.stickerFormatOf
 import com.aether.feature.chat.model.AttachmentUi
 import com.aether.feature.chat.model.ChecklistUi
@@ -359,6 +363,9 @@ private fun VoiceNote(message: MessageUiModel, attachment: AttachmentUi, actions
             onSpeedChange = { host?.setSpeed(it) },
             isOutgoing = message.isOutgoing,
         )
+        if (attachment.transcription == null && attachment.localPath != null && host?.transcriptions != null) {
+            TranscribeAction(attachment.id, host, message.isOutgoing) { showTranscript = true }
+        }
         attachment.transcription?.let { transcript ->
             Text(
                 stringResource(if (showTranscript) R.string.chat_transcript_hide else R.string.chat_transcript_show),
@@ -369,6 +376,46 @@ private fun VoiceNote(message: MessageUiModel, attachment: AttachmentUi, actions
             if (showTranscript) Text(transcript, style = AetherTheme.typography.bodySmall, color = bubbleInk(message.isOutgoing))
         }
     }
+}
+
+/** "Transcribe" under a voice note, then the model download prompt / progress / outcome while it runs. */
+@Composable
+private fun TranscribeAction(attachmentId: String, host: ChatMediaHost, outgoing: Boolean, onStarted: () -> Unit) {
+    val status = host.transcriptions?.collectAsState()?.value?.get(attachmentId)
+    val context = LocalContext.current
+    val label = when (status) {
+        null -> stringResource(R.string.chat_transcribe)
+        is TranscriptionStatus.NeedsModel ->
+            stringResource(R.string.chat_transcribe_download, Formatter.formatShortFileSize(context, status.bytes))
+        is TranscriptionStatus.Downloading -> stringResource(R.string.chat_transcribe_downloading, (status.fraction * PERCENT).toInt())
+        TranscriptionStatus.Working -> stringResource(R.string.chat_transcribing)
+        TranscriptionStatus.NoSpeech -> stringResource(R.string.chat_transcribe_no_speech)
+        TranscriptionStatus.Failed -> stringResource(R.string.chat_transcribe_failed)
+    }
+    val action: (() -> Unit)? = when (status) {
+        null, TranscriptionStatus.Failed -> ({ host.transcribe(attachmentId, allowDownload = false) })
+        is TranscriptionStatus.NeedsModel -> ({ host.transcribe(attachmentId, allowDownload = true) })
+        else -> null
+    }
+    Text(
+        label,
+        style = AetherTheme.typography.labelSmall,
+        color = bubbleInkSecondary(outgoing),
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .then(
+                if (action != null) {
+                    Modifier.clickable {
+                        onStarted()
+                        action()
+                    }
+                } else {
+                    Modifier
+                },
+            )
+            .padding(6.dp)
+            .testTag("transcribe-$attachmentId"),
+    )
 }
 
 @Composable

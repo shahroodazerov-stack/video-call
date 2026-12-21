@@ -38,6 +38,12 @@ interface ChatMediaHost {
 
     /** Animated WebP/Lottie renderer for sticker bubbles; null falls back to a still image. */
     val stickerImages: StickerImageLoader? get() = null
+
+    /** Voice notes being transcribed on the device, by attachment id; null where transcription is not offered. */
+    val transcriptions: StateFlow<Map<String, TranscriptionStatus>>? get() = null
+
+    /** Transcribes a downloaded voice note; [allowDownload] confirms the one-time speech-model download. */
+    fun transcribe(attachmentId: String, allowDownload: Boolean) = Unit
 }
 
 val LocalChatMediaHost = staticCompositionLocalOf<ChatMediaHost?> { null }
