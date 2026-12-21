@@ -458,17 +458,19 @@ impl Session<'_> {
             ts: self.now() as u64,
         };
         let f = Bytes::from(frame(server_frame::Body::Ack(receipt)));
-        let mut targets = vec![sender];
-        if sender != self.p.user_id {
-            targets.push(self.p.user_id);
-        }
-        for t in targets {
-            let devices = self.relay.devices_of(t, 0, Some(self.p))?;
-            if devices.is_empty() {
+        let mut targets = Vec::with_capacity(2);
+        for t in [sender, self.p.user_id] {
+            if targets.iter().any(|(u, _)| *u == t) {
                 continue;
             }
-            self.relay.route(t, &devices, Ulid::new(), f.clone(), 0, 0).await?;
+            let devices = self.relay.devices_of(t, 0, Some(self.p))?;
+            if !devices.is_empty() {
+                targets.push((t, devices));
+            }
         }
+        // The sender's copy and the reader's other devices' copy share one id and one mailbox commit (dedup keys
+        // are per device).
+        self.relay.route_many(&targets, Ulid::new(), &f, 0, 0).await?;
         Ok(vec![Vec::new()])
     }
 
