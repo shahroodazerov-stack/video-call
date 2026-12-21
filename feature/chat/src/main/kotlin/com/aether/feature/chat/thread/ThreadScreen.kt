@@ -7,8 +7,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,8 +34,10 @@ import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
 import androidx.paging.map
 import com.aether.core.common.id.Ulid
+import com.aether.core.common.navigation.AetherDestination
 import com.aether.core.common.time.Clock
 import com.aether.core.designsystem.bubble.ClusterPosition
+import com.aether.core.designsystem.glass.AetherGlassSurface
 import com.aether.core.designsystem.scaffold.AetherScaffold
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.designsystem.wallpaper.AetherChatWallpaper
@@ -53,10 +57,15 @@ import com.aether.feature.chat.conversation.components.MessageRow
 import com.aether.feature.chat.conversation.components.MessageRowCallbacks
 import com.aether.feature.chat.conversation.components.MessageRowState
 import com.aether.feature.chat.conversation.components.RecordMode
+import com.aether.feature.chat.emoji.EmojiCatalog
+import com.aether.feature.chat.emoji.EmojiRepository
+import com.aether.feature.chat.media.ChatMediaViewModel
+import com.aether.feature.chat.media.LocalChatMediaHost
 import com.aether.feature.chat.model.MessageUiMapper
 import com.aether.feature.chat.model.MessageUiModel
 import com.aether.feature.chat.model.ReplyPreviewUi
 import com.aether.feature.chat.model.TimelineItem
+import com.aether.feature.chat.sheets.EmojiPicker
 import com.aether.feature.chat.ui.ChatFormatters
 import com.aether.feature.chat.ui.ChatTopBar
 import com.aether.feature.chat.ui.EmptyNote
@@ -64,6 +73,7 @@ import com.aether.feature.chat.ui.rememberChatFormatters
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Instant
 import javax.inject.Inject
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -88,6 +98,7 @@ class ThreadViewModel @Inject constructor(
     private val chats: ChatRepository,
     private val messages: MessageRepository,
     private val clock: Clock,
+    private val emoji: EmojiRepository,
 ) : ViewModel() {
     val chatId: Ulid = Ulid.parse(requireNotNull(savedStateHandle.get<String>(ARG_CHAT_ID)))
     private val rootId: Ulid = Ulid.parse(requireNotNull(savedStateHandle.get<String>(ARG_ROOT_ID)))
@@ -114,8 +125,21 @@ class ThreadViewModel @Inject constructor(
         emitAll(messages.thread(chatId, rootId).map { page -> page.map<_, TimelineItem> { TimelineItem.Message(m.map(it)) } })
     }.cachedIn(viewModelScope)
 
+    private val catalog = MutableStateFlow<EmojiCatalog?>(null)
+
+    /** Loaded on the first opening of the emoji drawer. */
+    val emojiCatalog: StateFlow<EmojiCatalog?> = catalog
+
     fun onTextChange(value: String) {
         text.value = value
+    }
+
+    fun loadEmojiCatalog() {
+        if (catalog.value == null) viewModelScope.launch { catalog.value = emoji.catalog() }
+    }
+
+    fun insertEmoji(glyph: String) {
+        text.value += glyph
     }
 
     fun startReply(message: MessageUiModel) {
@@ -180,19 +204,44 @@ class ThreadViewModel @Inject constructor(
 }
 
 @Composable
-fun ThreadRoute(onBack: () -> Unit, viewModel: ThreadViewModel = hiltViewModel()) {
+fun ThreadRoute(
+    onBack: () -> Unit,
+    onNavigate: (AetherDestination) -> Unit = {},
+    viewModel: ThreadViewModel = hiltViewModel(),
+    media: ChatMediaViewModel = hiltViewModel(),
+) {
     SecureChatWindow(viewModel.chatId.toString())
     val state by viewModel.state.collectAsStateWithLifecycle()
     val replies = viewModel.replies.collectAsLazyPagingItems()
-    ThreadScreen(state, replies, viewModel, onBack)
+    val catalog by viewModel.emojiCatalog.collectAsStateWithLifecycle()
+    CompositionLocalProvider(LocalChatMediaHost provides media) {
+        ThreadScreen(
+            state,
+            replies,
+            viewModel,
+            onBack,
+            emojiCatalog = catalog,
+            onOpenMedia = { onNavigate(AetherDestination.MediaViewer(viewModel.chatId.toString(), it.id)) },
+        )
+    }
 }
 
 @Composable
-fun ThreadScreen(state: ThreadUiState, replies: LazyPagingItems<TimelineItem>, vm: ThreadViewModel, onBack: () -> Unit) {
+fun ThreadScreen(
+    state: ThreadUiState,
+    replies: LazyPagingItems<TimelineItem>,
+    vm: ThreadViewModel,
+    onBack: () -> Unit,
+    emojiCatalog: EmojiCatalog? = null,
+    onOpenMedia: (MessageUiModel) -> Unit = {},
+) {
     val formatters = rememberChatFormatters()
     val uriHandler = LocalUriHandler.current
+    val host = LocalChatMediaHost.current
     var drawer by remember { mutableStateOf(ComposerDrawer.NONE) }
-    val callbacks = remember(vm) { threadCallbacks(vm, uriHandler::openUri) }
+    val callbacks = remember(vm, host) {
+        threadCallbacks(vm, uriHandler::openUri, onOpenMedia) { message -> host?.playVoice(message, listOf(message)) }
+    }
     AetherScaffold(
         modifier = Modifier.testTag("thread"),
         background = { AetherChatWallpaper() },
@@ -213,10 +262,18 @@ fun ThreadScreen(state: ThreadUiState, replies: LazyPagingItems<TimelineItem>, v
                     onRecord = {},
                     onToggleRecordMode = {},
                     onOpenScheduled = {},
-                    onToggleDrawer = { drawer = ComposerDrawer.NONE },
+                    onToggleDrawer = {
+                        drawer = if (drawer == ComposerDrawer.NONE) ComposerDrawer.EMOJI else ComposerDrawer.NONE
+                        if (drawer == ComposerDrawer.EMOJI) vm.loadEmojiCatalog()
+                    },
                 ),
                 showAttach = false,
                 showRecorder = false,
+                drawerContent = {
+                    AetherGlassSurface(Modifier.fillMaxSize(), shape = RoundedCornerShape(24.dp)) {
+                        EmojiPicker(emojiCatalog, persistentListOf(), onPick = vm::insertEmoji)
+                    }
+                },
             )
         },
     ) { padding ->
@@ -284,7 +341,12 @@ private fun ThreadList(
     }
 }
 
-private fun threadCallbacks(vm: ThreadViewModel, openUri: (String) -> Unit) = MessageRowCallbacks(
+private fun threadCallbacks(
+    vm: ThreadViewModel,
+    openUri: (String) -> Unit,
+    openMedia: (MessageUiModel) -> Unit,
+    playVoice: (MessageUiModel) -> Unit,
+) = MessageRowCallbacks(
     onTap = {},
     onDoubleTap = { vm.toggleReaction(it, DEFAULT_REACTION) },
     onLongPress = { message, _ -> vm.startReply(message) },
@@ -302,12 +364,12 @@ private fun threadCallbacks(vm: ThreadViewModel, openUri: (String) -> Unit) = Me
         onChecklistToggle = vm::toggleChecklistItem,
         onChecklistAdd = vm::addChecklistItem,
         onChecklistRemove = vm::removeChecklistItem,
-        onOpenMedia = { _, _ -> },
+        onOpenMedia = { message, _ -> openMedia(message) },
         onOpenViewOnce = {},
         onOpenLocation = { openUri("geo:${it.latitude},${it.longitude}") },
         onOpenContact = {},
         onOpenLink = openUri,
-        onPlayVoice = {},
+        onPlayVoice = playVoice,
     ),
 )
 

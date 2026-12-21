@@ -23,7 +23,7 @@ fun NavGraphBuilder.chatGraph(navigator: AetherNavigator) {
         ConversationRoute(onNavigate = { navigator.navigate(it) }, onBack = navigator::back)
     }
     composable<AetherDestination.Thread> {
-        ThreadRoute(onBack = navigator::back)
+        ThreadRoute(onBack = navigator::back, onNavigate = { navigator.navigate(it) })
     }
     composable<AetherDestination.Forward> {
         ForwardRoute(onDone = navigator::back, onBack = navigator::back)

@@ -202,6 +202,7 @@ class ChatSubScreenViewModelsTest {
             chats,
             messages,
             clock,
+            mockk(relaxed = true),
         )
         collect(vm.state)
         advanceUntilIdle()
