@@ -84,6 +84,7 @@ junit5 = "5.12.2"
 junit5Android = "1.13.1.0"
 turbine = "1.2.1"
 mockk = "1.14.4"
+# Changing this changes the Android runtime it downloads: update ROBOLECTRIC_RUNTIME in .github/workflows/android.yml.
 robolectric = "4.15.1"
 roborazzi = "1.46.1"
 detekt = "1.23.8"

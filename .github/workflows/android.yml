@@ -14,6 +14,8 @@ concurrency:
 
 env:
   GRADLE_OPTS: -Dorg.gradle.daemon=false
+  # The Robolectric Android runtime for `@Config(sdk = [35])` with the Robolectric version in libs.versions.toml.
+  ROBOLECTRIC_RUNTIME: 15-robolectric-12650502-i7
 
 jobs:
   build-and-unit-test:
@@ -31,6 +33,27 @@ jobs:
         run: ./gradlew verifyModuleBoundaries
       - name: Static analysis
         run: ./gradlew ktlintCheck detekt --continue
+      # Robolectric downloads its ~200 MB Android runtime from Maven Central on first use, and Central answers bursts
+      # from CI runners with HTTP 429, which used to fail whole test classes at initialization. Keep it cached and,
+      # on a cache miss, fetch it up front with retries (Robolectric uses a jar already in ~/.m2).
+      - name: Cache Robolectric runtime
+        id: robolectric-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric/android-all-instrumented
+          key: robolectric-${{ env.ROBOLECTRIC_RUNTIME }}
+      - name: Prefetch Robolectric runtime
+        if: steps.robolectric-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          v="$ROBOLECTRIC_RUNTIME"
+          dir="$HOME/.m2/repository/org/robolectric/android-all-instrumented/$v"
+          base="https://repo1.maven.org/maven2/org/robolectric/android-all-instrumented/$v/android-all-instrumented-$v"
+          mkdir -p "$dir"
+          for ext in pom pom.sha512 jar jar.sha512; do
+            curl -fsSL --retry 8 --retry-all-errors --retry-delay 15 -o "$dir/android-all-instrumented-$v.$ext" "$base.$ext"
+          done
+          echo "$(cat "$dir/android-all-instrumented-$v.jar.sha512")  $dir/android-all-instrumented-$v.jar" | sha512sum -c -
       - name: Unit tests
         run: ./gradlew testDebugUnitTest :core:common:test :core:proto:test --continue
       - name: Core coverage gate (line coverage of :core:* >= 85%)
