@@ -219,6 +219,29 @@ class PresenceRepositoryTest {
         assertEquals(3, own.size)
         announcements.value = true
         awaitStates(PresenceUpdate.State.ONLINE, PresenceUpdate.State.OFFLINE, PresenceUpdate.State.ONLINE, PresenceUpdate.State.ONLINE)
+
+        // Hiding the online status while online tells peers we are gone, without a last-seen time.
+        privacy.value = ChatPrivacySettings(shareOnlineStatus = false)
+        awaitStates(
+            PresenceUpdate.State.ONLINE,
+            PresenceUpdate.State.OFFLINE,
+            PresenceUpdate.State.ONLINE,
+            PresenceUpdate.State.ONLINE,
+            PresenceUpdate.State.OFFLINE,
+        )
+        assertEquals(0L, own.last().lastSeen)
+        job.cancel()
+    }
+
+    @Test
+    fun aPeersOnlineLapsesWithoutARefresh(): Unit = runBlocking {
+        val job = presence.start(this)
+        presence.onIncoming(update(PresenceUpdate.State.ONLINE))
+        assertTrue(presence.observe(peer, peer).first().online)
+        h.clock.advanceBy(PresenceRepository.ONLINE_TTL_MILLIS + 1)
+        withTimeout(5_000) { while (presence.observe(peer, peer).first().online) delay(50) }
+        presence.onIncoming(update(PresenceUpdate.State.ONLINE))
+        assertTrue("a refresh brings them back", presence.observe(peer, peer).first().online)
         job.cancel()
     }
 }

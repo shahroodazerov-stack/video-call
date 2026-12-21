@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
@@ -120,13 +121,13 @@ class PresenceRepository(
     private data class Entry(val activity: ChatActivity, val expiresAtMillis: Long)
 
     private val activity = MutableStateFlow<Map<String, Map<String, Entry>>>(emptyMap())
-    private val online = MutableStateFlow<Map<String, Boolean>>(emptyMap())
+    /** userId → when their ONLINE lapses (the relay does not announce dropped sessions, so it must be refreshed). */
+    private val online = MutableStateFlow<Map<String, Long>>(emptyMap())
     private val lastSent = HashMap<String, Pair<ChatActivity, Long>>()
 
     /** Collects incoming presence frames and expires stale typing states; run from the app's process scope. */
     fun start(scope: CoroutineScope): Job = scope.launch {
-        // A reconnect passes through null, so the foreground state is announced again on every new session.
-        launch { announcements.distinctUntilChanged().collect { online -> if (online != null) announceSafely(online) } }
+        launch { announceOwnState() }
         launch {
             frames.collect { frame ->
                 if (!frame.hasPresence()) return@collect
@@ -146,7 +147,32 @@ class PresenceRepository(
             activity.update { all ->
                 all.mapValues { (_, users) -> users.filterValues { it.expiresAtMillis > now } }.filterValues { it.isNotEmpty() }
             }
+            if (online.value.values.any { it <= now }) online.update { all -> all.filterValues { it > now } }
         }
+    }
+
+    /**
+     * Our own state: online (refreshed every [ONLINE_REFRESH_MILLIS] so peers can expire it) while visible and
+     * connected, offline when backgrounded. A reconnect passes through null, so the state is announced again on every
+     * new session; hiding the online status while online sends an offline without a last-seen time.
+     */
+    private suspend fun announceOwnState() {
+        var announcedOnline = false
+        combine(announcements.distinctUntilChanged(), privacy.map { it.shareOnlineStatus }.distinctUntilChanged()) { a, s -> a to s }
+            .collectLatest { (visible, share) ->
+                when {
+                    visible == null -> Unit
+                    !share -> if (announcedOnline && guarded { send(online = false, lastSeenAt = 0L) }) announcedOnline = false
+                    !visible -> {
+                        guarded { setOnline(false) }
+                        announcedOnline = false
+                    }
+                    else -> while (true) {
+                        if (guarded { setOnline(true) }) announcedOnline = true
+                        delay(ONLINE_REFRESH_MILLIS)
+                    }
+                }
+            }
     }
 
     internal suspend fun onIncoming(update: PresenceUpdate) {
@@ -155,9 +181,9 @@ class PresenceRepository(
         val self = addressing.selfUserId()
         val key = if (scope == null || scope == self) user else scope
         when (update.state) {
-            PresenceUpdate.State.ONLINE -> online.update { it + (user to true) }
+            PresenceUpdate.State.ONLINE -> online.update { it + (user to clock.nowMillis() + ONLINE_TTL_MILLIS) }
             PresenceUpdate.State.OFFLINE -> {
-                online.update { it + (user to false) }
+                online.update { it - user }
                 if (update.lastSeen > 0) users.updateLastSeen(user, Instant.ofEpochMilli(update.lastSeen))
                 setActivity(key, user, ChatActivity.IDLE)
             }
@@ -189,7 +215,7 @@ class PresenceRepository(
      */
     fun observe(scopeKey: String, peerUserId: String?): Flow<ChatPresence> = combine(
         activity.map { it[scopeKey].orEmpty() }.distinctUntilChanged(),
-        online.map { peerUserId?.let { id -> it[id] } ?: false }.distinctUntilChanged(),
+        online.map { peerUserId != null && peerUserId in it }.distinctUntilChanged(),
         peerUserId?.let { users.observe(it).map { user -> user?.lastSeenAt } } ?: MutableStateFlow<Instant?>(null).asStateFlow(),
     ) { entries, isOnline, lastSeen ->
         ChatPresence(online = isOnline, lastSeenAt = lastSeen, activities = entries.mapValues { it.value.activity })
@@ -224,14 +250,13 @@ class PresenceRepository(
         return sent
     }
 
-    private suspend fun announceSafely(online: Boolean) {
-        try {
-            setOnline(online)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            SafeLogger.w(TAG, e) { "own presence not announced" }
-        }
+    private suspend fun guarded(block: suspend () -> Boolean): Boolean = try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        SafeLogger.w(TAG, e) { "own presence not announced" }
+        false
     }
 
     /**
@@ -241,15 +266,18 @@ class PresenceRepository(
     suspend fun setOnline(isOnline: Boolean): Boolean {
         val settings = privacy.first()
         if (!settings.shareOnlineStatus) return false
+        return send(isOnline, if (!isOnline && settings.shareLastSeen) clock.nowMillis() else 0L)
+    }
+
+    private suspend fun send(online: Boolean, lastSeenAt: Long): Boolean {
         val self = Ulid.parseOrNull(addressing.selfUserId()) ?: return false
-        val lastSeenAt = if (!isOnline && settings.shareLastSeen) clock.nowMillis() else 0L
         var sent = false
         for (peer in audience()) {
             val scope = Ulid.parseOrNull(peer) ?: continue
             val offered = sink.offer(
                 presenceUpdate {
                     userId = self.toByteString()
-                    state = if (isOnline) PresenceUpdate.State.ONLINE else PresenceUpdate.State.OFFLINE
+                    state = if (online) PresenceUpdate.State.ONLINE else PresenceUpdate.State.OFFLINE
                     chatId = scope.toByteString()
                     lastSeen = lastSeenAt
                 },
@@ -265,6 +293,10 @@ class PresenceRepository(
 
         /** Recent 1:1 peers that hear our online/offline state (bounded: one frame each on every transition). */
         const val ONLINE_AUDIENCE = 64
+
+        /** A peer's ONLINE lapses after this without a refresh (their session may have dropped silently). */
+        const val ONLINE_TTL_MILLIS = 300_000L
+        const val ONLINE_REFRESH_MILLIS = 240_000L
         private const val SWEEP_MILLIS = 1_000L
         private const val TAG = "Presence"
     }
