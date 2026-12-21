@@ -94,6 +94,9 @@
     <string name="chat_keyboard">Keyboard</string>
     <string name="chat_attach_camera">Camera</string>
     <string name="chat_attach_gallery">Gallery</string>
+    <string name="chat_media_viewer_title">Media</string>
+    <string name="chat_media_missing">This media is no longer available.</string>
+    <string name="chat_media_downloading">Downloading…</string>
     <string name="chat_sticker_failed">Couldn\'t send this sticker.</string>
     <string name="chat_gif_failed">Couldn\'t load this GIF. Check your connection.</string>
     <string name="chat_sticker_create_failed">No subject found in that photo.</string>

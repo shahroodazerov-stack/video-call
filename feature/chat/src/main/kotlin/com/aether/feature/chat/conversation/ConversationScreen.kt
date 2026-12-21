@@ -70,6 +70,7 @@ import com.aether.core.designsystem.sheet.rememberAetherSheetState
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.designsystem.wallpaper.AetherChatWallpaper
 import com.aether.core.media.gallery.GalleryPickerSheet
+import com.aether.core.media.playback.VoiceMiniPlayer
 import com.aether.core.media.sticker.StickerDrawer
 import com.aether.core.media.voice.VoiceRecorderBar
 import com.aether.core.sync.chat.OutgoingContent
@@ -285,6 +286,7 @@ fun ConversationRoute(
             toast = toast,
             onToastShown = { toast = null },
             startVoiceNote = startVoiceNote,
+            miniPlayer = { VoiceMiniPlayer(media.playback, Modifier.padding(top = 4.dp)) },
             voiceBar = { onClose ->
                 VoiceRecorderBar(
                     controller = media.recorder,
@@ -381,6 +383,7 @@ fun ConversationScreen(
     onToastShown: () -> Unit = {},
     voiceBar: (@Composable (onClose: () -> Unit) -> Unit)? = null,
     startVoiceNote: Boolean = false,
+    miniPlayer: @Composable () -> Unit = {},
 ) {
     val vm = actions.vm
     val formatters = rememberChatFormatters()
@@ -468,6 +471,7 @@ fun ConversationScreen(
                     KeyChangeBanner(header.title, onAccept = vm::acceptNewSafetyNumber, onView = vm::openSafetyNumber)
                 }
                 PinnedBanner(state.pinned, onJump = vm::onJumpTo, onUnpin = vm::unpin)
+                miniPlayer()
                 OfflinePill(state.isOffline)
             }
         },

@@ -1,12 +1,15 @@
 package com.aether.app.navigation
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.rememberNavController
 import com.aether.core.common.navigation.AetherDestination
+import com.aether.core.common.navigation.AetherNavigator
 import com.aether.feature.auth.navigation.authGraph
 import com.aether.feature.calls.navigation.callsGraph
 import com.aether.feature.chat.navigation.chatGraph
@@ -24,7 +27,18 @@ import com.aether.feature.stories.navigation.storiesGraph
 fun AetherNavHost(start: AetherDestination, deepLink: DeepLinkRequest?, modifier: Modifier = Modifier) {
     val controller = rememberNavController()
     val navigator = remember(controller) { AppNavigator(controller) }
-    NavHost(navController = controller, startDestination = start, modifier = modifier) {
+    Box(modifier) {
+        AetherGraphs(controller, navigator, start)
+        FloatingPlayerHost(navigator)
+    }
+    LaunchedEffect(deepLink) {
+        if (deepLink != null && start != AetherDestination.Onboarding) navigator.navigate(deepLink.destination)
+    }
+}
+
+@Composable
+private fun AetherGraphs(controller: NavHostController, navigator: AetherNavigator, start: AetherDestination) {
+    NavHost(navController = controller, startDestination = start) {
         authGraph(navigator)
         homeGraph(navigator)
         chatGraph(navigator)
@@ -33,9 +47,6 @@ fun AetherNavHost(start: AetherDestination, deepLink: DeepLinkRequest?, modifier
         storiesGraph(navigator)
         settingsGraph(navigator)
         platformGraph(navigator)
-    }
-    LaunchedEffect(deepLink) {
-        if (deepLink != null && start != AetherDestination.Onboarding) navigator.navigate(deepLink.destination)
     }
 }
 

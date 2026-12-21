@@ -59,7 +59,7 @@ import kotlinx.coroutines.launch
 class ChatMediaViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     val recorder: VoiceNoteRecorderController,
-    private val playback: VoicePlaybackController,
+    val playback: VoicePlaybackController,
     override val dataSourceFactory: AetherMediaDataSource.Factory,
     override val thumbnails: ThumbnailLoader,
     private val downloads: MediaDownloadScheduler,
