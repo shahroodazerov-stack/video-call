@@ -191,6 +191,19 @@ impl Store {
         .await
     }
 
+    /// Up to `limit` uploads whose `expires_at` is before `now`, oldest first. Media ids begin with their creation
+    /// time (big-endian ms) and an upload expires a fixed time after it is created, so only ids created before
+    /// `created_before` are read: the scan never walks the live part of the table.
+    pub fn expired_media(&self, now: i64, created_before: i64, limit: usize) -> Result<Vec<Ulid>, StoreError> {
+        let r = self.rtx()?;
+        let hi = (created_before.max(0) as u64).to_be_bytes();
+        crate::store::rscan(&r.t(T::Media)?, &[], Some(&hi[2..]), limit, |k, v| {
+            let id = crate::codec::ulid_at(k, 0)?;
+            let (m, _) = dec_media(id, v)?;
+            Ok((m.expires_at < now).then_some(id))
+        })
+    }
+
     /// The ids of every upload of `owner`, ascending.
     pub fn media_owned_by(&self, owner: Ulid) -> Result<Vec<Ulid>, StoreError> {
         let r = self.rtx()?;

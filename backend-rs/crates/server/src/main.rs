@@ -174,6 +174,8 @@ async fn run(cfg: config::Config) -> Result<(), String> {
     });
     tokio::spawn(heap::trim_periodically());
     tokio::spawn(services::sweep_periodically(svc.store.clone(), clock, Duration::from_secs(60)));
+    // Expired uploads are no longer served; their chunk files go hourly so the disk only holds the last 30 days.
+    tokio::spawn(svc.media.clone().reap_periodically(Duration::from_secs(3600)));
     let backup_status = cfg.backup_dir.as_ref().map(|dir| {
         let plan = backup::Plan { dir: dir.clone(), data_dir: cfg.data_dir.clone(), keep: cfg.backup_keep };
         tracing::info!(dir = %dir.display(), every_s = cfg.backup_interval.as_secs(), keep = cfg.backup_keep, "backups on");

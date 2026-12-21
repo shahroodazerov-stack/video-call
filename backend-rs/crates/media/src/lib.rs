@@ -29,6 +29,8 @@ pub const CHUNK_SIZE: usize = 64 << 10;
 pub const MAX_UPLOAD_SIZE: i64 = 2 << 30;
 /// Media retention after creation.
 pub const RETENTION_MS: i64 = 30 * 24 * 3600 * 1000;
+/// Expired uploads removed per store read by the reaper.
+const REAP_BATCH: usize = 256;
 /// Largest backup object.
 pub const MAX_BACKUP_OBJECT: u64 = 5 << 20;
 
@@ -92,24 +94,67 @@ impl MediaService {
         &self.patch_locks[usize::from(id.0[15]) % self.patch_locks.len()]
     }
 
+    /// Deletes one upload's chunk files, then its rows; returns the number of chunk files removed.
+    async fn remove_upload(&self, id: Ulid) -> Result<u64, String> {
+        let chunks = match self.store.chunks(id) {
+            Ok(c) => c,
+            Err(aether_store::StoreError::NotFound) => return Ok(0),
+            Err(e) => return Err(e.to_string()),
+        };
+        let paths: Vec<_> = chunks.iter().filter_map(|c| self.blobs.path(&c.object_key).ok()).collect();
+        let n = paths.len() as u64;
+        let blobs = self.blobs.clone();
+        blobs::blocking(move || blobs.remove_all(&paths)).await.map_err(|e| e.to_string())?;
+        match self.store.delete_media(id).await {
+            Ok(()) | Err(aether_store::StoreError::NotFound) => Ok(n),
+            Err(e) => Err(e.to_string()),
+        }
+    }
+
+    /// Deletes up to `batch` expired uploads with their chunk files; returns how many uploads went. An expired
+    /// upload is never served again (410), so without this its bytes would stay on disk for good.
+    pub async fn reap_expired(&self, batch: usize) -> Result<usize, String> {
+        let now = self.now();
+        let ids = self.store.expired_media(now, now - RETENTION_MS, batch).map_err(|e| e.to_string())?;
+        for id in &ids {
+            self.remove_upload(*id).await?;
+        }
+        Ok(ids.len())
+    }
+
+    /// Runs [`Self::reap_expired`] every `interval`, in bounded batches until nothing expired is left.
+    pub async fn reap_periodically(self: Arc<Self>, interval: std::time::Duration) {
+        let mut tick = tokio::time::interval(interval);
+        tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        loop {
+            tick.tick().await;
+            let mut total = 0;
+            loop {
+                match self.reap_expired(REAP_BATCH).await {
+                    Ok(n) => {
+                        total += n;
+                        if n < REAP_BATCH {
+                            break;
+                        }
+                    }
+                    Err(e) => {
+                        tracing::warn!(error = %e, "media: expired uploads not removed");
+                        break;
+                    }
+                }
+                tokio::task::yield_now().await;
+            }
+            if total > 0 {
+                tracing::info!(uploads = total, "media: removed expired uploads");
+            }
+        }
+    }
+
     /// Deletes every upload of `user` with its chunk files; returns the number of chunk files removed.
     async fn purge_media(&self, user: Ulid) -> Result<u64, String> {
         let mut total = 0;
         for id in self.store.media_owned_by(user).map_err(|e| e.to_string())? {
-            let chunks = match self.store.chunks(id) {
-                Ok(c) => c,
-                Err(aether_store::StoreError::NotFound) => Vec::new(),
-                Err(e) => return Err(e.to_string()),
-            };
-            let paths: Vec<_> = chunks.iter().filter_map(|c| self.blobs.path(&c.object_key).ok()).collect();
-            let n = paths.len() as u64;
-            let blobs = self.blobs.clone();
-            blobs::blocking(move || blobs.remove_all(&paths)).await.map_err(|e| e.to_string())?;
-            total += n;
-            match self.store.delete_media(id).await {
-                Ok(()) | Err(aether_store::StoreError::NotFound) => {}
-                Err(e) => return Err(e.to_string()),
-            }
+            total += self.remove_upload(id).await?;
         }
         Ok(total)
     }

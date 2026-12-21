@@ -457,3 +457,26 @@ async fn deleting_backup_objects_frees_the_quota_and_is_idempotent() {
     assert_eq!(e.call("DELETE", "/v1/backup/objects/chunk/b", None, &[], vec![]).await.status, 401);
     assert_eq!(e.call("HEAD", "/v1/backup/objects/chunk/b", Some(&alice), &[], vec![]).await.status, 200);
 }
+
+#[tokio::test]
+async fn expired_uploads_leave_the_disk() {
+    let e = env();
+    let (_, alice) = e.user(1).await;
+    let old = e.upload(&alice, &object(65_536 + 10)).await;
+    e.clock.advance(Duration::from_secs(20 * 86_400));
+    let recent = e.upload(&alice, &object(100)).await;
+    assert_eq!(e.blob_count(), 3);
+    assert_eq!(e.svc.reap_expired(16).await.unwrap(), 0, "nothing has expired yet");
+
+    e.clock.advance(Duration::from_secs(11 * 86_400));
+    assert_eq!(e.svc.reap_expired(16).await.unwrap(), 1);
+    assert_eq!(e.blob_count(), 1, "the expired upload's two chunk files are gone, the recent one stays");
+    let tus = ("tus-resumable", "1.0.0");
+    assert_eq!(e.call("HEAD", &format!("/v1/media/uploads/{old}"), Some(&alice), &[tus], vec![]).await.status, 404);
+    assert_eq!(e.call("HEAD", &format!("/v1/media/uploads/{recent}"), Some(&alice), &[tus], vec![]).await.status, 200);
+    assert_eq!(e.svc.reap_expired(16).await.unwrap(), 0, "a second pass finds nothing");
+
+    e.clock.advance(Duration::from_secs(20 * 86_400));
+    assert_eq!(e.svc.reap_expired(16).await.unwrap(), 1);
+    assert_eq!(e.blob_count(), 0);
+}
