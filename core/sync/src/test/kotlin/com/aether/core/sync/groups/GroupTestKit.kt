@@ -83,6 +83,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.job
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 
 /** The production chat_v1 dictionary codec, shared by every simulated device. */
 internal val testCompressor: ZstdDictionaryCompressor by lazy {
@@ -178,7 +179,12 @@ class GroupNetwork(val clock: FakeClock = FakeClock()) {
      */
     suspend fun deliverAll(): Int {
         var applied = 0
+        var rounds = 0
         do {
+            // A delivery loop that never settles fails here with what is still queued, instead of hanging the suite.
+            check(++rounds <= MAX_DELIVERY_ROUNDS) {
+                "deliveries did not settle after $MAX_DELIVERY_ROUNDS rounds; ${relay.pending()} envelopes still queued"
+            }
             // Background group work (key rotation, distribution) resumes on Room's threads: let it finish first.
             var busy = devices.sumOf { it.idle() }
             devices.forEach { it.outbox.drain() }
@@ -192,6 +198,10 @@ class GroupNetwork(val clock: FakeClock = FakeClock()) {
             busy += devices.sumOf { it.idle() }
         } while (moved > 0 || busy > 0 || relay.pending() > 0)
         return applied
+    }
+
+    private companion object {
+        const val MAX_DELIVERY_ROUNDS = 200
     }
 }
 
@@ -213,14 +223,15 @@ class Device(val network: GroupNetwork, val name: String, val userId: String, de
     private val parkedScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
 
     /** Waits for this device's background jobs; returns how many there were. */
-    suspend fun idle(): Int {
+    suspend fun idle(): Int = withTimeout(IDLE_TIMEOUT_MS) {
         var joined = 0
         while (true) {
             val running = scope.coroutineContext.job.children.toList()
-            if (running.isEmpty()) return joined
+            if (running.isEmpty()) break
             running.joinAll()
             joined += running.size
         }
+        joined
     }
     val dispatchers = SingleAetherDispatchers(Dispatchers.Unconfined)
     val tx = TestTransactions(db)
@@ -543,3 +554,6 @@ class FakeLocationSource : LocationSource {
 
     suspend fun emit(fix: LocationFix) = stream.emit(fix)
 }
+
+/** How long a device's background group work may take before a test fails instead of hanging. */
+private const val IDLE_TIMEOUT_MS = 60_000L
