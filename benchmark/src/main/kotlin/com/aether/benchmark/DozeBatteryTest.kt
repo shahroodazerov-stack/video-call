@@ -1,5 +1,6 @@
 package com.aether.benchmark
 
+import android.os.SystemClock
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
@@ -34,10 +35,7 @@ class DozeBatteryTest {
         // A freshly booted emulator can still be asleep or on the keyguard, where the launch never surfaces.
         device.wakeUp()
         shell("wm dismiss-keyguard")
-        val launched = (1..LAUNCH_ATTEMPTS).any {
-            shell("monkey -p ${BenchmarkFixture.PACKAGE} -c android.intent.category.LAUNCHER 1")
-            device.wait(Until.hasObject(By.res("home-list")), LAUNCH_TIMEOUT_MS)
-        }
+        val launched = (1..LAUNCH_ATTEMPTS).any { launchHome() }
         if (!launched) {
             InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")?.let { dir ->
                 device.dumpWindowHierarchy(File(dir, "doze-launch-window.xml"))
@@ -83,6 +81,18 @@ class DozeBatteryTest {
         assertEquals("wake locks still held by the app after $windowMinutes min of Doze: $held", emptyList<String>(), held)
     }
 
+    /** Launches the app and waits for Home, answering any "isn't responding" dialog the emulator puts over it. */
+    private fun launchHome(): Boolean {
+        BenchmarkFixture.dismissNotResponding(device)
+        shell("monkey -p ${BenchmarkFixture.PACKAGE} -c android.intent.category.LAUNCHER 1")
+        val deadline = SystemClock.uptimeMillis() + LAUNCH_TIMEOUT_MS
+        while (SystemClock.uptimeMillis() < deadline) {
+            if (device.wait(Until.hasObject(By.res("home-list")), LAUNCH_POLL_MS)) return true
+            BenchmarkFixture.dismissNotResponding(device)
+        }
+        return false
+    }
+
     private fun shell(command: String): String = device.executeShellCommand(command)
 
     /** Lines of the "Wake Locks:" section of `dumpsys power` that belong to [uid]. */
@@ -97,6 +107,7 @@ class DozeBatteryTest {
         const val MILLIS_PER_MINUTE = 60_000L
         const val LAUNCH_TIMEOUT_MS = 45_000L
         const val LAUNCH_ATTEMPTS = 2
+        const val LAUNCH_POLL_MS = 5_000L
         const val SETTLE_MS = 15_000L
     }
 }

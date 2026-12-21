@@ -43,13 +43,32 @@ object BenchmarkFixture {
             .firstOrNull { SEED_RESULT.containsMatchIn(it) }
         check(output != null) { "benchmark corpus was not seeded; is this a benchmarkRelease/nonMinifiedRelease build?" }
     }
+
+    /**
+     * Answers "Wait" on any "<app> isn't responding" dialog. A loaded CI emulator shows one for its own launcher now
+     * and then, over everything, and the journey's next element then never appears. Returns whether one was shown.
+     */
+    fun dismissNotResponding(device: UiDevice): Boolean {
+        var dismissed = false
+        repeat(MAX_NOT_RESPONDING_DIALOGS) {
+            val wait = device.findObject(By.res("android", "aerr_wait")) ?: return dismissed
+            wait.click()
+            device.waitForIdle()
+            dismissed = true
+        }
+        return dismissed
+    }
+
+    private const val MAX_NOT_RESPONDING_DIALOGS = 3
 }
 
 private const val UI_TIMEOUT_MS = 10_000L
 private const val FLING_PASSES = 3
 
 private fun MacrobenchmarkScope.find(tag: String): UiObject2 {
-    if (!device.wait(Until.hasObject(By.res(tag)), UI_TIMEOUT_MS)) {
+    val shown = device.wait(Until.hasObject(By.res(tag)), UI_TIMEOUT_MS) ||
+        BenchmarkFixture.dismissNotResponding(device) && device.wait(Until.hasObject(By.res(tag)), UI_TIMEOUT_MS)
+    if (!shown) {
         // The window hierarchy is what a failed journey needs to be diagnosed; it lands in the CI artifact.
         InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")?.let { dir ->
             device.dumpWindowHierarchy(File(dir, "missing-$tag-window.xml"))
