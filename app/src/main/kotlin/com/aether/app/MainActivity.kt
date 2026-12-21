@@ -34,11 +34,13 @@ import com.aether.app.navigation.DeepLinkRequest
 import com.aether.app.platform.SavedMessages
 import com.aether.app.platform.share.PendingShareStore
 import com.aether.app.platform.share.SharedContent
+import com.aether.app.ui.AppAccessibility
 import com.aether.core.common.id.Ulid
 import com.aether.core.common.navigation.AetherDestination
 import com.aether.core.common.navigation.AetherLinks
 import com.aether.core.crypto.secure.SecureWindowController
 import com.aether.core.crypto.secure.SecureWindowHost
+import com.aether.core.database.prefs.AccessibilityPreferencesRepository
 import com.aether.core.database.prefs.SecurityPreferencesRepository
 import com.aether.core.designsystem.input.IncognitoKeyboard
 import com.aether.core.designsystem.theme.AetherTheme
@@ -63,6 +65,9 @@ class MainActivity :
 
     @Inject
     lateinit var securityPreferences: SecurityPreferencesRepository
+
+    @Inject
+    lateinit var accessibilityPreferences: AccessibilityPreferencesRepository
 
     @Inject
     lateinit var pendingShare: PendingShareStore
@@ -90,18 +95,23 @@ class MainActivity :
         }
         setContent {
             AetherTheme(repository = themePreferences) {
-                val route by startup.route.collectAsStateWithLifecycle()
-                val link by deepLink.collectAsStateWithLifecycle()
-                val incognito by securityPreferences.incognitoKeyboard.collectAsStateWithLifecycle(initialValue = false)
-                // Test tags double as UiAutomator resource ids, so the macrobenchmarks (phases 181-183) can find lists.
-                IncognitoKeyboard(enabled = incognito) {
-                    Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
-                        when (val current = route) {
-                            StartRoute.Pending -> Unit
-                            StartRoute.SecureStorageUnavailable -> SecureStorageUnavailable(onRetry = startup::retry)
-                            is StartRoute.Graph -> AetherNavHost(start = current.start, deepLink = link)
-                        }
-                    }
+                AppAccessibility(accessibilityPreferences) { AppContent() }
+            }
+        }
+    }
+
+    @Composable
+    private fun AppContent() {
+        val route by startup.route.collectAsStateWithLifecycle()
+        val link by deepLink.collectAsStateWithLifecycle()
+        val incognito by securityPreferences.incognitoKeyboard.collectAsStateWithLifecycle(initialValue = false)
+        // Test tags double as UiAutomator resource ids, so the macrobenchmarks (phases 181-183) can find lists.
+        IncognitoKeyboard(enabled = incognito) {
+            Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
+                when (val current = route) {
+                    StartRoute.Pending -> Unit
+                    StartRoute.SecureStorageUnavailable -> SecureStorageUnavailable(onRetry = startup::retry)
+                    is StartRoute.Graph -> AetherNavHost(start = current.start, deepLink = link)
                 }
             }
         }

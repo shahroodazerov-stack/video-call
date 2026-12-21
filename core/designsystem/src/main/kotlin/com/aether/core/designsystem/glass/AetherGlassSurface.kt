@@ -39,6 +39,12 @@ val LocalAetherHazeState = staticCompositionLocalOf<HazeState?> { null }
 @Composable
 fun rememberAetherGlassState(): HazeState = rememberHazeState(blurEnabled = GlassRendering.isBlurSupported())
 
+/**
+ * The user's "high-contrast outlines" accessibility preference: glass surfaces without an explicit border draw an
+ * ink outline so their edges stay visible over busy wallpapers.
+ */
+val LocalAetherHighContrast = staticCompositionLocalOf { false }
+
 /** Registers this node's content as the backdrop that sibling glass surfaces blur. */
 fun Modifier.aetherGlassSource(state: HazeState, zIndex: Float = 0f): Modifier = hazeSource(state, zIndex)
 
@@ -58,6 +64,7 @@ fun AetherGlassSurface(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val colors = AetherTheme.colors
+    val outline = border ?: colors.ink.takeIf { LocalAetherHighContrast.current }
     val mode = GlassRendering.mode(Build.VERSION.SDK_INT, hasBackdropSource = hazeState != null)
     val fallbackTint = GlassRendering.fallbackTint(tint, spec)
     val backdrop = if (hazeState != null) {
@@ -81,7 +88,7 @@ fun AetherGlassSurface(
             .then(if (shadowElevation > 0.dp) Modifier.shadow(shadowElevation, shape, clip = false) else Modifier)
             .clip(shape)
             .then(backdrop)
-            .glassFinish(shape, spec, border),
+            .glassFinish(shape, spec, outline),
         content = content,
     )
 }
