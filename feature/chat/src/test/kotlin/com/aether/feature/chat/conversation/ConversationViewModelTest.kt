@@ -2,6 +2,8 @@ package com.aether.feature.chat.conversation
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.paging.PagingData
+import com.aether.core.common.dispatchers.AetherDispatchers
+import com.aether.core.common.dispatchers.SingleAetherDispatchers
 import com.aether.core.common.id.Ulid
 import com.aether.core.common.navigation.AetherDestination
 import com.aether.core.common.time.FakeClock
@@ -37,17 +39,25 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
 import java.time.Instant
+import java.util.concurrent.Executors
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -103,7 +113,7 @@ class ConversationViewModelTest {
     private val privacy = mockk<ResolvedChatPrivacy> { every { settings } returns privacySettings }
     private val reminders = mockk<MessageReminderRepository>(relaxed = true)
 
-    private fun TestScope.viewModel(focus: String? = null): ConversationViewModel {
+    private fun TestScope.viewModel(focus: String? = null, dispatchers: AetherDispatchers? = null): ConversationViewModel {
         val args = buildMap {
             put(ConversationViewModel.ARG_CHAT_ID, chatId.toString())
             focus?.let { put(ConversationViewModel.ARG_FOCUS, it) }
@@ -120,6 +130,7 @@ class ConversationViewModelTest {
             NetworkStatus { MutableStateFlow(NetworkProfile.OFFLINE) },
             clock,
             mockk<SafetyNumberRepository>(relaxed = true),
+            dispatchers ?: SingleAetherDispatchers(StandardTestDispatcher(testScheduler)),
         )
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect {} }
         runCurrent()
@@ -312,6 +323,34 @@ class ConversationViewModelTest {
     }
 
     @Test
+    fun `timeline pages are loaded and mapped off the main thread`() = runTest {
+        val worker = Executors.newSingleThreadExecutor { Thread(it, "paging-worker") }.asCoroutineDispatcher()
+        val loadedOn = CompletableDeferred<String>()
+        every { messages.timeline(chatId, any()) } returns flow {
+            loadedOn.complete(Thread.currentThread().name.substringBefore(" @coroutine"))
+            emit(PagingData.empty())
+        }
+        val test = StandardTestDispatcher(testScheduler)
+        val lanes = object : AetherDispatchers {
+            override val main = test
+            override val io = test
+            override val default = worker
+            override val serial = test
+        }
+        val vm = viewModel(dispatchers = lanes)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.timeline.collect {} }
+        var thread: String? = null
+        repeat(LOAD_ATTEMPTS) {
+            if (thread == null) {
+                advanceUntilIdle()
+                thread = withContext(Dispatchers.Default) { withTimeoutOrNull(LOAD_WAIT_MS) { loadedOn.await() } }
+            }
+        }
+        worker.close()
+        assertEquals("paging-worker", thread)
+    }
+
+    @Test
     fun `a large unread backlog anchors the pager at the first unread message`() = runTest {
         snapshot.value = ChatSnapshot(chatEntity.copy(unreadCount = 120), alice, null, 2)
         val vm = viewModel()
@@ -377,3 +416,6 @@ class ConversationViewModelTest {
         coVerify { messages.vote(chatId, ulid(90), setOf(1)) }
     }
 }
+
+private const val LOAD_ATTEMPTS = 100
+private const val LOAD_WAIT_MS = 50L

@@ -7,6 +7,7 @@ import androidx.paging.PagingData
 import androidx.paging.cachedIn
 import androidx.paging.insertSeparators
 import androidx.paging.map
+import com.aether.core.common.dispatchers.AetherDispatchers
 import com.aether.core.common.id.Ulid
 import com.aether.core.common.navigation.AetherDestination
 import com.aether.core.common.time.Clock
@@ -76,6 +77,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.plus
 
 /**
  * Conversation screen state (Phases 089–109). The timeline is a reverse Room `PagingSource`; every user action is a
@@ -96,6 +98,7 @@ class ConversationViewModel @Inject constructor(
     network: NetworkStatus,
     private val clock: Clock,
     private val safety: SafetyNumberRepository,
+    private val dispatchers: AetherDispatchers,
     private val visibleChat: VisibleChat = VisibleChat(),
 ) : ViewModel(), ConversationCommands {
     val chatId: Ulid = Ulid.parse(requireNotNull(savedStateHandle.get<String>(ARG_CHAT_ID)) { "chatId argument missing" })
@@ -184,7 +187,9 @@ class ConversationViewModel @Inject constructor(
 
     /**
      * Reverse timeline with day and unread dividers (Phase 090). A large unread backlog opens anchored at the first
-     * unread message; jumping to an unloaded message re-anchors the pager around it.
+     * unread message; jumping to an unloaded message re-anchors the pager around it. The page cache collects the
+     * pages, and so runs the row mapping (Markdown parsing included) and the dividers, on the default dispatcher:
+     * `cachedIn(viewModelScope)` would run them on the main thread for every page loaded while scrolling.
      */
     val timeline: Flow<PagingData<TimelineItem>> = flow {
         val self = chats.selfUserId()
@@ -195,7 +200,7 @@ class ConversationViewModel @Inject constructor(
                 paging.map { TimelineItem.Message(withNoticeNames(mapper.map(it))) }.withDividers(boundary)
             },
         )
-    }.cachedIn(viewModelScope)
+    }.cachedIn(viewModelScope + dispatchers.default)
 
     /** Fills in the display names of the members a group notice names (runs in the paging transform, off main). */
     private suspend fun withNoticeNames(message: MessageUiModel): MessageUiModel {
