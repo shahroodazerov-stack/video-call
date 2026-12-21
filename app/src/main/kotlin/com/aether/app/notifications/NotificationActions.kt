@@ -18,6 +18,7 @@ import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -92,7 +93,11 @@ class NotificationActionReceiver : BroadcastReceiver() {
                     NotificationActions.ACTION_REPLY -> if (reply != null) actions.reply(chatId, reply) else actions.markRead(chatId)
                     NotificationActions.ACTION_MARK_READ -> actions.markRead(chatId)
                 }
-            } catch (e: IllegalStateException) {
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // A storage failure (full disk) or a refused send must not crash the process from a notification tap:
+                // the notification stays, so the user can open the chat and try again.
                 SafeLogger.w(TAG, e) { "notification action failed" }
             } finally {
                 pending.finish()
