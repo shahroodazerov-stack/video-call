@@ -20,6 +20,7 @@ import com.aether.core.webrtc.stats.LinkMetrics
 import com.aether.core.webrtc.util.monotonicMillis
 import com.google.protobuf.ByteString
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -33,6 +34,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * State machine of one 1:1 call (Phases 149–150): signaling (offer/answer/trickle ICE/ICE restart/hangup), media
@@ -48,7 +50,7 @@ class CallSessionController(
     initialRemoteDevice: Int = 0,
 ) {
     val callIdHex: String = callId.toHex()
-    private val scope = CoroutineScope(SupervisorJob() + deps.dispatcher)
+    private val scope = CoroutineScope(SupervisorJob() + deps.dispatcher + CoroutineExceptionHandler { _, e -> onUnexpected(e) })
     private val localParticipantId = participantId(deps.identity.userId, deps.identity.deviceId)
 
     private val _state = MutableStateFlow(
@@ -89,6 +91,9 @@ class CallSessionController(
     private var profile: CallNetworkProfile = deps.network.profile.value
     private var degradation: DegradationState? = null
     private var makingOffer = false
+
+    /** An offer of ours is out and unanswered. */
+    private var offerPending = false
     private var timeoutJob: Job? = null
     private var reconnectJob: Job? = null
     private val qualityAccumulator = CallQualityAccumulator()
@@ -102,20 +107,38 @@ class CallSessionController(
     fun start() = launch {
         check(direction == CallDirectionKind.OUTGOING) { "start() is for outgoing calls" }
         deps.audioRouting.start()
+        collectKeys()
+        // Armed first: sending the offer waits for a connection, and a call placed offline must still give up.
+        timeoutJob = scope.launch {
+            delay(deps.timeouts.noAnswerMs)
+            if (isUnanswered()) end(CallEndReason.NO_ANSWER, CallSignal.HangupDetail.Reason.TIMEOUT)
+        }
         val s = openSession()
         if (state.value.videoCall) enableCamera(s, true)
+        val sdp = makeOffer(s, withVideo = state.value.videoCall)
+        send { setOffer(CallSignal.SdpOffer.newBuilder().setSdp(sdp).setVideo(state.value.videoCall)) }
+    }
+
+    /** Placed and not yet picked up on any of the callee's devices. */
+    private fun isUnanswered(): Boolean = state.value.phase == CallPhase.CALLING || state.value.phase == CallPhase.RINGING_REMOTE
+
+    private suspend fun makeOffer(s: PeerSession, withVideo: Boolean, iceRestart: Boolean = false): String {
         makingOffer = true
-        val sdp = try {
-            s.createOffer(withVideo = state.value.videoCall)
+        try {
+            return s.createOffer(withVideo = withVideo, iceRestart = iceRestart).also { offerPending = true }
         } finally {
             makingOffer = false
         }
-        send { setOffer(CallSignal.SdpOffer.newBuilder().setSdp(sdp).setVideo(state.value.videoCall)) }
-        timeoutJob = scope.launch {
-            delay(deps.timeouts.noAnswerMs)
-            if (state.value.phase == CallPhase.CALLING || state.value.phase == CallPhase.RINGING_REMOTE) {
-                sendHangup(CallSignal.HangupDetail.Reason.TIMEOUT)
-                end(CallEndReason.NO_ANSWER)
+    }
+
+    /**
+     * Installs the media keys of this call from the moment it exists. The caller sends its key together with the offer,
+     * long before the callee picks up; a key taken only once the media session is open would never be seen.
+     */
+    private fun collectKeys() {
+        scope.launch {
+            deps.keyDistributor.incoming.collect { incoming ->
+                if (incoming.envelope.callId.contentEquals(callId)) keyRing.acceptRemote(incoming)
             }
         }
     }
@@ -126,6 +149,7 @@ class CallSessionController(
         remoteDevice = offer.fromDevice
         pendingRemoteOffer = offer.offer.sdp
         deps.audioRouting.start()
+        collectKeys()
         send { setRinging(CallSignal.RingingNotice.getDefaultInstance()) }
         timeoutJob = scope.launch {
             delay(deps.timeouts.ringMs)
@@ -150,32 +174,35 @@ class CallSessionController(
 
     fun decline() = launch {
         if (state.value.phase != CallPhase.RINGING_LOCAL) return@launch
-        sendHangup(CallSignal.HangupDetail.Reason.DECLINED)
-        end(CallEndReason.DECLINED)
+        end(CallEndReason.DECLINED, CallSignal.HangupDetail.Reason.DECLINED)
     }
 
     fun hangUp() = launch {
         if (!state.value.isActive) return@launch
-        sendHangup(CallSignal.HangupDetail.Reason.NORMAL)
         val reason = when (state.value.phase) {
             CallPhase.CALLING, CallPhase.RINGING_REMOTE -> CallEndReason.CANCELLED
             CallPhase.RINGING_LOCAL -> CallEndReason.DECLINED
             else -> CallEndReason.HANGUP_LOCAL
         }
-        end(reason)
+        end(reason, CallSignal.HangupDetail.Reason.NORMAL)
     }
 
     /** Busy elsewhere (another call active): reject without ringing. */
     fun rejectBusy(offer: CallSignal) = launch {
         remoteDevice = offer.fromDevice
-        sendHangup(CallSignal.HangupDetail.Reason.BUSY)
-        end(CallEndReason.MISSED)
+        end(CallEndReason.MISSED, CallSignal.HangupDetail.Reason.BUSY)
     }
 
     /** Telecom/platform failure: end without signaling more than a FAILED hangup. */
-    fun fail() = launch {
-        sendHangup(CallSignal.HangupDetail.Reason.FAILED)
-        end(CallEndReason.FAILED)
+    fun fail() = launch { end(CallEndReason.FAILED, CallSignal.HangupDetail.Reason.FAILED) }
+
+    /** A failure nothing else handles must not take the app down; before media flows it also ends the call. */
+    private fun onUnexpected(error: Throwable) {
+        SafeLogger.e(TAG, error) { "call operation failed" }
+        when (state.value.phase) {
+            CallPhase.CONNECTED, CallPhase.RECONNECTING, CallPhase.ON_HOLD, CallPhase.ENDED -> Unit
+            else -> fail()
+        }
     }
 
     // ---------------------------------------------------------------------------------------------- controls
@@ -310,12 +337,7 @@ class CallSessionController(
     }
 
     private suspend fun renegotiate(s: PeerSession, withVideo: Boolean) {
-        makingOffer = true
-        val sdp = try {
-            s.createOffer(withVideo = withVideo)
-        } finally {
-            makingOffer = false
-        }
+        val sdp = makeOffer(s, withVideo)
         send { setOffer(CallSignal.SdpOffer.newBuilder().setSdp(sdp).setVideo(withVideo)) }
     }
 
@@ -331,7 +353,7 @@ class CallSessionController(
             CallSignal.PayloadCase.ICE_RESTART -> onRemoteIceRestart(signal.iceRestart.sdp)
             CallSignal.PayloadCase.HANGUP -> onRemoteHangup(signal.hangup.reason)
             CallSignal.PayloadCase.RINGING -> if (state.value.phase == CallPhase.CALLING) {
-                remoteDevice = signal.fromDevice
+                // Several devices may ring; signals keep going to all of them until one answers.
                 _state.update { it.copy(phase = CallPhase.RINGING_REMOTE) }
             }
             else -> Unit
@@ -345,8 +367,7 @@ class CallSessionController(
             if (state.value.phase == CallPhase.RINGING_LOCAL) pendingRemoteOffer = signal.offer.sdp
             return
         }
-        // Perfect negotiation: the impolite caller ignores a colliding offer; the polite callee rolls back.
-        if (makingOffer && direction == CallDirectionKind.OUTGOING) return
+        if (losesGlare()) return
         val wantsVideo = signal.offer.video
         val current = state.value
         if (wantsVideo && !current.videoCall) {
@@ -364,14 +385,32 @@ class CallSessionController(
         send { setAnswer(CallSignal.SdpAnswer.newBuilder().setSdp(sdp)) }
     }
 
+    /**
+     * Perfect negotiation: when both sides offered at once, the impolite caller ignores the callee's offer (true here)
+     * and the polite callee rolls its own back, which applying the remote offer does.
+     */
+    private fun losesGlare(): Boolean {
+        if (!makingOffer && !offerPending) return false
+        if (direction == CallDirectionKind.OUTGOING) return true
+        offerPending = false
+        _state.update { it.copy(outgoingVideoRequestPending = false) }
+        return false
+    }
+
     private suspend fun onRemoteAnswer(signal: CallSignal) {
         val s = session ?: return
-        s.setRemoteAnswer(signal.answer.sdp)
+        // A second device that picked up too late, or an answer to an offer that was rolled back.
+        if (!offerPending) return
+        offerPending = false
         val current = state.value
+        if (isUnanswered()) {
+            remoteDevice = signal.fromDevice
+            s.bindParticipant(participantId(peer.userId, remoteDevice))
+        }
+        s.setRemoteAnswer(signal.answer.sdp)
         when {
             current.phase == CallPhase.CALLING || current.phase == CallPhase.RINGING_REMOTE -> {
                 timeoutJob?.cancel()
-                remoteDevice = signal.fromDevice
                 _state.update { it.copy(phase = CallPhase.CONNECTING) }
                 deps.audioRouting.activate()
             }
@@ -391,6 +430,7 @@ class CallSessionController(
 
     private suspend fun onRemoteIceRestart(sdp: String) {
         val s = session ?: return
+        if (losesGlare()) return
         s.setRemoteOffer(sdp)
         val answer = s.createAnswer(withVideo = state.value.videoCall && state.value.localVideoEnabled)
         send { setAnswer(CallSignal.SdpAnswer.newBuilder().setSdp(answer)) }
@@ -481,11 +521,6 @@ class CallSessionController(
             }
         }
         scope.launch { deps.audioRouting.state.collect(::onAudioRoutes) }
-        scope.launch {
-            deps.keyDistributor.incoming.collect { incoming ->
-                if (incoming.envelope.callId.contentEquals(callId)) keyRing.acceptRemote(incoming)
-            }
-        }
     }
 
     private fun onPeerEvent(event: PeerEvent, trickle: TrickleIceBatcher, restart: IceRestartController) {
@@ -535,8 +570,7 @@ class CallSessionController(
         if (reconnectJob?.isActive == true) return
         reconnectJob = scope.launch {
             delay(deps.timeouts.reconnectMs)
-            sendHangup(CallSignal.HangupDetail.Reason.FAILED)
-            end(CallEndReason.FAILED)
+            end(CallEndReason.FAILED, CallSignal.HangupDetail.Reason.FAILED)
         }
     }
 
@@ -578,12 +612,7 @@ class CallSessionController(
     private suspend fun restartIce() {
         val s = session ?: return
         if (state.value.phase == CallPhase.ENDED) return
-        makingOffer = true
-        val sdp = try {
-            s.createOffer(withVideo = state.value.videoCall && state.value.localVideoEnabled, iceRestart = true)
-        } finally {
-            makingOffer = false
-        }
+        val sdp = makeOffer(s, withVideo = state.value.videoCall && state.value.localVideoEnabled, iceRestart = true)
         send { setIceRestart(CallSignal.IceRestartOffer.newBuilder().setSdp(sdp)) }
     }
 
@@ -614,17 +643,25 @@ class CallSessionController(
         send { setIce(ice) }
     }
 
-    private suspend fun sendHangup(reason: CallSignal.HangupDetail.Reason) {
-        send { setHangup(CallSignal.HangupDetail.newBuilder().setReason(reason)) }
+    /**
+     * Sent outside the call's own scope, which ends with the call: the microphone and camera must not stay on while a
+     * hangup waits for the network. Device 0 is every device of the peer.
+     */
+    private fun sendHangup(reason: CallSignal.HangupDetail.Reason, toDevice: Int) {
+        CoroutineScope(deps.dispatcher).launch {
+            withTimeoutOrNull(HANGUP_SEND_MS) {
+                send(toDevice) { setHangup(CallSignal.HangupDetail.newBuilder().setReason(reason)) }
+            }
+        }
     }
 
-    private suspend fun send(payload: CallSignal.Builder.() -> Unit) {
+    private suspend fun send(toDevice: Int = remoteDevice, payload: CallSignal.Builder.() -> Unit) {
         val signal = CallSignal.newBuilder()
             .setCallId(ByteString.copyFrom(callId))
             .setFromUser(ByteString.copyFrom(deps.identity.userId))
             .setFromDevice(deps.identity.deviceId)
             .setToUser(ByteString.copyFrom(peer.userId))
-            .setToDevice(remoteDevice)
+            .setToDevice(toDevice)
             .apply(payload)
             .build()
         try {
@@ -636,8 +673,11 @@ class CallSessionController(
         }
     }
 
-    private fun end(reason: CallEndReason) {
+    /** Ends the call and releases the microphone, camera and connection at once, then tells the peer ([hangup]). */
+    private fun end(reason: CallEndReason, hangup: CallSignal.HangupDetail.Reason? = null) {
         if (state.value.phase == CallPhase.ENDED) return
+        // Until someone answers, every device of the callee may be ringing or about to be woken.
+        if (hangup != null) sendHangup(hangup, if (isUnanswered()) 0 else remoteDevice)
         timeoutJob?.cancel()
         reconnectJob?.cancel()
         iceRestart?.cancel()
@@ -657,6 +697,7 @@ class CallSessionController(
     companion object {
         private const val TAG = "CallSession"
         private const val APP_DATA_BUFFER = 32
+        private const val HANGUP_SEND_MS = 30_000L
 
         fun participantId(userId: ByteArray, deviceId: Int): String = "${userId.toHex()}:$deviceId"
     }

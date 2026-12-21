@@ -22,6 +22,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
@@ -132,15 +134,15 @@ class PendingMediaAndCallKeyTest {
     }
 
     @Test
-    fun callKeyInboxDeliversToListenersAndBuffersWithoutThem(): Unit = runBlocking {
+    fun callKeyInboxKeepsKeysForACallThatStartsListeningLater(): Unit = runBlocking {
         val inbox = CallKeyInbox()
         inbox.deliver(ReceivedCallKey(Fixtures.PEER, 2, byteArrayOf(1)))
-        val received = async(start = CoroutineStart.UNDISPATCHED) { inbox.keys.first() }
+        val received = async(start = CoroutineStart.UNDISPATCHED) { inbox.keys.take(2).toList() }
         yield()
         inbox.deliver(ReceivedCallKey(Fixtures.PEER, 3, byteArrayOf(9)))
-        val key = received.await()
-        assertEquals(3, key.senderDevice)
-        assertArrayEquals(byteArrayOf(9), key.envelope)
-        assertFalse(key.toString().contains("9"))
+        val keys = received.await()
+        assertEquals("the key that beat the call, then the live one", listOf(2, 3), keys.map { it.senderDevice })
+        assertArrayEquals(byteArrayOf(9), keys.last().envelope)
+        assertFalse(keys.last().toString().contains("9"))
     }
 }

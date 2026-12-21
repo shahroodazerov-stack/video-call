@@ -21,6 +21,7 @@ import com.aether.core.webrtc.testing.FakePeerSessionFactory
 import com.aether.core.webrtc.testing.FakeSignalingTransport
 import com.google.protobuf.ByteString
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestResult
 import kotlinx.coroutines.test.TestScope
@@ -62,6 +63,7 @@ class CallSessionControllerTest {
         video: Boolean,
         timeouts: CallTimeouts = CallTimeouts(),
         relayOnly: Boolean = false,
+        remoteDevice: Int = 3,
     ): CallSessionController = CallSessionController(
         callId = callId,
         direction = direction,
@@ -80,7 +82,7 @@ class CallSessionControllerTest {
             timeouts = timeouts,
             relayOnly = { relayOnly },
         ),
-        initialRemoteDevice = 3,
+        initialRemoteDevice = remoteDevice,
     ).also { controllers += it }
 
     private fun signal(build: CallSignal.Builder.() -> Unit): CallSignal = CallSignal.newBuilder()
@@ -472,5 +474,106 @@ class CallSessionControllerTest {
         c.startScreenShare(ScreenShareRequest(Intent(), withSystemAudio = false))
         runCurrent()
         assertFalse(c.state.value.screenSharing)
+    }
+
+    private fun ringing(device: Int) = signal {
+        fromDevice = device
+        setRinging(CallSignal.RingingNotice.getDefaultInstance())
+    }
+
+    private fun peerKey(index: Int, device: Int = 3) =
+        IncomingCallKey("peer:$device", CallKeyEnvelope(callId, index, ByteArray(32) { index.toByte() }))
+
+    @Test
+    fun `a key that arrives while the phone still rings opens the media once answered`() = callTest {
+        val c = controller(CallDirectionKind.INCOMING, video = false)
+        c.ring(offer())
+        runCurrent()
+        keys.incoming.tryEmit(peerKey(index = 1))
+        runCurrent()
+        assertTrue(factory.sessions.isEmpty())
+
+        c.answer(withVideo = false)
+        runCurrent()
+        assertEquals(1, factory.last.config.keyRing.current("peer:3")?.keyIndex)
+    }
+
+    @Test
+    fun `ringing on several devices, only the one that answers is bound`() = callTest {
+        val c = controller(CallDirectionKind.OUTGOING, video = false, remoteDevice = 0)
+        c.start()
+        runCurrent()
+        c.onSignal(ringing(device = 5))
+        c.onSignal(ringing(device = 6))
+        factory.last.events.tryEmit(PeerEvent.LocalCandidate(IceCandidateSpec("late", null, 0)))
+        advanceTimeBy(5_000)
+        assertEquals(0, transport.sent.last { it.hasIce() }.toDevice, "every ringing device still needs the candidates")
+
+        c.onSignal(signal { fromDevice = 6; setAnswer(CallSignal.SdpAnswer.newBuilder().setSdp("six")) })
+        runCurrent()
+        assertTrue(factory.last.remoteParticipant.endsWith(":6"), "frames are decrypted with the key of device 6")
+        assertTrue(factory.last.log.indexOf("participant(6)") < factory.last.log.indexOf("remoteAnswer(six)"))
+
+        c.onSignal(signal { fromDevice = 5; setAnswer(CallSignal.SdpAnswer.newBuilder().setSdp("five")) })
+        runCurrent()
+        assertFalse("remoteAnswer(five)" in factory.last.log, "a second device that picked up late changes nothing")
+        c.hangUp()
+        runCurrent()
+        assertEquals(6, transport.sent.last { it.hasHangup() }.toDevice)
+    }
+
+    @Test
+    fun `cancelling an unanswered call reaches every device of the callee`() = callTest {
+        val c = controller(CallDirectionKind.OUTGOING, video = false, remoteDevice = 0)
+        c.start()
+        runCurrent()
+        c.onSignal(ringing(device = 5))
+        runCurrent()
+        c.hangUp()
+        runCurrent()
+        assertEquals(0, transport.sent.last { it.hasHangup() }.toDevice)
+    }
+
+    @Test
+    fun `hanging up offline releases the microphone at once`() = callTest {
+        val c = connectOutgoing(video = false)
+        transport.onSend = { awaitCancellation() }
+        c.hangUp()
+        runCurrent()
+        assertEquals(CallPhase.ENDED, c.state.value.phase)
+        assertTrue(factory.last.closed)
+        assertTrue("stop" in audio.log)
+    }
+
+    @Test
+    fun `a call placed offline still gives up`() = callTest {
+        transport.onSend = { awaitCancellation() }
+        val c = controller(CallDirectionKind.OUTGOING, video = false, timeouts = CallTimeouts(noAnswerMs = 10_000))
+        c.start()
+        runCurrent()
+        advanceTimeBy(10_001)
+        assertEquals(CallEndReason.NO_ANSWER, c.state.value.endReason)
+    }
+
+    @Test
+    fun `when both sides renegotiate at once the caller's offer wins`() = callTest {
+        val caller = connectOutgoing(video = false)
+        caller.requestVideoUpgrade()
+        runCurrent()
+        caller.onSignal(offer("glare", video = false))
+        runCurrent()
+        assertFalse("remoteOffer(glare)" in factory.last.log)
+
+        val callee = controller(CallDirectionKind.INCOMING, video = false)
+        callee.ring(offer())
+        runCurrent()
+        callee.answer(withVideo = false)
+        runCurrent()
+        callee.requestVideoUpgrade()
+        runCurrent()
+        callee.onSignal(offer("glare", video = false))
+        runCurrent()
+        assertTrue("remoteOffer(glare)" in factory.last.log)
+        assertFalse(callee.state.value.outgoingVideoRequestPending)
     }
 }
