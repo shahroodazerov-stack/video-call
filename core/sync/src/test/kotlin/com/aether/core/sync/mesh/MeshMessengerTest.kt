@@ -21,6 +21,7 @@ import com.aether.core.sync.outbox.SealResult
 import com.aether.core.sync.testing.Fixtures
 import com.aether.core.sync.testing.TestTransactions
 import com.aether.core.sync.testing.inMemoryDatabase
+import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -93,6 +94,8 @@ class MeshMessengerTest {
     private val databases = mutableListOf<AetherDatabase>()
     private val receivedBlobs = mutableListOf<Pair<ByteArray, ByteArray>>()
 
+    @Volatile private var blobStoreFailures = 0
+
     @After
     fun tearDown() {
         scope.cancel()
@@ -147,7 +150,13 @@ class MeshMessengerTest {
             sealer(user),
             engine,
             credentials(user, 1),
-            { id, bytes -> synchronized(receivedBlobs) { receivedBlobs += id to bytes } },
+            { id, bytes ->
+                if (blobStoreFailures > 0) {
+                    blobStoreFailures--
+                    throw IOException("no space left on device")
+                }
+                synchronized(receivedBlobs) { receivedBlobs += id to bytes }
+            },
             UlidGenerator(clock),
         ).also { it.start(scope) }
     }
@@ -202,6 +211,23 @@ class MeshMessengerTest {
 
         val tooBig = MeshBlob(mediaId, ByteArray(MeshMessenger.MAX_BLOB_BYTES + 1))
         assertEquals(MeshSendResult.TooLarge, alice.messenger.send(envelope(self, "x"), tooBig))
+    }
+
+    @Test
+    fun aVoiceNoteThatCannotBeStoredDoesNotStopLaterMessages(): Unit = runBlocking {
+        val alice = Device(peer, "a")
+        val bob = Device(self, "b")
+        network.connect("a", "b")
+        eventually("connected") { alice.messenger.peers.value.isNotEmpty() && bob.messenger.peers.value.isNotEmpty() }
+        blobStoreFailures = 1
+
+        val voice = envelope(self, "voice note")
+        assertTrue(alice.messenger.send(voice, MeshBlob(ByteArray(16) { 3 }, ByteArray(2_000) { 1 })) is MeshSendResult.Delivered)
+        val later = envelope(self, "still listening")
+        assertTrue(alice.messenger.send(later) is MeshSendResult.Delivered)
+
+        eventually("later message stored") { bob.db.messageDao().get(later.envelopeId) != null }
+        assertEquals(0, blobStoreFailures)
     }
 
     @Test

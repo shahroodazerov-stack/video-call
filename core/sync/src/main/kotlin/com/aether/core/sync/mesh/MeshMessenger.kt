@@ -13,6 +13,7 @@ import com.aether.core.sync.outbox.OutboxPayload
 import com.aether.core.sync.outbox.SealResult
 import com.google.protobuf.InvalidProtocolBufferException
 import java.io.ByteArrayOutputStream
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -70,12 +71,22 @@ class MeshMessenger(
 
     fun start(scope: CoroutineScope): Job = scope.launch {
         transport.events.collect { event ->
-            when (event) {
-                is MeshEvent.Connected -> hello(event.endpointId)
-                is MeshEvent.Disconnected -> forget(event.endpointId)
-                is MeshEvent.Received -> receive(event.endpointId, event.bytes)
+            // Every event comes from a nearby device: one that cannot be handled (a full disk while storing a voice
+            // note, a database error) is logged and dropped, never allowed to end listening for the rest.
+            try {
+                handle(event)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                SafeLogger.w(TAG, e) { "mesh event dropped" }
             }
         }
+    }
+
+    private suspend fun handle(event: MeshEvent) = when (event) {
+        is MeshEvent.Connected -> hello(event.endpointId)
+        is MeshEvent.Disconnected -> forget(event.endpointId)
+        is MeshEvent.Received -> receive(event.endpointId, event.bytes)
     }
 
     suspend fun send(envelope: OutboxPayload.Envelope, voiceNote: MeshBlob? = null): MeshSendResult {
