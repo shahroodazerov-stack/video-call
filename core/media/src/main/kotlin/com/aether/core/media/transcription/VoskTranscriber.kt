@@ -60,13 +60,26 @@ class VoskTranscriber @Inject constructor(
     private fun modelFor(language: String, root: File): Model {
         loaded?.let { (lang, model) -> if (lang == language) return model }
         release()
-        LibVosk.setLogLevel(LogLevel.WARNINGS)
         SafeLogger.i(TAG) { "loading speech model for $language" }
-        return Model(root.absolutePath).also { loaded = language to it }
+        return speechEngine {
+            LibVosk.setLogLevel(LogLevel.WARNINGS)
+            Model(root.absolutePath)
+        }.also { loaded = language to it }
     }
 
     internal companion object {
         private const val TAG = "VoskTranscriber"
+
+        /**
+         * Runs [block], which loads the native speech engine. A device that cannot load it (no matching ABI, or a
+         * 16 KB-page device: the engine's libraries are 4 KB aligned) gets "unavailable" instead of a crash; JNA
+         * reports that as an [UnsatisfiedLinkError] the first time and a [NoClassDefFoundError] after.
+         */
+        inline fun <T> speechEngine(block: () -> T): T = try {
+            block()
+        } catch (e: LinkageError) {
+            throw TranscriptionUnavailableException("speech engine unavailable on this device", e)
+        }
 
         fun textOf(json: String, key: String): String = runCatching { JSONObject(json).optString(key) }.getOrDefault("").trim()
 

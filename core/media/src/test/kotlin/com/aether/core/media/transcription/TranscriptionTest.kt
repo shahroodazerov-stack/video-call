@@ -70,6 +70,17 @@ class TranscriptionTest {
     )
 
     @Test
+    fun aDeviceThatCannotLoadTheSpeechEngineGetsUnavailableInsteadOfACrash() {
+        assertThrows(TranscriptionUnavailableException::class.java) {
+            VoskTranscriber.speechEngine { throw UnsatisfiedLinkError("dlopen failed: not 16 KB aligned") }
+        }
+        assertThrows(TranscriptionUnavailableException::class.java) {
+            VoskTranscriber.speechEngine { throw NoClassDefFoundError("org.vosk.LibVosk") }
+        }
+        assertEquals(7, VoskTranscriber.speechEngine { 7 })
+    }
+
+    @Test
     fun installsVerifiedModelAtomically() = runTest {
         val archive = zipOf("vosk-small/conf/model.conf" to "--min-active=200", "vosk-small/am/final.mdl" to "weights")
         server.enqueue(MockResponse.Builder().body(Buffer().write(archive)).build())

@@ -27,6 +27,11 @@ class VoskCaptionEngine(private val modelDir: File) : CaptionEngine {
         SafeLogger.e(TAG, e) { "vosk model failed to load" }
         stop()
         false
+    } catch (e: LinkageError) {
+        // The native engine does not load here (no matching ABI, or 16 KB pages: its libraries are 4 KB aligned).
+        SafeLogger.w(TAG, e) { "speech engine unavailable on this device" }
+        stop()
+        false
     }
 
     override fun feed(pcm: ShortArray, length: Int) {

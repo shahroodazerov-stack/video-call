@@ -31,4 +31,4 @@ interface Transcriber {
     fun languageFor(locale: Locale): String? = locale.language.takeIf { it in supportedLanguages }
 }
 
-class TranscriptionUnavailableException(message: String) : IllegalStateException(message)
+class TranscriptionUnavailableException(message: String, cause: Throwable? = null) : IllegalStateException(message, cause)
