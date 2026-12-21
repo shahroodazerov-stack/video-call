@@ -16,6 +16,7 @@ import com.aether.feature.home.model.SwipeDetents
 import com.aether.feature.home.model.VaultUi
 import com.aether.feature.home.testing.HomeSamples
 import com.aether.feature.home.vault.VaultAttempt
+import com.aether.feature.home.vault.VaultChats
 import com.aether.feature.home.vault.VaultGateway
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.Dispatchers
@@ -80,6 +81,16 @@ class HomeViewModelTest {
         override fun peek(chatId: String): Flow<List<PeekMessageUi>> = peekRows
     }
 
+    private val vaulted = mutableListOf<String>()
+    private val vaultChats = object : VaultChats {
+        override suspend fun moveIn(chatIds: Collection<String>, vaultFolder: String): Int {
+            vaulted += chatIds.map { "$vaultFolder+$it" }
+            return chatIds.size
+        }
+
+        override suspend fun moveOut(chatId: String, vaultFolder: String): Boolean = vaulted.remove("$vaultFolder+$chatId")
+    }
+
     private class FakeVault(var configured: Boolean, private val realPin: String = "2468") : VaultGateway {
         var locks = 0
 
@@ -111,7 +122,7 @@ class HomeViewModelTest {
 
     @Test
     fun `pinned chats are split out and the list follows the repository`() = runTest(dispatcher) {
-        val vm = HomeViewModel(repository, chatActions, FakeVault(true), SavedStateHandle())
+        val vm = HomeViewModel(repository, chatActions, FakeVault(true), SavedStateHandle(), vaultChats)
         backgroundScope.launch { vm.state.collect {} }
         assertTrue(vm.state.value.loading)
         assertFalse(vm.state.value.isEmpty)
@@ -131,7 +142,7 @@ class HomeViewModelTest {
     fun `the selected tab drives the query and survives process death`() = runTest(dispatcher) {
         data.value = rows()
         val handle = SavedStateHandle()
-        val vm = HomeViewModel(repository, chatActions, FakeVault(true), handle)
+        val vm = HomeViewModel(repository, chatActions, FakeVault(true), handle, vaultChats)
         backgroundScope.launch { vm.state.collect {} }
         vm.selectTab(HomeTab.Folder("f-work"))
         assertEquals(HomeTab.Folder("f-work"), vm.state.value.tab)
@@ -139,7 +150,7 @@ class HomeViewModelTest {
         assertEquals(0, vm.state.value.archivedCount, "archive link only on All")
 
         val restoredHandle = SavedStateHandle(mapOf("home.tab" to handle.get<String>("home.tab")))
-        val restored = HomeViewModel(repository, chatActions, FakeVault(true), restoredHandle)
+        val restored = HomeViewModel(repository, chatActions, FakeVault(true), restoredHandle, vaultChats)
         backgroundScope.launch { restored.state.collect {} }
         assertEquals(HomeTab.Folder("f-work"), restored.state.value.tab)
     }
@@ -148,7 +159,7 @@ class HomeViewModelTest {
     fun `the vault is gated, opens only its profile's folder and locks when left`() = runTest(dispatcher) {
         data.value = rows()
         val vault = FakeVault(configured = true)
-        val vm = HomeViewModel(repository, chatActions, vault, SavedStateHandle())
+        val vm = HomeViewModel(repository, chatActions, vault, SavedStateHandle(), vaultChats)
         backgroundScope.launch { vm.state.collect {} }
 
         vm.selectTab(HomeTab.Vault)
@@ -173,10 +184,37 @@ class HomeViewModelTest {
     }
 
     @Test
+    fun `an open vault takes chats in through the picker and gives them back from the peek`() = runTest(dispatcher) {
+        data.value = rows()
+        val vm = HomeViewModel(repository, chatActions, FakeVault(true), SavedStateHandle(), vaultChats)
+        backgroundScope.launch { vm.state.collect {} }
+
+        vm.openVaultPicker()
+        assertEquals(null, vm.state.value.vaultPicker, "no picker while the vault is locked")
+        vm.selectTab(HomeTab.Vault)
+        vm.submitVaultPin("2468")
+        vm.openVaultPicker()
+        assertEquals(3, vm.state.value.vaultPicker?.size)
+        vm.moveToVault(listOf(HomeSamples.ada.id))
+        assertEquals(null, vm.state.value.vaultPicker)
+        assertEquals(listOf("vault-of-real+${HomeSamples.ada.id}"), vaulted)
+
+        vm.peek(HomeSamples.ada.id)
+        assertTrue(vm.state.value.peek?.inVault == true)
+        vm.removeFromVault(HomeSamples.ada.id)
+        assertTrue(vaulted.isEmpty())
+        assertEquals(null, vm.state.value.peek)
+
+        vm.openVaultPicker()
+        vm.lockVault()
+        assertEquals(null, vm.state.value.vaultPicker)
+    }
+
+    @Test
     fun `first use creates the vault`() = runTest(dispatcher) {
         data.value = rows()
         val vault = FakeVault(configured = false)
-        val vm = HomeViewModel(repository, chatActions, vault, SavedStateHandle())
+        val vm = HomeViewModel(repository, chatActions, vault, SavedStateHandle(), vaultChats)
         backgroundScope.launch { vm.state.collect {} }
         vm.selectTab(HomeTab.Vault)
         assertEquals(VaultUi.NotConfigured, vm.state.value.vault)
@@ -190,7 +228,7 @@ class HomeViewModelTest {
     @Test
     fun `folders are created, edited and deleted through the editor`() = runTest(dispatcher) {
         data.value = rows()
-        val vm = HomeViewModel(repository, chatActions, FakeVault(true), SavedStateHandle())
+        val vm = HomeViewModel(repository, chatActions, FakeVault(true), SavedStateHandle(), vaultChats)
         backgroundScope.launch { vm.state.collect {} }
 
         vm.newFolder()
@@ -215,7 +253,7 @@ class HomeViewModelTest {
     @Test
     fun `swipes are applied and quick peek reads the chat's last messages`() = runTest(dispatcher) {
         data.value = rows()
-        val vm = HomeViewModel(repository, chatActions, FakeVault(true), SavedStateHandle())
+        val vm = HomeViewModel(repository, chatActions, FakeVault(true), SavedStateHandle(), vaultChats)
         backgroundScope.launch { vm.state.collect {} }
         vm.swipe("c-ada", ChatSwipeAction.ToggleArchive)
         assertEquals(listOf("c-ada" to ChatSwipeAction.ToggleArchive), applied)

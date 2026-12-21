@@ -80,6 +80,13 @@
     <string name="home_vault_unlock">Unlock</string>
     <string name="home_vault_create">Create vault</string>
     <string name="home_vault_lock">Lock vault</string>
+    <string name="home_vault_add">Add chats</string>
+    <string name="home_vault_add_title">Hide chats in the vault</string>
+    <string name="home_vault_add_body">They leave every other list, search, sharing and shortcuts, and only show up here after entering this PIN.</string>
+    <string name="home_vault_add_none">No chats to add.</string>
+    <string name="home_vault_move">Hide %1$d</string>
+    <string name="home_vault_remove">Remove from vault</string>
+    <string name="home_vault_cancel">Cancel</string>
     <string name="home_vault_wrong_pin">That PIN did not open the vault.</string>
     <string name="home_vault_retry">Too many attempts. Try again in %1$d s.</string>
     <string name="home_vault_empty">The vault is empty.</string>

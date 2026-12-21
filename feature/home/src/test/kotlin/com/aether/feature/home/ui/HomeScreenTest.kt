@@ -148,4 +148,14 @@ class HomeScreenTest {
         rule.onNodeWithTag(HomeTestTags.VAULT_LOCK).performClick()
         assertEquals(listOf("lock"), log)
     }
+
+    @Test
+    fun anOpenVaultHidesChosenChats() {
+        val candidates = persistentListOf(HomeSamples.ada, HomeSamples.grace)
+        showWithEvents(HomeSamples.groupsTab.copy(tab = HomeTab.Vault, vault = VaultUi.Unlocked, vaultPicker = candidates))
+        rule.onNodeWithTag(HomeTestTags.VAULT_MOVE).assertIsNotEnabled()
+        rule.onNodeWithTag(HomeTestTags.vaultCandidate(HomeSamples.grace.id)).performClick()
+        rule.onNodeWithTag(HomeTestTags.VAULT_MOVE).assertIsEnabled().performClick()
+        assertEquals(listOf("vault-move:${HomeSamples.grace.id}"), log)
+    }
 }

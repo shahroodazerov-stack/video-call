@@ -33,6 +33,10 @@ fun HomeRoute(actions: HomeActions, viewModel: HomeViewModel = hiltViewModel()) 
             onSwipe = viewModel::swipe,
             onPeek = viewModel::peek,
             onClosePeek = viewModel::closePeek,
+            onAddToVault = viewModel::openVaultPicker,
+            onCloseVaultPicker = viewModel::closeVaultPicker,
+            onMoveToVault = viewModel::moveToVault,
+            onRemoveFromVault = viewModel::removeFromVault,
         )
     }
     HomeScreen(state, actions, events = events)

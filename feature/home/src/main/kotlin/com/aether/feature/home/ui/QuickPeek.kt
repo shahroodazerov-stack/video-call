@@ -40,7 +40,7 @@ import com.aether.feature.home.model.PeekUi
  * It only reads local rows; it never marks anything read, so no read receipt is sent for what is peeked.
  */
 @Composable
-internal fun QuickPeek(peek: PeekUi, onOpen: () -> Unit, onDismiss: () -> Unit) {
+internal fun QuickPeek(peek: PeekUi, onOpen: () -> Unit, onDismiss: () -> Unit, onRemoveFromVault: (() -> Unit)? = null) {
     val colors = AetherTheme.colors
     BackHandler(onBack = onDismiss)
     val dismissLabel = stringResource(R.string.home_peek_close)
@@ -88,6 +88,11 @@ internal fun QuickPeek(peek: PeekUi, onOpen: () -> Unit, onDismiss: () -> Unit) 
                     color = colors.inkSecondary,
                 )
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    if (onRemoveFromVault != null) {
+                        TextButton(onClick = onRemoveFromVault, modifier = Modifier.testTag(HomeTestTags.PEEK_UNVAULT)) {
+                            Text(stringResource(R.string.home_vault_remove))
+                        }
+                    }
                     TextButton(onClick = onDismiss, modifier = Modifier.testTag(HomeTestTags.PEEK_CLOSE)) {
                         Text(stringResource(R.string.home_peek_close))
                     }

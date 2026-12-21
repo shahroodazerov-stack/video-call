@@ -160,6 +160,10 @@ object HomeSamples {
         onSwipe = { id, action -> log += "swipe:$id:$action" },
         onPeek = { log += "peek:$it" },
         onClosePeek = { log += "close-peek" },
+        onAddToVault = { log += "vault-add" },
+        onCloseVaultPicker = { log += "vault-picker-close" },
+        onMoveToVault = { log += "vault-move:${it.joinToString("+")}" },
+        onRemoveFromVault = { log += "unvault:$it" },
     )
 
     fun actions(log: MutableList<String> = mutableListOf()) = HomeActions(

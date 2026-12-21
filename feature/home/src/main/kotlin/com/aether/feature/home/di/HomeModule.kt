@@ -11,6 +11,8 @@ import com.aether.feature.home.data.RoomHomeRepository
 import com.aether.feature.home.search.GlobalSearch
 import com.aether.feature.home.search.RoomGlobalSearch
 import com.aether.feature.home.vault.ManagedVaultGateway
+import com.aether.feature.home.vault.RoomVaultChats
+import com.aether.feature.home.vault.VaultChats
 import com.aether.feature.home.vault.VaultGateway
 import dagger.Binds
 import dagger.Module
@@ -32,6 +34,9 @@ abstract class HomeModule {
 
     @Binds
     abstract fun bindVaultGateway(impl: ManagedVaultGateway): VaultGateway
+
+    @Binds
+    abstract fun bindVaultChats(impl: RoomVaultChats): VaultChats
 }
 
 @Module

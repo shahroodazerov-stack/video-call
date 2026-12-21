@@ -108,6 +108,12 @@ object HomeTestTags {
     const val VAULT_UNLOCK = "home-vault-unlock"
     const val VAULT_ERROR = "home-vault-error"
     const val VAULT_LOCK = "home-vault-lock"
+    const val VAULT_ADD = "home-vault-add"
+    const val VAULT_PICKER = "home-vault-picker"
+    const val VAULT_MOVE = "home-vault-move"
+    const val PEEK_UNVAULT = "home-peek-unvault"
+
+    fun vaultCandidate(chatId: String) = "home-vault-candidate-$chatId"
     fun tab(key: String) = "home-tab-$key"
     fun rule(kind: String, rule: FolderRule) = "home-rule-$kind-${rule.name}"
     fun row(id: String) = "home-row-$id"
@@ -147,6 +153,10 @@ class HomeEvents(
     val onSwipe: (String, ChatSwipeAction) -> Unit = { _, _ -> },
     val onPeek: (String) -> Unit = {},
     val onClosePeek: () -> Unit = {},
+    val onAddToVault: () -> Unit = {},
+    val onCloseVaultPicker: () -> Unit = {},
+    val onMoveToVault: (List<String>) -> Unit = {},
+    val onRemoveFromVault: (String) -> Unit = {},
 )
 
 /**
@@ -187,7 +197,7 @@ fun HomeScreen(
             ) {
                 item(key = "header") { header() }
                 if (state.tab == HomeTab.Vault && state.vault == VaultUi.Unlocked) {
-                    item(key = "vault-open") { VaultOpenBar(events.onLockVault) }
+                    item(key = "vault-open") { VaultOpenBar(events.onLockVault, events.onAddToVault) }
                 }
                 if (state.stories.isNotEmpty() || state.self != null) {
                     item(key = "stories") {
@@ -257,8 +267,10 @@ fun HomeScreen(
                 actions.onOpenChat(peek.chatId)
             },
             onDismiss = events.onClosePeek,
+            onRemoveFromVault = if (peek.inVault) ({ events.onRemoveFromVault(peek.chatId) }) else null,
         )
     }
+    state.vaultPicker?.let { candidates -> VaultPicker(candidates, events.onMoveToVault, events.onCloseVaultPicker) }
 }
 
 private fun androidx.compose.foundation.lazy.LazyListScope.rows(

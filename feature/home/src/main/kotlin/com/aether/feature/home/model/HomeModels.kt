@@ -81,6 +81,8 @@ data class HomeUiState(
     val vault: VaultUi = VaultUi.Locked(),
     val editor: FolderEditorUi? = null,
     val peek: PeekUi? = null,
+    /** Chats offered for hiding in the open vault; null while that picker is closed. */
+    val vaultPicker: ImmutableList<ChatRowUi>? = null,
 ) {
     val isEmpty: Boolean get() = !loading && pinned.isEmpty() && chats.isEmpty()
 
@@ -229,4 +231,11 @@ data class PeekMessageUi(
 
 /** Long-press Quick-Peek: the last messages of a chat, read without sending read receipts. */
 @Immutable
-data class PeekUi(val chatId: String, val title: String, val avatar: AvatarUiModel, val messages: ImmutableList<PeekMessageUi>)
+data class PeekUi(
+    val chatId: String,
+    val title: String,
+    val avatar: AvatarUiModel,
+    val messages: ImmutableList<PeekMessageUi>,
+    /** Peeked from the open vault: offers taking the chat back out. */
+    val inVault: Boolean = false,
+)

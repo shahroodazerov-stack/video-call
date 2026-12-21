@@ -81,6 +81,11 @@ class AndroidMessageNotifier @Inject constructor(
                         (item.replyTo?.isOutgoing == true)
                 }
                 if (!NotificationPolicy.shouldNotify(chat.mutedUntil, now, chat.muteMentionsOverride, addressed)) return@forEach
+                if (chat.isLocked) {
+                    // A vault chat must not exist anywhere outside the vault: no name, text, shortcut or chat link.
+                    postHidden(prefs.channelFor("", isGroup = false))
+                    return@forEach
+                }
                 val isGroup = chat.type != ChatType.DIRECT && chat.type != ChatType.NOTE_TO_SELF
                 val detail = NotificationPolicy.detail(prefs.lockScreenPrivacy)
                 val chatTitle = chat.title ?: items.first().sender?.displayName ?: context.getString(R.string.notification_unknown_sender)
@@ -143,6 +148,33 @@ class AndroidMessageNotifier @Inject constructor(
             .extend(NotificationCompat.WearableExtender().addAction(reply).addAction(markRead))
         try {
             manager.notify(chatId.value, NOTIFICATION_ID, builder.build())
+        } catch (e: SecurityException) {
+            SafeLogger.w(TAG, e) { "notification permission revoked while posting" }
+        }
+    }
+
+    /**
+     * One shared, content-free notification for every vault chat (its own id, so the read reconciler that clears
+     * per-chat notifications never touches it). Tapping it opens the app, not the chat.
+     */
+    private fun postHidden(channel: String) {
+        val open = PendingIntent.getActivity(
+            context,
+            VAULT_NOTIFICATION_ID,
+            Intent(context, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val notification = NotificationCompat.Builder(context, channel)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(context.getString(R.string.app_name))
+            .setContentText(context.getString(R.string.notification_new_message))
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .build()
+        try {
+            manager.notify(VAULT_NOTIFICATION_ID, notification)
         } catch (e: SecurityException) {
             SafeLogger.w(TAG, e) { "notification permission revoked while posting" }
         }
@@ -222,6 +254,7 @@ class AndroidMessageNotifier @Inject constructor(
 
         /** Message notifications are tagged with the chat id and share this id. */
         const val NOTIFICATION_ID = 1
+        const val VAULT_NOTIFICATION_ID = 2
         private const val REQUEST_KINDS = 3
         private const val REQUEST_REPLY = 1
         private const val REQUEST_MARK_READ = 2
