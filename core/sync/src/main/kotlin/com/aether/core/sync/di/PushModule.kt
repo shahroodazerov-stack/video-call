@@ -2,30 +2,31 @@ package com.aether.core.sync.di
 
 import android.content.Context
 import com.aether.core.common.dispatchers.AetherDispatchers
-import com.aether.core.common.time.Clock
-import com.aether.core.network.codec.WireFrameCodec
-import com.aether.core.network.nqe.ConnectivityMonitor
-import com.aether.core.network.relay.AuthTokenProvider
 import com.aether.core.network.relay.RelayClient
-import com.aether.core.network.transport.AetherTransportSocket
+import com.aether.core.sync.account.AccountManager
+import com.aether.core.sync.account.AccountState
+import com.aether.core.sync.engine.BackgroundCatchUp
+import com.aether.core.sync.engine.RelayLink
 import com.aether.core.sync.engine.SyncEngine
+import com.aether.core.sync.outbox.OutboxProcessor
 import com.aether.core.sync.push.AndroidWakeLock
 import com.aether.core.sync.push.FcmPushProvider
 import com.aether.core.sync.push.MessageNotifier
 import com.aether.core.sync.push.NotificationDispatcher
-import com.aether.core.sync.push.PendingEnvelopeFetcher
 import com.aether.core.sync.push.PushEndpointRegistry
 import com.aether.core.sync.push.PushManager
 import com.aether.core.sync.push.PushTokens
 import com.aether.core.sync.push.PushWakeHandler
 import com.aether.core.sync.push.UnifiedPushProvider
 import com.aether.core.sync.push.WakeLockHolder
+import dagger.Lazy
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
+import kotlinx.coroutines.flow.first
 
 /**
  * Push wiring. Requires `PushEndpointRegistry` (account feature) and `MessageNotifier` (notifications feature).
@@ -48,28 +49,32 @@ object PushModule {
     fun provideWakeLock(@ApplicationContext context: Context): WakeLockHolder = AndroidWakeLock(context)
 
     @Provides
-    fun provideFetcher(
-        socket: AetherTransportSocket,
-        tokens: AuthTokenProvider,
-        connectivity: ConnectivityMonitor,
-        codec: WireFrameCodec,
+    @Singleton
+    fun provideBackgroundCatchUp(
+        relay: RelayClient,
         engine: SyncEngine,
-        clock: Clock,
-    ): PendingEnvelopeFetcher = PendingEnvelopeFetcher(
-        connect = { socket.connect(tokens.token(forceRefresh = false), connectivity.link.value.networkId) },
-        codec = codec,
-        engine = engine,
-        clock = clock,
+        outbox: OutboxProcessor,
+        accounts: Lazy<AccountManager>,
+    ): BackgroundCatchUp = BackgroundCatchUp(
+        link = object : RelayLink {
+            override suspend fun revive() = relay.revive()
+
+            override suspend fun awaitUp() {
+                relay.session.first { it?.isOpen == true }
+            }
+        },
+        sync = engine,
+        outbox = outbox,
+        registered = { accounts.get().state.first { it != AccountState.Loading } is AccountState.Registered },
     )
 
     @Provides
     @Singleton
     fun providePushWakeHandler(
-        relay: RelayClient,
-        fetcher: PendingEnvelopeFetcher,
+        catchUp: BackgroundCatchUp,
         wakeLock: WakeLockHolder,
         dispatchers: AetherDispatchers,
-    ): PushWakeHandler = PushWakeHandler({ relay.session.value?.isOpen == true }, fetcher, wakeLock, dispatchers)
+    ): PushWakeHandler = PushWakeHandler(catchUp, wakeLock, dispatchers)
 
     @Provides
     @Singleton

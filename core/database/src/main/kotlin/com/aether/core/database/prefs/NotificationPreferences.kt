@@ -76,6 +76,8 @@ data class NotificationPreferences(
     val globalChannelVersion: Int = 1,
     val inAppSounds: Boolean = true,
     val chats: Map<String, ChatNotificationSettings> = emptyMap(),
+    /** The system's notification question was shown once; it is not repeated on every start. */
+    val permissionAsked: Boolean = false,
 ) {
     fun sanitized(): NotificationPreferences = copy(
         messageVibration = messageVibration.sanitizedAllowingEmpty(),
@@ -115,6 +117,8 @@ class NotificationPreferencesRepository(private val store: JsonPreferencesStore<
     suspend fun setLockScreenPrivacy(mode: LockScreenPrivacy) = store.update { it.copy(lockScreenPrivacy = mode) }
 
     suspend fun setInAppSounds(enabled: Boolean) = store.update { it.copy(inAppSounds = enabled) }
+
+    suspend fun setPermissionAsked() = store.update { it.copy(permissionAsked = true) }
 
     suspend fun setMessageTone(uri: String?) =
         store.update { it.copy(messageToneUri = uri, globalChannelVersion = it.globalChannelVersion + 1) }

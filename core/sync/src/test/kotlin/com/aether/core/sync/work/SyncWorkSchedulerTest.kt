@@ -17,13 +17,18 @@ import com.aether.core.common.time.FakeClock
 import com.aether.core.proto.wire.serverFrame
 import com.aether.core.proto.wire.serverReceipt
 import com.aether.core.sync.crdt.HybridLogicalClock
+import com.aether.core.sync.engine.BackgroundCatchUp
+import com.aether.core.sync.engine.RelayLink
 import com.aether.core.sync.outbox.OutboxProcessor
 import com.aether.core.sync.outbox.PassThroughSealer
 import com.aether.core.sync.testing.Fixtures
 import com.aether.core.sync.testing.TestTransactions
 import com.aether.core.sync.testing.inMemoryDatabase
+import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -46,6 +51,19 @@ class SyncWorkSchedulerTest {
             serverFrame { receipt = serverReceipt { messageId = frame.send.id } }
         },
         clock, SingleAetherDispatchers(Dispatchers.Unconfined),
+    )
+    private var connected = true
+    private val catchUp = BackgroundCatchUp(
+        object : RelayLink {
+            override suspend fun revive() = Unit
+
+            override suspend fun awaitUp() {
+                if (!connected) awaitCancellation()
+            }
+        },
+        mockk(),
+        outbox,
+        { true },
     )
     private lateinit var workManager: WorkManager
     private lateinit var scheduler: SyncWorkScheduler
@@ -99,18 +117,36 @@ class SyncWorkSchedulerTest {
     }
 
     @Test
+    fun messagesAreCheckedForOftenOnlyWhereNoPushArrives() {
+        scheduler.scheduleMessageFetch(pushAvailable = false)
+        val fetch = infos(SyncWorkScheduler.MESSAGE_FETCH).single()
+        assertEquals(NetworkType.CONNECTED, fetch.constraints.requiredNetworkType)
+        assertEquals(15 * 60_000L, fetch.periodicityInfo!!.repeatIntervalMillis)
+        scheduler.scheduleMessageFetch(pushAvailable = true)
+        assertEquals(4 * 3_600_000L, infos(SyncWorkScheduler.MESSAGE_FETCH).single().periodicityInfo!!.repeatIntervalMillis)
+    }
+
+    private fun flushWorker() = TestListenableWorkerBuilder<OutboxFlushWorker>(context)
+        .setWorkerFactory(
+            object : WorkerFactory() {
+                override fun createWorker(appContext: Context, workerClassName: String, params: WorkerParameters): ListenableWorker =
+                    OutboxFlushWorker(appContext, params, outbox, scheduler, catchUp)
+            },
+        )
+        .build()
+
+    @Test
+    fun flushWorkerIsRetriedWhenThereIsNoConnection() = runTest {
+        connected = false
+        assertEquals(ListenableWorker.Result.retry(), flushWorker().doWork())
+        assertEquals(0, sent)
+    }
+
+    @Test
     fun flushWorkerDrainsTheOutbox(): Unit = runBlocking {
         val chat = fx.seedChat(db)
         outbox.enqueueMessage(fx.outgoing(chat.id, "from the background"), listOf(Fixtures.PEER), byteArrayOf(1))
-        val worker = TestListenableWorkerBuilder<OutboxFlushWorker>(context)
-            .setWorkerFactory(
-                object : WorkerFactory() {
-                    override fun createWorker(appContext: Context, workerClassName: String, params: WorkerParameters): ListenableWorker =
-                        OutboxFlushWorker(appContext, params, outbox, scheduler)
-                },
-            )
-            .build()
-        assertEquals(ListenableWorker.Result.success(), worker.doWork())
+        assertEquals(ListenableWorker.Result.success(), flushWorker().doWork())
         assertEquals(1, sent)
         assertTrue(infos(SyncWorkScheduler.OUTBOX_FLUSH).isEmpty())
     }

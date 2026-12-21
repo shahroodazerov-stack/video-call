@@ -38,6 +38,9 @@ const HISTORY_TTL_MS: i64 = 24 * 3600 * 1000;
 const MAX_ONE_TIME_UPLOAD: usize = 200;
 const PQ_KEY_BYTES: usize = 1184;
 const MAX_PUSH_ADDRESS: usize = 2048;
+/// Every device id an account can have: a new registration replaces them all.
+const ALL_DEVICES: [u8; 6] = [1, 2, 3, 4, 5, 6];
+const _: () = assert!(ALL_DEVICES.len() == aether_store::MAX_DEVICES as usize);
 const MAX_ENVELOPE: usize = 16 * 1024;
 const MAX_HISTORY_CHUNK: usize = 1 << 20;
 const AUTH_DOMAIN: &[u8] = b"AETHER-AUTH-V1";
@@ -481,6 +484,7 @@ impl AuthService {
                 primary: primary_device(new_id, &b.reg(), now),
             })
             .await?;
+        self.end_sessions(user.id, &ALL_DEVICES);
         if let Some(tag) = &v.discovery_tag
             && let Err(e) = self.store.set_discovery(user.id, v.discovery_bucket, tag).await
         {
@@ -624,6 +628,7 @@ impl AuthService {
                 primary: primary_device(id, &b.reg(), now),
             })
             .await?;
+        self.end_sessions(user.id, &ALL_DEVICES);
         registered(StatusCode::OK, user.id, 1)
     }
 
@@ -707,6 +712,7 @@ impl AuthService {
             return Err(Error::Forbidden);
         }
         self.store.remove_device(p.user_id, device).await?;
+        self.end_sessions(p.user_id, &[device]);
         no_content()
     }
 
@@ -1129,6 +1135,15 @@ impl AuthService {
         Ok(n)
     }
 
+    /// Closes the live relay sessions of `devices`. Tokens stop working by themselves once the device row changes, but
+    /// an open session is never re-authenticated: left alone, a replaced phone would keep receiving, and by
+    /// acknowledging delete, the messages meant for its successor.
+    fn end_sessions(&self, user: Ulid, devices: &[u8]) {
+        if let Some(r) = self.revoker() {
+            r.revoke(user, devices);
+        }
+    }
+
     /// Go `deleteAccount`: snapshot the devices, purge external objects (a failure keeps the account), delete
     /// the rows in one transaction, then close live sessions.
     async fn delete_everything(&self, user: Ulid, channel: DeletionChannel) -> Result<()> {
@@ -1138,9 +1153,7 @@ impl AuthService {
             Ok(()) | Err(StoreError::NotFound) => {}
             Err(e) => return Err(e.into()),
         }
-        if let Some(r) = self.revoker() {
-            r.revoke(user, &devices);
-        }
+        self.end_sessions(user, &devices);
         tracing::info!(
             account = %audit_ref(&user),
             channel = if channel == DeletionChannel::InApp { "app" } else { "web" },

@@ -6,13 +6,16 @@ import com.aether.core.crypto.session.SessionManager
 import com.aether.core.database.DatabaseTransactionRunner
 import com.aether.core.database.dao.ChatDao
 import com.aether.core.database.dao.ChecklistDao
+import com.aether.core.database.dao.DeviceDao
 import com.aether.core.database.dao.DraftDao
 import com.aether.core.database.dao.FolderDao
 import com.aether.core.database.dao.GroupDao
+import com.aether.core.database.dao.HandledEnvelopeDao
 import com.aether.core.database.dao.MessageDao
 import com.aether.core.database.dao.PinDao
 import com.aether.core.database.dao.PollDao
 import com.aether.core.database.dao.ReactionDao
+import com.aether.core.database.dao.ReadReceiptDao
 import com.aether.core.database.dao.StarDao
 import com.aether.core.database.dao.SyncStateDao
 import com.aether.core.database.dao.UserDao
@@ -22,6 +25,8 @@ import com.aether.core.network.relay.RelayClient
 import com.aether.core.network.scheduler.PriorityFrameScheduler
 import com.aether.core.sync.calls.CallKeyInbox
 import com.aether.core.sync.chat.ChatAddressing
+import com.aether.core.sync.chat.MessageDispatcher
+import com.aether.core.sync.chat.ResolvedChatPrivacy
 import com.aether.core.sync.chat.SecureFileShredder
 import com.aether.core.sync.crdt.CrdtOperationApplier
 import com.aether.core.sync.crdt.HybridLogicalClock
@@ -44,6 +49,12 @@ import com.aether.core.sync.inbound.InboundEnvelopeOpener
 import com.aether.core.sync.inbound.OperationApplier
 import com.aether.core.sync.inbound.SessionEnvelopeOpener
 import com.aether.core.sync.outbox.OutboxProcessor
+import com.aether.core.sync.prekey.SessionBootstrapper
+import com.aether.core.sync.receipts.DeliveryReceipts
+import com.aether.core.sync.receipts.ReceiptProcessor
+import com.aether.core.sync.recovery.InboundFollowUps
+import com.aether.core.sync.recovery.MessageResender
+import com.aether.core.sync.recovery.MissingMessages
 import com.aether.core.sync.sealed.SealedSenderEnvelopes
 import com.aether.core.sync.selfsync.AccountStateSync
 import com.aether.core.sync.selfsync.ChatRefs
@@ -55,6 +66,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 
 /** Inbound pipeline wiring. Call `SyncEngine.start(scope)` and `ReattachCoordinator.start(scope)` from the app's process scope. */
 @Module
@@ -159,6 +171,7 @@ object InboundModule {
 
     @Provides
     @Singleton
+    @Suppress("LongParameterList")
     fun provideSyncEngine(
         source: InboundSource,
         opener: InboundEnvelopeOpener,
@@ -168,7 +181,78 @@ object InboundModule {
         acks: ServerAckSink,
         clock: Clock,
         dispatchers: AetherDispatchers,
-    ): SyncEngine = SyncEngine(source, opener, applier, syncState, transaction, acks, clock, dispatchers)
+        messages: MessageDao,
+        outbox: OutboxProcessor,
+        missing: MissingMessages,
+        handled: HandledEnvelopeDao,
+    ): SyncEngine = SyncEngine(
+        source, opener, applier, syncState, transaction, acks, clock, dispatchers,
+        followUps = InboundFollowUps(DeliveryReceipts(messages, outbox), missing),
+        handled = handled,
+    )
+
+    @Provides
+    @Singleton
+    fun provideMissingMessages(
+        messages: MessageDao,
+        chats: ChatDao,
+        groups: GroupDao,
+        users: UserDao,
+        outbox: OutboxProcessor,
+        addressing: ChatAddressing,
+        clock: Clock,
+    ): MissingMessages = MissingMessages(messages, chats, groups, users, outbox, addressing::selfUserId, clock)
+
+    @Provides
+    @Singleton
+    @Suppress("LongParameterList")
+    fun provideMessageResender(
+        messages: MessageDao,
+        chats: ChatDao,
+        groups: GroupDao,
+        users: UserDao,
+        devices: DeviceDao,
+        dispatcher: MessageDispatcher,
+        outbox: OutboxProcessor,
+        sessions: SessionBootstrapper,
+        senderKeys: SenderKeyDistributor,
+        credentials: DeviceCredentials,
+        acks: ServerAckSink,
+        dispatchers: AetherDispatchers,
+    ): MessageResender = MessageResender(
+        messages, chats, groups, users, devices, dispatcher, outbox, sessions, senderKeys, credentials, acks, dispatchers,
+    )
+
+    @Provides
+    @Singleton
+    @Suppress("LongParameterList")
+    fun provideReceiptProcessor(
+        relay: RelayClient,
+        messages: MessageDao,
+        receipts: ReadReceiptDao,
+        chats: ChatDao,
+        groups: GroupDao,
+        addressing: ChatAddressing,
+        privacy: ResolvedChatPrivacy,
+        transaction: DatabaseTransactionRunner,
+        acks: ServerAckSink,
+        clock: Clock,
+        dispatchers: AetherDispatchers,
+        resender: MessageResender,
+    ): ReceiptProcessor = ReceiptProcessor(
+        source = { relay.receipts },
+        messages = messages,
+        receipts = receipts,
+        chats = chats,
+        groups = groups,
+        selfUserId = addressing::selfUserId,
+        sharesReads = { privacy.settings.first().sendReadReceipts },
+        transaction = transaction,
+        acks = acks,
+        clock = clock,
+        dispatchers = dispatchers,
+        onResend = resender::submit,
+    )
 
     @Provides
     @Singleton

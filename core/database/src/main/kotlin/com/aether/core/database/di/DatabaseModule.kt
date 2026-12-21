@@ -17,6 +17,7 @@ import com.aether.core.database.dao.DeviceDao
 import com.aether.core.database.dao.DraftDao
 import com.aether.core.database.dao.FolderDao
 import com.aether.core.database.dao.GroupDao
+import com.aether.core.database.dao.HandledEnvelopeDao
 import com.aether.core.database.dao.MessageDao
 import com.aether.core.database.dao.MessageSearchDao
 import com.aether.core.database.dao.OutboxDao
@@ -79,6 +80,9 @@ object DatabaseModule {
 
     @Provides
     fun provideOutboxDao(db: AetherDatabase): OutboxDao = db.outboxDao()
+
+    @Provides
+    fun provideHandledEnvelopeDao(db: AetherDatabase): HandledEnvelopeDao = db.handledEnvelopeDao()
 
     @Provides
     fun provideReadReceiptDao(db: AetherDatabase): ReadReceiptDao = db.readReceiptDao()

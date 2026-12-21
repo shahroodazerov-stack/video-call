@@ -26,7 +26,7 @@ fun NavGraphBuilder.authGraph(navigator: AetherNavigator) {
     composable<AetherDestination.PhoneAuth> {
         PhoneAuthRoute(onExit = { exit ->
             when (exit) {
-                AuthExit.ProfileSetup -> navigator.navigate(AetherDestination.ProfileSetup)
+                AuthExit.ProfileSetup -> navigator.navigate(AetherDestination.RestoreBackup)
             }
         })
     }

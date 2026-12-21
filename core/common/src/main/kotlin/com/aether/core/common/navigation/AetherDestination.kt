@@ -92,6 +92,9 @@ sealed interface AetherDestination {
     @Serializable data object Notifications : AetherDestination
     @Serializable data object StorageAndData : AetherDestination
     @Serializable data object Backup : AetherDestination
+
+    /** Between registration and [ProfileSetup]: brings the chats back if the account has a backup, else goes on. */
+    @Serializable data object RestoreBackup : AetherDestination
     @Serializable data object LinkedDevices : AetherDestination
     @Serializable data object Language : AetherDestination
     @Serializable data object Accessibility : AetherDestination

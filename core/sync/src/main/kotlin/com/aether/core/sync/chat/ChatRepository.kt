@@ -201,6 +201,11 @@ class RoomChatRepository @Inject constructor(
 
     override suspend fun markRead(chatId: Ulid, lastMessageId: Ulid?, incoming: Map<String, List<Ulid>>) {
         val at = now()
+        // Everything unread is now read, not only what was on screen: jumping to the end skips messages.
+        val unread = withContext(dispatchers.io) {
+            val count = chats.get(chatId)?.unreadCount ?: 0
+            if (count > 0) messages.lastReceived(chatId, count.coerceAtMost(MAX_READ_RECEIPTS)) else emptyList()
+        }
         val started = withContext(dispatchers.io) {
             accountState.markRead(chatId, lastMessageId, at)
             messages.startDisappearingTimers(chatId, upTo = at, now = at)
@@ -208,7 +213,9 @@ class RoomChatRepository @Inject constructor(
         if (started > 0) expirations.rearm()
         // An unanswered message request never tells the sender it was read.
         if (withContext(dispatchers.io) { chats.get(chatId)?.isRequest == true }) return
-        incoming.forEach { (sender, ids) ->
+        val read = unread.groupBy({ it.senderUserId }, { it.id })
+        (incoming.keys + read.keys).forEach { sender ->
+            val ids = (incoming[sender].orEmpty() + read[sender].orEmpty()).distinct()
             val senderUlid = Ulid.parseOrNull(sender) ?: return@forEach
             val isContact = withContext(dispatchers.io) { users.get(sender)?.isContact == true }
             if (ids.isNotEmpty() && privacy.allowsReadReceiptTo(sender, isContact)) {
@@ -231,4 +238,8 @@ class RoomChatRepository @Inject constructor(
 
     /** Convenience for one-shot reads in workers. */
     suspend fun snapshot(chatId: Ulid): ChatSnapshot? = observeChat(chatId).first()
+
+    private companion object {
+        const val MAX_READ_RECEIPTS = 1_000
+    }
 }

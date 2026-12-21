@@ -170,6 +170,21 @@ class SessionBootstrapperTest {
     }
 
     @Test
+    fun `refreshing replaces an existing session once per interval`() = runTest {
+        val address = DeviceAddress(PEER, 1)
+        assertFalse("nothing published", bootstrapper.refresh(address))
+        source.reply = { listOf(bundle(1)) }
+        bootstrapper.establish(listOf(address))
+        val fetched = source.calls.size
+        assertTrue(bootstrapper.refresh(address))
+        assertTrue(bootstrapper.refresh(address))
+        assertEquals("one prekey per interval, however often it is asked for", fetched + 1, source.calls.size)
+        clock.advanceBy(SessionBootstrapper.REFRESH_INTERVAL_MS)
+        assertTrue(bootstrapper.refresh(address))
+        assertEquals(fetched + 2, source.calls.size)
+    }
+
+    @Test
     fun `malformed user ids are ignored without a fetch`() = runTest {
         assertEquals(0, bootstrapper.establish(listOf(DeviceAddress("not-a-user", 1))))
         assertTrue(source.calls.isEmpty())

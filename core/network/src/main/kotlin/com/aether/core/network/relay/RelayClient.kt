@@ -92,6 +92,9 @@ class RelayClient(
 ) : RelayFrameSink {
     private val backoff = DecorrelatedJitterBackoff(random = random)
     private val wake = Channel<Unit>(Channel.CONFLATED)
+
+    /** Set by [revive]: the next backoff pause is skipped, even if it had not begun when [revive] was called. */
+    private val hurry = AtomicBoolean(false)
     private val _state = MutableStateFlow<ConnectionState>(ConnectionState.Offline)
     private val _session = MutableStateFlow<RelaySession?>(null)
 
@@ -208,6 +211,35 @@ class RelayClient(
         wake.trySend(Unit)
     }
 
+    /**
+     * For a phone that was woken up (a push, a background job): its connection may have died unnoticed while it slept.
+     * An open session has [PROBE_MS] to answer a ping and is replaced if it does not; without one, the next attempt
+     * starts now instead of after the backoff. Returns once that is decided, not once connected ([session]).
+     */
+    suspend fun revive() {
+        val live = _session.value
+        if (live != null && live.isOpen) {
+            if (answers(live, PROBE_MS)) return
+            SafeLogger.i(TAG) { "connection did not survive sleep; re-attaching" }
+        }
+        // Before the close: the loop may reach its pause at once.
+        hurry.set(true)
+        live?.close("no answer after wake-up")
+        wake.trySend(Unit)
+    }
+
+    private suspend fun answers(live: RelaySession, timeoutMillis: Long): Boolean {
+        val ping = ClientFrame.newBuilder().setPing(Ping.newBuilder().setClientTs(clock.nowMillis())).build()
+        return withTimeoutOrNull(timeoutMillis) {
+            try {
+                live.request(ping).hasPong()
+            } catch (e: IOException) {
+                SafeLogger.d(TAG) { "ping failed (${e.javaClass.simpleName})" }
+                false
+            }
+        } == true
+    }
+
     private suspend fun watchLink() {
         connectivity.events.collect { event ->
             when (event) {
@@ -257,11 +289,7 @@ class RelayClient(
         }
         val scope = runScope ?: return
         scope.launch {
-            val ping = ClientFrame.newBuilder().setPing(Ping.newBuilder().setClientTs(clock.nowMillis())).build()
-            val alive = withTimeoutOrNull(MIGRATION_PROBE_MS) {
-                runCatching { live.request(ping) }.getOrNull()?.hasPong() == true
-            } == true
-            if (!alive && live.isOpen) {
+            if (!answers(live, MIGRATION_PROBE_MS) && live.isOpen) {
                 SafeLogger.i(TAG) { "QUIC migration not confirmed; re-attaching" }
                 live.close("migration failed")
             }
@@ -329,11 +357,15 @@ class RelayClient(
     /** Sleeps [millis]; a backoff sleep ([resettable]) ends early when the network comes back. */
     private suspend fun sleepOrWake(millis: Long, resettable: Boolean) {
         while (wake.tryReceive().isSuccess) Unit // drop stale wake-ups
-        if (resettable) withTimeoutOrNull(millis) { wake.receive() } else delay(millis)
+        if (resettable && hurry.getAndSet(false)) return
+        if (!resettable) return delay(millis)
+        withTimeoutOrNull(millis) { wake.receive() }
+        hurry.set(false)
     }
 
     private suspend fun runSession(connection: FrameConnection, link: LinkSnapshot) = coroutineScope {
         currentLink = link
+        hurry.set(false)
         lateinit var heartbeat: HeartbeatController
         val progressed = AtomicBoolean(false)
         val session = RelaySession(
@@ -419,6 +451,7 @@ class RelayClient(
         const val SIGNAL_BUFFER = 64
         const val MIN_BREAKER_POLL_MS = 1_000L
         const val MIGRATION_PROBE_MS = 5_000L
+        const val PROBE_MS = 3_000L
         const val STABLE_SESSION_NANOS = 30_000_000_000L
         const val MAX_RESTART_SPREAD_MS = 600_000L
         const val FOREGROUND_RESTART_SPREAD_MS = 3_000L

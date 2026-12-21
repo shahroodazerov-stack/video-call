@@ -85,6 +85,17 @@ object AetherMigrations {
         }
     }
 
-    val ALL: List<Migration> =
-        listOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+    /** 8 → 9: envelopes already dealt with, so a redelivered one is not mistaken for an unreadable one. */
+    val MIGRATION_8_9: Migration = object : Migration(8, 9) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `handled_envelopes` (`id` TEXT NOT NULL, `handled_at` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_handled_envelopes_handled_at` ON `handled_envelopes` (`handled_at`)")
+        }
+    }
+
+    val ALL: List<Migration> = listOf(
+        MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9,
+    )
 }

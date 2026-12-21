@@ -60,6 +60,10 @@ message ServerFrame {
   }
   // ClientFrame.seq values this frame acknowledges at the transport level.
   repeated uint32 ack_seq = 13 [packed = true];
+  // 16-byte mailbox id of a stored `ack` or `call` body: these bodies carry no id of their own, and the device deletes
+  // the row by acknowledging this id (AckBatch SERVER_DELIVERY) once it has handled the frame. Empty for live-only
+  // frames; `deliver` bodies are acknowledged by their message id.
+  bytes mailbox_id = 14;
 }
 
 message Ping {
@@ -234,6 +238,9 @@ message Content {
   // The sender's own profile (name, about, photo), sent to their contacts whenever it changes and to each new contact
   // once. Never a chat bubble. Older versions than the one already applied are ignored.
   ProfileCard profile = 39;
+  // On a message sent again because its first envelope could not be decrypted: that envelope's id, whose placeholder
+  // in the chat this message takes the place of.
+  bytes resend_of = 40;
 }
 
 message ProfileCard {
@@ -507,6 +514,10 @@ message AckBatch {
     READ = 3;
     PLAYED = 4;
     STORY_VIEWED = 5;
+    // The receiving device could not decrypt these envelopes and asks their author to send them again (to that device
+    // only). A receipt, not an encrypted message, because the session it would need is what is broken. In a group, the
+    // group's own id in place of an envelope id asks for the author's sender key.
+    RESEND = 6;
   }
   Kind kind = 1;
   // N concatenated 16-byte message ULIDs (no per-item tag overhead).
@@ -516,6 +527,8 @@ message AckBatch {
   // Original sender of the acknowledged messages (receipts are routed back to them).
   bytes sender_user = 4;
   uint64 ts = 5;
+  // On relayed receipts: the device of sender_user that sent it. Set by the relay; ignored from clients.
+  uint32 sender_device = 6;
 }
 
 message SyncCursor {

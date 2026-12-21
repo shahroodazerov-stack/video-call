@@ -28,6 +28,13 @@ class UntrustedIdentityException(message: String) : CryptoException(message)
 /** A message key for this counter was already consumed (replay). */
 class DuplicateMessageException(val counter: Int) : CryptoException("duplicate message")
 
+/**
+ * A sealed envelope opened and its certificate is valid, but the ratchet message inside could not be decrypted
+ * ([cause]). The certified author is known, so it can be asked to send the message again.
+ */
+class SealedMessageException(val senderAccountId: String, val senderDeviceId: Int, override val cause: CryptoException) :
+    CryptoException("sealed message could not be decrypted", cause)
+
 /** No ratchet session exists for the peer and the message cannot bootstrap one. */
 class NoSessionException(message: String) : CryptoException(message)
 
@@ -50,6 +57,7 @@ class WrongBackupKeyException : CryptoException("backup key does not match")
 /** Maps a crypto failure onto the shared [AppError] hierarchy. */
 fun CryptoException.toAppError(): AppError.Crypto = when (this) {
     is InvalidSignatureException -> AppError.Crypto.InvalidSignature
+    is SealedMessageException -> cause.toAppError()
     is UntrustedIdentityException -> AppError.Crypto.UntrustedIdentity
     is NoSessionException -> AppError.Crypto.NoSession
     is DuplicateMessageException -> AppError.Crypto.DuplicateMessage(counter)

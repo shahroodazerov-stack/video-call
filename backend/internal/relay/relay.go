@@ -566,7 +566,7 @@ func (r *Relay) handleAck(ctx context.Context, p auth.Principal, a *wire.AckBatc
 	if err != nil {
 		return []*wire.ServerFrame{errorFrame(wire.ServerError_BAD_FRAME, "receipt needs sender_user", seq)}, nil
 	}
-	receipt := &wire.AckBatch{Kind: a.GetKind(), MessageIds: a.GetMessageIds(), ChatId: a.GetChatId(), SenderUser: p.UserID.Bytes(), Ts: uint64(r.cfg.Now().UnixMilli())}
+	receipt := &wire.AckBatch{Kind: a.GetKind(), MessageIds: a.GetMessageIds(), ChatId: a.GetChatId(), SenderUser: p.UserID.Bytes(), Ts: uint64(r.cfg.Now().UnixMilli()), SenderDevice: uint32(p.DeviceID)}
 	frame := &wire.ServerFrame{Body: &wire.ServerFrame_Ack{Ack: receipt}}
 	targets := []ulid.ID{sender}
 	if sender != p.UserID {

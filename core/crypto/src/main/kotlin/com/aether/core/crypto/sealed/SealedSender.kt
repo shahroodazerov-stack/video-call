@@ -2,8 +2,10 @@ package com.aether.core.crypto.sealed
 
 import com.aether.core.common.ConstantTime
 import com.aether.core.common.time.Clock
+import com.aether.core.crypto.CryptoException
 import com.aether.core.crypto.InvalidMessageException
 import com.aether.core.crypto.MalformedDataException
+import com.aether.core.crypto.SealedMessageException
 import com.aether.core.crypto.identity.IdentityKey
 import com.aether.core.crypto.identity.IdentityKeyPair
 import com.aether.core.crypto.identity.IdentityStore
@@ -133,7 +135,11 @@ class SealedSessionCipher(
         // established sessions were bound to it at creation.
         val claimed = (message as? CiphertextMessage.PreKey)?.header?.identityKey ?: sessions.remoteIdentity(sender)
         if (claimed != null && claimed != cert.senderIdentity) throw InvalidMessageException("inner session identity mismatch")
-        val plaintext = sessions.decrypt(sender, message)
+        val plaintext = try {
+            sessions.decrypt(sender, message)
+        } catch (e: CryptoException) {
+            throw SealedMessageException(sender.name, sender.deviceId, e)
+        }
         return SealedDecryption(sender, cert.senderIdentity, plaintext)
     }
 }

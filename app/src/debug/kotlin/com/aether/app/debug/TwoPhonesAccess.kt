@@ -1,0 +1,46 @@
+package com.aether.app.debug
+
+import com.aether.core.common.id.UlidGenerator
+import com.aether.core.database.dao.CallLogDao
+import com.aether.core.database.dao.ChatDao
+import com.aether.core.database.dao.MessageDao
+import com.aether.core.sync.account.AccountManager
+import com.aether.core.sync.account.HttpAccountApi
+import com.aether.core.sync.chat.ChatRepository
+import com.aether.core.sync.chat.MessageRepository
+import com.aether.core.sync.discovery.ContactDirectory
+import com.aether.core.webrtc.session.CallManager
+import com.aether.feature.settings.backup.BackupCoordinator
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.components.SingletonComponent
+
+/**
+ * The app's own objects for the two-phone test (`TwoPhonesTest`), which runs in this process. Only debug builds have it:
+ * an entry point has to be compiled with the app's Hilt graph.
+ */
+@EntryPoint
+@InstallIn(SingletonComponent::class)
+interface TwoPhonesAccess {
+    fun accounts(): AccountManager
+
+    fun accountApi(): HttpAccountApi
+
+    fun directory(): ContactDirectory
+
+    fun chatDao(): ChatDao
+
+    fun messageDao(): MessageDao
+
+    fun callLogDao(): CallLogDao
+
+    fun chats(): ChatRepository
+
+    fun messages(): MessageRepository
+
+    fun calls(): CallManager
+
+    fun backups(): BackupCoordinator
+
+    fun ids(): UlidGenerator
+}

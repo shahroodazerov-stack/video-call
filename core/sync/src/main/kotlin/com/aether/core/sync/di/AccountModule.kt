@@ -41,6 +41,7 @@ import com.aether.core.sync.outbox.OutboxProcessor
 import com.aether.core.sync.prekey.PreKeyBundleSource
 import com.aether.core.sync.prekey.SessionBootstrapper
 import com.aether.core.sync.push.PushEndpointRegistry
+import com.aether.core.sync.recovery.MissingMessages
 import com.aether.core.sync.sealed.HttpSenderCertificateApi
 import com.aether.core.sync.sealed.SealedSenderEnvelopes
 import com.aether.core.sync.sealed.SenderCertificates
@@ -198,7 +199,8 @@ abstract class AccountModule {
             devices: DeviceDao,
             bootstrapper: SessionBootstrapper,
             credentials: DeviceCredentials,
-        ): CallSignalCipher = CallSignalCipher(sessions, devices, bootstrapper, credentials)
+            missing: MissingMessages,
+        ): CallSignalCipher = CallSignalCipher(sessions, devices, bootstrapper, credentials, missing::resetSession)
 
         @Provides
         @Singleton

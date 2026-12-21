@@ -438,6 +438,23 @@
     <string name="settings_backup_msg_key_ok">Your recovery key is correct</string>
     <string name="settings_backup_msg_key_bad">That is not your current recovery key</string>
     <string name="settings_backup_msg_copied">Key copied. Paste it into a password manager, then clear your clipboard.</string>
+    <!-- Restoring a backup during sign-up -->
+    <string name="settings_restore_title">Restore your chats</string>
+    <string name="settings_restore_checking">Looking for a backup…</string>
+    <string name="settings_restore_running">Restoring your chats. Keep the app open.</string>
+    <string name="settings_restore_unreachable">We couldn’t check whether you have a backup. Check your connection and try again.</string>
+    <string name="settings_restore_retry">Try again</string>
+    <string name="settings_restore_body_key">There is an encrypted backup of your chats. Enter the 64-character recovery key you saved to bring them to this phone.</string>
+    <string name="settings_restore_body_passkey">There is an encrypted backup of your chats. Unlock it with the passkey that protects it.</string>
+    <string name="settings_restore_action">Restore</string>
+    <string name="settings_restore_skip">Continue without restoring</string>
+    <string name="settings_restore_skip_title">Continue without your chats?</string>
+    <string name="settings_restore_skip_body">This phone starts empty. You can only restore the backup while signing in.</string>
+    <string name="settings_restore_error_wrong">This key doesn’t open the backup. Check every group and try again.</string>
+    <string name="settings_restore_error_format">That isn’t a complete recovery key. It has 64 characters.</string>
+    <string name="settings_restore_error_damaged">The backup is damaged and can’t be restored.</string>
+    <string name="settings_restore_error_connection">The backup could not be downloaded. Nothing was changed; try again.</string>
+    <string name="settings_restore_error_passkey">This passkey can’t open the backup. Choose the one you set the backup up with.</string>
 
     <!-- Accessibility composition of several labels into one spoken description -->
     <string name="settings_a11y_pair">%1$s, %2$s</string>

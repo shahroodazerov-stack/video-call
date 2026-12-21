@@ -50,6 +50,22 @@ fun releaseSetting(property: String, env: String): String =
 val releaseApiUrl = releaseSetting("aether.releaseApiUrl", "AETHER_RELEASE_API_URL")
 val releaseRpId = releaseSetting("aether.releaseRpId", "AETHER_RELEASE_RP_ID")
 
+/*
+ * Push over Firebase Cloud Messaging needs the four public identifiers of the operator's Firebase project (Project
+ * settings > Your apps): -Paether.firebaseProjectId, -Paether.firebaseAppId, -Paether.firebaseApiKey and
+ * -Paether.firebaseSenderId, or AETHER_FIREBASE_PROJECT_ID and so on. Without them the app builds and uses UnifiedPush
+ * or periodic checks. The gateway needs the project's service account (AETHER_FCM_CREDENTIALS), which never goes in here.
+ */
+val firebaseSettings = mapOf(
+    "FIREBASE_PROJECT_ID" to releaseSetting("aether.firebaseProjectId", "AETHER_FIREBASE_PROJECT_ID"),
+    "FIREBASE_APP_ID" to releaseSetting("aether.firebaseAppId", "AETHER_FIREBASE_APP_ID"),
+    "FIREBASE_API_KEY" to releaseSetting("aether.firebaseApiKey", "AETHER_FIREBASE_API_KEY"),
+    "FIREBASE_SENDER_ID" to releaseSetting("aether.firebaseSenderId", "AETHER_FIREBASE_SENDER_ID"),
+)
+if (firebaseSettings.values.any { it.isNotEmpty() } && firebaseSettings.values.any { it.isEmpty() }) {
+    throw GradleException("incomplete Firebase settings, missing: ${firebaseSettings.filterValues { it.isEmpty() }.keys}")
+}
+
 fun isPublicHost(host: String): Boolean {
     val h = host.lowercase().trim('[', ']')
     if (h.isEmpty() || h == "localhost" || h.endsWith(".local") || h.endsWith(".localhost") || h == "::1") return false
@@ -116,6 +132,7 @@ android {
         // Verified App Links (Phase 179) live on the WebAuthn relying-party domain, which already serves assetlinks.json.
         manifestPlaceholders["appLinkHost"] = providers.gradleProperty("aether.rpId").get()
         buildConfigField("String", "AETHER_GIF_PROXY_URL", "\"${providers.gradleProperty("aether.gifProxyUrl").getOrElse("")}\"")
+        firebaseSettings.forEach { (name, value) -> buildConfigField("String", name, "\"$value\"") }
         if (!abiSplits) ndk { abiFilters += shippedAbis }
     }
     splits {
@@ -249,6 +266,7 @@ dependencies {
     ksp(libs.androidx.hilt.compiler)
     implementation(libs.coil.compose)
     implementation(libs.playServices.cronet)
+    implementation(libs.firebase.messaging)
     implementation(libs.kotlinx.coroutines.android)
     testImplementation(libs.androidx.compose.ui.test.junit4.accessibility)
     implementation(libs.androidx.profileinstaller)
@@ -257,6 +275,7 @@ dependencies {
     // Phase 185: leak detection in debug builds only; the release runtime classpath never sees LeakCanary.
     debugImplementation(libs.leakcanary)
     androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.rules)
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.leakcanary.instrumentation)
     androidTestImplementation(libs.androidx.paging.compose)

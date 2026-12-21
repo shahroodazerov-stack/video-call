@@ -14,6 +14,7 @@ import com.aether.core.sync.calls.CallKeyInbox
 import com.aether.core.sync.calls.CallKeySender
 import com.aether.core.sync.calls.CallSignalCipher
 import com.aether.core.sync.calls.GroupCallRooms
+import com.aether.core.sync.engine.ServerAckSink
 import com.aether.core.webrtc.e2ee.CallKeyDistributor
 import com.aether.core.webrtc.e2ee.CallKeyEnvelope
 import com.aether.core.webrtc.e2ee.IncomingCallKey
@@ -37,12 +38,14 @@ import kotlinx.coroutines.flow.shareIn
 /**
  * Call signaling over the relay stream: `ClientFrame.call` out, `ServerFrame.call` in (P0 lane on the gateway). SDP and
  * ICE are end-to-end sealed per callee device by [CallSignalCipher]; incoming signals are opened exactly once (shared
- * upstream: a ratchet message key can only be used once, and both the call manager and TURN lookups collect).
+ * upstream: a ratchet message key can only be used once, and both the call manager and TURN lookups collect). A signal
+ * the gateway stored for us is acknowledged once opened, so it is not delivered again.
  */
 @Singleton
 class RelayCallSignalingTransport @Inject constructor(
     private val relay: RelayClient,
     private val cipher: CallSignalCipher,
+    private val acks: ServerAckSink,
     @ApplicationScope scope: CoroutineScope,
 ) : CallSignalingTransport {
     override suspend fun send(signal: CallSignal) {
@@ -50,7 +53,11 @@ class RelayCallSignalingTransport @Inject constructor(
     }
 
     override val incoming: Flow<CallSignal> = relay.calls.filter { it.hasCall() }
-        .mapNotNull { cipher.open(it.call) }
+        .mapNotNull { frame ->
+            val opened = cipher.open(frame.call)
+            if (!frame.mailboxId.isEmpty) acks.acknowledge(listOf(frame.mailboxId))
+            opened
+        }
         .shareIn(scope, SharingStarted.WhileSubscribed())
 }
 

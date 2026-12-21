@@ -524,4 +524,20 @@
         <item quantity="many">PIN incorrecto. Te quedan %1$d intentos antes del bloqueo.</item>
         <item quantity="other">PIN incorrecto. Te quedan %1$d intentos antes del bloqueo.</item>
     </plurals>
+    <string name="settings_restore_title">Restaura tus chats</string>
+    <string name="settings_restore_checking">Buscando una copia de seguridad…</string>
+    <string name="settings_restore_running">Restaurando tus chats. Mantén la aplicación abierta.</string>
+    <string name="settings_restore_unreachable">No pudimos comprobar si tienes una copia de seguridad. Revisa tu conexión e inténtalo de nuevo.</string>
+    <string name="settings_restore_retry">Reintentar</string>
+    <string name="settings_restore_body_key">Hay una copia de seguridad cifrada de tus chats. Introduce la clave de recuperación de 64 caracteres que guardaste para traerlos a este teléfono.</string>
+    <string name="settings_restore_body_passkey">Hay una copia de seguridad cifrada de tus chats. Desbloquéala con la llave de acceso que la protege.</string>
+    <string name="settings_restore_action">Restaurar</string>
+    <string name="settings_restore_skip">Continuar sin restaurar</string>
+    <string name="settings_restore_skip_title">¿Continuar sin tus chats?</string>
+    <string name="settings_restore_skip_body">Este teléfono empezará vacío. Solo puedes restaurar la copia de seguridad al iniciar sesión.</string>
+    <string name="settings_restore_error_wrong">Esta clave no abre la copia de seguridad. Revisa cada grupo e inténtalo de nuevo.</string>
+    <string name="settings_restore_error_format">Esa clave de recuperación está incompleta. Tiene 64 caracteres.</string>
+    <string name="settings_restore_error_damaged">La copia de seguridad está dañada y no se puede restaurar.</string>
+    <string name="settings_restore_error_connection">No se pudo descargar la copia de seguridad. No se cambió nada; inténtalo de nuevo.</string>
+    <string name="settings_restore_error_passkey">Esta llave de acceso no abre la copia de seguridad. Elige la que usaste al configurarla.</string>
 </resources>

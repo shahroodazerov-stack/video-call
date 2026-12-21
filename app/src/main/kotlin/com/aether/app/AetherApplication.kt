@@ -5,6 +5,7 @@ import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import com.aether.app.di.ApplicationScope
 import com.aether.app.startup.DeferredInitializer
+import com.aether.app.startup.PushSetup
 import com.aether.app.startup.StartupTrace
 import dagger.hilt.android.HiltAndroidApp
 import javax.inject.Inject
@@ -26,6 +27,7 @@ class AetherApplication : Application(), Configuration.Provider {
     override fun onCreate() {
         StartupTrace.measureOnCreate {
             super.onCreate()
+            PushSetup.initialize(this)
             deferredInitializer.start(applicationScope)
         }
     }

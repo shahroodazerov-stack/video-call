@@ -560,4 +560,20 @@
         <item quantity="many">رمز PIN خاطئ. تبقّت %1$d محاولة قبل القفل.</item>
         <item quantity="other">رمز PIN خاطئ. تبقّت %1$d محاولة قبل القفل.</item>
     </plurals>
+    <string name="settings_restore_title">استعادة محادثاتك</string>
+    <string name="settings_restore_checking">جارٍ البحث عن نسخة احتياطية…</string>
+    <string name="settings_restore_running">جارٍ استعادة محادثاتك. أبقِ التطبيق مفتوحًا.</string>
+    <string name="settings_restore_unreachable">تعذّر التحقق من وجود نسخة احتياطية لديك. تحقق من اتصالك وحاول مرة أخرى.</string>
+    <string name="settings_restore_retry">إعادة المحاولة</string>
+    <string name="settings_restore_body_key">توجد نسخة احتياطية مشفّرة من محادثاتك. أدخل مفتاح الاسترداد المكوّن من 64 حرفًا الذي حفظته لنقلها إلى هذا الهاتف.</string>
+    <string name="settings_restore_body_passkey">توجد نسخة احتياطية مشفّرة من محادثاتك. افتحها بمفتاح المرور الذي يحميها.</string>
+    <string name="settings_restore_action">استعادة</string>
+    <string name="settings_restore_skip">المتابعة دون استعادة</string>
+    <string name="settings_restore_skip_title">هل تريد المتابعة دون محادثاتك؟</string>
+    <string name="settings_restore_skip_body">سيبدأ هذا الهاتف فارغًا. لا يمكن استعادة النسخة الاحتياطية إلا أثناء تسجيل الدخول.</string>
+    <string name="settings_restore_error_wrong">هذا المفتاح لا يفتح النسخة الاحتياطية. تحقق من كل مجموعة وحاول مرة أخرى.</string>
+    <string name="settings_restore_error_format">مفتاح الاسترداد هذا غير مكتمل. يتكوّن من 64 حرفًا.</string>
+    <string name="settings_restore_error_damaged">النسخة الاحتياطية تالفة ولا يمكن استعادتها.</string>
+    <string name="settings_restore_error_connection">تعذّر تنزيل النسخة الاحتياطية. لم يتغير أي شيء؛ حاول مرة أخرى.</string>
+    <string name="settings_restore_error_passkey">لا يمكن لمفتاح المرور هذا فتح النسخة الاحتياطية. اختر المفتاح الذي أعددت النسخة به.</string>
 </resources>

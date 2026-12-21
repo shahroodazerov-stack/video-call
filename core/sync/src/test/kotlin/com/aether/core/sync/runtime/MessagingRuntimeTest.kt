@@ -9,6 +9,8 @@ import com.aether.core.sync.outbox.DeviceAddress
 import com.aether.core.sync.outbox.OutboxProcessor
 import com.aether.core.sync.prekey.SessionBootstrapper
 import com.aether.core.sync.profile.ProfileSharing
+import com.aether.core.sync.receipts.ReceiptProcessor
+import com.aether.core.sync.recovery.MessageResender
 import com.aether.core.sync.work.SyncWorkScheduler
 import dagger.Lazy
 import io.mockk.coEvery
@@ -37,6 +39,8 @@ class MessagingRuntimeTest {
     private val expirations = mockk<ExpirationScheduler>()
     private val live = mockk<LiveLocationRepository>()
     private val profiles = mockk<ProfileSharing>(relaxed = true)
+    private val receipts = mockk<ReceiptProcessor>()
+    private val resender = mockk<MessageResender>()
     private val onEstablished = slot<() -> Unit>()
     private val requests = slot<Flow<List<DeviceAddress>>>()
 
@@ -44,7 +48,7 @@ class MessagingRuntimeTest {
 
     private fun runtime() = MessagingRuntime(
         lazyOf(outbox), lazyOf(bootstrapper), lazyOf(media), lazyOf(presence), lazyOf(work),
-        lazyOf(scheduled), lazyOf(expirations), lazyOf(live), lazyOf(profiles),
+        lazyOf(scheduled), lazyOf(expirations), lazyOf(live), lazyOf(profiles), lazyOf(receipts), lazyOf(resender),
     )
 
     private fun TestScope.stubStarts() {
@@ -52,6 +56,8 @@ class MessagingRuntimeTest {
         every { media.start(any()) } returns Job()
         every { presence.start(any()) } returns Job()
         every { profiles.start(any()) } returns Job()
+        every { receipts.start(any()) } returns Job()
+        every { resender.start(any()) } returns Job()
         every { work.watchOutbox(any()) } returns Job()
         coEvery { scheduled.rearm() } returns Unit
         coEvery { expirations.rearm() } returns Unit
@@ -67,6 +73,8 @@ class MessagingRuntimeTest {
         assertSame(needs, requests.captured, "the bootstrapper serves the outbox's session requests")
         verify { media.start(any()) }
         verify { presence.start(any()) }
+        verify { receipts.start(any()) }
+        verify { resender.start(any()) }
         verify { work.watchOutbox(any()) }
         coVerify { scheduled.rearm() }
         coVerify { expirations.rearm() }

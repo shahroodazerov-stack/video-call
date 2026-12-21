@@ -18,6 +18,7 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
 import io.mockk.slot
+import java.time.Instant
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -82,6 +83,7 @@ class CallHistoryTest {
         val existing = mockk<CallLogEntity>()
         val id = UlidGenerator(FakeClock()).next()
         coEvery { existing.id } returns id
+        coEvery { existing.endedAt } returns null
         coEvery { dao.findByCallId("c0ffee") } returns existing
         coEvery { dao.finish(any(), any(), any(), any(), any()) } returns true
         val repo = repository(dao, mockk())
@@ -116,5 +118,16 @@ class CallHistoryTest {
         coEvery { chats.findDirectChat(account.toString()) } returns null
         repository(dao, chats).repairLegacyPeers()
         coVerify { dao.rewritePeer(hex, account.toString(), null) }
+    }
+
+    @Test
+    fun `a late missed notice leaves a finished call alone`() = runTest {
+        val dao = mockk<CallLogDao>(relaxed = true)
+        val existing = mockk<CallLogEntity>()
+        coEvery { existing.endedAt } returns Instant.ofEpochMilli(5)
+        coEvery { dao.findByCallId("c0ffee") } returns existing
+        repository(dao, mockk()).record(ended(CallEndReason.MISSED, connected = null))
+        coVerify(exactly = 0) { dao.finish(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { dao.upsert(any()) }
     }
 }

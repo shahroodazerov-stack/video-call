@@ -28,6 +28,7 @@ data class PeerSessionConfig(
     /** The callee is the polite peer in perfect negotiation (rolls back on offer glare). */
     val polite: Boolean,
     val localParticipantId: String,
+    /** The peer device, or device 0 while a caller does not know yet which one will answer. */
     val remoteParticipantId: String,
     val keyRing: CallMediaKeyRing,
     val relayOnly: Boolean = false,
@@ -45,6 +46,13 @@ interface PeerSession {
     suspend fun createAnswer(withVideo: Boolean): String
     suspend fun setRemoteOffer(sdp: String)
     suspend fun setRemoteAnswer(sdp: String)
+
+    /**
+     * Names the device whose media this connection receives. A caller rings every device of the callee, so it learns
+     * the participant only from the answer and must set it before [setRemoteAnswer]: that call creates the receivers,
+     * and each one decrypts with the keys of the participant known at that moment.
+     */
+    fun bindParticipant(participantId: String)
     fun addRemoteCandidate(candidate: IceCandidateSpec)
 
     fun setMicrophoneEnabled(enabled: Boolean)

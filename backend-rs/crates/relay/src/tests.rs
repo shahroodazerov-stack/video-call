@@ -137,7 +137,8 @@ async fn connect(e: &Env, who: Principal) -> (Client, Vec<wire::ServerFrame>) {
     let (tx, rx) = mpsc::channel(64);
     let req = http::Request::new(aether_core::http::boxed(ChannelBody { rx }));
     let (conn, body) = Conn::stream(req);
-    tokio::spawn(e.relay.clone().run(who, conn));
+    let live = e.relay.bus().subscribe(who.user_id, who.device_id);
+    tokio::spawn(e.relay.clone().run(who, live, conn));
     let mut c = Client { tx, body, buf: BytesMut::new(), next_seq: 0 };
     let (early, pong) = c.request(client_frame::Body::Ping(wire::Ping { client_ts: 1 })).await;
     assert!(matches!(pong.body, Some(server_frame::Body::Pong(wire::Pong { client_ts: 1, .. }))));
@@ -380,6 +381,7 @@ async fn receipts_route_to_sender_and_readers_other_devices() {
         let f = c.recv().await.expect("receipt");
         let Some(server_frame::Body::Ack(ack)) = f.body else { panic!("not an ack") };
         assert_eq!((ack.kind, ack.message_ids.clone(), &ack.sender_user[..]), (3, ids.clone(), &bob.0[..]));
+        assert_eq!(ack.sender_device, 1, "a request to send again is answered to one device");
     }
     assert!(b1.recv().await.is_none());
     let (_, r) = b1
@@ -563,7 +565,7 @@ async fn revoke_ends_only_the_accounts_sessions() {
     e.relay.revoke_sessions(alice, &[1, 2]);
     for c in [&mut a1, &mut a2] {
         let f = c.recv().await.expect("error frame");
-        assert_eq!(error(&f), (2, "account deleted", 0));
+        assert_eq!(error(&f), (2, "device registration ended", 0));
         assert!(c.recv_within(Duration::from_secs(1)).await.is_none(), "session ended");
     }
     let (_, pong) = b.request(client_frame::Body::Ping(wire::Ping { client_ts: 5 })).await;
@@ -663,7 +665,9 @@ async fn call_signalling() {
     // Hangups are stored for offline devices.
     let hang = call_signal::Payload::Hangup(call_signal::HangupDetail { reason: 1 });
     a.request(client_frame::Body::Call(sig(0, hang))).await;
-    assert_eq!(e.store.pending(bob, 3, 0, soon(), 10).unwrap().len(), 1);
+    // (The call set-up stored for device 3 has expired a minute later; the hangup has not.)
+    let later = 1_800_000_000_000 + 61_000;
+    assert_eq!(e.store.pending(bob, 3, 0, later, 10).unwrap().len(), 1);
 }
 
 #[derive(Default)]
@@ -863,10 +867,180 @@ async fn sends_to_full_mailboxes_are_refused_with_a_retry_hint() {
 #[tokio::test]
 async fn an_idle_session_task_stays_small() {
     // The session future lives as long as the connection: handlers are boxed so an idle phone does not reserve room
-    // for the deepest handler (2.7 KiB inlined, 0.8 KiB boxed).
+    // for the deepest handler (2.7 KiB inlined, 1 KiB boxed, of which the liveness timer is about 0.15 KiB).
     let e = env();
     let (_tx, rx) = mpsc::channel(1);
     let (conn, _body) = Conn::stream(http::Request::new(aether_core::http::boxed(ChannelBody { rx })));
-    let f = crate::session::run(&e.relay, p(Ulid::new(), 1), conn);
-    assert!(std::mem::size_of_val(&f) <= 1024, "session future is {} bytes", std::mem::size_of_val(&f));
+    let who = p(Ulid::new(), 1);
+    let live = e.relay.bus().subscribe(who.user_id, who.device_id);
+    let f = crate::session::run(&e.relay, who, live, conn);
+    assert!(std::mem::size_of_val(&f) <= 1100, "session future is {} bytes", std::mem::size_of_val(&f));
+}
+
+fn fcm() -> Option<aether_store::PushEndpoint> {
+    Some(aether_store::PushEndpoint { kind: aether_store::PushKind::Fcm, address: "tok".into() })
+}
+
+fn wakes(w: &RecordingWaker) -> usize {
+    w.log.lock().unwrap().iter().filter(|(k, ..)| *k == "wake").count()
+}
+
+async fn eventually(what: &str, mut ok: impl FnMut() -> bool) {
+    for _ in 0..200 {
+        if ok() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    panic!("timed out waiting until {what}");
+}
+
+/// Acknowledges a frame the way the app does: by message id for deliveries, by mailbox id for the rest.
+async fn ack(c: &mut Client, ids: &[Bytes]) {
+    let batch = wire::AckBatch { kind: 1, message_ids: Bytes::from(ids.concat()), ..Default::default() };
+    c.request(client_frame::Body::Ack(batch)).await;
+}
+
+#[tokio::test]
+async fn a_reader_that_falls_behind_still_gets_everything() {
+    let e = env();
+    let alice = user(&e, 1, 1).await;
+    let bob = user(&e, 2, 1).await;
+    let (mut a, _) = connect(&e, p(alice, 1)).await;
+    let (mut b, _) = connect(&e, p(bob, 1)).await;
+    // Bob's client reads nothing while 600 messages arrive: more than the 8 queued frames and the 256-slot channel.
+    let mut sent = std::collections::HashSet::new();
+    for _ in 0..600 {
+        let m = msg(bob, 0, b"x");
+        sent.insert(m.id.clone());
+        a.request(client_frame::Body::Send(m)).await;
+    }
+    let mut got = std::collections::HashSet::new();
+    while let Some(f) = b.recv_within(Duration::from_secs(1)).await {
+        got.insert(delivered(&f).id.clone());
+    }
+    assert_eq!(got.len(), 600);
+    assert_eq!(got, sent);
+}
+
+#[tokio::test]
+async fn an_unanswered_delivery_and_a_dead_session_wake_the_phone() {
+    let e = env();
+    e.relay.set_liveness(crate::Liveness {
+        idle: Duration::from_millis(1500),
+        ack_wait: Duration::from_millis(200),
+        write: Duration::from_secs(5),
+    });
+    let w = Arc::new(RecordingWaker::default());
+    e.relay.set_waker(w.clone());
+    let alice = user(&e, 1, 1).await;
+    let bob = user(&e, 2, 1).await;
+    e.store.set_push_endpoint(bob, 1, fcm()).await.unwrap();
+    let (mut b, _) = connect(&e, p(bob, 1)).await;
+    let (mut a, _) = connect(&e, p(alice, 1)).await;
+
+    // Acknowledged in time: no push.
+    let m = msg(bob, 0, b"1");
+    let id = m.id.clone();
+    a.request(client_frame::Body::Send(m)).await;
+    b.recv().await.expect("delivery");
+    ack(&mut b, &[id]).await;
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    assert_eq!(wakes(&w), 0);
+
+    // The phone falls silent with the connection still open: a push goes out, then the session is given up, and its
+    // end wakes the phone once more because the message is still unconfirmed.
+    a.request(client_frame::Body::Send(msg(bob, 0, b"2"))).await;
+    eventually("the unanswered delivery wakes the phone", || wakes(&w) == 1).await;
+    eventually("the silent session is closed", || !e.relay.bus().is_online(bob, 1)).await;
+    eventually("its unconfirmed mail wakes the phone", || wakes(&w) == 2).await;
+    assert_eq!(e.store.pending(bob, 1, 0, soon(), 10).unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn revoking_reaches_a_session_that_is_not_reading() {
+    let e = env();
+    let alice = user(&e, 1, 1).await;
+    let bob = user(&e, 2, 1).await;
+    let (mut a, _) = connect(&e, p(alice, 1)).await;
+    let (mut b, _) = connect(&e, p(bob, 1)).await;
+    for _ in 0..400 {
+        a.request(client_frame::Body::Send(msg(bob, 0, b"x"))).await;
+    }
+    e.relay.revoke_sessions(bob, &[1]);
+    let mut frames = 0;
+    let mut last = None;
+    while let Some(f) = b.recv_within(Duration::from_secs(1)).await {
+        frames += 1;
+        last = Some(f);
+    }
+    assert_eq!(error(&last.unwrap()).1, "device registration ended");
+    assert!(frames < 50, "the backlog is not handed to a revoked device ({frames} frames)");
+    assert!(!e.relay.bus().is_online(bob, 1));
+}
+
+#[tokio::test]
+async fn a_call_wakes_a_sleeping_phone_and_its_signals_can_be_acknowledged() {
+    let clock = Clock::manual(1_800_000_000_000);
+    let e = env_with(clock.clone(), TurnConfig::default());
+    let w = Arc::new(RecordingWaker::default());
+    e.relay.set_waker(w.clone());
+    let alice = user(&e, 1, 1).await;
+    let bob = user(&e, 2, 1).await;
+    e.store.set_push_endpoint(bob, 1, fcm()).await.unwrap();
+    let (mut a, _) = connect(&e, p(alice, 1)).await;
+    let sig = |payload| {
+        client_frame::Body::Call(wire::CallSignal {
+            call_id: Bytes::from_static(b"call-1"),
+            to_user: Bytes::copy_from_slice(&bob.0),
+            payload: Some(payload),
+            ..Default::default()
+        })
+    };
+    let offer = || call_signal::Payload::Offer(call_signal::SdpOffer { sdp: "v=0".into(), ..Default::default() });
+    a.request(sig(offer())).await;
+    assert_eq!(wakes(&w), 1, "the offer wakes the phone");
+
+    let (mut b, early) = connect(&e, p(bob, 1)).await;
+    let mut frames = early;
+    frames.extend(b.all().await);
+    assert_eq!(frames.len(), 1);
+    assert!(matches!(frames[0].body, Some(server_frame::Body::Call(_))));
+    assert_eq!(frames[0].mailbox_id.len(), 16);
+    ack(&mut b, &[frames[0].mailbox_id.clone()]).await;
+    assert!(e.store.pending(bob, 1, 0, clock.now_ms(), 10).unwrap().is_empty());
+    drop(b);
+    eventually("bob is offline", || !e.relay.bus().is_online(bob, 1)).await;
+
+    // An offer nobody picked up is gone after a minute; the hangup stays, so the missed call can be recorded.
+    a.request(sig(offer())).await;
+    a.request(sig(call_signal::Payload::Hangup(call_signal::HangupDetail { reason: 4 }))).await;
+    clock.advance(Duration::from_secs(61));
+    let left = e.store.pending(bob, 1, 0, clock.now_ms(), 10).unwrap();
+    assert_eq!(left.len(), 1);
+    let f = wire::ServerFrame::decode(&left[0].payload[..]).unwrap();
+    assert_eq!(f.mailbox_id, left[0].message_id.0[..]);
+}
+
+#[tokio::test]
+async fn a_stored_receipt_is_deleted_once_acknowledged() {
+    let e = env();
+    let alice = user(&e, 1, 1).await;
+    let bob = user(&e, 2, 1).await;
+    let (mut b, _) = connect(&e, p(bob, 1)).await;
+    let read = wire::AckBatch {
+        kind: 3,
+        message_ids: Bytes::from(vec![7; 16]),
+        sender_user: Bytes::copy_from_slice(&alice.0),
+        ..Default::default()
+    };
+    b.request(client_frame::Body::Ack(read)).await;
+    let (mut a, early) = connect(&e, p(alice, 1)).await;
+    let f = match early.into_iter().next() {
+        Some(f) => f,
+        None => a.recv().await.expect("receipt"),
+    };
+    assert!(matches!(f.body, Some(server_frame::Body::Ack(_))));
+    ack(&mut a, &[f.mailbox_id]).await;
+    assert!(e.store.pending(alice, 1, 0, soon(), 10).unwrap().is_empty());
 }

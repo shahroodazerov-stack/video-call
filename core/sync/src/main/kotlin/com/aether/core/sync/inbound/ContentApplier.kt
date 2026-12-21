@@ -11,6 +11,7 @@ import com.aether.core.database.entity.UserEntity
 import com.aether.core.database.model.ChatType
 import com.aether.core.database.model.MessageStatus
 import com.aether.core.database.model.MessageType
+import com.aether.core.database.model.SystemEvent
 import com.aether.core.proto.WireIds.toUlidOrNull
 import com.aether.core.proto.wire.ChecklistOp
 import com.aether.core.proto.wire.Content
@@ -68,7 +69,17 @@ class ContentApplier(
         val fromSelf = selfId != null && selfId == item.senderUser
         if (!fromSelf && isBlockedDirect(item)) return false
         val chatId = if (fromSelf) resolveOwnChat(item) else resolveChat(item)
-        if (content.isOperation()) return operations?.apply(chatId, id, item, receivedAt) ?: false
+        val cleared = !content.resendOf.isEmpty && clearPlaceholder(content, item.senderUser)
+        return when {
+            content.isOnlyResendNotice() -> cleared
+            content.isOperation() -> operations?.apply(chatId, id, item, receivedAt) ?: false
+            else -> insertMessage(item, id, chatId, selfId, receivedAt)
+        }
+    }
+
+    private suspend fun insertMessage(item: Opened.Decrypted, id: Ulid, chatId: Ulid, selfId: String?, receivedAt: Instant): Boolean {
+        val content = item.content
+        val fromSelf = selfId != null && selfId == item.senderUser
         val serverTs = item.envelope.serverTs.takeIf { it > 0 }?.let(Instant::ofEpochMilli)
         val message = MessageEntity(
             id = id,
@@ -99,6 +110,17 @@ class ContentApplier(
         if (inserted && content.hasPoll()) polls?.let { InboundContent.createPoll(it, id, content.poll, receivedAt) }
         return inserted
     }
+
+    /** The message that could not be read is here (or its author has nothing to send again): its placeholder goes. */
+    private suspend fun clearPlaceholder(content: Content, author: String): Boolean {
+        val id = runCatching { content.resendOf.toUlidOrNull() }.getOrNull() ?: return false
+        val row = messages.get(id)?.takeIf { it.systemEvent == SystemEvent.MESSAGE_PENDING && it.senderUserId == author } ?: return false
+        messages.deleteForMe(listOf(row.id))
+        return true
+    }
+
+    private fun Content.isOnlyResendNotice(): Boolean =
+        !resendOf.isEmpty && toBuilder().clearResendOf().clearKtHead().build() == Content.getDefaultInstance()
 
     private fun forwardCountOf(flags: Int): Int = when {
         flags and Content.Flag.FREQUENTLY_FORWARDED_VALUE != 0 -> InboundContent.FREQUENT_FORWARD_COUNT

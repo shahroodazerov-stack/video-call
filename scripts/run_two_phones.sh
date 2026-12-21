@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+# Two phones against the production gateway (backend-rs): sign-up, texting with ticks, calls both ways, a message and
+# a call while one app is not running, and a move to a new phone with a backup. The phones are two booted emulators or
+# rooted test devices with Google APIs; the app and its test APK are the debug builds.
+#
+#   ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
+#   (cd backend-rs && cargo build --release -p aether-server)
+#   scripts/run_two_phones.sh emulator-5554 emulator-5556
+#
+# The gateway runs in a temporary directory with credentials made up for this run. Its certificate authority is
+# installed on the two devices, which only debug builds of the app trust.
+set -euo pipefail
+[[ $# -eq 2 ]] || { echo "usage: $0 <serial> <serial>" >&2; exit 2; }
+anna=$1
+ben=$2
+root="$(git rev-parse --show-toplevel)"
+server="${AETHER_SERVER_BIN:-$root/backend-rs/target/release/aether-server}"
+app="com.aether.messenger.debug"
+work="$(mktemp -d)"
+logs="${TWO_PHONES_LOGS:-$work/logs}"
+mkdir -p "$logs" "$work/data"
+
+gateway_pid=""
+finish() {
+  local code=$?
+  [[ -n "$gateway_pid" ]] && kill "$gateway_pid" 2>/dev/null || true
+  for phone in "$anna" "$ben"; do adb -s "$phone" logcat -d > "$logs/logcat-$phone.txt" 2>/dev/null || true; done
+  if [[ $code -eq 0 ]]; then echo "RESULT: PASS"; else echo "RESULT: FAIL (logs in $logs)"; fi
+  exit "$code"
+}
+trap finish EXIT
+
+# ---- gateway ----
+host_ip="$(hostname -I | awk '{print $1}')"
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 2 -subj "/CN=Aether two-phone test CA" \
+  -addext "basicConstraints=critical,CA:TRUE" -keyout "$work/ca.key" -out "$work/ca.pem" 2>/dev/null
+openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj "/CN=10.0.2.2" -keyout "$work/key.pem" -out "$work/csr.pem" 2>/dev/null
+printf 'subjectAltName=IP:10.0.2.2,IP:127.0.0.1\nbasicConstraints=CA:FALSE\nextendedKeyUsage=serverAuth\n' > "$work/ext"
+openssl x509 -req -in "$work/csr.pem" -CA "$work/ca.pem" -CAkey "$work/ca.key" -CAcreateserial -days 2 -extfile "$work/ext" \
+  -out "$work/leaf.pem" 2>/dev/null
+cat "$work/leaf.pem" "$work/ca.pem" > "$work/chain.pem"
+
+code="$(printf '%06d' $((RANDOM * RANDOM % 1000000)))"
+AETHER_HTTP_ADDR=127.0.0.1:8443 AETHER_PUBLIC_URL=https://10.0.2.2:8443 AETHER_DATA_DIR="$work/data" \
+  AETHER_TLS_CERT="$work/chain.pem" AETHER_TLS_KEY="$work/key.pem" AETHER_DEV_OTP="$code" \
+  AETHER_TURN_SECRET="$(openssl rand -hex 24)" AETHER_TURN_LISTEN=0.0.0.0:3478 AETHER_TURN_EXTERNAL_IP="$host_ip" \
+  AETHER_TURN_URIS="turn:10.0.2.2:3478?transport=udp,turn:10.0.2.2:3478?transport=tcp" \
+  "$server" > "$logs/gateway.log" 2>&1 &
+gateway_pid=$!
+for _ in $(seq 1 50); do curl -sf --cacert "$work/ca.pem" https://127.0.0.1:8443/healthz >/dev/null && break; sleep 0.2; done
+curl -sf --cacert "$work/ca.pem" https://127.0.0.1:8443/healthz >/dev/null || { tail -40 "$logs/gateway.log"; exit 1; }
+
+# ---- phones ----
+hash="$(openssl x509 -subject_hash_old -noout -in "$work/ca.pem")"
+prepare() {
+  local phone=$1 trusted=/data/misc/user/0/cacerts-added
+  adb -s "$phone" root >/dev/null
+  adb -s "$phone" wait-for-device
+  adb -s "$phone" shell mkdir -p "$trusted"
+  adb -s "$phone" push "$work/ca.pem" "$trusted/$hash.0" >/dev/null
+  adb -s "$phone" shell "chown -R system:system $trusted && chmod 755 $trusted && chmod 644 $trusted/$hash.0 && restorecon -R $trusted"
+  adb -s "$phone" install -r -t "$root/app/build/outputs/apk/debug/app-debug.apk" >/dev/null
+  adb -s "$phone" install -r -t "$root/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk" >/dev/null
+  adb -s "$phone" shell pm clear "$app" >/dev/null
+  adb -s "$phone" logcat -c || true
+}
+prepare "$anna"
+prepare "$ben"
+
+run_id="$(openssl rand -hex 4)"
+alphabet=0123456789abcdefghjkmnpqrstvwxyz
+recovery_key=""
+for byte in $(openssl rand 64 | od -An -v -tu1); do recovery_key+="${alphabet:$((byte % 32)):1}"; done
+
+# stage <test> <who>: runs one half of a stage. `am instrument` exits with 0 whatever happens; its output tells.
+stage() {
+  local test=$1 who=$2 phone number out
+  if [[ $who == anna ]]; then phone=$anna number=+12025550143; else phone=$ben number=+12025550178; fi
+  out="$logs/$test-$who.txt"
+  timeout 420 adb -s "$phone" shell am instrument -w -e class "com.aether.app.e2e.TwoPhonesTest#$test" \
+    -e e2eRole "$who" -e e2eRun "$run_id" -e e2eNumber "$number" -e e2eCode "$code" -e e2eRecoveryKey "$recovery_key" \
+    "$app.test/androidx.test.runner.AndroidJUnitRunner" > "$out" 2>&1 || true
+  if grep -q '^OK (1 test)' "$out"; then echo "PASS $test ($who)"; else echo "FAIL $test ($who)"; sed 's/^/    /' "$out" | head -40; return 1; fi
+}
+# together <test of anna> <test of ben>
+together() {
+  local failed=0
+  stage "$1" anna & local a=$!
+  stage "$2" ben & local b=$!
+  wait "$a" || failed=1
+  wait "$b" || failed=1
+  return "$failed"
+}
+
+together s1_text s1_text
+together s2_calls s2_calls
+adb -s "$ben" shell am force-stop "$app"
+stage s3_whileAway anna
+stage s4_back ben
+stage s5_backUp ben
+adb -s "$ben" shell pm clear "$app" >/dev/null
+together s6_oldFriend s6_newPhone

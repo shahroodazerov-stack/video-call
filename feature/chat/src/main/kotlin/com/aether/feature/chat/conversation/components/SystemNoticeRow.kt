@@ -29,6 +29,8 @@ fun SystemNoticeRow(message: MessageUiModel, formatters: ChatFormatters) {
     val text = message.timerNotice?.let { timerText(it, actor, formatters) }
         ?: message.groupNotice?.let { groupText(it, actor) }
         ?: message.securityNotice?.let { securityText(it, message.senderName ?: stringResource(R.string.chat_notice_someone)) }
+        ?: message.takeIf { it.isPendingNotice }
+            ?.let { stringResource(R.string.chat_notice_pending, it.senderName ?: stringResource(R.string.chat_notice_someone)) }
         ?: return
     Box(
         Modifier.fillMaxWidth().padding(vertical = 4.dp).testTag("system-notice"),

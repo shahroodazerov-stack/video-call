@@ -110,6 +110,8 @@ class CallHistoryRepository internal constructor(
         val connectedAt = call.connectedAtMillis?.let(Instant::ofEpochMilli)
         val existing = dao.findByCallId(call.callId)
         if (existing != null) {
+            // A late hangup for a call this device already finished (before a restart) does not make it a missed one.
+            if (outcome == CallOutcome.MISSED && existing.endedAt != null) return
             dao.finish(existing.id, outcome, connectedAt, endedAt, quality)
             return
         }

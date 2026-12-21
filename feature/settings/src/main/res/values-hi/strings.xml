@@ -512,4 +512,20 @@
         <item quantity="one">गलत PIN। लॉक होने से पहले %1$d कोशिश बाकी है।</item>
         <item quantity="other">गलत PIN। लॉक होने से पहले %1$d कोशिशें बाकी हैं।</item>
     </plurals>
+    <string name="settings_restore_title">अपनी चैट वापस लाएं</string>
+    <string name="settings_restore_checking">बैकअप खोजा जा रहा है…</string>
+    <string name="settings_restore_running">आपकी चैट वापस लाई जा रही हैं। ऐप खुला रखें।</string>
+    <string name="settings_restore_unreachable">हम यह पता नहीं लगा सके कि आपका बैकअप है या नहीं। अपना कनेक्शन जांचें और फिर से कोशिश करें।</string>
+    <string name="settings_restore_retry">फिर से कोशिश करें</string>
+    <string name="settings_restore_body_key">आपकी चैट का एन्क्रिप्टेड बैकअप मौजूद है। उन्हें इस फ़ोन पर लाने के लिए सहेजी गई 64 अक्षरों की रिकवरी कुंजी डालें।</string>
+    <string name="settings_restore_body_passkey">आपकी चैट का एन्क्रिप्टेड बैकअप मौजूद है। इसे उस पासकी से अनलॉक करें जो इसकी सुरक्षा करती है।</string>
+    <string name="settings_restore_action">वापस लाएं</string>
+    <string name="settings_restore_skip">वापस लाए बिना जारी रखें</string>
+    <string name="settings_restore_skip_title">अपनी चैट के बिना जारी रखें?</string>
+    <string name="settings_restore_skip_body">यह फ़ोन खाली शुरू होगा। बैकअप केवल साइन इन करते समय वापस लाया जा सकता है।</string>
+    <string name="settings_restore_error_wrong">यह कुंजी बैकअप नहीं खोलती। हर समूह जांचें और फिर से कोशिश करें।</string>
+    <string name="settings_restore_error_format">यह रिकवरी कुंजी अधूरी है। इसमें 64 अक्षर होते हैं।</string>
+    <string name="settings_restore_error_damaged">बैकअप खराब है और वापस नहीं लाया जा सकता।</string>
+    <string name="settings_restore_error_connection">बैकअप डाउनलोड नहीं हो सका। कुछ भी बदला नहीं गया; फिर से कोशिश करें।</string>
+    <string name="settings_restore_error_passkey">यह पासकी बैकअप नहीं खोल सकती। वही पासकी चुनें जिससे आपने बैकअप सेट किया था।</string>
 </resources>

@@ -229,13 +229,29 @@ The first regenerates the Go protobuf bindings. The second retrains the reproduc
 | 2G chaos suite | `scripts/run_chaos_suite.sh` |
 | Backend | `cd backend && go vet ./... && go test -race ./...` |
 | Backend stack + smoke | `scripts/run_e2e_stack.sh` |
+| Two phones against the Rust gateway (two booted emulators) | `scripts/run_two_phones.sh emulator-5554 emulator-5556` |
 | Ledger hash backfill | `scripts/ledger_backfill.sh` |
+
+## Push notifications
+
+Messages and calls reach a sleeping phone through Firebase Cloud Messaging, or through UnifiedPush where a distributor
+is installed. Without either, the app checks for messages every 15 minutes and calls cannot ring while it sleeps.
+To use Firebase:
+
+1. Create a Firebase project and add an Android app `com.aether.messenger` (and `com.aether.messenger.debug` for debug builds).
+2. Build with its four public identifiers (Project settings → Your apps): `-Paether.firebaseProjectId`,
+   `-Paether.firebaseAppId`, `-Paether.firebaseApiKey` and `-Paether.firebaseSenderId`, or the variables
+   `AETHER_FIREBASE_PROJECT_ID`, `AETHER_FIREBASE_APP_ID`, `AETHER_FIREBASE_API_KEY` and `AETHER_FIREBASE_SENDER_ID`.
+3. Create a service-account key and give its file to the gateway as `AETHER_FCM_CREDENTIALS`. Never put it in the app or the repository.
+
+A push carries no content: it only wakes the app, which then fetches and decrypts over its own connection.
 
 ## Continuous integration
 
 | Workflow | What it runs |
 |---|---|
 | `android.yml` (every push) | Module boundaries, ktlint, detekt, Android Lint, unit and screenshot tests, `assembleDebug`; an API 34 x86_64 emulator running `connectedDebugAndroidTest` for every module (SQLCipher encryption and crash recovery, Keystore, real-codec media, `LaunchSmokeTest`, StrictMode compliance, LeakCanary memory stress); Go `vet`, `test -race` and `docker compose config`. |
+| `two-phones.yml` (every push) | Two installs of the app on two emulators against the Rust gateway: sign-up, texting with ticks, calls both ways, a message and a missed call while the app is not running, and moving to a new phone with a backup. |
 | `benchmark.yml` | Baseline and startup profile generation, startup / scroll / idle-memory macrobenchmarks with budget checks, Doze and battery audit (API 34 emulator). |
 | `chaos.yml` | The 2G chaos suite against an in-process gateway and against the docker stack. |
 | `e2e-stack.yml` | `docker compose up`, migrations and the end-to-end smoke test. |

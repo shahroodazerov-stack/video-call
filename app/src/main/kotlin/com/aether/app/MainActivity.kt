@@ -35,12 +35,14 @@ import com.aether.app.platform.SavedMessages
 import com.aether.app.platform.share.PendingShareStore
 import com.aether.app.platform.share.SharedContent
 import com.aether.app.ui.AppAccessibility
+import com.aether.app.ui.NotificationPermissionPrompt
 import com.aether.core.common.id.Ulid
 import com.aether.core.common.navigation.AetherDestination
 import com.aether.core.common.navigation.AetherLinks
 import com.aether.core.crypto.secure.SecureWindowController
 import com.aether.core.crypto.secure.SecureWindowHost
 import com.aether.core.database.prefs.AccessibilityPreferencesRepository
+import com.aether.core.database.prefs.NotificationPreferencesRepository
 import com.aether.core.database.prefs.SecurityPreferencesRepository
 import com.aether.core.designsystem.input.IncognitoKeyboard
 import com.aether.core.designsystem.theme.AetherTheme
@@ -69,6 +71,9 @@ class MainActivity :
 
     @Inject
     lateinit var accessibilityPreferences: AccessibilityPreferencesRepository
+
+    @Inject
+    lateinit var notificationPreferences: NotificationPreferencesRepository
 
     @Inject
     lateinit var pendingShare: PendingShareStore
@@ -113,7 +118,9 @@ class MainActivity :
                     StartRoute.Pending -> Unit
                     StartRoute.SecureStorageUnavailable -> SecureStorageUnavailable(onRetry = startup::retry)
                     is StartRoute.Graph -> {
-                        AetherNavHost(start = current.start, deepLink = link)
+                        AetherNavHost(start = current.start, deepLink = link) { onHome ->
+                            NotificationPermissionPrompt(onHome, notificationPreferences)
+                        }
                         // The weekly two-step PIN check only makes sense once registered.
                         if (current.start == AetherDestination.Home) PinReminderHost()
                     }

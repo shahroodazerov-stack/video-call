@@ -75,6 +75,26 @@ pub struct Relay {
     parked: budget::Parked,
     rate_limited: std::sync::atomic::AtomicU64,
     restart_spread_ms: std::sync::atomic::AtomicU32,
+    liveness: std::sync::OnceLock<Liveness>,
+}
+
+/// How long a silent session is believed. A phone that lost its network leaves a connection that looks open for as
+/// long as TCP keeps retrying, and everything published to it would wait there without a push.
+#[derive(Debug, Clone, Copy)]
+pub struct Liveness {
+    /// A session that sent nothing (not even a heartbeat) for this long is closed.
+    pub idle: Duration,
+    /// A device that shows no sign of life this long after a stored delivery gets a push wake-up as well.
+    pub ack_wait: Duration,
+    /// A write the peer does not take within this time ends the session.
+    pub write: Duration,
+}
+
+impl Default for Liveness {
+    fn default() -> Self {
+        // The app's longest heartbeat is 110 s (2G or Doze); three of them may go missing.
+        Liveness { idle: Duration::from_secs(330), ack_wait: Duration::from_secs(20), write: Duration::from_secs(120) }
+    }
 }
 
 /// Default window over which phones spread their reconnects after a restart (`ServerError.SERVER_RESTARTING`).
@@ -96,6 +116,7 @@ impl Relay {
             parked: budget::Parked::default(),
             rate_limited: std::sync::atomic::AtomicU64::new(0),
             restart_spread_ms: std::sync::atomic::AtomicU32::new(DEFAULT_RESTART_SPREAD_MS),
+            liveness: std::sync::OnceLock::new(),
         })
     }
 
@@ -107,6 +128,15 @@ impl Relay {
     /// Sets the per-device send budget (once; later calls are ignored). Default: [`SendLimits::default`].
     pub fn set_send_limits(&self, limits: SendLimits) {
         let _ = self.send_limits.set(limits);
+    }
+
+    /// Sets the liveness limits (once; later calls are ignored). Default: [`Liveness::default`].
+    pub fn set_liveness(&self, l: Liveness) {
+        let _ = self.liveness.set(l);
+    }
+
+    pub(crate) fn liveness(&self) -> Liveness {
+        self.liveness.get().copied().unwrap_or_default()
     }
 
     /// Sets the reconnect spread announced to every session on [`Relay::shutdown`] (0: reconnect at once).
@@ -146,11 +176,10 @@ impl Relay {
         self.stop.send_replace(true);
     }
 
-    /// Ends the live sessions of `user`'s `devices` (account deletion, §10).
+    /// Ends the live sessions of `user`'s `devices` (account deletion §10, device removal, a new registration).
     pub fn revoke_sessions(&self, user: Ulid, devices: &[u8]) {
-        let d = Delivery { message_id: REVOKE_MARKER, frame: bytes::Bytes::new() };
         for &dev in devices {
-            self.bus.publish(user, dev, &d);
+            self.bus.revoke(user, dev);
         }
     }
 
@@ -158,9 +187,18 @@ impl Relay {
         self.authn.require(req).map_err(ApiError::into_response)
     }
 
+    /// Authenticates `req` and subscribes its device. The token is checked again once the subscription exists: a
+    /// registration that replaced the device in between either fails that check or finds the session to revoke.
+    fn admit(&self, req: &Request) -> Result<(Principal, bus::Subscription), Response> {
+        let p = self.authenticate(req)?;
+        let live = self.bus.subscribe(p.user_id, p.device_id);
+        self.authenticate(req)?;
+        Ok((p, live))
+    }
+
     async fn serve_ws(self: Arc<Self>, mut req: Request) -> Response {
-        let p = match self.authenticate(&req) {
-            Ok(p) => p,
+        let (p, live) = match self.admit(&req) {
+            Ok(a) => a,
             Err(r) => return r,
         };
         let accept = match ws::check_handshake(req.method(), req.version(), req.headers()) {
@@ -177,7 +215,7 @@ impl Relay {
         let relay = self;
         tokio::spawn(async move {
             if let Ok(upgraded) = on_upgrade.await {
-                relay.run(p, conn::Conn::websocket(upgraded)).await;
+                relay.run(p, live, conn::Conn::websocket(upgraded)).await;
             }
         });
         let mut r = http::Response::new(aether_core::http::empty());
@@ -195,12 +233,12 @@ impl Relay {
     }
 
     async fn serve_stream(self: Arc<Self>, req: Request) -> Response {
-        let p = match self.authenticate(&req) {
-            Ok(p) => p,
+        let (p, live) = match self.admit(&req) {
+            Ok(a) => a,
             Err(r) => return r,
         };
         let (conn, body) = conn::Conn::stream(req);
-        tokio::spawn(self.run(p, conn));
+        tokio::spawn(self.run(p, live, conn));
         // Returned at once so the 200 headers go out before any frame (Cronet waits for them, G-16).
         let mut r = http::Response::new(boxed(body));
         let h = r.headers_mut();
@@ -209,9 +247,9 @@ impl Relay {
         r
     }
 
-    async fn run(self: Arc<Self>, p: Principal, conn: conn::Conn) {
+    async fn run(self: Arc<Self>, p: Principal, live: bus::Subscription, conn: conn::Conn) {
         self.online.fetch_add(1, Ordering::Relaxed);
-        session::run(&self, p, conn).await;
+        session::run(&self, p, live, conn).await;
         self.online.fetch_sub(1, Ordering::Relaxed);
     }
 }

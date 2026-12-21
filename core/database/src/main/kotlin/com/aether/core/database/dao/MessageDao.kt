@@ -1,6 +1,7 @@
 package com.aether.core.database.dao
 
 import androidx.paging.PagingSource
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
@@ -216,6 +217,34 @@ abstract class MessageDao {
 
     @Query("UPDATE messages SET status = :status WHERE id = :id AND status BETWEEN 1 AND 6 AND status < :status")
     protected abstract suspend fun advanceStatusRaw(id: Ulid, status: MessageStatus): Int
+
+    /** The stored incoming messages among [ids], with what a receipt for them needs. */
+    @Query("SELECT id, chat_id, sender_user_id FROM messages WHERE id IN (:ids) AND is_outgoing = 0")
+    abstract suspend fun receivedAmong(ids: List<Ulid>): List<ReceivedMessageRef>
+
+    /** Own messages of [chatId] in id (time) order from [from] on. */
+    @Query(
+        """
+        SELECT id FROM messages WHERE chat_id = :chatId AND is_outgoing = 1 AND type != :notice AND id >= :from
+        ORDER BY id LIMIT :limit
+        """,
+    )
+    protected abstract suspend fun sentFromExcept(chatId: Ulid, notice: MessageType, from: Ulid, limit: Int): List<Ulid>
+
+    open suspend fun sentFrom(chatId: Ulid, from: Ulid, limit: Int): List<Ulid> =
+        sentFromExcept(chatId, MessageType.SYSTEM, from, limit)
+
+    /** The [count] incoming messages of [chatId] that arrived last (its unread ones, given its unread count). */
+    @Query(
+        """
+        SELECT id, chat_id, sender_user_id FROM messages
+        WHERE chat_id = :chatId AND is_outgoing = 0 AND type != :notice ORDER BY local_id DESC LIMIT :count
+        """,
+    )
+    protected abstract suspend fun lastReceivedExcept(chatId: Ulid, notice: MessageType, count: Int): List<ReceivedMessageRef>
+
+    open suspend fun lastReceived(chatId: Ulid, count: Int): List<ReceivedMessageRef> =
+        lastReceivedExcept(chatId, MessageType.SYSTEM, count)
 
     @Query("UPDATE messages SET server_timestamp = :serverTimestamp WHERE id = :id")
     abstract suspend fun setServerTimestamp(id: Ulid, serverTimestamp: Instant): Int
@@ -542,3 +571,10 @@ abstract class MessageDao {
 
     // endregion
 }
+
+/** An incoming message as a receipt refers to it. */
+data class ReceivedMessageRef(
+    @ColumnInfo(name = "id") val id: Ulid,
+    @ColumnInfo(name = "chat_id") val chatId: Ulid,
+    @ColumnInfo(name = "sender_user_id") val senderUserId: String,
+)

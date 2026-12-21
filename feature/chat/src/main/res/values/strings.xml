@@ -258,6 +258,7 @@
     <string name="chat_key_change_accept">Accept</string>
     <string name="chat_key_change_view">View</string>
     <string name="chat_notice_marked_verified">You marked your safety number with %1$s as verified</string>
+    <string name="chat_notice_pending">Waiting for a message from %1$s. This may take a while.</string>
     <string name="chat_notice_marked_unverified">You marked your safety number with %1$s as not verified</string>
     <string name="chat_notice_safety_number">Your safety number with %1$s changed</string>
     <string name="chat_notice_safety_number_verified">Your safety number with %1$s changed. You had verified it: compare it again before sharing anything sensitive.</string>

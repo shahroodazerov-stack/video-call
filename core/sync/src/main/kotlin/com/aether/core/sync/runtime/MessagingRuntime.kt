@@ -9,6 +9,8 @@ import com.aether.core.sync.location.LiveLocationRepository
 import com.aether.core.sync.outbox.OutboxProcessor
 import com.aether.core.sync.prekey.SessionBootstrapper
 import com.aether.core.sync.profile.ProfileSharing
+import com.aether.core.sync.receipts.ReceiptProcessor
+import com.aether.core.sync.recovery.MessageResender
 import com.aether.core.sync.work.SyncWorkScheduler
 import dagger.Lazy
 import javax.inject.Inject
@@ -25,6 +27,8 @@ import kotlinx.coroutines.launch
  *   only [SessionBootstrapper] fetches the prekey bundles that create them;
  * - photos, videos and voice notes stay queued: [PendingMediaReleaser] hands them to the outbox once uploaded;
  * - typing and online indicators from others are never applied ([PresenceRepository.start]);
+ * - our messages never get their second tick or turn blue ([ReceiptProcessor.start]);
+ * - a contact who could not decrypt a message never gets it again ([MessageResender.start]);
  * - contacts never receive our name, about and photo ([ProfileSharing.start]);
  * - the background outbox flush is not armed while rows wait ([SyncWorkScheduler.watchOutbox]);
  * - scheduled sends, disappearing-message deletions and live-location shares lose their timers after a process
@@ -43,6 +47,8 @@ class MessagingRuntime @Inject constructor(
     private val expirations: Lazy<ExpirationScheduler>,
     private val liveLocations: Lazy<LiveLocationRepository>,
     private val profiles: Lazy<ProfileSharing>,
+    private val receipts: Lazy<ReceiptProcessor>,
+    private val resender: Lazy<MessageResender>,
 ) {
     fun start(scope: CoroutineScope) {
         // Subscribed before the outbox loop first drains: the request stream does not replay.
@@ -51,12 +57,17 @@ class MessagingRuntime @Inject constructor(
         pendingMedia.get().start(scope)
         presence.get().start(scope)
         profiles.get().start(scope)
+        resender.get().start(scope)
+        receipts.get().start(scope)
         work.get().watchOutbox(scope)
         scope.launch { rearmTimers() }
     }
 
-    /** Each timer is re-armed on its own: one that fails (a storage error) must not leave the others unarmed. */
-    internal suspend fun rearmTimers() {
+    /**
+     * Also for rows that did not come from this device's own actions (a restored backup). Each timer is re-armed on its
+     * own: one that fails (a storage error) must not leave the others unarmed.
+     */
+    suspend fun rearmTimers() {
         step("scheduled sends") { scheduledSends.get().rearm() }
         step("message expirations") { expirations.get().rearm() }
         step("live location") { liveLocations.get().resume() }

@@ -8,6 +8,7 @@ import com.aether.core.crypto.session.SessionManager
 import com.aether.core.database.dao.DeviceDao
 import com.aether.core.network.relay.DeviceCredentials
 import com.aether.core.proto.wire.CallSignal
+import com.aether.core.sync.inbound.isBrokenSession
 import com.aether.core.sync.outbox.DeviceAddress
 import com.aether.core.sync.prekey.SessionBootstrapper
 import com.google.protobuf.ByteString
@@ -38,6 +39,8 @@ class CallSignalCipher(
     private val devices: DeviceDao,
     private val bootstrapper: SessionBootstrapper,
     private val credentials: DeviceCredentials,
+    /** Called with the sender and call id of a signal no session here can read, so that the next one can be. */
+    private val onUnreadable: suspend (ProtocolAddress, Ulid) -> Unit = { _, _ -> },
 ) {
     /** The wire signals to send for [signal]: itself when it carries no secrets, else one sealed copy per device. */
     suspend fun seal(signal: CallSignal): List<CallSignal> {
@@ -73,6 +76,8 @@ class CallSignalCipher(
         val inner = try {
             CallSignal.parseFrom(sessions.decrypt(sender, sealed.toByteArray()))
         } catch (e: CryptoException) {
+            val callId = signal.callId.takeIf { it.size() == Ulid.BYTES }?.let { Ulid.fromBytes(it.toByteArray()) }
+            if (callId != null && e.isBrokenSession()) onUnreadable(sender, callId)
             throw RejectedSignal("decrypt ${e.javaClass.simpleName}", e)
         } catch (e: InvalidProtocolBufferException) {
             throw RejectedSignal("malformed plaintext", e)

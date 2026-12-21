@@ -31,7 +31,7 @@ sealed interface ChatPreview {
 
 enum class NoticeKind {
     TimerOn, TimerOff, Created, Added, AddedYou, Removed, Left, RoleChanged, Renamed, IconChanged, DescriptionChanged,
-    SafetyNumberChanged, MarkedVerified, MarkedUnverified,
+    SafetyNumberChanged, MarkedVerified, MarkedUnverified, MessagePending,
 }
 
 enum class ActivityKind { Typing, RecordingVoice, RecordingVideo }

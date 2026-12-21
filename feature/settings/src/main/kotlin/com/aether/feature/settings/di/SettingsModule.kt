@@ -5,10 +5,12 @@ import com.aether.core.common.diagnostics.CrashReportStore
 import com.aether.core.common.dispatchers.AetherDispatchers
 import com.aether.core.common.time.Clock
 import com.aether.core.crypto.backup.BackupEngine
+import com.aether.core.crypto.backup.BackupRestoreSink
 import com.aether.core.crypto.backup.BackupRestorer
 import com.aether.core.crypto.di.CryptoStorage
 import com.aether.core.crypto.keystore.SecureBlobStore
 import com.aether.core.database.prefs.BackupPreferencesRepository
+import com.aether.core.sync.runtime.MessagingRuntime
 import com.aether.feature.settings.backup.BackupCoordinator
 import com.aether.feature.settings.backup.BackupCredentialVault
 import com.aether.feature.settings.backup.BackupScheduler
@@ -70,6 +72,7 @@ object SettingsModule {
 
     @Provides
     @Singleton
+    @Suppress("LongParameterList")
     fun provideBackupCoordinator(
         vault: BackupCredentialVault,
         preferences: BackupPreferencesRepository,
@@ -78,7 +81,11 @@ object SettingsModule {
         scheduler: BackupScheduler,
         clock: Clock,
         dispatchers: AetherDispatchers,
-    ): BackupCoordinator = BackupCoordinator(vault, preferences, engine, restorer, scheduler, clock, dispatchers)
+        restoreSink: Provider<BackupRestoreSink>,
+        messaging: Provider<MessagingRuntime>,
+    ): BackupCoordinator = BackupCoordinator(
+        vault, preferences, engine, restorer, scheduler, clock, dispatchers, restoreSink, onRestored = { messaging.get().rearmTimers() },
+    )
 }
 
 @Module

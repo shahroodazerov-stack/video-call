@@ -2,6 +2,7 @@ package com.aether.core.webrtc.session
 
 import com.aether.core.common.dispatchers.AetherDispatchers
 import com.aether.core.common.hexToBytes
+import com.aether.core.common.id.Ulid
 import com.aether.core.common.id.UlidGenerator
 import com.aether.core.common.log.SafeLogger
 import com.aether.core.common.time.Clock
@@ -104,6 +105,9 @@ class CallManager internal constructor(
     private var listenJob: Job? = null
     private var startedAt = 0L
 
+    /** Calls this device already showed, screened or logged, newest last; a hangup for any other call is a missed one. */
+    private val known = LinkedHashSet<String>()
+
     init {
         registry?.events = this
     }
@@ -115,7 +119,7 @@ class CallManager internal constructor(
     }
 
     /** One malformed or unexpected signal is dropped; it must not end listening for every later call. */
-    private fun routeSafely(signal: CallSignal) {
+    private suspend fun routeSafely(signal: CallSignal) {
         try {
             route(signal)
         } catch (e: CancellationException) {
@@ -128,7 +132,8 @@ class CallManager internal constructor(
     fun startCall(peerUserId: ByteArray, video: Boolean): Job = scope.launch {
         if (_activeCall.value?.state?.value?.isActive == true) return@launch
         val peer = CallPeer(peerUserId, deps.peerResolver.displayName(peerUserId))
-        val controller = newController(deps.ids.next().toBytes(), CallDirectionKind.OUTGOING, peer, video, remoteDevice = 0)
+        val callId = deps.ids.next().toBytes().also(::remember)
+        val controller = newController(callId, CallDirectionKind.OUTGOING, peer, video, remoteDevice = 0)
         if (!system.placeOutgoing(TelecomCallInfo(controller.callIdHex, peerUserId.hex(), peer.displayName, video, false))) {
             SafeLogger.w(TAG) { "telecom unavailable; continuing without system integration" }
         }
@@ -138,7 +143,8 @@ class CallManager internal constructor(
 
     // ------------------------------------------------------------------------------------- signal routing
 
-    private fun route(signal: CallSignal) {
+    /** Runs to completion before the next signal: a hangup or candidate right behind its offer must find the call. */
+    private suspend fun route(signal: CallSignal) {
         if (signal.payloadCase == CallSignal.PayloadCase.TURN_CREDENTIALS) return
         val callId = signal.callId.toByteArray()
         val active = _activeCall.value
@@ -146,11 +152,43 @@ class CallManager internal constructor(
             active.onSignal(signal)
             return
         }
-        if (signal.payloadCase != CallSignal.PayloadCase.OFFER) return
-        scope.launch { onIncomingOffer(signal, callId) }
+        when (signal.payloadCase) {
+            CallSignal.PayloadCase.OFFER -> onIncomingOffer(signal, callId)
+            CallSignal.PayloadCase.HANGUP -> onUnknownHangup(signal, callId)
+            else -> Unit
+        }
+    }
+
+    /**
+     * The caller gave up on a call this device never rang for (it was off, or offline past the offer's lifetime): the
+     * gateway keeps the hangup, and it becomes a missed call.
+     */
+    private suspend fun onUnknownHangup(signal: CallSignal, callId: ByteArray) {
+        val reason = signal.hangup.reason
+        if (reason != CallSignal.HangupDetail.Reason.TIMEOUT && reason != CallSignal.HangupDetail.Reason.NORMAL) return
+        val fromUser = signal.fromUser.toByteArray()
+        if (fromUser.contentEquals(deps.identity.userId) || !remember(callId)) return
+        if (deps.peerResolver.screen(fromUser) == CallScreening.DROP) return
+        val peer = CallPeer(fromUser, deps.peerResolver.displayName(fromUser))
+        val missed = CallSessionController(callId, CallDirectionKind.INCOMING, peer, false, sessionDeps(), signal.fromDevice)
+        notifyEnded(missed, CallEndReason.MISSED, placedAt(callId))
+    }
+
+    /** When a call was placed: call ids are ULIDs made by the caller. Never later than now. */
+    private fun placedAt(callId: ByteArray): Long {
+        val now = deps.clock.nowMillis()
+        return if (callId.size == Ulid.BYTES) Ulid.fromBytes(callId).timestampMillis.coerceAtMost(now) else now
+    }
+
+    /** False if [callId] was already known. */
+    private fun remember(callId: ByteArray): Boolean {
+        if (!known.add(callId.hex())) return false
+        if (known.size > KNOWN_CALLS) known.remove(known.first())
+        return true
     }
 
     private suspend fun onIncomingOffer(offer: CallSignal, callId: ByteArray) {
+        if (!remember(callId)) return
         val fromUser = offer.fromUser.toByteArray()
         val peer = CallPeer(fromUser, deps.peerResolver.displayName(fromUser))
         val busy = _activeCall.value?.state?.value?.isActive == true
@@ -362,6 +400,7 @@ class CallManager internal constructor(
 
     companion object {
         private const val TAG = "CallManager"
+        private const val KNOWN_CALLS = 64
 
         /** Parses a hex call id from intents / notifications. */
         fun callIdBytes(callIdHex: String): ByteArray = callIdHex.hexToBytes()

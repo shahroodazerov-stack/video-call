@@ -4,6 +4,7 @@ import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
+import kotlinx.coroutines.runBlocking
 import org.unifiedpush.android.connector.FailedReason
 import org.unifiedpush.android.connector.PushService
 import org.unifiedpush.android.connector.data.PushEndpoint
@@ -16,8 +17,10 @@ class AetherFirebaseMessagingService : FirebaseMessagingService() {
 
     @Inject lateinit var tokens: PushTokens
 
+    /** Runs on Firebase's own thread. Returning would let Android stop the process, so it waits for the catch-up. */
     override fun onMessageReceived(message: RemoteMessage) {
-        wake.onWake()
+        val job = wake.onWake()
+        runBlocking { job.join() }
     }
 
     override fun onNewToken(token: String) {

@@ -56,6 +56,12 @@ class FakePeerSession(val config: PeerSessionConfig) : PeerSession {
         log += "remoteAnswer($sdp)"
     }
 
+    var remoteParticipant = config.remoteParticipantId
+    override fun bindParticipant(participantId: String) {
+        remoteParticipant = participantId
+        log += "participant(${participantId.substringAfterLast(':')})"
+    }
+
     override fun addRemoteCandidate(candidate: IceCandidateSpec) {
         remoteCandidates += candidate
     }

@@ -20,4 +20,6 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.service)
     implementation(libs.kotlinx.collections.immutable)
+
+    androidTestImplementation(libs.androidx.test.rules)
 }

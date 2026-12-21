@@ -23,10 +23,16 @@ class ReceivedCallKey(val senderUser: String, val senderDevice: Int, val envelop
 
 /**
  * Hand-off point between the inbound pipeline and the calling engine: call keys are never stored as chat messages
- * (they would outlive the call); the applier delivers them here and the call layer collects [keys].
+ * (they would outlive the call); the applier delivers them here and the call layer collects [keys]. The last few are
+ * replayed to a new collector: the caller's key usually arrives before the call that needs it exists on this device
+ * (the offer and the key travel separately), and each call takes only the keys that carry its own id.
  */
 class CallKeyInbox {
-    private val _keys = MutableSharedFlow<ReceivedCallKey>(extraBufferCapacity = BUFFER, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    private val _keys = MutableSharedFlow<ReceivedCallKey>(
+        replay = REPLAY,
+        extraBufferCapacity = BUFFER,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
 
     val keys: SharedFlow<ReceivedCallKey> = _keys.asSharedFlow()
 
@@ -37,6 +43,7 @@ class CallKeyInbox {
 
     private companion object {
         const val BUFFER = 64
+        const val REPLAY = 16
         const val TAG = "CallKeyInbox"
     }
 }

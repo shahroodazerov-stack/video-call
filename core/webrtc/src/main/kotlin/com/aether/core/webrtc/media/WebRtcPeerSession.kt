@@ -55,6 +55,7 @@ import livekit.org.webrtc.MediaStream
 import livekit.org.webrtc.MediaStreamTrack
 import livekit.org.webrtc.PeerConnection
 import livekit.org.webrtc.RtpReceiver
+import livekit.org.webrtc.RtpSender
 import livekit.org.webrtc.RtpTransceiver
 import livekit.org.webrtc.ScreenCapturerAndroid
 import livekit.org.webrtc.SdpObserver
@@ -92,10 +93,15 @@ class WebRtcPeerSession(
 
     private val audioSource: AudioSource = provider.createAudioSource(apm)
     private val audioTrack: AudioTrack = factory.createAudioTrack(AUDIO_TRACK_ID, audioSource)
-    private val audioTransceiver: RtpTransceiver = pc.addTransceiver(
-        audioTrack,
-        RtpTransceiver.RtpTransceiverInit(RtpTransceiver.RtpTransceiverDirection.SEND_RECV, listOf(STREAM_ID)),
-    )
+
+    /**
+     * `addTrack`, not `addTransceiver`: only a transceiver made by `addTrack` is matched with the audio section of an
+     * offer applied later. With `addTransceiver` the callee's microphone stayed on a transceiver of its own that the
+     * answer never mentioned, and the answer was receive-only.
+     */
+    private val audioSender: RtpSender = pc.addTrack(audioTrack, listOf(STREAM_ID))
+    private var remoteParticipantId = config.remoteParticipantId
+    private val decrypting = HashSet<String>()
     private var videoTransceiver: RtpTransceiver? = null
     private var camera: CameraVideoCapturer? = null
     private var surfaceHelper: SurfaceTextureHelper? = null
@@ -117,7 +123,7 @@ class WebRtcPeerSession(
     )
 
     init {
-        cryptors.encryptSender(audioTransceiver.sender, config.localParticipantId, localKeyIndex())
+        cryptors.encryptSender(audioSender, config.localParticipantId, localKeyIndex())
         config.keyRing.addListener { key -> if (key.participantId == config.localParticipantId) cryptors.useSenderKeyIndex(key.keyIndex) }
         dataChannel.registerObserver(object : DataChannel.Observer {
             override fun onBufferedAmountChange(previousAmount: Long) = Unit
@@ -156,6 +162,10 @@ class WebRtcPeerSession(
     override suspend fun setRemoteOffer(sdp: String) = setRemote(SessionDescription.Type.OFFER, sdp)
 
     override suspend fun setRemoteAnswer(sdp: String) = setRemote(SessionDescription.Type.ANSWER, sdp)
+
+    override fun bindParticipant(participantId: String) {
+        remoteParticipantId = participantId
+    }
 
     private suspend fun setRemote(type: SessionDescription.Type, sdp: String) {
         awaitSet { pc.setRemoteDescription(it, SessionDescription(type, sdp)) }
@@ -222,7 +232,7 @@ class WebRtcPeerSession(
 
     override fun applyAudio(opus: OpusParameters, profile: CallNetworkProfile) {
         this.opus = opus
-        audioTransceiver.sender.applyAudioPlan(AudioEncodingPlan.of(opus, profile, redEnabled = true))
+        audioSender.applyAudioPlan(AudioEncodingPlan.of(opus, profile, redEnabled = true))
     }
 
     override fun applyNetworkProfile(profile: CallNetworkProfile) {
@@ -316,6 +326,15 @@ class WebRtcPeerSession(
         val transceiver = videoTransceiver
         if (transceiver == null) {
             if (!withVideo && !remoteDescriptionHasVideo()) return
+            // An offer with video already made a transceiver for its video section; ours must be that one, or the answer
+            // would not send our camera.
+            val offered = pc.transceivers.firstOrNull { it.mediaType == MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO && !it.isStopped }
+            if (offered != null) {
+                offered.setDirection(direction(withVideo))
+                cryptors.encryptSender(offered.sender, config.localParticipantId, localKeyIndex())
+                videoTransceiver = offered
+                return
+            }
             val init = RtpTransceiver.RtpTransceiverInit(direction(withVideo), listOf(STREAM_ID))
             videoTransceiver = pc.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO, init).also { created ->
                 cryptors.encryptSender(created.sender, config.localParticipantId, localKeyIndex())
@@ -396,7 +415,8 @@ class WebRtcPeerSession(
 
         override fun onTrack(transceiver: RtpTransceiver) {
             val receiver: RtpReceiver = transceiver.receiver
-            cryptors.decryptReceiver(receiver, config.remoteParticipantId)
+            // Renegotiation reports the same receiver again; it keeps the cryptor it has.
+            if (decrypting.add(receiver.id())) cryptors.decryptReceiver(receiver, remoteParticipantId)
             val track = receiver.track()
             if (track is VideoTrack) _videoTracks.value = _videoTracks.value.copy(remote = track)
         }

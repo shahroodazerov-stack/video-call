@@ -85,7 +85,8 @@ class SessionEnvelopeSealer(
             payload.recipients.distinct().filter { it != self }.forEach { user ->
                 val active = devices.activeDevices(user)
                 if (active.isEmpty()) undiscovered += DeviceAddress(user, DeviceAddress.ALL_DEVICES)
-                active.forEach { add(DeviceAddress(user, it.deviceId)) }
+                active.filter { payload.onlyDevice == 0 || it.deviceId == payload.onlyDevice }
+                    .forEach { add(DeviceAddress(user, it.deviceId)) }
             }
             if (payload.selfSync) {
                 devices.activeDevices(self).filter { it.deviceId != selfDevice }.forEach { add(DeviceAddress(self, it.deviceId)) }

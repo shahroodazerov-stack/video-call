@@ -8,6 +8,7 @@ import com.aether.feature.settings.accessibility.AccessibilityRoute
 import com.aether.feature.settings.accessibility.SettingsEnvironment
 import com.aether.feature.settings.appearance.ChatAppearanceRoute
 import com.aether.feature.settings.backup.BackupRoute
+import com.aether.feature.settings.backup.RestoreBackupRoute
 import com.aether.feature.settings.devices.LinkedDevicesRoute
 import com.aether.feature.settings.diagnostics.DiagnosticsRoute
 import com.aether.feature.settings.language.LanguageRoute
@@ -51,6 +52,9 @@ fun NavGraphBuilder.settingsGraph(navigator: AetherNavigator) {
     }
     composable<AetherDestination.Backup> {
         SettingsEnvironment { BackupRoute(onBack = navigator::back) }
+    }
+    composable<AetherDestination.RestoreBackup> {
+        SettingsEnvironment { RestoreBackupRoute(onDone = { navigator.navigate(AetherDestination.ProfileSetup) }) }
     }
     composable<AetherDestination.Language> {
         SettingsEnvironment { LanguageRoute(onBack = navigator::back) }

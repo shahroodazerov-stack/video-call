@@ -93,6 +93,7 @@ class MessageUiMapper(private val selfUserId: String, private val now: () -> Ins
                     SecurityNoticeUi(if (m.systemValue == 1L) SecurityNoticeKind.VERIFIED else SecurityNoticeKind.UNVERIFIED)
                 else -> null
             },
+            isPendingNotice = m.systemEvent == SystemEvent.MESSAGE_PENDING,
         )
     }
 
@@ -107,6 +108,7 @@ class MessageUiMapper(private val selfUserId: String, private val now: () -> Ins
             SystemEvent.GROUP_ICON_CHANGED -> GroupNoticeKind.ICON_CHANGED
             SystemEvent.GROUP_DESCRIPTION_CHANGED -> GroupNoticeKind.DESCRIPTION_CHANGED
             SystemEvent.NONE, SystemEvent.DISAPPEARING_TIMER, SystemEvent.SECURITY_CODE_CHANGED, SystemEvent.IDENTITY_VERIFIED,
+            SystemEvent.MESSAGE_PENDING,
             -> return null
         }
         val targets = if (kind == GroupNoticeKind.ADDED || kind == GroupNoticeKind.REMOVED || kind == GroupNoticeKind.ROLE_CHANGED) {

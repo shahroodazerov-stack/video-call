@@ -305,4 +305,41 @@ class CallManagerTest {
         runCurrent()
         assertFalse(system.notifications.last().screenSharing)
     }
+
+    private fun hangup(callId: ByteArray, reason: CallSignal.HangupDetail.Reason) =
+        incoming(callId) { setHangup(CallSignal.HangupDetail.newBuilder().setReason(reason)) }
+
+    @Test
+    fun `a caller who gave up while this phone was off becomes a missed call at the time of the call`() = managerTest { m ->
+        val placed = clock.nowMillis() - 600_000
+        val callId = UlidGenerator(FakeClock(placed)).next().toBytes()
+        transport.deliver(hangup(callId, CallSignal.HangupDetail.Reason.TIMEOUT))
+        transport.deliver(hangup(callId, CallSignal.HangupDetail.Reason.TIMEOUT))
+        runCurrent()
+        val missed = ended.single()
+        assertEquals(CallEndReason.MISSED, missed.reason)
+        assertEquals(placed, missed.startedAtMillis)
+        assertNull(m.activeCall.value)
+        assertTrue(transport.sent.isEmpty())
+    }
+
+    @Test
+    fun `a late hangup of a blocked caller or a refused call is not a missed call`() = managerTest { _ ->
+        transport.deliver(hangup(ByteArray(16) { 1 }, CallSignal.HangupDetail.Reason.ANSWERED_ELSEWHERE))
+        screening = CallScreening.DROP
+        transport.deliver(hangup(ByteArray(16) { 2 }, CallSignal.HangupDetail.Reason.NORMAL))
+        runCurrent()
+        assertTrue(ended.isEmpty())
+    }
+
+    @Test
+    fun `an offer and its hangup in one burst never leave the phone ringing`() = managerTest { m ->
+        val callId = ByteArray(16) { 7 }
+        transport.deliver(offer(callId))
+        transport.deliver(hangup(callId, CallSignal.HangupDetail.Reason.NORMAL))
+        transport.deliver(offer(callId))
+        runCurrent()
+        assertNull(m.activeCall.value)
+        assertEquals(CallEndReason.MISSED, ended.single().reason)
+    }
 }

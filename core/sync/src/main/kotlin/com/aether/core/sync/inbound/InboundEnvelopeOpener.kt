@@ -1,6 +1,11 @@
 package com.aether.core.sync.inbound
 
 import com.aether.core.crypto.CryptoException
+import com.aether.core.crypto.InvalidMessageException
+import com.aether.core.crypto.InvalidPreKeyException
+import com.aether.core.crypto.KeyStoreFailureException
+import com.aether.core.crypto.NoSessionException
+import com.aether.core.crypto.SealedMessageException
 import com.aether.core.crypto.identity.ProtocolAddress
 import com.aether.core.crypto.session.SessionManager
 import com.aether.core.network.codec.FrameCodecException
@@ -29,9 +34,26 @@ sealed interface Opened {
     /** Several messages sealed together ([com.aether.core.sync.outbox.EnvelopeBurst]); each item has its own id. */
     class Burst(override val envelope: EncryptedMessage, val items: List<Decrypted>) : Opened
 
-    /** Could not be opened; [reason] is a machine-readable code (never content). The envelope is still acknowledged. */
-    class Failed(override val envelope: EncryptedMessage, val reason: String) : Opened
+    /**
+     * Could not be opened; [reason] is a machine-readable code (never content). The envelope is still acknowledged.
+     * With [resend] the keys it needed are missing or out of step here, so sending it again under fresh ones helps;
+     * [author] is who to ask, where the envelope or its certificate names one.
+     */
+    class Failed(
+        override val envelope: EncryptedMessage,
+        val reason: String,
+        val resend: Boolean = false,
+        val author: ProtocolAddress? = null,
+    ) : Opened
 }
+
+/** Whether this failure means the session with the author is broken, rather than the message being bad or a repeat. */
+internal fun CryptoException.isBrokenSession(): Boolean =
+    this is NoSessionException || this is InvalidMessageException || this is InvalidPreKeyException
+
+/** The key store is locked or restarting: nothing is wrong with the message, so it must not be given up on. */
+internal fun CryptoException.isTemporary(): Boolean =
+    this is KeyStoreFailureException && reason == KeyStoreFailureException.Reason.UNAVAILABLE
 
 fun interface InboundEnvelopeOpener {
     suspend fun open(envelope: EncryptedMessage): Opened
@@ -67,11 +89,13 @@ class SessionEnvelopeOpener(
             return Opened.Failed(envelope, "UNSUPPORTED_TYPE_${envelope.type.number}")
         }
         if (envelope.senderDevice !in 1..ProtocolAddress.MAX_DEVICE_ID) return Opened.Failed(envelope, "BAD_DEVICE")
+        val author = ProtocolAddress(sender.toString(), envelope.senderDevice)
         return try {
-            val plaintext = sessions.decrypt(ProtocolAddress(sender.toString(), envelope.senderDevice), envelope.ciphertext.toByteArray())
+            val plaintext = sessions.decrypt(author, envelope.ciphertext.toByteArray())
             decodeOpened(envelope, sender.toString(), envelope.senderDevice, compressor.decode(plaintext))
         } catch (e: CryptoException) {
-            Opened.Failed(envelope, "DECRYPT_${e.javaClass.simpleName}")
+            if (e.isTemporary()) throw e
+            Opened.Failed(envelope, "DECRYPT_${e.javaClass.simpleName}", resend = e.isBrokenSession(), author = author)
         } catch (_: FrameCodecException) {
             Opened.Failed(envelope, "CODEC")
         } catch (_: InvalidProtocolBufferException) {
@@ -88,7 +112,12 @@ class SessionEnvelopeOpener(
         } else {
             decodeOpened(envelope, opened.sender.name, opened.sender.deviceId, compressor.decode(opened.plaintext))
         }
+    } catch (e: SealedMessageException) {
+        if (e.cause.isTemporary()) throw e
+        val author = ProtocolAddress(e.senderAccountId, e.senderDeviceId)
+        Opened.Failed(envelope, "DECRYPT_${e.cause.javaClass.simpleName}", resend = e.cause.isBrokenSession(), author = author)
     } catch (e: CryptoException) {
+        if (e.isTemporary()) throw e
         Opened.Failed(envelope, "UNSEAL_${e.javaClass.simpleName}")
     } catch (_: FrameCodecException) {
         Opened.Failed(envelope, "CODEC")

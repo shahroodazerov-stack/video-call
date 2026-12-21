@@ -150,7 +150,7 @@ private fun ConfirmStep(typed: String, onTyped: (String) -> Unit, error: Boolean
 }
 
 @Composable
-private fun RecoveryKeyField(value: String, onValueChange: (String) -> Unit, error: Boolean, tag: String) {
+internal fun RecoveryKeyField(value: String, onValueChange: (String) -> Unit, error: Boolean, tag: String) {
     SettingsTextField(
         value = value,
         onValueChange = onValueChange,
