@@ -920,7 +920,7 @@ mod tests {
                     let at = (rng(&mut s) as usize) % buf.len();
                     buf[at] ^= 1 << (rng(&mut s) % 8);
                 }
-                if rng(&mut s) % 8 == 0 {
+                if rng(&mut s).is_multiple_of(8) {
                     let cut = (rng(&mut s) as usize) % buf.len();
                     buf.truncate(cut);
                 }

@@ -540,10 +540,10 @@ impl Shared {
         now_ms: i64,
         out: &mut Vec<u8>,
     ) {
-        if let Some(v) = msg.get(attr::REQUESTED_ADDRESS_FAMILY) {
-            if v.len() != 4 || v[0] != family_of(a.relayed) {
-                return self.error(out, msg, 443, Some(auth));
-            }
+        if let Some(v) = msg.get(attr::REQUESTED_ADDRESS_FAMILY)
+            && (v.len() != 4 || v[0] != family_of(a.relayed))
+        {
+            return self.error(out, msg, 443, Some(auth));
         }
         let Some(lifetime) = self.desired_lifetime(msg) else {
             return self.error(out, msg, 400, Some(auth));

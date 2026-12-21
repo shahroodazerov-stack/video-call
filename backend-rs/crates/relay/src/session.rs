@@ -130,10 +130,10 @@ impl Seen {
             return false;
         }
         self.ring.push_back(id.0);
-        if self.ring.len() > DEDUPE_WINDOW {
-            if let Some(old) = self.ring.pop_front() {
-                self.set.remove(&old);
-            }
+        if self.ring.len() > DEDUPE_WINDOW
+            && let Some(old) = self.ring.pop_front()
+        {
+            self.set.remove(&old);
         }
         true
     }
@@ -379,7 +379,7 @@ impl Session<'_> {
                 return e(Code::BadFrame, "fan-out requires a SENDER_KEY envelope");
             }
             let list = &m.fanout_recipients;
-            if list.len() % 16 != 0 || list.len() / 16 > MAX_FANOUT {
+            if !list.len().is_multiple_of(16) || list.len() / 16 > MAX_FANOUT {
                 return e(Code::BadFrame, "fanout_recipients must be at most 1024 16-byte ids");
             }
             if m.recipient_device != 0 || m.flags & FLAG_EPHEMERAL != 0 {
@@ -390,14 +390,14 @@ impl Session<'_> {
             };
             let sender = (m.flags & FLAG_SENDER_HIDDEN == 0).then_some(self.p);
             let frame = deliver_frame(raw, &m, &[2, 3, 8, 13], sender, now as u64);
-            let mut seen: Vec<&[u8]> = Vec::with_capacity(list.len() / 16);
+            let mut seen: Vec<&[u8; 16]> = Vec::with_capacity(list.len() / 16);
             let (mut live, mut queued, mut full) = (0u32, 0u32, false);
-            for user in list.chunks_exact(16) {
+            for user in list.as_chunks::<16>().0 {
                 if seen.contains(&user) {
                     continue;
                 }
                 seen.push(user);
-                let user = ulid(user);
+                let user = Ulid(*user);
                 let devices = self.relay.devices_of(user, 0, Some(self.p))?;
                 if devices.is_empty() {
                     continue;
@@ -440,7 +440,7 @@ impl Session<'_> {
 
     /// §5.3.
     async fn on_ack(&mut self, a: wire::AckBatch, seq: u32) -> Replies {
-        if a.message_ids.len() % 16 != 0 || a.message_ids.len() / 16 > MAX_ACK_IDS {
+        if !a.message_ids.len().is_multiple_of(16) || a.message_ids.len() / 16 > MAX_ACK_IDS {
             return Ok(vec![error_frame(
                 Code::BadFrame,
                 "message_ids must be concatenated 16-byte ids (max 1000)",
@@ -448,7 +448,7 @@ impl Session<'_> {
             )]);
         }
         if a.kind == ACK_SERVER_DELIVERY {
-            let ids: Vec<Ulid> = a.message_ids.chunks_exact(16).map(ulid).collect();
+            let ids: Vec<Ulid> = a.message_ids.as_chunks::<16>().0.iter().map(|b| Ulid(*b)).collect();
             self.relay.store.ack(self.p.user_id, self.p.device_id, &ids).await?;
             return Ok(vec![Vec::new()]);
         }

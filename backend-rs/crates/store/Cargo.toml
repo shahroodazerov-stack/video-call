@@ -3,8 +3,7 @@ name = "aether-store"
 description = "Embedded ACID persistence of the Aether gateway (accounts, prekeys, mailbox, media metadata, directory) on redb, with a single group-commit writer thread."
 version.workspace = true
 edition.workspace = true
-# redb 5 needs Rust 1.90; the rest of the workspace builds with 1.85.
-rust-version = "1.90"
+rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 

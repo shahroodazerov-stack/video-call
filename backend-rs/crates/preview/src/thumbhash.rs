@@ -136,7 +136,7 @@ pub fn thumb_hash(w: usize, h: usize, rgba: &[u8]) -> Result<Vec<u8>, ThumbHashE
     }
     let n = w * h;
     let (mut avg_r, mut avg_g, mut avg_b, mut avg_a) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
-    for px in rgba.chunks_exact(4) {
+    for px in rgba.as_chunks::<4>().0 {
         let alpha = f64::from(px[3]) / 255.0;
         avg_r += alpha / 255.0 * f64::from(px[0]);
         avg_g += alpha / 255.0 * f64::from(px[1]);
@@ -157,7 +157,7 @@ pub fn thumb_hash(w: usize, h: usize, rgba: &[u8]) -> Result<Vec<u8>, ThumbHashE
     let mut p = Vec::with_capacity(n);
     let mut q = Vec::with_capacity(n);
     let mut a = Vec::with_capacity(if has_alpha { n } else { 0 });
-    for px in rgba.chunks_exact(4) {
+    for px in rgba.as_chunks::<4>().0 {
         let alpha = f64::from(px[3]) / 255.0;
         let r = avg_r * (1.0 - alpha) + alpha / 255.0 * f64::from(px[0]);
         let g = avg_g * (1.0 - alpha) + alpha / 255.0 * f64::from(px[1]);

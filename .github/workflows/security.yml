@@ -73,6 +73,19 @@ jobs:
           go install golang.org/x/vuln/cmd/govulncheck@latest
           "$(go env GOPATH)/bin/govulncheck" ./...
 
+  rust-audit:
+    name: Rust dependency advisory audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+      # RustSec advisories against backend-rs/Cargo.lock; the weekly schedule catches advisories published after a merge.
+      - name: cargo audit
+        working-directory: backend-rs
+        run: cargo audit --deny warnings
+
   gradle-dependency-graph:
     name: Submit Gradle dependency graph
     if: github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)

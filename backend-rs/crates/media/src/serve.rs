@@ -150,10 +150,10 @@ pub fn decide(method: &Method, h: &HeaderMap, size: u64, etag: &str, modified: i
     let mut c = check_etags(header(h, "if-match"), etag, true);
     if c == Cond::None {
         let ius = header(h, "if-unmodified-since");
-        if !ius.is_empty() {
-            if let Some(t) = httpdate::parse(ius) {
-                c = if modified <= t { Cond::True } else { Cond::False };
-            }
+        if !ius.is_empty()
+            && let Some(t) = httpdate::parse(ius)
+        {
+            c = if modified <= t { Cond::True } else { Cond::False };
         }
     }
     if c == Cond::False {
@@ -165,10 +165,10 @@ pub fn decide(method: &Method, h: &HeaderMap, size: u64, etag: &str, modified: i
         }
         Cond::None if get_or_head => {
             let ims = header(h, "if-modified-since");
-            if let Some(t) = (!ims.is_empty()).then(|| httpdate::parse(ims)).flatten() {
-                if modified <= t {
-                    return Decision::NotModified;
-                }
+            if let Some(t) = (!ims.is_empty()).then(|| httpdate::parse(ims)).flatten()
+                && modified <= t
+            {
+                return Decision::NotModified;
             }
         }
         _ => {}

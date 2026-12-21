@@ -145,7 +145,7 @@ impl Nonces {
             return NonceCheck::Invalid;
         }
         let mut raw = [0u8; 20];
-        for (i, pair) in nonce.chunks_exact(2).enumerate() {
+        for (i, pair) in nonce.as_chunks::<2>().0.iter().enumerate() {
             match (unhex(pair[0]), unhex(pair[1])) {
                 (Some(h), Some(l)) => raw[i] = (h << 4) | l,
                 _ => return NonceCheck::Invalid,
