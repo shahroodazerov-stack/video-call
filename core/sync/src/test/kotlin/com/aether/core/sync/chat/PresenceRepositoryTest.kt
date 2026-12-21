@@ -14,10 +14,12 @@ import com.aether.core.proto.wire.ServerFrame
 import com.aether.core.proto.wire.presenceUpdate
 import com.aether.core.sync.testing.ChatHarness
 import com.aether.core.sync.testing.Fixtures
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -41,6 +43,7 @@ class PresenceRepositoryTest {
         h.db.userDao(),
         h.addressing,
         h.clock,
+        audience = { listOf(Fixtures.PEER) },
     )
     private val peer = Fixtures.PEER
 
@@ -179,4 +182,43 @@ class PresenceRepositoryTest {
 
     private suspend fun receiptIdFor(messageId: Ulid): Ulid =
         h.db.outboxDao().ready(h.fx.now().plusSeconds(3_600), limit = 10).single { it.targetMessageId == messageId }.id
+
+    @Test
+    fun foregroundIsAnnouncedOnEveryConnectionAndBackgroundAsOffline(): Unit = runBlocking {
+        val own = mutableListOf<PresenceUpdate>()
+        val announcements = MutableStateFlow<Boolean?>(null)
+        val announcing = PresenceRepository(
+            MutableSharedFlow(),
+            { update -> own += update; true },
+            profile,
+            privacy,
+            h.db.userDao(),
+            h.addressing,
+            h.clock,
+            announcements,
+            audience = { h.db.chatDao().recentDirectPeers(PresenceRepository.ONLINE_AUDIENCE) },
+        )
+        h.fx.seedChat(h.db)
+        val job = announcing.start(this)
+        suspend fun awaitStates(vararg states: PresenceUpdate.State) = withTimeout(5_000) {
+            while (own.map { it.state } != states.toList()) delay(10)
+        }
+
+        announcements.value = true
+        awaitStates(PresenceUpdate.State.ONLINE)
+        announcements.value = false
+        awaitStates(PresenceUpdate.State.ONLINE, PresenceUpdate.State.OFFLINE)
+        assertTrue("last seen travels with the offline update", own.last().lastSeen > 0)
+        assertTrue("addressed to the 1:1 peer", own.all { it.chatId == Ulid.parse(peer).toByteString() })
+
+        announcements.value = true
+        awaitStates(PresenceUpdate.State.ONLINE, PresenceUpdate.State.OFFLINE, PresenceUpdate.State.ONLINE)
+        // Disconnected: nothing to send. Reconnecting while still in the foreground announces online again.
+        announcements.value = null
+        delay(50)
+        assertEquals(3, own.size)
+        announcements.value = true
+        awaitStates(PresenceUpdate.State.ONLINE, PresenceUpdate.State.OFFLINE, PresenceUpdate.State.ONLINE, PresenceUpdate.State.ONLINE)
+        job.cancel()
+    }
 }

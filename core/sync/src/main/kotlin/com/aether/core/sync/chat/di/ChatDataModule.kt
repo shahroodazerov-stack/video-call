@@ -5,10 +5,13 @@ import androidx.work.WorkManager
 import com.aether.core.common.dispatchers.AetherDispatchers
 import com.aether.core.common.time.Clock
 import com.aether.core.database.dao.AttachmentDao
+import com.aether.core.database.dao.ChatDao
 import com.aether.core.database.dao.MessageDao
 import com.aether.core.database.dao.StarDao
 import com.aether.core.database.dao.UserDao
 import com.aether.core.network.nqe.NetworkQualityEstimator
+import com.aether.core.network.relay.AppVisibility
+import com.aether.core.network.relay.ConnectionState
 import com.aether.core.network.relay.RelayClient
 import com.aether.core.network.scheduler.PriorityFrameScheduler
 import com.aether.core.sync.chat.ChatAddressing
@@ -37,6 +40,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
+import kotlinx.coroutines.flow.combine
 
 /**
  * Chat data layer (Phases 089–109). `:app` additionally starts [PendingMediaReleaser.start] and
@@ -109,6 +113,8 @@ abstract class ChatDataModule {
             users: UserDao,
             addressing: ChatAddressing,
             clock: Clock,
+            visibility: AppVisibility,
+            chats: ChatDao,
         ): PresenceRepository = PresenceRepository(
             relay.presence,
             scheduler::presence,
@@ -117,6 +123,10 @@ abstract class ChatDataModule {
             users,
             addressing,
             clock,
+            announcements = combine(relay.state, visibility.foreground) { state, foreground ->
+                foreground.takeIf { state is ConnectionState.Connected }
+            },
+            audience = { chats.recentDirectPeers(PresenceRepository.ONLINE_AUDIENCE) },
         )
     }
 }

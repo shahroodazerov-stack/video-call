@@ -488,7 +488,9 @@ impl Session<'_> {
             user_id: Bytes::copy_from_slice(&self.p.user_id.0),
             state: u.state,
             chat_id: u.chat_id,
-            last_seen: self.now() as u64,
+            // The server's clock replaces the client's (no back-dating), but only when the client chose to share a
+            // last-seen time: a zero means "hidden" and must stay zero.
+            last_seen: if u.last_seen == 0 { 0 } else { self.now() as u64 },
         };
         let devices = self.relay.devices_of(chat, 0, Some(self.p))?;
         if !devices.is_empty() {

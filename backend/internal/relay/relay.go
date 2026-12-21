@@ -593,7 +593,11 @@ func (r *Relay) handlePresence(ctx context.Context, p auth.Principal, u *wire.Pr
 		// Without a conversation scope there is nobody to tell (the server keeps no contact graph).
 		return []*wire.ServerFrame{{}}, nil
 	}
-	out := &wire.PresenceUpdate{UserId: p.UserID.Bytes(), State: u.GetState(), ChatId: u.GetChatId(), LastSeen: uint64(r.cfg.Now().UnixMilli())}
+	out := &wire.PresenceUpdate{UserId: p.UserID.Bytes(), State: u.GetState(), ChatId: u.GetChatId()}
+	// The server clock replaces the client's, but only when the client shared a last-seen time (zero means hidden).
+	if u.GetLastSeen() != 0 {
+		out.LastSeen = uint64(r.cfg.Now().UnixMilli())
+	}
 	devices, err := r.devicesOf(ctx, chat, 0, &p)
 	if err != nil {
 		return nil, err

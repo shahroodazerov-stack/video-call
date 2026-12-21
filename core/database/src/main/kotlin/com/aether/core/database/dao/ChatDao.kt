@@ -34,6 +34,17 @@ abstract class ChatDao {
     @Query("SELECT * FROM chats WHERE type = 1 AND peer_user_id = :peerUserId")
     abstract suspend fun findDirectChat(peerUserId: String): ChatEntity?
 
+    /**
+     * Peers of the most recently active accepted 1:1 chats, excluding blocked users: who our own online/offline
+     * presence is announced to.
+     */
+    @Query(
+        "SELECT c.peer_user_id FROM chats c LEFT JOIN users u ON u.id = c.peer_user_id " +
+            "WHERE c.type = 1 AND c.peer_user_id IS NOT NULL AND c.is_request = 0 AND COALESCE(u.is_blocked, 0) = 0 " +
+            "ORDER BY c.last_message_at IS NULL, c.last_message_at DESC LIMIT :limit",
+    )
+    abstract suspend fun recentDirectPeers(limit: Int): List<String>
+
     /** Returns the 1:1 chat with [peerUserId], creating it from [create] when absent (race-free). */
     @Transaction
     open suspend fun getOrCreateDirectChat(peerUserId: String, create: () -> ChatEntity): ChatEntity =

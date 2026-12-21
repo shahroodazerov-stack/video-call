@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
@@ -105,6 +106,16 @@ class PresenceRepository(
     private val users: UserDao,
     private val addressing: ChatAddressing,
     private val clock: Clock,
+    /**
+     * What to announce about ourselves: true while the app is in the foreground, false in the background, null while
+     * the relay is not connected (nothing can be sent, and the server already treats a dropped session as offline).
+     */
+    private val announcements: Flow<Boolean?> = emptyFlow(),
+    /**
+     * Who our online/offline state goes to: the relay routes presence to one user per frame (there is no server-side
+     * contact list), so it is fanned out to the peers of recent 1:1 chats.
+     */
+    private val audience: suspend () -> List<String> = { emptyList() },
 ) {
     private data class Entry(val activity: ChatActivity, val expiresAtMillis: Long)
 
@@ -114,6 +125,8 @@ class PresenceRepository(
 
     /** Collects incoming presence frames and expires stale typing states; run from the app's process scope. */
     fun start(scope: CoroutineScope): Job = scope.launch {
+        // A reconnect passes through null, so the foreground state is announced again on every new session.
+        launch { announcements.distinctUntilChanged().collect { online -> if (online != null) announceSafely(online) } }
         launch {
             frames.collect { frame ->
                 if (!frame.hasPresence()) return@collect
@@ -211,23 +224,47 @@ class PresenceRepository(
         return sent
     }
 
-    /** Foreground/background transitions of the app; honours online and last-seen privacy. */
+    private suspend fun announceSafely(online: Boolean) {
+        try {
+            setOnline(online)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            SafeLogger.w(TAG, e) { "own presence not announced" }
+        }
+    }
+
+    /**
+     * Foreground/background transitions of the app, sent to each peer of [audience]; honours online and last-seen
+     * privacy. Returns whether any frame was emitted.
+     */
     suspend fun setOnline(isOnline: Boolean): Boolean {
         val settings = privacy.first()
         if (!settings.shareOnlineStatus) return false
         val self = Ulid.parseOrNull(addressing.selfUserId()) ?: return false
-        return sink.offer(
-            presenceUpdate {
-                userId = self.toByteString()
-                state = if (isOnline) PresenceUpdate.State.ONLINE else PresenceUpdate.State.OFFLINE
-                if (!isOnline && settings.shareLastSeen) lastSeen = clock.nowMillis()
-            },
-        )
+        val lastSeenAt = if (!isOnline && settings.shareLastSeen) clock.nowMillis() else 0L
+        var sent = false
+        for (peer in audience()) {
+            val scope = Ulid.parseOrNull(peer) ?: continue
+            val offered = sink.offer(
+                presenceUpdate {
+                    userId = self.toByteString()
+                    state = if (isOnline) PresenceUpdate.State.ONLINE else PresenceUpdate.State.OFFLINE
+                    chatId = scope.toByteString()
+                    lastSeen = lastSeenAt
+                },
+            )
+            sent = sent || offered
+        }
+        return sent
     }
 
     companion object {
         const val TYPING_TTL_MILLIS = 6_000L
         const val REFRESH_MILLIS = 4_000L
+
+        /** Recent 1:1 peers that hear our online/offline state (bounded: one frame each on every transition). */
+        const val ONLINE_AUDIENCE = 64
         private const val SWEEP_MILLIS = 1_000L
         private const val TAG = "Presence"
     }

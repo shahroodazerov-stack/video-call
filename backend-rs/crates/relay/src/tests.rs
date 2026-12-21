@@ -409,7 +409,20 @@ async fn typing_is_live_only() {
     let f = b.recv().await.unwrap();
     let Some(server_frame::Body::Presence(u)) = f.body else { panic!("not presence") };
     assert_eq!((&u.user_id[..], u.state), (&alice.0[..], 2));
+    assert_eq!(u.last_seen, 0, "a hidden last-seen stays hidden");
     assert!(e.store.pending(bob, 1, 0, soon(), 10).unwrap().is_empty());
+
+    // Going offline with last seen shared: the server stamps its own clock, whatever the client claimed.
+    a.request(client_frame::Body::Presence(wire::PresenceUpdate {
+        user_id: Bytes::new(),
+        state: 1,
+        chat_id: Bytes::copy_from_slice(&bob.0),
+        last_seen: 1,
+    }))
+    .await;
+    let f = b.recv().await.unwrap();
+    let Some(server_frame::Body::Presence(u)) = f.body else { panic!("not presence") };
+    assert!(u.last_seen > 1);
 }
 
 #[tokio::test]
