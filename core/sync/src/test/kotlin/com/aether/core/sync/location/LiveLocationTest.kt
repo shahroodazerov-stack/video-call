@@ -87,6 +87,24 @@ class LiveLocationTest {
     }
 
     @Test
+    fun `stopping all shares ends each one for everyone and releases the keeper`() = runBlocking<Unit> {
+        val first = group()
+        val second = group()
+        alice.locationSource.current = LocationFix(38.70, -9.14, 20f, atMillis = net.clock.nowMillis())
+        val a = requireNotNull(alice.locations.startLive(first, LiveDuration.MINUTES_15))
+        val b = requireNotNull(alice.locations.startLive(second, LiveDuration.HOUR_1))
+        net.deliverAll()
+        net.clock.advanceBy(5_000)
+
+        alice.locations.stopAll()
+        net.deliverAll()
+        assertFalse(requireNotNull(bob.db.messageDao().location(a)).isLive)
+        assertFalse(requireNotNull(bob.db.messageDao().location(b)).isLive)
+        assertTrue(alice.locations.observeShares().first().isEmpty())
+        assertEquals(false, alice.keeperStates.last())
+    }
+
+    @Test
     fun `only the sharer can move a live location`() = runBlocking<Unit> {
         val chat = group()
         alice.locationSource.current = LocationFix(10.0, 20.0, atMillis = net.clock.nowMillis())

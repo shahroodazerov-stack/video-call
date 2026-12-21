@@ -3,5 +3,6 @@
     <!-- Phase 115: live location foreground notification. -->
     <string name="live_location_channel">Live location</string>
     <string name="live_location_notification_title">Sharing live location</string>
+    <string name="live_location_stop">Stop sharing</string>
     <string name="live_location_notification_text">End-to-end encrypted. Stop sharing from the chat.</string>
 </resources>

@@ -2,6 +2,7 @@ package com.aether.core.sync.location
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -13,6 +14,10 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.aether.core.common.log.SafeLogger
 import com.aether.core.sync.R
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.android.EntryPointAccessors
+import dagger.hilt.components.SingletonComponent
 
 /**
  * Keeps the process (and its location updates) alive while a live share runs with the app in the background. The
@@ -20,9 +25,21 @@ import com.aether.core.sync.R
  * notification that Android requires for background location (`foregroundServiceType="location"`).
  */
 class LiveLocationService : Service() {
+    /** Resolved only when "Stop sharing" is tapped, so the service itself needs no injection. */
+    @EntryPoint
+    @InstallIn(SingletonComponent::class)
+    interface Locations {
+        fun liveLocations(): LiveLocationRepository
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP_SHARING) {
+            // The user tapped "Stop sharing": end every share for everyone; the keeper then stops this service.
+            EntryPointAccessors.fromApplication(applicationContext, Locations::class.java).liveLocations().requestStopAll()
+            return START_NOT_STICKY
+        }
         if (intent?.action == ACTION_STOP) {
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
             stopSelf()
@@ -36,6 +53,8 @@ class LiveLocationService : Service() {
             .setOngoing(true)
             .setCategory(NotificationCompat.CATEGORY_LOCATION_SHARING)
             .setPriority(NotificationCompat.PRIORITY_LOW)
+            .apply { packageManager.getLaunchIntentForPackage(packageName)?.let { setContentIntent(activity(it)) } }
+            .addAction(0, getString(R.string.live_location_stop), stopSharingIntent())
             .build()
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0
         runCatching { ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, type) }
@@ -47,8 +66,21 @@ class LiveLocationService : Service() {
         return START_STICKY
     }
 
+    private fun activity(launch: Intent): PendingIntent =
+        PendingIntent.getActivity(this, REQUEST_OPEN, launch, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+
+    private fun stopSharingIntent(): PendingIntent = PendingIntent.getService(
+        this,
+        REQUEST_STOP,
+        Intent(this, LiveLocationService::class.java).setAction(ACTION_STOP_SHARING),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
     companion object {
         private const val TAG = "LiveLocationService"
+        private const val ACTION_STOP_SHARING = "com.aether.core.sync.location.STOP_SHARING"
+        private const val REQUEST_OPEN = 1
+        private const val REQUEST_STOP = 2
         private const val CHANNEL_ID = "aether.live_location"
         private const val NOTIFICATION_ID = 0x10CA
         private const val ACTION_STOP = "com.aether.core.sync.location.STOP"

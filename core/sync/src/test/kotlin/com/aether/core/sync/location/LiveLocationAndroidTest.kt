@@ -36,6 +36,7 @@ class LiveLocationAndroidTest {
         val notification = shadow.lastForegroundNotification
         assertEquals(NotificationCompat.CATEGORY_LOCATION_SHARING, notification.category)
         assertTrue(notification.flags and Notification.FLAG_ONGOING_EVENT != 0)
+        assertEquals("Stop sharing", notification.actions.single().title.toString())
         val manager = app.getSystemService(NotificationManager::class.java)
         assertEquals(NotificationManager.IMPORTANCE_LOW, manager.getNotificationChannel("aether.live_location").importance)
         assertEquals(null, service.onBind(Intent()))

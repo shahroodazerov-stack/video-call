@@ -91,6 +91,7 @@ import com.aether.feature.chat.conversation.components.DayDividerRow
 import com.aether.feature.chat.conversation.components.ExpressionDrawer
 import com.aether.feature.chat.conversation.components.JumpToBottomFab
 import com.aether.feature.chat.conversation.components.KeyChangeBanner
+import com.aether.feature.chat.conversation.components.LiveShareRoute
 import com.aether.feature.chat.conversation.components.MessageBubblePreview
 import com.aether.feature.chat.conversation.components.MessageContentActions
 import com.aether.feature.chat.conversation.components.MessageRow
@@ -308,6 +309,7 @@ fun ConversationRoute(
             onToastShown = { toast = null },
             startVoiceNote = startVoiceNote,
             miniPlayer = { VoiceMiniPlayer(media.playback, Modifier.padding(top = 4.dp)) },
+            liveShare = { LiveShareRoute() },
             voiceBar = { onClose ->
                 VoiceRecorderBar(
                     controller = media.recorder,
@@ -422,6 +424,7 @@ fun ConversationScreen(
     voiceBar: (@Composable (onClose: () -> Unit) -> Unit)? = null,
     startVoiceNote: Boolean = false,
     miniPlayer: @Composable () -> Unit = {},
+    liveShare: @Composable () -> Unit = {},
 ) {
     val vm = actions.vm
     val formatters = rememberChatFormatters()
@@ -510,6 +513,7 @@ fun ConversationScreen(
                 }
                 PinnedBanner(state.pinned, onJump = vm::onJumpTo, onUnpin = vm::unpin)
                 miniPlayer()
+                liveShare()
                 OfflinePill(state.isOffline)
             }
         },

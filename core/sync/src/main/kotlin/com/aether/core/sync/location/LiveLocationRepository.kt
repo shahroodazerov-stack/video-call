@@ -152,6 +152,16 @@ class LiveLocationRepository(
         finish(share)
     }
 
+    /** Ends every running live share (the ongoing notification's "Stop sharing"). */
+    suspend fun stopAll() {
+        shares().forEach { finish(it) }
+    }
+
+    /** [stopAll] from a caller without a coroutine (a notification action); runs in the repository's scope. */
+    fun requestStopAll() {
+        scope.launch { stopAll() }
+    }
+
     /** Re-arms tracking after process start if shares are still running. */
     suspend fun resume() {
         if (shares().isNotEmpty()) ensureTracking()
