@@ -2,6 +2,8 @@ package com.aether.core.media.editor
 
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlin.math.hypot
@@ -16,8 +18,8 @@ class PhotoEditorState(val imageWidth: Int, val imageHeight: Int) {
     var history by mutableStateOf(EditorHistory())
         private set
     var tool by mutableStateOf(EditorTool.PEN)
-    var color by mutableStateOf(PALETTE.first())
-    var widthFraction by mutableStateOf(DEFAULT_WIDTH)
+    var color by mutableLongStateOf(PALETTE.first())
+    var widthFraction by mutableFloatStateOf(DEFAULT_WIDTH)
     var liveStroke by mutableStateOf<List<NPoint>>(emptyList())
         private set
 

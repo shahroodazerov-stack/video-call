@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -91,7 +92,7 @@ private fun GalleryContent(
     var items by remember { mutableStateOf<ImmutableList<GalleryItem>>(persistentListOf()) }
     var selected by remember { mutableStateOf<List<GalleryItem>>(emptyList()) }
     var quality by remember { mutableStateOf(ImageSendQuality.STANDARD) }
-    var reloadToken by remember { mutableStateOf(0) }
+    var reloadToken by remember { mutableIntStateOf(0) }
     val link by network.state.collectAsStateWithLifecycle()
     val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         access = GalleryPermissions.access(context)
