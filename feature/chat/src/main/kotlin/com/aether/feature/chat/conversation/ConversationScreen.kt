@@ -55,6 +55,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
@@ -242,6 +243,10 @@ fun ConversationRoute(
     var toast by remember { mutableStateOf<Int?>(null) }
     val shareTitle = stringResource(R.string.chat_share_title)
     SecureChatWindow(viewModel.chatId.toString())
+    LifecycleResumeEffect(viewModel) {
+        viewModel.onVisible(true)
+        onPauseOrDispose { viewModel.onVisible(false) }
+    }
     val startVoiceNote = remember(viewModel) { viewModel.consumeVoiceNoteRequest() }
     var galleryOpen by remember { mutableStateOf(false) }
     val documents = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->

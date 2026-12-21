@@ -27,6 +27,7 @@ import com.aether.core.sync.account.AccountStore
 import com.aether.core.sync.chat.MessageText
 import com.aether.core.sync.push.IncomingMessage
 import com.aether.core.sync.push.MessageNotifier
+import com.aether.core.sync.push.VisibleChat
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.time.Instant
 import javax.inject.Inject
@@ -51,11 +52,13 @@ class AndroidMessageNotifier @Inject constructor(
     private val accounts: AccountStore,
     private val clock: Clock,
     private val shortcuts: ConversationShortcuts,
+    private val visibleChat: VisibleChat,
+    private val sound: InAppSound,
 ) : MessageNotifier {
     private val manager = NotificationManagerCompat.from(context)
 
     override suspend fun onNewMessages(messages: List<IncomingMessage>) {
-        if (!canPost()) return
+        val postable = canPost()
         val prefs = preferences.preferences.first()
         val self = (accounts.state.value as? AccountState.Registered)?.userId?.toString()
         val now = Instant.ofEpochMilli(clock.nowMillis())
@@ -65,6 +68,14 @@ class AndroidMessageNotifier @Inject constructor(
             .groupBy { it.message.chatId }
             .forEach { (chatId, items) ->
                 val chat = chats.get(chatId) ?: return@forEach
+                if (chatId == visibleChat.chatId) {
+                    // The user is reading this chat right now: no notification, at most a quiet tick.
+                    if (prefs.inAppSounds && NotificationPolicy.shouldNotify(chat.mutedUntil, now, chat.muteMentionsOverride, false)) {
+                        sound.incomingMessage()
+                    }
+                    return@forEach
+                }
+                if (!postable) return@forEach
                 val addressed = items.any { item ->
                     item.message.mentionsEveryone || item.mentions.any { it.userId == self } ||
                         (item.replyTo?.isOutgoing == true)

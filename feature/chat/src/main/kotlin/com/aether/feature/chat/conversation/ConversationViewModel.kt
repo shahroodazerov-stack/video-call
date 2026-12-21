@@ -28,6 +28,7 @@ import com.aether.core.sync.chat.ReminderTimes
 import com.aether.core.sync.chat.ResolvedChatPrivacy
 import com.aether.core.sync.chat.SafetyNumberRepository
 import com.aether.core.sync.chat.SendOptions
+import com.aether.core.sync.push.VisibleChat
 import com.aether.feature.chat.R
 import com.aether.feature.chat.data.NetworkStatus
 import com.aether.feature.chat.data.QuickReactionStore
@@ -95,6 +96,7 @@ class ConversationViewModel @Inject constructor(
     network: NetworkStatus,
     private val clock: Clock,
     private val safety: SafetyNumberRepository,
+    private val visibleChat: VisibleChat = VisibleChat(),
 ) : ViewModel(), ConversationCommands {
     val chatId: Ulid = Ulid.parse(requireNotNull(savedStateHandle.get<String>(ARG_CHAT_ID)) { "chatId argument missing" })
     private val focusMessageId: String? = savedStateHandle.get<String>(ARG_FOCUS)
@@ -304,6 +306,16 @@ class ConversationViewModel @Inject constructor(
             safety.approveNewIdentity(peer)
             identityAccepted.value++
         }
+    }
+
+    /** The screen is resumed ([visible]) or paused: notifications for this chat are skipped while it is on screen. */
+    fun onVisible(visible: Boolean) {
+        if (visible) visibleChat.shown(chatId) else visibleChat.hidden(chatId)
+    }
+
+    override fun onCleared() {
+        visibleChat.hidden(chatId)
+        super.onCleared()
     }
 
     override fun unblockPeer() {
