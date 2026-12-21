@@ -26,12 +26,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.aether.core.common.dispatchers.AetherDispatchers
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.media.album.AlbumLightbox
+import com.aether.core.media.document.DocumentInfo
 import com.aether.core.media.document.DocumentPreview
 import com.aether.core.media.thumbnail.ThumbnailLoader
 import com.aether.feature.chat.R
+import java.io.File
 
 @Composable
 fun MediaViewerRoute(onBack: () -> Unit, viewModel: MediaViewerViewModel = hiltViewModel()) {
@@ -39,7 +40,7 @@ fun MediaViewerRoute(onBack: () -> Unit, viewModel: MediaViewerViewModel = hiltV
     MediaViewerScreen(
         state = state,
         thumbnails = viewModel.thumbnails,
-        dispatchers = viewModel.dispatchers,
+        documentPreview = { file, info -> DocumentPreview(file, info, viewModel.dispatchers, Modifier.fillMaxSize()) },
         onPlayVideo = { index ->
             viewModel.playVideo(index)
             onBack()
@@ -53,7 +54,7 @@ fun MediaViewerRoute(onBack: () -> Unit, viewModel: MediaViewerViewModel = hiltV
 fun MediaViewerScreen(
     state: MediaViewerState,
     thumbnails: ThumbnailLoader,
-    dispatchers: AetherDispatchers,
+    documentPreview: @Composable (File, DocumentInfo) -> Unit,
     onPlayVideo: (Int) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
@@ -68,7 +69,7 @@ fun MediaViewerScreen(
             onDismiss = onBack,
             modifier = modifier.safeDrawingPadding().testTag("media-viewer"),
         )
-        is MediaViewerState.Document -> DocumentPage(state, dispatchers, onBack, modifier)
+        is MediaViewerState.Document -> DocumentPage(state, documentPreview, onBack, modifier)
         MediaViewerState.Missing -> DocumentShell(stringResource(R.string.chat_media_viewer_title), onBack, modifier) {
             Notice(stringResource(R.string.chat_media_missing))
         }
@@ -76,12 +77,17 @@ fun MediaViewerScreen(
 }
 
 @Composable
-private fun DocumentPage(state: MediaViewerState.Document, dispatchers: AetherDispatchers, onBack: () -> Unit, modifier: Modifier) {
+private fun DocumentPage(
+    state: MediaViewerState.Document,
+    preview: @Composable (File, DocumentInfo) -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier,
+) {
     DocumentShell(state.name, onBack, modifier) {
         val file = state.file
         val info = state.info
         if (file != null && info != null) {
-            DocumentPreview(file, info, dispatchers, Modifier.fillMaxSize())
+            preview(file, info)
         } else {
             Column(Modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center) {
                 Notice(stringResource(R.string.chat_media_downloading))
