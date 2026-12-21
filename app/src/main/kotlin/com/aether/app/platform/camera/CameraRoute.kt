@@ -5,7 +5,9 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -22,6 +24,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -41,6 +44,9 @@ import com.aether.core.common.navigation.AetherDestination
 import com.aether.core.media.camera.AetherCameraScreen
 import com.aether.core.media.camera.CameraCaptureEngine
 import com.aether.core.media.camera.CapturedShot
+import com.aether.core.media.circle.VideoCircleController
+import com.aether.core.media.circle.VideoCircleRecorderOverlay
+import com.aether.core.media.pipeline.PreparedVideo
 import com.aether.core.media.thumbnail.ThumbnailLoader
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -57,11 +63,21 @@ class CameraViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     val engine: CameraCaptureEngine,
     val thumbnails: ThumbnailLoader,
+    val circles: VideoCircleController,
     private val pending: PendingShareStore,
     private val sender: SharedContentSender,
     @ApplicationScope private val appScope: CoroutineScope,
 ) : ViewModel() {
-    private val chatId: Ulid? = savedStateHandle.toRoute<AetherDestination.Camera>().chatId?.let(Ulid::parseOrNull)
+    private val route = savedStateHandle.toRoute<AetherDestination.Camera>()
+    private val chatId: Ulid? = route.chatId?.let(Ulid::parseOrNull)
+
+    /** The composer's video-message mode: record a round video note for [chatId] instead of opening the full camera. */
+    val recordsCircle: Boolean = route.videoCircle && chatId != null
+
+    fun onCircleRecorded(circle: PreparedVideo) {
+        val target = chatId ?: return
+        appScope.launch { sender.deliverVideoCircle(target, circle) }
+    }
 
     /** Returns where to go next: the chat picker for a shortcut capture, or null (back to the chat) otherwise. */
     fun onCaptured(shots: List<CapturedShot>): AetherDestination? {
@@ -103,7 +119,18 @@ fun CameraRoute(onNavigate: (AetherDestination) -> Unit, onBack: () -> Unit) {
         if (!granted && !asked) permissions.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO))
     }
     BackHandler(onBack = onBack)
-    if (granted) {
+    if (granted && viewModel.recordsCircle) {
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = SCRIM_ALPHA))) {
+            VideoCircleRecorderOverlay(
+                controller = viewModel.circles,
+                onSend = { circle ->
+                    viewModel.onCircleRecorded(circle)
+                    onBack()
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    } else if (granted) {
         AetherCameraScreen(
             engine = viewModel.engine,
             thumbnails = viewModel.thumbnails,
@@ -121,6 +148,8 @@ fun CameraRoute(onNavigate: (AetherDestination) -> Unit, onBack: () -> Unit) {
         )
     }
 }
+
+private const val SCRIM_ALPHA = 0.85f
 
 @Composable
 private fun CameraPermissionRationale(onAllow: () -> Unit, onClose: () -> Unit) {

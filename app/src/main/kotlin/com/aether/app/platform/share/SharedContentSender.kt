@@ -9,6 +9,7 @@ import com.aether.core.database.model.AttachmentKind
 import com.aether.core.media.document.DocumentPreparer
 import com.aether.core.media.image.ImageSendQuality
 import com.aether.core.media.pipeline.OutgoingMediaPipeline
+import com.aether.core.media.pipeline.PreparedVideo
 import com.aether.core.media.storage.MediaWorkspace
 import com.aether.core.media.transfer.upload.MediaUploadScheduler
 import com.aether.core.media.video.VideoTranscodeRequest
@@ -80,6 +81,21 @@ class SharedContentSender @Inject constructor(
             caption = null
         }
         return ShareDelivery.SENT
+    }
+
+    /** Sends a recorded round video note (already encoded to the 360×360 circle format). */
+    suspend fun deliverVideoCircle(chatId: Ulid, circle: PreparedVideo) {
+        val attachment = PreparedAttachment(
+            kind = AttachmentKind.VIDEO_CIRCLE,
+            mimeType = circle.video.mimeType,
+            localPath = circle.video.file.absolutePath,
+            sizeBytes = circle.video.file.length(),
+            width = circle.video.width,
+            height = circle.video.height,
+            durationMs = circle.video.durationMs,
+            thumbHash = circle.placeholder.thumbHash,
+        )
+        send(chatId, OutgoingContent.Media(listOf(attachment), null))
     }
 
     private suspend fun send(chatId: Ulid, content: OutgoingContent.Media) {
