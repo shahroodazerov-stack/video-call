@@ -48,10 +48,14 @@ jobs:
           set -euo pipefail
           v="$ROBOLECTRIC_RUNTIME"
           dir="$HOME/.m2/repository/org/robolectric/android-all-instrumented/$v"
-          base="https://repo1.maven.org/maven2/org/robolectric/android-all-instrumented/$v/android-all-instrumented-$v"
+          path="org/robolectric/android-all-instrumented/$v/android-all-instrumented-$v"
           mkdir -p "$dir"
+          # Google's Central mirror first (Central itself rate-limits runners with 429), Central as the fallback.
           for ext in pom pom.sha512 jar jar.sha512; do
-            curl -fsSL --retry 8 --retry-all-errors --retry-delay 15 -o "$dir/android-all-instrumented-$v.$ext" "$base.$ext"
+            out="$dir/android-all-instrumented-$v.$ext"
+            curl -fsSL --retry 4 --retry-all-errors --retry-delay 10 -o "$out" \
+              "https://maven-central.storage-download.googleapis.com/maven2/$path.$ext" ||
+              curl -fsSL --retry 8 --retry-all-errors --retry-delay 15 -o "$out" "https://repo1.maven.org/maven2/$path.$ext"
           done
           echo "$(cat "$dir/android-all-instrumented-$v.jar.sha512")  $dir/android-all-instrumented-$v.jar" | sha512sum -c -
       - name: Unit tests
