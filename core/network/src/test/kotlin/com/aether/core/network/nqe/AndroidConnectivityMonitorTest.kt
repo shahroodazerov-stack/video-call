@@ -56,4 +56,19 @@ class AndroidConnectivityMonitorTest {
         monitor.stop()
         assertFalse(shadowOf(cm).networkCallbacks.contains(monitor.callback))
     }
+
+    @Test
+    fun temporarilyUnmeteredCellularCountsAsUnmetered() {
+        monitor.start()
+        val cell = ShadowNetwork.newInstance(9)
+        monitor.callback.onCapabilitiesChanged(cell, caps(wifi = false, validated = true, kbps = 200_000))
+        assertFalse("an ordinary cellular plan is metered", monitor.link.value.notMetered)
+        val unlimited = caps(wifi = false, validated = true, kbps = 200_000).also {
+            shadowOf(it).addCapability(NetworkCapabilities.NET_CAPABILITY_TEMPORARILY_NOT_METERED)
+        }
+        monitor.callback.onCapabilitiesChanged(cell, unlimited)
+        assertEquals(LinkTransport.CELLULAR, monitor.link.value.transport)
+        assertTrue("an unlimited 5G plan is unmetered", monitor.link.value.notMetered)
+        monitor.stop()
+    }
 }

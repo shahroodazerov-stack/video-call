@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.os.Build
 import com.aether.core.common.log.SafeLogger
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -109,12 +110,23 @@ class AndroidConnectivityMonitor(
         networkId = id,
         available = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET),
         validated = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED),
-        notMetered = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED),
+        notMetered = notMetered(caps),
         transport = transportOf(caps),
         downstreamKbps = caps.linkDownstreamBandwidthKbps,
         upstreamKbps = caps.linkUpstreamBandwidthKbps,
         blocked = blocked,
     )
+
+    /**
+     * Unmetered now: always-unmetered networks, and (Android 11+) cellular plans the carrier marks as temporarily
+     * unmetered, such as unlimited 5G, which the platform asks apps to treat the same way.
+     */
+    private fun notMetered(caps: NetworkCapabilities): Boolean =
+        caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) ||
+            (
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+                    caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_TEMPORARILY_NOT_METERED)
+                )
 
     private fun transportOf(caps: NetworkCapabilities): LinkTransport = when {
         caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) -> LinkTransport.VPN
