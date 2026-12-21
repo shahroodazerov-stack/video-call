@@ -111,10 +111,12 @@ class ContactDirectory @Inject constructor(
         }
         val existing = users.get(userId)
         if (existing?.isSelf == true) return
+        // A sender's placeholder row carries their id as its name; that is not a name to keep.
+        val kept = existing?.displayName?.takeIf { it.isNotBlank() && it != userId }
         val name = when {
             phone != null && !displayName.isNullOrBlank() -> displayName
-            existing != null && existing.displayName.isNotBlank() -> existing.displayName
-            else -> displayName.orEmpty()
+            kept != null -> kept
+            else -> existing?.profileName?.takeIf { it.isNotBlank() } ?: displayName?.takeIf { it.isNotBlank() } ?: userId
         }
         val row = existing?.copy(
             displayName = name,

@@ -6,6 +6,7 @@ import com.aether.core.common.time.FakeClock
 import com.aether.core.crypto.discovery.DiscoveryOprf
 import com.aether.core.crypto.keystore.InMemorySecureBlobStore
 import com.aether.core.database.AetherDatabase
+import com.aether.core.database.entity.UserEntity
 import com.aether.core.network.http.AetherHttpClient
 import com.aether.core.network.http.AuthenticatedHttp
 import com.aether.core.network.http.HttpEngineKind
@@ -17,6 +18,7 @@ import com.aether.core.sync.account.AccountStore
 import com.aether.core.sync.account.HttpAccountApi
 import com.aether.core.sync.testing.inMemoryDatabase
 import java.math.BigInteger
+import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -135,6 +137,24 @@ class ContactDirectoryTest {
         // A code whose username does not resolve to its account id is refused.
         assertEquals(AddContactResult.NotFound, directory.addByLink(ContactLink(graceId, "ada_l")))
         assertEquals(2, db.userDao().observeContacts().first().size)
+    }
+
+    @Test
+    fun addingASenderReplacesTheirPlaceholderName() = runBlocking {
+        val at = Instant.ofEpochMilli(clock.nowMillis())
+        db.userDao().upsert(UserEntity(id = adaId, displayName = adaId, createdAt = at, updatedAt = at))
+        directory.addByUsername("ada_l")
+        assertEquals("@ada_l", db.userDao().get(adaId)!!.displayName)
+
+        db.userDao().upsert(UserEntity(id = graceId, displayName = graceId, profileName = "Grace", createdAt = at, updatedAt = at))
+        directory.addByLink(ContactLink(graceId, null))
+        assertEquals("Grace", db.userDao().get(graceId)!!.displayName)
+    }
+
+    @Test
+    fun aContactAddedWithoutAnyNameIsShownByItsId() = runBlocking {
+        directory.addByLink(ContactLink(graceId, null))
+        assertEquals(graceId, db.userDao().get(graceId)!!.displayName)
     }
 
     @Test
