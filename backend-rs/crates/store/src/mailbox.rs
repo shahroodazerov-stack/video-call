@@ -188,12 +188,13 @@ pub(crate) fn delete_rows(w: &mut W<'_>, rks: &[[u8; 25]]) -> Result<usize, OpEr
 }
 
 /// Queues `envs`; returns how many were refused because their device's mailbox is full.
-fn enqueue_op(w: &mut W<'_>, envs: &[Envelope], quota: Quota) -> Result<usize, OpErr> {
+/// Stores `envs` in one transaction; `on_full(i)` is called for each envelope refused by the mailbox quota.
+fn enqueue_op(w: &mut W<'_>, envs: &[Envelope], quota: Quota, mut on_full: impl FnMut(usize)) -> Result<usize, OpErr> {
     let retention_end = w.now.saturating_add(MAILBOX_RETENTION_MS);
     // The current device and its usage, written back when the device changes.
     let mut cur: Option<([u8; 17], Usage, bool)> = None;
     let mut full = 0;
-    for e in envs {
+    for (i, e) in envs.iter().enumerate() {
         let dk = dev_key(&e.user_id, e.device_id);
         if cur.as_ref().is_none_or(|c| c.0 != dk) {
             if let Some((d, u, true)) = cur.take() {
@@ -212,6 +213,7 @@ fn enqueue_op(w: &mut W<'_>, envs: &[Envelope], quota: Quota) -> Result<usize, O
         }
         if !usage.admits(quota, e.payload.len()) {
             full += 1;
+            on_full(i);
             continue;
         }
         usage.envelopes += 1;
@@ -261,11 +263,35 @@ impl Store {
             return Err(StoreError::invalid("envelope payload too large"));
         }
         let quota = self.inner.quota;
-        let full = self.write(move |w| enqueue_op(w, &envs, quota)).await?;
+        let full = self.write(move |w| enqueue_op(w, &envs, quota, |_| ())).await?;
         if full > 0 {
             self.inner.mailbox_full.fetch_add(full as u64, std::sync::atomic::Ordering::Relaxed);
         }
         Ok(full)
+    }
+
+    /// [`Store::enqueue`] that names the refused envelopes: the ascending indices into `envs` that a full mailbox
+    /// turned away. One transaction (one group commit) for the whole list, however many accounts it spans.
+    pub async fn enqueue_each(&self, envs: Vec<Envelope>) -> Result<Vec<usize>, StoreError> {
+        self.room()?;
+        if envs.is_empty() {
+            return Ok(Vec::new());
+        }
+        if envs.iter().any(|e| e.payload.len() > MAX_ENVELOPE_PAYLOAD) {
+            return Err(StoreError::invalid("envelope payload too large"));
+        }
+        let quota = self.inner.quota;
+        let refused = self
+            .write(move |w| {
+                let mut refused = Vec::new();
+                enqueue_op(w, &envs, quota, |i| refused.push(i))?;
+                Ok(refused)
+            })
+            .await?;
+        if !refused.is_empty() {
+            self.inner.mailbox_full.fetch_add(refused.len() as u64, std::sync::atomic::Ordering::Relaxed);
+        }
+        Ok(refused)
     }
 
     /// Up to `limit` envelopes of one device with `seq > after_seq`, deliverable (`deliver_at` unset or

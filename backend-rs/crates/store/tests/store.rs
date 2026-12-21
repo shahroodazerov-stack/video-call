@@ -500,6 +500,24 @@ async fn a_nearly_full_disk_refuses_growth_but_keeps_draining() {
 }
 
 #[tokio::test]
+async fn enqueue_each_names_the_refused_envelopes() {
+    let opts = StoreOptions { durability: Durability::Eventual, mailbox_max_envelopes: 2, ..StoreOptions::default() };
+    let s = Store::open_temporary_with(opts, Clock::manual(T0)).expect("open");
+    let a = s.register(registration(21)).await.expect("register");
+    let b = s.register(registration(22)).await.expect("register");
+    let c = s.register(registration(23)).await.expect("register");
+    s.enqueue(vec![sized(b.id, 1, 10), sized(b.id, 1, 10)]).await.expect("fill b");
+    // One transaction across accounts: b is full; a and c take theirs; the third envelope for a is over its cap.
+    let batch =
+        vec![sized(a.id, 1, 10), sized(b.id, 1, 10), sized(a.id, 1, 10), sized(c.id, 1, 10), sized(a.id, 1, 10)];
+    assert_eq!(s.enqueue_each(batch).await.expect("enqueue"), vec![1, 4]);
+    assert_eq!(s.stats().mailbox_full, 2);
+    assert_eq!(s.pending(a.id, 1, 0, T0, 10).expect("pending").len(), 2);
+    assert_eq!(s.pending(c.id, 1, 0, T0, 10).expect("pending").len(), 1);
+    assert_eq!(s.enqueue_each(Vec::new()).await.expect("empty"), Vec::<usize>::new());
+}
+
+#[tokio::test]
 async fn media_uploads_are_bounded_by_the_account_quota() {
     let clock = Clock::manual(T0);
     let opts = StoreOptions { durability: Durability::Eventual, media_quota_bytes: 1000, ..StoreOptions::default() };

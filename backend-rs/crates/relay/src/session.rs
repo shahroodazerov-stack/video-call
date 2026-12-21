@@ -395,21 +395,15 @@ impl Session<'_> {
             let mut users: Vec<&[u8; 16]> = list.as_chunks::<16>().0.iter().collect();
             users.sort_unstable();
             users.dedup();
-            let (mut live, mut queued, mut full) = (0u32, 0u32, false);
+            let mut targets = Vec::with_capacity(users.len());
             for user in users {
                 let user = Ulid(*user);
                 let devices = self.relay.devices_of(user, 0, Some(self.p))?;
-                if devices.is_empty() {
-                    continue;
+                if !devices.is_empty() {
+                    targets.push((user, devices));
                 }
-                let Some((l, q)) = self.relay.route(user, &devices, id, frame.clone(), deliver_at, expires_at).await?
-                else {
-                    full = true;
-                    continue;
-                };
-                live += l;
-                queued += q;
             }
+            let (live, queued, full) = self.relay.route_many(&targets, id, &frame, deliver_at, expires_at).await?;
             if queued == 0 && full {
                 return Ok(vec![mailbox_full_frame(seq)]);
             }
@@ -598,26 +592,58 @@ impl Relay {
         let now = self.clock.now_ms();
         let mut queued = 0;
         if !msg_id.is_zero() {
-            let envs = devices
-                .iter()
-                .map(|&d| Envelope {
-                    user_id: user,
-                    device_id: d,
-                    message_id: msg_id,
-                    seq: 0,
-                    payload: frame.clone(),
-                    server_ts: now,
-                    deliver_at: deliver_at.max(0),
-                    expires_at,
-                })
-                .collect();
+            let envs = envelopes(user, devices, msg_id, &frame, now, deliver_at, expires_at).collect();
             let full = self.store.enqueue(envs).await?;
             if full >= devices.len() {
                 return Ok(None);
             }
             queued = (devices.len() - full) as u32;
         }
-        let d = Delivery { message_id: msg_id, frame };
+        Ok(Some(self.publish_or_schedule(user, devices, Delivery { message_id: msg_id, frame }, deliver_at, queued)))
+    }
+
+    /// [`Relay::route`] for a fan-out of the stored message `msg_id` to every `(user, devices)` target: one
+    /// mailbox transaction (one commit) for all of them instead of one per account. A target whose devices'
+    /// mailboxes are all full is skipped (not published), as `route` does. Returns (published, stored,
+    /// whether any target was skipped for a full mailbox).
+    pub(crate) async fn route_many(
+        &self,
+        targets: &[(Ulid, Vec<u8>)],
+        msg_id: Ulid,
+        frame: &Bytes,
+        deliver_at: i64,
+        expires_at: i64,
+    ) -> Result<(u32, u32, bool), StoreError> {
+        let now = self.clock.now_ms();
+        let envs = targets
+            .iter()
+            .flat_map(|(user, devices)| envelopes(*user, devices, msg_id, frame, now, deliver_at, expires_at))
+            .collect();
+        let mut refused = self.store.enqueue_each(envs).await?.into_iter().peekable();
+        let (mut live, mut queued, mut skipped) = (0u32, 0u32, false);
+        let mut end = 0;
+        for (user, devices) in targets {
+            end += devices.len();
+            let mut full = 0;
+            while refused.next_if(|&i| i < end).is_some() {
+                full += 1;
+            }
+            if full >= devices.len() {
+                skipped = true;
+                continue;
+            }
+            let d = Delivery { message_id: msg_id, frame: frame.clone() };
+            let (l, q) = self.publish_or_schedule(*user, devices, d, deliver_at, (devices.len() - full) as u32);
+            live += l;
+            queued += q;
+        }
+        Ok((live, queued, skipped))
+    }
+
+    /// Publishes `d` to `devices` now, or schedules the publish for `deliver_at`; `queued` devices hold it in
+    /// their mailbox. Returns (published, stored).
+    fn publish_or_schedule(&self, user: Ulid, devices: &[u8], d: Delivery, deliver_at: i64, queued: u32) -> (u32, u32) {
+        let now = self.clock.now_ms();
         if deliver_at != 0 && deliver_at > now {
             let wait = deliver_at - now;
             if wait <= SCHEDULE_HORIZON_MS {
@@ -638,7 +664,7 @@ impl Relay {
                     }
                 });
             }
-            return Ok(Some((0, queued)));
+            return (0, queued);
         }
         let mut missed: Vec<u8> = Vec::new();
         for &dev in devices {
@@ -655,8 +681,30 @@ impl Relay {
         {
             wake_missed(&**w, &self.store, user, &missed);
         }
-        Ok(Some((delivered, queued)))
+        (delivered, queued)
     }
+}
+
+/// One mailbox envelope per device of `user`.
+fn envelopes<'a>(
+    user: Ulid,
+    devices: &'a [u8],
+    msg_id: Ulid,
+    frame: &'a Bytes,
+    now: i64,
+    deliver_at: i64,
+    expires_at: i64,
+) -> impl Iterator<Item = Envelope> + 'a {
+    devices.iter().map(move |&d| Envelope {
+        user_id: user,
+        device_id: d,
+        message_id: msg_id,
+        seq: 0,
+        payload: frame.clone(),
+        server_ts: now,
+        deliver_at: deliver_at.max(0),
+        expires_at,
+    })
 }
 
 /// Wakes the `missed` devices of `user` that registered a push endpoint (one device-list read).
