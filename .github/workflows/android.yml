@@ -30,9 +30,9 @@ jobs:
           java-version: 21
       - uses: gradle/actions/setup-gradle@v4
       - name: Module boundaries
-        run: ./gradlew verifyModuleBoundaries
+        run: scripts/gradle_retry.sh verifyModuleBoundaries
       - name: Static analysis
-        run: ./gradlew ktlintCheck detekt --continue
+        run: scripts/gradle_retry.sh ktlintCheck detekt --continue
       # Robolectric downloads its ~200 MB Android runtime from Maven Central on first use, and Central answers bursts
       # from CI runners with HTTP 429, which used to fail whole test classes at initialization. Keep it cached and,
       # on a cache miss, fetch it up front with retries (Robolectric uses a jar already in ~/.m2).
@@ -55,13 +55,13 @@ jobs:
           done
           echo "$(cat "$dir/android-all-instrumented-$v.jar.sha512")  $dir/android-all-instrumented-$v.jar" | sha512sum -c -
       - name: Unit tests
-        run: ./gradlew testDebugUnitTest :core:common:test :core:proto:test --continue
+        run: scripts/gradle_retry.sh testDebugUnitTest :core:common:test :core:proto:test --continue
       - name: Core coverage gate (line coverage of :core:* >= 85%)
-        run: ./gradlew koverVerifyCore koverLogCore
+        run: scripts/gradle_retry.sh koverVerifyCore koverLogCore
       - name: Android lint
-        run: ./gradlew lintDebug --continue
+        run: scripts/gradle_retry.sh lintDebug --continue
       - name: Assemble debug
-        run: ./gradlew assembleDebug
+        run: scripts/gradle_retry.sh assembleDebug
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -97,7 +97,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Build test APKs
-        run: ./gradlew assembleDebug assembleDebugAndroidTest
+        run: scripts/gradle_retry.sh assembleDebug assembleDebugAndroidTest
       - name: Run connected tests on emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:

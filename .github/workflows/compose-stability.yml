@@ -31,7 +31,7 @@ jobs:
       # --no-build-cache: a cached compile output would come without the reports.
       - name: Compile features with compiler reports
         run: >-
-          ./gradlew --no-build-cache -Paether.composeReports=true
+          scripts/gradle_retry.sh --no-build-cache -Paether.composeReports=true
           :feature:auth:compileReleaseKotlin :feature:home:compileReleaseKotlin :feature:chat:compileReleaseKotlin
           :feature:groups:compileReleaseKotlin :feature:calls:compileReleaseKotlin :feature:stories:compileReleaseKotlin
           :feature:settings:compileReleaseKotlin
