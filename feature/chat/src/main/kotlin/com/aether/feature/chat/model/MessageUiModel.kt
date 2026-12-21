@@ -111,6 +111,10 @@ data class LinkPreviewUi(
 @Immutable
 data class TimerNoticeUi(val seconds: Long?)
 
+/** "Your safety number with X changed"; [wasVerified] when the previous key had been verified. */
+@Immutable
+data class SecurityNoticeUi(val wasVerified: Boolean)
+
 /** What a group notice records (the chat timeline's centred line). */
 enum class GroupNoticeKind { CREATED, ADDED, REMOVED, LEFT, ROLE_CHANGED, RENAMED, ICON_CHANGED, DESCRIPTION_CHANGED }
 
@@ -164,6 +168,7 @@ data class MessageUiModel(
     val canEdit: Boolean = false,
     val timerNotice: TimerNoticeUi? = null,
     val groupNotice: GroupNoticeUi? = null,
+    val securityNotice: SecurityNoticeUi? = null,
 ) {
     val isForwarded: Boolean get() = forwardCount > 0
     val isFrequentlyForwarded: Boolean get() = forwardCount >= FREQUENT_FORWARD

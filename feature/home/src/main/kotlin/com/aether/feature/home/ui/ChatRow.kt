@@ -212,6 +212,7 @@ private fun noticeLabel(kind: NoticeKind): String = stringResource(
         NoticeKind.Renamed -> R.string.home_preview_renamed
         NoticeKind.IconChanged -> R.string.home_preview_icon_changed
         NoticeKind.DescriptionChanged -> R.string.home_preview_description_changed
+        NoticeKind.SafetyNumberChanged -> R.string.home_preview_safety_number_changed
     },
 )
 

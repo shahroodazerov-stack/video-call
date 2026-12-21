@@ -19,6 +19,7 @@ import com.aether.core.database.entity.MessageLocationEntity
 import com.aether.core.database.entity.OutboxEntity
 import com.aether.core.database.model.MessageStatus
 import com.aether.core.database.model.MessageType
+import com.aether.core.database.model.SystemEvent
 import com.aether.core.database.relation.MessageBundle
 import com.aether.core.database.relation.MessageWithRelations
 import com.aether.core.database.relation.PurgeResult
@@ -161,6 +162,15 @@ abstract class MessageDao {
         """,
     )
     abstract suspend fun countNewerThan(chatId: Ulid, after: Instant): Int
+
+    /** The chat's newest timeline notice recording [event] (`SYSTEM` rows only), or `null`. */
+    @Query(
+        """
+        SELECT * FROM messages WHERE chat_id = :chatId AND type = 15 AND system_event = :event
+        ORDER BY timestamp DESC, id DESC LIMIT 1
+        """,
+    )
+    abstract suspend fun latestNotice(chatId: Ulid, event: SystemEvent): MessageEntity?
 
     @Query(
         """

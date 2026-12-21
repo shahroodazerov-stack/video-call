@@ -154,6 +154,7 @@ class ChatRowMapper(private val zone: ZoneId, private val locale: Locale) {
             SystemEvent.GROUP_RENAMED -> NoticeKind.Renamed
             SystemEvent.GROUP_ICON_CHANGED -> NoticeKind.IconChanged
             SystemEvent.GROUP_DESCRIPTION_CHANGED -> NoticeKind.DescriptionChanged
+            SystemEvent.SECURITY_CODE_CHANGED -> NoticeKind.SafetyNumberChanged
         }
 
         fun previewKind(type: MessageType): PreviewKind = when (type) {

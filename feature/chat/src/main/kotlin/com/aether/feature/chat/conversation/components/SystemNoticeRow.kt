@@ -14,6 +14,7 @@ import com.aether.feature.chat.model.GroupNoticeKind
 import com.aether.feature.chat.model.GroupNoticeUi
 import com.aether.feature.chat.model.MessageUiModel
 import com.aether.feature.chat.model.NoticeRole
+import com.aether.feature.chat.model.SecurityNoticeUi
 import com.aether.feature.chat.model.TimerNoticeUi
 import com.aether.feature.chat.ui.ChatFormatters
 
@@ -26,12 +27,17 @@ fun SystemNoticeRow(message: MessageUiModel, formatters: ChatFormatters) {
     val actor = if (message.isOutgoing) null else message.senderName ?: stringResource(R.string.chat_notice_someone)
     val text = message.timerNotice?.let { timerText(it, actor, formatters) }
         ?: message.groupNotice?.let { groupText(it, actor) }
+        ?: message.securityNotice?.let { securityText(it, message.senderName ?: stringResource(R.string.chat_notice_someone)) }
         ?: return
     Box(
         Modifier.fillMaxWidth().padding(vertical = 4.dp).testTag("system-notice"),
         contentAlignment = Alignment.Center,
     ) { DayChip(text) }
 }
+
+@Composable
+private fun securityText(notice: SecurityNoticeUi, peer: String): String =
+    stringResource(if (notice.wasVerified) R.string.chat_notice_safety_number_verified else R.string.chat_notice_safety_number, peer)
 
 /** [actor] is `null` when the local user made the change. */
 @Composable

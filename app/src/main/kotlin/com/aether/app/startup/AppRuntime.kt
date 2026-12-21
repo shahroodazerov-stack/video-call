@@ -6,6 +6,7 @@ import com.aether.app.platform.PlatformSurfaces
 import com.aether.core.common.dispatchers.AetherDispatchers
 import com.aether.core.common.log.SafeLogger
 import com.aether.core.common.time.Clock
+import com.aether.core.crypto.identity.IdentityStore
 import com.aether.core.crypto.prekey.PreKeyReplenishWorker
 import com.aether.core.database.dao.ChatDao
 import com.aether.core.database.prefs.NotificationPreferencesRepository
@@ -17,6 +18,7 @@ import com.aether.core.network.relay.RelayClient
 import com.aether.core.network.scheduler.PriorityFrameScheduler
 import com.aether.core.sync.account.AccountManager
 import com.aether.core.sync.account.AccountState
+import com.aether.core.sync.chat.IdentityChangeNotices
 import com.aether.core.sync.engine.ReattachCoordinator
 import com.aether.core.sync.engine.SyncEngine
 import com.aether.core.sync.metering.BandwidthRecorder
@@ -35,6 +37,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
@@ -73,6 +76,8 @@ class AppRuntime @Inject constructor(
     private val platformSurfaces: Lazy<PlatformSurfaces>,
     private val transparency: Lazy<KeyTransparencyMonitor>,
     private val auditLog: Lazy<SecurityAuditLogProvider>,
+    private val identities: Lazy<IdentityStore>,
+    private val identityNotices: Lazy<IdentityChangeNotices>,
 ) {
     fun start(scope: CoroutineScope) {
         connectivity.start()
@@ -90,6 +95,8 @@ class AppRuntime @Inject constructor(
 
     private suspend fun runRegisteredSession() = coroutineScope {
         SafeLogger.i(TAG) { "account registered: starting relay, sync, call signaling and stories" }
+        // Subscribed before sync starts: the change stream does not replay, and sync is what reveals new keys.
+        launch(dispatchers.io, start = CoroutineStart.UNDISPATCHED) { recordIdentityChanges() }
         relay.get().start(this)
         scheduler.get().start(this)
         sync.get().start(this)
@@ -115,6 +122,23 @@ class AppRuntime @Inject constructor(
                 throw e
             } catch (e: Exception) {
                 SafeLogger.w(TAG, e) { "could not record a key-transparency result" }
+            }
+        }
+    }
+
+    /**
+     * A peer's replaced identity key becomes a notice in the chat with them and an entry in the security audit log
+     * (Settings → Security counts them).
+     */
+    private suspend fun recordIdentityChanges() {
+        identities.get().identityChanges.collect { change ->
+            try {
+                identityNotices.get().record(change)
+                auditLog.get().get().recordIdentityChange(change)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                SafeLogger.w(TAG, e) { "could not record an identity change" }
             }
         }
     }

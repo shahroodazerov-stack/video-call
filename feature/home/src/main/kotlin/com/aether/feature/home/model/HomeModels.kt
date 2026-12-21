@@ -29,7 +29,10 @@ sealed interface ChatPreview {
     data class Notice(val kind: NoticeKind, val fromSelf: Boolean, val sender: String?) : ChatPreview
 }
 
-enum class NoticeKind { TimerOn, TimerOff, Created, Added, AddedYou, Removed, Left, RoleChanged, Renamed, IconChanged, DescriptionChanged }
+enum class NoticeKind {
+    TimerOn, TimerOff, Created, Added, AddedYou, Removed, Left, RoleChanged, Renamed, IconChanged, DescriptionChanged,
+    SafetyNumberChanged,
+}
 
 enum class ActivityKind { Typing, RecordingVoice, RecordingVideo }
 

@@ -68,6 +68,13 @@ enum class SystemEvent(override val code: Int) : CodedEnum {
 
     /** The actor changed the group description. */
     GROUP_DESCRIPTION_CHANGED(9),
+
+    /**
+     * The peer's identity key changed (a new safety number). `system_args` is the new key (base64), so the same
+     * change seen from several of the peer's devices is recorded once; `system_value` is 1 when the old key had been
+     * verified.
+     */
+    SECURITY_CODE_CHANGED(10),
 }
 
 enum class MessageStatus(override val code: Int) : CodedEnum {
