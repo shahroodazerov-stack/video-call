@@ -124,6 +124,19 @@ class AetherMigrationTest {
         }
     }
 
+    /** 8 → 9: the envelopes already dealt with are remembered from now on. */
+    @Test
+    fun handledEnvelopesAreRememberedFromVersion9() {
+        val name = "migration-8-9-handled.db"
+        helper.createDatabase(name, 8).close()
+        helper.runMigrationsAndValidate(name, 9, true, AetherMigrations.MIGRATION_8_9).use { db ->
+            db.query("SELECT COUNT(*) FROM handled_envelopes").use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals(0, c.getInt(0))
+            }
+        }
+    }
+
     /** 7 → 8: existing users have no shared profile yet and have been sent none of ours. */
     @Test
     fun usersGetProfileColumnsInVersion8() {

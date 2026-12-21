@@ -46,6 +46,7 @@ class SessionBootstrapper(
     private val transparency: KeyTransparencyMonitor? = null,
 ) {
     private val blockedUntil = ConcurrentHashMap<DeviceAddress, Long>()
+    private val refreshedAt = ConcurrentHashMap<DeviceAddress, Long>()
 
     /** Serves [needs] (normally `OutboxProcessor.sessionsNeeded`) until [scope] ends. */
     fun start(scope: CoroutineScope, needs: Flow<List<DeviceAddress>>, onEstablished: () -> Unit): Job = scope.launch {
@@ -72,6 +73,33 @@ class SessionBootstrapper(
             }
         }
         return created
+    }
+
+    /**
+     * Replaces the session with [device], which reported that it cannot read our messages, with a fresh one from its
+     * published prekeys. A device is served once per [REFRESH_INTERVAL_MS]: each time spends one of its one-time
+     * prekeys, and a session that new is not what is broken. Returns true when the session is fresh.
+     * @throws IOException when the prekeys could not be fetched; the caller retries.
+     */
+    suspend fun refresh(device: DeviceAddress): Boolean {
+        val now = clock.nowMillis()
+        refreshedAt[device]?.let { if (now - it < REFRESH_INTERVAL_MS) return true }
+        val user = Ulid.parseOrNull(device.userId) ?: return false
+        val wire = bundles.fetchBundles(user, device.deviceId).firstOrNull { it.deviceId == device.deviceId } ?: return false
+        return try {
+            val bundle = wire.toSessionBundle()
+            sessions.processPreKeyBundle(ProtocolAddress(device.userId, device.deviceId), bundle)
+            refreshedAt[device] = now
+            transparency?.check(device.userId, bundle.identityKey)
+            true
+        } catch (e: UnusablePreKeyBundleException) {
+            SafeLogger.w(TAG, e) { "session not refreshed" }
+            false
+        } catch (e: CryptoException) {
+            // Also an identity that changed and awaits the user's approval: until then nothing goes to that device.
+            SafeLogger.w(TAG, e) { "session not refreshed" }
+            false
+        }
     }
 
     private suspend fun establishFor(user: String, addresses: List<DeviceAddress>): Int {
@@ -134,6 +162,7 @@ class SessionBootstrapper(
 
     companion object {
         const val DEFAULT_RETRY_AFTER_MS = 60_000L
+        const val REFRESH_INTERVAL_MS = 10 * 60_000L
         private const val TAG = "SessionBootstrap"
     }
 }

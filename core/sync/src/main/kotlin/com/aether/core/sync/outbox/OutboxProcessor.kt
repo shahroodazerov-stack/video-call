@@ -186,6 +186,13 @@ class OutboxProcessor(
         )
     }
 
+    /** Builds a row that sends [content] again to one device, under a new envelope id. */
+    fun newResend(recipient: String, device: Int, content: ByteArray, groupId: Ulid?, flags: Int): OutboxEntity {
+        val id = hlc.nextOperationId()
+        val payload = OutboxPayload.Envelope(id, listOf(recipient), content, groupId, flags, selfSync = false, onlyDevice = device)
+        return entry(OutboxKind.RESEND, OutboxPriority.P1_TEXT_MESSAGES, null, null, payload, "resend:$id", id = id)
+    }
+
     /** Inserts a row built by [newOperation]; returns false if its idempotency key is already queued. */
     suspend fun enqueue(entry: OutboxEntity): Boolean {
         val inserted = withContext(dispatchers.io) { outbox.enqueueIfAbsent(entry) }

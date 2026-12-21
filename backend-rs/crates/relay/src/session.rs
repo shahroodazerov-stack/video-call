@@ -520,6 +520,7 @@ impl Session<'_> {
             chat_id: a.chat_id,
             sender_user: Bytes::copy_from_slice(&self.p.user_id.0),
             ts: self.now() as u64,
+            sender_device: self.p.device_id.into(),
         };
         let id = Ulid::new();
         let f = Bytes::from(with_mailbox_id(frame(server_frame::Body::Ack(receipt)), id));

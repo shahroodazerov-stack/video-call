@@ -24,6 +24,7 @@ import com.aether.core.network.nqe.NetworkProfile
 import com.aether.core.network.relay.DeviceCredentials
 import com.aether.core.proto.WireIds
 import com.aether.core.proto.WireIds.toByteString
+import com.aether.core.proto.wire.AckBatch
 import com.aether.core.proto.wire.ClientFrame
 import com.aether.core.proto.wire.Content
 import com.aether.core.proto.wire.EncryptedMessage
@@ -134,6 +135,18 @@ class SimRelay(private val clock: FakeClock) {
         }
         return serverFrame { receipt = serverReceipt { messageId = message.id; queuedDevices = targets.size } }
     }
+
+    /** Receipts in arrival order, stamped with their sender like the relay does; tests hand them out. */
+    val receipts = mutableListOf<AckBatch>()
+
+    fun acceptReceipt(from: ProtocolAddress, ack: AckBatch): ServerFrame {
+        receipts += ack.toBuilder().setSenderUser(Ulid.parse(from.name).toByteString()).setSenderDevice(from.deviceId).build()
+        receiptTargets += Ulid.fromBytes(ack.senderUser.toByteArray()).toString()
+        return serverFrame { }
+    }
+
+    /** The account each of [receipts] is for. */
+    val receiptTargets = mutableListOf<String>()
 
     fun take(device: ProtocolAddress): List<EncryptedMessage> = mailboxes.remove(device).orEmpty()
 
@@ -247,7 +260,7 @@ class Device(val network: GroupNetwork, val name: String, val userId: String, de
     val sentFrames = mutableListOf<ClientFrame>()
     private val transport: suspend (ClientFrame) -> ServerFrame = { frame ->
         sentFrames += frame
-        network.relay.accept(address, frame.send)
+        if (frame.hasAck()) network.relay.acceptReceipt(address, frame.ack) else network.relay.accept(address, frame.send)
     }
     val storyDistributions = StoryDistributions(db.dbMetaDao(), ulids, clock)
     val distributor = SenderKeyDistributor(
@@ -274,7 +287,7 @@ class Device(val network: GroupNetwork, val name: String, val userId: String, de
         clock = clock,
         dispatchers = dispatchers,
     )
-    private val opener = SenderKeyEnvelopeOpener(SessionEnvelopeOpener(sessions, testCompressor), distributor, testCompressor)
+    val opener = SenderKeyEnvelopeOpener(SessionEnvelopeOpener(sessions, testCompressor), distributor, testCompressor)
     val avatarDir: File = Files.createTempDirectory("avatars").toFile()
     val avatars = GroupAvatarStore(avatarDir, dispatchers)
     val self = SelfUserId { userId }
@@ -301,7 +314,7 @@ class Device(val network: GroupNetwork, val name: String, val userId: String, de
     val communities = CommunityRepository(db.communityDao(), db.groupDao(), groups, ulids, clock, self)
     val invites = GroupInviteRepository(tx, db.groupDao(), db.userDao(), db.dbMetaDao(), groups, events, distributor, clock, self)
     val addressing = ChatAddressing(db.chatDao(), db.groupDao(), credentials)
-    private val dispatcher = MessageDispatcher(db.messageDao(), outbox, addressing, dispatchers)
+    val dispatcher = MessageDispatcher(db.messageDao(), outbox, addressing, dispatchers)
 
     val timer = RecordingTimer()
     val scheduled = ScheduledSendScheduler(db.messageDao(), dispatcher, timer, clock, dispatchers)

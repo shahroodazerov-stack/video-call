@@ -493,6 +493,10 @@ const (
 	AckBatch_READ         AckBatch_Kind = 3
 	AckBatch_PLAYED       AckBatch_Kind = 4
 	AckBatch_STORY_VIEWED AckBatch_Kind = 5
+	// The receiving device could not decrypt these envelopes and asks their author to send them again (to that device
+	// only). A receipt, not an encrypted message, because the session it would need is what is broken. In a group, the
+	// group's own id in place of an envelope id asks for the author's sender key.
+	AckBatch_RESEND AckBatch_Kind = 6
 )
 
 // Enum value maps for AckBatch_Kind.
@@ -504,6 +508,7 @@ var (
 		3: "READ",
 		4: "PLAYED",
 		5: "STORY_VIEWED",
+		6: "RESEND",
 	}
 	AckBatch_Kind_value = map[string]int32{
 		"KIND_UNSPECIFIED": 0,
@@ -512,6 +517,7 @@ var (
 		"READ":             3,
 		"PLAYED":           4,
 		"STORY_VIEWED":     5,
+		"RESEND":           6,
 	}
 )
 
@@ -1839,7 +1845,10 @@ type Content struct {
 	SyncDestination []byte `protobuf:"bytes,38,opt,name=sync_destination,json=syncDestination,proto3" json:"sync_destination,omitempty"`
 	// The sender's own profile (name, about, photo), sent to their contacts whenever it changes and to each new contact
 	// once. Never a chat bubble. Older versions than the one already applied are ignored.
-	Profile       *ProfileCard `protobuf:"bytes,39,opt,name=profile,proto3" json:"profile,omitempty"`
+	Profile *ProfileCard `protobuf:"bytes,39,opt,name=profile,proto3" json:"profile,omitempty"`
+	// On a message sent again because its first envelope could not be decrypted: that envelope's id, whose placeholder
+	// in the chat this message takes the place of.
+	ResendOf      []byte `protobuf:"bytes,40,opt,name=resend_of,json=resendOf,proto3" json:"resend_of,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2087,6 +2096,13 @@ func (x *Content) GetSyncDestination() []byte {
 func (x *Content) GetProfile() *ProfileCard {
 	if x != nil {
 		return x.Profile
+	}
+	return nil
+}
+
+func (x *Content) GetResendOf() []byte {
+	if x != nil {
+		return x.ResendOf
 	}
 	return nil
 }
@@ -3576,8 +3592,10 @@ type AckBatch struct {
 	// Conversation the receipts belong to (user or group id); empty for SERVER_DELIVERY.
 	ChatId []byte `protobuf:"bytes,3,opt,name=chat_id,json=chatId,proto3" json:"chat_id,omitempty"`
 	// Original sender of the acknowledged messages (receipts are routed back to them).
-	SenderUser    []byte `protobuf:"bytes,4,opt,name=sender_user,json=senderUser,proto3" json:"sender_user,omitempty"`
-	Ts            uint64 `protobuf:"varint,5,opt,name=ts,proto3" json:"ts,omitempty"`
+	SenderUser []byte `protobuf:"bytes,4,opt,name=sender_user,json=senderUser,proto3" json:"sender_user,omitempty"`
+	Ts         uint64 `protobuf:"varint,5,opt,name=ts,proto3" json:"ts,omitempty"`
+	// On relayed receipts: the device of sender_user that sent it. Set by the relay; ignored from clients.
+	SenderDevice  uint32 `protobuf:"varint,6,opt,name=sender_device,json=senderDevice,proto3" json:"sender_device,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3643,6 +3661,13 @@ func (x *AckBatch) GetSenderUser() []byte {
 func (x *AckBatch) GetTs() uint64 {
 	if x != nil {
 		return x.Ts
+	}
+	return 0
+}
+
+func (x *AckBatch) GetSenderDevice() uint32 {
+	if x != nil {
+		return x.SenderDevice
 	}
 	return 0
 }
@@ -6316,7 +6341,7 @@ const file_aether_wire_proto_rawDesc = "" +
 	"\x06URGENT\x10\x02\x12\r\n" +
 	"\tEPHEMERAL\x10\x04\x12\r\n" +
 	"\tSELF_SYNC\x10\b\x12\x11\n" +
-	"\rSENDER_HIDDEN\x10\x10\"\xba\f\n" +
+	"\rSENDER_HIDDEN\x10\x10\"\xd7\f\n" +
 	"\aContent\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12+\n" +
 	"\x05reply\x18\x02 \x01(\v2\x15.aether.wire.v1.ReplyR\x05reply\x12A\n" +
@@ -6352,7 +6377,8 @@ const file_aether_wire_proto_rawDesc = "" +
 	"\akt_head\x18$ \x01(\fR\x06ktHead\x12P\n" +
 	"\x12disappearing_timer\x18% \x01(\v2!.aether.wire.v1.DisappearingTimerR\x11disappearingTimer\x12)\n" +
 	"\x10sync_destination\x18& \x01(\fR\x0fsyncDestination\x125\n" +
-	"\aprofile\x18' \x01(\v2\x1b.aether.wire.v1.ProfileCardR\aprofile\"\x81\x01\n" +
+	"\aprofile\x18' \x01(\v2\x1b.aether.wire.v1.ProfileCardR\aprofile\x12\x1b\n" +
+	"\tresend_of\x18( \x01(\fR\bresendOf\"\x81\x01\n" +
 	"\x04Flag\x12\x15\n" +
 	"\x11CONTENT_FLAG_NONE\x10\x00\x12\r\n" +
 	"\tVIEW_ONCE\x10\x01\x12\r\n" +
@@ -6547,7 +6573,7 @@ const file_aether_wire_proto_rawDesc = "" +
 	"\x05width\x18\x03 \x01(\rR\x05width\x12\x16\n" +
 	"\x06height\x18\x04 \x01(\rR\x06height\x12\x1b\n" +
 	"\tmedia_key\x18\x05 \x01(\fR\bmediaKey\x12\x16\n" +
-	"\x06sha256\x18\x06 \x01(\fR\x06sha256\"\x92\x02\n" +
+	"\x06sha256\x18\x06 \x01(\fR\x06sha256\"\xc3\x02\n" +
 	"\bAckBatch\x121\n" +
 	"\x04kind\x18\x01 \x01(\x0e2\x1d.aether.wire.v1.AckBatch.KindR\x04kind\x12\x1f\n" +
 	"\vmessage_ids\x18\x02 \x01(\fR\n" +
@@ -6555,7 +6581,8 @@ const file_aether_wire_proto_rawDesc = "" +
 	"\achat_id\x18\x03 \x01(\fR\x06chatId\x12\x1f\n" +
 	"\vsender_user\x18\x04 \x01(\fR\n" +
 	"senderUser\x12\x0e\n" +
-	"\x02ts\x18\x05 \x01(\x04R\x02ts\"h\n" +
+	"\x02ts\x18\x05 \x01(\x04R\x02ts\x12#\n" +
+	"\rsender_device\x18\x06 \x01(\rR\fsenderDevice\"t\n" +
 	"\x04Kind\x12\x14\n" +
 	"\x10KIND_UNSPECIFIED\x10\x00\x12\x13\n" +
 	"\x0fSERVER_DELIVERY\x10\x01\x12\r\n" +
@@ -6563,7 +6590,9 @@ const file_aether_wire_proto_rawDesc = "" +
 	"\x04READ\x10\x03\x12\n" +
 	"\n" +
 	"\x06PLAYED\x10\x04\x12\x10\n" +
-	"\fSTORY_VIEWED\x10\x05\"\x94\x01\n" +
+	"\fSTORY_VIEWED\x10\x05\x12\n" +
+	"\n" +
+	"\x06RESEND\x10\x06\"\x94\x01\n" +
 	"\n" +
 	"SyncCursor\x12\x19\n" +
 	"\bafter_id\x18\x01 \x01(\fR\aafterId\x12\x1d\n" +

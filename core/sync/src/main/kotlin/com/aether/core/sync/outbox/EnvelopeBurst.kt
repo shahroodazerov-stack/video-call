@@ -16,6 +16,9 @@ import java.security.MessageDigest
  * ```
  * [0x00 marker][0x01 version][count: u16] then count × ([16-byte message ULID][length: u32][serialized Content])
  * ```
+ * A burst of one lets a message travel under an envelope id other than its own (a resend, which the relay would
+ * otherwise drop as a duplicate).
+ *
  * 0x00 can never start a serialized `Content` (protobuf field number 0 is invalid; an empty `Content` is zero
  * bytes), so receivers tell bursts from single messages unambiguously.
  */
@@ -37,7 +40,7 @@ object EnvelopeBurst {
     fun encodedSize(contents: List<ByteArray>): Int = HEADER + contents.sumOf { ITEM_HEADER + it.size }
 
     fun encode(items: List<Item>): ByteArray {
-        require(items.size in 2..MAX_ITEMS) { "a burst carries 2..$MAX_ITEMS messages" }
+        require(items.size in 1..MAX_ITEMS) { "a burst carries 1..$MAX_ITEMS messages" }
         val out = ByteArrayOutputStream(encodedSize(items.map { it.content }))
         out.write(byteArrayOf(MARKER, VERSION) + ByteBuffer.allocate(2).putShort(items.size.toShort()).array())
         items.forEach { item ->
@@ -55,7 +58,7 @@ object EnvelopeBurst {
         if (!isBurst(plaintext) || plaintext[1] != VERSION) throw IOException("not a version-1 burst")
         val buf = ByteBuffer.wrap(plaintext, 2, plaintext.size - 2)
         val count = buf.short.toInt() and 0xFFFF
-        if (count !in 2..MAX_ITEMS) throw IOException("bad burst size $count")
+        if (count !in 1..MAX_ITEMS) throw IOException("bad burst size $count")
         return List(count) {
             if (buf.remaining() < ITEM_HEADER) throw IOException("truncated burst")
             val id = Ulid.fromBytes(ByteArray(ULID_BYTES).also { buf.get(it) })

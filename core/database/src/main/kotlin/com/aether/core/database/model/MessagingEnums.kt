@@ -81,6 +81,12 @@ enum class SystemEvent(override val code: Int) : CodedEnum {
      * sender is the peer it concerns; it is outgoing because the local user made the change.
      */
     IDENTITY_VERIFIED(11),
+
+    /**
+     * A message from the row's sender could not be decrypted and was asked for again. The message takes this row's
+     * place once it arrives.
+     */
+    MESSAGE_PENDING(12),
 }
 
 enum class MessageStatus(override val code: Int) : CodedEnum {
@@ -144,6 +150,9 @@ enum class OutboxKind(override val code: Int) : CodedEnum {
 
     /** Our own profile card (name, about, photo) for contacts and our other devices. */
     PROFILE(17),
+
+    /** A message sent again to one device that could not decrypt it. */
+    RESEND(18),
 }
 
 /**

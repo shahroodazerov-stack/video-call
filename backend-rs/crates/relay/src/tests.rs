@@ -381,6 +381,7 @@ async fn receipts_route_to_sender_and_readers_other_devices() {
         let f = c.recv().await.expect("receipt");
         let Some(server_frame::Body::Ack(ack)) = f.body else { panic!("not an ack") };
         assert_eq!((ack.kind, ack.message_ids.clone(), &ack.sender_user[..]), (3, ids.clone(), &bob.0[..]));
+        assert_eq!(ack.sender_device, 1, "a request to send again is answered to one device");
     }
     assert!(b1.recv().await.is_none());
     let (_, r) = b1

@@ -21,9 +21,15 @@ class SenderKeyEnvelopeOpener(
 ) : InboundEnvelopeOpener {
     override suspend fun open(envelope: EncryptedMessage): Opened = when (envelope.type) {
         EncryptedMessage.Type.SENDER_KEY_DISTRIBUTION ->
-            Opened.Failed(envelope, if (distributor.receive(envelope)) REASON_APPLIED else REASON_REJECTED)
+            when (distributor.install(envelope)) {
+                SenderKeyDistributor.Installed.APPLIED -> Opened.Failed(envelope, REASON_APPLIED)
+                SenderKeyDistributor.Installed.REFUSED -> Opened.Failed(envelope, REASON_REJECTED)
+                SenderKeyDistributor.Installed.UNREADABLE ->
+                    Opened.Failed(envelope, REASON_REJECTED, resend = true, author = distributor.senderOf(envelope))
+            }
         EncryptedMessage.Type.SENDER_KEY -> when (val result = distributor.open(envelope)) {
-            is SenderKeyDistributor.OpenResult.Rejected -> Opened.Failed(envelope, result.reason)
+            is SenderKeyDistributor.OpenResult.Rejected ->
+                Opened.Failed(envelope, result.reason, resend = result.resend, author = distributor.senderOf(envelope))
             is SenderKeyDistributor.OpenResult.Opened -> try {
                 decodeOpened(envelope, result.sender.name, result.sender.deviceId, compressor.decode(result.plaintext))
             } catch (_: FrameCodecException) {

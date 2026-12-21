@@ -20,6 +20,8 @@ import com.aether.core.proto.WireIds.toUlidOrNull
 import com.aether.core.proto.wire.EncryptedMessage
 import com.aether.core.proto.wire.clientFrame
 import com.aether.core.proto.wire.encryptedMessage
+import com.aether.core.sync.inbound.isBrokenSession
+import com.aether.core.sync.inbound.isTemporary
 import com.aether.core.sync.outbox.DeviceAddress
 import com.aether.core.sync.outbox.OutboxTransport
 import com.google.protobuf.ByteString
@@ -135,6 +137,12 @@ class SenderKeyDistributor(
         return locked(distribution) { shareLocked(distribution, targets.ready, waiting) } && targets.missing.isEmpty()
     }
 
+    /** [device] lost our chain of [distribution]: the next send hands it out again. */
+    suspend fun shareAgain(distribution: Ulid, device: ProtocolAddress) = locked(distribution) {
+        val share = ledger.load(distribution) ?: return@locked
+        if (device in share.devices) ledger.store(distribution, share.copy(devices = share.devices - device))
+    }
+
     /** Drops every chain we hold from [departed] users' devices (member removed or left). */
     suspend fun forgetSenders(distribution: Ulid, departed: Collection<String>) {
         val cipher = crypto.cipher()
@@ -144,18 +152,24 @@ class SenderKeyDistributor(
         }
     }
 
+    /** What became of a received SKDM: installed, not allowed (or malformed), or not decryptable here. */
+    enum class Installed { APPLIED, REFUSED, UNREADABLE }
+
     /** Installs a received SKDM (pairwise-decrypted); returns false when it was rejected. */
-    suspend fun receive(envelope: EncryptedMessage): Boolean {
-        val sender = senderOf(envelope) ?: return false
+    suspend fun receive(envelope: EncryptedMessage): Boolean = install(envelope) == Installed.APPLIED
+
+    suspend fun install(envelope: EncryptedMessage): Installed {
+        val sender = senderOf(envelope) ?: return Installed.REFUSED
         return try {
             val skdm = SenderKeyDistributionMessage.deserialize(sessions.decrypt(sender, envelope.ciphertext.toByteArray()))
             val distribution = ulidOf(skdm.distributionId)
-            if (!policy.mayDistribute(sender.name, distribution)) return false
+            if (!policy.mayDistribute(sender.name, distribution)) return Installed.REFUSED
             crypto.cipher().processDistributionMessage(sender, skdm)
-            true
+            Installed.APPLIED
         } catch (e: CryptoException) {
+            if (e.isTemporary()) throw e
             SafeLogger.w(TAG, e) { "rejected sender key distribution" }
-            false
+            if (e.isBrokenSession()) Installed.UNREADABLE else Installed.REFUSED
         }
     }
 
@@ -195,7 +209,8 @@ class SenderKeyDistributor(
         }
         OpenResult.Opened(sender, plaintext)
     } catch (e: CryptoException) {
-        OpenResult.Rejected("DECRYPT_${e.javaClass.simpleName}")
+        if (e.isTemporary()) throw e
+        OpenResult.Rejected("DECRYPT_${e.javaClass.simpleName}", resend = e.isBrokenSession())
     }
 
     private suspend fun writerDevices(distribution: Ulid): List<ProtocolAddress> {
@@ -208,7 +223,7 @@ class SenderKeyDistributor(
     sealed interface OpenResult {
         class Opened(val sender: ProtocolAddress, val plaintext: ByteArray) : OpenResult
 
-        class Rejected(val reason: String) : OpenResult
+        class Rejected(val reason: String, val resend: Boolean = false) : OpenResult
     }
 
     private suspend fun shareLocked(distribution: Ulid, targets: List<ProtocolAddress>, keep: Set<ProtocolAddress>): Boolean {
@@ -269,7 +284,8 @@ class SenderKeyDistributor(
         }
     }
 
-    private fun senderOf(envelope: EncryptedMessage): ProtocolAddress? {
+    /** The device the envelope names as its sender; null for sender-hidden group copies. */
+    fun senderOf(envelope: EncryptedMessage): ProtocolAddress? {
         val user = runCatching { envelope.senderUser.toUlidOrNull() }.getOrNull() ?: return null
         if (envelope.senderDevice !in 1..ProtocolAddress.MAX_DEVICE_ID) return null
         return ProtocolAddress(user.toString(), envelope.senderDevice)

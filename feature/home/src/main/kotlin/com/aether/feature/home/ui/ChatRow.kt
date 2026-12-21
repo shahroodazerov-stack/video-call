@@ -216,6 +216,7 @@ private fun noticeLabel(kind: NoticeKind): String = stringResource(
         NoticeKind.SafetyNumberChanged -> R.string.home_preview_safety_number_changed
         NoticeKind.MarkedVerified -> R.string.home_preview_marked_verified
         NoticeKind.MarkedUnverified -> R.string.home_preview_marked_unverified
+        NoticeKind.MessagePending -> R.string.home_preview_pending
     },
 )
 

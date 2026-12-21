@@ -181,6 +181,8 @@ data class MessageUiModel(
     val timerNotice: TimerNoticeUi? = null,
     val groupNotice: GroupNoticeUi? = null,
     val securityNotice: SecurityNoticeUi? = null,
+    /** Stands in for a message that could not be decrypted and was asked for again. */
+    val isPendingNotice: Boolean = false,
 ) {
     val isForwarded: Boolean get() = forwardCount > 0
     val isFrequentlyForwarded: Boolean get() = forwardCount >= FREQUENT_FORWARD

@@ -401,7 +401,7 @@ func TestReceiptsRouteToSenderAndReaderDevices(t *testing.T) {
 	b1.next() // ack_seq
 	for _, c := range []*client{a, b2} {
 		ack := c.next().GetAck()
-		if ack == nil || ack.Kind != wire.AckBatch_READ || !bytes.Equal(ack.MessageIds, m.Id) || !bytes.Equal(ack.SenderUser, bob.Bytes()) {
+		if ack == nil || ack.Kind != wire.AckBatch_READ || !bytes.Equal(ack.MessageIds, m.Id) || !bytes.Equal(ack.SenderUser, bob.Bytes()) || ack.SenderDevice != 1 {
 			t.Fatalf("receipt %v", ack)
 		}
 	}

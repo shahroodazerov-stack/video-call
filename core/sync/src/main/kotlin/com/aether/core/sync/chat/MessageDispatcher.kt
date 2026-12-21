@@ -31,19 +31,33 @@ class MessageDispatcher @Inject constructor(
     private val addressing: ChatAddressing,
     private val dispatchers: AetherDispatchers,
 ) {
+    /**
+     * The serialized `Content` of a message this account sent, as it stands now (edits included); null when there is
+     * nothing to send any more (deleted, or its media never finished uploading).
+     */
+    suspend fun contentOf(messageId: Ulid): ByteArray? {
+        val stored = withContext(dispatchers.io) { messages.getWithRelations(messageId) } ?: return null
+        val message = stored.message
+        if (!message.isOutgoing || message.isRevoked) return null
+        if (stored.attachments.any { it.remoteId == null }) return null
+        return contentOf(stored.toBundle(), stored.replyTo, stored.outgoingPoll())
+    }
+
+    private fun contentOf(bundle: MessageBundle, replyTo: MessageEntity?, poll: OutgoingPoll?): ByteArray = ChatContentCodec.message(
+        message = bundle.message,
+        replyTo = replyTo,
+        attachments = bundle.attachments,
+        location = bundle.location,
+        contactCards = bundle.contactCards,
+        poll = poll,
+        mentions = bundle.mentions,
+    )
+
     /** Builds the outbox row for an in-memory bundle (immediate sends insert it in the same transaction). */
     suspend fun entryFor(bundle: MessageBundle, replyTo: MessageEntity?, poll: OutgoingPoll?): OutboxEntity {
         val message = bundle.message
         val route = addressing.route(message.chatId)
-        val content = ChatContentCodec.message(
-            message = message,
-            replyTo = replyTo,
-            attachments = bundle.attachments,
-            location = bundle.location,
-            contactCards = bundle.contactCards,
-            poll = poll,
-            mentions = bundle.mentions,
-        )
+        val content = contentOf(bundle, replyTo, poll)
         return outbox.newOperation(
             kind = OutboxKind.MESSAGE,
             chatId = message.chatId,

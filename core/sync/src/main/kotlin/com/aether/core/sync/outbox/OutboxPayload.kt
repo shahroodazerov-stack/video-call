@@ -36,14 +36,19 @@ sealed interface OutboxPayload {
          * story's 24-hour lifetime. 0 = the relay's mailbox default.
          */
         val expiresAtMillis: Long = 0L,
+        /** Only this device of the single recipient gets it (a message sent again because that device lost it); 0 = all. */
+        val onlyDevice: Int = 0,
     ) : OutboxPayload {
         init {
             require(recipients.isNotEmpty() || selfSync) { "an envelope needs at least one recipient" }
+            require(onlyDevice == 0 || recipients.size == 1 && !selfSync && senderKeyDistribution == null) {
+                "one device of one recipient"
+            }
         }
 
         /** The same envelope sealed pairwise per device (transports without a fan-out relay, e.g. the Nearby mesh). */
         fun pairwise(): Envelope =
-            Envelope(envelopeId, recipients, content, groupId, flags, deliverAtMillis, selfSync, null, expiresAtMillis)
+            Envelope(envelopeId, recipients, content, groupId, flags, deliverAtMillis, selfSync, null, expiresAtMillis, onlyDevice)
     }
 
     /** End-to-end receipts ([kind] = `AckBatch.Kind` number) for messages [senderUser] sent in [chatId]. */
@@ -56,10 +61,12 @@ sealed interface OutboxPayload {
 
     companion object {
         /**
-         * Version 3 appends [Envelope.expiresAtMillis]; version 2 appended [Envelope.senderKeyDistribution]; version 1 rows
+         * Version 4 appends [Envelope.onlyDevice]; version 3 appended [Envelope.expiresAtMillis]; version 2 appended
+         * [Envelope.senderKeyDistribution]; version 1 rows
          * (queued before that upgrade) stay pairwise. Older rows decode with the defaults.
          */
-        private const val VERSION = 3
+        private const val VERSION = 4
+        private const val VERSION_EXPIRY = 3
         private const val VERSION_SENDER_KEY = 2
         private const val VERSION_PAIRWISE_ONLY = 1
         private const val TYPE_ENVELOPE = 1
@@ -87,6 +94,7 @@ sealed interface OutboxPayload {
                         out.writeBoolean(payload.senderKeyDistribution != null)
                         payload.senderKeyDistribution?.let { out.writeUlid(it) }
                         out.writeLong(payload.expiresAtMillis)
+                        out.writeInt(payload.onlyDevice)
                     }
                     is Receipt -> {
                         out.writeByte(TYPE_RECEIPT)
@@ -117,8 +125,9 @@ sealed interface OutboxPayload {
                     if (size !in 0..MAX_CONTENT) throw IOException("content size $size")
                     val content = ByteArray(size).also(input::readFully)
                     val distribution = if (version >= VERSION_SENDER_KEY && input.readBoolean()) input.readUlid() else null
-                    val expiresAt = if (version >= VERSION) input.readLong() else 0L
-                    Envelope(id, recipients, content, group, flags, deliverAt, selfSync, distribution, expiresAt)
+                    val expiresAt = if (version >= VERSION_EXPIRY) input.readLong() else 0L
+                    val onlyDevice = if (version >= VERSION) input.readInt() else 0
+                    Envelope(id, recipients, content, group, flags, deliverAt, selfSync, distribution, expiresAt, onlyDevice)
                 }
                 TYPE_RECEIPT -> Receipt(
                     kind = input.readInt(),

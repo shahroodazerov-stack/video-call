@@ -17,6 +17,7 @@ import com.aether.core.database.dao.DeviceDao
 import com.aether.core.database.dao.DraftDao
 import com.aether.core.database.dao.FolderDao
 import com.aether.core.database.dao.GroupDao
+import com.aether.core.database.dao.HandledEnvelopeDao
 import com.aether.core.database.dao.MessageDao
 import com.aether.core.database.dao.MessageSearchDao
 import com.aether.core.database.dao.OutboxDao
@@ -44,6 +45,7 @@ import com.aether.core.database.entity.DeviceEntity
 import com.aether.core.database.entity.DraftEntity
 import com.aether.core.database.entity.GroupEntity
 import com.aether.core.database.entity.GroupMemberEntity
+import com.aether.core.database.entity.HandledEnvelopeEntity
 import com.aether.core.database.entity.LinkPreviewEntity
 import com.aether.core.database.entity.MentionEntity
 import com.aether.core.database.entity.MessageEditEntity
@@ -111,6 +113,7 @@ import com.aether.core.database.entity.UserEntity
         MessageFtsEntity::class,
         ReactionTombstoneEntity::class,
         PinTombstoneEntity::class,
+        HandledEnvelopeEntity::class,
     ],
     version = AetherDatabase.VERSION,
     exportSchema = true,
@@ -122,6 +125,8 @@ abstract class AetherDatabase : RoomDatabase() {
     abstract fun messageSearchDao(): MessageSearchDao
 
     abstract fun messageDao(): MessageDao
+
+    abstract fun handledEnvelopeDao(): HandledEnvelopeDao
 
     abstract fun userDao(): UserDao
 
@@ -164,6 +169,6 @@ abstract class AetherDatabase : RoomDatabase() {
     abstract fun bandwidthDao(): BandwidthDao
 
     companion object {
-        const val VERSION = 8
+        const val VERSION = 9
     }
 }
