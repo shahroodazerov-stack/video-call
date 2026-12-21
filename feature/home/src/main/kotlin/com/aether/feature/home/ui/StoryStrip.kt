@@ -1,12 +1,19 @@
 package com.aether.feature.home.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -32,6 +39,7 @@ fun StoryStrip(
     onMyStory: () -> Unit,
     onOpenStory: (String) -> Unit,
     modifier: Modifier = Modifier,
+    onAllStories: (() -> Unit)? = null,
 ) {
     val own = stories.firstOrNull { it.isSelf }
     val others = stories.filterNot { it.isSelf }
@@ -49,6 +57,24 @@ fun StoryStrip(
         items(others, key = { it.authorId }) { story ->
             StoryChip(story.avatar, story.name, Modifier.testTag(HomeTestTags.story(story.authorId))) { onOpenStory(story.authorId) }
         }
+        if (onAllStories != null) {
+            item(key = "all") { AllStoriesChip(onAllStories) }
+        }
+    }
+}
+
+/** Opens the stories hub: every story, muted authors and the user's own story insights. */
+@Composable
+private fun AllStoriesChip(onClick: () -> Unit) {
+    val label = stringResource(R.string.home_all_stories)
+    Column(
+        Modifier.width(68.dp).clickable(role = Role.Button, onClickLabel = label, onClick = onClick).testTag(HomeTestTags.ALL_STORIES),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.size(64.dp).background(AetherTheme.colors.surfaceElevated, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(Icons.AutoMirrored.Filled.List, contentDescription = null, tint = AetherTheme.colors.ink)
+        }
+        Text(label, style = AetherTheme.typography.caption, color = AetherTheme.colors.inkSecondary, maxLines = 1)
     }
 }
 

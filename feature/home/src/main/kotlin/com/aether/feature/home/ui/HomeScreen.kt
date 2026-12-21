@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.DropdownMenu
@@ -74,6 +75,8 @@ object HomeTestTags {
     const val SEARCH = "home-search"
     const val ADD_CONTACT = "home-add-contact"
     const val NEW_CHAT = "home-new-chat"
+    const val CALLS = "home-calls"
+    const val ALL_STORIES = "home-all-stories"
     const val NEW_GROUP = "home-new-group"
     const val NEW_CHANNEL = "home-new-channel"
     const val NEW_COMMUNITY = "home-new-community"
@@ -123,6 +126,8 @@ class HomeActions(
     val onNewGroup: () -> Unit = {},
     val onNewChannel: () -> Unit = {},
     val onNewCommunity: () -> Unit = {},
+    val onCalls: () -> Unit = {},
+    val onAllStories: (() -> Unit)? = null,
 )
 
 /** Tab, folder and vault callbacks (Phase 086); navigation stays in [HomeActions]. */
@@ -183,7 +188,14 @@ fun HomeScreen(
                 }
                 if (state.stories.isNotEmpty() || state.self != null) {
                     item(key = "stories") {
-                        StoryStrip(state.self, state.stories, actions.onMyStory, actions.onOpenStory, Modifier.padding(vertical = 8.dp))
+                        StoryStrip(
+                            state.self,
+                            state.stories,
+                            actions.onMyStory,
+                            actions.onOpenStory,
+                            Modifier.padding(vertical = 8.dp),
+                            onAllStories = actions.onAllStories,
+                        )
                     }
                 }
                 if (state.pinned.isNotEmpty()) {
@@ -279,6 +291,7 @@ private fun TopBar(collapse: Float, topInset: Dp, pills: Dp, actions: HomeAction
                 horizontalArrangement = Arrangement.spacedBy(0.dp),
             ) {
                 BarAction(Icons.Filled.Search, stringResource(R.string.home_search), HomeTestTags.SEARCH, actions.onSearch)
+                BarAction(Icons.Filled.Call, stringResource(R.string.home_calls), HomeTestTags.CALLS, actions.onCalls)
                 NewMenu(actions)
                 BarAction(Icons.Filled.Settings, stringResource(R.string.home_settings), HomeTestTags.SETTINGS, actions.onSettings)
             }

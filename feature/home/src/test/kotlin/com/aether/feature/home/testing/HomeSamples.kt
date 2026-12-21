@@ -167,6 +167,8 @@ object HomeSamples {
         onSearch = { log += "search" },
         onAddContact = { log += "add" },
         onNewGroup = { log += "new-group" },
+        onCalls = { log += "calls" },
+        onAllStories = { log += "all-stories" },
         onSettings = { log += "settings" },
         onMyStory = { log += "my-story" },
         onOpenStory = { log += "story:$it" },
