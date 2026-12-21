@@ -4,6 +4,7 @@ import androidx.benchmark.macro.MacrobenchmarkScope
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Direction
+import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
@@ -52,7 +53,11 @@ object BenchmarkFixture {
         var dismissed = false
         repeat(MAX_NOT_RESPONDING_DIALOGS) {
             val wait = device.findObject(By.res("android", "aerr_wait")) ?: return dismissed
-            wait.click()
+            try {
+                wait.click()
+            } catch (expected: StaleObjectException) {
+                // The dialog closed by itself between finding the button and the click: nothing left to answer.
+            }
             device.waitForIdle()
             dismissed = true
         }
