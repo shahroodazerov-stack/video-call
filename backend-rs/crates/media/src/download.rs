@@ -146,7 +146,7 @@ impl MediaService {
             }
             Decision::Full => {
                 headers.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
-                headers.insert(header::CONTENT_LENGTH, hv(&size.to_string()));
+                headers.insert(header::CONTENT_LENGTH, HeaderValue::from(size));
                 let body =
                     if head { empty() } else { self.stream(chunks, vec![Piece::Range(Range { start: 0, len: size })]) };
                 respond(StatusCode::OK, body, headers)
@@ -155,7 +155,7 @@ impl MediaService {
                 let r = ranges[0];
                 headers.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
                 headers.insert(header::CONTENT_RANGE, hv(&content_range(r, size)));
-                headers.insert(header::CONTENT_LENGTH, hv(&r.len.to_string()));
+                headers.insert(header::CONTENT_LENGTH, HeaderValue::from(r.len));
                 let body = if head { empty() } else { self.stream(chunks, vec![Piece::Range(r)]) };
                 respond(StatusCode::PARTIAL_CONTENT, body, headers)
             }
@@ -178,7 +178,7 @@ impl MediaService {
                 pieces.push(Piece::Literal(Bytes::from(end)));
                 headers.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
                 headers.insert(header::CONTENT_TYPE, hv(&format!("multipart/byteranges; boundary={boundary}")));
-                headers.insert(header::CONTENT_LENGTH, hv(&total.to_string()));
+                headers.insert(header::CONTENT_LENGTH, HeaderValue::from(total));
                 let body = if head { empty() } else { self.stream(chunks, pieces) };
                 respond(StatusCode::PARTIAL_CONTENT, body, headers)
             }

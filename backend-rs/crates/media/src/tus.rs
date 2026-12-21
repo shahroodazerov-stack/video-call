@@ -25,8 +25,8 @@ fn tus_headers(h: &mut HeaderMap) {
 
 fn upload_headers(h: &mut HeaderMap, m: &MediaObject) {
     tus_headers(h);
-    h.insert("upload-offset", hv(&m.received.to_string()));
-    h.insert("upload-length", hv(&m.total_size.to_string()));
+    h.insert("upload-offset", HeaderValue::from(m.received));
+    h.insert("upload-length", HeaderValue::from(m.total_size));
     h.insert("upload-expires", hv(&httpdate::format(m.expires_at.div_euclid(1000))));
 }
 
