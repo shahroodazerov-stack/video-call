@@ -155,6 +155,7 @@ class ChatRowMapper(private val zone: ZoneId, private val locale: Locale) {
             SystemEvent.GROUP_ICON_CHANGED -> NoticeKind.IconChanged
             SystemEvent.GROUP_DESCRIPTION_CHANGED -> NoticeKind.DescriptionChanged
             SystemEvent.SECURITY_CODE_CHANGED -> NoticeKind.SafetyNumberChanged
+            SystemEvent.IDENTITY_VERIFIED -> if (last.systemValue == 1L) NoticeKind.MarkedVerified else NoticeKind.MarkedUnverified
         }
 
         fun previewKind(type: MessageType): PreviewKind = when (type) {

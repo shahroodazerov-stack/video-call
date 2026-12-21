@@ -224,6 +224,8 @@
     <string name="chat_notice_timer_set">%1$s set disappearing messages to %2$s</string>
     <string name="chat_notice_timer_off">%1$s turned off disappearing messages</string>
     <string name="chat_notice_you_object">you</string>
+    <string name="chat_notice_marked_verified">You marked your safety number with %1$s as verified</string>
+    <string name="chat_notice_marked_unverified">You marked your safety number with %1$s as not verified</string>
     <string name="chat_notice_safety_number">Your safety number with %1$s changed</string>
     <string name="chat_notice_safety_number_verified">Your safety number with %1$s changed. You had verified it: compare it again before sharing anything sensitive.</string>
     <string name="chat_notice_created_self">You created this group</string>

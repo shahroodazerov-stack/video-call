@@ -28,7 +28,7 @@ import org.robolectric.RobolectricTestRunner
 class IdentityChangeNoticesTest {
     private val clock = FakeClock(Instant.parse("2026-12-17T10:00:00Z").toEpochMilli())
     private val db = inMemoryDatabase(clock)
-    private val notices = IdentityChangeNotices(TestTransactions(db), db.chatDao(), db.messageDao(), UlidGenerator(clock))
+    private val notices = IdentityChangeNotices(TestTransactions(db), db.chatDao(), db.messageDao(), db.userDao(), UlidGenerator(clock))
     private val peer = "01J00000000000000000000BOB"
     private val chatId = UlidGenerator(clock).next()
 
@@ -40,11 +40,15 @@ class IdentityChangeNoticesTest {
     private fun change(device: Int, key: IdentityKey, verified: Boolean = false) =
         IdentityChangedEvent(ProtocolAddress(peer, device), key(0), key, verified, clock.nowMillis())
 
-    @Test
-    fun aNewKeyIsRecordedOncePerKeyAndNeverUnread(): Unit = runBlocking {
+    private suspend fun seedChat() {
         val at = Instant.ofEpochMilli(clock.nowMillis())
         db.userDao().upsertAll(listOf(UserEntity(id = peer, displayName = "Bob", createdAt = at, updatedAt = at)))
         db.chatDao().insert(ChatEntity(id = chatId, type = ChatType.DIRECT, peerUserId = peer, createdAt = at, updatedAt = at))
+    }
+
+    @Test
+    fun aNewKeyIsRecordedOncePerKeyAndNeverUnread(): Unit = runBlocking {
+        seedChat()
 
         assertTrue(notices.record(change(device = 1, key(7), verified = true)))
         assertFalse("the peer's second device reports the same key", notices.record(change(device = 2, key(7))))
@@ -57,6 +61,20 @@ class IdentityChangeNoticesTest {
         assertEquals(listOf<Long?>(1L, 0L), rows.map { it.systemValue })
         assertTrue(rows.none { it.isOutgoing })
         assertEquals(0, db.chatDao().get(chatId)!!.unreadCount)
+    }
+
+    @Test
+    fun verifyingIsNotedAndANewKeyClearsTheVerifiedMark(): Unit = runBlocking {
+        seedChat()
+        notices.verificationChanged(peer, verified = true, Instant.ofEpochMilli(clock.nowMillis()))
+        assertTrue(db.userDao().get(peer)!!.identityVerified)
+        val marked = db.messageDao().latestNotice(chatId, SystemEvent.IDENTITY_VERIFIED)!!
+        assertEquals(1L, marked.systemValue)
+        assertTrue("the local user did it", marked.isOutgoing)
+
+        clock.advanceBy(1_000)
+        notices.record(change(device = 1, key(7), verified = true))
+        assertFalse("a verification covers one key", db.userDao().get(peer)!!.identityVerified)
     }
 
     @Test

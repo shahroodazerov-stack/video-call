@@ -13,6 +13,7 @@ import com.aether.feature.chat.model.GroupNoticeUi
 import com.aether.feature.chat.model.MessageKind
 import com.aether.feature.chat.model.NoticeRole
 import com.aether.feature.chat.model.NoticeTarget
+import com.aether.feature.chat.model.SecurityNoticeKind
 import com.aether.feature.chat.model.SecurityNoticeUi
 import com.aether.feature.chat.model.TimerNoticeUi
 import com.aether.feature.chat.testing.message
@@ -45,7 +46,8 @@ class SystemNoticeRowTest {
             notice(4, outgoing = true, group = GroupNoticeUi(GroupNoticeKind.ROLE_CHANGED, persistentListOf(bob), NoticeRole.ADMIN)),
             notice(5, outgoing = false, group = GroupNoticeUi(GroupNoticeKind.RENAMED, text = "Ops crew")),
             notice(6, outgoing = false, group = GroupNoticeUi(GroupNoticeKind.LEFT)),
-            notice(7, outgoing = false).copy(securityNotice = SecurityNoticeUi(wasVerified = false)),
+            notice(7, outgoing = false).copy(securityNotice = SecurityNoticeUi(SecurityNoticeKind.CHANGED)),
+            notice(8, outgoing = true).copy(senderName = "Bob", securityNotice = SecurityNoticeUi(SecurityNoticeKind.VERIFIED)),
         )
         rule.setContent {
             AetherTheme(palette = AetherPalette.ObsidianVelvet) {
@@ -61,6 +63,7 @@ class SystemNoticeRowTest {
             "Alice renamed the group to “Ops crew”",
             "Alice left",
             "Your safety number with Alice changed",
+            "You marked your safety number with Bob as verified",
         ).forEach { rule.onNodeWithText(it).assertIsDisplayed() }
     }
 }

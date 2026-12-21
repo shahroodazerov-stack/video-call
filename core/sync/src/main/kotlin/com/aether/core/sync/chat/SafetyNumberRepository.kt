@@ -7,7 +7,6 @@ import com.aether.core.crypto.fingerprint.SafetyNumberService
 import com.aether.core.crypto.fingerprint.VerificationResult
 import com.aether.core.crypto.identity.IdentityStore
 import com.aether.core.crypto.identity.ProtocolAddress
-import com.aether.core.database.dao.UserDao
 import java.time.Instant
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -26,7 +25,7 @@ interface SafetyNumberRepository {
 class IdentitySafetyNumberRepository @Inject constructor(
     private val identities: IdentityStore,
     private val addressing: ChatAddressing,
-    private val users: UserDao,
+    private val notices: IdentityChangeNotices,
     private val clock: Clock,
     private val dispatchers: AetherDispatchers,
 ) : SafetyNumberRepository {
@@ -40,14 +39,13 @@ class IdentitySafetyNumberRepository @Inject constructor(
 
     override suspend fun verifyScanned(userId: String, payload: ByteArray): VerificationResult = withContext(dispatchers.default) {
         val (result, _) = service().verifyScanned(address(userId), payload)
-        if (result == VerificationResult.VERIFIED) users.setIdentityVerified(userId, true, Instant.ofEpochMilli(clock.nowMillis()))
+        if (result == VerificationResult.VERIFIED) notices.verificationChanged(userId, true, Instant.ofEpochMilli(clock.nowMillis()))
         result
     }
 
     override suspend fun setVerified(userId: String, verified: Boolean) = withContext(dispatchers.default) {
         service().setVerified(address(userId), verified)
-        users.setIdentityVerified(userId, verified, Instant.ofEpochMilli(clock.nowMillis()))
-        Unit
+        notices.verificationChanged(userId, verified, Instant.ofEpochMilli(clock.nowMillis()))
     }
 
     private companion object {

@@ -87,7 +87,12 @@ class MessageUiMapper(private val selfUserId: String, private val now: () -> Ins
             canEdit = MessageRules.canEdit(m.isOutgoing, m.isRevoked, m.timestamp, now(), body != null && kind.supportsEdit()),
             timerNotice = if (m.systemEvent == SystemEvent.DISAPPEARING_TIMER) TimerNoticeUi(m.systemValue) else null,
             groupNotice = groupNoticeOf(m),
-            securityNotice = if (m.systemEvent == SystemEvent.SECURITY_CODE_CHANGED) SecurityNoticeUi(m.systemValue == 1L) else null,
+            securityNotice = when (m.systemEvent) {
+                SystemEvent.SECURITY_CODE_CHANGED -> SecurityNoticeUi(SecurityNoticeKind.CHANGED, wasVerified = m.systemValue == 1L)
+                SystemEvent.IDENTITY_VERIFIED ->
+                    SecurityNoticeUi(if (m.systemValue == 1L) SecurityNoticeKind.VERIFIED else SecurityNoticeKind.UNVERIFIED)
+                else -> null
+            },
         )
     }
 
@@ -101,7 +106,8 @@ class MessageUiMapper(private val selfUserId: String, private val now: () -> Ins
             SystemEvent.GROUP_RENAMED -> GroupNoticeKind.RENAMED
             SystemEvent.GROUP_ICON_CHANGED -> GroupNoticeKind.ICON_CHANGED
             SystemEvent.GROUP_DESCRIPTION_CHANGED -> GroupNoticeKind.DESCRIPTION_CHANGED
-            SystemEvent.NONE, SystemEvent.DISAPPEARING_TIMER, SystemEvent.SECURITY_CODE_CHANGED -> return null
+            SystemEvent.NONE, SystemEvent.DISAPPEARING_TIMER, SystemEvent.SECURITY_CODE_CHANGED, SystemEvent.IDENTITY_VERIFIED,
+            -> return null
         }
         val targets = if (kind == GroupNoticeKind.ADDED || kind == GroupNoticeKind.REMOVED || kind == GroupNoticeKind.ROLE_CHANGED) {
             SystemNotices.membersOf(m.systemArgs).map { NoticeTarget(it, isSelf = it == selfUserId, name = it.take(SHORT_ID)) }

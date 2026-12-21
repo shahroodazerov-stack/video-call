@@ -114,4 +114,6 @@
     <string name="home_preview_icon_changed">Changed the group icon</string>
     <string name="home_preview_description_changed">Changed the group description</string>
     <string name="home_preview_safety_number_changed">Safety number changed</string>
+    <string name="home_preview_marked_verified">Marked as verified</string>
+    <string name="home_preview_marked_unverified">Marked as not verified</string>
 </resources>

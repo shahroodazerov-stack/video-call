@@ -14,6 +14,7 @@ import com.aether.feature.chat.model.GroupNoticeKind
 import com.aether.feature.chat.model.GroupNoticeUi
 import com.aether.feature.chat.model.MessageUiModel
 import com.aether.feature.chat.model.NoticeRole
+import com.aether.feature.chat.model.SecurityNoticeKind
 import com.aether.feature.chat.model.SecurityNoticeUi
 import com.aether.feature.chat.model.TimerNoticeUi
 import com.aether.feature.chat.ui.ChatFormatters
@@ -36,8 +37,15 @@ fun SystemNoticeRow(message: MessageUiModel, formatters: ChatFormatters) {
 }
 
 @Composable
-private fun securityText(notice: SecurityNoticeUi, peer: String): String =
-    stringResource(if (notice.wasVerified) R.string.chat_notice_safety_number_verified else R.string.chat_notice_safety_number, peer)
+private fun securityText(notice: SecurityNoticeUi, peer: String): String = stringResource(
+    when (notice.kind) {
+        SecurityNoticeKind.CHANGED ->
+            if (notice.wasVerified) R.string.chat_notice_safety_number_verified else R.string.chat_notice_safety_number
+        SecurityNoticeKind.VERIFIED -> R.string.chat_notice_marked_verified
+        SecurityNoticeKind.UNVERIFIED -> R.string.chat_notice_marked_unverified
+    },
+    peer,
+)
 
 /** [actor] is `null` when the local user made the change. */
 @Composable

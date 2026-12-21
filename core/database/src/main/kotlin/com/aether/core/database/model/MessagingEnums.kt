@@ -75,6 +75,12 @@ enum class SystemEvent(override val code: Int) : CodedEnum {
      * verified.
      */
     SECURITY_CODE_CHANGED(10),
+
+    /**
+     * The local user marked the peer's safety number as verified (`system_value` 1) or not verified (0). The row's
+     * sender is the peer it concerns; it is outgoing because the local user made the change.
+     */
+    IDENTITY_VERIFIED(11),
 }
 
 enum class MessageStatus(override val code: Int) : CodedEnum {

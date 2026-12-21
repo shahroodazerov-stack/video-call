@@ -111,9 +111,11 @@ data class LinkPreviewUi(
 @Immutable
 data class TimerNoticeUi(val seconds: Long?)
 
-/** "Your safety number with X changed"; [wasVerified] when the previous key had been verified. */
+enum class SecurityNoticeKind { CHANGED, VERIFIED, UNVERIFIED }
+
+/** "Your safety number with X changed" ([wasVerified]: the old key had been verified) or the user's own (un)verifying. */
 @Immutable
-data class SecurityNoticeUi(val wasVerified: Boolean)
+data class SecurityNoticeUi(val kind: SecurityNoticeKind, val wasVerified: Boolean = false)
 
 /** What a group notice records (the chat timeline's centred line). */
 enum class GroupNoticeKind { CREATED, ADDED, REMOVED, LEFT, ROLE_CHANGED, RENAMED, ICON_CHANGED, DESCRIPTION_CHANGED }

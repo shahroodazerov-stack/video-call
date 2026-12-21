@@ -25,7 +25,8 @@ class SafetyNumberRepositoryTest {
     private val h = ChatHarness()
     private val identities = PersistentIdentityStore.inMemory(h.clock)
     private val peer = IdentityKeyPair.generate(SecureRandom())
-    private val repo = IdentitySafetyNumberRepository(identities, h.addressing, h.db.userDao(), h.clock, h.dispatchers)
+    private val notices = IdentityChangeNotices(h.transactions, h.db.chatDao(), h.db.messageDao(), h.db.userDao(), h.fx.ulids)
+    private val repo = IdentitySafetyNumberRepository(identities, h.addressing, notices, h.clock, h.dispatchers)
 
     @After
     fun tearDown() = h.close()
