@@ -45,9 +45,10 @@ class GroupDeviceRowsTest {
     }
     private var deleted = 0
 
-    private fun show(isMember: Boolean) = rule.setContent {
-        GroupsUnderTest {
-            GroupDeviceRows(chat.toString(), isMember, onDeleted = { deleted++ }, viewModel = GroupDeviceViewModel(eraser, chats))
+    private fun show(isMember: Boolean) {
+        val viewModel = GroupDeviceViewModel(eraser, chats)
+        rule.setContent {
+            GroupsUnderTest { GroupDeviceRows(chat.toString(), isMember, onDeleted = { deleted++ }, viewModel = viewModel) }
         }
     }
 
