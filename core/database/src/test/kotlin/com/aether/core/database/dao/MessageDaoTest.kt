@@ -180,6 +180,26 @@ class MessageDaoTest {
     }
 
     @Test
+    fun attachmentsKnowWhetherTheyArrivedInAMessageRequest() = runTest {
+        seedChat()
+        val m = data.message(chatId, "photo")
+        val attachment = data.attachment(m.id)
+        messages.insertBundle(MessageBundle(m, attachments = listOf(attachment)))
+        assertFalse(db.attachmentDao().isInRequest(attachment.id))
+
+        db.userDao().upsert(data.user("mallory", "Mallory"))
+        val requestId = data.ulid()
+        chats.insert(data.chat(peer = "mallory", id = requestId).copy(isRequest = true))
+        val spam = data.message(requestId, "free money")
+        val bait = data.attachment(spam.id)
+        messages.insertBundle(MessageBundle(spam, attachments = listOf(bait)))
+        assertTrue(db.attachmentDao().isInRequest(bait.id))
+
+        chats.acceptRequest(requestId, data.now())
+        assertFalse(db.attachmentDao().isInRequest(bait.id))
+    }
+
+    @Test
     fun revokeLeavesAContentFreeTombstoneAndReturnsFilesToShred() = runTest {
         seedChat()
         val m = data.message(chatId, "top secret")

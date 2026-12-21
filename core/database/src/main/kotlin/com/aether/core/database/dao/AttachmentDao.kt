@@ -25,6 +25,17 @@ abstract class AttachmentDao {
     @Query("SELECT * FROM attachments WHERE id = :id")
     abstract suspend fun get(id: Ulid): AttachmentEntity?
 
+    /** Whether [id] arrived in an unanswered message request (never auto-downloaded). */
+    @Query(
+        """
+        SELECT COALESCE(MAX(c.is_request), 0) FROM attachments a
+        JOIN messages m ON m.id = a.message_id
+        JOIN chats c ON c.id = m.chat_id
+        WHERE a.id = :id
+        """,
+    )
+    abstract suspend fun isInRequest(id: Ulid): Boolean
+
     @Query("SELECT * FROM attachments WHERE id = :id")
     abstract fun observe(id: Ulid): Flow<AttachmentEntity?>
 
