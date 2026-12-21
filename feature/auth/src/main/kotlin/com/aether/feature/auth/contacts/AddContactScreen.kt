@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
@@ -132,7 +133,8 @@ private fun DiscoverySection(status: DiscoveryStatus, actions: AddContactActions
         val (text, color) = when (status) {
             DiscoveryStatus.Idle -> null to colors.ink
             DiscoveryStatus.Running -> stringResource(R.string.contacts_finding) to colors.inkSecondary
-            is DiscoveryStatus.Done -> stringResource(R.string.contacts_found, status.checked, status.found) to colors.ink
+            is DiscoveryStatus.Done ->
+                pluralStringResource(R.plurals.contacts_found, status.checked, status.checked, status.found) to colors.ink
             DiscoveryStatus.PermissionDenied -> stringResource(R.string.contacts_denied) to colors.inkSecondary
             DiscoveryStatus.Failed -> stringResource(R.string.contacts_failed) to colors.error
         }

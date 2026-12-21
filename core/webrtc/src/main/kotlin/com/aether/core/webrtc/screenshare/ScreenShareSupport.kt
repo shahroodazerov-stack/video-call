@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.projection.MediaProjection
 import android.os.Build
+import androidx.annotation.ChecksSdkIntAtLeast
 import androidx.core.content.ContextCompat
 import io.livekit.android.audio.AudioBufferCallback
 import io.livekit.android.audio.ScreenAudioCapturer
@@ -33,6 +34,7 @@ object ScreenCaptureGeometry {
 /** A user-approved screen capture: the `MediaProjectionManager.createScreenCaptureIntent()` result data. */
 class ScreenShareRequest(val projectionData: Intent, val withSystemAudio: Boolean) {
     /** System audio (other apps' playback) needs Android 10+ and is limited to apps that allow capture. */
+    @get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.Q)
     val systemAudioSupported: Boolean get() = withSystemAudio && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
 }
 

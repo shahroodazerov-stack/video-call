@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -61,7 +62,7 @@ fun ChatRow(
         row.title,
         secondLine.text,
         row.timeLabel,
-        if (row.unread > 0) stringResource(R.string.home_unread, row.unread) else null,
+        if (row.unread > 0) pluralStringResource(R.plurals.home_unread, row.unread, row.unread) else null,
         if (row.mentions > 0) stringResource(R.string.home_mention) else null,
         if (row.muted) stringResource(R.string.home_muted) else null,
     ).joinToString(", ")

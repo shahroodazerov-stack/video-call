@@ -47,7 +47,10 @@
     <string name="home_preview_story_reply">Replied to a story</string>
     <string name="home_preview_other">Message</string>
     <string name="home_muted">Muted</string>
-    <string name="home_unread">%1$d unread</string>
+    <plurals name="home_unread">
+        <item quantity="one">%1$d unread</item>
+        <item quantity="other">%1$d unread</item>
+    </plurals>
     <string name="home_mention">Mentioned</string>
     <string name="home_tab_all">All</string>
     <string name="home_tab_unread">Unread</string>

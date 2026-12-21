@@ -46,6 +46,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.aether.core.designsystem.R
 import com.aether.core.designsystem.glass.AetherGlassSurface
@@ -114,7 +115,7 @@ fun AetherBottomNavPill(
             Box(Modifier.padding(PillPadding)) {
                 Box(
                     Modifier
-                        .offset(x = indicatorOffset)
+                        .offset { IntOffset(indicatorOffset.roundToPx(), 0) }
                         .width(ItemWidth)
                         .fillMaxHeight()
                         .background(colors.accent.copy(alpha = INDICATOR_ALPHA), CircleShape),

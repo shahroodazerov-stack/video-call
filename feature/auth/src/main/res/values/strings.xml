@@ -86,7 +86,10 @@
     <string name="contacts_body">Aether checks your address book privately: numbers are blinded on this device and never uploaded.</string>
     <string name="contacts_find">Find friends from contacts</string>
     <string name="contacts_finding">Checking your contacts privately…</string>
-    <string name="contacts_found">Checked %1$d numbers, %2$d on Aether.</string>
+    <plurals name="contacts_found">
+        <item quantity="one">Checked %1$d number, %2$d on Aether.</item>
+        <item quantity="other">Checked %1$d numbers, %2$d on Aether.</item>
+    </plurals>
     <string name="contacts_denied">Contacts access is off. You can still add people by username or QR code.</string>
     <string name="contacts_failed">Could not reach Aether. Try again.</string>
     <string name="contacts_username">Add by username</string>
