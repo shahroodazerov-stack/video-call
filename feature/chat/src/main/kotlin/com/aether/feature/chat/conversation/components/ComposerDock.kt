@@ -53,6 +53,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -145,7 +146,11 @@ private fun ScheduledChip(count: Int, onClick: () -> Unit) {
     ) {
         Icon(Icons.Rounded.Schedule, contentDescription = null, tint = colors.accent, modifier = Modifier.size(16.dp))
         Spacer(Modifier.width(6.dp))
-        Text(stringResource(R.string.chat_scheduled_banner, count), style = AetherTheme.typography.labelSmall, color = colors.ink)
+        Text(
+            pluralStringResource(R.plurals.chat_scheduled_banner, count, count),
+            style = AetherTheme.typography.labelSmall,
+            color = colors.ink,
+        )
     }
 }
 

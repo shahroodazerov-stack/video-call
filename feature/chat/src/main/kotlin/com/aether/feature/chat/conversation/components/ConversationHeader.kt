@@ -178,7 +178,7 @@ private fun activityLabel(header: ConversationHeaderUi, activity: ChatActivity):
             },
         )
     }
-    if (active.size > 1) return stringResource(R.string.chat_group_many_typing, active.size)
+    if (active.size > 1) return pluralStringResource(R.plurals.chat_group_many_typing, active.size, active.size)
     val name = active.keys.first()
     return if (activity == ChatActivity.TYPING) stringResource(
         R.string.chat_group_typing,

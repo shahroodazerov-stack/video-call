@@ -750,7 +750,7 @@ private fun ChecklistContent(
     Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp).widthIn(min = 240.dp, max = 300.dp)) {
         Text(checklist.title, style = AetherTheme.typography.bodyEmphasis, color = ink)
         Text(
-            stringResource(R.string.chat_checklist_progress, checklist.done, checklist.items.size),
+            pluralStringResource(R.plurals.chat_checklist_progress, checklist.items.size, checklist.done, checklist.items.size),
             style = AetherTheme.typography.caption,
             color = secondary,
         )

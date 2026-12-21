@@ -27,13 +27,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.ViewSidebar
 import androidx.compose.material.icons.rounded.ClosedCaption
 import androidx.compose.material.icons.rounded.DataSaverOn
 import androidx.compose.material.icons.rounded.EmojiEmotions
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.PanTool
 import androidx.compose.material.icons.rounded.SpatialAudioOff
-import androidx.compose.material.icons.rounded.ViewSidebar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -360,7 +360,7 @@ private fun GroupTools(model: GroupCallUiModel, actions: GroupCallActions, onRea
     ) {
         val spotlight = model.mode == GroupLayoutMode.SPOTLIGHT
         ToolChip(
-            glyph = CallGlyph.Vector(if (spotlight) Icons.Rounded.ViewSidebar else Icons.Rounded.GridView),
+            glyph = CallGlyph.Vector(if (spotlight) Icons.AutoMirrored.Rounded.ViewSidebar else Icons.Rounded.GridView),
             label = stringResource(if (spotlight) R.string.group_call_layout_spotlight else R.string.group_call_layout_grid),
             description = stringResource(if (spotlight) R.string.group_call_layout_spotlight else R.string.group_call_layout_grid),
             active = spotlight,

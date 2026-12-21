@@ -16,7 +16,10 @@
     <string name="chat_recording_video">recording video</string>
     <string name="chat_group_typing">%1$s is typing</string>
     <string name="chat_group_recording">%1$s is recording</string>
-    <string name="chat_group_many_typing">%1$d people are typing</string>
+    <plurals name="chat_group_many_typing">
+        <item quantity="one">%1$d person is typing</item>
+        <item quantity="other">%1$d people are typing</item>
+    </plurals>
     <plurals name="chat_members">
         <item quantity="one">%d member</item>
         <item quantity="other">%d members</item>
@@ -144,7 +147,10 @@
     <string name="chat_checklist_title">Title</string>
     <string name="chat_checklist_item">Item %1$d</string>
     <string name="chat_checklist_add">Add item</string>
-    <string name="chat_checklist_progress">%1$d of %2$d done</string>
+    <plurals name="chat_checklist_progress">
+        <item quantity="one">%1$d of %2$d done</item>
+        <item quantity="other">%1$d of %2$d done</item>
+    </plurals>
     <string name="chat_checklist_remove">Remove item</string>
 
     <!-- Reactions (094) -->
@@ -313,7 +319,10 @@
     <string name="chat_scheduled_edit">Edit text</string>
     <string name="chat_scheduled_delete">Delete</string>
     <string name="chat_scheduled_for">Scheduled for %1$s</string>
-    <string name="chat_scheduled_banner">%1$d scheduled</string>
+    <plurals name="chat_scheduled_banner">
+        <item quantity="one">%1$d scheduled</item>
+        <item quantity="other">%1$d scheduled</item>
+    </plurals>
     <string name="chat_scheduled_save">Save</string>
     <string name="chat_pick_date">Date</string>
     <string name="chat_pick_time">Time</string>
