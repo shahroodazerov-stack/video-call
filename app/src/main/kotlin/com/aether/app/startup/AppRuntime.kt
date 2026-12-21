@@ -20,7 +20,7 @@ import com.aether.core.network.relay.RelayClient
 import com.aether.core.network.scheduler.PriorityFrameScheduler
 import com.aether.core.sync.account.AccountManager
 import com.aether.core.sync.account.AccountState
-import com.aether.core.sync.chat.IdentityChangeNotices
+import com.aether.core.sync.chat.IdentityChangePolicy
 import com.aether.core.sync.engine.ReattachCoordinator
 import com.aether.core.sync.engine.SyncEngine
 import com.aether.core.sync.metering.BandwidthRecorder
@@ -80,7 +80,7 @@ class AppRuntime @Inject constructor(
     private val transparency: Lazy<KeyTransparencyMonitor>,
     private val auditLog: Lazy<SecurityAuditLogProvider>,
     private val identities: Lazy<IdentityStore>,
-    private val identityNotices: Lazy<IdentityChangeNotices>,
+    private val identityChanges: Lazy<IdentityChangePolicy>,
     private val messaging: Lazy<MessagingRuntime>,
     private val doze: AndroidDozeMonitor,
     private val autoDownloads: Lazy<IncomingMediaWatcher>,
@@ -137,13 +137,13 @@ class AppRuntime @Inject constructor(
     }
 
     /**
-     * A peer's replaced identity key becomes a notice in the chat with them and an entry in the security audit log
-     * (Settings → Security counts them).
+     * A peer's replaced identity key is handled per the Security settings (chat notice, send hold) and always becomes an
+     * entry in the security audit log (Settings → Security counts them).
      */
     private suspend fun recordIdentityChanges() {
         identities.get().identityChanges.collect { change ->
             try {
-                identityNotices.get().record(change)
+                identityChanges.get().handle(change)
                 auditLog.get().get().recordIdentityChange(change)
             } catch (e: CancellationException) {
                 throw e

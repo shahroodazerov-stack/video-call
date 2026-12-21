@@ -25,10 +25,12 @@ class IdentityChangeNotices @Inject constructor(
 ) {
     /**
      * Records a replaced key: the peer is no longer shown as verified (a verification covers one key), and the chat
-     * with them gets a notice. Returns whether a notice was written (there is a chat and this key is new to it).
+     * with them gets a notice unless [notify] is off (Settings → Security → "Safety number change alerts").
+     * Returns whether a notice was written (there is a chat and this key is new to it).
      */
-    suspend fun record(event: IdentityChangedEvent): Boolean = transaction {
+    suspend fun record(event: IdentityChangedEvent, notify: Boolean = true): Boolean = transaction {
         users.setIdentityVerified(event.address.name, false, Instant.ofEpochMilli(event.atMillis))
+        if (!notify) return@transaction false
         val chat = chats.findDirectChat(event.address.name) ?: return@transaction false
         val key = Base64.getEncoder().withoutPadding().encodeToString(event.current.serialize())
         if (messages.latestNotice(chat.id, SystemEvent.SECURITY_CODE_CHANGED)?.systemArgs == key) return@transaction false
