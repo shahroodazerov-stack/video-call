@@ -27,3 +27,6 @@ coverage.out
 .DS_Store
 *.log
 /tools/zdict/samples/out/
+
+# Local agent worktrees (never part of the project)
+/.claude/worktrees/
