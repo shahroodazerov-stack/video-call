@@ -143,4 +143,18 @@ class SFrameTest {
         assertEquals(0x35L, CallMediaKeyRing.sframeKeyId(3, 5))
         assertTrue(CallMediaKeyRing.sframeKeyId(1000, 15) > 7, "large ids use the extended header")
     }
+
+    @Test
+    fun `a peer key claiming to be our own is ignored and later keys still install`() {
+        val ring = CallMediaKeyRing("alice")
+        val own = ring.rotateLocal()
+        val callId = byteArrayOf(1, 2, 3)
+        val spoof = IncomingCallKey("alice", CallKeyEnvelope(callId, 3, ByteArray(CallMediaKeyRing.KEY_BYTES) { 9 }))
+        val bob = IncomingCallKey("bob", CallKeyEnvelope(callId, 1, ByteArray(CallMediaKeyRing.KEY_BYTES) { 7 }))
+
+        assertFalse(ring.acceptRemote(spoof))
+        assertArrayEquals(own.material, ring.current("alice")?.material)
+        assertTrue(ring.acceptRemote(bob))
+        assertEquals(1, ring.current("bob")?.keyIndex)
+    }
 }

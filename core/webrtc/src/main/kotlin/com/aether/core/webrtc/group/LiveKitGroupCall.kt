@@ -138,8 +138,7 @@ class LiveKitGroupCall(
         scope.launch { room.events.events.collect(::onRoomEvent) }
         scope.launch {
             keyDistributor.incoming.collect { incoming ->
-                if (!incoming.envelope.callId.contentEquals(grant.callId)) return@collect
-                keyRing.installRemote(incoming.fromParticipant, incoming.envelope.keyIndex, incoming.envelope.material)
+                if (incoming.envelope.callId.contentEquals(grant.callId)) keyRing.acceptRemote(incoming)
             }
         }
         try {

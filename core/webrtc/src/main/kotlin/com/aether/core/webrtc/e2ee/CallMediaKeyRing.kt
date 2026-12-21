@@ -52,6 +52,18 @@ class CallMediaKeyRing(val localParticipantId: String) {
         return next
     }
 
+    /**
+     * Installs a key a peer sent over the Signal channel and reports whether it was taken. Peer input never throws
+     * here: [CallKeyEnvelope] already checked the key's shape, and a key claiming to be this device's own is ignored,
+     * so one bad envelope cannot stop the call from taking every later key.
+     */
+    fun acceptRemote(incoming: IncomingCallKey): Boolean {
+        if (incoming.fromParticipant == localParticipantId) return false
+        val envelope = incoming.envelope
+        installRemote(incoming.fromParticipant, envelope.keyIndex, envelope.material)
+        return true
+    }
+
     /** Installs a key received from a remote participant over the Signal channel. */
     fun installRemote(participantId: String, keyIndex: Int, material: ByteArray) {
         require(participantId != localParticipantId) { "remote key for the local participant" }

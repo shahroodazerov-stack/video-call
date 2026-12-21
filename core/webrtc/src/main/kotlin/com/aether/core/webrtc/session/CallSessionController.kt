@@ -483,8 +483,7 @@ class CallSessionController(
         scope.launch { deps.audioRouting.state.collect(::onAudioRoutes) }
         scope.launch {
             deps.keyDistributor.incoming.collect { incoming ->
-                if (!incoming.envelope.callId.contentEquals(callId)) return@collect
-                keyRing.installRemote(incoming.fromParticipant, incoming.envelope.keyIndex, incoming.envelope.material)
+                if (incoming.envelope.callId.contentEquals(callId)) keyRing.acceptRemote(incoming)
             }
         }
     }
