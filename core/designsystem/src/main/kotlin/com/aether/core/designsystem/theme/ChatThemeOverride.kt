@@ -43,19 +43,20 @@ data class ChatThemeOverride(
     }
 }
 
-/** Re-themes [content] (a chat screen or preview) with [override] on top of the ambient Aether theme. */
+/**
+ * Re-themes [content] (a chat screen or preview) with [override] on top of the ambient Aether theme. The composition
+ * shape is the same with or without an override, so an override that loads after the first frame re-colours the
+ * screen without resetting its state (scroll position, composer text).
+ */
 @Composable
 fun AetherChatThemeOverride(override: ChatThemeOverride, content: @Composable () -> Unit) {
-    if (override.isEmpty) {
-        content()
-        return
-    }
     val base = LocalAetherColors.current
     val baseWallpaper = LocalAetherWallpaper.current
     val colors = remember(base, override) { override.apply(base) }
     val wallpaper = remember(baseWallpaper, override, colors.isDark) {
         val preset = override.wallpaper
         when {
+            override.isEmpty -> baseWallpaper
             preset != null -> baseWallpaper.copy(meshColors = preset.colors(colors.isDark))
             override.palette != null -> baseWallpaper.copy(meshColors = null)
             else -> baseWallpaper

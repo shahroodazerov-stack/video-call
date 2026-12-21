@@ -12,6 +12,7 @@ import com.aether.feature.chat.info.SharedMediaRoute
 import com.aether.feature.chat.media.viewer.MediaViewerRoute
 import com.aether.feature.chat.scheduled.ScheduledRoute
 import com.aether.feature.chat.starred.StarredRoute
+import com.aether.feature.chat.theme.ChatThemed
 import com.aether.feature.chat.thread.ThreadRoute
 
 /**
@@ -21,10 +22,10 @@ import com.aether.feature.chat.thread.ThreadRoute
  */
 fun NavGraphBuilder.chatGraph(navigator: AetherNavigator) {
     composable<AetherDestination.Chat> {
-        ConversationRoute(onNavigate = { navigator.navigate(it) }, onBack = navigator::back)
+        ChatThemed { ConversationRoute(onNavigate = { navigator.navigate(it) }, onBack = navigator::back) }
     }
     composable<AetherDestination.Thread> {
-        ThreadRoute(onBack = navigator::back, onNavigate = { navigator.navigate(it) })
+        ChatThemed { ThreadRoute(onBack = navigator::back, onNavigate = { navigator.navigate(it) }) }
     }
     composable<AetherDestination.Forward> {
         ForwardRoute(onDone = navigator::back, onBack = navigator::back)
