@@ -1,10 +1,12 @@
 package com.aether.core.sync.push
 
 import com.aether.core.common.id.Ulid
+import com.aether.core.common.log.SafeLogger
 import com.aether.core.proto.WireIds.toUlidOrNull
 import com.aether.core.proto.wire.Content
 import com.aether.core.sync.engine.SyncEngine
 import com.aether.core.sync.inbound.Opened
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -22,7 +24,15 @@ class NotificationDispatcher(private val engine: SyncEngine, private val notifie
     fun start(scope: CoroutineScope): Job = scope.launch {
         engine.applied.collect { batch ->
             val messages = batch.mapNotNull { it.toIncoming() }
-            if (messages.isNotEmpty()) notifier.onNewMessages(messages)
+            if (messages.isEmpty()) return@collect
+            try {
+                notifier.onNewMessages(messages)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // A notification that cannot be posted must not stop notifications for every later message.
+                SafeLogger.w(TAG, e) { "could not notify ${messages.size} messages" }
+            }
         }
     }
 
@@ -40,5 +50,6 @@ class NotificationDispatcher(private val engine: SyncEngine, private val notifie
     private companion object {
         /** `Content.Flag.SILENT_CONTENT`. */
         const val SILENT_FLAG = 8
+        const val TAG = "Notify"
     }
 }

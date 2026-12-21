@@ -210,4 +210,23 @@ class PushTest {
         assertEquals(listOf(message), batch.map { it.messageId })
         job.cancel()
     }
+
+    @Test
+    fun aFailedNotificationDoesNotStopLaterOnes(): Unit = runBlocking {
+        val notified = Channel<List<IncomingMessage>>(Channel.UNLIMITED)
+        var first = true
+        val job = NotificationDispatcher(engine) { batch ->
+            if (first) {
+                first = false
+                error("the notification channel is gone")
+            }
+            notified.send(batch)
+        }.start(this)
+        kotlinx.coroutines.yield()
+        engine.processBatch(listOf(delivery(1, fx.ulids.next()))) {}
+        val later = fx.ulids.next()
+        engine.processBatch(listOf(delivery(2, later))) {}
+        assertEquals(listOf(later), withTimeout(5_000) { notified.receive() }.map { it.messageId })
+        job.cancel()
+    }
 }

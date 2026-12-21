@@ -25,6 +25,7 @@ import com.aether.core.webrtc.telecom.TelecomCallInfo
 import com.aether.core.webrtc.telecom.TelecomCallRegistry
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -109,7 +110,18 @@ class CallManager internal constructor(
     /** Starts listening for call signals; call once from `Application.onCreate` after login. */
     fun start() {
         if (listenJob?.isActive == true) return
-        listenJob = scope.launch { deps.transport.incoming.collect(::route) }
+        listenJob = scope.launch { deps.transport.incoming.collect(::routeSafely) }
+    }
+
+    /** One malformed or unexpected signal is dropped; it must not end listening for every later call. */
+    private fun routeSafely(signal: CallSignal) {
+        try {
+            route(signal)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            SafeLogger.w(TAG, e) { "call signal dropped" }
+        }
     }
 
     fun startCall(peerUserId: ByteArray, video: Boolean): Job = scope.launch {
