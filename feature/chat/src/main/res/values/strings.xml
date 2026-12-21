@@ -276,6 +276,13 @@
     <string name="chat_safety_clear_verified">Clear verification</string>
     <string name="chat_safety_unavailable">No session with this contact yet. Send a message first.</string>
     <string name="chat_safety_copy">Copy number</string>
+    <string name="chat_safety_qr">Safety number code for %1$s</string>
+    <string name="chat_safety_qr_hint">Ask %1$s to scan this code, or scan theirs.</string>
+    <string name="chat_safety_scan">Scan their code</string>
+    <string name="chat_safety_scan_cancel">Stop scanning</string>
+    <string name="chat_safety_scan_verified">Codes match. %1$s is verified.</string>
+    <string name="chat_safety_scan_mismatch">This code does not match your safety number with %1$s. Compare the numbers in person before sharing anything sensitive.</string>
+    <string name="chat_safety_scan_invalid">That code is not a current safety number. Ask them to reopen the screen and try again.</string>
 
     <!-- Edits, revoke, view once (101–103) -->
     <string name="chat_edit_window_expired">Messages can only be edited for 48 hours.</string>

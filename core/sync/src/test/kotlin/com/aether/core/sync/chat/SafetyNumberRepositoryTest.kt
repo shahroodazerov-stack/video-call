@@ -93,4 +93,17 @@ class SafetyNumberRepositoryTest {
         assertFalse(repo.needsApproval(Fixtures.PEER))
         assertTrue(identities.isTrustedIdentity(ProtocolAddress(Fixtures.PEER, 1), reinstalled.publicKey, Direction.SENDING))
     }
+
+    @Test
+    fun scanningTheNewCodeAcceptsAChangedKey(): Unit = runBlocking {
+        seed()
+        repo.setVerified(Fixtures.PEER, true)
+        val reinstalled = IdentityKeyPair.generate(SecureRandom())
+        identities.saveIdentity(ProtocolAddress(Fixtures.PEER, 1), reinstalled.publicKey)
+        assertTrue(repo.needsApproval(Fixtures.PEER))
+
+        val fresh = SafetyNumber.create(Fixtures.PEER, reinstalled.publicKey, Fixtures.SELF, identities.getIdentityKeyPair().publicKey)
+        assertEquals(VerificationResult.VERIFIED, repo.verifyScanned(Fixtures.PEER, fresh.qrPayload()))
+        assertFalse("a matching scan accepts the new key", repo.needsApproval(Fixtures.PEER))
+    }
 }

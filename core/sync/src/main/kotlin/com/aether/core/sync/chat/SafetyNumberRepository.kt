@@ -53,14 +53,17 @@ class IdentitySafetyNumberRepository @Inject constructor(
 
     override suspend fun verifyScanned(userId: String, payload: ByteArray): VerificationResult = withContext(dispatchers.default) {
         val (result, _) = service().verifyScanned(address(userId), payload)
-        if (result == VerificationResult.VERIFIED) notices.verificationChanged(userId, true, Instant.ofEpochMilli(clock.nowMillis()))
+        if (result == VerificationResult.VERIFIED) {
+            approveAll(userId)
+            notices.verificationChanged(userId, true, Instant.ofEpochMilli(clock.nowMillis()))
+        }
         result
     }
 
     override suspend fun setVerified(userId: String, verified: Boolean) = withContext(dispatchers.default) {
         service().setVerified(address(userId), verified)
         // Marking the current key verified also accepts it on the contact's other devices.
-        if (verified) addresses(userId).forEach { a -> identities.getIdentity(a)?.let { identities.approve(a, it.identityKey) } }
+        if (verified) approveAll(userId)
         notices.verificationChanged(userId, verified, Instant.ofEpochMilli(clock.nowMillis()))
     }
 
@@ -72,8 +75,12 @@ class IdentitySafetyNumberRepository @Inject constructor(
     }
 
     override suspend fun approveNewIdentity(userId: String) = withContext(dispatchers.default) {
-        addresses(userId).forEach { address -> identities.getIdentity(address)?.let { identities.approve(address, it.identityKey) } }
+        approveAll(userId)
         outbox.get().expedite()
+    }
+
+    private suspend fun approveAll(userId: String) {
+        addresses(userId).forEach { address -> identities.getIdentity(address)?.let { identities.approve(address, it.identityKey) } }
     }
 
     private companion object {

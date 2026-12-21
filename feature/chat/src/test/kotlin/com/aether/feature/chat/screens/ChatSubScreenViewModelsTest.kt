@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import com.aether.core.common.id.Ulid
 import com.aether.core.common.time.FakeClock
 import com.aether.core.crypto.fingerprint.SafetyNumber
+import com.aether.core.crypto.fingerprint.VerificationResult
 import com.aether.core.database.entity.ChatEntity
 import com.aether.core.database.entity.MessageEntity
 import com.aether.core.database.entity.MessageReminderEntity
@@ -25,7 +26,9 @@ import com.aether.core.sync.chat.SendOptions
 import com.aether.feature.chat.data.MediaUploads
 import com.aether.feature.chat.forward.ForwardViewModel
 import com.aether.feature.chat.info.ContactInfoViewModel
+import com.aether.feature.chat.info.SafetyNumberQr
 import com.aether.feature.chat.info.SafetyNumberViewModel
+import com.aether.feature.chat.info.ScanResult
 import com.aether.feature.chat.info.SharedMediaViewModel
 import com.aether.feature.chat.info.SharedTab
 import com.aether.feature.chat.scheduled.ScheduledViewModel
@@ -281,7 +284,10 @@ class ChatSubScreenViewModelsTest {
 
     @Test
     fun `safety number shows twelve groups and toggles verification`() = runTest {
-        val number = mockk<SafetyNumber> { every { displayGroups } returns List(12) { "%05d".format(it) } }
+        val number = mockk<SafetyNumber> {
+            every { displayGroups } returns List(12) { "%05d".format(it) }
+            every { qrPayload() } returns byteArrayOf(0)
+        }
         val safety = mockk<SafetyNumberRepository>(relaxed = true) { coEvery { safetyNumber("alice") } returns number }
         every { chats.observeUser("alice") } returns flowOf(user("alice", "Alice"))
         val vm = SafetyNumberViewModel(SavedStateHandle(mapOf(ContactInfoViewModel.ARG_USER_ID to "alice")), chats, safety)
@@ -292,5 +298,35 @@ class ChatSubScreenViewModelsTest {
         vm.setVerified(true)
         advanceUntilIdle()
         coVerify { safety.setVerified("alice", true) }
+    }
+
+    @Test
+    fun `scanning ignores foreign codes and reports the verification result`() = runTest {
+        val payload = byteArrayOf(0, 1, 2, 3)
+        val number = mockk<SafetyNumber> {
+            every { displayGroups } returns List(12) { "%05d".format(it) }
+            every { qrPayload() } returns payload
+        }
+        val safety = mockk<SafetyNumberRepository>(relaxed = true) {
+            coEvery { safetyNumber("alice") } returns number
+            coEvery { verifyScanned("alice", any()) } returns VerificationResult.MISMATCH
+        }
+        every { chats.observeUser("alice") } returns flowOf(user("alice", "Alice"))
+        val vm = SafetyNumberViewModel(SavedStateHandle(mapOf(ContactInfoViewModel.ARG_USER_ID to "alice")), chats, safety)
+        collect(vm.state)
+        advanceUntilIdle()
+        val qr = requireNotNull(vm.state.value.qrText)
+        assertTrue(SafetyNumberQr.decode(qr)!!.contentEquals(payload))
+
+        vm.setScanning(true)
+        advanceUntilIdle()
+        assertFalse(vm.onScanned("https://example.com"), "a non-Aether code keeps the camera open")
+        assertTrue(vm.state.value.scanning)
+
+        assertTrue(vm.onScanned(qr))
+        advanceUntilIdle()
+        assertFalse(vm.state.value.scanning)
+        assertEquals(ScanResult.MISMATCH, vm.state.value.scanResult)
+        coVerify { safety.verifyScanned("alice", match { it.contentEquals(payload) }) }
     }
 }

@@ -1,5 +1,6 @@
 package com.aether.feature.chat.screens
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
@@ -12,6 +13,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.paging.PagingData
 import androidx.paging.compose.collectAsLazyPagingItems
@@ -27,6 +29,7 @@ import com.aether.feature.chat.info.ContactInfoScreen
 import com.aether.feature.chat.info.ContactInfoUiState
 import com.aether.feature.chat.info.SafetyNumberScreen
 import com.aether.feature.chat.info.SafetyNumberUiState
+import com.aether.feature.chat.info.ScanResult
 import com.aether.feature.chat.info.SharedTab
 import com.aether.feature.chat.model.MessageUiModel
 import com.aether.feature.chat.scheduled.ScheduledScreen
@@ -193,5 +196,46 @@ class ChatSubScreensTest {
         rule.onNodeWithText("12345").assertIsDisplayed()
         rule.onNodeWithTag("safety-toggle").performClick()
         assertEquals(listOf(true), verified)
+    }
+
+    @Test
+    fun safetyNumberShowsTheCodeAndOpensTheScanner() {
+        val scans = mutableListOf<Unit>()
+        show {
+            SafetyNumberScreen(
+                state = SafetyNumberUiState(
+                    "Alice",
+                    persistentListOf("12345"),
+                    loaded = true,
+                    qrText = "aether-sn:AAEC",
+                    scanResult = ScanResult.MISMATCH,
+                ),
+                onSetVerified = {},
+                onBack = {},
+                onScan = { scans += Unit },
+            )
+        }
+        rule.onNodeWithTag("safety-qr").assertExists()
+        rule.onNodeWithTag("safety-scan-result").assertExists()
+        rule.onNodeWithTag("safety-scan").performScrollTo().performClick()
+        assertEquals(1, scans.size)
+    }
+
+    @Test
+    fun scanningShowsTheCameraAndCanBeCancelled() {
+        var closed = false
+        show {
+            SafetyNumberScreen(
+                state = SafetyNumberUiState("Alice", persistentListOf("12345"), loaded = true, qrText = "aether-sn:AAEC", scanning = true),
+                onSetVerified = {},
+                onBack = {},
+                onCloseScanner = { closed = true },
+                scanner = { modifier -> Box(modifier) },
+            )
+        }
+        rule.onNodeWithTag("safety-scanner").assertExists()
+        rule.onNodeWithTag("safety-scan").assertDoesNotExist()
+        rule.onNodeWithTag("safety-scan-cancel").performScrollTo().performClick()
+        assertEquals(true, closed)
     }
 }
