@@ -94,6 +94,7 @@ class CallManager internal constructor(
     )
 
     private val scope = CoroutineScope(SupervisorJob() + deps.dispatcher)
+    private val system: CallSystemIntegration = GuardedCallSystem(deps.system)
     private val _activeCall = MutableStateFlow<CallSessionController?>(null)
     val activeCall: StateFlow<CallSessionController?> = _activeCall.asStateFlow()
     private val _callState = MutableStateFlow<CallUiState?>(null)
@@ -128,10 +129,10 @@ class CallManager internal constructor(
         if (_activeCall.value?.state?.value?.isActive == true) return@launch
         val peer = CallPeer(peerUserId, deps.peerResolver.displayName(peerUserId))
         val controller = newController(deps.ids.next().toBytes(), CallDirectionKind.OUTGOING, peer, video, remoteDevice = 0)
-        if (!deps.system.placeOutgoing(TelecomCallInfo(controller.callIdHex, peerUserId.hex(), peer.displayName, video, false))) {
+        if (!system.placeOutgoing(TelecomCallInfo(controller.callIdHex, peerUserId.hex(), peer.displayName, video, false))) {
             SafeLogger.w(TAG) { "telecom unavailable; continuing without system integration" }
         }
-        deps.system.showNotification(model(controller, CallNotificationKind.OUTGOING))
+        system.showNotification(model(controller, CallNotificationKind.OUTGOING))
         controller.start()
     }
 
@@ -163,7 +164,7 @@ class CallManager internal constructor(
         val controller = newController(callId, CallDirectionKind.INCOMING, peer, offer.offer.video, offer.fromDevice)
         controller.ring(offer)
         val info = TelecomCallInfo(controller.callIdHex, fromUser.hex(), peer.displayName, offer.offer.video, true)
-        if (!deps.system.reportIncoming(info)) {
+        if (!system.reportIncoming(info)) {
             // Without Telecom (or when it refused) show our own incoming UI right away.
             onShowIncomingCallUi(controller.callIdHex)
         }
@@ -210,21 +211,21 @@ class CallManager internal constructor(
         scope.launch {
             controller.state.map { Triple(it.micMuted, it.phase, it.screenSharing) }.distinctUntilChanged().collect { (_, phase, _) ->
                 if (phase == CallPhase.CONNECTED || phase == CallPhase.RECONNECTING || phase == CallPhase.ON_HOLD) {
-                    deps.system.showNotification(model(controller, CallNotificationKind.ONGOING))
+                    system.showNotification(model(controller, CallNotificationKind.ONGOING))
                 }
             }
         }
     }
 
     private fun onTransition(controller: CallSessionController, before: CallUiState?, after: CallUiState, startedAt: Long) {
-        if (before?.phase == CallPhase.RINGING_LOCAL && after.phase != CallPhase.RINGING_LOCAL) deps.system.stopRinging()
-        if (after.phase == CallPhase.CONNECTED && before?.phase != CallPhase.CONNECTED) deps.system.markActive(controller.callIdHex)
-        if (before != null && before.videoCall != after.videoCall) deps.system.markVideo(controller.callIdHex, after.videoCall)
+        if (before?.phase == CallPhase.RINGING_LOCAL && after.phase != CallPhase.RINGING_LOCAL) system.stopRinging()
+        if (after.phase == CallPhase.CONNECTED && before?.phase != CallPhase.CONNECTED) system.markActive(controller.callIdHex)
+        if (before != null && before.videoCall != after.videoCall) system.markVideo(controller.callIdHex, after.videoCall)
         if (after.phase == CallPhase.ENDED && before?.phase != CallPhase.ENDED) {
             val reason = after.endReason ?: CallEndReason.FAILED
-            deps.system.stopRinging()
-            deps.system.markDisconnected(controller.callIdHex, reason)
-            deps.system.clearNotification()
+            system.stopRinging()
+            system.markDisconnected(controller.callIdHex, reason)
+            system.clearNotification()
             notifyEnded(controller, reason, startedAt)
             if (_activeCall.value === controller) _activeCall.value = null
             _callState.value = null
@@ -285,10 +286,10 @@ class CallManager internal constructor(
     /** Phase 155: promotes the call service to mediaProjection, then starts presenting. */
     fun startScreenShare(request: ScreenShareRequest): Job = scope.launch {
         val c = _activeCall.value ?: return@launch
-        deps.system.showNotification(model(c, CallNotificationKind.ONGOING).copy(screenSharing = true))
-        if (!deps.system.awaitScreenCaptureForeground()) {
+        system.showNotification(model(c, CallNotificationKind.ONGOING).copy(screenSharing = true))
+        if (!system.awaitScreenCaptureForeground()) {
             SafeLogger.w(TAG) { "mediaProjection foreground service unavailable; not sharing" }
-            deps.system.showNotification(model(c, CallNotificationKind.ONGOING))
+            system.showNotification(model(c, CallNotificationKind.ONGOING))
             return@launch
         }
         c.startScreenShare(request)
@@ -334,12 +335,12 @@ class CallManager internal constructor(
     override fun onShowIncomingCallUi(callId: String) {
         val c = controller(callId) ?: return
         if (c.state.value.phase != CallPhase.RINGING_LOCAL) return
-        deps.system.showNotification(model(c, CallNotificationKind.INCOMING))
-        deps.system.startRinging()
+        system.showNotification(model(c, CallNotificationKind.INCOMING))
+        system.startRinging()
     }
 
     override fun onSilence(callId: String) {
-        if (controller(callId) != null) deps.system.stopRinging()
+        if (controller(callId) != null) system.stopRinging()
     }
 
     override fun onTelecomFailure(callId: String, incoming: Boolean) {

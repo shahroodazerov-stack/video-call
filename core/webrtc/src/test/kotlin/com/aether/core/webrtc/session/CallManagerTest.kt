@@ -61,18 +61,22 @@ class CallManagerTest {
         val log = mutableListOf<String>()
         val notifications = mutableListOf<CallNotificationModel>()
         var telecomAvailable = true
+        var refusing = false
         override fun reportIncoming(info: TelecomCallInfo): Boolean = telecomAvailable.also { log += "reportIncoming" }
         override fun placeOutgoing(info: TelecomCallInfo): Boolean = telecomAvailable.also { log += "placeOutgoing" }
         override fun markActive(callId: String) {
+            check(!refusing) { "startForegroundService() not allowed" }
             log += "active"
         }
         override fun markVideo(callId: String, video: Boolean) {
             log += "video=$video"
         }
         override fun markDisconnected(callId: String, reason: CallEndReason) {
+            check(!refusing) { "startForegroundService() not allowed" }
             log += "disconnected:$reason"
         }
         override fun showNotification(model: CallNotificationModel) {
+            check(!refusing) { "startForegroundService() not allowed" }
             notifications += model
         }
         override fun clearNotification() {
@@ -165,6 +169,28 @@ class CallManagerTest {
         assertEquals(CallDirectionKind.INCOMING, log.direction)
         assertEquals(CallEndReason.HANGUP_REMOTE, log.reason)
         assertNotNull(log.connectedAtMillis)
+    }
+
+    @Test
+    fun `system refusals neither freeze the call state nor keep a finished call active`() = managerTest { m ->
+        val callId = ByteArray(16) { 7 }
+        transport.deliver(offer(callId))
+        runCurrent()
+        val call = requireNotNull(m.activeCall.value)
+        system.refusing = true
+
+        m.onAnswer(call.callIdHex, withVideo = false)
+        runCurrent()
+        factory.last.events.tryEmit(PeerEvent.IceState(IceLinkState.CONNECTED))
+        runCurrent()
+        assertEquals(CallPhase.CONNECTED, m.callState.value?.phase)
+
+        transport.deliver(incoming(callId) { setHangup(CallSignal.HangupDetail.newBuilder()) })
+        runCurrent()
+        assertNull(m.activeCall.value)
+        assertNull(m.callState.value)
+        assertTrue("clearNotification" in system.log)
+        assertEquals(CallEndReason.HANGUP_REMOTE, ended.single().reason)
     }
 
     @Test

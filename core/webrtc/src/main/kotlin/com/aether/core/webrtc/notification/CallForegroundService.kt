@@ -127,17 +127,29 @@ class CallForegroundService : Service() {
             cameraGranted = granted(android.Manifest.permission.CAMERA),
             screenSharing = model.screenSharing,
         )
-        try {
-            ServiceCompat.startForeground(this, CallNotificationFactory.NOTIFICATION_ID, controller.notificationFor(model), types)
-            controller.onForegroundStarted(types)
-        } catch (e: IllegalStateException) {
-            // ForegroundServiceStartNotAllowedException / missing-permission types: fall back to phoneCall only.
-            SafeLogger.w(TAG, e) { "startForeground with types=$types refused; retrying phoneCall only" }
-            val fallback = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL else 0
-            ServiceCompat.startForeground(this, CallNotificationFactory.NOTIFICATION_ID, controller.notificationFor(model), fallback)
-            controller.onForegroundStarted(fallback)
-        }
+        if (startForegroundAs(model, types)) return START_NOT_STICKY
+        // A type the OS refused (a background start of microphone/camera, a revoked permission): phoneCall alone.
+        val fallback = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL else 0
+        if (fallback != types && startForegroundAs(model, fallback)) return START_NOT_STICKY
+        // Neither was allowed: the call goes on without the service rather than crashing the process.
+        stopSelf()
         return START_NOT_STICKY
+    }
+
+    /**
+     * ForegroundServiceStartNotAllowedException is an IllegalStateException; a type whose while-in-use permission is
+     * missing throws SecurityException (Android 14+). Both are refusals of this attempt, not programming errors.
+     */
+    private fun startForegroundAs(model: CallNotificationModel, types: Int): Boolean = try {
+        ServiceCompat.startForeground(this, CallNotificationFactory.NOTIFICATION_ID, controller.notificationFor(model), types)
+        controller.onForegroundStarted(types)
+        true
+    } catch (e: IllegalStateException) {
+        SafeLogger.w(TAG, e) { "startForeground with types=$types refused" }
+        false
+    } catch (e: SecurityException) {
+        SafeLogger.w(TAG, e) { "startForeground with types=$types not permitted" }
+        false
     }
 
     private fun granted(permission: String) = checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
