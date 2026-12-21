@@ -69,7 +69,7 @@ class MessageUiMapper(private val selfUserId: String, private val now: () -> Ins
             } else {
                 null
             },
-            location = row.location?.let { LocationUi(it.latitude, it.longitude, it.label, it.address, it.isLive) },
+            location = row.location?.let { LocationUi(it.latitude, it.longitude, it.label, it.address, it.isLive, it.mapThumbnailPath) },
             event = if (kind == MessageKind.EVENT) m.body?.let(Ics::parse)?.let { EventUi(it.title, eventWhen(it), it.location) } else null,
             contact = row.contactCards.firstOrNull()?.let {
                 ContactUi(it.displayName, VCard.phoneNumbers(it.vcard).toImmutableList(), it.aetherUserId)

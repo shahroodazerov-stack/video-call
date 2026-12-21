@@ -90,7 +90,15 @@ data class ChecklistUi(val title: String, val items: ImmutableList<ChecklistItem
 }
 
 @Immutable
-data class LocationUi(val latitude: Double, val longitude: Double, val label: String?, val address: String?, val isLive: Boolean)
+data class LocationUi(
+    val latitude: Double,
+    val longitude: Double,
+    val label: String?,
+    val address: String?,
+    val isLive: Boolean,
+    /** On-device map preview (a local file), when rendered. */
+    val previewPath: String? = null,
+)
 
 @Immutable
 data class EventUi(val title: String, val whenText: String, val location: String?)

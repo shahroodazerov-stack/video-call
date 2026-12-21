@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -187,7 +188,7 @@ private fun KindContent(message: MessageUiModel, actions: MessageContentActions,
         MessageKind.VIDEO_CIRCLE -> message.attachments.firstOrNull()?.let { VideoCircle(message, it, actions) }
         MessageKind.DOCUMENT -> message.attachments.firstOrNull()?.let { DocumentContent(message, it, actions) }
         MessageKind.STICKER -> message.attachments.firstOrNull()?.let { Sticker(it) }
-        MessageKind.LOCATION -> message.location?.let { LocationCard(it, actions, ink, secondary) }
+        MessageKind.LOCATION -> message.location?.let { LocationCard(message.id, it, actions, ink, secondary) }
         MessageKind.CONTACT -> message.contact?.let { ContactCard(it, actions, ink, secondary) }
         MessageKind.EVENT -> message.event?.let { EventCard(message, it, actions, ink, secondary) }
         MessageKind.POLL -> message.poll?.let { PollContent(message, it, actions, ink, secondary) }
@@ -481,32 +482,45 @@ private fun Sticker(attachment: AttachmentUi) {
 }
 
 @Composable
-private fun LocationCard(location: LocationUi, actions: MessageContentActions, ink: Color, secondary: Color) {
-    Row(
+private fun LocationCard(messageId: String, location: LocationUi, actions: MessageContentActions, ink: Color, secondary: Color) {
+    val host = LocalChatMediaHost.current
+    if (location.previewPath == null && !location.isLive) LaunchedEffect(messageId) { host?.renderLocationPreview(messageId) }
+    Column(
         Modifier
             .padding(start = 8.dp, end = 8.dp, top = 8.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(ink.copy(alpha = 0.08f))
             .clickable { actions.onOpenLocation(location) }
-            .padding(12.dp)
-            .widthIn(min = 200.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .widthIn(min = 200.dp, max = LOCATION_PREVIEW_WIDTH),
     ) {
-        Box(Modifier.size(40.dp).clip(CircleShape).background(AetherTheme.colors.accent), contentAlignment = Alignment.Center) {
-            Icon(Icons.Rounded.Place, contentDescription = null, tint = AetherTheme.colors.onAccent)
-        }
-        Spacer(Modifier.width(10.dp))
-        Column {
-            Text(location.label ?: stringResource(R.string.chat_location), style = AetherTheme.typography.bodyEmphasis, color = ink)
-            Text(
-                location.address ?: "%.5f, %.5f".format(Locale.ROOT, location.latitude, location.longitude),
-                style = AetherTheme.typography.caption,
-                color = secondary,
+        location.previewPath?.let { path ->
+            AsyncImage(
+                model = File(path),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxWidth().aspectRatio(LOCATION_PREVIEW_RATIO).testTag("location-preview-$messageId"),
             )
-            Text(stringResource(R.string.chat_open_in_maps), style = AetherTheme.typography.labelSmall, color = ink)
+        }
+        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(40.dp).clip(CircleShape).background(AetherTheme.colors.accent), contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.Place, contentDescription = null, tint = AetherTheme.colors.onAccent)
+            }
+            Spacer(Modifier.width(10.dp))
+            Column {
+                Text(location.label ?: stringResource(R.string.chat_location), style = AetherTheme.typography.bodyEmphasis, color = ink)
+                Text(
+                    location.address ?: "%.5f, %.5f".format(Locale.ROOT, location.latitude, location.longitude),
+                    style = AetherTheme.typography.caption,
+                    color = secondary,
+                )
+                Text(stringResource(R.string.chat_open_in_maps), style = AetherTheme.typography.labelSmall, color = ink)
+            }
         }
     }
 }
+
+private val LOCATION_PREVIEW_WIDTH = 280.dp
+private const val LOCATION_PREVIEW_RATIO = 16f / 9f
 
 @Composable
 private fun ContactCard(contact: ContactUi, actions: MessageContentActions, ink: Color, secondary: Color) {

@@ -44,6 +44,12 @@ interface ChatMediaHost {
 
     /** Transcribes a downloaded voice note; [allowDownload] confirms the one-time speech-model download. */
     fun transcribe(attachmentId: String, allowDownload: Boolean) = Unit
+
+    /**
+     * Renders (once, on the device) the map preview of a location message that arrived without one; the message row
+     * updates when it is stored.
+     */
+    fun renderLocationPreview(messageId: String) = Unit
 }
 
 val LocalChatMediaHost = staticCompositionLocalOf<ChatMediaHost?> { null }

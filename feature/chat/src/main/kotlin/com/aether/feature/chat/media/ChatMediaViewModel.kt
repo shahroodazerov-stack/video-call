@@ -37,6 +37,7 @@ import com.aether.core.sync.chat.MessageRepository
 import com.aether.core.sync.chat.OutgoingContent
 import com.aether.core.sync.chat.PreparedAttachment
 import com.aether.core.sync.chat.SendOptions
+import com.aether.core.sync.location.LiveLocationRepository
 import com.aether.feature.chat.R
 import com.aether.feature.chat.conversation.ConversationViewModel
 import com.aether.feature.chat.data.MediaUploads
@@ -82,6 +83,7 @@ class ChatMediaViewModel @Inject constructor(
     private val stickerPacks: StickerPackStore,
     private val clips: TrimmedClips,
     private val voiceTranscriptions: VoiceTranscriptions,
+    private val locations: LiveLocationRepository,
 ) : ViewModel(), ChatMediaHost {
     private val chatId: Ulid = Ulid.parse(requireNotNull(savedStateHandle.get<String>(ConversationViewModel.ARG_CHAT_ID)))
 
@@ -91,6 +93,14 @@ class ChatMediaViewModel @Inject constructor(
 
     override fun transcribe(attachmentId: String, allowDownload: Boolean) {
         viewModelScope.launch { voiceTranscriptions.transcribe(attachmentId, allowDownload) }
+    }
+
+    private val previewsRequested = HashSet<String>()
+
+    override fun renderLocationPreview(messageId: String) {
+        val id = Ulid.parseOrNull(messageId) ?: return
+        if (!previewsRequested.add(messageId)) return
+        viewModelScope.launch { locations.thumbnailFor(id) }
     }
 
     private val _notices = MutableSharedFlow<Int>(extraBufferCapacity = 1)
