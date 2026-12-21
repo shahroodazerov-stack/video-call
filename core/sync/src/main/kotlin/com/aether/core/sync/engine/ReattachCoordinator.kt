@@ -3,6 +3,7 @@ package com.aether.core.sync.engine
 import com.aether.core.common.log.SafeLogger
 import com.aether.core.sync.outbox.OutboxProcessor
 import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
@@ -32,6 +33,11 @@ class ReattachCoordinator(
                 SafeLogger.w(TAG, e) { "catch-up after attach #$attaches failed; the relay drain still delivers" }
             } catch (e: TimeoutCancellationException) {
                 SafeLogger.w(TAG, e) { "catch-up after attach #$attaches timed out" }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // A storage failure while paging (full disk) must not end the coordinator: the next attach retries.
+                SafeLogger.w(TAG, e) { "catch-up after attach #$attaches failed" }
             }
         }
     }

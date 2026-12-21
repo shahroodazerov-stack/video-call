@@ -1,5 +1,6 @@
 package com.aether.core.sync.engine
 
+import android.database.sqlite.SQLiteDiskIOException
 import com.aether.core.common.dispatchers.SingleAetherDispatchers
 import com.aether.core.common.time.FakeClock
 import com.aether.core.proto.wire.ClientFrame
@@ -38,6 +39,8 @@ class ReattachCoordinatorTest {
     private val sent = mutableListOf<ClientFrame>()
     private val syncRequests = mutableListOf<ClientFrame>()
 
+    @Volatile private var failingCatchUps = 0
+
     private val outbox = OutboxProcessor(
         TestTransactions(db), db.outboxDao(), db.messageDao(), HybridLogicalClock(clock), PassThroughSealer(),
         { _, frame ->
@@ -53,6 +56,10 @@ class ReattachCoordinatorTest {
         override val syncReplies = Channel<ServerFrame>(Channel.UNLIMITED)
 
         override suspend fun request(frame: ClientFrame): ServerFrame {
+            if (failingCatchUps > 0) {
+                failingCatchUps--
+                throw SQLiteDiskIOException("disk I/O error")
+            }
             syncRequests += frame
             syncReplies.send(serverFrame { sync = syncCursor { streamPos = "${syncRequests.size}" } })
             return serverFrame { }
@@ -95,6 +102,20 @@ class ReattachCoordinatorTest {
         withTimeout(5_000) { while (syncRequests.size < 2) delay(10) }
         assertEquals(listOf("", "1"), syncRequests.map { it.sync.streamPos })
         assertEquals(1, sent.size)
+        jobs.forEach { it.cancel() }
+    }
+
+    @Test
+    fun aCatchUpThatFailsOnStorageDoesNotStopLaterAttaches(): Unit = runBlocking {
+        val sessions = MutableStateFlow<Any?>(null)
+        failingCatchUps = 1
+        val jobs = listOf(engine.start(this), ReattachCoordinator(sessions.filterNotNull(), outbox, engine).start(this))
+        sessions.value = Any()
+        withTimeout(5_000) { while (failingCatchUps > 0) delay(10) }
+
+        sessions.value = Any()
+        withTimeout(5_000) { while (syncRequests.isEmpty()) delay(10) }
+        assertEquals(1, syncRequests.size)
         jobs.forEach { it.cancel() }
     }
 }

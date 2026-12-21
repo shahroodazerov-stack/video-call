@@ -1,6 +1,7 @@
 package com.aether.core.sync.chat
 
 import com.aether.core.common.id.Ulid
+import com.aether.core.common.log.SafeLogger
 import com.aether.core.common.time.Clock
 import com.aether.core.database.dao.UserDao
 import com.aether.core.database.prefs.AudiencePolicy
@@ -18,6 +19,7 @@ import com.aether.core.proto.wire.ServerFrame
 import com.aether.core.proto.wire.presenceUpdate
 import java.time.Instant
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -112,7 +114,19 @@ class PresenceRepository(
 
     /** Collects incoming presence frames and expires stale typing states; run from the app's process scope. */
     fun start(scope: CoroutineScope): Job = scope.launch {
-        launch { frames.collect { frame -> if (frame.hasPresence()) onIncoming(frame.presence) } }
+        launch {
+            frames.collect { frame ->
+                if (!frame.hasPresence()) return@collect
+                // A presence frame that cannot be stored (last-seen write on a full disk) is dropped, not fatal.
+                try {
+                    onIncoming(frame.presence)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    SafeLogger.w(TAG, e) { "presence update dropped" }
+                }
+            }
+        }
         while (isActive) {
             delay(SWEEP_MILLIS)
             val now = clock.nowMillis()
@@ -215,6 +229,7 @@ class PresenceRepository(
         const val TYPING_TTL_MILLIS = 6_000L
         const val REFRESH_MILLIS = 4_000L
         private const val SWEEP_MILLIS = 1_000L
+        private const val TAG = "Presence"
     }
 }
 

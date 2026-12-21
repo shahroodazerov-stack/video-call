@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -269,14 +270,12 @@ class LiveLocationRepository(
                     runCatching { onFix(fix, cadence) }.onFailure { SafeLogger.w(TAG, it) { "live location update failed" } }
                 }
         }
+        // One watcher per tracking run: it ends with the run instead of piling up across start/stop cycles.
         scope.launch {
-            observeShares().map { it.isNotEmpty() }.distinctUntilChanged().collect { running ->
-                if (!running) {
-                    keeper.onSharesChanged(active = false)
-                    tracking?.cancel()
-                    tracking = null
-                }
-            }
+            observeShares().first { it.isEmpty() }
+            keeper.onSharesChanged(active = false)
+            tracking?.cancel()
+            tracking = null
         }
     }
 
