@@ -5,6 +5,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.aether.core.common.id.Ulid
+import com.aether.core.common.log.SafeLogger
 import com.aether.core.database.model.AttachmentKind
 import com.aether.core.designsystem.audio.PlaybackSpeed
 import com.aether.core.media.gallery.GallerySelection
@@ -15,6 +16,14 @@ import com.aether.core.media.playback.AetherMediaDataSource
 import com.aether.core.media.playback.VoicePlaybackController
 import com.aether.core.media.playback.VoicePlaybackState
 import com.aether.core.media.playback.VoiceTrack
+import com.aether.core.media.sticker.GifResult
+import com.aether.core.media.sticker.GifSearchClient
+import com.aether.core.media.sticker.Sticker
+import com.aether.core.media.sticker.StickerImageLoader
+import com.aether.core.media.sticker.StickerLibrary
+import com.aether.core.media.sticker.StickerLibraryState
+import com.aether.core.media.sticker.StickerMaker
+import com.aether.core.media.sticker.StickerPackStore
 import com.aether.core.media.thumbnail.ThumbnailLoader
 import com.aether.core.media.transfer.download.EncryptedMediaUris
 import com.aether.core.media.transfer.download.MediaDownloadScheduler
@@ -24,14 +33,20 @@ import com.aether.core.sync.chat.MessageRepository
 import com.aether.core.sync.chat.OutgoingContent
 import com.aether.core.sync.chat.PreparedAttachment
 import com.aether.core.sync.chat.SendOptions
+import com.aether.feature.chat.R
 import com.aether.feature.chat.conversation.ConversationViewModel
 import com.aether.feature.chat.data.MediaUploads
 import com.aether.feature.chat.data.OutgoingFiles
 import com.aether.feature.chat.model.MessageUiModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.File
+import java.io.IOException
 import javax.inject.Inject
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
@@ -53,10 +68,25 @@ class ChatMediaViewModel @Inject constructor(
     val gallery: MediaStoreGallery,
     val network: MediaNetworkProfileSource,
     private val files: OutgoingFiles,
+    val stickerLibrary: StickerLibrary,
+    override val stickerImages: StickerImageLoader,
+    val gifs: GifSearchClient,
+    private val expressions: ExpressionSender,
+    private val stickerMaker: StickerMaker,
+    private val stickerPacks: StickerPackStore,
 ) : ViewModel(), ChatMediaHost {
     private val chatId: Ulid = Ulid.parse(requireNotNull(savedStateHandle.get<String>(ConversationViewModel.ARG_CHAT_ID)))
 
     override val voiceState: StateFlow<VoicePlaybackState> = playback.state
+
+    private val _notices = MutableSharedFlow<Int>(extraBufferCapacity = 1)
+
+    /** One-shot string resources to toast (a GIF that failed to download, a photo with no cuttable subject). */
+    val notices: SharedFlow<Int> = _notices
+
+    /** Installed packs, recents and favourites for the composer's sticker drawer. */
+    val stickerState: StateFlow<StickerLibraryState> =
+        stickerLibrary.state.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), StickerLibraryState())
 
     override fun playVoice(message: MessageUiModel, run: List<MessageUiModel>) {
         val tracks = run.mapNotNull { m ->
@@ -87,22 +117,75 @@ class ChatMediaViewModel @Inject constructor(
 
     /** Sends a recorded voice note, optionally as a reply or inside a thread. */
     fun sendVoiceNote(note: RecordedVoiceNote, replyTo: String?, threadRootId: String? = null) {
+        val attachment = PreparedAttachment(
+            kind = AttachmentKind.VOICE_NOTE,
+            mimeType = note.mimeType,
+            localPath = note.file.absolutePath,
+            sizeBytes = note.file.length(),
+            durationMs = note.durationMs,
+            waveform = note.waveform,
+        )
+        viewModelScope.launch { sendAttachment(attachment, replyTo, threadRootId) }
+    }
+
+    /** Reads the installed sticker packs (once per drawer opening; cheap when nothing changed). */
+    fun loadStickers() {
         viewModelScope.launch {
-            val attachment = PreparedAttachment(
-                kind = AttachmentKind.VOICE_NOTE,
-                mimeType = note.mimeType,
-                localPath = note.file.absolutePath,
-                sizeBytes = note.file.length(),
-                durationMs = note.durationMs,
-                waveform = note.waveform,
-            )
-            val options = SendOptions(
-                replyToMessageId = replyTo?.let(Ulid::parseOrNull),
-                threadRootId = threadRootId?.let(Ulid::parseOrNull),
-            )
-            val result = messages.send(chatId, OutgoingContent.Media(listOf(attachment)), options)
-            uploads.enqueue(result.pendingUploads)
+            try {
+                stickerLibrary.load()
+            } catch (e: IOException) {
+                SafeLogger.w(TAG, e) { "sticker packs unreadable" }
+            }
         }
+    }
+
+    fun sendSticker(sticker: Sticker, replyTo: String?) {
+        viewModelScope.launch {
+            try {
+                sendAttachment(expressions.sticker(sticker), replyTo, null)
+                stickerLibrary.onSent(sticker)
+            } catch (e: IOException) {
+                SafeLogger.w(TAG, e) { "sticker not sent" }
+                _notices.tryEmit(R.string.chat_sticker_failed)
+            }
+        }
+    }
+
+    fun sendGif(gif: GifResult, replyTo: String?) {
+        viewModelScope.launch {
+            try {
+                sendAttachment(expressions.gif(gif), replyTo, null)
+            } catch (e: IOException) {
+                SafeLogger.w(TAG, e) { "gif not sent" }
+                _notices.tryEmit(R.string.chat_gif_failed)
+            }
+        }
+    }
+
+    fun toggleFavorite(sticker: Sticker) {
+        viewModelScope.launch { stickerLibrary.toggleFavorite(sticker) }
+    }
+
+    /** "Create sticker": cuts the subject out of [photo] and adds it to My stickers. */
+    fun createSticker(photo: Uri) {
+        viewModelScope.launch {
+            val made = try {
+                stickerMaker.fromPhoto(photo)?.let { stickerPacks.addCreated(it, emoji = "") }
+            } catch (e: IOException) {
+                SafeLogger.w(TAG, e) { "sticker not created" }
+                null
+            }
+            if (made == null) _notices.tryEmit(R.string.chat_sticker_create_failed)
+        }
+    }
+
+    private suspend fun sendAttachment(attachment: PreparedAttachment, replyTo: String?, threadRootId: String?) {
+        val options = SendOptions(
+            replyToMessageId = replyTo?.let(Ulid::parseOrNull),
+            threadRootId = threadRootId?.let(Ulid::parseOrNull),
+        )
+        val result = messages.send(chatId, OutgoingContent.Media(listOf(attachment)), options)
+        uploads.enqueue(result.pendingUploads)
     }
 
     /** Sends the gallery selection as one album; the picker's read grants last while this screen is open. */
@@ -121,5 +204,10 @@ class ChatMediaViewModel @Inject constructor(
     override fun onCleared() {
         playback.release()
         recorder.release()
+    }
+
+    private companion object {
+        const val TAG = "ChatMedia"
+        const val STOP_TIMEOUT_MS = 5_000L
     }
 }

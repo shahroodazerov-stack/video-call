@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.provider.ContactsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -69,6 +70,7 @@ import com.aether.core.designsystem.sheet.rememberAetherSheetState
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.designsystem.wallpaper.AetherChatWallpaper
 import com.aether.core.media.gallery.GalleryPickerSheet
+import com.aether.core.media.sticker.StickerDrawer
 import com.aether.core.media.voice.VoiceRecorderBar
 import com.aether.core.sync.chat.OutgoingContent
 import com.aether.core.sync.chat.ReminderPreset
@@ -79,6 +81,7 @@ import com.aether.feature.chat.conversation.components.ComposerDrawer
 import com.aether.feature.chat.conversation.components.ConversationHeader
 import com.aether.feature.chat.conversation.components.DayChip
 import com.aether.feature.chat.conversation.components.DayDividerRow
+import com.aether.feature.chat.conversation.components.ExpressionDrawer
 import com.aether.feature.chat.conversation.components.JumpToBottomFab
 import com.aether.feature.chat.conversation.components.KeyChangeBanner
 import com.aether.feature.chat.conversation.components.MessageBubblePreview
@@ -161,6 +164,7 @@ class ConversationActions(
     val now: () -> Instant = Instant::now,
     val onPickGallery: () -> Unit = {},
     val onPickDocument: () -> Unit = {},
+    val stickerDrawer: (@Composable () -> Unit)? = null,
 )
 
 /** View-model surface used by the screen (the real [ConversationViewModel] implements it). */
@@ -243,6 +247,7 @@ fun ConversationRoute(
         val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         if (startVoiceNote && !granted) micPermission.launch(Manifest.permission.RECORD_AUDIO)
     }
+    LaunchedEffect(media) { media.notices.collect { toast = it } }
     LaunchedEffect(viewModel) {
         viewModel.effect.collect { effect ->
             when (effect) {
@@ -274,6 +279,7 @@ fun ConversationRoute(
                 onNavigate = onNavigate,
                 onPickGallery = { galleryOpen = true },
                 onPickDocument = { documents.launch(arrayOf("*/*")) },
+                stickerDrawer = { StickerPane(media, viewModel::takeReplyForSend) },
             ),
             listState = listState,
             toast = toast,
@@ -295,6 +301,24 @@ fun ConversationRoute(
             onDismiss = { galleryOpen = false },
         )
     }
+}
+
+/** The drawer's sticker & GIF tab; picks go out as replies when a reply is being composed. */
+@Composable
+private fun StickerPane(media: ChatMediaViewModel, takeReply: () -> String?) {
+    val library by media.stickerState.collectAsStateWithLifecycle()
+    LaunchedEffect(media) { media.loadStickers() }
+    val photo = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let(media::createSticker) }
+    StickerDrawer(
+        state = library,
+        images = media.stickerImages,
+        gifs = media.gifs,
+        onSticker = { media.sendSticker(it, takeReply()) },
+        onToggleFavorite = media::toggleFavorite,
+        onGif = { media.sendGif(it, takeReply()) },
+        onCreateFromPhoto = { photo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+        modifier = Modifier.fillMaxSize(),
+    )
 }
 
 /** The attach sheet's Gallery action: the frosted MediaStore picker, animated in and out like every chat sheet. */
@@ -489,7 +513,9 @@ fun ConversationScreen(
                     ),
                     drawerContent = {
                         AetherGlassSurface(Modifier.fillMaxSize(), shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp)) {
-                            EmojiPicker(emojiCatalog, state.recentEmoji, onPick = vm::insertEmoji)
+                            ExpressionDrawer(stickers = actions.stickerDrawer) {
+                                EmojiPicker(emojiCatalog, state.recentEmoji, onPick = vm::insertEmoji)
+                            }
                         }
                     },
                 )

@@ -6,6 +6,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import com.aether.core.designsystem.audio.PlaybackSpeed
 import com.aether.core.media.playback.AetherMediaDataSource
 import com.aether.core.media.playback.VoicePlaybackState
+import com.aether.core.media.sticker.StickerImageLoader
 import com.aether.core.media.thumbnail.ThumbnailLoader
 import com.aether.feature.chat.model.MessageUiModel
 import kotlinx.coroutines.flow.StateFlow
@@ -34,6 +35,9 @@ interface ChatMediaHost {
 
     /** Playable URI of an attachment: the decrypted local file, or the encrypted streaming URI. */
     fun uriOf(attachmentId: String, localPath: String?): Uri
+
+    /** Animated WebP/Lottie renderer for sticker bubbles; null falls back to a still image. */
+    val stickerImages: StickerImageLoader? get() = null
 }
 
 val LocalChatMediaHost = staticCompositionLocalOf<ChatMediaHost?> { null }

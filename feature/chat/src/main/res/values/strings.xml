@@ -94,6 +94,11 @@
     <string name="chat_keyboard">Keyboard</string>
     <string name="chat_attach_camera">Camera</string>
     <string name="chat_attach_gallery">Gallery</string>
+    <string name="chat_sticker_failed">Couldn\'t send this sticker.</string>
+    <string name="chat_gif_failed">Couldn\'t load this GIF. Check your connection.</string>
+    <string name="chat_sticker_create_failed">No subject found in that photo.</string>
+    <string name="chat_drawer_emoji">Emoji</string>
+    <string name="chat_drawer_stickers">Stickers &amp; GIFs</string>
     <string name="chat_attach_document">Document</string>
     <string name="chat_attach_poll">Poll</string>
     <string name="chat_attach_checklist">Checklist</string>

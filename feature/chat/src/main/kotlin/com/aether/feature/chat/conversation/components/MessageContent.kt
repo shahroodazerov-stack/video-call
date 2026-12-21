@@ -73,10 +73,12 @@ import com.aether.core.media.document.DocumentBubbleModel
 import com.aether.core.media.document.DocumentInfo
 import com.aether.core.media.document.DocumentKind
 import com.aether.core.media.document.DocumentTransfer
+import com.aether.core.media.sticker.StickerImage
 import com.aether.feature.chat.R
 import com.aether.feature.chat.markdown.MarkdownColors
 import com.aether.feature.chat.markdown.MarkdownText
 import com.aether.feature.chat.media.LocalChatMediaHost
+import com.aether.feature.chat.media.stickerFormatOf
 import com.aether.feature.chat.model.AttachmentUi
 import com.aether.feature.chat.model.ChecklistUi
 import com.aether.feature.chat.model.ContactUi
@@ -420,7 +422,14 @@ private fun Sticker(attachment: AttachmentUi) {
     val description = stringResource(R.string.chat_sticker)
     Box(Modifier.padding(4.dp).size(STICKER_SIZE).semantics { contentDescription = description }) {
         attachment.thumbHash?.let { ThumbHashImage(it, Modifier.fillMaxSize()) }
-        attachment.localPath?.let { AsyncImage(model = File(it), contentDescription = null, modifier = Modifier.fillMaxSize()) }
+        val images = LocalChatMediaHost.current?.stickerImages
+        attachment.localPath?.let { path ->
+            if (images != null) {
+                StickerImage(File(path), stickerFormatOf(path, attachment.mimeType), images, Modifier.fillMaxSize())
+            } else {
+                AsyncImage(model = File(path), contentDescription = null, modifier = Modifier.fillMaxSize())
+            }
+        }
     }
 }
 

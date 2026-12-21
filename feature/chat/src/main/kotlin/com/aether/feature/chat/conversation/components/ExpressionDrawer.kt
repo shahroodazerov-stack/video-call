@@ -1,0 +1,67 @@
+package com.aether.feature.chat.conversation.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import com.aether.core.designsystem.theme.AetherTheme
+import com.aether.feature.chat.R
+
+/**
+ * The composer drawer: emoji, plus a "Stickers & GIFs" tab when the screen supplies [stickers]. The tab is kept across
+ * openings and configuration changes, so the drawer reopens where the user left it.
+ */
+@Composable
+fun ExpressionDrawer(stickers: (@Composable () -> Unit)?, modifier: Modifier = Modifier, emoji: @Composable () -> Unit) {
+    if (stickers == null) {
+        Box(modifier.fillMaxSize()) { emoji() }
+        return
+    }
+    var showStickers by rememberSaveable { mutableStateOf(false) }
+    Column(modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            DrawerTab(stringResource(R.string.chat_drawer_emoji), selected = !showStickers, tag = "drawer-emoji") { showStickers = false }
+            DrawerTab(stringResource(R.string.chat_drawer_stickers), selected = showStickers, tag = "drawer-stickers") {
+                showStickers = true
+            }
+        }
+        Box(Modifier.weight(1f).fillMaxWidth()) { if (showStickers) stickers() else emoji() }
+    }
+}
+
+@Composable
+private fun DrawerTab(label: String, selected: Boolean, tag: String, onClick: () -> Unit) {
+    val colors = AetherTheme.colors
+    Text(
+        label,
+        style = AetherTheme.typography.labelSmall,
+        color = if (selected) colors.onAccent else colors.inkSecondary,
+        modifier = Modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (selected) colors.accent else colors.surfaceElevated)
+            .semantics { this.selected = selected }
+            .clickable(role = Role.Tab, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .testTag(tag),
+    )
+}
