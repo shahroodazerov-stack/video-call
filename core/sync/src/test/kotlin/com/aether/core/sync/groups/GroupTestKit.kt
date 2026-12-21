@@ -80,6 +80,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.job
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.runBlocking
 
 /** The production chat_v1 dictionary codec, shared by every simulated device. */
@@ -177,6 +179,8 @@ class GroupNetwork(val clock: FakeClock = FakeClock()) {
     suspend fun deliverAll(): Int {
         var applied = 0
         do {
+            // Background group work (key rotation, distribution) resumes on Room's threads: let it finish first.
+            var busy = devices.sumOf { it.idle() }
             devices.forEach { it.outbox.drain() }
             var moved = 0
             devices.forEach { device ->
@@ -185,7 +189,8 @@ class GroupNetwork(val clock: FakeClock = FakeClock()) {
                     if (device.receive(envelope)) applied++
                 }
             }
-        } while (moved > 0 || relay.pending() > 0)
+            busy += devices.sumOf { it.idle() }
+        } while (moved > 0 || busy > 0 || relay.pending() > 0)
         return applied
     }
 }
@@ -203,6 +208,20 @@ class Device(val network: GroupNetwork, val name: String, val userId: String, de
     val ulids = UlidGenerator(clock)
     val hlc = HybridLogicalClock(clock)
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+
+    /** Long-lived work [idle] does not wait for: debounced channel stats and live-location tracking. */
+    private val parkedScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+
+    /** Waits for this device's background jobs; returns how many there were. */
+    suspend fun idle(): Int {
+        var joined = 0
+        while (true) {
+            val running = scope.coroutineContext.job.children.toList()
+            if (running.isEmpty()) return joined
+            running.joinAll()
+            joined += running.size
+        }
+    }
     val dispatchers = SingleAetherDispatchers(Dispatchers.Unconfined)
     val tx = TestTransactions(db)
     val credentials = object : DeviceCredentials {
@@ -328,7 +347,7 @@ class Device(val network: GroupNetwork, val name: String, val userId: String, de
         ulids,
         clock,
         self,
-        scope,
+        parkedScope,
         statsDebounceMillis = Long.MAX_VALUE,
     )
     val locationSource = FakeLocationSource()
@@ -346,7 +365,7 @@ class Device(val network: GroupNetwork, val name: String, val userId: String, de
         batteryLow = MutableStateFlow(false),
         keeper = { keeperStates += it },
         clock = clock,
-        scope = scope,
+        scope = parkedScope,
     )
     val calendar = CalendarRepository(messages, db.chatDao(), db.dbMetaDao(), outbox, addressing, self, clock)
 
