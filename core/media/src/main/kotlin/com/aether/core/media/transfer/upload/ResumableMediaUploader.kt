@@ -21,6 +21,7 @@ import java.security.MessageDigest
 import java.time.Instant
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
@@ -78,74 +79,86 @@ class ResumableMediaUploader @Inject constructor(
 
     suspend fun upload(attachmentId: Ulid, onProgress: (sentBytes: Long, totalBytes: Long) -> Unit = { _, _ -> }): UploadedMedia =
         withContext(dispatchers.io) {
-            var entity = dao.get(attachmentId) ?: throw MediaUploadException("unknown attachment", permanent = true)
-            if (entity.transferState == TransferState.UPLOADED && entity.remoteId != null) return@withContext finished(entity, false)
-            val file = entity.localPath?.let(::File)?.takeIf { it.isFile } ?: throw MediaUploadException("missing local file", true)
-            val length = file.length()
-            if (length > MediaChunking.MAX_PLAINTEXT_BYTES) throw MediaUploadException("file exceeds 2 GiB", permanent = true)
-
-            if (entity.mediaKey == null || entity.sha256 == null) {
-                val sha = sha256(file)
-                dedupCandidate(entity, sha, length)?.let { return@withContext adoptDuplicate(entity, it, sha) }
-                entity = entity.copy(
-                    mediaKey = cipher.generateMediaKey().let { k -> k.toImmutableBytes().also { k.wipe() } },
-                    sha256 = sha.toImmutableBytes(),
-                    sizeBytes = length,
-                    transferState = TransferState.UPLOADING,
-                    updatedAt = now(),
-                )
-                dao.upsert(entity)
-            } else if (entity.sizeBytes != length) {
-                throw MediaUploadException("local file changed after encryption keys were fixed", permanent = true)
-            }
-
-            val totalCipher = MediaChunking.ciphertextLength(length)
-            val totalChunks = MediaChunking.chunkCount(length)
-            dao.prepareChunks(attachmentId, totalCipher, MediaChunking.WIRE_CHUNK, now())
-            dao.updateTransfer(attachmentId, TransferState.UPLOADING, dao.doneBytes(attachmentId), now())
-            val key = checkNotNull(entity.mediaKey).toByteArray()
             try {
-                RandomAccessFile(file, "r").use { raf ->
-                    var url = openSession(attachmentId, totalCipher)
-                    var attemptsWithoutProgress = 0
-                    while (true) {
-                        ensureActive()
-                        val pending = dao.pendingChunks(attachmentId, BATCH)
-                        if (pending.isEmpty()) break
-                        val indices = pending.map { it.chunkIndex }
-                        val step = sendBatch(attachmentId, url, raf, key, length, totalChunks, indices, totalCipher, onProgress)
-                        when (step) {
-                            Step.CONTINUE -> attemptsWithoutProgress = 0
-                            Step.RECONCILE -> reconcile(attachmentId, tus.head(url).offset)
-                            Step.RESTART -> url = restartSession(attachmentId, totalCipher)
-                            Step.RETRY_CHUNK -> if (++attemptsWithoutProgress > MAX_CHUNK_ATTEMPTS) {
-                                throw MediaUploadException("chunk repeatedly corrupted in transit", permanent = false)
-                            }
-                        }
-                    }
-                    val hashes = finalHashes(attachmentId, raf, key, length, totalChunks)
-                    val mediaId = url.substringAfterLast('/').substringBefore('?')
-                    dao.setRemote(attachmentId, mediaId, TransferState.UPLOADED, now())
-                    sessions.clear(attachmentId)
-                    SafeLogger.i(TAG) { "upload complete: $totalChunks chunks" }
-                    UploadedMedia(
-                        attachmentId = attachmentId,
-                        mediaId = mediaId,
-                        mediaKey = key.copyOf(),
-                        plaintextSha256 = checkNotNull(entity.sha256).toByteArray(),
-                        plaintextSize = length,
-                        chunkCount = hashes.size,
-                        chunkHashes = hashes,
-                        deduplicated = false,
-                    )
+                uploadOnce(attachmentId, onProgress)
+            } catch (e: MediaUploadException) {
+                // Every permanent refusal (missing or changed file, too large, server rejection) leaves the row FAILED:
+                // the chat layer then fails the message so the user can retry it instead of it waiting forever.
+                if (e.permanent && dao.get(attachmentId) != null) {
+                    dao.updateTransfer(attachmentId, TransferState.FAILED, dao.doneBytes(attachmentId), now())
                 }
-            } catch (e: TusException) {
-                if (e.isPermanent) dao.updateTransfer(attachmentId, TransferState.FAILED, dao.doneBytes(attachmentId), now())
-                throw MediaUploadException(e.message ?: "upload rejected", e.isPermanent, e)
-            } finally {
-                key.wipe()
+                throw e
             }
         }
+
+    private suspend fun CoroutineScope.uploadOnce(attachmentId: Ulid, onProgress: (Long, Long) -> Unit): UploadedMedia {
+        var entity = dao.get(attachmentId) ?: throw MediaUploadException("unknown attachment", permanent = true)
+        if (entity.transferState == TransferState.UPLOADED && entity.remoteId != null) return finished(entity, false)
+        val file = entity.localPath?.let(::File)?.takeIf { it.isFile } ?: throw MediaUploadException("missing local file", true)
+        val length = file.length()
+        if (length > MediaChunking.MAX_PLAINTEXT_BYTES) throw MediaUploadException("file exceeds 2 GiB", permanent = true)
+
+        if (entity.mediaKey == null || entity.sha256 == null) {
+            val sha = sha256(file)
+            dedupCandidate(entity, sha, length)?.let { return adoptDuplicate(entity, it, sha) }
+            entity = entity.copy(
+                mediaKey = cipher.generateMediaKey().let { k -> k.toImmutableBytes().also { k.wipe() } },
+                sha256 = sha.toImmutableBytes(),
+                sizeBytes = length,
+                transferState = TransferState.UPLOADING,
+                updatedAt = now(),
+            )
+            dao.upsert(entity)
+        } else if (entity.sizeBytes != length) {
+            throw MediaUploadException("local file changed after encryption keys were fixed", permanent = true)
+        }
+
+        val totalCipher = MediaChunking.ciphertextLength(length)
+        val totalChunks = MediaChunking.chunkCount(length)
+        dao.prepareChunks(attachmentId, totalCipher, MediaChunking.WIRE_CHUNK, now())
+        dao.updateTransfer(attachmentId, TransferState.UPLOADING, dao.doneBytes(attachmentId), now())
+        val key = checkNotNull(entity.mediaKey).toByteArray()
+        return try {
+            RandomAccessFile(file, "r").use { raf ->
+                var url = openSession(attachmentId, totalCipher)
+                var attemptsWithoutProgress = 0
+                while (true) {
+                    ensureActive()
+                    val pending = dao.pendingChunks(attachmentId, BATCH)
+                    if (pending.isEmpty()) break
+                    val indices = pending.map { it.chunkIndex }
+                    val step = sendBatch(attachmentId, url, raf, key, length, totalChunks, indices, totalCipher, onProgress)
+                    when (step) {
+                        Step.CONTINUE -> attemptsWithoutProgress = 0
+                        Step.RECONCILE -> reconcile(attachmentId, tus.head(url).offset)
+                        Step.RESTART -> url = restartSession(attachmentId, totalCipher)
+                        Step.RETRY_CHUNK -> if (++attemptsWithoutProgress > MAX_CHUNK_ATTEMPTS) {
+                            throw MediaUploadException("chunk repeatedly corrupted in transit", permanent = false)
+                        }
+                    }
+                }
+                val hashes = finalHashes(attachmentId, raf, key, length, totalChunks)
+                val mediaId = url.substringAfterLast('/').substringBefore('?')
+                dao.setRemote(attachmentId, mediaId, TransferState.UPLOADED, now())
+                sessions.clear(attachmentId)
+                SafeLogger.i(TAG) { "upload complete: $totalChunks chunks" }
+                UploadedMedia(
+                    attachmentId = attachmentId,
+                    mediaId = mediaId,
+                    mediaKey = key.copyOf(),
+                    plaintextSha256 = checkNotNull(entity.sha256).toByteArray(),
+                    plaintextSize = length,
+                    chunkCount = hashes.size,
+                    chunkHashes = hashes,
+                    deduplicated = false,
+                )
+            }
+        } catch (e: TusException) {
+            throw MediaUploadException(e.message ?: "upload rejected", e.isPermanent, e)
+        } finally {
+            key.wipe()
+        }
+    }
 
     /** Abandons an upload: terminates the server session, drops the ledger and marks the row cancelled. */
     suspend fun cancel(attachmentId: Ulid) = withContext(dispatchers.io) {

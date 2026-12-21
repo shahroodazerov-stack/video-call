@@ -96,6 +96,9 @@ class ChatHarness(
         db.folderDao(),
     )
 
+    /** Attachment ids whose upload a retry restarted (in order). */
+    val restartedUploads = mutableListOf<Ulid>()
+
     val messages = RoomMessageRepository(
         transaction = transactions,
         messages = db.messageDao(),
@@ -116,6 +119,7 @@ class ChatHarness(
         dispatchers = dispatchers,
         accountState = accountState,
         guard = guard(db),
+        uploads = { ids -> synchronized(restartedUploads) { restartedUploads += ids } },
     )
 
     val chats = RoomChatRepository(

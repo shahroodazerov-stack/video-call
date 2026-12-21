@@ -136,6 +136,8 @@ class RoomMessageRepository @Inject constructor(
     private val accountState: AccountStateSync,
     /** Group permissions and Slow Mode (Phase 111); bound by the groups data module. */
     private val guard: OutgoingGuard = OutgoingGuard.ALLOW_ALL,
+    /** Restarts uploads when a media message whose upload failed is retried; bound in `:app`. */
+    private val uploads: AttachmentUploads = AttachmentUploads.NONE,
 ) : MessageRepository {
     private val pagingConfig = PagingConfig(
         pageSize = PAGE_SIZE,
@@ -633,6 +635,11 @@ class RoomMessageRepository @Inject constructor(
     }
 
     override suspend fun retry(id: Ulid) {
+        val failed = withContext(dispatchers.io) {
+            messages.getWithRelations(id)?.takeIf { it.message.isOutgoing && it.message.status == MessageStatus.FAILED }
+        } ?: return
+        // Attachments that never reached the server upload again first; the message leaves once they are UPLOADED.
+        failed.attachments.filter { it.remoteId == null }.map { it.id }.takeIf { it.isNotEmpty() }?.let { uploads.restart(it) }
         val requeued = withContext(dispatchers.io) {
             transaction {
                 val message = messages.get(id)?.takeIf { it.isOutgoing && it.status == MessageStatus.FAILED } ?: return@transaction false

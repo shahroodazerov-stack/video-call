@@ -107,6 +107,20 @@ class ResumableMediaUploaderTest {
     }
 
     @Test
+    fun aMissingFileFailsTheAttachmentForGood() = runTest {
+        val file = payload(MediaChunking.PLAINTEXT_CHUNK)
+        val id = fixture.newOutgoingAttachment(file)
+        file.delete()
+        try {
+            uploader().upload(id)
+            fail("expected a permanent failure")
+        } catch (e: MediaUploadException) {
+            assertTrue(e.permanent)
+        }
+        assertEquals(TransferState.FAILED, fixture.db.attachmentDao().get(id)!!.transferState)
+    }
+
+    @Test
     fun abortMidUploadThenResumesFromExactLastAckedChunk() = runTest {
         val file = payload(10 * MediaChunking.PLAINTEXT_CHUNK)
         val id = fixture.newOutgoingAttachment(file)

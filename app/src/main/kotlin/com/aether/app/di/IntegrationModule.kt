@@ -15,6 +15,7 @@ import com.aether.app.net.ConnectivityRoamingProbe
 import com.aether.app.net.EstimatorCallNetworkSignals
 import com.aether.app.net.EstimatorMediaNetworkProfileSource
 import com.aether.app.net.RoamingProbe
+import com.aether.app.net.ScheduledAttachmentUploads
 import com.aether.app.notifications.AndroidMessageNotifier
 import com.aether.app.security.AccountPasskeyGateway
 import com.aether.app.security.AccountTwoStepGateway
@@ -25,6 +26,7 @@ import com.aether.core.media.network.MediaNetworkProfileSource
 import com.aether.core.media.sticker.GifProxyConfig
 import com.aether.core.media.transfer.MediaTransferApi
 import com.aether.core.network.http.NetworkConfig
+import com.aether.core.sync.chat.AttachmentUploads
 import com.aether.core.sync.push.MessageNotifier
 import com.aether.core.webrtc.e2ee.CallKeyDistributor
 import com.aether.core.webrtc.group.GroupCallTokenProvider
@@ -63,6 +65,9 @@ abstract class IntegrationModule {
 
     @Binds
     abstract fun bindMessageNotifier(impl: AndroidMessageNotifier): MessageNotifier
+
+    @Binds
+    abstract fun bindAttachmentUploads(impl: ScheduledAttachmentUploads): AttachmentUploads
 
     // --- calls ---
     @Binds

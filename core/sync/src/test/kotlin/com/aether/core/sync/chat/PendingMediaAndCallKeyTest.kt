@@ -3,6 +3,7 @@ package com.aether.core.sync.chat
 import com.aether.core.common.id.Ulid
 import com.aether.core.database.entity.ChatEntity
 import com.aether.core.database.model.AttachmentKind
+import com.aether.core.database.model.MessageStatus
 import com.aether.core.database.model.OutboxKind
 import com.aether.core.database.model.OutboxPriority
 import com.aether.core.database.model.TransferState
@@ -88,6 +89,26 @@ class PendingMediaAndCallKeyTest {
         }
         job.cancel()
         assertEquals(listOf(id), outbox().map { it.id })
+    }
+
+    @Test
+    fun aFailedUploadFailsItsMessageAndRetryUploadsAgain(): Unit = runBlocking {
+        seed()
+        val id = sendImage()
+        val waiting = sendImage()
+        val attachment = h.db.messageDao().getWithRelations(id)!!.attachments.single()
+        h.db.attachmentDao().upsert(attachment.copy(transferState = TransferState.FAILED))
+        val job = releaser.start(CoroutineScope(coroutineContext + Dispatchers.Default))
+        withTimeout(10_000) {
+            while (h.db.messageDao().get(id)?.status != MessageStatus.FAILED) delay(20)
+        }
+        job.cancel()
+        assertEquals("an upload still in progress keeps its message queued", MessageStatus.QUEUED, h.db.messageDao().get(waiting)?.status)
+
+        h.messages.retry(id)
+        assertEquals(listOf(attachment.id), h.restartedUploads)
+        assertEquals(MessageStatus.QUEUED, h.db.messageDao().get(id)?.status)
+        assertTrue("nothing leaves before the upload finishes", outbox().none { it.id == id })
     }
 
     @Test
