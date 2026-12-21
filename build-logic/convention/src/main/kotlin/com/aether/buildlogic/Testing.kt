@@ -5,6 +5,7 @@ import org.gradle.api.tasks.testing.Test
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.kotlin.dsl.dependencies
 import org.gradle.kotlin.dsl.withType
+import java.time.Duration
 
 /**
  * JUnit 5 (Jupiter) is the default test engine. The Vintage engine is also on the runtime classpath so
@@ -28,12 +29,18 @@ internal fun Project.configureJUnit5(android: Boolean) {
             add("testImplementation", libs.lib("androidx-test-ext-junit"))
         }
     }
+    val ci = System.getenv("CI") == "true"
     tasks.withType<Test>().configureEach {
         useJUnitPlatform()
+        // A hung test fails its module's task instead of eating the whole CI job; on CI every test start is logged,
+        // so the last "STARTED" line of a timed-out task names the test that hung.
+        timeout.set(Duration.ofMinutes(TEST_TASK_TIMEOUT_MINUTES))
         testLogging {
-            events("failed", "skipped")
+            if (ci) events("started", "failed", "skipped") else events("failed", "skipped")
             exceptionFormat = TestExceptionFormat.FULL
             showStandardStreams = false
         }
     }
 }
+
+private const val TEST_TASK_TIMEOUT_MINUTES = 30L
