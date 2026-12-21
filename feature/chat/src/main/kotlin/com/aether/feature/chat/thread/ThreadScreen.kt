@@ -33,6 +33,7 @@ import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
 import androidx.paging.map
+import com.aether.core.common.dispatchers.AetherDispatchers
 import com.aether.core.common.id.Ulid
 import com.aether.core.common.navigation.AetherDestination
 import com.aether.core.common.time.Clock
@@ -84,6 +85,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.plus
 
 @Immutable
 data class ThreadUiState(val root: MessageUiModel? = null, val composer: ComposerUi = ComposerUi(), val selfUserId: String = "")
@@ -99,6 +101,7 @@ class ThreadViewModel @Inject constructor(
     private val messages: MessageRepository,
     private val clock: Clock,
     private val emoji: EmojiRepository,
+    dispatchers: AetherDispatchers,
 ) : ViewModel() {
     val chatId: Ulid = Ulid.parse(requireNotNull(savedStateHandle.get<String>(ARG_CHAT_ID)))
     private val rootId: Ulid = Ulid.parse(requireNotNull(savedStateHandle.get<String>(ARG_ROOT_ID)))
@@ -120,10 +123,11 @@ class ThreadViewModel @Inject constructor(
     ) { root, t, r, s -> ThreadUiState(root, ComposerUi(text = t, replyTo = r), s) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MILLIS), ThreadUiState())
 
+    /** Mapped (Markdown included) in the page cache, which runs on the default dispatcher, not the main thread. */
     val replies: Flow<PagingData<TimelineItem>> = flow {
         val m = mapper()
         emitAll(messages.thread(chatId, rootId).map { page -> page.map<_, TimelineItem> { TimelineItem.Message(m.map(it)) } })
-    }.cachedIn(viewModelScope)
+    }.cachedIn(viewModelScope + dispatchers.default)
 
     private val catalog = MutableStateFlow<EmojiCatalog?>(null)
 

@@ -1,6 +1,9 @@
 package com.aether.feature.chat.screens
 
 import androidx.lifecycle.SavedStateHandle
+import androidx.paging.PagingData
+import com.aether.core.common.dispatchers.AetherDispatchers
+import com.aether.core.common.dispatchers.SingleAetherDispatchers
 import com.aether.core.common.id.Ulid
 import com.aether.core.common.time.FakeClock
 import com.aether.core.crypto.fingerprint.SafetyNumber
@@ -50,16 +53,24 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import java.time.Instant
+import java.util.concurrent.Executors
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -217,6 +228,7 @@ class ChatSubScreenViewModelsTest {
             messages,
             clock,
             mockk(relaxed = true),
+            SingleAetherDispatchers(StandardTestDispatcher(testScheduler)),
         )
         collect(vm.state)
         advanceUntilIdle()
@@ -233,6 +245,35 @@ class ChatSubScreenViewModelsTest {
             messages.send(ulid(50), OutgoingContent.Text("agreed"), SendOptions(replyToMessageId = ulid(6), threadRootId = ulid(5)))
         }
         assertEquals("", vm.state.value.composer.text)
+    }
+
+    @Test
+    fun `thread replies are loaded and mapped off the main thread`() = runTest {
+        val worker = Executors.newSingleThreadExecutor { Thread(it, "thread-paging") }.asCoroutineDispatcher()
+        val loadedOn = CompletableDeferred<String>()
+        every { messages.thread(ulid(50), ulid(5)) } returns flow {
+            loadedOn.complete(Thread.currentThread().name.substringBefore(" @coroutine"))
+            emit(PagingData.empty())
+        }
+        val test = StandardTestDispatcher(testScheduler)
+        val lanes = object : AetherDispatchers {
+            override val main = test
+            override val io = test
+            override val default = worker
+            override val serial = test
+        }
+        val args = mapOf(ThreadViewModel.ARG_CHAT_ID to ulid(50).toString(), ThreadViewModel.ARG_ROOT_ID to ulid(5).toString())
+        val vm = ThreadViewModel(SavedStateHandle(args), chats, messages, clock, mockk(relaxed = true), lanes)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.replies.collect {} }
+        var thread: String? = null
+        repeat(LOAD_ATTEMPTS) {
+            if (thread == null) {
+                advanceUntilIdle()
+                thread = withContext(Dispatchers.Default) { withTimeoutOrNull(LOAD_WAIT_MS) { loadedOn.await() } }
+            }
+        }
+        worker.close()
+        assertEquals("thread-paging", thread)
     }
 
     @Test
@@ -360,3 +401,6 @@ class ChatSubScreenViewModelsTest {
         assertTrue(call.missed && call.incoming && call.video)
     }
 }
+
+private const val LOAD_ATTEMPTS = 100
+private const val LOAD_WAIT_MS = 50L
