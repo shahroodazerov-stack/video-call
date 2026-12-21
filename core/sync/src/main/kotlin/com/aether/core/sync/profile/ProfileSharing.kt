@@ -47,7 +47,8 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.withContext
 
 /** Where our uploaded profile photo lives: id, media key and plaintext hash (the key never leaves the sealed store). */
-class AvatarPointer(val mediaId: String, val mediaKey: ByteArray, val sha256: ByteArray) {
+/** Our uploaded photo; [uploadedAt] (epoch ms, 0 when unknown) tells when the server will expire it. */
+class AvatarPointer(val mediaId: String, val mediaKey: ByteArray, val sha256: ByteArray, val uploadedAt: Long = 0) {
     override fun toString(): String = "AvatarPointer(key=[REDACTED])"
 }
 
@@ -94,7 +95,9 @@ class ProfileSharing(
         if (pointer == null) {
             blobs.delete(AVATAR_BLOB)
         } else {
-            val sealed = ByteWriter().string(pointer.mediaId).bytes(pointer.mediaKey).bytes(pointer.sha256).toByteArray()
+            val uploadedAt = pointer.uploadedAt.takeIf { it > 0 } ?: clock.nowMillis()
+            val sealed = ByteWriter().string(pointer.mediaId).bytes(pointer.mediaKey).bytes(pointer.sha256).long(uploadedAt)
+                .toByteArray()
             try {
                 blobs.write(AVATAR_BLOB, sealed)
             } finally {
@@ -132,7 +135,7 @@ class ProfileSharing(
     }
 
     private suspend fun cardOf(me: UserEntity): ProfileCard {
-        val pointer = readAvatar()
+        val pointer = liveAvatar(me)
         return profileCard {
             displayName = me.displayName
             me.about?.let { about = it }
@@ -152,11 +155,35 @@ class ProfileSharing(
         }.also { pointer?.mediaKey?.wipe() }
     }
 
+    /**
+     * The photo pointer to send. The server deletes uploads after 30 days, so a contact made later would be handed a
+     * photo that no longer exists: past [AVATAR_REFRESH_MILLIS] the local copy is uploaded again (same bytes, new key).
+     * Contacts that already have the photo keep their downloaded copy; the profile version does not change.
+     */
+    private suspend fun liveAvatar(me: UserEntity): AvatarPointer? {
+        val pointer = readAvatar() ?: return null
+        if (clock.nowMillis() - pointer.uploadedAt < AVATAR_REFRESH_MILLIS) return pointer
+        val local = me.avatarLocalPath?.let(::File)?.takeIf { withContext(dispatchers.io) { it.isFile } } ?: return pointer
+        val fresh = try {
+            transfer.upload(local)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: IOException) {
+            SafeLogger.w(TAG, e) { "profile photo not refreshed" }
+            return pointer
+        }
+        val sha = fresh.sha256 ?: return pointer.also { fresh.mediaKey.wipe() }
+        pointer.mediaKey.wipe()
+        val renewed = AvatarPointer(fresh.mediaId, fresh.mediaKey, sha, clock.nowMillis())
+        setAvatar(renewed)
+        return renewed
+    }
+
     private suspend fun readAvatar(): AvatarPointer? {
         val sealed = blobs.read(AVATAR_BLOB) ?: return null
         return try {
             val reader = ByteReader(sealed)
-            AvatarPointer(reader.string(), reader.bytes(), reader.bytes())
+            AvatarPointer(reader.string(), reader.bytes(), reader.bytes(), if (reader.remaining >= Long.SIZE_BYTES) reader.long() else 0L)
         } catch (expected: MalformedDataException) {
             null
         } finally {
@@ -231,6 +258,9 @@ class ProfileSharing(
         private const val MAX_NAME = 64
         private const val MAX_ABOUT = 140
         private const val MAX_AVATAR_BYTES = 2L * 1024 * 1024
+
+        /** Re-upload our photo this long after its upload, well before the server's 30-day media expiry. */
+        const val AVATAR_REFRESH_MILLIS = 25L * 24 * 60 * 60 * 1000
         private val NO_PHOTO = Photo("", "", null)
     }
 }

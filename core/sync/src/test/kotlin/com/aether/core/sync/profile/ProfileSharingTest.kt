@@ -36,8 +36,12 @@ class ProfileSharingTest {
     private val h = ChatHarness()
     private val dir: File = Files.createTempDirectory("avatars").toFile()
     private val downloads = mutableListOf<String>()
+    private val uploads = mutableListOf<File>()
     private val transfer = object : StoryMediaTransfer {
-        override suspend fun upload(file: File): StoryMediaPointer = error("not used")
+        override suspend fun upload(file: File): StoryMediaPointer {
+            uploads += file
+            return StoryMediaPointer(RENEWED, ByteArray(32) { 5 }, file.length(), ByteArray(32) { 2 })
+        }
 
         override suspend fun download(pointer: StoryMediaPointer, target: File) {
             downloads += pointer.mediaId
@@ -168,5 +172,35 @@ class ProfileSharingTest {
         assertEquals(media, Ulid.fromBytes(avatar.mediaId.toByteArray()).toString())
         assertEquals(10L, avatar.size)
         assertTrue(avatar.mediaKey.toByteArray().all { it == 9.toByte() })
+    }
+
+    @Test
+    fun anOldPhotoIsUploadedAgainBeforeTheServerExpiresIt(): Unit = runBlocking {
+        h.fx.seedChat(h.db)
+        sharing.setAvatar(AvatarPointer("01HZZZZZZZZZZZZZZZZZZZZZZM", ByteArray(32) { 9 }, ByteArray(32) { 1 }))
+        val avatarFile = File(dir, "self.webp").apply { writeBytes(ByteArray(10)) }
+        val me: UserEntity = users.get(Fixtures.SELF)!!
+        users.upsert(me.copy(displayName = "Ada", avatarLocalPath = avatarFile.absolutePath, profileVersion = 3))
+
+        h.clock.advanceBy(ProfileSharing.AVATAR_REFRESH_MILLIS - 1)
+        sharing.shareNow()
+        assertTrue("still fresh: no upload", uploads.isEmpty())
+
+        users.upsert(users.get(Fixtures.SELF)!!.copy(profileVersion = 4))
+        h.clock.advanceBy(1)
+        sharing.shareNow()
+        assertEquals(listOf(avatarFile), uploads)
+        val avatar = profileCards().last().second.profile.avatar
+        assertEquals(RENEWED, Ulid.fromBytes(avatar.mediaId.toByteArray()).toString())
+        assertTrue(avatar.mediaKey.toByteArray().all { it == 5.toByte() })
+
+        users.upsert(users.get(Fixtures.SELF)!!.copy(profileVersion = 5))
+        sharing.shareNow()
+        assertEquals("the renewed upload is remembered", 1, uploads.size)
+        assertEquals(RENEWED, Ulid.fromBytes(profileCards().last().second.profile.avatar.mediaId.toByteArray()).toString())
+    }
+
+    private companion object {
+        const val RENEWED = "01HZZZZZZZZZZZZZZZZZZZZZZR"
     }
 }
