@@ -20,7 +20,6 @@ class AetherDestinationRoutesTest {
         AetherDestination.Home,
         AetherDestination.Search(chatId = "c1"),
         AetherDestination.Archived,
-        AetherDestination.Vault,
         AetherDestination.NewChat,
         AetherDestination.Chat("c1", focusMessageId = "m1", startVoiceNote = true),
         AetherDestination.Thread("c1", "m1"),
