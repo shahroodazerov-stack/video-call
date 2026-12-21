@@ -157,6 +157,7 @@ class AppRuntime @Inject constructor(
         val work = WorkManager.getInstance(context)
         PreKeyReplenishWorker.schedulePeriodic(work)
         workScheduler.get().schedulePeriodic()
+        workScheduler.get().scheduleMessageFetch(pushAvailable = push.get().active() != null)
     }
 
     private suspend fun publishPendingPreKeys() {

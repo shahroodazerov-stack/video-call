@@ -2,6 +2,7 @@ package com.aether.core.sync.push
 
 import com.aether.core.common.log.SafeLogger
 import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -9,7 +10,7 @@ import kotlinx.coroutines.launch
 /**
  * Chooses the push transport (FCM when configured and Play services are present, otherwise UnifiedPush when a
  * distributor is installed, otherwise none — the app then relies on its foreground connection and the periodic
- * outbox/sync work) and keeps the backend informed of the current address.
+ * outbox and message checks) and keeps the backend informed of the current address.
  */
 class PushManager(
     private val providers: List<PushProvider>,
@@ -29,7 +30,10 @@ class PushManager(
         providers.filter { it !== provider && it.isAvailable() }.forEach { it.unregister() }
         try {
             provider.register()?.let { tokens.report(it) }
-        } catch (e: IOException) {
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Firebase reports being offline or misconfigured with exceptions of its own. This runs again on every start.
             SafeLogger.w(TAG, e) { "push registration failed" }
         }
     }

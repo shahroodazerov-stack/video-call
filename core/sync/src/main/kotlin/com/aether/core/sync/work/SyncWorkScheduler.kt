@@ -25,6 +25,7 @@ import kotlinx.coroutines.launch
  *
  * - **Outbox flush**: whenever rows are pending, a unique one-shot flush (network-constrained) is armed for the
  *   earliest `next_attempt_at`; the worker re-arms it while rows remain.
+ * - **Message check**: [scheduleMessageFetch] looks for new messages now and then, for phones no push reaches.
  * - **Backup**: daily, on an unmetered network while charging with a healthy battery and storage; [backupNow]
  *   chains `outbox flush → backup` so the backup includes everything just sent.
  * - **Database maintenance**: daily while idle on the charger ([DatabaseMaintenanceWorker]).
@@ -48,6 +49,18 @@ class SyncWorkScheduler(
             .setConstraints(maintenanceConstraints)
             .build()
         workManager().enqueueUniquePeriodicWork(MAINTENANCE_PERIODIC, ExistingPeriodicWorkPolicy.KEEP, maintenance)
+    }
+
+    /**
+     * Checks for messages periodically: as often as Android allows where nothing else can wake this phone, and rarely
+     * where push does, for the pushes that get lost ([pushAvailable]).
+     */
+    fun scheduleMessageFetch(pushAvailable: Boolean) {
+        val period = if (pushAvailable) FETCH_PERIOD_WITH_PUSH_MINUTES else FETCH_PERIOD_MINUTES
+        val fetch = PeriodicWorkRequestBuilder<MessageFetchWorker>(period, TimeUnit.MINUTES)
+            .setConstraints(connected)
+            .build()
+        workManager().enqueueUniquePeriodicWork(MESSAGE_FETCH, ExistingPeriodicWorkPolicy.UPDATE, fetch)
     }
 
     /** Keeps a flush armed while the outbox has pending rows. */
@@ -94,6 +107,9 @@ class SyncWorkScheduler(
 
     companion object {
         const val OUTBOX_FLUSH = "aether.outbox.flush"
+        const val MESSAGE_FETCH = "aether.messages.fetch"
+        const val FETCH_PERIOD_MINUTES = 15L
+        const val FETCH_PERIOD_WITH_PUSH_MINUTES = 240L
         const val BACKUP_PERIODIC = "aether.backup.periodic"
         const val MAINTENANCE_PERIODIC = "aether.database.maintenance"
         const val BACKUP_CHAIN = "aether.backup.now"

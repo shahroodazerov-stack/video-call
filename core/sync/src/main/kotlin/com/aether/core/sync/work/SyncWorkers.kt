@@ -11,6 +11,7 @@ import com.aether.core.crypto.backup.BackupEngine
 import com.aether.core.crypto.backup.BackupQuotaExceededException
 import com.aether.core.database.maintenance.DatabaseMaintenance
 import com.aether.core.sync.backup.BackupKeySource
+import com.aether.core.sync.engine.BackgroundCatchUp
 import com.aether.core.sync.outbox.OutboxProcessor
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
@@ -28,8 +29,11 @@ class OutboxFlushWorker @AssistedInject constructor(
     @Assisted params: WorkerParameters,
     private val outbox: OutboxProcessor,
     private val scheduler: SyncWorkScheduler,
+    private val catchUp: BackgroundCatchUp,
 ) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
+        // The process may have been started for this: without a connection nothing would be sent.
+        if (!catchUp.awaitLink(MAX_LINK_WAIT_MS)) return Result.retry()
         val sent = withTimeoutOrNull(MAX_RUN_MS) { outbox.drain() }
         SafeLogger.d(TAG) { "outbox flush sent=${sent ?: "timeout"}" }
         scheduler.rearmOutboxFlush()
@@ -41,6 +45,26 @@ class OutboxFlushWorker @AssistedInject constructor(
 
         /** Well under WorkManager's 10-minute execution limit. */
         const val MAX_RUN_MS = 8 * 60_000L
+        const val MAX_LINK_WAIT_MS = 60_000L
+    }
+}
+
+/** Looks for new messages without a push having announced them ([SyncWorkScheduler.scheduleMessageFetch]). */
+@HiltWorker
+class MessageFetchWorker @AssistedInject constructor(
+    @Assisted context: Context,
+    @Assisted params: WorkerParameters,
+    private val catchUp: BackgroundCatchUp,
+) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        val done = catchUp.run(MAX_RUN_MS)
+        SafeLogger.d(TAG) { "message check, up to date=$done" }
+        return Result.success()
+    }
+
+    companion object {
+        private const val TAG = "MessageFetchWorker"
+        const val MAX_RUN_MS = 60_000L
     }
 }
 

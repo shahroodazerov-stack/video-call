@@ -3,10 +3,13 @@ package com.aether.app.navigation
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.aether.core.common.navigation.AetherDestination
 import com.aether.core.common.navigation.AetherNavigator
@@ -24,12 +27,20 @@ import com.aether.feature.stories.navigation.storiesGraph
  * (notification, call, share or app-link target) is pushed on top of [start] so Back returns into the app.
  */
 @Composable
-fun AetherNavHost(start: AetherDestination, deepLink: DeepLinkRequest?, modifier: Modifier = Modifier) {
+fun AetherNavHost(
+    start: AetherDestination,
+    deepLink: DeepLinkRequest?,
+    modifier: Modifier = Modifier,
+    /** Drawn with the graph; told whether the chat list is the current screen. */
+    overlay: @Composable (onHome: Boolean) -> Unit = {},
+) {
     val controller = rememberNavController()
     val navigator = remember(controller) { AppNavigator(controller) }
     Box(modifier) {
         AetherGraphs(controller, navigator, start)
         FloatingPlayerHost(navigator)
+        val current by controller.currentBackStackEntryAsState()
+        overlay(current?.destination?.hasRoute<AetherDestination.Home>() == true)
     }
     LaunchedEffect(deepLink) {
         if (deepLink != null && start != AetherDestination.Onboarding) navigator.navigate(deepLink.destination)

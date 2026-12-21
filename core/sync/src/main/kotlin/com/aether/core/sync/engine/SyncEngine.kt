@@ -31,6 +31,7 @@ import com.aether.core.sync.inbound.Opened
 import com.google.protobuf.ByteString
 import java.io.IOException
 import java.time.Instant
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -140,11 +141,15 @@ class SyncEngine(
 ) {
     private val _progress = MutableStateFlow(SyncProgress())
     private val catchUpLock = Mutex()
+    private val inWork = AtomicInteger()
 
     @Volatile
     private var pendingReply: CompletableDeferred<ServerFrame>? = null
 
     val progress: StateFlow<SyncProgress> = _progress.asStateFlow()
+
+    /** False while a batch is being opened or stored. */
+    val isIdle: Boolean get() = inWork.get() == 0
 
     private val _applied = MutableSharedFlow<List<Opened.Decrypted>>(extraBufferCapacity = APPLIED_BUFFER)
 
@@ -188,10 +193,19 @@ class SyncEngine(
     }
 
     /**
-     * Opens, stores and acknowledges one batch (via [ackSink], default the relay's P2 lane); also used by the push
-     * fetch path with its own short-lived socket. Returns the envelopes that changed local state.
+     * Opens, stores and acknowledges one batch (via [ackSink], default the relay's P2 lane). Returns the envelopes that
+     * changed local state.
      */
     suspend fun processBatch(frames: List<ServerFrame>, ackSink: ServerAckSink = acks): List<Opened.Decrypted> {
+        inWork.incrementAndGet()
+        try {
+            return openAndStore(frames, ackSink)
+        } finally {
+            inWork.decrementAndGet()
+        }
+    }
+
+    private suspend fun openAndStore(frames: List<ServerFrame>, ackSink: ServerAckSink): List<Opened.Decrypted> {
         val delivered = frames.filter { it.hasDeliver() }.map { it.deliver }
         if (delivered.isEmpty()) return emptyList()
         val repeated = repeatedAmong(delivered)

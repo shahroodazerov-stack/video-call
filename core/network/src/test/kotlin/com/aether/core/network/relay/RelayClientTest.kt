@@ -162,6 +162,36 @@ class RelayClientTest {
     }
 
     @Test
+    fun `a woken phone replaces a connection that died in its sleep, and keeps one that answers`() = runTest {
+        val gateway = ScriptedGateway(backgroundScope)
+        val relay = client(gateway, FakeConnectivity())
+        relay.start(backgroundScope)
+        val first = relay.session.first { it != null }
+        relay.revive()
+        assertEquals(first, relay.session.value, "it answered")
+
+        gateway.swallow = true
+        relay.revive()
+        gateway.swallow = false
+        runCurrent()
+        assertEquals(2, gateway.pipes.size, "the new connection does not wait for a backoff")
+        assertTrue(relay.session.value.let { it != null && it != first && it.isOpen })
+    }
+
+    @Test
+    fun `a woken phone does not sit out the backoff`() = runTest {
+        val gateway = ScriptedGateway(backgroundScope)
+        repeat(6) { gateway.failures += TransportException("refused") }
+        val relay = client(gateway, FakeConnectivity())
+        relay.start(backgroundScope)
+        relay.state.first { it is ConnectionState.WaitingToRetry }
+        val before = gateway.tokens.size
+        relay.revive()
+        runCurrent()
+        assertEquals(before + 1, gateway.tokens.size)
+    }
+
+    @Test
     fun `a gateway that closes sessions right away is retried with backoff, not in a tight loop`() = runTest {
         val gateway = ScriptedGateway(backgroundScope)
         val relay = client(gateway, FakeConnectivity())
