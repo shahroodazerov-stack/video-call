@@ -117,7 +117,7 @@ class NotificationChannelManager @Inject constructor(@ApplicationContext private
             .setVibrationEnabled(spec.vibration.timings.isNotEmpty())
         if (spec.vibration.timings.isNotEmpty()) builder.setVibrationPattern(spec.vibration.timings.toLongArray())
         val attributes = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_NOTIFICATION_COMMUNICATION_INSTANT)
+            .setUsage(AudioAttributes.USAGE_NOTIFICATION)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build()
         when (spec.toneUri) {
