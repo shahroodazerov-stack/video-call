@@ -70,6 +70,31 @@ interface UserDao {
 
     @Query("DELETE FROM users WHERE id = :id")
     suspend fun delete(id: String): Int
+
+    /**
+     * Peers of accepted 1:1 chats (not blocked, not ourselves) that have not been sent our profile at [version] yet,
+     * most recently active first.
+     */
+    @Query(
+        """
+        SELECT u.id FROM users u JOIN chats c ON c.peer_user_id = u.id AND c.type = 1
+        WHERE c.is_request = 0 AND u.is_blocked = 0 AND u.is_self = 0 AND u.profile_shared_version < :version
+        ORDER BY c.last_message_at IS NULL, c.last_message_at DESC LIMIT :limit
+        """,
+    )
+    suspend fun peersAwaitingProfile(version: Long, limit: Int): List<String>
+
+    @Query("UPDATE users SET profile_shared_version = :version WHERE id IN (:ids)")
+    suspend fun markProfileShared(ids: List<String>, version: Long): Int
+
+    /** Changes whenever a peer starts waiting for our profile (a new accepted chat), so it can be sent to them. */
+    @Query(
+        """
+        SELECT COUNT(*) FROM users u JOIN chats c ON c.peer_user_id = u.id AND c.type = 1
+        WHERE c.is_request = 0 AND u.is_blocked = 0 AND u.is_self = 0 AND u.profile_shared_version < :version
+        """,
+    )
+    fun observeAwaitingProfile(version: Long): Flow<Int>
 }
 
 @Dao

@@ -4,9 +4,6 @@ import android.content.Context
 import com.aether.core.common.dispatchers.AetherDispatchers
 import com.aether.core.common.time.Clock
 import com.aether.core.common.wipe
-import com.aether.core.crypto.di.CryptoStorage
-import com.aether.core.crypto.keystore.SecureBlobStore
-import com.aether.core.crypto.util.ByteWriter
 import com.aether.core.database.dao.UserDao
 import com.aether.core.database.model.toImmutableBytes
 import com.aether.core.media.profile.EncryptedBlobUploader
@@ -14,6 +11,8 @@ import com.aether.core.network.http.ApiException
 import com.aether.core.sync.account.AccountManager
 import com.aether.core.sync.account.AccountState
 import com.aether.core.sync.account.HttpAccountApi
+import com.aether.core.sync.profile.AvatarPointer
+import com.aether.core.sync.profile.ProfileSharing
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.io.IOException
@@ -22,7 +21,13 @@ import javax.inject.Inject
 import kotlinx.coroutines.withContext
 
 /** Editable first-run profile fields. */
-data class ProfileDraft(val displayName: String, val username: String?, val about: String?)
+data class ProfileDraft(
+    val displayName: String,
+    val username: String?,
+    val about: String?,
+    /** The existing photo was removed (and no new one chosen). */
+    val removeAvatar: Boolean = false,
+)
 
 /** The account's current profile (self row of the encrypted database). */
 data class SelfProfile(val displayName: String, val username: String?, val about: String?, val avatarPath: String?)
@@ -56,7 +61,7 @@ class AccountProfileRepository @Inject constructor(
     private val api: HttpAccountApi,
     private val users: UserDao,
     private val uploader: EncryptedBlobUploader,
-    @CryptoStorage private val blobs: SecureBlobStore,
+    private val sharing: ProfileSharing,
     private val clock: Clock,
     private val dispatchers: AetherDispatchers,
 ) : ProfileRepository {
@@ -82,14 +87,15 @@ class AccountProfileRepository @Inject constructor(
         if (avatar != null) {
             val uploaded = uploader.upload(avatar.webp)
             try {
-                val sealed = ByteWriter().string(uploaded.mediaId).bytes(uploaded.mediaKey).bytes(uploaded.plaintextSha256)
-                blobs.write(AVATAR_KEY, sealed.toByteArray())
+                sharing.setAvatar(AvatarPointer(uploaded.mediaId, uploaded.mediaKey, uploaded.plaintextSha256))
             } finally {
                 uploaded.mediaKey.wipe()
             }
             avatarRemoteId = uploaded.mediaId
             avatarFile = writeAvatar(avatar.webp)
         }
+        val removing = avatar == null && draft.removeAvatar
+        if (removing) sharing.setAvatar(null)
         accounts.updateDisplayName(draft.displayName)
         withContext(dispatchers.io) {
             val row = users.get(selfId) ?: throw IOException("self profile row missing")
@@ -97,14 +103,16 @@ class AccountProfileRepository @Inject constructor(
                 row.copy(
                     username = username,
                     about = draft.about?.trim()?.takeIf { it.isNotEmpty() }?.take(MAX_ABOUT),
-                    avatarLocalPath = avatarFile?.absolutePath ?: row.avatarLocalPath,
-                    avatarThumbHash = avatar?.thumbHash?.toImmutableBytes() ?: row.avatarThumbHash,
-                    avatarRemoteId = avatarRemoteId ?: row.avatarRemoteId,
+                    avatarLocalPath = if (removing) null else avatarFile?.absolutePath ?: row.avatarLocalPath,
+                    avatarThumbHash = if (removing) null else avatar?.thumbHash?.toImmutableBytes() ?: row.avatarThumbHash,
+                    avatarRemoteId = if (removing) null else avatarRemoteId ?: row.avatarRemoteId,
                     updatedAt = Instant.ofEpochMilli(clock.nowMillis()),
+                    // A new version: ProfileSharing sends the card to every contact (and our other devices).
+                    profileVersion = maxOf(clock.nowMillis(), row.profileVersion + 1),
                 ),
             )
             val stale = previous?.avatarLocalPath
-            if (avatarFile != null && stale != null && stale != avatarFile.absolutePath) File(stale).delete()
+            if ((avatarFile != null || removing) && stale != null && stale != avatarFile?.absolutePath) File(stale).delete()
         }
     }
 
@@ -136,7 +144,6 @@ class AccountProfileRepository @Inject constructor(
 
     private companion object {
         const val AVATAR_DIR = "avatars"
-        const val AVATAR_KEY = "profile.avatar.v1"
         const val MAX_ABOUT = 140
         const val CONFLICT = 409
         const val BAD_REQUEST = 400

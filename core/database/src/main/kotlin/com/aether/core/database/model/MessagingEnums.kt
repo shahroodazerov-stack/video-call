@@ -141,6 +141,9 @@ enum class OutboxKind(override val code: Int) : CodedEnum {
     MEDIA_UPLOAD(14),
     CALL_SIGNAL(15),
     DISAPPEARING_TIMER(16),
+
+    /** Our own profile card (name, about, photo) for contacts and our other devices. */
+    PROFILE(17),
 }
 
 /**

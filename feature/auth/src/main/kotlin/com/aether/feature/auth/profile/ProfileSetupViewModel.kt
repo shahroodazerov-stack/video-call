@@ -85,6 +85,9 @@ class ProfileSetupViewModel @Inject constructor(
 
     private var source: Bitmap? = null
     private var rendered: RenderedAvatar? = null
+
+    /** The saved photo was removed in this session (not only a newly picked one discarded). */
+    private var removedExisting = false
     private var checkJob: Job? = null
 
     init {
@@ -204,8 +207,9 @@ class ProfileSetupViewModel @Inject constructor(
     }
 
     fun onRemovePhoto() {
+        if (_state.value.avatarPath != null) removedExisting = true
         rendered = null
-        _state.update { it.copy(avatar = null) }
+        _state.update { it.copy(avatar = null, avatarPath = null) }
     }
 
     fun save() {
@@ -217,7 +221,12 @@ class ProfileSetupViewModel @Inject constructor(
         if (!state.canSave) return
         _state.update { it.copy(busy = true, error = null) }
         viewModelScope.launch {
-            val draft = ProfileDraft(state.displayName.trim(), state.username.ifBlank { null }, state.about.ifBlank { null })
+            val draft = ProfileDraft(
+                state.displayName.trim(),
+                state.username.ifBlank { null },
+                state.about.ifBlank { null },
+                removeAvatar = removedExisting && rendered == null,
+            )
             val error = try {
                 repository.save(draft, rendered)
                 null

@@ -76,5 +76,15 @@ object AetherMigrations {
         }
     }
 
-    val ALL: List<Migration> = listOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+    /** 7 → 8: end-to-end encrypted profile sharing — each user's own chosen name and profile versions. */
+    val MIGRATION_7_8: Migration = object : Migration(7, 8) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE `users` ADD COLUMN `profile_name` TEXT")
+            db.execSQL("ALTER TABLE `users` ADD COLUMN `profile_version` INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE `users` ADD COLUMN `profile_shared_version` INTEGER NOT NULL DEFAULT 0")
+        }
+    }
+
+    val ALL: List<Migration> =
+        listOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
 }

@@ -181,6 +181,16 @@ class ProfileSetupViewModelTest {
     }
 
     @Test
+    fun removingTheSavedPhotoIsSaved() = test {
+        repository.profile = SelfProfile("Ada", null, null, "/data/avatar.webp")
+        val vm = viewModel()
+        vm.onRemovePhoto()
+        assertFalse(vm.state.value.hasAvatar)
+        vm.save()
+        assertTrue(repository.saved.single().first.removeAvatar)
+    }
+
+    @Test
     fun aRaceForTheHandleIsShownAgainstTheField() = test {
         repository.saveFailures += UsernameTakenException()
         val vm = viewModel()

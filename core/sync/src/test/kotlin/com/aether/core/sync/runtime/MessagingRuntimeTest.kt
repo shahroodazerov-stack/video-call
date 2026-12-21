@@ -8,6 +8,7 @@ import com.aether.core.sync.location.LiveLocationRepository
 import com.aether.core.sync.outbox.DeviceAddress
 import com.aether.core.sync.outbox.OutboxProcessor
 import com.aether.core.sync.prekey.SessionBootstrapper
+import com.aether.core.sync.profile.ProfileSharing
 import com.aether.core.sync.work.SyncWorkScheduler
 import dagger.Lazy
 import io.mockk.coEvery
@@ -35,6 +36,7 @@ class MessagingRuntimeTest {
     private val scheduled = mockk<ScheduledSendScheduler>()
     private val expirations = mockk<ExpirationScheduler>()
     private val live = mockk<LiveLocationRepository>()
+    private val profiles = mockk<ProfileSharing>(relaxed = true)
     private val onEstablished = slot<() -> Unit>()
     private val requests = slot<Flow<List<DeviceAddress>>>()
 
@@ -42,13 +44,14 @@ class MessagingRuntimeTest {
 
     private fun runtime() = MessagingRuntime(
         lazyOf(outbox), lazyOf(bootstrapper), lazyOf(media), lazyOf(presence), lazyOf(work),
-        lazyOf(scheduled), lazyOf(expirations), lazyOf(live),
+        lazyOf(scheduled), lazyOf(expirations), lazyOf(live), lazyOf(profiles),
     )
 
     private fun TestScope.stubStarts() {
         every { bootstrapper.start(any(), capture(requests), capture(onEstablished)) } returns Job()
         every { media.start(any()) } returns Job()
         every { presence.start(any()) } returns Job()
+        every { profiles.start(any()) } returns Job()
         every { work.watchOutbox(any()) } returns Job()
         coEvery { scheduled.rearm() } returns Unit
         coEvery { expirations.rearm() } returns Unit

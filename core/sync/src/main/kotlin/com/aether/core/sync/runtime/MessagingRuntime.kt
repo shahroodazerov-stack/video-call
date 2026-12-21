@@ -8,6 +8,7 @@ import com.aether.core.sync.chat.ScheduledSendScheduler
 import com.aether.core.sync.location.LiveLocationRepository
 import com.aether.core.sync.outbox.OutboxProcessor
 import com.aether.core.sync.prekey.SessionBootstrapper
+import com.aether.core.sync.profile.ProfileSharing
 import com.aether.core.sync.work.SyncWorkScheduler
 import dagger.Lazy
 import javax.inject.Inject
@@ -24,6 +25,7 @@ import kotlinx.coroutines.launch
  *   only [SessionBootstrapper] fetches the prekey bundles that create them;
  * - photos, videos and voice notes stay queued: [PendingMediaReleaser] hands them to the outbox once uploaded;
  * - typing and online indicators from others are never applied ([PresenceRepository.start]);
+ * - contacts never receive our name, about and photo ([ProfileSharing.start]);
  * - the background outbox flush is not armed while rows wait ([SyncWorkScheduler.watchOutbox]);
  * - scheduled sends, disappearing-message deletions and live-location shares lose their timers after a process
  *   restart ([rearmTimers]).
@@ -40,6 +42,7 @@ class MessagingRuntime @Inject constructor(
     private val scheduledSends: Lazy<ScheduledSendScheduler>,
     private val expirations: Lazy<ExpirationScheduler>,
     private val liveLocations: Lazy<LiveLocationRepository>,
+    private val profiles: Lazy<ProfileSharing>,
 ) {
     fun start(scope: CoroutineScope) {
         // Subscribed before the outbox loop first drains: the request stream does not replay.
@@ -47,6 +50,7 @@ class MessagingRuntime @Inject constructor(
         bootstrapper.get().start(scope, processor.sessionsNeeded) { scope.launch { processor.expedite() } }
         pendingMedia.get().start(scope)
         presence.get().start(scope)
+        profiles.get().start(scope)
         work.get().watchOutbox(scope)
         scope.launch { rearmTimers() }
     }

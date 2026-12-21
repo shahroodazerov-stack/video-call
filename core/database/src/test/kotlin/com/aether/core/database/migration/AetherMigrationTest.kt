@@ -124,6 +124,27 @@ class AetherMigrationTest {
         }
     }
 
+    /** 7 → 8: existing users have no shared profile yet and have been sent none of ours. */
+    @Test
+    fun usersGetProfileColumnsInVersion8() {
+        val name = "migration-7-8-profiles.db"
+        helper.createDatabase(name, 7).use { db ->
+            db.execSQL(
+                "INSERT INTO users (id, display_name, identity_verified, is_contact, is_blocked, is_self, is_close_friend, " +
+                    "created_at, updated_at) VALUES ('01J0000000000000000000USER', 'Ada', 0, 1, 0, 0, 0, 0, 0)",
+            )
+        }
+        helper.runMigrationsAndValidate(name, 8, true, AetherMigrations.MIGRATION_7_8).use { db ->
+            db.query("SELECT display_name, profile_name, profile_version, profile_shared_version FROM users").use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals("Ada", c.getString(0))
+                assertTrue(c.isNull(1))
+                assertEquals(0L, c.getLong(2))
+                assertEquals(0L, c.getLong(3))
+            }
+        }
+    }
+
     /** 4 → 5: existing messages are plain messages (no system event). */
     @Test
     fun messagesSurviveMigrationToVersion5() {

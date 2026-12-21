@@ -38,4 +38,10 @@ data class UserEntity(
     @ColumnInfo(name = "last_seen_at") val lastSeenAt: Instant? = null,
     @ColumnInfo(name = "created_at") val createdAt: Instant,
     @ColumnInfo(name = "updated_at") val updatedAt: Instant,
+    /** The name this user chose for themselves (their shared profile); [displayName] may be an address-book name. */
+    @ColumnInfo(name = "profile_name") val profileName: String? = null,
+    /** Version of the profile last applied from this user; on the self row, the version of our own profile. */
+    @ColumnInfo(name = "profile_version", defaultValue = "0") val profileVersion: Long = 0,
+    /** Version of our own profile last sent to this user (0: never). */
+    @ColumnInfo(name = "profile_shared_version", defaultValue = "0") val profileSharedVersion: Long = 0,
 )
