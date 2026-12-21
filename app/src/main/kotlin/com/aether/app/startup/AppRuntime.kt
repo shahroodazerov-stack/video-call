@@ -10,6 +10,7 @@ import com.aether.core.crypto.identity.IdentityStore
 import com.aether.core.crypto.prekey.PreKeyReplenishWorker
 import com.aether.core.database.dao.ChatDao
 import com.aether.core.database.prefs.NotificationPreferencesRepository
+import com.aether.core.media.autodownload.IncomingMediaWatcher
 import com.aether.core.network.heartbeat.AndroidDozeMonitor
 import com.aether.core.network.http.HttpRttProbe
 import com.aether.core.network.nqe.ActiveRttProber
@@ -82,6 +83,7 @@ class AppRuntime @Inject constructor(
     private val identityNotices: Lazy<IdentityChangeNotices>,
     private val messaging: Lazy<MessagingRuntime>,
     private val doze: AndroidDozeMonitor,
+    private val autoDownloads: Lazy<IncomingMediaWatcher>,
 ) {
     fun start(scope: CoroutineScope) {
         connectivity.start()
@@ -108,6 +110,7 @@ class AppRuntime @Inject constructor(
         reattach.get().start(this)
         // Session bootstrap, media release, presence, the background flush and timers; before the outbox loop drains.
         messaging.get().start(this)
+        autoDownloads.get().start(this)
         outbox.get().start(this)
         push.get().start(this)
         notifications.get().start(this)

@@ -42,6 +42,10 @@ abstract class AttachmentDao {
     @Query("SELECT * FROM attachments WHERE transfer_state IN (:states) ORDER BY created_at ASC")
     abstract fun observeWithStates(states: List<TransferState>): Flow<List<AttachmentEntity>>
 
+    /** Ids of attachments in [state] written at or after [since] (new incoming media for the auto-download policy). */
+    @Query("SELECT id FROM attachments WHERE transfer_state = :state AND created_at >= :since")
+    abstract fun observeIdsInStateSince(state: TransferState, since: Instant): Flow<List<Ulid>>
+
     /** Content dedup: an already-uploaded copy of the same plaintext can be forwarded without re-uploading. */
     @Query("SELECT * FROM attachments WHERE sha256 = :sha256 AND remote_id IS NOT NULL LIMIT 1")
     abstract suspend fun findUploadedBySha256(sha256: ByteArray): AttachmentEntity?
