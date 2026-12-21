@@ -44,7 +44,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       # No signing secrets here: the release variant falls back to the debug key so the APK can be installed.
       - name: Assemble release APK and App Bundle
-        run: ./gradlew :app:assembleRelease :app:bundleRelease
+        run: scripts/gradle_retry.sh :app:assembleRelease :app:bundleRelease
       - name: Verify R8 kept JNI, reflection and generated code
         run: python3 scripts/verify_release_shrinking.py
       - name: Size budget (arm64-v8a < 25 MB) and bundle ABIs
@@ -85,7 +85,7 @@ jobs:
           cache-disabled: true
       - name: First build
         working-directory: first
-        run: ./gradlew --no-build-cache :app:assembleRelease :app:bundleRelease
+        run: scripts/gradle_retry.sh --no-build-cache :app:assembleRelease :app:bundleRelease
       - name: Second build (separate directory, fresh daemon, no build cache)
         working-directory: elsewhere/second
         run: |

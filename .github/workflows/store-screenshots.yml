@@ -35,7 +35,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Build debug and test APKs
-        run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
+        run: scripts/gradle_retry.sh :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Capture on emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:

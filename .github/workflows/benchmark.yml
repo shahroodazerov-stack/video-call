@@ -36,7 +36,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Build the profiling APKs
-        run: ./gradlew :app:assembleNonMinifiedRelease :benchmark:assembleNonMinifiedRelease
+        run: scripts/gradle_retry.sh :app:assembleNonMinifiedRelease :benchmark:assembleNonMinifiedRelease
       - name: Generate profiles on the emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -93,7 +93,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Build the benchmark APKs
-        run: ./gradlew :app:assembleBenchmarkRelease :benchmark:assembleBenchmarkRelease
+        run: scripts/gradle_retry.sh :app:assembleBenchmarkRelease :benchmark:assembleBenchmarkRelease
       # IdleMemoryBenchmark asserts the 120 MB idle-PSS budget itself, so an over-budget build fails this step.
       - name: Run macrobenchmarks on the emulator
         uses: reactivecircus/android-emulator-runner@v2
@@ -149,7 +149,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Build the benchmark APKs
-        run: ./gradlew :app:assembleBenchmarkRelease :benchmark:assembleBenchmarkRelease
+        run: scripts/gradle_retry.sh :app:assembleBenchmarkRelease :benchmark:assembleBenchmarkRelease
       # DozeBatteryTest fails on a wake lock still held after the Doze window.
       - name: Force Doze on the emulator
         uses: reactivecircus/android-emulator-runner@v2

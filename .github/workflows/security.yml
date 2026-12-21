@@ -38,7 +38,7 @@ jobs:
           # The release build refuses placeholder endpoints; the audit only needs a public HTTPS host to merge against.
           AETHER_RELEASE_API_URL: ${{ vars.AETHER_RELEASE_API_URL || 'https://chat.example.org' }}
           AETHER_RELEASE_RP_ID: ${{ vars.AETHER_RELEASE_RP_ID || 'chat.example.org' }}
-        run: ./gradlew :app:processReleaseMainManifest :app:lintDebug --continue
+        run: scripts/gradle_retry.sh :app:processReleaseMainManifest :app:lintDebug --continue
       - name: Static security audit
         run: >
           python3 scripts/security_audit.py
