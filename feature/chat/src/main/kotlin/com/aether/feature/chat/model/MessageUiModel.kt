@@ -189,21 +189,34 @@ data class MessageUiModel(
 sealed interface TimelineItem {
     val key: String
 
+    /**
+     * Slot-reuse class for the lazy timeline: only rows that compose the same structure share it, so scrolling a
+     * bubble into a slot last used by a centred notice (or a divider) composes fresh instead of diffing two trees.
+     */
+    val contentType: Int
+
     data class Message(val message: MessageUiModel) : TimelineItem {
         override val key: String get() = message.id
+        override val contentType: Int get() = if (message.kind == MessageKind.SYSTEM) TYPE_NOTICE else TYPE_BUBBLE
     }
 
     /** First row of a calendar day (in reverse layout it renders above that day's messages). */
     data class DayDivider(val epochDay: Long) : TimelineItem {
         override val key: String get() = "day-$epochDay"
+        override val contentType: Int get() = TYPE_DAY
     }
 
     data class UnreadDivider(val count: Int) : TimelineItem {
         override val key: String get() = UNREAD_KEY
+        override val contentType: Int get() = TYPE_UNREAD
     }
 
     companion object {
         const val UNREAD_KEY = "unread-divider"
+        private const val TYPE_BUBBLE = 0
+        private const val TYPE_NOTICE = 1
+        private const val TYPE_DAY = 2
+        private const val TYPE_UNREAD = 3
     }
 }
 

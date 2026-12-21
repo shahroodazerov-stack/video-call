@@ -504,7 +504,7 @@ private fun Timeline(
         items(
             count = items.itemCount,
             key = items.itemKey { it.key },
-            contentType = items.itemContentType { it::class.simpleName },
+            contentType = items.itemContentType { it.contentType },
         ) { index ->
             when (val item = items[index]) {
                 is TimelineItem.Message -> if (item.message.kind == MessageKind.SYSTEM) {

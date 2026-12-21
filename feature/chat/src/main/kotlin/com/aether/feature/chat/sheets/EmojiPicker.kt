@@ -129,7 +129,11 @@ fun EmojiPicker(
             state = grid,
             modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp).testTag("emoji-grid"),
         ) {
-            items(cells, span = { if (it is PickerCell.Header) GridItemSpan(maxLineSpan) else GridItemSpan(1) }) { cell ->
+            items(
+                cells,
+                span = { if (it is PickerCell.Header) GridItemSpan(maxLineSpan) else GridItemSpan(1) },
+                contentType = { if (it is PickerCell.Header) 0 else 1 },
+            ) { cell ->
                 when (cell) {
                     is PickerCell.Header -> Text(
                         stringResource(cell.label),
