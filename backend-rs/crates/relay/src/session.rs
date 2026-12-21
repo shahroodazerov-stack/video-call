@@ -390,13 +390,13 @@ impl Session<'_> {
             };
             let sender = (m.flags & FLAG_SENDER_HIDDEN == 0).then_some(self.p);
             let frame = deliver_frame(raw, &m, &[2, 3, 8, 13], sender, now as u64);
-            let mut seen: Vec<&[u8; 16]> = Vec::with_capacity(list.len() / 16);
+            // Each recipient routes independently, so order is free: sort + dedup is O(n log n) where a linear
+            // `contains` scan was O(n²) (~500k id compares for a 1024-member group).
+            let mut users: Vec<&[u8; 16]> = list.as_chunks::<16>().0.iter().collect();
+            users.sort_unstable();
+            users.dedup();
             let (mut live, mut queued, mut full) = (0u32, 0u32, false);
-            for user in list.as_chunks::<16>().0 {
-                if seen.contains(&user) {
-                    continue;
-                }
-                seen.push(user);
+            for user in users {
                 let user = Ulid(*user);
                 let devices = self.relay.devices_of(user, 0, Some(self.p))?;
                 if devices.is_empty() {
