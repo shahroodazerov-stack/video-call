@@ -47,6 +47,7 @@ import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.designsystem.theme.prefs.ThemePreferencesRepository
 import com.aether.core.webrtc.notification.CallIntents
 import com.aether.core.webrtc.notification.LockScreenCallWindow
+import com.aether.feature.settings.security.PinReminderHost
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -111,7 +112,11 @@ class MainActivity :
                 when (val current = route) {
                     StartRoute.Pending -> Unit
                     StartRoute.SecureStorageUnavailable -> SecureStorageUnavailable(onRetry = startup::retry)
-                    is StartRoute.Graph -> AetherNavHost(start = current.start, deepLink = link)
+                    is StartRoute.Graph -> {
+                        AetherNavHost(start = current.start, deepLink = link)
+                        // The weekly two-step PIN check only makes sense once registered.
+                        if (current.start == AetherDestination.Home) PinReminderHost()
+                    }
                 }
             }
         }

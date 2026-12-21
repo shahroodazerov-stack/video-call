@@ -547,4 +547,16 @@
     <string name="settings_privacy_blocked_unblock">إلغاء الحظر</string>
     <string name="settings_privacy_unblock_title">إلغاء حظر %1$s؟</string>
     <string name="settings_privacy_unblock_body">سيتمكن من مراسلتك والاتصال بك مجددًا.</string>
+    <string name="settings_pin_reminder_title">أكِّد رمز PIN</string>
+    <string name="settings_pin_reminder_body">أدخل رمز PIN للتحقق بخطوتين حتى لا تنساه. ستحتاج إليه لتسجيل هذا الرقم على هاتف جديد.</string>
+    <string name="settings_pin_reminder_check">تحقّق</string>
+    <string name="settings_pin_reminder_later">لاحقًا</string>
+    <plurals name="settings_pin_reminder_wrong">
+        <item quantity="zero">رمز PIN خاطئ. لم تتبقَّ محاولات قبل القفل.</item>
+        <item quantity="one">رمز PIN خاطئ. تبقّت محاولة واحدة قبل القفل.</item>
+        <item quantity="two">رمز PIN خاطئ. تبقّت محاولتان قبل القفل.</item>
+        <item quantity="few">رمز PIN خاطئ. تبقّت %1$d محاولات قبل القفل.</item>
+        <item quantity="many">رمز PIN خاطئ. تبقّت %1$d محاولة قبل القفل.</item>
+        <item quantity="other">رمز PIN خاطئ. تبقّت %1$d محاولة قبل القفل.</item>
+    </plurals>
 </resources>

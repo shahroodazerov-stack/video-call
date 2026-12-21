@@ -529,4 +529,12 @@
     <string name="settings_privacy_blocked_unblock">Unblock</string>
     <string name="settings_privacy_unblock_title">Unblock %1$s?</string>
     <string name="settings_privacy_unblock_body">They\'ll be able to message and call you again.</string>
+    <string name="settings_pin_reminder_title">Confirm your PIN</string>
+    <string name="settings_pin_reminder_body">Enter your two-step PIN so you don\'t forget it. You\'ll need it to register this number on a new phone.</string>
+    <string name="settings_pin_reminder_check">Check</string>
+    <string name="settings_pin_reminder_later">Later</string>
+    <plurals name="settings_pin_reminder_wrong">
+        <item quantity="one">Wrong PIN. %1$d try left before a lockout.</item>
+        <item quantity="other">Wrong PIN. %1$d tries left before a lockout.</item>
+    </plurals>
 </resources>

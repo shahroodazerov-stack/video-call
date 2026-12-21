@@ -514,4 +514,13 @@
     <string name="settings_privacy_blocked_unblock">Desbloquear</string>
     <string name="settings_privacy_unblock_title">¿Desbloquear a %1$s?</string>
     <string name="settings_privacy_unblock_body">Podrá volver a escribirte y llamarte.</string>
+    <string name="settings_pin_reminder_title">Confirma tu PIN</string>
+    <string name="settings_pin_reminder_body">Introduce tu PIN de verificación en dos pasos para no olvidarlo. Lo necesitarás para registrar este número en un teléfono nuevo.</string>
+    <string name="settings_pin_reminder_check">Comprobar</string>
+    <string name="settings_pin_reminder_later">Más tarde</string>
+    <plurals name="settings_pin_reminder_wrong">
+        <item quantity="one">PIN incorrecto. Te queda %1$d intento antes del bloqueo.</item>
+        <item quantity="many">PIN incorrecto. Te quedan %1$d intentos antes del bloqueo.</item>
+        <item quantity="other">PIN incorrecto. Te quedan %1$d intentos antes del bloqueo.</item>
+    </plurals>
 </resources>
