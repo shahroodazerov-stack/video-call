@@ -49,7 +49,7 @@ data class VideoCircleCaptureState(
  * without ending the file. The intermediate SD recording is re-encoded to 360×360 H.264 ~350 kbps / AAC 16 kbps by
  * [VideoCircleController]. All methods are main-thread (CameraX binding is lifecycle/main bound).
  */
-@OptIn(ExperimentalPersistentRecording::class)
+@androidx.annotation.OptIn(markerClass = [ExperimentalPersistentRecording::class])
 class VideoCircleRecorder(private val context: Context, private val workspace: MediaWorkspace) {
     private var provider: ProcessCameraProvider? = null
     private var owner: LifecycleOwner? = null
