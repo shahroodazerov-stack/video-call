@@ -43,6 +43,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.plus
 import kotlinx.coroutines.withContext
 
 @Immutable
@@ -128,7 +129,7 @@ class GroupInfoViewModel @Inject constructor(
 
     val members: Flow<PagingData<MemberUi>> = groups.members(groupId)
         .map { page -> page.map { it.toUi() } }
-        .cachedIn(viewModelScope)
+        .cachedIn(viewModelScope + dispatchers.default)
 
     override fun onMemberClick(member: MemberUi) {
         val group = details.value ?: return

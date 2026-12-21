@@ -1,6 +1,7 @@
 package com.aether.feature.calls.history
 
 import androidx.paging.testing.asSnapshot
+import com.aether.core.common.dispatchers.SingleAetherDispatchers
 import com.aether.core.common.id.Ulid
 import com.aether.core.common.time.FakeClock
 import com.aether.core.database.entity.CallLogEntity
@@ -39,6 +40,7 @@ class CallHistoryViewModelTest {
 
     private val now = 1_700_000_000_000L
     private val utc = ZoneId.of("UTC")
+    private val lanes get() = SingleAetherDispatchers(main.dispatcher)
 
     @Test
     fun rowsCarryOutcomeDurationAndQuality() {
@@ -78,7 +80,7 @@ class CallHistoryViewModelTest {
             CallLogWithPeer(log("01HX0000000000000000000002", CallOutcome.MISSED), user("Bea")),
         )
         val source = FakeHistorySource(rows, unread = 1)
-        val vm = CallHistoryViewModel(source, FakeOneToOneEngine(), FakeClock(now))
+        val vm = CallHistoryViewModel(source, FakeOneToOneEngine(), FakeClock(now), lanes)
         backgroundScope.launch { vm.unreadMissed.collect {} }
         advanceUntilIdle()
         assertEquals(1, source.markedRead)
@@ -95,7 +97,7 @@ class CallHistoryViewModelTest {
         val entry = log("01HX0000000000000000000001", CallOutcome.MISSED)
         val source = FakeHistorySource(listOf(CallLogWithPeer(entry, user("Alex"))))
         source.onCallBack = { engine.state.value = callState(CallPhase.CALLING) }
-        val vm = CallHistoryViewModel(source, engine, FakeClock(now))
+        val vm = CallHistoryViewModel(source, engine, FakeClock(now), lanes)
         val row = CallHistoryViewModel.row(CallLogWithPeer(entry, user("Alex")), now, utc, Locale.US)
         vm.callBack(row)
         runCurrent()
@@ -106,7 +108,7 @@ class CallHistoryViewModelTest {
     @Test
     fun bannerFollowsTheOngoingCall() = runTest(main.dispatcher) {
         val engine = FakeOneToOneEngine()
-        val vm = CallHistoryViewModel(FakeHistorySource(emptyList()), engine, FakeClock(now + 61_000))
+        val vm = CallHistoryViewModel(FakeHistorySource(emptyList()), engine, FakeClock(now + 61_000), lanes)
         backgroundScope.launch { vm.banner.collect {} }
         runCurrent()
         assertNull(vm.banner.value)

@@ -8,6 +8,7 @@ import androidx.paging.PagingConfig
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
 import androidx.paging.map
+import com.aether.core.common.dispatchers.AetherDispatchers
 import com.aether.core.common.time.Clock
 import com.aether.core.database.entity.CallLogEntity
 import com.aether.core.database.model.CallDirection
@@ -44,6 +45,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.plus
 import kotlinx.coroutines.withTimeoutOrNull
 
 enum class HistoryFilter { ALL, MISSED }
@@ -80,6 +82,7 @@ class CallHistoryViewModel @Inject constructor(
     private val source: CallHistorySource,
     private val engine: OneToOneCallEngine,
     private val clock: Clock,
+    private val dispatchers: AetherDispatchers,
 ) : ViewModel() {
     private val _filter = MutableStateFlow(HistoryFilter.ALL)
     val filter: StateFlow<HistoryFilter> = _filter.asStateFlow()
@@ -95,7 +98,7 @@ class CallHistoryViewModel @Inject constructor(
         Pager(PagingConfig(pageSize = PAGE_SIZE, enablePlaceholders = false)) {
             if (filter == HistoryFilter.MISSED) source.missed() else source.all()
         }.flow.map { paging -> paging.map { row(it, clock.nowMillis()) } }
-    }.cachedIn(viewModelScope)
+    }.cachedIn(viewModelScope + dispatchers.default) // rows format dates: keep that off the main thread
 
     val banner: StateFlow<CallBannerModel?> = engine.state.flatMapLatest { call ->
         if (call == null) {
