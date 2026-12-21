@@ -161,6 +161,16 @@ class CallManager internal constructor(
             notifyEnded(rejecter, CallEndReason.MISSED, deps.clock.nowMillis())
             return
         }
+        when (deps.peerResolver.screen(fromUser)) {
+            CallScreening.DROP -> return
+            CallScreening.SILENCE -> {
+                val video = offer.offer.video
+                val silenced = CallSessionController(callId, CallDirectionKind.INCOMING, peer, video, sessionDeps(), offer.fromDevice)
+                notifyEnded(silenced, CallEndReason.MISSED, deps.clock.nowMillis())
+                return
+            }
+            CallScreening.RING -> Unit
+        }
         val controller = newController(callId, CallDirectionKind.INCOMING, peer, offer.offer.video, offer.fromDevice)
         controller.ring(offer)
         val info = TelecomCallInfo(controller.callIdHex, fromUser.hex(), peer.displayName, offer.offer.video, true)

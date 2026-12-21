@@ -56,6 +56,7 @@ class CallManagerTest {
     private val factory = FakePeerSessionFactory()
     private val system = FakeSystem()
     private val ended = mutableListOf<EndedCall>()
+    private var screening = CallScreening.RING
 
     class FakeSystem : CallSystemIntegration {
         val log = mutableListOf<String>()
@@ -101,7 +102,11 @@ class CallManagerTest {
             keyDistributor = FakeKeyDistributor(),
             audioRouting = FakeAudioRouting(),
             identity = FakeIdentity(),
-            peerResolver = { "Alex" },
+            peerResolver = object : CallPeerResolver {
+                override suspend fun displayName(userId: ByteArray) = "Alex"
+
+                override suspend fun screen(userId: ByteArray) = screening
+            },
             system = system,
             clock = clock,
             ids = UlidGenerator(clock),
@@ -199,6 +204,28 @@ class CallManagerTest {
         transport.deliver(offer(ByteArray(16) { 8 }))
         runCurrent()
         assertTrue("ring" in system.log)
+    }
+
+    @Test
+    fun `a silenced caller is logged as missed without ringing or answering`() = managerTest { m ->
+        screening = CallScreening.SILENCE
+        transport.deliver(offer(ByteArray(16) { 3 }))
+        runCurrent()
+        assertEquals(null, m.activeCall.value)
+        assertEquals(CallEndReason.MISSED, ended.single().reason)
+        assertTrue(transport.sent.isEmpty(), "the caller learns nothing")
+        assertTrue("ring" !in system.log && "reportIncoming" !in system.log)
+    }
+
+    @Test
+    fun `a blocked caller leaves no ring, reply or history`() = managerTest { m ->
+        screening = CallScreening.DROP
+        transport.deliver(offer(ByteArray(16) { 4 }))
+        runCurrent()
+        assertEquals(null, m.activeCall.value)
+        assertTrue(ended.isEmpty())
+        assertTrue(transport.sent.isEmpty())
+        assertTrue(system.log.isEmpty() && system.notifications.isEmpty())
     }
 
     @Test

@@ -21,6 +21,7 @@ import com.aether.core.webrtc.group.GroupCallGrant
 import com.aether.core.webrtc.group.GroupCallTokenProvider
 import com.aether.core.webrtc.ice.CallPrivacyPolicy
 import com.aether.core.webrtc.session.CallPeerResolver
+import com.aether.core.webrtc.session.CallScreening
 import com.aether.core.webrtc.session.LocalCallIdentity
 import com.aether.core.webrtc.signaling.CallSignalingTransport
 import javax.inject.Inject
@@ -90,12 +91,28 @@ class AccountCallIdentity @Inject constructor(private val accounts: AccountStore
     override val deviceId: Int get() = registered.deviceId
 }
 
-/** Display name for notifications / Telecom: the local contact name, else a neutral fallback from the account id. */
+/**
+ * Display name for notifications / Telecom (the local contact name, else a neutral fallback from the account id) and
+ * incoming-call screening from the block list and the privacy settings.
+ */
 @Singleton
-class RoomCallPeerResolver @Inject constructor(private val users: UserDao) : CallPeerResolver {
+class RoomCallPeerResolver @Inject constructor(
+    private val users: UserDao,
+    private val privacy: PrivacyPreferencesRepository,
+) : CallPeerResolver {
     override suspend fun displayName(userId: ByteArray): String {
         val id = Ulid.fromBytes(userId).toString()
         return users.get(id)?.displayName?.takeIf { it.isNotBlank() } ?: id.takeLast(SHORT_ID).uppercase()
+    }
+
+    /** Blocked callers are dropped; with "Silence unknown callers" on, anyone not in contacts is logged as missed. */
+    override suspend fun screen(userId: ByteArray): CallScreening {
+        val user = users.get(Ulid.fromBytes(userId).toString())
+        return when {
+            user?.isBlocked == true -> CallScreening.DROP
+            user?.isContact != true && privacy.silenceUnknownCallers.first() -> CallScreening.SILENCE
+            else -> CallScreening.RING
+        }
     }
 
     private companion object {

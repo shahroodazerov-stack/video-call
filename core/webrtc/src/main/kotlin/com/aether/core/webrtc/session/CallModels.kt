@@ -107,4 +107,18 @@ interface LocalCallIdentity {
 /** Resolves a peer's display name for notifications / Telecom (bound in `:app`, reads Room). */
 fun interface CallPeerResolver {
     suspend fun displayName(userId: ByteArray): String
+
+    /** How an incoming call from [userId] is treated before anything rings. */
+    suspend fun screen(userId: ByteArray): CallScreening = CallScreening.RING
+}
+
+/** Incoming-call screening: ring normally, log as missed without ringing, or drop without a trace. */
+enum class CallScreening {
+    RING,
+
+    /** "Silence unknown callers": the call shows in call history as missed, nothing rings. */
+    SILENCE,
+
+    /** The caller is blocked: no ring, no notification, no history entry. */
+    DROP,
 }
