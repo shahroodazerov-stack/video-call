@@ -54,7 +54,7 @@ jobs:
           ./gradlew :app:assembleRelease -Paether.abiSplits=true
           python3 scripts/check_apk_size.py
       - name: Upload release APK and mapping
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
           name: aether-release-debug-signed
           path: |
@@ -160,7 +160,7 @@ jobs:
           python3 scripts/artifact_digest.py verify dist/SHA256SUMS
           cat dist/SHA256SUMS
       - name: Upload signed artifacts
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
           name: aether-release-signed
           path: dist/

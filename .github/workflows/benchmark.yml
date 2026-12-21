@@ -53,14 +53,14 @@ jobs:
           ls -l app/src/main/generated/baselineProfiles/
           wc -l app/src/main/generated/baselineProfiles/*.txt
       - name: Upload profiles
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
           name: baseline-profiles
           path: app/src/main/generated/baselineProfiles/*.txt
           if-no-files-found: error
       - name: Upload instrumentation reports
         if: always()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
           name: baseline-profile-reports
           path: |
@@ -118,7 +118,7 @@ jobs:
           benchmark/build/outputs/connected_android_test_additional_output
       - name: Upload benchmark results
         if: always()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
           name: macrobenchmark-results
           path: |
@@ -173,7 +173,7 @@ jobs:
           benchmark/build/outputs/connected_android_test_additional_output
       - name: Upload Doze dumps
         if: always()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
           name: doze-battery-dumps
           path: |

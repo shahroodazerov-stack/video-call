@@ -38,7 +38,7 @@ jobs:
       # on a cache miss, fetch it up front with retries (Robolectric uses a jar already in ~/.m2).
       - name: Cache Robolectric runtime
         id: robolectric-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: ~/.m2/repository/org/robolectric/android-all-instrumented
           key: robolectric-${{ env.ROBOLECTRIC_RUNTIME }}
@@ -64,13 +64,13 @@ jobs:
         run: scripts/gradle_retry.sh assembleDebug
       - name: Upload test reports
         if: always()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
           name: unit-test-reports
           path: "**/build/reports/tests/**"
           if-no-files-found: ignore
       - name: Upload debug APK
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
           name: aether-debug-apk
           path: app/build/outputs/apk/debug/*.apk
@@ -111,7 +111,7 @@ jobs:
           script: ./gradlew connectedDebugAndroidTest --continue
       - name: Upload instrumentation reports
         if: always()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
           name: instrumentation-reports-${{ matrix.api }}
           path: "**/build/reports/androidTests/**"

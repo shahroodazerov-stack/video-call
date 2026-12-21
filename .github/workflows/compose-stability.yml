@@ -39,7 +39,7 @@ jobs:
         run: python3 scripts/compose_stability_gate.py 'feature/*/build/compose-reports'
       - name: Upload compiler reports
         if: always()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
           name: compose-reports
           path: feature/*/build/compose-reports/**

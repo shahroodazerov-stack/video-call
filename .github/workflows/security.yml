@@ -52,7 +52,7 @@ jobs:
           fi
       - name: Upload lint SARIF
         if: always()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
           name: security-lint-sarif
           path: app/build/reports/lint-results-*.sarif
