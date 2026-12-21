@@ -497,4 +497,10 @@
     <string name="settings_network_lab_connected">%1$s से कनेक्टेड</string>
     <string name="settings_network_lab_retry">%1$d सेकंड में फिर प्रयास</string>
     <string name="settings_network_lab_circuit">सर्वर व्यस्त, %1$d सेकंड का विराम</string>
+    <string name="settings_privacy_blocked_section">ब्लॉक किए गए संपर्क</string>
+    <string name="settings_privacy_blocked_footer">ब्लॉक किए गए लोग आपको मैसेज या कॉल नहीं कर सकते और उनकी स्टोरी छिपी रहती हैं। उन्हें बताया नहीं जाता।</string>
+    <string name="settings_privacy_blocked_empty">आपने किसी को ब्लॉक नहीं किया है।</string>
+    <string name="settings_privacy_blocked_unblock">अनब्लॉक करें</string>
+    <string name="settings_privacy_unblock_title">%1$s को अनब्लॉक करें?</string>
+    <string name="settings_privacy_unblock_body">वे आपको फिर से मैसेज और कॉल कर सकेंगे।</string>
 </resources>

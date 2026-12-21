@@ -508,4 +508,10 @@
     <string name="settings_network_lab_connected">Connecté via %1$s</string>
     <string name="settings_network_lab_retry">Nouvel essai dans %1$d s</string>
     <string name="settings_network_lab_circuit">Serveur saturé, pause de %1$d s</string>
+    <string name="settings_privacy_blocked_section">Contacts bloqués</string>
+    <string name="settings_privacy_blocked_footer">Les personnes bloquées ne peuvent ni vous écrire ni vous appeler, et leurs stories restent masquées. Elles ne sont pas prévenues.</string>
+    <string name="settings_privacy_blocked_empty">Vous n\'avez bloqué personne.</string>
+    <string name="settings_privacy_blocked_unblock">Débloquer</string>
+    <string name="settings_privacy_unblock_title">Débloquer %1$s ?</string>
+    <string name="settings_privacy_unblock_body">Cette personne pourra de nouveau vous écrire et vous appeler.</string>
 </resources>

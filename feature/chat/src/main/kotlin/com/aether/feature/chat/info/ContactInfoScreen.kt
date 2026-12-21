@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Chat
+import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.IosShare
@@ -121,6 +122,7 @@ data class ContactInfoUiState(
     val chatId: String? = null,
     val disappearingSeconds: Long? = null,
     val tab: SharedTab = SharedTab.MEDIA,
+    val isBlocked: Boolean = false,
 )
 
 /** Phase 098 — contact profile with safety-number card, per-chat overrides, disappearing timer and shared media. */
@@ -155,6 +157,7 @@ class ContactInfoViewModel @Inject constructor(
             chatId = snap?.chat?.id?.toString(),
             disappearingSeconds = snap?.chat?.disappearingTimerSeconds,
             tab = t,
+            isBlocked = user?.isBlocked == true,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MILLIS), ContactInfoUiState(userId = userId))
 
@@ -176,6 +179,10 @@ class ContactInfoViewModel @Inject constructor(
         viewModelScope.launch { chats.setDisappearingTimer(id, seconds) }
     }
 
+    fun setBlocked(blocked: Boolean) {
+        viewModelScope.launch { chats.setBlocked(userId, blocked) }
+    }
+
     companion object {
         const val ARG_USER_ID = "userId"
         private const val STOP_MILLIS = 5_000L
@@ -186,7 +193,7 @@ class ContactInfoViewModel @Inject constructor(
 fun ContactInfoRoute(onNavigate: (AetherDestination) -> Unit, onBack: () -> Unit, viewModel: ContactInfoViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val shared = viewModel.shared.collectAsLazyPagingItems()
-    ContactInfoScreen(state, shared, onNavigate, viewModel::selectTab, viewModel::setDisappearing, onBack)
+    ContactInfoScreen(state, shared, onNavigate, viewModel::selectTab, viewModel::setDisappearing, onBack, viewModel::setBlocked)
 }
 
 @Composable
@@ -197,9 +204,11 @@ fun ContactInfoScreen(
     onTab: (SharedTab) -> Unit,
     onDisappearing: (Long?) -> Unit,
     onBack: () -> Unit,
+    onBlock: (Boolean) -> Unit = {},
 ) {
     val formatters = rememberChatFormatters()
     var timerSheet by rememberSaveable { mutableStateOf(false) }
+    var blockSheet by rememberSaveable { mutableStateOf(false) }
     AetherScaffold(
         modifier = Modifier.testTag("contact-info"),
         topBar = { ChatTopBar(stringResource(R.string.chat_info_title), onBack) },
@@ -210,6 +219,12 @@ fun ContactInfoScreen(
                     timerSheet = false
                 }
             }
+            ChatSheet(visible = blockSheet, onDismiss = { blockSheet = false }) {
+                BlockConfirm(state.name, state.isBlocked) {
+                    onBlock(!state.isBlocked)
+                    blockSheet = false
+                }
+            }
         },
     ) { padding ->
         LazyColumn(
@@ -218,6 +233,7 @@ fun ContactInfoScreen(
         ) {
             item(key = "header") { ProfileHeader(state, onNavigate) }
             item(key = "cards") { SettingsCards(state, formatters, onNavigate) { timerSheet = true } }
+            item(key = "block") { BlockCard(state.isBlocked, state.name) { blockSheet = true } }
             item(key = "tabs") { Tabs(state.tab, onTab) }
             sharedItems(state, shared, formatters, onNavigate)
         }
@@ -355,6 +371,32 @@ private fun SettingsCards(
             SheetRow(Icons.Rounded.Star, stringResource(R.string.chat_info_starred), { onNavigate(AetherDestination.StarredMessages) })
         }
     }
+}
+
+@Composable
+private fun BlockCard(blocked: Boolean, name: String, onClick: () -> Unit) {
+    AetherGlassSurface(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), shape = RoundedCornerShape(22.dp)) {
+        val label = if (blocked) stringResource(R.string.chat_info_unblock, name) else stringResource(R.string.chat_info_block, name)
+        SheetRow(Icons.Rounded.Block, label, onClick, destructive = !blocked, tag = "info-block")
+    }
+}
+
+@Composable
+private fun BlockConfirm(name: String, blocked: Boolean, onConfirm: () -> Unit) {
+    SheetTitle(if (blocked) stringResource(R.string.chat_info_unblock, name) else stringResource(R.string.chat_info_block, name))
+    Text(
+        stringResource(if (blocked) R.string.chat_info_unblock_body else R.string.chat_info_block_body),
+        style = AetherTheme.typography.body,
+        color = AetherTheme.colors.inkSecondary,
+        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+    )
+    SheetRow(
+        Icons.Rounded.Block,
+        stringResource(if (blocked) R.string.chat_info_unblock_confirm else R.string.chat_info_block_confirm),
+        onConfirm,
+        destructive = !blocked,
+        tag = "info-block-confirm",
+    )
 }
 
 @Composable

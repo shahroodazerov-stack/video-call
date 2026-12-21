@@ -2,12 +2,14 @@ package com.aether.feature.settings.privacy
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
@@ -83,6 +85,62 @@ internal fun LazyListScope.protectionSections(state: PrivacyUiState, actions: Pr
         }
         if (checking) LinkCheckDialog(onDismiss = { checking = false })
     }
+    item(key = "blocked") {
+        var unblocking by remember { mutableStateOf<ContactOption?>(null) }
+        SettingsSection(
+            title = stringResource(R.string.settings_privacy_blocked_section),
+            footer = stringResource(R.string.settings_privacy_blocked_footer),
+        ) {
+            if (state.blocked.isEmpty()) {
+                Text(
+                    stringResource(R.string.settings_privacy_blocked_empty),
+                    style = AetherTheme.typography.body,
+                    color = AetherTheme.colors.inkSecondary,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp).testTag(PrivacyTestTags.BLOCKED_EMPTY),
+                )
+            }
+            state.blocked.forEach { contact ->
+                SettingsNavigationRow(
+                    title = contact.displayName,
+                    summary = stringResource(R.string.settings_privacy_blocked_unblock),
+                    icon = Icons.Filled.Person,
+                    showChevron = false,
+                    onClick = { unblocking = contact },
+                    modifier = Modifier.testTag(PrivacyTestTags.blocked(contact.id)),
+                )
+            }
+        }
+        unblocking?.let { contact ->
+            UnblockDialog(contact.displayName, onDismiss = { unblocking = null }) {
+                actions.onUnblock(contact.id)
+                unblocking = null
+            }
+        }
+    }
+}
+
+@Composable
+private fun UnblockDialog(name: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    val colors = AetherTheme.colors
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(28.dp),
+        containerColor = colors.surfaceElevated,
+        title = {
+            Text(stringResource(R.string.settings_privacy_unblock_title, name), style = AetherTheme.typography.title, color = colors.ink)
+        },
+        text = {
+            Text(stringResource(R.string.settings_privacy_unblock_body), style = AetherTheme.typography.body, color = colors.inkSecondary)
+        },
+        confirmButton = {
+            SettingsPrimaryButton(
+                text = stringResource(R.string.settings_privacy_blocked_unblock),
+                onClick = onConfirm,
+                modifier = Modifier.testTag(PrivacyTestTags.UNBLOCK_CONFIRM),
+            )
+        },
+        dismissButton = { SettingsSecondaryButton(text = stringResource(R.string.settings_action_close), onClick = onDismiss) },
+    )
 }
 
 /** Lets the user paste a link and see exactly what the in-chat link protection would say about it. */

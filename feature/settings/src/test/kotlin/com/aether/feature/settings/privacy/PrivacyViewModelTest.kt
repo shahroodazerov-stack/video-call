@@ -28,16 +28,20 @@ class PrivacyViewModelTest {
 
     @Test
     fun `state lists every setting and contacts without self`() = runTest {
-        val dao = mockk<UserDao> { every { observeContacts() } returns flowOf(listOf(user("me", "Me", true), user("a", "Ada"))) }
+        val dao = mockk<UserDao> {
+            every { observeContacts() } returns flowOf(listOf(user("me", "Me", true), user("a", "Ada")))
+            every { observeBlocked() } returns flowOf(listOf(user("b", "Bea")))
+        }
         val repo = PrivacyPreferencesRepository(
             TestStores.store(backgroundScope, PrivacyPreferences.serializer(), PrivacyPreferences(), PrivacyPreferences::sanitized),
         )
-        val vm = PrivacyViewModel(repo, dao)
+        val vm = PrivacyViewModel(repo, dao, mockk(relaxed = true))
         vm.state.test {
             var state = awaitItem()
             while (state.loading) state = awaitItem()
             assertEquals(PrivacySetting.entries, state.audiences.map { it.setting })
             assertEquals(listOf("a"), state.contacts.map { it.id })
+            assertEquals(listOf("b"), state.blocked.map { it.id })
 
             vm.setExceptions(PrivacySetting.ProfilePhoto, setOf("a"))
             while (state.audiences.first { it.setting == PrivacySetting.ProfilePhoto }.rule != AudienceRule.MyContactsExcept) {

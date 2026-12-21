@@ -277,6 +277,7 @@ class ConversationViewModel @Inject constructor(
             disappearingSeconds = snap.chat.disappearingTimerSeconds,
             isNoteToSelf = type == ChatType.NOTE_TO_SELF,
             keyChangePending = type == ChatType.DIRECT && snap.peer?.id?.let { safety.needsApproval(it) } == true,
+            isBlocked = type == ChatType.DIRECT && snap.peer?.isBlocked == true,
         )
     }
 
@@ -303,6 +304,11 @@ class ConversationViewModel @Inject constructor(
             safety.approveNewIdentity(peer)
             identityAccepted.value++
         }
+    }
+
+    override fun unblockPeer() {
+        val peer = uiState.value.header?.peerUserId ?: return
+        viewModelScope.launch { chats.setBlocked(peer, blocked = false) }
     }
 
     override fun startCall(video: Boolean) {
@@ -395,7 +401,7 @@ class ConversationViewModel @Inject constructor(
     /** Send (or save the edit) of the composer text; [scheduleAt]/[silent]/[viewOnce] come from the long-press Send menu. */
     override fun send(silent: Boolean, scheduleAt: Instant?, viewOnce: Boolean) {
         val text = composerText.value
-        if (text.isBlank()) return
+        if (text.isBlank() || uiState.value.header?.isBlocked == true) return
         val edit = editing.value
         if (edit != null) {
             saveEdit(edit, text)

@@ -508,4 +508,10 @@
     <string name="settings_network_lab_connected">Conectado por %1$s</string>
     <string name="settings_network_lab_retry">Reintentando en %1$d s</string>
     <string name="settings_network_lab_circuit">Servidor ocupado, en pausa %1$d s</string>
+    <string name="settings_privacy_blocked_section">Contactos bloqueados</string>
+    <string name="settings_privacy_blocked_footer">Las personas bloqueadas no pueden escribirte ni llamarte y sus historias quedan ocultas. No se les avisa.</string>
+    <string name="settings_privacy_blocked_empty">No has bloqueado a nadie.</string>
+    <string name="settings_privacy_blocked_unblock">Desbloquear</string>
+    <string name="settings_privacy_unblock_title">¿Desbloquear a %1$s?</string>
+    <string name="settings_privacy_unblock_body">Podrá volver a escribirte y llamarte.</string>
 </resources>

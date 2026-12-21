@@ -69,6 +69,7 @@ fun PrivacyDashboardRoute(onBack: () -> Unit, viewModel: PrivacyViewModel = hilt
             onSilenceUnknownCallers = viewModel::setSilenceUnknownCallers,
             onProtectIpAddress = viewModel::setProtectIpAddressInCalls,
             onSuspiciousLinkWarnings = viewModel::setSuspiciousLinkWarnings,
+            onUnblock = viewModel::unblock,
         ),
     )
 }
@@ -81,6 +82,7 @@ class PrivacyActions(
     val onSilenceUnknownCallers: (Boolean) -> Unit,
     val onProtectIpAddress: (Boolean) -> Unit,
     val onSuspiciousLinkWarnings: (Boolean) -> Unit,
+    val onUnblock: (String) -> Unit = {},
 )
 
 @Composable
@@ -303,6 +305,9 @@ object PrivacyTestTags {
     const val LINK_INPUT = "privacy-link-input"
     const val LINK_CHECK_ACTION = "privacy-link-check-action"
     const val LINK_VERDICT = "privacy-link-verdict"
+    const val BLOCKED_EMPTY = "privacy-blocked-empty"
+    const val UNBLOCK_CONFIRM = "privacy-unblock-confirm"
+    fun blocked(userId: String) = "privacy-blocked-$userId"
     fun row(setting: PrivacySetting) = "privacy-row-${setting.name}"
     fun rule(rule: AudienceRule) = "privacy-rule-${rule.name}"
 }

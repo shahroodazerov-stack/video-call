@@ -161,6 +161,25 @@ class OwnDeviceCopyTest {
         assertNull("no chat with the account itself", alice2.db.chatDao().findDirectChat(alice.userId))
     }
 
+    @Test
+    fun `1-1 traffic from a blocked user is dropped`() = runBlocking {
+        network.connectAll()
+        val first = seal(text("hi bob"), listOf(bob.userId))
+        applyOn(bob, open(bob, first.copyFor(bob)))
+        val chat = bob.db.chatDao().findDirectChat(alice.userId)!!
+        bob.db.userDao().setBlocked(alice.userId, true, Instant.ofEpochMilli(SENT_AT))
+
+        val blockedId = id()
+        applyOn(bob, open(bob, seal(text("why did you block me"), listOf(bob.userId), blockedId).copyFor(bob)))
+        assertNull("a blocked sender's message never lands", bob.db.messageDao().get(blockedId))
+        assertEquals(1, bob.db.chatDao().get(chat.id)!!.unreadCount)
+
+        bob.db.userDao().setBlocked(alice.userId, false, Instant.ofEpochMilli(SENT_AT))
+        val afterId = id()
+        applyOn(bob, open(bob, seal(text("sorry"), listOf(bob.userId), afterId).copyFor(bob)))
+        assertEquals(chat.id, bob.db.messageDao().get(afterId)!!.chatId)
+    }
+
     private companion object {
         const val HOUR = 3_600
         const val SENT_AT = 1_700_000_000_000L

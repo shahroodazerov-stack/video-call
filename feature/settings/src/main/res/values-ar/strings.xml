@@ -541,4 +541,10 @@
     <string name="settings_network_lab_connected">متصل عبر %1$s</string>
     <string name="settings_network_lab_retry">إعادة المحاولة بعد %1$d ث</string>
     <string name="settings_network_lab_circuit">الخادم مشغول، توقف %1$d ث</string>
+    <string name="settings_privacy_blocked_section">جهات الاتصال المحظورة</string>
+    <string name="settings_privacy_blocked_footer">لا يمكن للأشخاص المحظورين مراسلتك أو الاتصال بك وتبقى قصصهم مخفية. لا يتم إعلامهم.</string>
+    <string name="settings_privacy_blocked_empty">لم تحظر أي شخص.</string>
+    <string name="settings_privacy_blocked_unblock">إلغاء الحظر</string>
+    <string name="settings_privacy_unblock_title">إلغاء حظر %1$s؟</string>
+    <string name="settings_privacy_unblock_body">سيتمكن من مراسلتك والاتصال بك مجددًا.</string>
 </resources>

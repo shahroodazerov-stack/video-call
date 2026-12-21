@@ -327,4 +327,12 @@
     <string name="chat_exact_time_reveal">Show details</string>
     <string name="chat_selected_single">Selected</string>
     <string name="chat_info_export">Export chat</string>
+    <string name="chat_info_block">Block %1$s</string>
+    <string name="chat_info_unblock">Unblock %1$s</string>
+    <string name="chat_info_block_body">They won\'t be able to message or call you, and you won\'t see their stories. They aren\'t told. Groups you share are unaffected.</string>
+    <string name="chat_info_unblock_body">They\'ll be able to message and call you again. Anything they sent while blocked was not kept.</string>
+    <string name="chat_info_block_confirm">Block</string>
+    <string name="chat_info_unblock_confirm">Unblock</string>
+    <string name="chat_blocked_banner">You blocked this contact. Unblock to send messages.</string>
+    <string name="chat_blocked_unblock">Unblock</string>
 </resources>

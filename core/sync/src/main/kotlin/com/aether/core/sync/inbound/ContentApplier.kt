@@ -66,6 +66,7 @@ class ContentApplier(
         }
         val selfId = selfUserId?.invoke()
         val fromSelf = selfId != null && selfId == item.senderUser
+        if (!fromSelf && isBlockedDirect(item)) return false
         val chatId = if (fromSelf) resolveOwnChat(item) else resolveChat(item)
         if (content.isOperation()) return operations?.apply(chatId, id, item, receivedAt) ?: false
         val serverTs = item.envelope.serverTs.takeIf { it > 0 }?.let(Instant::ofEpochMilli)
@@ -116,6 +117,15 @@ class ContentApplier(
     }
 
     private fun ByteString.toUlidOrNullSafe(): Ulid? = runCatching { toUlidOrNull() }.getOrNull()
+
+    /**
+     * One-to-one traffic (messages, reactions, edits, typing) from a blocked user is dropped before it can create
+     * or touch a chat. Group traffic still applies: blocking a member doesn't remove them from shared groups.
+     */
+    private suspend fun isBlockedDirect(item: Opened.Decrypted): Boolean {
+        if (!item.envelope.groupId.isEmpty) return false
+        return users.get(item.senderUser)?.isBlocked == true
+    }
 
     private suspend fun resolveChat(item: Opened.Decrypted): Ulid {
         ensureUser(item.senderUser, item.envelope.serverTs)

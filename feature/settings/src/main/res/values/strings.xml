@@ -523,4 +523,10 @@
     <string name="settings_delete_account_error_pin_rejected">Incorrect PIN. Check it and try again.</string>
     <string name="settings_delete_account_error_rate_limited">Too many attempts. Wait a minute and try again.</string>
     <string name="settings_delete_account_error_not_primary">Only your primary phone can delete the account. On this device you can unlink it in Linked devices instead.</string>
+    <string name="settings_privacy_blocked_section">Blocked contacts</string>
+    <string name="settings_privacy_blocked_footer">Blocked people can\'t message or call you and their stories stay hidden. They aren\'t told.</string>
+    <string name="settings_privacy_blocked_empty">You haven\'t blocked anyone.</string>
+    <string name="settings_privacy_blocked_unblock">Unblock</string>
+    <string name="settings_privacy_unblock_title">Unblock %1$s?</string>
+    <string name="settings_privacy_unblock_body">They\'ll be able to message and call you again.</string>
 </resources>

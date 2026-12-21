@@ -3,12 +3,14 @@ package com.aether.feature.settings.privacy
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.aether.core.common.time.Clock
 import com.aether.core.database.dao.UserDao
 import com.aether.core.database.prefs.AudienceRule
 import com.aether.core.database.prefs.PrivacyPreferences
 import com.aether.core.database.prefs.PrivacyPreferencesRepository
 import com.aether.core.database.prefs.PrivacySetting
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.time.Instant
 import javax.inject.Inject
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.ImmutableMap
@@ -39,18 +41,25 @@ data class PrivacyUiState(
     val silenceUnknownCallers: Boolean = false,
     val protectIpAddressInCalls: Boolean = false,
     val suspiciousLinkWarnings: Boolean = true,
+    /** Users this account blocked (Phase 168): their 1:1 messages and calls are dropped, their stories hidden. */
+    val blocked: ImmutableList<ContactOption> = persistentListOf(),
     val loading: Boolean = true,
 )
 
 @HiltViewModel
 class PrivacyViewModel @Inject constructor(
     private val repository: PrivacyPreferencesRepository,
-    userDao: UserDao,
+    private val userDao: UserDao,
+    private val clock: Clock,
 ) : ViewModel() {
 
-    val state: StateFlow<PrivacyUiState> = combine(repository.preferences, userDao.observeContacts()) { prefs, contacts ->
+    val state: StateFlow<PrivacyUiState> = combine(
+        repository.preferences,
+        userDao.observeContacts(),
+        userDao.observeBlocked(),
+    ) { prefs, contacts, blocked ->
         val options = contacts.filterNot { it.isSelf }.map { ContactOption(it.id, it.displayName, it.username) }
-        prefs.toUiState(options)
+        prefs.toUiState(options).copy(blocked = blocked.map { ContactOption(it.id, it.displayName, it.username) }.toImmutableList())
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), PrivacyUiState())
 
     fun setRule(setting: PrivacySetting, rule: AudienceRule) {
@@ -71,6 +80,10 @@ class PrivacyViewModel @Inject constructor(
 
     fun setSuspiciousLinkWarnings(enabled: Boolean) {
         viewModelScope.launch { repository.setSuspiciousLinkWarnings(enabled) }
+    }
+
+    fun unblock(userId: String) {
+        viewModelScope.launch { userDao.setBlocked(userId, false, Instant.ofEpochMilli(clock.nowMillis())) }
     }
 
     private companion object {

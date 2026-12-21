@@ -40,6 +40,15 @@ interface ChatRepository {
 
     fun observeUser(userId: String): Flow<UserEntity?>
 
+    /** Users this account blocked, by name. */
+    fun observeBlocked(): Flow<List<UserEntity>>
+
+    /**
+     * Blocks or unblocks [userId]. Blocking is local and silent: the peer is not told, their 1:1 traffic is dropped on
+     * arrival, their calls are rejected and their stories are hidden. Returns false when the user is unknown.
+     */
+    suspend fun setBlocked(userId: String, blocked: Boolean): Boolean
+
     /** Every non-vault chat (forward picker), pinned first. */
     fun observeChats(): Flow<List<ChatListItem>>
 
@@ -135,6 +144,11 @@ class RoomChatRepository @Inject constructor(
     }
 
     override fun observeUser(userId: String): Flow<UserEntity?> = users.observe(userId)
+
+    override fun observeBlocked(): Flow<List<UserEntity>> = users.observeBlocked()
+
+    override suspend fun setBlocked(userId: String, blocked: Boolean): Boolean =
+        withContext(dispatchers.io) { users.setBlocked(userId, blocked, now()) > 0 }
 
     override fun observeChats(): Flow<List<ChatListItem>> =
         combine(

@@ -76,6 +76,7 @@ import com.aether.core.media.voice.VoiceRecorderBar
 import com.aether.core.sync.chat.OutgoingContent
 import com.aether.core.sync.chat.ReminderPreset
 import com.aether.feature.chat.R
+import com.aether.feature.chat.conversation.components.BlockedBar
 import com.aether.feature.chat.conversation.components.ComposerCallbacks
 import com.aether.feature.chat.conversation.components.ComposerDock
 import com.aether.feature.chat.conversation.components.ComposerDrawer
@@ -216,6 +217,9 @@ interface ConversationCommands {
 
     /** Accepts the peer's new identity key and releases the sends held for it. */
     fun acceptNewSafetyNumber()
+
+    /** Unblocks the 1:1 peer from the blocked banner that replaces the composer. */
+    fun unblockPeer()
     fun startCall(video: Boolean)
     fun openScheduled()
     fun openThread(message: MessageUiModel)
@@ -483,6 +487,8 @@ fun ConversationScreen(
                         vm.onRecording(active = false, video = false)
                     }
                 }
+            } else if (header?.isBlocked == true) {
+                BlockedBar(onUnblock = vm::unblockPeer)
             } else if (!state.isSelecting) {
                 ComposerDock(
                     state = state.composer,

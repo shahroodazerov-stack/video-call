@@ -34,6 +34,8 @@ data class ConversationHeaderUi(
     val isNoteToSelf: Boolean,
     /** The peer's key changed after it had been verified: sends wait until the user accepts the new safety number. */
     val keyChangePending: Boolean = false,
+    /** This 1:1 peer is blocked: the composer is replaced by an unblock prompt. */
+    val isBlocked: Boolean = false,
 )
 
 @Immutable
