@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs ./gradlew with the given arguments and retries it, up to three attempts in all, when the failure was only a
+# Runs ./gradlew with the given arguments and retries it, up to four attempts in all, when the failure was only a
 # dependency download (Maven Central and Google's repository answer CI bursts with 429 Too Many Requests). Any other
 # failure ends at once with Gradle's exit code, so a failing test or check is never run twice.
 #
@@ -8,7 +8,7 @@ set -uo pipefail
 
 log="$(mktemp)"
 trap 'rm -f "$log"' EXIT
-attempts=3
+attempts=4
 for attempt in $(seq 1 "$attempts"); do
   ./gradlew "$@" 2>&1 | tee "$log"
   status=${PIPESTATUS[0]}
@@ -17,6 +17,6 @@ for attempt in $(seq 1 "$attempts"); do
     exit "$status"
   fi
   [ "$attempt" -eq "$attempts" ] && exit "$status"
-  echo "::warning::dependency download failed (attempt $attempt of $attempts); retrying in $((attempt * 60)) s"
-  sleep $((attempt * 60))
+  echo "::warning::dependency download failed (attempt $attempt of $attempts); retrying in $((attempt * 90)) s"
+  sleep $((attempt * 90))
 done
