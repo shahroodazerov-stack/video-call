@@ -32,6 +32,8 @@ data class ConversationHeaderUi(
     val canCall: Boolean,
     val disappearingSeconds: Long?,
     val isNoteToSelf: Boolean,
+    /** The peer's key changed after it had been verified: sends wait until the user accepts the new safety number. */
+    val keyChangePending: Boolean = false,
 )
 
 @Immutable

@@ -20,6 +20,7 @@ import com.aether.core.sync.chat.MessageRepository
 import com.aether.core.sync.chat.OutgoingContent
 import com.aether.core.sync.chat.PresenceRepository
 import com.aether.core.sync.chat.ResolvedChatPrivacy
+import com.aether.core.sync.chat.SafetyNumberRepository
 import com.aether.core.sync.chat.SendOptions
 import com.aether.core.sync.chat.SendResult
 import com.aether.feature.chat.R
@@ -118,6 +119,7 @@ class ConversationViewModelTest {
             mockk<EmojiRepository>(relaxed = true),
             NetworkStatus { MutableStateFlow(NetworkProfile.OFFLINE) },
             clock,
+            mockk<SafetyNumberRepository>(relaxed = true),
         )
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect {} }
         runCurrent()

@@ -78,6 +78,7 @@ import com.aether.feature.chat.conversation.components.ConversationHeader
 import com.aether.feature.chat.conversation.components.DayChip
 import com.aether.feature.chat.conversation.components.DayDividerRow
 import com.aether.feature.chat.conversation.components.JumpToBottomFab
+import com.aether.feature.chat.conversation.components.KeyChangeBanner
 import com.aether.feature.chat.conversation.components.MessageBubblePreview
 import com.aether.feature.chat.conversation.components.MessageContentActions
 import com.aether.feature.chat.conversation.components.MessageRow
@@ -203,6 +204,9 @@ interface ConversationCommands {
     fun onReadUpTo(newest: MessageUiModel?, visibleIncoming: List<MessageUiModel>)
     fun openInfo()
     fun openSafetyNumber()
+
+    /** Accepts the peer's new identity key and releases the sends held for it. */
+    fun acceptNewSafetyNumber()
     fun startCall(video: Boolean)
     fun openScheduled()
     fun openThread(message: MessageUiModel)
@@ -392,6 +396,9 @@ fun ConversationScreen(
                         onVerify = vm::openSafetyNumber,
                         onCall = vm::startCall,
                     )
+                }
+                if (header?.keyChangePending == true) {
+                    KeyChangeBanner(header.title, onAccept = vm::acceptNewSafetyNumber, onView = vm::openSafetyNumber)
                 }
                 PinnedBanner(state.pinned, onJump = vm::onJumpTo, onUnpin = vm::unpin)
                 OfflinePill(state.isOffline)

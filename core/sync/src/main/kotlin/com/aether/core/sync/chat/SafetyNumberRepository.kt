@@ -7,8 +7,11 @@ import com.aether.core.crypto.fingerprint.SafetyNumberService
 import com.aether.core.crypto.fingerprint.VerificationResult
 import com.aether.core.crypto.identity.IdentityStore
 import com.aether.core.crypto.identity.ProtocolAddress
+import com.aether.core.database.dao.DeviceDao
+import com.aether.core.sync.outbox.OutboxProcessor
 import java.time.Instant
 import javax.inject.Inject
+import javax.inject.Provider
 import javax.inject.Singleton
 import kotlinx.coroutines.withContext
 
@@ -19,6 +22,15 @@ interface SafetyNumberRepository {
     suspend fun verifyScanned(userId: String, payload: ByteArray): VerificationResult
 
     suspend fun setVerified(userId: String, verified: Boolean)
+
+    /**
+     * Whether sends to [userId] are held because their identity key changed after it had been verified: nothing is
+     * encrypted to the new key until the user accepts it ([approveNewIdentity]).
+     */
+    suspend fun needsApproval(userId: String): Boolean
+
+    /** Accepts [userId]'s new key on every device and resumes the held sends. */
+    suspend fun approveNewIdentity(userId: String)
 }
 
 @Singleton
@@ -28,6 +40,8 @@ class IdentitySafetyNumberRepository @Inject constructor(
     private val notices: IdentityChangeNotices,
     private val clock: Clock,
     private val dispatchers: AetherDispatchers,
+    private val devices: DeviceDao,
+    private val outbox: Provider<OutboxProcessor>,
 ) : SafetyNumberRepository {
     private suspend fun service() = SafetyNumberService(identities, addressing.selfUserId(), clock)
 
@@ -45,7 +59,21 @@ class IdentitySafetyNumberRepository @Inject constructor(
 
     override suspend fun setVerified(userId: String, verified: Boolean) = withContext(dispatchers.default) {
         service().setVerified(address(userId), verified)
+        // Marking the current key verified also accepts it on the contact's other devices.
+        if (verified) addresses(userId).forEach { a -> identities.getIdentity(a)?.let { identities.approve(a, it.identityKey) } }
         notices.verificationChanged(userId, verified, Instant.ofEpochMilli(clock.nowMillis()))
+    }
+
+    private suspend fun addresses(userId: String): List<ProtocolAddress> =
+        (devices.activeDevices(userId).map { it.deviceId } + PRIMARY_DEVICE).distinct().map { ProtocolAddress(userId, it) }
+
+    override suspend fun needsApproval(userId: String): Boolean = withContext(dispatchers.default) {
+        addresses(userId).any { identities.getIdentity(it)?.approved == false }
+    }
+
+    override suspend fun approveNewIdentity(userId: String) = withContext(dispatchers.default) {
+        addresses(userId).forEach { address -> identities.getIdentity(address)?.let { identities.approve(address, it.identityKey) } }
+        outbox.get().expedite()
     }
 
     private companion object {

@@ -4,6 +4,8 @@ import com.aether.core.common.dispatchers.AetherDispatchers
 import com.aether.core.common.id.Ulid
 import com.aether.core.common.log.SafeLogger
 import com.aether.core.common.time.Clock
+import com.aether.core.crypto.CryptoException
+import com.aether.core.crypto.UntrustedIdentityException
 import com.aether.core.database.DatabaseTransactionRunner
 import com.aether.core.database.dao.MessageDao
 import com.aether.core.database.dao.OutboxDao
@@ -25,6 +27,7 @@ import com.aether.core.sync.crdt.HybridLogicalClock
 import java.io.IOException
 import java.time.Instant
 import kotlin.random.Random
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -59,6 +62,12 @@ object OutboxErrors {
     const val TIMEOUT = "TIMEOUT"
     const val IO = "IO"
     const val CORRUPT = "CORRUPT_PAYLOAD"
+
+    /** A recipient's identity key changed after it had been verified: held until the user accepts the new one. */
+    const val UNTRUSTED_IDENTITY = "UNTRUSTED_IDENTITY"
+
+    /** Sealing failed in the crypto layer (for example a damaged session); retried with backoff. */
+    const val CRYPTO = "CRYPTO"
 }
 
 /**
@@ -255,7 +264,17 @@ class OutboxProcessor(
                 wake.receive()
                 continue
             }
-            drain()
+            try {
+                drain()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // A bug in one row's handling must not stop the pipeline: requeue what was claimed and try again later.
+                SafeLogger.e(TAG, e) { "outbox pass failed" }
+                withContext(dispatchers.io) { outbox.resetInFlight(now()) }
+                withTimeoutOrNull(FAILED_PASS_PAUSE_MS) { wake.receive() }
+                continue
+            }
             val next = withContext(dispatchers.io) { outbox.nextAttemptAt() }
             val waitMillis = next?.let { (it.toEpochMilli() - clock.nowMillis()).coerceAtLeast(MIN_WAIT_MS) }
             if (waitMillis == null) wake.receive() else withTimeoutOrNull(waitMillis) { wake.receive() }
@@ -378,7 +397,7 @@ class OutboxProcessor(
     private suspend fun prepare(unit: SealUnit): Prepared = when (val payload = unit.payload) {
         null -> Prepared.Failed(unit.members, OutboxErrors.CORRUPT, permanent = true)
         is OutboxPayload.Receipt -> Prepared.Frames(unit.members, receiptFrames(payload))
-        is OutboxPayload.Envelope -> when (val sealed = withContext(dispatchers.default) { sealer.seal(payload) }) {
+        is OutboxPayload.Envelope -> when (val sealed = sealOrDefer(payload)) {
             is SealResult.Sealed -> Prepared.Frames(unit.members, sealed.envelopes.map { clientFrame { send = it } })
             is SealResult.MissingSessions -> {
                 _sessionsNeeded.tryEmit(sealed.devices)
@@ -387,6 +406,20 @@ class OutboxProcessor(
             SealResult.NoDevices -> Prepared.Failed(unit.members, OutboxErrors.NO_DEVICES, permanent = true)
             is SealResult.Deferred -> Prepared.Failed(unit.members, sealed.code, permanent = false)
         }
+    }
+
+    /**
+     * A crypto failure while sealing one unit settles that unit only: it must never end the processor, which would
+     * stop every other chat's sends with it.
+     */
+    private suspend fun sealOrDefer(payload: OutboxPayload.Envelope): SealResult = try {
+        withContext(dispatchers.default) { sealer.seal(payload) }
+    } catch (e: UntrustedIdentityException) {
+        SafeLogger.w(TAG, e) { "held: a recipient's new identity key awaits approval" }
+        SealResult.Deferred(OutboxErrors.UNTRUSTED_IDENTITY)
+    } catch (e: CryptoException) {
+        SafeLogger.w(TAG, e) { "sealing failed; will retry" }
+        SealResult.Deferred(OutboxErrors.CRYPTO)
     }
 
     private fun receiptFrames(payload: OutboxPayload.Receipt): List<ClientFrame> =
@@ -478,5 +511,6 @@ class OutboxProcessor(
         const val MAX_IDS_PER_ACK = 1_000
         const val MAX_EXPONENT = 20
         const val MIN_WAIT_MS = 10L
+        const val FAILED_PASS_PAUSE_MS = 5_000L
     }
 }

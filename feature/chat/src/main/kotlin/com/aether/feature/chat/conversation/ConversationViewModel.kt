@@ -26,6 +26,7 @@ import com.aether.core.sync.chat.PresenceRepository
 import com.aether.core.sync.chat.ReminderPreset
 import com.aether.core.sync.chat.ReminderTimes
 import com.aether.core.sync.chat.ResolvedChatPrivacy
+import com.aether.core.sync.chat.SafetyNumberRepository
 import com.aether.core.sync.chat.SendOptions
 import com.aether.feature.chat.R
 import com.aether.feature.chat.data.NetworkStatus
@@ -93,6 +94,7 @@ class ConversationViewModel @Inject constructor(
     private val emoji: EmojiRepository,
     network: NetworkStatus,
     private val clock: Clock,
+    private val safety: SafetyNumberRepository,
 ) : ViewModel(), ConversationCommands {
     val chatId: Ulid = Ulid.parse(requireNotNull(savedStateHandle.get<String>(ARG_CHAT_ID)) { "chatId argument missing" })
     private val focusMessageId: String? = savedStateHandle.get<String>(ARG_FOCUS)
@@ -126,9 +128,13 @@ class ConversationViewModel @Inject constructor(
     private val presenceFlow: Flow<ChatPresence> = snapshot.filterNotNull().map { it.presenceScope() }.distinctUntilChanged()
         .flatMapLatest { (scope, peer) -> presence.observe(scope, peer) }
 
-    private val header: Flow<ConversationHeaderUi?> = combine(snapshot, presenceFlow, privacy.settings) { snap, live, sharing ->
-        snap?.let { headerOf(it, live, sharing) }
-    }
+    /** Bumped when the user accepts a new safety number, so the header re-reads the identity state. */
+    private val identityAccepted = MutableStateFlow(0)
+
+    private val header: Flow<ConversationHeaderUi?> =
+        combine(snapshot, presenceFlow, privacy.settings, identityAccepted) { snap, live, sharing, _ ->
+            snap?.let { headerOf(it, live, sharing) }
+        }
 
     private val composer = combine(composerText, replyTo, editing, messages.observeScheduled(chatId)) { text, reply, edit, scheduled ->
         ComposerUi(text, reply, edit, scheduled.size)
@@ -270,6 +276,7 @@ class ConversationViewModel @Inject constructor(
             canCall = type == ChatType.DIRECT || type == ChatType.GROUP,
             disappearingSeconds = snap.chat.disappearingTimerSeconds,
             isNoteToSelf = type == ChatType.NOTE_TO_SELF,
+            keyChangePending = type == ChatType.DIRECT && snap.peer?.id?.let { safety.needsApproval(it) } == true,
         )
     }
 
@@ -288,6 +295,14 @@ class ConversationViewModel @Inject constructor(
     override fun openSafetyNumber() {
         val peer = uiState.value.header?.peerUserId ?: return
         effects.trySend(ConversationEffect.Navigate(AetherDestination.SafetyNumber(peer)))
+    }
+
+    override fun acceptNewSafetyNumber() {
+        val peer = uiState.value.header?.peerUserId ?: return
+        viewModelScope.launch {
+            safety.approveNewIdentity(peer)
+            identityAccepted.value++
+        }
     }
 
     override fun startCall(video: Boolean) {

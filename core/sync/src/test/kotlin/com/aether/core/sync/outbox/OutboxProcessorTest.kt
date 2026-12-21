@@ -3,6 +3,7 @@ package com.aether.core.sync.outbox
 import com.aether.core.common.dispatchers.SingleAetherDispatchers
 import com.aether.core.common.id.Ulid
 import com.aether.core.common.time.FakeClock
+import com.aether.core.crypto.UntrustedIdentityException
 import com.aether.core.database.model.MessageStatus
 import com.aether.core.database.model.OutboxKind
 import com.aether.core.database.model.OutboxPriority
@@ -39,8 +40,12 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /** Seals by wrapping the plaintext `Content` unchanged (no crypto) for one recipient device. */
-class PassThroughSealer(private val missing: () -> List<DeviceAddress> = { emptyList() }) : OutboundEnvelopeSealer {
+class PassThroughSealer(
+    private val missing: () -> List<DeviceAddress> = { emptyList() },
+    private val untrusted: () -> Set<String> = { emptySet() },
+) : OutboundEnvelopeSealer {
     override suspend fun seal(payload: OutboxPayload.Envelope): SealResult {
+        if (payload.recipients.any { it in untrusted() }) throw UntrustedIdentityException("identity not trusted for sending")
         val absent = missing()
         if (absent.isNotEmpty()) return SealResult.MissingSessions(absent)
         return SealResult.Sealed(
@@ -71,13 +76,14 @@ class OutboxProcessorTest {
         }
     }
     private var missing: List<DeviceAddress> = emptyList()
+    private var untrusted: Set<String> = emptySet()
 
     private val processor = OutboxProcessor(
         transaction = TestTransactions(db),
         outbox = db.outboxDao(),
         messages = db.messageDao(),
         hlc = HybridLogicalClock(clock),
-        sealer = PassThroughSealer { missing },
+        sealer = PassThroughSealer({ missing }, { untrusted }),
         transport = { _, frame ->
             synchronized(sent) { sent += frame }
             respond(frame)
@@ -216,6 +222,27 @@ class OutboxProcessorTest {
         missing = emptyList()
         clock.advanceBy(10_000)
         assertEquals(1, processor.drain())
+    }
+
+    @Test
+    fun aRecipientsUnapprovedKeyHoldsOnlyTheirMessages() = runBlocking {
+        val chat = newChat()
+        untrusted = setOf(Fixtures.PEER)
+        val held = fx.outgoing(chat.id, "to the reinstalled peer")
+        processor.enqueueMessage(held, listOf(Fixtures.PEER), "held".toByteArray())
+        val other = fx.outgoing(chat.id, "to someone else")
+        processor.enqueueMessage(other, listOf(Fixtures.SELF), "other".toByteArray())
+
+        assertEquals("the pass goes on past the held row", 1, processor.drain())
+        val row = db.outboxDao().observeForChat(chat.id).first().single()
+        assertEquals(OutboxErrors.UNTRUSTED_IDENTITY, row.lastErrorCode)
+        assertNotEquals(MessageStatus.FAILED, db.messageDao().get(held.message.id)!!.status)
+        assertEquals(MessageStatus.SENT, db.messageDao().get(other.message.id)!!.status)
+
+        untrusted = emptySet()
+        processor.expedite()
+        assertEquals(1, processor.drain())
+        assertEquals(MessageStatus.SENT, db.messageDao().get(held.message.id)!!.status)
     }
 
     @Test

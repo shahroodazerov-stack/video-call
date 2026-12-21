@@ -2,6 +2,7 @@ package com.aether.core.sync.chat
 
 import com.aether.core.crypto.fingerprint.SafetyNumber
 import com.aether.core.crypto.fingerprint.VerificationResult
+import com.aether.core.crypto.identity.Direction
 import com.aether.core.crypto.identity.IdentityKeyPair
 import com.aether.core.crypto.identity.PersistentIdentityStore
 import com.aether.core.crypto.identity.ProtocolAddress
@@ -26,7 +27,9 @@ class SafetyNumberRepositoryTest {
     private val identities = PersistentIdentityStore.inMemory(h.clock)
     private val peer = IdentityKeyPair.generate(SecureRandom())
     private val notices = IdentityChangeNotices(h.transactions, h.db.chatDao(), h.db.messageDao(), h.db.userDao(), h.fx.ulids)
-    private val repo = IdentitySafetyNumberRepository(identities, h.addressing, notices, h.clock, h.dispatchers)
+    private val repo = IdentitySafetyNumberRepository(identities, h.addressing, notices, h.clock, h.dispatchers, h.db.deviceDao()) {
+        h.outbox
+    }
 
     @After
     fun tearDown() = h.close()
@@ -71,5 +74,23 @@ class SafetyNumberRepositoryTest {
         repo.setVerified(Fixtures.PEER, false)
         assertFalse(h.db.userDao().get(Fixtures.PEER)!!.identityVerified)
         assertEquals(VerificationStatus.DEFAULT, identities.getIdentity(ProtocolAddress(Fixtures.PEER, 1))!!.status)
+    }
+
+    @Test
+    fun aVerifiedContactsNewKeyIsHeldUntilAccepted(): Unit = runBlocking {
+        seed()
+        repo.setVerified(Fixtures.PEER, true)
+        assertFalse(repo.needsApproval(Fixtures.PEER))
+
+        val reinstalled = IdentityKeyPair.generate(SecureRandom())
+        identities.saveIdentity(ProtocolAddress(Fixtures.PEER, 1), reinstalled.publicKey)
+        assertTrue("sends wait for the user", repo.needsApproval(Fixtures.PEER))
+        assertFalse(
+            identities.isTrustedIdentity(ProtocolAddress(Fixtures.PEER, 1), reinstalled.publicKey, Direction.SENDING),
+        )
+
+        repo.approveNewIdentity(Fixtures.PEER)
+        assertFalse(repo.needsApproval(Fixtures.PEER))
+        assertTrue(identities.isTrustedIdentity(ProtocolAddress(Fixtures.PEER, 1), reinstalled.publicKey, Direction.SENDING))
     }
 }

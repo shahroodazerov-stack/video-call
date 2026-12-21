@@ -194,6 +194,10 @@ class RecordingCommands : ConversationCommands {
         record("openSafetyNumber")
     }
 
+    override fun acceptNewSafetyNumber() {
+        record("acceptNewSafetyNumber")
+    }
+
     override fun startCall(video: Boolean) {
         record("startCall", video)
     }
