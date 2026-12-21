@@ -5,11 +5,13 @@ import com.aether.core.common.time.FakeClock
 import com.aether.core.crypto.backup.BackupBlobStore
 import com.aether.core.crypto.backup.BackupCredential
 import com.aether.core.crypto.backup.BackupEngine
+import com.aether.core.crypto.backup.BackupRestoreSink
 import com.aether.core.crypto.backup.BackupRestorer
 import com.aether.core.crypto.backup.BackupSnapshotSource
 import com.aether.core.crypto.backup.KdfDescriptor
 import com.aether.core.crypto.backup.MediaManifestEntry
 import com.aether.core.crypto.backup.RecoveryKey
+import com.aether.core.crypto.backup.RestoreInfo
 import com.aether.core.crypto.backup.SnapshotStream
 import com.aether.core.crypto.keystore.InMemorySecureBlobStore
 import com.aether.core.crypto.primitives.Argon2Params
@@ -80,10 +82,25 @@ class BackupTest {
         val vault: BackupCredentialVault,
     )
 
-    private fun TestScope.fixture(): Fixture {
+    private class CollectingSink : BackupRestoreSink {
+        val data = java.io.ByteArrayOutputStream()
+        var committed = false
+        override suspend fun begin(info: RestoreInfo) = Unit
+        override suspend fun writeChunk(stream: String, data: ByteArray) = this.data.write(data)
+        override suspend fun endStream(stream: String, totalLength: Long) = Unit
+        override suspend fun restoreMedia(entries: List<MediaManifestEntry>) = Unit
+        override suspend fun commit() {
+            committed = true
+        }
+        override suspend fun abort() = Unit
+    }
+
+    private val sink = CollectingSink()
+    private var restoredHooks = 0
+
+    private fun TestScope.fixture(blobs: MemoryBlobStore = MemoryBlobStore()): Fixture {
         val dispatchers = SingleAetherDispatchers(StandardTestDispatcher(testScheduler))
         val clock = FakeClock()
-        val blobs = MemoryBlobStore()
         val prefs = BackupPreferencesRepository(
             TestStores.store(backgroundScope, BackupPreferences.serializer(), BackupPreferences(), BackupPreferencesRepository.sanitize),
         )
@@ -97,6 +114,8 @@ class BackupTest {
             scheduler = scheduler,
             clock = clock,
             dispatchers = dispatchers,
+            restoreSink = Provider { sink },
+            onRestored = { restoredHooks++ },
             kdfParams = fastKdf,
         )
         return Fixture(coordinator, prefs, blobs, scheduler, vault)
@@ -143,6 +162,58 @@ class BackupTest {
         assertNull(f.vault.load())
         assertFalse(f.scheduler.applied.last().enabled)
         assertEquals(BackupOutcome.NotConfigured, f.coordinator.runBackup())
+    }
+
+    @Test
+    fun `a new phone restores with the old key and goes on backing up under it`() = runTest {
+        val old = fixture()
+        assertNull(old.coordinator.findBackup())
+        val key = RecoveryKey.generate()
+        val typed = key.formatted()
+        old.coordinator.enableWithRecoveryKey(key)
+        old.coordinator.runBackup()
+
+        val new = fixture(old.blobs)
+        val descriptor = checkNotNull(new.coordinator.findBackup())
+        assertEquals(
+            RestoreOutcome.WrongKey,
+            new.coordinator.restore(descriptor, BackupCredential.Recovery(RecoveryKey.generate())),
+        )
+        assertFalse(sink.committed)
+        assertFalse(new.prefs.preferences.first().enabled)
+
+        var last = 0L to 0L
+        val outcome = new.coordinator.restore(descriptor, BackupCredential.Recovery(RecoveryKey.parse(typed))) { done, total ->
+            last = done to total
+        }
+        assertEquals(RestoreOutcome.Restored, outcome)
+        assertArrayEquals(payload, sink.data.toByteArray())
+        assertTrue(sink.committed)
+        assertEquals(payload.size.toLong() to payload.size.toLong(), last)
+        assertEquals(1, restoredHooks)
+        assertEquals(BackupMethod.RecoveryKey, new.prefs.preferences.first().method)
+        assertTrue(new.coordinator.matchesStoredRecoveryKey(typed))
+
+        assertEquals(BackupOutcome.Succeeded, new.coordinator.runBackup())
+        val prefs = new.prefs.preferences.first()
+        assertEquals(2, prefs.lastSequence)
+        assertTrue(prefs.lastReusedChunks > 0, "the same key and salt recognise what is already uploaded")
+    }
+
+    @Test
+    fun `a restore that breaks off changes nothing`() = runTest {
+        val old = fixture()
+        val key = RecoveryKey.generate()
+        val typed = key.formatted()
+        old.coordinator.enableWithRecoveryKey(key)
+        old.coordinator.runBackup()
+        old.blobs.blobs.keys.filter { it.startsWith("chunk/") }.forEach { old.blobs.blobs.remove(it) }
+        val new = fixture(old.blobs)
+        val descriptor = checkNotNull(new.coordinator.findBackup())
+        assertEquals(RestoreOutcome.Unreachable, new.coordinator.restore(descriptor, BackupCredential.Recovery(RecoveryKey.parse(typed))))
+        assertFalse(sink.committed)
+        assertNull(new.vault.load())
+        assertEquals(BackupActivity.Idle, new.coordinator.activity.first())
     }
 
     @Test

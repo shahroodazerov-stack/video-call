@@ -100,7 +100,7 @@ fun BackupRoute(onBack: () -> Unit, viewModel: BackupViewModel = hiltViewModel()
 
 /** Blocks screenshots and the recents thumbnail while the recovery key is on screen. */
 @Composable
-private fun SecureWindow(enabled: Boolean) {
+internal fun SecureWindow(enabled: Boolean) {
     val activity = LocalContext.current.findActivity()
     DisposableEffect(enabled, activity) {
         val host = activity as? SecureWindowHost

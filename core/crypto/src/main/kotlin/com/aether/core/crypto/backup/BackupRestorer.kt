@@ -45,7 +45,14 @@ interface BackupRestoreSink {
     suspend fun abort()
 }
 
-data class RestoreResult(val backupIdHex: String, val sequence: Long, val restoredBytes: Long, val chunks: Int, val mediaEntries: Int)
+data class RestoreResult(
+    val backupIdHex: String,
+    val sequence: Long,
+    val createdAtMillis: Long,
+    val restoredBytes: Long,
+    val chunks: Int,
+    val mediaEntries: Int,
+)
 
 /**
  * Phase 057 — streaming restore with layered verification:
@@ -122,7 +129,7 @@ class BackupRestorer(
             SafeLogger.w(TAG, e) { "restore aborted" }
             throw e
         }
-        return RestoreResult(info.backupIdHex, manifest.sequence, restored, chunks, manifest.media.size)
+        return RestoreResult(info.backupIdHex, manifest.sequence, manifest.createdAtMillis, restored, chunks, manifest.media.size)
     }
 
     private suspend fun fetchChunk(keys: BackupKeys, ref: ChunkRef): ByteArray {

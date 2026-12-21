@@ -21,6 +21,7 @@ import com.aether.core.crypto.primitives.Argon2Params
 import com.aether.core.database.prefs.BackupMethod
 import com.aether.core.database.prefs.BackupPreferencesRepository
 import com.aether.core.database.prefs.BackupVerificationStatus
+import java.io.FileNotFoundException
 import javax.inject.Provider
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,9 +32,11 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-enum class BackupActivity { Idle, BackingUp, Verifying }
+enum class BackupActivity { Idle, BackingUp, Verifying, Restoring }
 
 enum class BackupOutcome { Succeeded, NotConfigured, Failed }
+
+enum class RestoreOutcome { Restored, WrongKey, Damaged, Unreachable }
 
 /** Counts verified plaintext and discards it: a full restore dry-run that never touches the live database. */
 internal class VerificationSink : BackupRestoreSink {
@@ -71,6 +74,9 @@ class BackupCoordinator(
     private val scheduler: BackupScheduler,
     private val clock: Clock,
     private val dispatchers: AetherDispatchers,
+    private val restoreSink: Provider<BackupRestoreSink>,
+    /** Arms what depends on time (scheduled and disappearing messages) for the rows a restore added. */
+    private val onRestored: suspend () -> Unit = {},
     private val kdfParams: Argon2Params = Argon2Params.BACKUP,
 ) {
     private val mutex = Mutex()
@@ -168,6 +174,50 @@ class BackupCoordinator(
         }
         preferences.recordVerification(status, clock.nowMillis())
         status
+    }
+
+    /**
+     * How the account's latest backup is protected, or null if it has none.
+     * @throws java.io.IOException when that cannot be found out now.
+     */
+    suspend fun findBackup(): KdfDescriptor? = try {
+        restorer.get().descriptor()
+    } catch (expected: FileNotFoundException) {
+        null
+    }
+
+    /**
+     * Brings the account's latest backup into this phone and keeps backing up under the same [credential] from then on.
+     * [passkeyCredentialId] names the passkey that produced it, if one did.
+     */
+    suspend fun restore(
+        descriptor: KdfDescriptor,
+        credential: BackupCredential,
+        passkeyCredentialId: String? = null,
+        onProgress: (restored: Long, total: Long) -> Unit = { _, _ -> },
+    ): RestoreOutcome = mutex.withLock {
+        _activity.value = BackupActivity.Restoring
+        try {
+            val result = restorer.get().restore(credential, restoreSink.get(), onProgress = onProgress)
+            vault.save(descriptor, credential)
+            val method = if (credential is BackupCredential.Recovery) BackupMethod.RecoveryKey else BackupMethod.Passkey
+            preferences.enable(method, passkeyCredentialId)
+            preferences.recordSuccess(result.sequence, result.createdAtMillis, result.backupIdHex, uploadedBytes = 0, reusedChunks = 0)
+            reschedule()
+            onRestored()
+            RestoreOutcome.Restored
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            SafeLogger.w(TAG, e) { "restore failed" }
+            when (classify(e)) {
+                BackupVerificationStatus.WrongKey -> RestoreOutcome.WrongKey
+                BackupVerificationStatus.Corrupt -> RestoreOutcome.Damaged
+                else -> RestoreOutcome.Unreachable
+            }
+        } finally {
+            _activity.value = BackupActivity.Idle
+        }
     }
 
     private companion object {

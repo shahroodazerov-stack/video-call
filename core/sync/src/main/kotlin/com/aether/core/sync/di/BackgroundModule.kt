@@ -5,12 +5,15 @@ import androidx.work.WorkManager
 import com.aether.core.common.dispatchers.AetherDispatchers
 import com.aether.core.common.time.Clock
 import com.aether.core.crypto.backup.BackupBlobStore
+import com.aether.core.crypto.backup.BackupRestoreSink
 import com.aether.core.crypto.backup.BackupSnapshotSource
 import com.aether.core.database.AetherDatabase
+import com.aether.core.database.DatabaseTransactionRunner
 import com.aether.core.database.dao.BandwidthDao
 import com.aether.core.database.dao.OutboxDao
 import com.aether.core.network.http.AuthenticatedHttp
 import com.aether.core.network.metering.BandwidthMeter
+import com.aether.core.sync.backup.DatabaseRestoreSink
 import com.aether.core.sync.backup.DatabaseSnapshotSource
 import com.aether.core.sync.backup.HttpBackupBlobStore
 import com.aether.core.sync.metering.BandwidthRecorder
@@ -41,6 +44,16 @@ object BackgroundModule {
         @ApplicationContext context: Context,
         dispatchers: AetherDispatchers,
     ): BackupSnapshotSource = DatabaseSnapshotSource(database, File(context.noBackupFilesDir, "backup-spool"), dispatchers)
+
+    /** One per restore: it holds the key of its spool files. */
+    @Provides
+    fun provideRestoreSink(
+        database: AetherDatabase,
+        transaction: DatabaseTransactionRunner,
+        @ApplicationContext context: Context,
+        clock: Clock,
+        dispatchers: AetherDispatchers,
+    ): BackupRestoreSink = DatabaseRestoreSink(database, transaction, File(context.noBackupFilesDir, "restore-spool"), clock, dispatchers)
 
     @Provides
     @Singleton

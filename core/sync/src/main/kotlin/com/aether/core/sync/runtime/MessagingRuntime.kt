@@ -63,8 +63,11 @@ class MessagingRuntime @Inject constructor(
         scope.launch { rearmTimers() }
     }
 
-    /** Each timer is re-armed on its own: one that fails (a storage error) must not leave the others unarmed. */
-    internal suspend fun rearmTimers() {
+    /**
+     * Also for rows that did not come from this device's own actions (a restored backup). Each timer is re-armed on its
+     * own: one that fails (a storage error) must not leave the others unarmed.
+     */
+    suspend fun rearmTimers() {
         step("scheduled sends") { scheduledSends.get().rearm() }
         step("message expirations") { expirations.get().rearm() }
         step("live location") { liveLocations.get().resume() }

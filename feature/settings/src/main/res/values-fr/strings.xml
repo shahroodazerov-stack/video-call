@@ -524,4 +524,20 @@
         <item quantity="many">Code PIN incorrect. Encore %1$d essais avant le blocage.</item>
         <item quantity="other">Code PIN incorrect. Encore %1$d essais avant le blocage.</item>
     </plurals>
+    <string name="settings_restore_title">Restaurer vos discussions</string>
+    <string name="settings_restore_checking">Recherche d’une sauvegarde…</string>
+    <string name="settings_restore_running">Restauration de vos discussions. Gardez l’application ouverte.</string>
+    <string name="settings_restore_unreachable">Impossible de vérifier si vous avez une sauvegarde. Vérifiez votre connexion et réessayez.</string>
+    <string name="settings_restore_retry">Réessayer</string>
+    <string name="settings_restore_body_key">Il existe une sauvegarde chiffrée de vos discussions. Saisissez la clé de récupération de 64 caractères que vous avez enregistrée pour les retrouver sur ce téléphone.</string>
+    <string name="settings_restore_body_passkey">Il existe une sauvegarde chiffrée de vos discussions. Déverrouillez-la avec la clé d’accès qui la protège.</string>
+    <string name="settings_restore_action">Restaurer</string>
+    <string name="settings_restore_skip">Continuer sans restaurer</string>
+    <string name="settings_restore_skip_title">Continuer sans vos discussions ?</string>
+    <string name="settings_restore_skip_body">Ce téléphone démarrera vide. La sauvegarde ne peut être restaurée que lors de la connexion.</string>
+    <string name="settings_restore_error_wrong">Cette clé n’ouvre pas la sauvegarde. Vérifiez chaque groupe et réessayez.</string>
+    <string name="settings_restore_error_format">Cette clé de récupération est incomplète. Elle compte 64 caractères.</string>
+    <string name="settings_restore_error_damaged">La sauvegarde est endommagée et ne peut pas être restaurée.</string>
+    <string name="settings_restore_error_connection">La sauvegarde n’a pas pu être téléchargée. Rien n’a été modifié ; réessayez.</string>
+    <string name="settings_restore_error_passkey">Cette clé d’accès n’ouvre pas la sauvegarde. Choisissez celle utilisée lors de sa configuration.</string>
 </resources>

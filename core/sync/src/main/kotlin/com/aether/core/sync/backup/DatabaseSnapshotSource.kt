@@ -129,6 +129,13 @@ class DatabaseSnapshotSource(
         const val T_BLOB = 4
 
         /** Derived or transient tables (and their FTS shadow tables). */
-        private val SKIPPED = listOf("outbox", "room_master_table", "android_metadata", "messages_fts", "messages_fts5")
+        private val SKIPPED = listOf(
+            "outbox",
+            "room_master_table",
+            "android_metadata",
+            "messages_fts",
+            "messages_fts5",
+            "handled_envelopes",
+        )
     }
 }
