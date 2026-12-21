@@ -75,10 +75,8 @@ pub struct CallsService {
 
 /// `lowercase_hex(user) ":" device` — the LiveKit identity and the client's call participant id.
 pub fn identity(p: &Principal) -> String {
-    let mut s = String::with_capacity(36);
-    for b in p.user_id.as_bytes() {
-        let _ = write!(s, "{b:02x}");
-    }
+    let mut s = String::with_capacity(44);
+    aether_core::hex::push(&mut s, p.user_id.as_bytes());
     let _ = write!(s, ":{}", p.device_id);
     s
 }

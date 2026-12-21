@@ -6,6 +6,7 @@
 pub mod b64;
 pub mod clock;
 pub mod fuzz;
+pub mod hex;
 pub mod http;
 pub mod netguard;
 pub mod rand;

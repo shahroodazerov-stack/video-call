@@ -98,10 +98,10 @@ impl MediaService {
             manifest.update(&c.sha256);
         }
         let manifest: [u8; 32] = manifest.finalize().into();
-        let etag: String = std::iter::once("\"".to_owned())
-            .chain(manifest[..16].iter().map(|b| format!("{b:02x}")))
-            .chain(std::iter::once("\"".to_owned()))
-            .collect();
+        let mut etag = String::with_capacity(34);
+        etag.push('"');
+        aether_core::hex::push(&mut etag, &manifest[..16]);
+        etag.push('"');
         let modified = m.completed_at.div_euclid(1000);
         let size = m.total_size as u64;
         let mut headers = http::HeaderMap::new();
@@ -160,7 +160,7 @@ impl MediaService {
                 respond(StatusCode::PARTIAL_CONTENT, body, headers)
             }
             Decision::Partial(ranges) => {
-                let boundary: String = aether_core::rand::bytes::<30>().iter().map(|b| format!("{b:02x}")).collect();
+                let boundary = aether_core::hex::encode(&aether_core::rand::bytes::<30>());
                 let mut pieces = Vec::with_capacity(ranges.len() * 2 + 1);
                 let mut total = 0u64;
                 for (i, r) in ranges.iter().enumerate() {

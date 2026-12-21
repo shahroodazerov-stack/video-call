@@ -174,7 +174,7 @@ impl Relay {
             }
         };
         let on_upgrade = hyper::upgrade::on(&mut req);
-        let relay = self.clone();
+        let relay = self;
         tokio::spawn(async move {
             if let Ok(upgraded) = on_upgrade.await {
                 relay.run(p, conn::Conn::websocket(upgraded)).await;
@@ -200,7 +200,7 @@ impl Relay {
             Err(r) => return r,
         };
         let (conn, body) = conn::Conn::stream(req);
-        tokio::spawn(self.clone().run(p, conn));
+        tokio::spawn(self.run(p, conn));
         // Returned at once so the 200 headers go out before any frame (Cronet waits for them, G-16).
         let mut r = http::Response::new(boxed(body));
         let h = r.headers_mut();
