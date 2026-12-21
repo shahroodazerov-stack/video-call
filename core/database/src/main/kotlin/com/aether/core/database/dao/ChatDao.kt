@@ -44,13 +44,13 @@ abstract class ChatDao {
 
     /**
      * Main chat list (or the Archive when [archived]); vault chats are included only when [includeLocked] (after
-     * biometric unlock).
+     * biometric unlock). Message requests are never listed here: they have their own list ([observeRequests]).
      */
     @Transaction
     @Query(
         """
         SELECT * FROM chats
-        WHERE is_archived = :archived AND (:includeLocked OR is_locked = 0)
+        WHERE is_archived = :archived AND (:includeLocked OR is_locked = 0) AND is_request = 0
         ORDER BY (pinned_at IS NULL), pinned_at DESC, COALESCE(last_message_at, created_at) DESC
         """,
     )
@@ -109,7 +109,7 @@ abstract class ChatDao {
         SELECT c.* FROM chats c JOIN chat_folders f ON f.id = :folderId
         LEFT JOIN chat_folder_members fm ON fm.folder_id = f.id AND fm.chat_id = c.id
         LEFT JOIN users u ON u.id = c.peer_user_id
-        WHERE c.is_locked = 0
+        WHERE c.is_locked = 0 AND c.is_request = 0
           AND (c.is_archived = 0 OR (f.include_rules & 64) != 0)
           AND (fm.is_excluded IS NULL OR fm.is_excluded = 0)
           AND (
@@ -139,10 +139,22 @@ abstract class ChatDao {
     @Query(
         """
         SELECT COALESCE(SUM(unread_count), 0) FROM chats
-        WHERE is_archived = 0 AND is_locked = 0 AND (muted_until IS NULL OR muted_until <= :now)
+        WHERE is_archived = 0 AND is_locked = 0 AND is_request = 0 AND (muted_until IS NULL OR muted_until <= :now)
         """,
     )
     abstract fun observeTotalUnread(now: Instant): Flow<Int>
+
+    /** Message requests (1:1 chats started by non-contacts), newest first. */
+    @Transaction
+    @Query("SELECT * FROM chats WHERE is_request = 1 AND is_locked = 0 ORDER BY COALESCE(last_message_at, created_at) DESC")
+    abstract fun observeRequests(): Flow<List<ChatListItem>>
+
+    @Query("SELECT COUNT(*) FROM chats WHERE is_request = 1 AND is_locked = 0")
+    abstract fun observeRequestCount(): Flow<Int>
+
+    /** Accepting a request moves the chat into the inbox. */
+    @Query("UPDATE chats SET is_request = 0, updated_at = :at WHERE id = :id")
+    abstract suspend fun acceptRequest(id: Ulid, at: Instant): Int
 
     /** Chats with unread incoming messages; message notifications of every other chat are stale (Phase 179). */
     @Query("SELECT id FROM chats WHERE unread_count > 0")

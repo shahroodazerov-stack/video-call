@@ -36,6 +36,8 @@ data class ConversationHeaderUi(
     val keyChangePending: Boolean = false,
     /** This 1:1 peer is blocked: the composer is replaced by an unblock prompt. */
     val isBlocked: Boolean = false,
+    /** A message request from a non-contact: Accept / Block / Delete replace the composer. */
+    val isRequest: Boolean = false,
 )
 
 @Immutable
@@ -102,4 +104,7 @@ sealed interface ConversationEffect {
     data class ShareText(val text: String) : ConversationEffect
 
     data object MessageSent : ConversationEffect
+
+    /** The chat is gone (a deleted or blocked message request): leave the screen. */
+    data object Close : ConversationEffect
 }

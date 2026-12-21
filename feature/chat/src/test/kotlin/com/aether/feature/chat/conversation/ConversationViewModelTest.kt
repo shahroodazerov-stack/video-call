@@ -199,6 +199,30 @@ class ConversationViewModelTest {
     }
 
     @Test
+    fun `a message request holds sends and is accepted, or blocked and closed`() = runTest {
+        snapshot.value = ChatSnapshot(chatEntity.copy(isRequest = true), alice.copy(isContact = false), null, 2)
+        val vm = viewModel()
+        val effects = mutableListOf<ConversationEffect>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.effect.collect { effects += it } }
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.header!!.isRequest)
+        vm.onTextChange("hello?")
+        vm.send(false, null, false)
+        advanceUntilIdle()
+        coVerify(exactly = 0) { messages.send(any(), any(), any()) }
+
+        vm.acceptRequest()
+        advanceUntilIdle()
+        coVerify { chats.acceptRequest(chatId) }
+
+        vm.declineRequest(block = true)
+        advanceUntilIdle()
+        coVerify { chats.setBlocked("alice", true) }
+        coVerify { chats.deleteRequest(chatId) }
+        assertTrue(effects.contains(ConversationEffect.Close))
+    }
+
+    @Test
     fun `starting an edit outside the window is refused`() = runTest {
         val vm = viewModel()
         val effects = mutableListOf<ConversationEffect>()

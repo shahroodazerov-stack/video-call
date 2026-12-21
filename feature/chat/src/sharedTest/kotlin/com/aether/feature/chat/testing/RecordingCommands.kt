@@ -202,6 +202,14 @@ class RecordingCommands : ConversationCommands {
         record("unblockPeer")
     }
 
+    override fun acceptRequest() {
+        record("acceptRequest")
+    }
+
+    override fun declineRequest(block: Boolean) {
+        record("declineRequest:$block")
+    }
+
     override fun startCall(video: Boolean) {
         record("startCall", video)
     }

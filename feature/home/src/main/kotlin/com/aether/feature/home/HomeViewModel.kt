@@ -189,6 +189,7 @@ class HomeViewModel @Inject constructor(
             chats = visible.filterNot { it.pinned }.toImmutableList(),
             stories = if (all) stories.toImmutableList() else persistentListOf(),
             archivedCount = if (all) archivedCount else 0,
+            requestCount = if (all) requestCount else 0,
             totalUnread = totalUnread,
             self = if (all) self else null,
             tab = t,

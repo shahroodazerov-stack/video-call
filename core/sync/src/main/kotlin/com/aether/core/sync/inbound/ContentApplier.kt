@@ -135,6 +135,9 @@ class ContentApplier(
             if (chats.get(group) == null) chats.insert(ChatEntity(id = group, type = ChatType.GROUP, createdAt = at, updatedAt = at))
             return group
         }
+        // A stranger's first message opens a message request rather than an inbox chat; an existing chat (one we
+        // started, or already accepted) is reused as it is.
+        val stranger = users.get(item.senderUser)?.isContact != true
         return chats.getOrCreateDirectChat(item.senderUser) {
             ChatEntity(
                 id = directChatId(item.envelope.id.toUlidOrNull()),
@@ -142,6 +145,7 @@ class ContentApplier(
                 peerUserId = item.senderUser,
                 createdAt = at,
                 updatedAt = at,
+                isRequest = stranger,
             )
         }.id
     }

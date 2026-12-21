@@ -43,6 +43,7 @@ data class HomeData(
     val archivedCount: Int,
     val totalUnread: Int,
     val self: AvatarUiModel? = null,
+    val requestCount: Int = 0,
 )
 
 interface HomeRepository {
@@ -51,6 +52,9 @@ interface HomeRepository {
 
     /** Rows of the Archive (archived, non-vault chats), mapped exactly like Home rows. */
     fun observeArchived(): Flow<List<ChatRowUi>>
+
+    /** Message requests (1:1 chats a non-contact started), mapped like Home rows. */
+    fun observeRequests(): Flow<List<ChatRowUi>>
 
     /** The user's custom folder tabs, in their saved order. */
     fun observeFolders(): Flow<List<FolderUi>>
@@ -148,6 +152,10 @@ class RoomHomeRepository @Inject constructor(
         rowsOf(chats.observeChatList(archived = true, includeLocked = false), now)
     }.distinctUntilChanged().flowOn(dispatchers.default)
 
+    override fun observeRequests(): Flow<List<ChatRowUi>> = minutes().flatMapLatest { now ->
+        rowsOf(chats.observeRequests(), now)
+    }.distinctUntilChanged().flowOn(dispatchers.default)
+
     private fun rowsOf(source: Flow<List<ChatListItem>>, now: Instant): Flow<List<ChatRowUi>> = combine(
         source,
         activity.observe(),
@@ -188,10 +196,10 @@ class RoomHomeRepository @Inject constructor(
         combine(
             rows,
             storyChips,
-            chats.observeArchivedCount(),
+            combine(chats.observeArchivedCount(), chats.observeRequestCount(), ::Pair),
             chats.observeTotalUnread(now),
             users.observeSelf(),
-        ) { r, s, archived, unread, self ->
+        ) { r, s, (archived, requests), unread, self ->
             val me = self?.let {
                 AvatarUiModel(
                     id = it.id,
@@ -199,7 +207,7 @@ class RoomHomeRepository @Inject constructor(
                     imageUrl = it.avatarLocalPath?.let { path -> "file://$path" },
                 )
             }
-            HomeData(r, s, archived, unread, me)
+            HomeData(r, s, archived, unread, me, requests)
         }
     }.distinctUntilChanged().flowOn(dispatchers.default)
 

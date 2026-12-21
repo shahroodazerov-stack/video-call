@@ -123,4 +123,11 @@
     <string name="home_preview_safety_number_changed">Safety number changed</string>
     <string name="home_preview_marked_verified">Marked as verified</string>
     <string name="home_preview_marked_unverified">Marked as not verified</string>
+    <plurals name="home_requests">
+        <item quantity="one">Message request (%d)</item>
+        <item quantity="other">Message requests (%d)</item>
+    </plurals>
+    <string name="home_requests_title">Message requests</string>
+    <string name="home_requests_explainer">People who aren\'t in your contacts. They can\'t see that you read their messages until you accept.</string>
+    <string name="home_requests_empty">No message requests.</string>
 </resources>

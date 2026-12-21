@@ -40,6 +40,17 @@ interface ChatRepository {
 
     fun observeUser(userId: String): Flow<UserEntity?>
 
+    /** Message requests: 1:1 chats started by non-contacts, newest first. */
+    fun observeRequests(): Flow<List<ChatListItem>>
+
+    fun observeRequestCount(): Flow<Int>
+
+    /** Moves a request into the inbox; read receipts flow normally from then on. */
+    suspend fun acceptRequest(chatId: Ulid)
+
+    /** Deletes a message request with everything in it (no-op for an accepted chat). The sender isn't told. */
+    suspend fun deleteRequest(chatId: Ulid)
+
     /** Users this account blocked, by name. */
     fun observeBlocked(): Flow<List<UserEntity>>
 
@@ -147,6 +158,18 @@ class RoomChatRepository @Inject constructor(
 
     override fun observeBlocked(): Flow<List<UserEntity>> = users.observeBlocked()
 
+    override fun observeRequests(): Flow<List<ChatListItem>> = chats.observeRequests()
+
+    override fun observeRequestCount(): Flow<Int> = chats.observeRequestCount()
+
+    override suspend fun acceptRequest(chatId: Ulid) {
+        withContext(dispatchers.io) { chats.acceptRequest(chatId, now()) }
+    }
+
+    override suspend fun deleteRequest(chatId: Ulid) {
+        withContext(dispatchers.io) { if (chats.get(chatId)?.isRequest == true) chats.delete(chatId) }
+    }
+
     override suspend fun setBlocked(userId: String, blocked: Boolean): Boolean =
         withContext(dispatchers.io) { users.setBlocked(userId, blocked, now()) > 0 }
 
@@ -177,6 +200,8 @@ class RoomChatRepository @Inject constructor(
             messages.startDisappearingTimers(chatId, upTo = at, now = at)
         }
         if (started > 0) expirations.rearm()
+        // An unanswered message request never tells the sender it was read.
+        if (withContext(dispatchers.io) { chats.get(chatId)?.isRequest == true }) return
         incoming.forEach { (sender, ids) ->
             val senderUlid = Ulid.parseOrNull(sender) ?: return@forEach
             val isContact = withContext(dispatchers.io) { users.get(sender)?.isContact == true }

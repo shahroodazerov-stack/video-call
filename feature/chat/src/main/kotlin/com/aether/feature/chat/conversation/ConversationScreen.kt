@@ -98,6 +98,7 @@ import com.aether.feature.chat.conversation.components.MessageRowCallbacks
 import com.aether.feature.chat.conversation.components.MessageRowState
 import com.aether.feature.chat.conversation.components.PinnedBanner
 import com.aether.feature.chat.conversation.components.RecordMode
+import com.aether.feature.chat.conversation.components.RequestBar
 import com.aether.feature.chat.conversation.components.SystemNoticeRow
 import com.aether.feature.chat.conversation.components.UnreadDividerRow
 import com.aether.feature.chat.emoji.EmojiCatalog
@@ -225,6 +226,12 @@ interface ConversationCommands {
 
     /** Unblocks the 1:1 peer from the blocked banner that replaces the composer. */
     fun unblockPeer()
+
+    /** Moves this message request into the inbox. */
+    fun acceptRequest()
+
+    /** Deletes this message request (and blocks its sender when [block]). */
+    fun declineRequest(block: Boolean)
     fun startCall(video: Boolean)
     fun openScheduled()
     fun openThread(message: MessageUiModel)
@@ -279,6 +286,7 @@ fun ConversationRoute(
                 )
                 is ConversationEffect.ScrollToMessage -> scrollToMessage(listState, items, effect.messageId, viewModel::loadAround)
                 ConversationEffect.MessageSent -> listState.animateScrollToItem(0)
+                ConversationEffect.Close -> onBack()
             }
         }
     }
@@ -515,6 +523,13 @@ fun ConversationScreen(
                 }
             } else if (header?.isBlocked == true) {
                 BlockedBar(onUnblock = vm::unblockPeer)
+            } else if (header?.isRequest == true) {
+                RequestBar(
+                    name = header.title,
+                    onAccept = vm::acceptRequest,
+                    onBlock = { vm.declineRequest(block = true) },
+                    onDelete = { vm.declineRequest(block = false) },
+                )
             } else if (!state.isSelecting) {
                 ComposerDock(
                     state = state.composer,

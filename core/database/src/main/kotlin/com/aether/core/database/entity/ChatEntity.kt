@@ -69,4 +69,9 @@ data class ChatEntity(
     @ColumnInfo(name = "created_at") val createdAt: Instant,
     @ColumnInfo(name = "updated_at") val updatedAt: Instant,
     @ColumnInfo(name = "hlc") val hlc: Long = 0,
+    /**
+     * A 1:1 chat a non-contact started: kept out of the inbox under "Message requests" until the user accepts it.
+     * Until then no read receipts or typing go back, so the sender can't tell the message was seen.
+     */
+    @ColumnInfo(name = "is_request", defaultValue = "0") val isRequest: Boolean = false,
 )

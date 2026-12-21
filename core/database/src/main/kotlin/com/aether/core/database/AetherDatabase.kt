@@ -164,6 +164,6 @@ abstract class AetherDatabase : RoomDatabase() {
     abstract fun bandwidthDao(): BandwidthDao
 
     companion object {
-        const val VERSION = 6
+        const val VERSION = 7
     }
 }

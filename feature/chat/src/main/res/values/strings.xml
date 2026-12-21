@@ -337,4 +337,9 @@
     <string name="chat_blocked_unblock">Unblock</string>
     <string name="chat_trim_cancel">Cancel trimming</string>
     <string name="chat_shared_media_title">Media, links and docs</string>
+    <string name="chat_request_title">%1$s isn\'t in your contacts</string>
+    <string name="chat_request_body">They won\'t know you\'ve seen their messages until you accept. Never share codes or money with people you don\'t know.</string>
+    <string name="chat_request_accept">Accept</string>
+    <string name="chat_request_delete">Delete</string>
+    <string name="chat_request_block">Block</string>
 </resources>

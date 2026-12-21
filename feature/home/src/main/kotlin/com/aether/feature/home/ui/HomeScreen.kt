@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -76,6 +77,7 @@ object HomeTestTags {
     const val ADD_CONTACT = "home-add-contact"
     const val NEW_CHAT = "home-new-chat"
     const val CALLS = "home-calls"
+    const val REQUESTS = "home-requests"
     const val ALL_STORIES = "home-all-stories"
     const val NEW_GROUP = "home-new-group"
     const val NEW_CHANNEL = "home-new-channel"
@@ -127,6 +129,7 @@ class HomeActions(
     val onNewChannel: () -> Unit = {},
     val onNewCommunity: () -> Unit = {},
     val onCalls: () -> Unit = {},
+    val onRequests: () -> Unit = {},
     val onAllStories: (() -> Unit)? = null,
 )
 
@@ -195,6 +198,20 @@ fun HomeScreen(
                             actions.onOpenStory,
                             Modifier.padding(vertical = 8.dp),
                             onAllStories = actions.onAllStories,
+                        )
+                    }
+                }
+                if (state.requestCount > 0) {
+                    item(key = "requests") {
+                        Text(
+                            pluralStringResource(R.plurals.home_requests, state.requestCount, state.requestCount),
+                            style = AetherTheme.typography.label,
+                            color = colors.accent,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(onClick = actions.onRequests)
+                                .padding(16.dp)
+                                .testTag(HomeTestTags.REQUESTS),
                         )
                     }
                 }

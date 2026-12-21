@@ -72,6 +72,8 @@ data class HomeUiState(
     val chats: ImmutableList<ChatRowUi> = persistentListOf(),
     val stories: ImmutableList<StoryChipUi> = persistentListOf(),
     val archivedCount: Int = 0,
+    /** Message requests waiting (All tab only); shown as a row above the chats. */
+    val requestCount: Int = 0,
     val totalUnread: Int = 0,
     val self: AvatarUiModel? = null,
     val tab: HomeTab = HomeTab.All,

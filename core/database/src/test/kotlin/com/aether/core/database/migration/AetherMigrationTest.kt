@@ -105,6 +105,25 @@ class AetherMigrationTest {
         }
     }
 
+    /** 6 → 7: chats that existed before message requests stay in the inbox. */
+    @Test
+    fun existingChatsAreNotRequestsAfterMigrationToVersion7() {
+        val name = "migration-6-7-requests.db"
+        helper.createDatabase(name, 6).use { db ->
+            db.execSQL(
+                "INSERT INTO chats (id, type, unread_count, unread_mention_count, is_marked_unread, is_archived, is_locked, " +
+                    "mute_mentions_override, is_screen_secure, created_at, updated_at, hlc, disappearing_timer_hlc) " +
+                    "VALUES ('01J0000000000000000000CHAT', 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)",
+            )
+        }
+        helper.runMigrationsAndValidate(name, 7, true, AetherMigrations.MIGRATION_6_7).use { db ->
+            db.query("SELECT is_request FROM chats").use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals(0, c.getInt(0))
+            }
+        }
+    }
+
     /** 4 → 5: existing messages are plain messages (no system event). */
     @Test
     fun messagesSurviveMigrationToVersion5() {

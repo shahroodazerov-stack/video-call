@@ -6,6 +6,7 @@ import com.aether.core.common.navigation.AetherDestination
 import com.aether.core.common.navigation.AetherNavigator
 import com.aether.feature.home.HomeRoute
 import com.aether.feature.home.archived.ArchivedRoute
+import com.aether.feature.home.requests.RequestsRoute
 import com.aether.feature.home.search.SearchRoute
 import com.aether.feature.home.ui.HomeActions
 
@@ -26,6 +27,7 @@ fun NavGraphBuilder.homeGraph(navigator: AetherNavigator) {
                 onNewChannel = { navigator.navigate(AetherDestination.CreateChannel) },
                 onNewCommunity = { navigator.navigate(AetherDestination.Communities) },
                 onCalls = { navigator.navigate(AetherDestination.CallHistory) },
+                onRequests = { navigator.navigate(AetherDestination.MessageRequests) },
                 onAllStories = { navigator.navigate(AetherDestination.Stories) },
             ),
         )
@@ -38,6 +40,9 @@ fun NavGraphBuilder.homeGraph(navigator: AetherNavigator) {
                 navigator.navigate(chat?.let { AetherDestination.Chat(it) } ?: AetherDestination.ContactInfo(user))
             },
         )
+    }
+    composable<AetherDestination.MessageRequests> {
+        RequestsRoute(onOpenChat = { navigator.navigate(AetherDestination.Chat(it)) }, onBack = navigator::back)
     }
     composable<AetherDestination.Archived> {
         ArchivedRoute(onOpenChat = { navigator.navigate(AetherDestination.Chat(it)) }, onBack = navigator::back)

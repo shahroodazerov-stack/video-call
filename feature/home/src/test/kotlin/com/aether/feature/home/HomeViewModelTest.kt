@@ -48,6 +48,8 @@ class HomeViewModelTest {
     private val repository = object : HomeRepository {
         override fun observeArchived(): Flow<List<ChatRowUi>> = data.filterNotNull().map { it.rows }
 
+        override fun observeRequests(): Flow<List<ChatRowUi>> = data.filterNotNull().map { it.rows }
+
         override fun observeHome(tab: HomeTab, vaultFolder: String?): Flow<HomeData> {
             requests += tab to vaultFolder
             return data.filterNotNull().map { d -> if (tab == HomeTab.Vault && vaultFolder == null) d.copy(rows = emptyList()) else d }

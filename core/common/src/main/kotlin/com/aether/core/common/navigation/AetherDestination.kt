@@ -23,6 +23,9 @@ sealed interface AetherDestination {
     @Serializable data class Search(val chatId: String? = null) : AetherDestination
     @Serializable data object Archived : AetherDestination
     @Serializable data object Vault : AetherDestination
+
+    /** Chats a non-contact started, waiting to be accepted, blocked or deleted. */
+    @Serializable data object MessageRequests : AetherDestination
     @Serializable data object NewChat : AetherDestination
 
     // --- :feature:chat ---

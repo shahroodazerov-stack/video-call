@@ -1,6 +1,7 @@
 package com.aether.core.sync.inbound
 
 import com.aether.core.common.id.Ulid
+import com.aether.core.database.entity.UserEntity
 import com.aether.core.database.model.ChatType
 import com.aether.core.database.model.MessageStatus
 import com.aether.core.database.model.MessageType
@@ -20,6 +21,7 @@ import com.aether.core.sync.outbox.SessionEnvelopeSealer
 import com.aether.core.sync.testing.TestTransactions
 import com.google.protobuf.ByteString
 import java.time.Instant
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -178,6 +180,30 @@ class OwnDeviceCopyTest {
         val afterId = id()
         applyOn(bob, open(bob, seal(text("sorry"), listOf(bob.userId), afterId).copyFor(bob)))
         assertEquals(chat.id, bob.db.messageDao().get(afterId)!!.chatId)
+    }
+
+    @Test
+    fun `a stranger's first message opens a message request, a contact's opens a chat`() = runBlocking {
+        network.connectAll()
+        val at = Instant.ofEpochMilli(SENT_AT)
+        bob.db.userDao().upsert(UserEntity(id = alice.userId, displayName = "Alice", isContact = false, createdAt = at, updatedAt = at))
+        applyOn(bob, open(bob, seal(text("hi, we met at the conference"), listOf(bob.userId)).copyFor(bob)))
+        val request = bob.db.chatDao().findDirectChat(alice.userId)!!
+        assertTrue("not in the address book: a request", request.isRequest)
+        assertTrue(bob.db.chatDao().observeChatList(archived = false, includeLocked = false).first().none { it.chat.id == request.id })
+        assertEquals(listOf(request.id), bob.db.chatDao().observeRequests().first().map { it.chat.id })
+
+        bob.db.chatDao().acceptRequest(request.id, at)
+        assertTrue(bob.db.chatDao().observeChatList(archived = false, includeLocked = false).first().any { it.chat.id == request.id })
+
+        val fromBob = SessionEnvelopeSealer(bob.sessions, bob.db.deviceDao(), bob.credentials, testCompressor)
+        val payload = OutboxPayload.Envelope(envelopeId = id(), recipients = listOf(alice.userId), content = text("hey"))
+        val toAlice2 = (fromBob.seal(payload) as SealResult.Sealed).envelopes.single {
+            it.recipient.toUlidOrNull().toString() == alice.userId && it.recipientDevice == alice2.address.deviceId
+        }.toBuilder().setSenderUser(ByteString.copyFrom(Ulid.parse(bob.userId).toBytes()))
+            .setSenderDevice(bob.address.deviceId).setServerTs(SENT_AT).build()
+        applyOn(alice2, open(alice2, toAlice2))
+        assertFalse("a contact's chat goes straight to the inbox", alice2.db.chatDao().findDirectChat(bob.userId)!!.isRequest)
     }
 
     private companion object {
