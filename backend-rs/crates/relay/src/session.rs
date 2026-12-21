@@ -2,7 +2,7 @@
 //! multiplexed on one task.
 
 use crate::budget::Bucket;
-use crate::bus::{Delivery, REVOKE_MARKER};
+use crate::bus::{Delivery, REVOKE_MARKER, Subscription};
 use crate::conn::{Closed, Conn, Inbound};
 use crate::{Relay, calls, pb};
 use aether_core::{Principal, Ulid};
@@ -13,6 +13,7 @@ use bytes::Bytes;
 use std::collections::{HashSet, VecDeque};
 use std::hash::{BuildHasherDefault, Hasher};
 use std::sync::Arc;
+use tokio::time::Instant;
 
 const DRAIN_PAGE: usize = 100;
 const MAX_SYNC_LIMIT: usize = 500;
@@ -148,6 +149,11 @@ pub(crate) struct Session<'a> {
     draining: bool,
     scratch: Vec<u8>,
     budget: Bucket,
+    /// When this session last heard from the device.
+    heard: Instant,
+    /// When the oldest stored delivery since then was written; `None` while there is nothing to confirm (or the device
+    /// was already woken about it).
+    unconfirmed: Option<Instant>,
 }
 
 /// Initial catch-up progress.
@@ -161,35 +167,62 @@ enum Event {
     In(Inbound),
     Drain,
     Stop,
+    /// Nothing was heard from the device by the deadline of [`Session::deadline`].
+    Silent,
 }
 
-pub(crate) async fn run(relay: &Relay, p: Principal, mut conn: Conn) {
-    // Subscribe before the drain starts (§6.5): nothing published after this point can be missed.
-    let mut live = relay.bus.subscribe(p.user_id, p.device_id);
+/// Runs one session. `live` was subscribed before the drain starts (§6.5): nothing published since can be missed.
+pub(crate) async fn run(relay: &Relay, p: Principal, mut live: Subscription, mut conn: Conn) {
     if let Some(w) = relay.waker.get() {
         w.cancel(p.user_id, p.device_id);
     }
     let mut stop = relay.stop.subscribe();
     let limits = relay.send_limits();
     let budget = relay.parked.resume(p.user_id, p.device_id, limits, relay.clock.now_ms());
-    let mut s = Session { relay, p, seq: 0, seen: Seen::default(), draining: true, scratch: Vec::new(), budget };
+    let mut s = Session {
+        relay,
+        p,
+        seq: 0,
+        seen: Seen::default(),
+        draining: true,
+        scratch: Vec::new(),
+        budget,
+        heard: Instant::now(),
+        unconfirmed: None,
+    };
     let mut catchup = Some(Catchup { after: 0, sent: 0 });
     let end = loop {
         if *stop.borrow() {
             break Box::pin(s.restarting(&mut conn)).await;
+        }
+        if live.revoked() {
+            break Box::pin(s.revoked(&mut conn)).await;
+        }
+        if catchup.is_none() && live.rx.is_empty() && live.take_lagged() {
+            // The channel overflowed: what it dropped is in the mailbox. Frames sent but not yet acknowledged go out
+            // again; the device drops them by id, as after a reconnect.
+            s.draining = true;
+            s.seen.hold_until(i64::MAX);
+            catchup = Some(Catchup { after: 0, sent: 0 });
         }
         let ev = tokio::select! {
             d = live.rx.recv() => Event::Live(d),
             i = conn.read() => Event::In(i),
             () = std::future::ready(()), if catchup.is_some() => Event::Drain,
             _ = stop.changed() => Event::Stop,
+            () = tokio::time::sleep_until(s.deadline()) => Event::Silent,
         };
+        if matches!(ev, Event::In(_)) {
+            s.heard = Instant::now();
+            s.unconfirmed = None;
+        }
         // Handlers are boxed: this future lives as long as the connection, and inlined it would reserve room for the
         // deepest handler (a send through the store) in every idle session.
         let step = match ev {
             Event::Live(Some(d)) => Box::pin(s.deliver(&mut conn, Arc::unwrap_or_clone(d))).await,
             Event::Stop => Err(Box::pin(s.restarting(&mut conn)).await),
             Event::Live(None) => Err(End::Transport(None, false)),
+            Event::Silent => s.silent(),
             Event::In(Inbound::Frame(raw)) => Box::pin(s.on_frame(&mut conn, &raw)).await.map_err(End::from),
             Event::In(Inbound::Ping(p)) => Box::pin(conn.pong(&p)).await.map_err(End::from),
             Event::In(Inbound::End(reply)) => {
@@ -217,6 +250,9 @@ pub(crate) async fn run(relay: &Relay, p: Principal, mut conn: Conn) {
         }
     };
     drop(live);
+    if matches!(end, End::Transport(..)) && !*stop.borrow() {
+        relay.wake_if_pending(p);
+    }
     relay.parked.park(p.user_id, p.device_id, s.budget, limits, relay.clock.now_ms());
     match end {
         End::Transport(reply, peer_closed) => Box::pin(conn.close(reply, peer_closed)).await,
@@ -241,7 +277,8 @@ impl Session<'_> {
         }
         buf.push(0x08);
         pb::put_varint(buf, u64::from(self.seq));
-        let r = conn.write(self.relay.codec, buf).await;
+        let limit = self.relay.liveness().write;
+        let r = tokio::time::timeout(limit, conn.write(self.relay.codec, buf)).await.unwrap_or(Err(Closed));
         if self.scratch.capacity() > 64 << 10 {
             self.scratch = Vec::new();
         }
@@ -256,16 +293,43 @@ impl Session<'_> {
         End::Transport(Some((crate::ws::CLOSE_SERVICE_RESTART, "service restart".into())), false)
     }
 
+    /// The device's registration ended while it was connected.
+    async fn revoked(&mut self, conn: &mut Conn) -> End {
+        let _ = self.write_raw(conn, &error_frame(Code::Unauthorized, "device registration ended", 0), None).await;
+        End::Revoked
+    }
+
+    /// When silence from the device next means something.
+    fn deadline(&self) -> Instant {
+        let l = self.relay.liveness();
+        let idle = self.heard + l.idle;
+        self.unconfirmed.map_or(idle, |t| idle.min(t + l.ack_wait))
+    }
+
+    /// The device missed a deadline: past the idle limit the connection is dead; before that, a stored delivery went
+    /// unanswered, so the device is woken by push too and the session stays (a slow link may still get there).
+    fn silent(&mut self) -> Result<(), End> {
+        self.unconfirmed = None;
+        if self.heard.elapsed() >= self.relay.liveness().idle {
+            return Err(End::Transport(None, false));
+        }
+        self.relay.wake(self.p.user_id, &[self.p.device_id]);
+        Ok(())
+    }
+
     /// §4.5: a live or drained delivery.
     async fn deliver(&mut self, conn: &mut Conn, d: Delivery) -> Result<(), End> {
         if d.message_id == REVOKE_MARKER && d.frame.is_empty() {
-            let _ = self.write_raw(conn, &error_frame(Code::Unauthorized, "account deleted", 0), None).await;
-            return Err(End::Revoked);
+            return Err(self.revoked(conn).await);
         }
         if !self.seen.mark(&d.message_id, self.relay.clock.now_ms()) {
             return Ok(());
         }
-        self.write_raw(conn, &d.frame, None).await.map_err(End::from)
+        self.write_raw(conn, &d.frame, None).await.map_err(End::from)?;
+        if !d.message_id.is_zero() && self.unconfirmed.is_none() {
+            self.unconfirmed = Some(Instant::now());
+        }
+        Ok(())
     }
 
     async fn deliver_fail(&mut self, conn: &mut Conn, d: Delivery) -> Result<(), Fail> {
@@ -457,7 +521,8 @@ impl Session<'_> {
             sender_user: Bytes::copy_from_slice(&self.p.user_id.0),
             ts: self.now() as u64,
         };
-        let f = Bytes::from(frame(server_frame::Body::Ack(receipt)));
+        let id = Ulid::new();
+        let f = Bytes::from(with_mailbox_id(frame(server_frame::Body::Ack(receipt)), id));
         let mut targets = Vec::with_capacity(2);
         for t in [sender, self.p.user_id] {
             if targets.iter().any(|(u, _)| *u == t) {
@@ -470,7 +535,7 @@ impl Session<'_> {
         }
         // The sender's copy and the reader's other devices' copy share one id and one mailbox commit (dedup keys
         // are per device).
-        self.relay.route_many(&targets, Ulid::new(), &f, 0, 0).await?;
+        self.relay.route_many(&targets, id, &f, 0, 0).await?;
         Ok(vec![Vec::new()])
     }
 
@@ -676,7 +741,7 @@ impl Relay {
         }
         // Go counts every publish the bus accepted (all of them), not live receivers.
         let delivered = devices.len() as u32;
-        // Only stored messages are worth a wake-up: live-only traffic (typing, ringing) is gone by the time the
+        // Only stored frames are worth a wake-up: live-only traffic (typing) is gone by the time the
         // device connects.
         if queued > 0
             && let Some(w) = self.waker.get()
@@ -684,6 +749,26 @@ impl Relay {
             wake_missed(&**w, &self.store, user, &missed);
         }
         (delivered, queued)
+    }
+
+    /// Sends a push wake-up to those of `user`'s `devices` that registered an endpoint.
+    fn wake(&self, user: Ulid, devices: &[u8]) {
+        if let Some(w) = self.waker.get() {
+            wake_missed(&**w, &self.store, user, devices);
+        }
+    }
+
+    /// A session ended: whatever it was handed and never confirmed is still in the mailbox, and was published to a
+    /// live session, so no push was sent for it. Wakes the device unless it is already back.
+    fn wake_if_pending(&self, p: Principal) {
+        if self.bus.is_online(p.user_id, p.device_id) {
+            return;
+        }
+        match self.store.pending(p.user_id, p.device_id, 0, self.clock.now_ms(), 1) {
+            Ok(left) if left.is_empty() => {}
+            Ok(_) => self.wake(p.user_id, &[p.device_id]),
+            Err(e) => tracing::warn!(error = %e, "relay: mailbox check after a session failed"),
+        }
     }
 }
 
@@ -745,6 +830,12 @@ fn ulid(b: &[u8]) -> Ulid {
 /// A serialized `ServerFrame` with only `body` set (no seq, no ack).
 pub(crate) fn frame(body: server_frame::Body) -> Vec<u8> {
     wire::ServerFrame { body: Some(body), ..Default::default() }.encode_to_vec()
+}
+
+/// Adds `ServerFrame.mailbox_id` to a serialized frame whose body has no id the device could acknowledge.
+pub(crate) fn with_mailbox_id(mut frame: Vec<u8>, id: Ulid) -> Vec<u8> {
+    pb::put_bytes(&mut frame, 14, &id.0);
+    frame
 }
 
 pub(crate) fn error_frame(code: Code, message: &str, ref_seq: u32) -> Vec<u8> {

@@ -633,3 +633,36 @@ async fn prekey_fetches_of_another_user_are_budgeted() {
     assert_eq!(fetch(&m_t).await.status, 200);
     assert_eq!(fetch(&m_t).await.status, 429);
 }
+
+#[derive(Default)]
+struct Revoked(std::sync::Mutex<Vec<(Ulid, Vec<u8>)>>);
+
+impl aether_auth::SessionRevoker for Revoked {
+    fn revoke(&self, user: Ulid, devices: &[u8]) {
+        self.0.lock().expect("lock").push((user, devices.to_vec()));
+    }
+}
+
+#[tokio::test]
+async fn replacing_or_removing_a_device_ends_its_live_sessions() {
+    let e = env();
+    let log = Arc::new(Revoked::default());
+    e.svc.set_revoker(log.clone());
+    let a = register(&e, "+14155550177", 1).await;
+    let id = Ulid::parse(&a.user).expect("ulid");
+    let t = token(&e, &a).await;
+    let k = SigningKey::from_bytes(&[51; 32]);
+    let companion = json!({"auth_key": b64::encode(k.verifying_key().as_bytes()), "registration_id": 5});
+    assert_eq!(e.post("/v1/devices", Some(&t), companion).await.status, 201);
+    log.0.lock().expect("lock").clear();
+
+    assert_eq!(e.call("DELETE", "/v1/devices/2", Some(&t), vec![]).await.status, 204);
+    assert_eq!(*log.0.lock().expect("lock"), vec![(id, vec![2])]);
+    log.0.lock().expect("lock").clear();
+
+    // The same number registers on a new phone: every session of the old installation ends.
+    e.clock.advance(Duration::from_secs(31));
+    let b = register(&e, "+14155550177", 9).await;
+    assert_eq!(b.user, a.user);
+    assert_eq!(*log.0.lock().expect("lock"), vec![(id, vec![1, 2, 3, 4, 5, 6])]);
+}

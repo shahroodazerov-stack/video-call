@@ -1,6 +1,6 @@
 //! 1:1 call signalling routed through the relay (contract 03 §11, Go `calls.Signaler`).
 
-use crate::session::{Fail, error_frame, frame};
+use crate::session::{Fail, error_frame, frame, with_mailbox_id};
 use crate::{Relay, pb};
 use aether_core::{Principal, Ulid};
 use aether_proto::Message;
@@ -9,6 +9,9 @@ use bytes::Bytes;
 
 const MAX_CALL_ID: usize = 64;
 const REASON_ANSWERED_ELSEWHERE: i32 = 6;
+/// How long call set-up is worth delivering. The callee rings for 45 s; an offer that reaches a phone later than this
+/// would ring for a caller who has given up (the stored hangup then tells it about the missed call).
+const SETUP_TTL_MS: i64 = 60_000;
 
 const BAD_SIGNAL: (Code, &str) = (Code::BadFrame, "calls: malformed call signal");
 const UNKNOWN_CALLEE: (Code, &str) = (Code::UnknownRecipient, "calls: unknown callee or device");
@@ -70,22 +73,33 @@ pub(crate) async fn handle(
     if targets.is_empty() {
         return err(UNKNOWN_CALLEE);
     }
-    let msg_id = match &sig.payload {
-        Some(call_signal::Payload::Offer(o)) if !o.sdp.is_empty() || !o.sealed.is_empty() => Ulid([0; 16]),
-        Some(call_signal::Payload::Answer(a)) if !a.sdp.is_empty() || !a.sealed.is_empty() => Ulid([0; 16]),
-        Some(call_signal::Payload::Ice(i)) if !i.candidates.is_empty() || !i.sealed.is_empty() => Ulid([0; 16]),
-        Some(call_signal::Payload::IceRestart(r)) if !r.sdp.is_empty() || !r.sealed.is_empty() => Ulid([0; 16]),
-        Some(call_signal::Payload::Ringing(_)) => Ulid([0; 16]),
-        // Stored so an offline device can record the missed call.
-        Some(call_signal::Payload::Hangup(_)) => Ulid::new(),
+    let setup_expires = relay.clock.now_ms() + SETUP_TTL_MS;
+    // (mailbox id, expiry). Set-up is stored for a minute: that is what wakes a sleeping phone to ring, and what a
+    // phone that changes networks mid-call catches up on.
+    let (msg_id, expires_at) = match &sig.payload {
+        Some(call_signal::Payload::Offer(o)) if !o.sdp.is_empty() || !o.sealed.is_empty() => {
+            (Ulid::new(), setup_expires)
+        }
+        Some(call_signal::Payload::Answer(a)) if !a.sdp.is_empty() || !a.sealed.is_empty() => {
+            (Ulid::new(), setup_expires)
+        }
+        Some(call_signal::Payload::Ice(i)) if !i.candidates.is_empty() || !i.sealed.is_empty() => {
+            (Ulid::new(), setup_expires)
+        }
+        Some(call_signal::Payload::IceRestart(r)) if !r.sdp.is_empty() || !r.sealed.is_empty() => {
+            (Ulid::new(), setup_expires)
+        }
+        Some(call_signal::Payload::Ringing(_)) => (Ulid([0; 16]), 0),
+        // Kept as long as any message, so a device that was off for days can still record the missed call.
+        Some(call_signal::Payload::Hangup(_)) => (Ulid::new(), 0),
         _ => return err(BAD_SIGNAL),
     };
     let answered = matches!(sig.payload, Some(call_signal::Payload::Answer(_)));
     let call_id = sig.call_id.clone();
-    let out = call_frame(raw, sig, p);
-    relay.route(to, &targets, msg_id, out, 0, 0).await?;
+    let out = call_frame(raw, sig, p, msg_id);
+    relay.route(to, &targets, msg_id, out, 0, expires_at).await?;
     if answered {
-        // Stop the answering user's other devices from ringing (live only).
+        // Stop the answering user's other devices from ringing, including one the stored offer is still waking.
         let mine = relay.devices_of(p.user_id, 0, Some(p))?;
         if !mine.is_empty() {
             let hangup = wire::CallSignal {
@@ -98,15 +112,17 @@ pub(crate) async fn handle(
                     reason: REASON_ANSWERED_ELSEWHERE,
                 })),
             };
-            let f = Bytes::from(frame(server_frame::Body::Call(hangup)));
-            relay.route(p.user_id, &mine, Ulid([0; 16]), f, 0, 0).await?;
+            let id = Ulid::new();
+            let f = Bytes::from(with_mailbox_id(frame(server_frame::Body::Call(hangup)), id));
+            relay.route(p.user_id, &mine, id, f, 0, setup_expires).await?;
         }
     }
     Ok(vec![Vec::new()])
 }
 
-/// `ServerFrame{call: sig'}` with `from_user`/`from_device` restamped to the sender.
-fn call_frame(raw: Option<&[u8]>, sig: wire::CallSignal, p: Principal) -> Bytes {
+/// `ServerFrame{call: sig', mailbox_id}` with `from_user`/`from_device` restamped to the sender; `id` is zero for a
+/// frame that is not stored.
+fn call_frame(raw: Option<&[u8]>, sig: wire::CallSignal, p: Principal, id: Ulid) -> Bytes {
     let mut inner = Vec::with_capacity(raw.map_or(0, <[u8]>::len) + 24);
     if !raw.is_some_and(|r| pb::copy_without(r, &[2, 3], &mut inner)) {
         inner.clear();
@@ -114,8 +130,8 @@ fn call_frame(raw: Option<&[u8]>, sig: wire::CallSignal, p: Principal) -> Bytes 
     }
     pb::put_bytes(&mut inner, 2, &p.user_id.0);
     pb::put_uint(&mut inner, 3, u64::from(p.device_id));
-    let mut out = Vec::with_capacity(inner.len() + 6);
+    let mut out = Vec::with_capacity(inner.len() + 24);
     pb::put_len(&mut out, 5, inner.len());
     out.extend_from_slice(&inner);
-    Bytes::from(out)
+    Bytes::from(if id.is_zero() { out } else { with_mailbox_id(out, id) })
 }

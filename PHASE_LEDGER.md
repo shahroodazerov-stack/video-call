@@ -365,3 +365,4 @@ contain its own hash).
 | R149 | 200 | Local agent worktrees (`.claude/worktrees/`) are git-ignored so they cannot be committed by accident | DONE | .gitignore | `git status` clean | pending |
 | R150 | 159 | Call history and group member pages off the main thread | DONE | CallHistoryViewModel.kt, GroupInfoViewModel.kt, CallHistoryViewModelTest.kt | gate feature:calls, feature:groups → exit 0 | pending |
 | R151 | 136 | Media viewer checks the file on the IO dispatcher | DONE | MediaViewerViewModel.kt, MediaViewerViewModelTest.kt | gate feature:chat → exit 0 | pending |
+| R152 | 019 | Gateway sessions end with their registration, dead sessions wake the phone, call set-up is stored | DONE | relay/src/{bus,session,calls,lib}.rs, auth/src/handlers.rs, aether_wire.proto | cargo test --workspace → 333 passed; clippy -D warnings clean; go test ./... → ok | pending |

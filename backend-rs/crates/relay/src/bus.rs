@@ -1,13 +1,14 @@
 //! The live bus (contract 03 §8.1): per-device fan-out of frames to the sessions of this process.
 //!
 //! Single-replica by design — the whole gateway runs on one box — so the bus is a sharded map of bounded channels.
-//! A full channel drops the delivery (the mailbox still holds every persisted frame; only ephemeral ones are lost),
-//! exactly like Go's `MemoryBus`; publishing never blocks a sender behind a slow reader.
+//! A full channel drops the delivery and marks the session as lagging: once it has worked through its channel it reads
+//! the mailbox again (every persisted frame is still there; only ephemeral ones are lost). Publishing never blocks a
+//! sender behind a slow reader.
 
 use aether_core::Ulid;
 use bytes::Bytes;
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use tokio::sync::mpsc;
 
@@ -24,13 +25,29 @@ pub struct Delivery {
     pub frame: Bytes,
 }
 
-/// The revoke marker: an empty delivery with this id ends a session (account deletion, §10).
+/// The revoke marker: an empty delivery with this id ends a session (account deletion §10, device removal, a new
+/// registration of the account).
 pub const REVOKE_MARKER: Ulid = Ulid([0xff; 16]);
 
 type Key = (Ulid, u8);
 /// Channels carry an `Arc`: tokio allocates a channel's slots 32 at a time, so every idle session holds 32 slots, and
 /// at 8 bytes instead of 48 that block is 1.3 KiB smaller. One allocation per publish is shared by all subscribers.
-type Subscribers = Vec<(u64, mpsc::Sender<Arc<Delivery>>)>;
+type Subscribers = Vec<Subscriber>;
+
+struct Subscriber {
+    id: u64,
+    tx: mpsc::Sender<Arc<Delivery>>,
+    flags: Arc<Flags>,
+}
+
+/// What a session must learn even when its channel is full.
+#[derive(Default)]
+struct Flags {
+    /// A stored delivery was dropped: the mailbox holds frames this session was never handed.
+    lagged: AtomicBool,
+    /// The device's registration ended.
+    revoked: AtomicBool,
+}
 
 /// In-process bus.
 pub struct Bus {
@@ -58,17 +75,45 @@ impl Bus {
         true
     }
 
-    /// Like [`Bus::publish`], returning whether the device had a live subscriber (a session to deliver to).
+    /// Like [`Bus::publish`], returning whether a live session took the delivery. A session whose channel is full is
+    /// not reading (a slow link, or a phone that is gone), so it does not count: the caller wakes the device instead.
     pub fn publish_live(&self, user: Ulid, device: u8, d: &Delivery) -> bool {
         let key = (user, device);
         let shard = self.shard(&key).lock().unwrap_or_else(|e| e.into_inner());
         let Some(subs) = shard.get(&key) else { return false };
         let shared = Arc::new(d.clone());
-        for (_, tx) in subs {
-            // A full channel drops (the mailbox still holds it); a closed one is about to unsubscribe.
-            let _ = tx.try_send(shared.clone());
+        let mut taken = false;
+        for s in subs {
+            // A closed channel is about to unsubscribe.
+            match s.tx.try_send(shared.clone()) {
+                Ok(()) => taken = true,
+                Err(mpsc::error::TrySendError::Full(d)) if !d.message_id.is_zero() => {
+                    s.flags.lagged.store(true, Ordering::Release);
+                    // The session looks at the flag when its channel is empty. If it emptied it before the flag was
+                    // set, this send succeeds and wakes it; otherwise there is still something queued to wake it.
+                    taken |= s.tx.try_send(d).is_ok();
+                }
+                Err(_) => {}
+            }
         }
-        !subs.is_empty()
+        taken
+    }
+
+    /// Ends the live sessions of `(user, device)`, however far behind they are.
+    pub fn revoke(&self, user: Ulid, device: u8) {
+        let key = (user, device);
+        let shard = self.shard(&key).lock().unwrap_or_else(|e| e.into_inner());
+        let marker = Arc::new(Delivery { message_id: REVOKE_MARKER, frame: Bytes::new() });
+        for s in shard.get(&key).into_iter().flatten() {
+            s.flags.revoked.store(true, Ordering::Release);
+            let _ = s.tx.try_send(marker.clone());
+        }
+    }
+
+    /// Whether `(user, device)` has any session.
+    pub fn is_online(&self, user: Ulid, device: u8) -> bool {
+        let key = (user, device);
+        self.shard(&key).lock().unwrap_or_else(|e| e.into_inner()).contains_key(&key)
     }
 
     /// Subscribes to `(user, device)`; deliveries published after this returns are received until the
@@ -77,8 +122,10 @@ impl Bus {
         let (tx, rx) = mpsc::channel(SUBSCRIBER_CAPACITY);
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         let key = (user, device);
-        self.shard(&key).lock().unwrap_or_else(|e| e.into_inner()).entry(key).or_default().push((id, tx));
-        Subscription { bus: self.clone(), key, id, rx }
+        let flags = Arc::new(Flags::default());
+        let sub = Subscriber { id, tx, flags: flags.clone() };
+        self.shard(&key).lock().unwrap_or_else(|e| e.into_inner()).entry(key).or_default().push(sub);
+        Subscription { bus: self.clone(), key, id, flags, rx }
     }
 
     /// Number of live subscriptions (tests and metrics).
@@ -95,14 +142,27 @@ pub struct Subscription {
     bus: Arc<Bus>,
     key: Key,
     id: u64,
+    flags: Arc<Flags>,
     pub rx: mpsc::Receiver<Arc<Delivery>>,
+}
+
+impl Subscription {
+    /// Whether stored deliveries were dropped since the last call.
+    pub fn take_lagged(&self) -> bool {
+        self.flags.lagged.load(Ordering::Acquire) && self.flags.lagged.swap(false, Ordering::AcqRel)
+    }
+
+    /// Whether the device's registration ended ([`Bus::revoke`]).
+    pub fn revoked(&self) -> bool {
+        self.flags.revoked.load(Ordering::Acquire)
+    }
 }
 
 impl Drop for Subscription {
     fn drop(&mut self) {
         let mut shard = self.bus.shard(&self.key).lock().unwrap_or_else(|e| e.into_inner());
         if let Some(subs) = shard.get_mut(&self.key) {
-            subs.retain(|(id, _)| *id != self.id);
+            subs.retain(|s| s.id != self.id);
             if subs.is_empty() {
                 shard.remove(&self.key);
             }

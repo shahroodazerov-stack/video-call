@@ -60,6 +60,10 @@ message ServerFrame {
   }
   // ClientFrame.seq values this frame acknowledges at the transport level.
   repeated uint32 ack_seq = 13 [packed = true];
+  // 16-byte mailbox id of a stored `ack` or `call` body: these bodies carry no id of their own, and the device deletes
+  // the row by acknowledging this id (AckBatch SERVER_DELIVERY) once it has handled the frame. Empty for live-only
+  // frames; `deliver` bodies are acknowledged by their message id.
+  bytes mailbox_id = 14;
 }
 
 message Ping {
