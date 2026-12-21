@@ -1,6 +1,7 @@
 package com.aether.core.media.transfer
 
 import com.aether.core.common.id.Ulid
+import com.aether.core.common.media.MediaRetention
 import com.aether.core.common.time.FakeClock
 import com.aether.core.database.model.ChunkState
 import com.aether.core.database.model.TransferState
@@ -193,6 +194,18 @@ class ResumableMediaUploaderTest {
         assertEquals(original.mediaId, dup.mediaId)
         assertArrayEquals(original.mediaKey, dup.mediaKey)
         assertArrayEquals(original.manifestRoot, dup.manifestRoot)
+    }
+
+    @Test
+    fun anUploadNearItsServerExpiryIsNotReusedForAnIdenticalFile() = runTest {
+        val bytes = ByteArray(MediaChunking.PLAINTEXT_CHUNK + 7).also { Random(4).nextBytes(it) }
+        val original = uploader().upload(fixture.newOutgoingAttachment(tmp.newFile().apply { writeBytes(bytes) }))
+        clock.advanceBy(MediaRetention.REUSE_WINDOW_MILLIS)
+        server.patchOffsets.clear()
+        val again = uploader().upload(fixture.newOutgoingAttachment(tmp.newFile().apply { writeBytes(bytes) }))
+        assertFalse(again.deduplicated)
+        assertTrue(server.patchOffsets.isNotEmpty())
+        assertTrue(original.mediaId != again.mediaId)
     }
 
     @Test

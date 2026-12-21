@@ -5,6 +5,7 @@ import androidx.paging.PagingConfig
 import androidx.paging.PagingData
 import com.aether.core.common.dispatchers.AetherDispatchers
 import com.aether.core.common.id.Ulid
+import com.aether.core.common.media.MediaRetention
 import com.aether.core.common.time.Clock
 import com.aether.core.database.DatabaseTransactionRunner
 import com.aether.core.database.dao.ChatDao
@@ -36,6 +37,7 @@ import com.aether.core.sync.crdt.HybridLogicalClock
 import com.aether.core.sync.crdt.LocalOperations
 import com.aether.core.sync.outbox.OutboxProcessor
 import com.aether.core.sync.selfsync.AccountStateSync
+import java.io.File
 import java.time.Instant
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -462,10 +464,17 @@ class RoomMessageRepository @Inject constructor(
                     hlc = HybridLogicalClock.of(id),
                 )
                 val attachments = original.orderedAttachments.map { a ->
+                    // An upload near the end of its server retention would reach the recipient already gone: send the
+                    // local copy again instead (a fresh upload under a fresh key).
+                    val reupload = a.remoteId != null && !MediaRetention.isReusable(a.remoteId, at.toEpochMilli()) &&
+                        withContext(dispatchers.io) { a.localPath?.let { File(it).isFile } == true }
+                    val remoteId = if (reupload) null else a.remoteId
                     a.copy(
                         id = hlc.nextOperationId(),
                         messageId = id,
-                        transferState = if (a.remoteId != null) TransferState.UPLOADED else TransferState.PENDING_UPLOAD,
+                        remoteId = remoteId,
+                        mediaKey = if (reupload) null else a.mediaKey,
+                        transferState = if (remoteId != null) TransferState.UPLOADED else TransferState.PENDING_UPLOAD,
                         transferredBytes = 0,
                         createdAt = at,
                         updatedAt = at,

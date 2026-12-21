@@ -3,6 +3,7 @@ package com.aether.core.media.transfer.upload
 import com.aether.core.common.dispatchers.AetherDispatchers
 import com.aether.core.common.id.Ulid
 import com.aether.core.common.log.SafeLogger
+import com.aether.core.common.media.MediaRetention
 import com.aether.core.common.time.Clock
 import com.aether.core.common.wipe
 import com.aether.core.crypto.media.EncryptedChunk
@@ -270,7 +271,7 @@ class ResumableMediaUploader @Inject constructor(
     private suspend fun dedupCandidate(entity: AttachmentEntity, sha: ByteArray, length: Long): AttachmentEntity? =
         dao.findUploadedBySha256(sha)?.takeIf {
             it.id != entity.id && it.transferState == TransferState.UPLOADED && it.mediaKey != null && it.sizeBytes == length &&
-                it.totalChunks > 0
+                it.totalChunks > 0 && MediaRetention.isReusable(it.remoteId, clock.nowMillis())
         }
 
     private suspend fun adoptDuplicate(entity: AttachmentEntity, original: AttachmentEntity, sha: ByteArray): UploadedMedia {

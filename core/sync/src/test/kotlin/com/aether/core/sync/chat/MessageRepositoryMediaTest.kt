@@ -1,16 +1,19 @@
 package com.aether.core.sync.chat
 
 import com.aether.core.common.id.Ulid
+import com.aether.core.common.media.MediaRetention
 import com.aether.core.database.entity.ChatEntity
 import com.aether.core.database.entity.MessageEntity
 import com.aether.core.database.model.AttachmentKind
 import com.aether.core.database.model.MessageStatus
 import com.aether.core.database.model.MessageType
 import com.aether.core.database.model.TransferState
+import com.aether.core.database.model.toImmutableBytes
 import com.aether.core.database.relation.MessageBundle
 import com.aether.core.sync.crdt.HybridLogicalClock
 import com.aether.core.sync.testing.ChatHarness
 import com.aether.core.sync.testing.Fixtures
+import java.io.File
 import java.time.Duration
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -119,6 +122,40 @@ class MessageRepositoryMediaTest {
         assertEquals(TransferState.UPLOADED, uploadedCopy.attachments.single().transferState)
         assertTrue(copies.all { it.message.chatId == other.id && it.message.isOutgoing })
         assertEquals(listOf(uploadedCopy.message.id), outboxRows(other.id).map { it.id })
+    }
+
+    @Test
+    fun forwardingMediaNearItsServerExpiryUploadsTheLocalCopyAgain(): Unit = runBlocking {
+        seed()
+        val other = h.fx.chat(peer = OTHER).also {
+            h.db.userDao().upsert(h.fx.user(OTHER))
+            h.db.chatDao().insert(it)
+        }
+        val local = File.createTempFile("old", ".webp").apply { writeBytes(ByteArray(16)) }
+        val kept = repo.send(chat.id, OutgoingContent.Media(listOf(image(local.absolutePath)))).messageId
+        val gone = repo.send(chat.id, OutgoingContent.Media(listOf(image("/tmp/deleted-long-ago.webp")))).messageId
+        listOf(kept, gone).forEach { id ->
+            val a = h.db.messageDao().getWithRelations(id)!!.attachments.single()
+            h.db.attachmentDao().upsert(
+                a.copy(
+                    remoteId = h.fx.ulids.next().toString(),
+                    mediaKey = ByteArray(32).toImmutableBytes(),
+                    transferState = TransferState.UPLOADED,
+                ),
+            )
+        }
+        h.clock.advanceBy(MediaRetention.REUSE_WINDOW_MILLIS)
+
+        val result = repo.forward(listOf(kept, gone), listOf(other.id), hideSender = false)
+        val copies = result.messageIds.map { h.db.messageDao().getWithRelations(it)!!.attachments.single() }
+        val reuploaded = copies.single { it.localPath == local.absolutePath }
+        assertNull("the old object is not handed on", reuploaded.remoteId)
+        assertNull("a fresh key is generated for the new upload", reuploaded.mediaKey)
+        assertEquals(TransferState.PENDING_UPLOAD, reuploaded.transferState)
+        assertEquals(listOf(reuploaded.id), result.pendingUploads)
+        val withoutCopy = copies.single { it.localPath != local.absolutePath }
+        assertNotNull("without a local copy the pointer is all there is", withoutCopy.remoteId)
+        local.delete()
     }
 
     @Test
