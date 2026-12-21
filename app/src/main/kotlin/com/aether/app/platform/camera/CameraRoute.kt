@@ -46,6 +46,7 @@ import com.aether.core.media.camera.CameraCaptureEngine
 import com.aether.core.media.camera.CapturedShot
 import com.aether.core.media.circle.VideoCircleController
 import com.aether.core.media.circle.VideoCircleRecorderOverlay
+import com.aether.core.media.editor.PhotoEditorRenderer
 import com.aether.core.media.pipeline.PreparedVideo
 import com.aether.core.media.thumbnail.ThumbnailLoader
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -64,6 +65,7 @@ class CameraViewModel @Inject constructor(
     val engine: CameraCaptureEngine,
     val thumbnails: ThumbnailLoader,
     val circles: VideoCircleController,
+    val editor: PhotoEditorRenderer,
     private val pending: PendingShareStore,
     private val sender: SharedContentSender,
     @ApplicationScope private val appScope: CoroutineScope,
@@ -140,6 +142,7 @@ fun CameraRoute(onNavigate: (AetherDestination) -> Unit, onBack: () -> Unit) {
                 next?.let(onNavigate)
             },
             onClose = onBack,
+            editor = viewModel.editor,
         )
     } else {
         CameraPermissionRationale(

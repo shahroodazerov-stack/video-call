@@ -1,5 +1,6 @@
 package com.aether.core.media.camera
 
+import android.net.Uri
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -41,6 +42,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -54,12 +56,15 @@ import com.aether.core.designsystem.icon.AetherIcon
 import com.aether.core.designsystem.icon.AetherIcons
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.media.R
+import com.aether.core.media.editor.PhotoEditorRenderer
+import com.aether.core.media.editor.PhotoEditorScreen
 import com.aether.core.media.thumbnail.MediaThumbnail
 import com.aether.core.media.thumbnail.ThumbnailLoader
 import com.aether.core.media.voice.formatVoiceDuration
 import java.io.IOException
 import java.util.Locale
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -76,6 +81,7 @@ fun AetherCameraScreen(
     onSend: (ImmutableList<CapturedShot>) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    editor: PhotoEditorRenderer? = null,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -84,6 +90,7 @@ fun AetherCameraScreen(
         PreviewView(context).apply { scaleType = PreviewView.ScaleType.FILL_CENTER }
     }
     var carousel by remember { mutableStateOf(ShotCarousel()) }
+    var editing by remember { mutableStateOf<Int?>(null) }
     LaunchedEffect(engine) { engine.bind(lifecycleOwner, previewView.surfaceProvider) }
     DisposableEffect(engine) { onDispose { engine.unbind() } }
     val state by engine.state.collectAsStateWithLifecycle()
@@ -125,6 +132,8 @@ fun AetherCameraScreen(
                     onSelect = { carousel = carousel.select(it) },
                     onRemove = { carousel = carousel.remove(it) },
                 )
+                val selectedShot = carousel.shots.getOrNull(carousel.selected)
+                if (editor != null && selectedShot != null && !selectedShot.isVideo) EditChip { editing = carousel.selected }
             }
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 24.dp),
@@ -167,7 +176,58 @@ fun AetherCameraScreen(
                 }
             }
         }
+        val index = editing
+        val shot = index?.let { carousel.shots.getOrNull(it) }
+        if (editor != null && index != null && shot != null) {
+            ShotEditor(shot, editor, scope, onClose = { editing = null }) { edited -> carousel = carousel.replace(index, edited) }
+        }
     }
+}
+
+@Composable
+private fun EditChip(onClick: () -> Unit) {
+    val colors = AetherTheme.colors
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(colors.surfaceGlass)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 8.dp)
+            .testTag("camera-edit"),
+    ) {
+        Text(stringResource(R.string.media_camera_edit), color = colors.ink)
+    }
+}
+
+/**
+ * Full-screen editor over the camera; the flattened result replaces the capture in the carousel. The render runs in
+ * the camera's [scope], which outlives the editor closing.
+ */
+@Composable
+private fun ShotEditor(
+    shot: CapturedShot,
+    editor: PhotoEditorRenderer,
+    scope: CoroutineScope,
+    onClose: () -> Unit,
+    onEdited: (CapturedShot) -> Unit,
+) {
+    PhotoEditorScreen(
+        source = shot.uri,
+        renderer = editor,
+        onDone = { document ->
+            onClose()
+            scope.launch {
+                try {
+                    val edited = editor.render(shot.uri, document, scratch = true)
+                    onEdited(CapturedShot(Uri.fromFile(edited.file), isVideo = false))
+                } catch (e: IOException) {
+                    SafeLogger.w(TAG, e) { "edit not applied" }
+                }
+            }
+        },
+        onCancel = onClose,
+        modifier = Modifier.fillMaxSize(),
+    )
 }
 
 @Composable

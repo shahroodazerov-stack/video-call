@@ -41,11 +41,15 @@ class PhotoEditorRenderer internal constructor(
     constructor(@ApplicationContext context: Context, workspace: MediaWorkspace, dispatchers: AetherDispatchers) :
         this(BitmapLoader(context.contentResolver), workspace, dispatchers)
 
-    suspend fun render(source: Uri, document: EditorDocument, maxEdge: Int = DEFAULT_MAX_EDGE): RenderedEdit =
+    /**
+     * [scratch] writes into the capture scratch area instead of the outgoing area: used when the edit replaces a
+     * camera capture that still goes through the send pipeline (which only reads captures from scratch).
+     */
+    suspend fun render(source: Uri, document: EditorDocument, maxEdge: Int = DEFAULT_MAX_EDGE, scratch: Boolean = false): RenderedEdit =
         withContext(dispatchers.default) {
             val base = loader.decode(source, maxEdge * 2)
             val flattened = flatten(base, document, maxEdge)
-            val file = workspace.newOutgoingFile("jpg")
+            val file = if (scratch) workspace.newScratchFile("jpg") else workspace.newOutgoingFile("jpg")
             try {
                 file.outputStream().use { out ->
                     if (!flattened.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)) throw IOException("encode failed")

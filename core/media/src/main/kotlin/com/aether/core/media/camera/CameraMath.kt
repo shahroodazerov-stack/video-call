@@ -64,6 +64,10 @@ data class ShotCarousel(val shots: ImmutableList<CapturedShot> = persistentListO
 
     fun select(index: Int): ShotCarousel = if (index in shots.indices) copy(selected = index) else this
 
+    /** Swaps a capture for its edited version, keeping its place and the selection. */
+    fun replace(index: Int, shot: CapturedShot): ShotCarousel =
+        if (index in shots.indices) copy(shots = shots.mapIndexed { i, s -> if (i == index) shot else s }.toImmutableList()) else this
+
     companion object {
         const val MAX_SHOTS = 10
     }
