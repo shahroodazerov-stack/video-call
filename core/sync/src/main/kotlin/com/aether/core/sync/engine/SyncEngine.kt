@@ -1,5 +1,8 @@
 package com.aether.core.sync.engine
 
+import android.database.sqlite.SQLiteDatabaseLockedException
+import android.database.sqlite.SQLiteDiskIOException
+import android.database.sqlite.SQLiteFullException
 import com.aether.core.common.dispatchers.AetherDispatchers
 import com.aether.core.common.log.SafeLogger
 import com.aether.core.common.time.Clock
@@ -22,10 +25,12 @@ import com.aether.core.sync.inbound.Opened
 import com.google.protobuf.ByteString
 import java.io.IOException
 import java.time.Instant
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.ReceiveChannel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -79,6 +84,8 @@ data class SyncProgress(
     val applied: Long = 0,
     val duplicates: Long = 0,
     val undecryptable: Long = 0,
+    /** Decrypted envelopes whose content could not be applied (dropped so they cannot block later batches). */
+    val rejected: Long = 0,
     val batches: Long = 0,
     val catchingUp: Boolean = false,
 )
@@ -129,7 +136,16 @@ class SyncEngine(
             val first = source.deliveries.receive()
             val batch = ArrayList<ServerFrame>(config.batchSize).apply { add(first) }
             while (batch.size < config.batchSize) batch += source.deliveries.tryReceive().getOrNull() ?: break
-            processBatch(batch)
+            try {
+                processBatch(batch)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Storage trouble (a full disk, an I/O error): nothing was acknowledged, so the relay redelivers the
+                // batch on the next connection. Keep receiving rather than ending the loop.
+                SafeLogger.e(TAG, e) { "batch not stored; it will be redelivered" }
+                delay(STORAGE_RETRY_PAUSE_MS)
+            }
             // Let other work (UI-bound flows, receipts) interleave between batches.
             yield()
         }
@@ -154,11 +170,8 @@ class SyncEngine(
         }.flatMap { if (it is Opened.Burst) it.items else listOf(it) }
         val receivedAt = Instant.ofEpochMilli(clock.nowMillis())
         val failed = opened.count { it is Opened.Failed }
-        val changed = withContext(dispatchers.io) {
-            transaction {
-                applier.order(opened.filterIsInstance<Opened.Decrypted>()).filter { applier.apply(it, receivedAt) }
-            }
-        }
+        val ordered = applier.order(opened.filterIsInstance<Opened.Decrypted>())
+        val (changed, rejected) = withContext(dispatchers.io) { applyIsolated(ordered, receivedAt) }
         val applied = changed.size
         opened.filterIsInstance<Opened.Failed>().forEach { SafeLogger.w(TAG) { "undecryptable envelope: ${it.reason}" } }
         settle(redelivery)
@@ -167,8 +180,9 @@ class SyncEngine(
         _progress.update {
             it.copy(
                 applied = it.applied + applied,
-                duplicates = it.duplicates + (opened.size - applied - failed),
+                duplicates = it.duplicates + (opened.size - applied - failed - rejected),
                 undecryptable = it.undecryptable + failed,
+                rejected = it.rejected + rejected,
                 batches = it.batches + 1,
             )
         }
@@ -208,6 +222,39 @@ class SyncEngine(
         }
     }
 
+    /**
+     * Applies the batch in one transaction. If an envelope's content makes that throw (a peer's malformed but
+     * decryptable message), the batch is applied again one envelope per transaction and the envelopes that still
+     * throw are dropped (the count is returned with the changed envelopes): one bad envelope must neither block the rest of the batch nor,
+     * left unacknowledged, come back on every connection. Storage failures are not the envelope's fault: they
+     * propagate, so nothing is acknowledged and the batch is redelivered.
+     */
+    private suspend fun applyIsolated(ordered: List<Opened.Decrypted>, receivedAt: Instant): Pair<List<Opened.Decrypted>, Int> =
+        try {
+            transaction { ordered.filter { applier.apply(it, receivedAt) } } to 0
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (isStorageFailure(e)) throw e
+            SafeLogger.w(TAG, e) { "batch failed to apply; retrying its envelopes one by one" }
+            var rejected = 0
+            ordered.filter { item ->
+                try {
+                    transaction { applier.apply(item, receivedAt) }
+                } catch (each: CancellationException) {
+                    throw each
+                } catch (each: Exception) {
+                    if (isStorageFailure(each)) throw each
+                    SafeLogger.w(TAG, each) { "envelope rejected: its content cannot be applied" }
+                    rejected++
+                    false
+                }
+            } to rejected
+        }
+
+    private fun isStorageFailure(e: Exception): Boolean =
+        e is IOException || e is SQLiteFullException || e is SQLiteDiskIOException || e is SQLiteDatabaseLockedException
+
     /** The batch is stored: drop its stashed plaintexts. A failure only leaves them until the stash's own bounds. */
     private suspend fun settle(redelivery: RedeliveryBatch) {
         if (redelivery.isEmpty) return
@@ -224,5 +271,6 @@ class SyncEngine(
         const val TAG = "SyncEngine"
         const val ENVELOPE_ID_BYTES = 16
         const val APPLIED_BUFFER = 64
+        const val STORAGE_RETRY_PAUSE_MS = 5_000L
     }
 }

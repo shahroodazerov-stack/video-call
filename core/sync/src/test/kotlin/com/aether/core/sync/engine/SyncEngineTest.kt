@@ -25,6 +25,7 @@ import com.aether.core.proto.wire.encryptedMessage
 import com.aether.core.proto.wire.serverFrame
 import com.aether.core.proto.wire.syncCursor
 import com.aether.core.sync.inbound.ContentApplier
+import com.aether.core.sync.inbound.InboundApplier
 import com.aether.core.sync.inbound.InboundEnvelopeOpener
 import com.aether.core.sync.inbound.Opened
 import com.aether.core.sync.inbound.SessionEnvelopeOpener
@@ -152,6 +153,24 @@ class SyncEngineTest {
     }
 
     @Test
+    fun anEnvelopeThatCannotBeAppliedIsDroppedAndTheRestOfTheBatchIsStored(): Unit = runBlocking {
+        val inner = ContentApplier(db.chatDao(), db.userDao(), db.messageDao())
+        val poison = InboundApplier { item, at ->
+            require(item.content.text != "message 2") { "content this build cannot apply" }
+            inner.apply(item, at)
+        }
+        val guarded = SyncEngine(source, PlaintextOpener, poison, db.syncStateDao(), runner, { ids -> acked += ids }, clock, dispatchers)
+
+        val changed = guarded.processBatch(listOf(delivery(1), delivery(2), delivery(3)))
+
+        assertEquals(listOf("message 1", "message 3"), changed.map { it.content.text })
+        assertEquals("all three acknowledged: the bad one must not come back", 3, acked.size)
+        assertEquals(1L, guarded.progress.value.rejected)
+        assertEquals(0L, guarded.progress.value.duplicates)
+        assertEquals(2, db.chatDao().get(db.chatDao().findDirectChat(Fixtures.PEER)!!.id)!!.unreadCount)
+    }
+
+    @Test
     fun redeliveriesAreDeduplicatedAndStillAcknowledged(): Unit = runBlocking {
         val id = fx.ulids.next()
         engine.processBatch(listOf(delivery(1, id), delivery(2)))
@@ -204,8 +223,9 @@ class SyncEngineTest {
             override suspend fun <T> invoke(block: suspend () -> T): T {
                 if (crash) {
                     crash = false
-                    // The ratchet already advanced and was persisted; the process dies before the database commit.
-                    error("process died")
+                    // The ratchet already advanced and was persisted; the commit never happens (the process dies, or
+                    // storage fails: either way nothing may be acknowledged).
+                    throw android.database.sqlite.SQLiteDiskIOException("process died before the commit")
                 }
                 return runner(block)
             }
