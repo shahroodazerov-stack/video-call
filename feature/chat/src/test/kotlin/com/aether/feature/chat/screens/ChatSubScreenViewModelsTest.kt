@@ -81,6 +81,8 @@ import org.junit.jupiter.api.extension.ExtendWith
 @OptIn(ExperimentalCoroutinesApi::class)
 @ExtendWith(MainDispatcherExtension::class)
 class ChatSubScreenViewModelsTest {
+    private fun TestScope.testLanes() = SingleAetherDispatchers(StandardTestDispatcher(testScheduler))
+
     private val chats = mockk<ChatRepository>(relaxed = true) { coEvery { selfUserId() } returns "me" }
     private val messages = mockk<MessageRepository>(relaxed = true)
     private val eraser = mockk<ChatHistoryEraser>(relaxed = true)
@@ -207,7 +209,7 @@ class ChatSubScreenViewModelsTest {
         every { messages.observeMessage(ulid(1)) } returns flowOf(row(1, "first"))
         every { messages.observeMessage(ulid(2)) } returns flowOf(row(2, "second"))
         every { messages.observeMessage(ulid(9)) } returns flowOf(null)
-        val vm = StarredViewModel(chats, messages, reminders, clock)
+        val vm = StarredViewModel(chats, messages, reminders, clock, testLanes())
         collect(vm.pendingReminders)
         advanceUntilIdle()
         assertEquals(listOf("first", "second"), vm.pendingReminders.value.map { it.snippet })
@@ -283,7 +285,8 @@ class ChatSubScreenViewModelsTest {
         every { chats.observeChat(ulid(50)) } returns MutableStateFlow(
             ChatSnapshot(chat(50, peer = "alice").copy(disappearingTimerSeconds = 3_600), user("alice", "Alice"), null, 2),
         )
-        val vm = ContactInfoViewModel(SavedStateHandle(mapOf(ContactInfoViewModel.ARG_USER_ID to "alice")), chats, messages, clock, eraser)
+        val args = SavedStateHandle(mapOf(ContactInfoViewModel.ARG_USER_ID to "alice"))
+        val vm = ContactInfoViewModel(args, chats, messages, clock, eraser, testLanes())
         collect(vm.state)
         advanceUntilIdle()
         val state = vm.state.value
@@ -303,7 +306,8 @@ class ChatSubScreenViewModelsTest {
         every { chats.observeUser("alice") } returns flowOf(user("alice", "Alice"))
         coEvery { chats.directChatWith("alice") } returns ulid(50)
         coEvery { eraser.deleteChat(ulid(50)) } returns true
-        val vm = ContactInfoViewModel(SavedStateHandle(mapOf(ContactInfoViewModel.ARG_USER_ID to "alice")), chats, messages, clock, eraser)
+        val args = SavedStateHandle(mapOf(ContactInfoViewModel.ARG_USER_ID to "alice"))
+        val vm = ContactInfoViewModel(args, chats, messages, clock, eraser, testLanes())
         advanceUntilIdle()
         vm.clearHistory()
         advanceUntilIdle()
@@ -320,7 +324,7 @@ class ChatSubScreenViewModelsTest {
     fun `shared media titles the chat and switches tabs`() = runTest {
         every { chats.observeChat(ulid(50)) } returns MutableStateFlow(ChatSnapshot(chat(50).copy(title = "Climbers"), null, null, 5))
         val args = SavedStateHandle(mapOf(SharedMediaViewModel.ARG_CHAT_ID to ulid(50).toString()))
-        val vm = SharedMediaViewModel(args, chats, messages, clock)
+        val vm = SharedMediaViewModel(args, chats, messages, clock, testLanes())
         collect(vm.state)
         advanceUntilIdle()
         assertEquals("Climbers", vm.state.value.title)

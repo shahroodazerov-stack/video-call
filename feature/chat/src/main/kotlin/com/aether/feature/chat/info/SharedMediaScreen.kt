@@ -21,6 +21,7 @@ import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.filter
 import androidx.paging.map
+import com.aether.core.common.dispatchers.AetherDispatchers
 import com.aether.core.common.id.Ulid
 import com.aether.core.common.navigation.AetherDestination
 import com.aether.core.common.time.Clock
@@ -44,6 +45,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.plus
 
 @Immutable
 data class SharedMediaUiState(val chatId: String, val title: String = "", val tab: SharedTab = SharedTab.MEDIA)
@@ -56,6 +58,7 @@ class SharedMediaViewModel @Inject constructor(
     chats: ChatRepository,
     messages: MessageRepository,
     clock: Clock,
+    dispatchers: AetherDispatchers,
 ) : ViewModel() {
     private val chatId: Ulid = Ulid.parse(requireNotNull(savedStateHandle.get<String>(ARG_CHAT_ID)) { "chatId argument missing" })
     private val tab = MutableStateFlow(SharedTab.MEDIA)
@@ -71,7 +74,7 @@ class SharedMediaViewModel @Inject constructor(
             val mapped = page.map(mapper::map)
             if (t == SharedTab.LINKS) mapped.filter { it.linkPreview != null } else mapped
         }
-    }.cachedIn(viewModelScope)
+    }.cachedIn(viewModelScope + dispatchers.default)
 
     fun selectTab(value: SharedTab) {
         tab.value = value

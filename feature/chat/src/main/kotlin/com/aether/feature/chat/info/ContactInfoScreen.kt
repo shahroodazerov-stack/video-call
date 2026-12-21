@@ -68,6 +68,7 @@ import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.filter
 import androidx.paging.map
 import coil3.compose.AsyncImage
+import com.aether.core.common.dispatchers.AetherDispatchers
 import com.aether.core.common.id.Ulid
 import com.aether.core.common.navigation.AetherDestination
 import com.aether.core.common.time.Clock
@@ -110,6 +111,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.plus
 
 /** Tabs of the shared-media drawer (Phase 098). */
 enum class SharedTab(val label: Int, val types: List<MessageType>) {
@@ -143,6 +145,7 @@ class ContactInfoViewModel @Inject constructor(
     private val messages: MessageRepository,
     private val clock: Clock,
     private val eraser: ChatHistoryEraser,
+    dispatchers: AetherDispatchers,
 ) : ViewModel() {
     private val deletedEvents = Channel<Unit>(Channel.CONFLATED)
 
@@ -183,7 +186,7 @@ class ContactInfoViewModel @Inject constructor(
             val mapped = page.map(mapper::map)
             if (t == SharedTab.LINKS) mapped.filter { it.linkPreview != null } else mapped
         }
-    }.cachedIn(viewModelScope)
+    }.cachedIn(viewModelScope + dispatchers.default)
 
     fun selectTab(value: SharedTab) {
         tab.value = value

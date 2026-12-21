@@ -35,6 +35,7 @@ import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
 import androidx.paging.map
+import com.aether.core.common.dispatchers.AetherDispatchers
 import com.aether.core.common.id.Ulid
 import com.aether.core.common.navigation.AetherDestination
 import com.aether.core.common.time.Clock
@@ -65,6 +66,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.plus
 
 /** One pending "remind me" (Phase 097). */
 @Immutable
@@ -77,11 +79,13 @@ class StarredViewModel @Inject constructor(
     private val messages: MessageRepository,
     private val reminders: MessageReminderRepository,
     private val clock: Clock,
+    dispatchers: AetherDispatchers,
 ) : ViewModel() {
+    /** Mapped (Markdown included) in the page cache, on the default dispatcher rather than the main thread. */
     val starred: Flow<PagingData<MessageUiModel>> = flow {
         val mapper = MessageUiMapper(chats.selfUserId()) { Instant.ofEpochMilli(clock.nowMillis()) }
         emitAll(messages.starred().map { page -> page.map(mapper::map) })
-    }.cachedIn(viewModelScope)
+    }.cachedIn(viewModelScope + dispatchers.default)
 
     val pendingReminders: StateFlow<ImmutableList<ReminderUi>> = reminders.observePending().map { list ->
         list.sortedBy { it.remindAt }.mapNotNull { reminder ->
