@@ -19,10 +19,12 @@ import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.NightsStay
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.Poll
 import androidx.compose.material.icons.rounded.Schedule
@@ -240,9 +242,13 @@ fun AttachContent(
     onLocation: () -> Unit = {},
     onContact: () -> Unit = {},
     onEvent: () -> Unit = {},
+    onGallery: () -> Unit = {},
+    onDocument: () -> Unit = {},
 ) {
     SheetTitle(stringResource(R.string.chat_attach))
+    SheetRow(Icons.Rounded.PhotoLibrary, stringResource(R.string.chat_attach_gallery), onGallery, tag = "attach-gallery")
     SheetRow(Icons.Rounded.CameraAlt, stringResource(R.string.chat_attach_camera), onCamera, tag = "attach-camera")
+    SheetRow(Icons.Rounded.Description, stringResource(R.string.chat_attach_document), onDocument, tag = "attach-document")
     SheetRow(Icons.Rounded.Place, stringResource(R.string.chat_location), onLocation, tag = "attach-location")
     SheetRow(Icons.Rounded.Person, stringResource(R.string.chat_contact), onContact, tag = "attach-contact")
     SheetRow(Icons.Rounded.Event, stringResource(R.string.chat_event), onEvent, tag = "attach-event")

@@ -93,6 +93,8 @@
     <string name="chat_emoji">Emoji, stickers and GIFs</string>
     <string name="chat_keyboard">Keyboard</string>
     <string name="chat_attach_camera">Camera</string>
+    <string name="chat_attach_gallery">Gallery</string>
+    <string name="chat_attach_document">Document</string>
     <string name="chat_attach_poll">Poll</string>
     <string name="chat_attach_checklist">Checklist</string>
     <string name="chat_close">Close</string>

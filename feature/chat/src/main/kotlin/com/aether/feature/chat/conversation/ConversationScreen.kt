@@ -65,8 +65,10 @@ import com.aether.core.designsystem.scaffold.AetherScaffold
 import com.aether.core.designsystem.sheet.AetherMessageActionOverlay
 import com.aether.core.designsystem.sheet.MessageAction
 import com.aether.core.designsystem.sheet.SheetDetent
+import com.aether.core.designsystem.sheet.rememberAetherSheetState
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.designsystem.wallpaper.AetherChatWallpaper
+import com.aether.core.media.gallery.GalleryPickerSheet
 import com.aether.core.media.voice.VoiceRecorderBar
 import com.aether.core.sync.chat.OutgoingContent
 import com.aether.core.sync.chat.ReminderPreset
@@ -157,6 +159,8 @@ class ConversationActions(
     val onBack: () -> Unit,
     val onNavigate: (AetherDestination) -> Unit,
     val now: () -> Instant = Instant::now,
+    val onPickGallery: () -> Unit = {},
+    val onPickDocument: () -> Unit = {},
 )
 
 /** View-model surface used by the screen (the real [ConversationViewModel] implements it). */
@@ -230,6 +234,10 @@ fun ConversationRoute(
     val shareTitle = stringResource(R.string.chat_share_title)
     SecureChatWindow(viewModel.chatId.toString())
     val startVoiceNote = remember(viewModel) { viewModel.consumeVoiceNoteRequest() }
+    var galleryOpen by remember { mutableStateOf(false) }
+    val documents = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) media.sendDocuments(uris)
+    }
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     LaunchedEffect(startVoiceNote) {
         val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
@@ -260,7 +268,13 @@ fun ConversationRoute(
             state = state,
             items = items,
             emojiCatalog = catalog,
-            actions = ConversationActions(viewModel, onBack, onNavigate),
+            actions = ConversationActions(
+                vm = viewModel,
+                onBack = onBack,
+                onNavigate = onNavigate,
+                onPickGallery = { galleryOpen = true },
+                onPickDocument = { documents.launch(arrayOf("*/*")) },
+            ),
             listState = listState,
             toast = toast,
             onToastShown = { toast = null },
@@ -274,6 +288,35 @@ fun ConversationRoute(
                     },
                 )
             },
+        )
+        ChatGallerySheet(
+            visible = galleryOpen,
+            media = media,
+            onDismiss = { galleryOpen = false },
+        )
+    }
+}
+
+/** The attach sheet's Gallery action: the frosted MediaStore picker, animated in and out like every chat sheet. */
+@Composable
+private fun ChatGallerySheet(visible: Boolean, media: ChatMediaViewModel, onDismiss: () -> Unit) {
+    val state = rememberAetherSheetState(
+        initial = SheetDetent.Hidden,
+        detents = persistentListOf(SheetDetent.Hidden, SheetDetent.Half, SheetDetent.Expanded),
+    )
+    val motion = AetherTheme.motion
+    LaunchedEffect(visible) { state.animateTo(if (visible) SheetDetent.Expanded else SheetDetent.Hidden, motion.sheetDetent()) }
+    if (visible || state.isVisible) {
+        GalleryPickerSheet(
+            state = state,
+            gallery = media.gallery,
+            thumbnails = media.thumbnails,
+            network = media.network,
+            onSend = { selection ->
+                media.sendGallery(selection)
+                onDismiss()
+            },
+            onDismiss = onDismiss,
         )
     }
 }
@@ -834,6 +877,14 @@ private fun Overlays(
                 onEvent = {
                     close()
                     state.header?.chatId?.let { actions.onNavigate(AetherDestination.CreateEvent(it)) }
+                },
+                onGallery = {
+                    close()
+                    actions.onPickGallery()
+                },
+                onDocument = {
+                    close()
+                    actions.onPickDocument()
                 },
             )
             ConversationSheet.Poll -> PollComposerContent { poll ->

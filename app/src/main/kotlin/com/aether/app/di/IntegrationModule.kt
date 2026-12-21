@@ -17,6 +17,7 @@ import com.aether.app.net.EstimatorMediaNetworkProfileSource
 import com.aether.app.net.RoamingProbe
 import com.aether.app.net.ScheduledAttachmentUploads
 import com.aether.app.notifications.AndroidMessageNotifier
+import com.aether.app.platform.share.PickedFilesSender
 import com.aether.app.security.AccountPasskeyGateway
 import com.aether.app.security.AccountTwoStepGateway
 import com.aether.app.security.BuildConfigRelyingParty
@@ -36,6 +37,7 @@ import com.aether.core.webrtc.notification.CallActivityContract
 import com.aether.core.webrtc.session.CallPeerResolver
 import com.aether.core.webrtc.session.LocalCallIdentity
 import com.aether.core.webrtc.signaling.CallSignalingTransport
+import com.aether.feature.chat.data.OutgoingFiles
 import com.aether.feature.settings.backup.BackupRelyingParty
 import com.aether.feature.settings.security.PasskeyGateway
 import com.aether.feature.settings.security.TwoStepVerificationGateway
@@ -68,6 +70,9 @@ abstract class IntegrationModule {
 
     @Binds
     abstract fun bindAttachmentUploads(impl: ScheduledAttachmentUploads): AttachmentUploads
+
+    @Binds
+    abstract fun bindOutgoingFiles(impl: PickedFilesSender): OutgoingFiles
 
     // --- calls ---
     @Binds

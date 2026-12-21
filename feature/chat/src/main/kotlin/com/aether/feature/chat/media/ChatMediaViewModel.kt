@@ -7,6 +7,10 @@ import androidx.lifecycle.viewModelScope
 import com.aether.core.common.id.Ulid
 import com.aether.core.database.model.AttachmentKind
 import com.aether.core.designsystem.audio.PlaybackSpeed
+import com.aether.core.media.gallery.GallerySelection
+import com.aether.core.media.gallery.MediaStoreGallery
+import com.aether.core.media.image.ImageSendQuality
+import com.aether.core.media.network.MediaNetworkProfileSource
 import com.aether.core.media.playback.AetherMediaDataSource
 import com.aether.core.media.playback.VoicePlaybackController
 import com.aether.core.media.playback.VoicePlaybackState
@@ -22,6 +26,7 @@ import com.aether.core.sync.chat.PreparedAttachment
 import com.aether.core.sync.chat.SendOptions
 import com.aether.feature.chat.conversation.ConversationViewModel
 import com.aether.feature.chat.data.MediaUploads
+import com.aether.feature.chat.data.OutgoingFiles
 import com.aether.feature.chat.model.MessageUiModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.File
@@ -45,6 +50,9 @@ class ChatMediaViewModel @Inject constructor(
     private val downloads: MediaDownloadScheduler,
     private val messages: MessageRepository,
     private val uploads: MediaUploads,
+    val gallery: MediaStoreGallery,
+    val network: MediaNetworkProfileSource,
+    private val files: OutgoingFiles,
 ) : ViewModel(), ChatMediaHost {
     private val chatId: Ulid = Ulid.parse(requireNotNull(savedStateHandle.get<String>(ConversationViewModel.ARG_CHAT_ID)))
 
@@ -95,6 +103,19 @@ class ChatMediaViewModel @Inject constructor(
             val result = messages.send(chatId, OutgoingContent.Media(listOf(attachment)), options)
             uploads.enqueue(result.pendingUploads)
         }
+    }
+
+    /** Sends the gallery selection as one album; the picker's read grants last while this screen is open. */
+    fun sendGallery(selection: GallerySelection) {
+        if (selection.uris.isEmpty()) return
+        val hd = selection.quality != ImageSendQuality.STANDARD
+        viewModelScope.launch { files.sendGallery(chatId, selection.uris, hd) }
+    }
+
+    /** Sends picked files as documents, one message each. */
+    fun sendDocuments(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        viewModelScope.launch { files.sendDocuments(chatId, uris) }
     }
 
     override fun onCleared() {

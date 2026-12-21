@@ -51,14 +51,24 @@ class SharedContentSender @Inject constructor(
     private val workspace: MediaWorkspace,
     private val dispatchers: AetherDispatchers,
 ) {
-    suspend fun deliver(chatId: Ulid, content: SharedContent): ShareDelivery {
+    /**
+     * [quality] applies to photos; [asDocuments] sends every item as a file exactly as picked (the composer's
+     * Document action), even photos and videos.
+     */
+    suspend fun deliver(
+        chatId: Ulid,
+        content: SharedContent,
+        quality: ImageSendQuality = ImageSendQuality.STANDARD,
+        asDocuments: Boolean = false,
+    ): ShareDelivery {
         if (content.items.isEmpty()) {
             val text = content.text ?: return ShareDelivery.FAILED
             chats.saveDraft(chatId, text, null)
             return ShareDelivery.DRAFT
         }
-        val visual = content.items.filter { it.isImage || it.isVideo }.mapNotNull { prepareVisual(it) }
-        val files = content.items.filterNot { it.isImage || it.isVideo }.mapNotNull { prepareDocument(it) }
+        val visualItems = if (asDocuments) emptyList() else content.items.filter { it.isImage || it.isVideo }
+        val visual = visualItems.mapNotNull { prepareVisual(it, quality) }
+        val files = (content.items - visualItems.toSet()).mapNotNull { prepareDocument(it) }
         if (visual.isEmpty() && files.isEmpty()) return ShareDelivery.FAILED
         var caption = content.text
         if (visual.isNotEmpty()) {
@@ -77,9 +87,9 @@ class SharedContentSender @Inject constructor(
         result.pendingUploads.forEach { uploads.enqueue(it) }
     }
 
-    private suspend fun prepareVisual(item: SharedItem): PreparedAttachment? = guarded(item) { uri ->
+    private suspend fun prepareVisual(item: SharedItem, quality: ImageSendQuality): PreparedAttachment? = guarded(item) { uri ->
         if (item.isImage) {
-            val image = pipeline.prepareImage(uri, ImageSendQuality.STANDARD, item.mimeType)
+            val image = pipeline.prepareImage(uri, quality, item.mimeType)
             PreparedAttachment(
                 kind = AttachmentKind.IMAGE,
                 mimeType = image.main.mimeType,
