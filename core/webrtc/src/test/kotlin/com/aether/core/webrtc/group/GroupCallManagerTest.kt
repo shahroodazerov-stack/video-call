@@ -1,0 +1,152 @@
+package com.aether.core.webrtc.group
+
+import com.aether.core.common.dispatchers.SingleAetherDispatchers
+import com.aether.core.common.time.FakeClock
+import com.aether.core.common.toHex
+import com.aether.core.webrtc.engine.CallAudioTaps
+import com.aether.core.webrtc.engine.PeerConnectionFactoryProvider
+import com.aether.core.webrtc.notification.CallForegroundController
+import com.aether.core.webrtc.notification.CallNotificationModel
+import com.aether.core.webrtc.testing.FakeIdentity
+import com.aether.core.webrtc.testing.FakeKeyDistributor
+import com.aether.core.webrtc.testing.FakeNetworkSignals
+import io.livekit.android.LiveKit
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.mockkConstructor
+import io.mockk.mockkObject
+import io.mockk.mockkStatic
+import io.mockk.unmockkAll
+import io.mockk.verify
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import livekit.org.webrtc.FrameCryptorFactory
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** The life of a group call around its (mocked, native) LiveKit room: notification, admission and the place in the room. */
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class GroupCallManagerTest {
+    private val group = byteArrayOf(0x0A, 0x0B)
+    private val id = group.toHex()
+    private val roomState = MutableStateFlow(GroupCallState(id, GroupCallPhase.CONNECTING))
+    private val shown = mutableListOf<CallNotificationModel>()
+    private val stopped = mutableListOf<String>()
+    private val foreground = mockk<CallForegroundController> {
+        every { show(capture(shown)) } returns Unit
+        every { stop(capture(stopped)) } returns Unit
+    }
+    private val tokens = object : GroupCallTokenProvider {
+        var full = false
+        val log = mutableListOf<String>()
+
+        override suspend fun grant(groupId: ByteArray, video: Boolean): GroupCallGrant {
+            log += "join"
+            check(!full) { "room full" }
+            return GroupCallGrant("wss://sfu", "token", ByteArray(8))
+        }
+
+        override suspend fun release(groupId: ByteArray) {
+            log += "release"
+        }
+    }
+
+    @Before
+    fun setUp() {
+        mockkObject(PeerConnectionFactoryProvider.Companion)
+        every { PeerConnectionFactoryProvider.initializeGlobals(any()) } returns Unit
+        mockkStatic(FrameCryptorFactory::class)
+        every { FrameCryptorFactory.createFrameCryptorKeyProvider(any(), any(), any(), any(), any(), any(), any()) } returns
+            mockk(relaxed = true)
+        mockkObject(LiveKit)
+        every { LiveKit.create(any(), any(), any()) } returns mockk(relaxed = true)
+        mockkConstructor(LiveKitGroupCall::class)
+        every { anyConstructed<LiveKitGroupCall>().connect(any(), any()) } returns Job()
+        every { anyConstructed<LiveKitGroupCall>().state } returns roomState
+        every { anyConstructed<LiveKitGroupCall>().setMicEnabled(any()) } returns Job()
+        every { anyConstructed<LiveKitGroupCall>().leave() } returns Job()
+    }
+
+    @After
+    fun tearDown() = unmockkAll()
+
+    private fun TestScope.manager() = GroupCallManager(
+        context = mockk(relaxed = true),
+        tokens = tokens,
+        identity = FakeIdentity(),
+        keyDistributor = FakeKeyDistributor(),
+        network = FakeNetworkSignals(),
+        noiseSuppression = mockk(relaxed = true),
+        privacy = { false },
+        dispatchers = SingleAetherDispatchers(StandardTestDispatcher(testScheduler)),
+        clock = FakeClock(startMillis = 9_000),
+        audioTaps = CallAudioTaps(),
+        foreground = foreground,
+    )
+
+    @Test
+    fun aCallKeepsItsNotificationUntilItIsLeftAndGivesItsPlaceBack() = runTest {
+        val calls = manager()
+        calls.join(group, "Design crew", "Me", video = false)
+        assertEquals("before anything answered", GroupCallPhase.CONNECTING, calls.state.value?.phase)
+        runCurrent()
+        assertEquals("Design crew", shown.single().peerName)
+        roomState.value = roomState.value.copy(phase = GroupCallPhase.CONNECTED)
+        runCurrent()
+        assertEquals(9_000L, shown.last().connectedAtMillis)
+        roomState.value = roomState.value.copy(micMuted = true)
+        runCurrent()
+        assertEquals(true, shown.last().muted)
+        assertEquals(3, shown.size)
+
+        calls.toggleMute("another call")
+        calls.hangUp("another call")
+        calls.toggleMute(id)
+        verify(exactly = 1) { anyConstructed<LiveKitGroupCall>().setMicEnabled(true) }
+        calls.hangUp(id)
+        runCurrent()
+        verify { anyConstructed<LiveKitGroupCall>().leave() }
+        assertEquals(listOf(id), stopped)
+        assertEquals(listOf("join", "release"), tokens.log)
+        assertEquals(GroupCallPhase.ENDED, calls.state.value?.phase)
+        assertNull(calls.active.value)
+    }
+
+    @Test
+    fun rejoiningWaitsUntilThePlaceIsGivenBack() = runTest {
+        val calls = manager()
+        calls.join(group, "Design crew", "Me", video = false)
+        runCurrent()
+        calls.leave()
+        calls.join(group, "Design crew", "Me", video = false)
+        runCurrent()
+        assertEquals(listOf("join", "release", "join"), tokens.log)
+        assertEquals(true, calls.state.value?.isActive)
+        calls.leave()
+        runCurrent()
+    }
+
+    @Test
+    fun aRefusedJoinEndsTheCallWithAnError() = runTest {
+        tokens.full = true
+        val calls = manager()
+        calls.join(group, "Design crew", "Me", video = false)
+        runCurrent()
+        assertEquals(GroupCallPhase.ENDED, calls.state.value?.phase)
+        assertEquals("Couldn't join the call", calls.state.value?.error)
+        assertEquals(listOf(id), stopped)
+    }
+}

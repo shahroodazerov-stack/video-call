@@ -175,7 +175,7 @@ private fun GroupTopBar(model: GroupCallUiModel) {
         val status = when (model.phase) {
             GroupCallPhase.CONNECTING -> stringResource(R.string.group_call_connecting)
             GroupCallPhase.RECONNECTING -> stringResource(R.string.group_call_reconnecting)
-            GroupCallPhase.ENDED -> stringResource(R.string.group_call_ended)
+            GroupCallPhase.ENDED -> stringResource(if (model.failed) R.string.group_call_failed else R.string.group_call_ended)
             GroupCallPhase.CONNECTED -> model.presenter?.let { stringResource(R.string.group_call_presenting, it) }
                 ?: stringResource(R.string.group_call_participants, model.participantCount, GroupCallState.MAX_PARTICIPANTS)
         }

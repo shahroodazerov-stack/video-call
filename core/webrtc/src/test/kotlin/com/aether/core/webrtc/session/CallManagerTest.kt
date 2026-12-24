@@ -88,7 +88,7 @@ class CallManagerTest {
             check(!refusing) { "startForegroundService() not allowed" }
             notifications += model
         }
-        override fun clearNotification() {
+        override fun clearNotification(callId: String) {
             log += "clearNotification"
         }
         override fun startRinging() {
@@ -100,6 +100,8 @@ class CallManagerTest {
         var projectionReady = true
         override suspend fun awaitScreenCaptureForeground(): Boolean = projectionReady.also { log += "awaitProjection" }
     }
+
+    private var inGroupCall = false
 
     private fun TestScope.manager(): CallManager = CallManager(
         CallManagerDeps(
@@ -120,6 +122,8 @@ class CallManagerTest {
             ids = UlidGenerator(clock),
             dispatcher = StandardTestDispatcher(testScheduler),
             listeners = setOf(CallLifecycleListener { ended += it }),
+            inGroupCall = { inGroupCall },
+            leaveGroupCall = { inGroupCall = false },
         ),
         registry = null,
     ).also { it.start() }
@@ -152,6 +156,19 @@ class CallManagerTest {
         runCurrent()
         assertEquals(CallPhase.CONNECTING, m.callState.value?.phase)
         assertTrue(transport.sent.any { it.hasAnswer() })
+    }
+
+    @Test
+    fun `a group call makes callers find the line busy until it is left for another call`() = managerTest { m ->
+        inGroupCall = true
+        transport.deliver(offer(ByteArray(16) { 7 }))
+        runCurrent()
+        assertEquals(null, m.callState.value)
+        assertEquals(CallSignal.HangupDetail.Reason.BUSY, transport.sent.last().hangup.reason)
+        m.startCall(peerId, video = false)
+        runCurrent()
+        assertEquals(false, inGroupCall)
+        assertEquals(CallPhase.CALLING, m.callState.value?.phase)
     }
 
     @Test

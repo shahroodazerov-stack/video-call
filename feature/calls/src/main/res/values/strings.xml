@@ -119,6 +119,7 @@
     <string name="group_call_connecting">Connecting…</string>
     <string name="group_call_reconnecting">Reconnecting…</string>
     <string name="group_call_ended">Call ended</string>
+    <string name="group_call_failed">Couldn\'t join the call</string>
     <string name="group_call_you">You</string>
     <string name="group_call_muted">%1$s, muted</string>
     <string name="group_call_hand_raised">%1$s raised a hand</string>

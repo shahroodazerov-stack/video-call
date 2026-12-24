@@ -10,6 +10,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.aether.feature.calls.active.CallScreenVisibility
+import com.aether.feature.calls.active.CallWindow
 import com.aether.feature.calls.active.ScreenShareDialog
 import com.aether.feature.calls.active.rememberCallPermissionGate
 import com.aether.feature.calls.di.CallsPlatformEntryPoint
@@ -36,6 +38,8 @@ fun GroupCallRoute(
     val permissions = rememberCallPermissionGate()
     LaunchedEffect(target) { permissions.withPermissions(video, bluetooth = true) { allowed -> viewModel.join(target, allowed) } }
     LaunchedEffect(finished) { if (finished) onFinished() }
+    CallScreenVisibility(inPip = false) { platform.ongoingCallBanner().setCallScreenVisible(it) }
+    CallWindow(watched = model.cameraOn || model.tiles.any { it.cameraOn || it.screenShare }, atTheEar = false)
     var shareDialog by rememberSaveable { mutableStateOf(false) }
     val share = rememberScreenShareLauncher(viewModel::startScreenShare)
     GroupCallScreen(

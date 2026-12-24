@@ -195,7 +195,7 @@ class FakeGroupEngine : GroupCallEngine {
     val calls = mutableListOf<String>()
     val visible = mutableListOf<List<TileViewport>>()
 
-    override fun join(groupId: ByteArray, displayName: String, video: Boolean) {
+    override fun join(groupId: ByteArray, title: String, displayName: String, video: Boolean) {
         calls += "join:${groupId.toHex()}:$displayName:$video"
     }
 

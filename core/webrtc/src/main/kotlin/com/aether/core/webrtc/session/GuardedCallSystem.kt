@@ -30,7 +30,7 @@ internal class GuardedCallSystem(private val delegate: CallSystemIntegration) : 
 
     override fun showNotification(model: CallNotificationModel) = guarded("showNotification", Unit) { delegate.showNotification(model) }
 
-    override fun clearNotification() = guarded("clearNotification", Unit) { delegate.clearNotification() }
+    override fun clearNotification(callId: String) = guarded("clearNotification", Unit) { delegate.clearNotification(callId) }
 
     override fun startRinging() = guarded("startRinging", Unit) { delegate.startRinging() }
 

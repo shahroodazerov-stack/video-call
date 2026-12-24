@@ -5,9 +5,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
 import com.aether.core.common.navigation.AetherDestination
 import com.aether.core.common.navigation.AetherNavigator
-import com.aether.feature.calls.active.ActiveCallRoute
 import com.aether.feature.calls.history.CallHistoryRoute
 import com.aether.feature.calls.ptt.PushToTalkRoute
+import com.aether.feature.calls.start.OngoingCallRoute
 import com.aether.feature.calls.start.StartCallRoute
 
 /**
@@ -23,7 +23,8 @@ fun NavGraphBuilder.callsGraph(navigator: AetherNavigator) {
         )
     }
     composable<AetherDestination.ActiveCall> { entry ->
-        ActiveCallRoute(onFinished = navigator::back, answer = entry.toRoute<AetherDestination.ActiveCall>().answer)
+        val route = entry.toRoute<AetherDestination.ActiveCall>()
+        OngoingCallRoute(callId = route.callId, answer = route.answer, onFinished = navigator::back)
     }
     composable<AetherDestination.StartCall> { entry ->
         val route = entry.toRoute<AetherDestination.StartCall>()

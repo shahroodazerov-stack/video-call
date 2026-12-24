@@ -21,20 +21,18 @@ internal fun CallScreenUiModel.watched(): Boolean = controlsEnabled && (remoteVi
  * must not stay readable on a locked phone), dark at the ear, awake during video.
  */
 @Composable
-internal fun CallWindow(model: CallScreenUiModel?) {
+internal fun CallWindow(watched: Boolean, atTheEar: Boolean) {
     val activity = LocalActivity.current
     DisposableEffect(activity) {
         activity?.let(LockScreenCallWindow::apply)
         onDispose { if (activity != null && !activity.isChangingConfigurations) LockScreenCallWindow.clear(activity) }
     }
     val view = LocalView.current
-    val watched = model?.watched() == true
     DisposableEffect(view, watched) {
         view.keepScreenOn = watched
         onDispose { view.keepScreenOn = false }
     }
     val context = LocalContext.current
-    val atTheEar = model?.atTheEar() == true
     DisposableEffect(context, atTheEar) {
         val power = context.getSystemService(PowerManager::class.java)
         val lock = power?.takeIf { atTheEar && it.isWakeLockLevelSupported(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK) }

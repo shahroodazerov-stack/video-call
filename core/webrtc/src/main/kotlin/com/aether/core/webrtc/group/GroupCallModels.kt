@@ -20,6 +20,9 @@ class GroupCallGrant(
 /** Bound in `:app`: asks the backend to admit this device to the group's call (creating the room if needed). */
 fun interface GroupCallTokenProvider {
     suspend fun grant(groupId: ByteArray, video: Boolean): GroupCallGrant
+
+    /** This device left the call: gives its place in the room back. */
+    suspend fun release(groupId: ByteArray) = Unit
 }
 
 enum class GroupCallPhase { CONNECTING, CONNECTED, RECONNECTING, ENDED }
@@ -51,7 +54,11 @@ data class GroupCallState(
     /** Binaural placement of speakers (Phase 156; headphones only). */
     val spatialAudio: Boolean = false,
     val error: String? = null,
+    val title: String = "",
+    val connectedAtMillis: Long? = null,
 ) {
+    val isActive: Boolean get() = phase != GroupCallPhase.ENDED
+
     companion object {
         const val MAX_PARTICIPANTS = 64
     }

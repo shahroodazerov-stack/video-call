@@ -134,6 +134,8 @@ class GatewayGroupCallTokens @Inject constructor(private val rooms: GroupCallRoo
         val grant = rooms.join(groupId)
         return GroupCallGrant(url = grant.url, token = grant.token, callId = grant.room.toBytes())
     }
+
+    override suspend fun release(groupId: ByteArray) = rooms.leave(groupId)
 }
 
 /** "Protect IP address in calls" (Privacy dashboard) → relay-only ICE for 1:1, group and push-to-talk calls. */

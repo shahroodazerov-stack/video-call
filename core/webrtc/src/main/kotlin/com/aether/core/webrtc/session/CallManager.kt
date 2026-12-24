@@ -11,6 +11,7 @@ import com.aether.core.proto.wire.CallSignal
 import com.aether.core.webrtc.audio.AudioRoute
 import com.aether.core.webrtc.audio.AudioRouting
 import com.aether.core.webrtc.e2ee.CallKeyDistributor
+import com.aether.core.webrtc.group.GroupCallManager
 import com.aether.core.webrtc.ice.CallPrivacyPolicy
 import com.aether.core.webrtc.ice.IceServerPlanner
 import com.aether.core.webrtc.ice.TurnCredentialProvider
@@ -56,6 +57,9 @@ class CallManagerDeps(
     val listeners: Set<CallLifecycleListener>,
     val timeouts: CallTimeouts = CallTimeouts(),
     val privacy: CallPrivacyPolicy = CallPrivacyPolicy.DIRECT_ALLOWED,
+    /** Group calls share the microphone with 1:1 calls: one at a time. */
+    val inGroupCall: () -> Boolean = { false },
+    val leaveGroupCall: () -> Unit = {},
 )
 
 /**
@@ -87,10 +91,12 @@ class CallManager internal constructor(
         listeners: Set<@JvmSuppressWildcards CallLifecycleListener>,
         registry: TelecomCallRegistry,
         privacy: CallPrivacyPolicy,
+        groupCalls: GroupCallManager,
     ) : this(
         CallManagerDeps(
             transport, peerSessionFactory, turn, network, keyDistributor, audioRouting, identity, peerResolver, system, clock, ids,
             dispatchers.default.limitedParallelism(1), listeners, privacy = privacy,
+            inGroupCall = { groupCalls.state.value?.isActive == true }, leaveGroupCall = groupCalls::leave,
         ),
         registry,
     )
@@ -132,6 +138,7 @@ class CallManager internal constructor(
 
     fun startCall(peerUserId: ByteArray, video: Boolean): Job = scope.launch {
         if (_activeCall.value?.state?.value?.isActive == true) return@launch
+        if (deps.inGroupCall()) deps.leaveGroupCall()
         val peer = CallPeer(peerUserId, deps.peerResolver.displayName(peerUserId))
         val callId = deps.ids.next().toBytes().also(::remember)
         val controller = newController(callId, CallDirectionKind.OUTGOING, peer, video, remoteDevice = 0)
@@ -192,7 +199,7 @@ class CallManager internal constructor(
         if (!remember(callId)) return
         val fromUser = offer.fromUser.toByteArray()
         val peer = CallPeer(fromUser, deps.peerResolver.displayName(fromUser))
-        val busy = _activeCall.value?.state?.value?.isActive == true
+        val busy = _activeCall.value?.state?.value?.isActive == true || deps.inGroupCall()
         if (busy) {
             val video = offer.offer.video
             val rejecter = CallSessionController(callId, CallDirectionKind.INCOMING, peer, video, sessionDeps(), offer.fromDevice)
@@ -279,7 +286,7 @@ class CallManager internal constructor(
             val reason = after.endReason ?: CallEndReason.FAILED
             system.stopRinging()
             system.markDisconnected(controller.callIdHex, reason)
-            system.clearNotification()
+            system.clearNotification(controller.callIdHex)
             notifyEnded(controller, reason, startedAt)
             if (_activeCall.value === controller) _activeCall.value = null
             _callState.value = null

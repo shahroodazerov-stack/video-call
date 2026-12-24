@@ -24,7 +24,7 @@ interface CallSystemIntegration {
     fun setAudioRoute(callId: String, route: AudioRoute)
     fun markDisconnected(callId: String, reason: CallEndReason)
     fun showNotification(model: CallNotificationModel)
-    fun clearNotification()
+    fun clearNotification(callId: String)
     fun startRinging()
     fun stopRinging()
 
@@ -89,7 +89,7 @@ class AndroidCallSystemIntegration @Inject constructor(
 
     override fun showNotification(model: CallNotificationModel) = foreground.show(model)
 
-    override fun clearNotification() = foreground.stop()
+    override fun clearNotification(callId: String) = foreground.stop(callId)
 
     override fun startRinging() = ringer.start()
 

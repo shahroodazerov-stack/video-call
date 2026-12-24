@@ -70,7 +70,7 @@ fun ActiveCallRoute(
     LaunchedEffect(answer, ringing?.callId) {
         if (answer && ringing != null) permissions.withPermissions(ringing.videoCall) { video -> viewModel.answer(video) }
     }
-    CallWindow(state.call)
+    CallWindow(watched = state.call?.watched() == true, atTheEar = state.call?.atTheEar() == true)
     LaunchedEffect(state.finished) { if (state.finished) onFinished() }
 
     var shareDialog by rememberSaveable { mutableStateOf(false) }
@@ -155,7 +155,7 @@ class OutgoingCall(val peerUserId: ByteArray, val video: Boolean)
 
 /** The in-app ongoing-call banner hides while this screen is in the foreground and not shrunk into PiP. */
 @Composable
-private fun CallScreenVisibility(inPip: Boolean, report: (Boolean) -> Unit) {
+internal fun CallScreenVisibility(inPip: Boolean, report: (Boolean) -> Unit) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle, inPip) {
         val observer = LifecycleEventObserver { _, _ -> report(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && !inPip) }
