@@ -24,7 +24,7 @@ gateway_pid=""
 finish() {
   local code=$?
   [[ -n "$gateway_pid" ]] && kill "$gateway_pid" 2>/dev/null || true
-  for phone in "$anna" "$ben"; do adb -s "$phone" logcat -d > "$logs/logcat-$phone.txt" 2>/dev/null || true; done
+  for phone in "$anna" "$ben"; do "$root/scripts/collect_device_logs.sh" "$phone" "$logs"; done
   if [[ $code -eq 0 ]]; then echo "RESULT: PASS"; else echo "RESULT: FAIL (logs in $logs)"; fi
   exit "$code"
 }
@@ -62,6 +62,7 @@ prepare() {
   adb -s "$phone" install -r -t "$root/app/build/outputs/apk/debug/app-debug.apk" >/dev/null
   adb -s "$phone" install -r -t "$root/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk" >/dev/null
   adb -s "$phone" shell pm clear "$app" >/dev/null
+  adb -s "$phone" logcat -G 16M || true
   adb -s "$phone" logcat -c || true
 }
 prepare "$anna"
