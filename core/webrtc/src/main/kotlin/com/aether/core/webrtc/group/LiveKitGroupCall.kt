@@ -14,6 +14,7 @@ import com.aether.core.webrtc.e2ee.AetherFrameKeyProvider
 import com.aether.core.webrtc.e2ee.CallKeyDistributor
 import com.aether.core.webrtc.e2ee.CallKeyEnvelope
 import com.aether.core.webrtc.e2ee.CallMediaKeyRing
+import com.aether.core.webrtc.e2ee.useSenderKeyIndex
 import com.aether.core.webrtc.engine.CallAudioTaps
 import com.aether.core.webrtc.engine.PeerConnectionFactoryProvider
 import com.aether.core.webrtc.net.CallNetworkSignals
@@ -122,6 +123,9 @@ class LiveKitGroupCall(
         onHand = { id, raised -> setHandRaised(id, raised) },
     )
     private var audioOnlySaver = false
+
+    /** The key our tracks are encrypted with: the latest one the others were sent. */
+    private var sendKeyIndex = 0
     private val joinOrder = HashMap<String, Int>()
 
     /** The LiveKit room, for `room.initVideoRenderer(...)` in the call UI. */
@@ -365,6 +369,7 @@ class LiveKitGroupCall(
         if (recipients.isEmpty()) return
         try {
             keyDistributor.send(grant.callId, recipients, CallKeyEnvelope(grant.callId, key.keyIndex, key.material))
+            sendKeyIndex = key.keyIndex
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -398,6 +403,7 @@ class LiveKitGroupCall(
 
     private fun refresh() {
         val local = room.localParticipant
+        room.e2eeManager?.useSenderKeyIndex(localParticipantId, sendKeyIndex)
         val members = buildList {
             add(local.snapshot(localParticipantId, localName, isLocal = true))
             room.remoteParticipants.values.take(GroupCallState.MAX_PARTICIPANTS - 1).forEach { p ->

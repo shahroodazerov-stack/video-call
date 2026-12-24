@@ -9,6 +9,7 @@ import com.aether.core.sync.account.HttpAccountApi
 import com.aether.core.sync.chat.ChatRepository
 import com.aether.core.sync.chat.MessageRepository
 import com.aether.core.sync.discovery.ContactDirectory
+import com.aether.core.webrtc.group.GroupCallManager
 import com.aether.core.webrtc.session.CallManager
 import com.aether.feature.settings.backup.BackupCoordinator
 import dagger.hilt.EntryPoint
@@ -39,6 +40,8 @@ interface TwoPhonesAccess {
     fun messages(): MessageRepository
 
     fun calls(): CallManager
+
+    fun groupCalls(): GroupCallManager
 
     fun backups(): BackupCoordinator
 

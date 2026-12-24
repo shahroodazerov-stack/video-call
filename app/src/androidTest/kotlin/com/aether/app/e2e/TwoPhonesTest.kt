@@ -21,13 +21,16 @@ import com.aether.core.database.model.MessageStatus
 import com.aether.core.network.http.ApiException
 import com.aether.core.sync.chat.OutgoingContent
 import com.aether.core.sync.discovery.AddContactResult
+import com.aether.core.webrtc.group.GroupCallPhase
 import com.aether.core.webrtc.session.CallPhase
 import com.aether.core.webrtc.session.CallUiState
 import com.aether.feature.settings.backup.BackupOutcome
 import com.aether.feature.settings.backup.RestoreOutcome
 import dagger.hilt.android.EntryPointAccessors
+import io.livekit.android.room.Room
 import java.io.IOException
 import java.time.Instant
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
@@ -36,6 +39,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import livekit.org.webrtc.RTCStatsReport
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -111,6 +115,36 @@ class TwoPhonesTest {
             answerCall()
             placeCall()
         }
+    }
+
+    /** Adding a person moves a call into a LiveKit room. Nobody has the id that is added, so the two stay among themselves. */
+    @Test
+    fun s2_addPerson() = stage {
+        load()
+        if (isAnna) {
+            app.calls().startCall(peerId().toBytes(), video = false).join()
+            talk()
+            app.calls().addPerson(app.ids().next().toBytes())
+        } else {
+            val ringing = within("the phone to ring") { call { it.phase == CallPhase.RINGING_LOCAL } }
+            app.calls().answer(ringing.callId, withVideo = false)
+        }
+        val room = within("the call to move into a room") {
+            app.groupCalls().state.filterNotNull().first { it.phase == GroupCallPhase.CONNECTED && it.participants.size == 2 }
+            checkNotNull(app.groupCalls().active.value).room
+        }
+        within("sound that can be decrypted") { while (playedAudio(room) == 0L) delay(POLL_MS) }
+        // The other one needs the time to hear us too.
+        delay(TALK_MS)
+        app.groupCalls().leave()
+    }
+
+    /** Audio that came out of the decoder. Packets we have no key for are dropped before it. */
+    private suspend fun playedAudio(room: Room): Long {
+        val report = CompletableDeferred<RTCStatsReport>()
+        room.getSubscriberRTCStats { report.complete(it) }
+        return report.await().statsMap.values.filter { it.type == "inbound-rtp" }
+            .sumOf { (it.members["jitterBufferEmittedCount"] as? Number)?.toLong() ?: 0L }
     }
 
     /** Only one phone's app is running: a message and a call that nobody answers. */
