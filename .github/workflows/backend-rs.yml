@@ -4,7 +4,7 @@ name: Rust gateway
 # (backend/cmd/smoke) against a freshly built Rust server.
 on:
   push:
-    branches: ["**"]
+    branches: [main] # pull requests cover the other branches
     paths: ["backend-rs/**", "proto/**", "backend/**", "scripts/run_go_services.sh", ".github/workflows/backend-rs.yml"]
   pull_request:
     paths: ["backend-rs/**", "proto/**", "backend/**", "scripts/run_go_services.sh", ".github/workflows/backend-rs.yml"]

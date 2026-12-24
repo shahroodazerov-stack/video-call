@@ -3,7 +3,7 @@ name: Compose stability
 # Phase 184: Compose compiler reports for every :feature module, gated by scripts/compose_stability_gate.py.
 on:
   push:
-    branches: ["**"]
+    branches: [main] # pull requests cover the other branches
   pull_request:
   workflow_dispatch:
 

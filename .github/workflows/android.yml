@@ -2,7 +2,7 @@ name: Aether CI
 
 on:
   push:
-    branches: ["**"]
+    branches: [main] # pull requests cover the other branches
   pull_request:
   workflow_dispatch:
 

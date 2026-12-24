@@ -3,7 +3,7 @@ name: Security audit
 # Phase 189: static security audit, dependency vulnerability audit and the release-classpath hygiene check.
 on:
   push:
-    branches: ["**"]
+    branches: [main] # pull requests cover the other branches
   pull_request:
   workflow_dispatch:
   schedule:
