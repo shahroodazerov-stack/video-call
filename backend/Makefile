@@ -18,7 +18,7 @@ compose-config:
 	docker compose config -q
 
 build:
-	CGO_ENABLED=0 go build -trimpath -o bin/gateway ./cmd/gateway
+	CGO_ENABLED=0 go build -trimpath -o bin/ ./cmd/gateway ./cmd/sms ./cmd/moderation
 
 up:
 	docker compose up -d --build
