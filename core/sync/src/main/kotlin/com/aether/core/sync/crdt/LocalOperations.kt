@@ -85,11 +85,16 @@ class LocalOperations(
     suspend fun revoke(chatId: Ulid, messageId: Ulid, recipients: List<String>, groupId: Ulid? = null): Boolean {
         val id = hlc.nextOperationId()
         val stamp = HybridLogicalClock.of(id)
-        val body = content { revoke = revoke { targetId = messageId.toByteString() } }
         return transaction {
             val current = messages.get(messageId) ?: return@transaction false
             if (current.isRevoked) return@transaction false
-            messages.revoke(messageId, at(stamp), stamp)
+            val body = content {
+                revoke = revoke {
+                    targetId = messageId.toByteString()
+                    byAdmin = !current.isOutgoing
+                }
+            }
+            messages.revoke(messageId, at(stamp), stamp, byAdmin = !current.isOutgoing)
             queue(OutboxKind.REVOKE, chatId, messageId, recipients, body.toByteArray(), id, groupId)
             true
         }.also { outbox.wake() }

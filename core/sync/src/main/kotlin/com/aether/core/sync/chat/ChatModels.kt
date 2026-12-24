@@ -14,6 +14,8 @@ data class ChatSnapshot(
     val peer: UserEntity?,
     val group: GroupEntity?,
     val memberCount: Int,
+    /** This account is an admin of the group: it may delete anyone's message for everyone. */
+    val canModerate: Boolean = false,
 )
 
 /** What the user composed. Each variant maps to one message type. */

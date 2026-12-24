@@ -332,11 +332,11 @@ class Device(val network: GroupNetwork, val name: String, val userId: String, de
     val communities = CommunityRepository(db.communityDao(), db.groupDao(), groups, ulids, clock, self)
     val invites = GroupInviteRepository(tx, db.groupDao(), db.userDao(), db.dbMetaDao(), groups, events, distributor, clock, self)
     val addressing = ChatAddressing(db.chatDao(), db.groupDao(), credentials)
-    val dispatcher = MessageDispatcher(db.messageDao(), outbox, addressing, dispatchers)
+    val dispatcher = MessageDispatcher(db.messageDao(), db.chatDao(), outbox, addressing, tx, hlc, clock, dispatchers)
 
     val timer = RecordingTimer()
     val scheduled = ScheduledSendScheduler(db.messageDao(), dispatcher, timer, clock, dispatchers)
-    val expirations = ExpirationScheduler(db.messageDao(), SecureFileShredder(dispatchers), timer, clock, dispatchers)
+    val expirations = ExpirationScheduler(db.messageDao(), SecureFileShredder(db.attachmentDao(), dispatchers), timer, clock, dispatchers)
 
     val accountState = AccountStateSync(
         tx,
@@ -368,7 +368,7 @@ class Device(val network: GroupNetwork, val name: String, val userId: String, de
         dispatcher = dispatcher,
         scheduled = scheduled,
         accountState = accountState,
-        shredder = SecureFileShredder(dispatchers),
+        shredder = SecureFileShredder(db.attachmentDao(), dispatchers),
         clock = clock,
         dispatchers = dispatchers,
         guard = GroupPostingPolicy(db.groupDao(), db.messageDao(), self),

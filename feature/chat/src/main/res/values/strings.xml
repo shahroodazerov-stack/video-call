@@ -24,6 +24,10 @@
         <item quantity="one">%d member</item>
         <item quantity="other">%d members</item>
     </plurals>
+    <plurals name="chat_recipients">
+        <item quantity="one">%d recipient</item>
+        <item quantity="other">%d recipients</item>
+    </plurals>
     <string name="chat_note_to_self">Notes to self</string>
 
     <!-- Timeline (090 / 091) -->
@@ -43,6 +47,7 @@
     <string name="chat_forwarded">Forwarded</string>
     <string name="chat_forwarded_many">Forwarded many times</string>
     <string name="chat_revoked_own">You deleted this message</string>
+    <string name="chat_revoked_admin">This message was deleted by an admin</string>
     <string name="chat_revoked_other">This message was deleted</string>
     <string name="chat_status_queued">Queued, will send when online</string>
     <string name="chat_status_sent">Sent</string>

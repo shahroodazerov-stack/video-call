@@ -49,6 +49,7 @@ class MessageUiMapper(private val selfUserId: String, private val now: () -> Ins
             isFailed = m.status == MessageStatus.FAILED,
             isEdited = m.editedAt != null,
             isRevoked = m.isRevoked,
+            isRevokedByAdmin = m.revokedByAdmin,
             forwardCount = m.forwardCount,
             isStarred = row.isStarred,
             isViewOnce = m.isViewOnce,

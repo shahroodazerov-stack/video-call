@@ -10,6 +10,9 @@ enum class ChatType(override val code: Int) : CodedEnum {
     CHANNEL(3),
     COMMUNITY_ANNOUNCEMENTS(4),
     NOTE_TO_SELF(5),
+
+    /** Exists only on this device: what is written here goes to every member as an ordinary 1:1 message. */
+    BROADCAST(6),
 }
 
 /** Content type of a message bubble. */

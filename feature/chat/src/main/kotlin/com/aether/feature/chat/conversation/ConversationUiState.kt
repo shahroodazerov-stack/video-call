@@ -38,6 +38,10 @@ data class ConversationHeaderUi(
     val isBlocked: Boolean = false,
     /** A message request from a non-contact: Accept / Block / Delete replace the composer. */
     val isRequest: Boolean = false,
+    /** A broadcast list: every message goes to each of the [memberCount] recipients separately. */
+    val isBroadcast: Boolean = false,
+    /** This account may delete other people's messages for everyone. */
+    val canModerate: Boolean = false,
 )
 
 @Immutable

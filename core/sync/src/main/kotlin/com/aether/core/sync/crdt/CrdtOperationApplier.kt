@@ -122,7 +122,7 @@ class CrdtOperationApplier(
         val current = messageIn(chatId, content.revoke.targetId.ulid()) ?: return false
         if (current.senderUserId != sender && !(content.revoke.byAdmin && mayModerate(chatId, sender))) return false
         if (current.isRevoked) return false
-        shred(messages.revoke(current.id, at, stamp).localFiles)
+        shred(messages.revoke(current.id, at, stamp, byAdmin = current.senderUserId != sender).localFiles)
         return true
     }
 

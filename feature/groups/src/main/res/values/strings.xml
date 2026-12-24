@@ -19,6 +19,13 @@
     <string name="groups_error_generic">Something went wrong. Please try again.</string>
 
     <!-- Phase 110: create group -->
+    <string name="groups_broadcast_new">New broadcast list</string>
+    <string name="groups_broadcast_edit">Broadcast list</string>
+    <string name="groups_broadcast_name">List name</string>
+    <string name="groups_broadcast_create">Create list</string>
+    <string name="groups_broadcast_delete">Delete list</string>
+    <string name="groups_broadcast_note">Everyone gets your message in their own chat with you. They don\'t see the list or each other.</string>
+    <string name="groups_broadcast_failed">The list couldn\'t be changed. Try again.</string>
     <string name="groups_create_title">New group</string>
     <string name="groups_create_add_members">Add members</string>
     <string name="groups_create_action">Create group</string>

@@ -32,6 +32,7 @@ import com.aether.core.database.dao.UserDao
 import com.aether.core.database.entity.AttachmentChunkEntity
 import com.aether.core.database.entity.AttachmentEntity
 import com.aether.core.database.entity.BandwidthUsageEntity
+import com.aether.core.database.entity.BroadcastMemberEntity
 import com.aether.core.database.entity.CallLogEntity
 import com.aether.core.database.entity.ChannelEntity
 import com.aether.core.database.entity.ChatEntity
@@ -114,6 +115,7 @@ import com.aether.core.database.entity.UserEntity
         ReactionTombstoneEntity::class,
         PinTombstoneEntity::class,
         HandledEnvelopeEntity::class,
+        BroadcastMemberEntity::class,
     ],
     version = AetherDatabase.VERSION,
     exportSchema = true,
@@ -169,6 +171,6 @@ abstract class AetherDatabase : RoomDatabase() {
     abstract fun bandwidthDao(): BandwidthDao
 
     companion object {
-        const val VERSION = 9
+        const val VERSION = 10
     }
 }

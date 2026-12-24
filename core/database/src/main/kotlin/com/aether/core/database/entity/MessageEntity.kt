@@ -44,6 +44,7 @@ import java.time.Instant
         Index(value = ["reply_to_message_id"]),
         Index(value = ["expires_at"]),
         Index(value = ["scheduled_at"]),
+        Index(value = ["broadcast_id"]),
     ],
 )
 data class MessageEntity(
@@ -74,6 +75,8 @@ data class MessageEntity(
     /** Delete-for-everyone tombstone (Phase 102): body and media are purged, the row stays for ordering. */
     @ColumnInfo(name = "is_revoked") val isRevoked: Boolean = false,
     @ColumnInfo(name = "revoked_at") val revokedAt: Instant? = null,
+    /** A group admin deleted it, not its author. */
+    @ColumnInfo(name = "revoked_by_admin", defaultValue = "0") val revokedByAdmin: Boolean = false,
     @ColumnInfo(name = "expire_timer_seconds") val expireTimerSeconds: Long? = null,
     /** Set when the disappearing timer starts; `ExpirationSweepWorker` purges rows past this instant. */
     @ColumnInfo(name = "expires_at") val expiresAt: Instant? = null,
@@ -94,4 +97,6 @@ data class MessageEntity(
     @ColumnInfo(name = "system_value") val systemValue: Long? = null,
     /** The event's text argument: member user ids (comma-separated) or a new group name; see [SystemEvent]. */
     @ColumnInfo(name = "system_args") val systemArgs: String? = null,
+    /** The message in a broadcast list this 1:1 message is a copy of. */
+    @ColumnInfo(name = "broadcast_id") val broadcastId: Ulid? = null,
 )
