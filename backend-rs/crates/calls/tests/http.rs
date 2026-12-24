@@ -221,3 +221,159 @@ async fn an_account_holds_a_hundred_live_links() {
     e.clock.advance(Duration::from_secs(90 * 86_400));
     assert_eq!(e.call("POST", "/v1/calls/links", Some(&t), r#"{"video":false}"#).await.0, 201, "expired ones go");
 }
+
+/// The few LiveKit signalling messages the room test reads and writes (livekit_rtc.proto, livekit_models.proto).
+mod signal {
+    #[derive(Clone, PartialEq, prost::Message)]
+    pub struct Room {
+        #[prost(string, tag = "2")]
+        pub name: String,
+        #[prost(uint32, tag = "4")]
+        pub max_participants: u32,
+    }
+    #[derive(Clone, PartialEq, prost::Message)]
+    pub struct Participant {
+        #[prost(string, tag = "2")]
+        pub identity: String,
+    }
+    #[derive(Clone, PartialEq, prost::Message)]
+    pub struct Join {
+        #[prost(message, optional, tag = "1")]
+        pub room: Option<Room>,
+        #[prost(message, optional, tag = "2")]
+        pub participant: Option<Participant>,
+        #[prost(message, repeated, tag = "3")]
+        pub others: Vec<Participant>,
+    }
+    #[derive(Clone, PartialEq, prost::Message)]
+    pub struct Update {
+        #[prost(message, repeated, tag = "1")]
+        pub participants: Vec<Participant>,
+    }
+    #[derive(Clone, PartialEq, prost::Message)]
+    pub struct TrackPublished {
+        #[prost(string, tag = "1")]
+        pub cid: String,
+    }
+    #[derive(Clone, PartialEq, prost::Message)]
+    pub struct Response {
+        #[prost(message, optional, tag = "1")]
+        pub join: Option<Join>,
+        #[prost(message, optional, tag = "5")]
+        pub update: Option<Update>,
+        #[prost(message, optional, tag = "6")]
+        pub published: Option<TrackPublished>,
+    }
+    #[derive(Clone, PartialEq, prost::Message)]
+    pub struct AddTrack {
+        #[prost(string, tag = "1")]
+        pub cid: String,
+        #[prost(string, tag = "2")]
+        pub name: String,
+    }
+    #[derive(Clone, PartialEq, prost::Message)]
+    pub struct Request {
+        #[prost(message, optional, tag = "4")]
+        pub add_track: Option<AddTrack>,
+    }
+}
+
+type Socket = tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
+
+/// Opens the signalling connection a LiveKit client opens; `Err` carries the HTTP status of a refusal.
+async fn enter(sfu: &str, token: &str) -> Result<(Socket, signal::Join), u16> {
+    use tokio_tungstenite::tungstenite::Error;
+    match tokio_tungstenite::connect_async(format!("ws://{sfu}/rtc?access_token={token}&protocol=9")).await {
+        Ok((mut ws, _)) => {
+            let join = until(&mut ws, |r| r.join).await;
+            Ok((ws, join))
+        }
+        Err(Error::Http(r)) => Err(r.status().as_u16()),
+        Err(e) => panic!("{e}"),
+    }
+}
+
+async fn until<T>(ws: &mut Socket, pick: impl Fn(signal::Response) -> Option<T>) -> T {
+    use futures_util::StreamExt;
+    let found = async {
+        loop {
+            let m = ws.next().await.expect("LiveKit closed the connection").unwrap();
+            if m.is_binary()
+                && let Some(t) = pick(prost::Message::decode(m.into_data()).unwrap())
+            {
+                return t;
+            }
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(10), found).await.expect("LiveKit did not answer")
+}
+
+struct Sfu(std::process::Child);
+impl Drop for Sfu {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+/// Grants from the gateway let people into rooms of a real LiveKit server, for a group call and for a call link.
+/// `LIVEKIT_SERVER` names the server's binary.
+#[tokio::test]
+#[ignore = "needs a LiveKit server binary in LIVEKIT_SERVER"]
+async fn grants_open_rooms_on_a_real_livekit_server() {
+    use futures_util::SinkExt;
+    let free = || std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let (port, tcp, udp) = (free(), free(), free());
+    let config = format!(
+        "{{port: {port}, bind_addresses: [127.0.0.1], rtc: {{tcp_port: {tcp}, udp_port: {udp}, use_external_ip: false}}, \
+         keys: {{APIaether: dev-livekit-secret-change-me-0123456789}}}}"
+    );
+    let server = std::env::var("LIVEKIT_SERVER").expect("LIVEKIT_SERVER");
+    let _sfu = Sfu(std::process::Command::new(server).args(["--config-body", &config]).spawn().unwrap());
+    let sfu = format!("127.0.0.1:{port}");
+    for _ in 0..100 {
+        if tokio::net::TcpStream::connect(&sfu).await.is_ok() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+
+    let e = env(true, true);
+    e.clock.set_ms(Clock::system().now_ms());
+    let (alice, bob) = (Ulid::new(), Ulid::new());
+    let (a, b) = (e.device(alice, 1).await, e.device(bob, 1).await);
+    let id = |user_id| identity(&Principal { user_id, device_id: 1 });
+
+    let (_, _, group) = e.call("POST", "/v1/calls/rooms", Some(&a), "").await;
+    let group_join = format!("/v1/calls/rooms/{}/token", group["room"].as_str().unwrap());
+    let (_, _, link) = e.call("POST", "/v1/calls/links", Some(&a), r#"{"video":true}"#).await;
+    let link_join = format!("/v1/calls/links/{}/join", link["token"].as_str().unwrap());
+    let mut rooms = Vec::new();
+    for path in [&group_join, &link_join] {
+        let (s, _, ga) = e.call("POST", path, Some(&a), "").await;
+        assert_eq!(s, 200, "{path}");
+        let (mut wa, ja) = enter(&sfu, ga["token"].as_str().unwrap()).await.unwrap();
+        let room = ja.room.unwrap();
+        assert_eq!(room.name, ga["room"].as_str().unwrap());
+        assert_eq!(room.max_participants, 64, "LiveKit enforces the gateway's limit too");
+        assert_eq!(ja.participant.unwrap().identity, id(alice));
+        assert!(ja.others.is_empty());
+
+        let (_, _, gb) = e.call("POST", path, Some(&b), "").await;
+        let (_wb, jb) = enter(&sfu, gb["token"].as_str().unwrap()).await.unwrap();
+        assert_eq!(jb.room.unwrap().name, room.name);
+        assert_eq!(jb.others.iter().map(|p| p.identity.as_str()).collect::<Vec<_>>(), [id(alice)]);
+        until(&mut wa, |r| r.update?.participants.iter().any(|p| p.identity == id(bob)).then_some(())).await;
+
+        let track = signal::AddTrack { cid: "mic".into(), name: "microphone".into() };
+        let ask = prost::Message::encode_to_vec(&signal::Request { add_track: Some(track) });
+        wa.send(ask.into()).await.unwrap();
+        assert_eq!(until(&mut wa, |r| r.published).await.cid, "mic", "a member may publish");
+        rooms.push(room.name);
+    }
+    assert_ne!(rooms[0], rooms[1]);
+
+    let token = group["token"].as_str().unwrap();
+    let forged = format!("{}.{}", token.rsplit_once('.').unwrap().0, aether_core::b64::encode_url(&[0; 32]));
+    assert_eq!(enter(&sfu, &forged).await.err(), Some(401));
+}

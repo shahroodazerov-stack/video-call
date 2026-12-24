@@ -41,6 +41,18 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
+      - name: Join rooms on a real LiveKit server
+        env:
+          LIVEKIT_SERVER: ${{ runner.temp }}/livekit-server
+          # The version docker-compose.yml runs; sum from the release's checksums.txt.
+          LIVEKIT_VERSION: 1.8.4
+          LIVEKIT_SHA256: b660f4a72fe493e7c2a27861c403fba3d8c8fec4ce5e223515b26850c24d2dae
+        run: |
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/livekit.tgz" \
+            "https://github.com/livekit/livekit/releases/download/v$LIVEKIT_VERSION/livekit_${LIVEKIT_VERSION}_linux_amd64.tar.gz"
+          echo "$LIVEKIT_SHA256  $RUNNER_TEMP/livekit.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/livekit.tgz" -C "$RUNNER_TEMP" livekit-server
+          cargo test --locked -p aether-calls --test http -- --ignored
 
   conformance:
     name: Go smoke against the Rust gateway
