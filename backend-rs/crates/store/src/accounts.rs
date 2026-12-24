@@ -911,6 +911,7 @@ fn register_op(w: &mut W<'_>, r: Registration) -> Result<User, OpErr> {
             u.created_at = w.now;
             if let Some(p) = &u.phone_hash {
                 w.put(T::UsersByPhone, p, &u.id.0)?;
+                crate::moderation::carry_to_user(w, p, &u.id)?;
             }
             if let Some(c) = &u.passkey_credential_id {
                 w.put(T::UsersByCredential, c, &u.id.0)?;
@@ -959,6 +960,8 @@ fn delete_account_op(w: &mut W<'_>, d: AccountDeletion) -> Result<(), OpErr> {
     }
     w.purge_prefix(T::PasskeysByUser, &id.0)?;
     crate::directory::delete_user_rows(w, &id)?;
+    crate::links::delete_user_rows(w, &id)?;
+    crate::moderation::carry_to_phone(w, &id, u.phone_hash.as_deref())?;
     delete_history_rows(w, &id.0)?;
     crate::media::delete_owner_rows(w, &id)?;
     // Challenges carry no foreign key: remove every challenge naming the user, whatever its purpose.

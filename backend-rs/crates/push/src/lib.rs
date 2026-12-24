@@ -31,4 +31,4 @@ pub use fcm::{DEFAULT_FCM_API, DEFAULT_TOKEN_URI, FCM_SCOPE, FcmConfig, FcmTrans
 pub use pusher::{OnGone, PushStats, Pusher, PusherConfig, Transports};
 pub use transport::{BoxFuture, Outcome, PushTransport};
 pub use unifiedpush::{UnifiedPushConfig, UnifiedPushTransport, WAKE_BODY};
-pub use webhook::WebhookClient;
+pub use webhook::{WebhookClient, check_webhook_url};

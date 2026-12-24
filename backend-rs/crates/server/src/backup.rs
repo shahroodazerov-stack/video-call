@@ -13,8 +13,7 @@
 //! The newest `AETHER_BACKUP_KEEP` snapshots are kept. The mirror is taken just after the snapshot, so it holds every
 //! blob the snapshot references unless one was both created and deleted in between.
 //!
-//! Restore: stop the service, copy `snapshots/<stamp>/aether.redb` and `secrets/` into the data directory and the
-//! mirror into `<data dir>/blobs/`, start the service.
+//! Restore: `aether-server restore [stamp]` ([`restore`]) with the service stopped and an empty data directory.
 
 use aether_store::Store;
 use std::io;
@@ -130,6 +129,94 @@ pub fn run_once(store: &Store, plan: &Plan, now: i64) -> io::Result<Report> {
     }
     report.snapshots_pruned = prune(&plan.dir, plan.keep.max(1))?;
     Ok(report)
+}
+
+/// What a restore put back.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Restored {
+    /// The snapshot used.
+    pub stamp: String,
+    pub blobs: u64,
+    /// Chunks of live media the restored database names, and how many of them are missing or have the wrong size.
+    pub chunks: u64,
+    pub missing: u64,
+}
+
+/// Rebuilds `data_dir` from the backup in `dir`: the snapshot `stamp` (the newest when `None`), its secrets and the
+/// blobs it needs, then checks that every media chunk the database names is there. Refuses a data directory that
+/// already holds a database. Blocking.
+pub fn restore(dir: &Path, data_dir: &Path, stamp: Option<&str>) -> io::Result<Restored> {
+    let snapshots = dir.join(SNAPSHOTS);
+    let stamp = match stamp {
+        Some(s) => s.to_owned(),
+        None => stamps(&snapshots)?.pop().ok_or_else(|| io::Error::other("no snapshot to restore"))?,
+    };
+    let snapshot = snapshots.join(&stamp);
+    if !is_stamp(&stamp) || !snapshot.join(DB_FILE).is_file() {
+        return Err(io::Error::other(format!("no snapshot {stamp:?} in {}", snapshots.display())));
+    }
+    let db = data_dir.join(DB_FILE);
+    if db.exists() {
+        return Err(io::Error::other(format!("{} exists: restore into an empty data directory", db.display())));
+    }
+    create_private_dir(data_dir)?;
+    copy_secrets(&snapshot.join("secrets"), &data_dir.join("secrets"))?;
+    let blobs = data_dir.join("blobs");
+    create_private_dir(&blobs)?;
+    // The mirror holds what was live at the last run. What this snapshot had and later runs retired is in their trash.
+    let mut sources = vec![dir.join(MIRROR)];
+    let trash = dir.join(TRASH);
+    if trash.is_dir() {
+        sources.extend(stamps(&trash)?.into_iter().filter(|t| *t >= stamp).map(|t| trash.join(t)));
+    }
+    let mut copied = 0;
+    for source in sources.iter().filter(|s| s.is_dir()) {
+        copied += copy_missing(source, &blobs)?;
+    }
+    // The database goes last: until it is there, a restore can simply be run again.
+    let partial = data_dir.join(".aether.redb.partial");
+    std::fs::copy(snapshot.join(DB_FILE), &partial)?;
+    std::fs::File::open(&partial)?.sync_all()?;
+    std::fs::rename(&partial, &db)?;
+    sync_dir(data_dir)?;
+
+    let store = Store::open(&db, Default::default(), aether_core::Clock::system()).map_err(io::Error::other)?;
+    let (chunks, missing) = store
+        .check_media(|key, size| std::fs::metadata(blobs.join(key)).is_ok_and(|m| m.len() == size))
+        .map_err(io::Error::other)?;
+    Ok(Restored { stamp, blobs: copied, chunks, missing })
+}
+
+/// Copies every file of `from` that `to` does not have; returns how many.
+fn copy_missing(from: &Path, to: &Path) -> io::Result<u64> {
+    let mut n = 0;
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let dst = to.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            create_private_dir(&dst)?;
+            n += copy_missing(&entry.path(), &dst)?;
+        } else if !dst.exists() && !entry.file_name().to_string_lossy().ends_with(".mirror-tmp") {
+            let mut tmp = dst.as_os_str().to_owned();
+            tmp.push(".mirror-tmp");
+            std::fs::copy(entry.path(), &tmp)?;
+            std::fs::File::open(&tmp)?.sync_all()?;
+            std::fs::rename(&tmp, &dst)?;
+            n += 1;
+        }
+    }
+    Ok(n)
+}
+
+/// The stamped directories in `dir`, oldest first.
+fn stamps(dir: &Path) -> io::Result<Vec<String>> {
+    let mut names: Vec<String> = std::fs::read_dir(dir)?
+        .filter_map(|e| e.ok())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| is_stamp(n))
+        .collect();
+    names.sort();
+    Ok(names)
 }
 
 /// `20261220T175501Z` for a unix time.
@@ -282,12 +369,7 @@ fn count_files(dir: &Path) -> io::Result<u64> {
 /// snapshots were deleted.
 fn prune(dir: &Path, keep: usize) -> io::Result<usize> {
     let snapshots = dir.join(SNAPSHOTS);
-    let mut names: Vec<String> = std::fs::read_dir(&snapshots)?
-        .filter_map(|e| e.ok())
-        .map(|e| e.file_name().to_string_lossy().into_owned())
-        .filter(|n| is_stamp(n))
-        .collect();
-    names.sort();
+    let names = stamps(&snapshots)?;
     let excess = names.len().saturating_sub(keep);
     for name in &names[..excess] {
         std::fs::remove_dir_all(snapshots.join(name))?;

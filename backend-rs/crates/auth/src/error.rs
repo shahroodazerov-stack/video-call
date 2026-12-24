@@ -18,6 +18,8 @@ pub enum Error {
     IdentityMismatch,
     RegistrationLocked,
     Forbidden,
+    /// Moderation suspended the account.
+    AccountSuspended,
     TooManyAttempts,
     RateLimited,
     /// An SMS spend limit or the pre-key fetch budget is reached: 429 with `Retry-After` (milliseconds here,
@@ -65,6 +67,7 @@ impl Error {
                 ApiError::new(S::LOCKED, "registration_locked", "two-step verification PIN required")
             }
             Error::Forbidden => ApiError::new(S::FORBIDDEN, "forbidden", "not allowed for this device"),
+            Error::AccountSuspended => ApiError::new(S::FORBIDDEN, "account_suspended", "this account is suspended"),
             Error::TooManyAttempts => ApiError::new(S::TOO_MANY_REQUESTS, "rate_limited", "auth: too many attempts"),
             Error::RateLimited => ApiError::new(S::TOO_MANY_REQUESTS, "rate_limited", "auth: rate limited"),
             Error::Throttled(ms) => {

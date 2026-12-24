@@ -192,7 +192,12 @@ impl Store {
             min_free: opts.min_free_bytes,
         });
         let space_low = AtomicBool::new(space.as_ref().is_some_and(writer::SpaceGuard::low));
-        let shared = Arc::new(Shared { db, stats: Counters::default(), poisoned: AtomicBool::new(false) });
+        let shared = Arc::new(Shared {
+            db,
+            stats: Counters::default(),
+            poisoned: AtomicBool::new(false),
+            feed: std::sync::OnceLock::new(),
+        });
         let (sender, rx) = mpsc::channel();
         let cfg = WriterConfig {
             max_batch: opts.max_batch.max(1),
@@ -327,6 +332,10 @@ impl Store {
         rx.await.map_err(|_| StoreError::Closed)?
     }
 
+    pub(crate) fn shared(&self) -> &Shared {
+        &self.inner.shared
+    }
+
     /// Begins a raw redb read transaction (whole-database copies).
     pub(crate) fn begin_read(&self) -> Result<redb::ReadTransaction, StoreError> {
         Ok(self.inner.shared.db.begin_read()?)
@@ -444,7 +453,8 @@ fn init_schema(db: &redb::Database) -> Result<u64, StoreError> {
 
 impl aether_core::token::DeviceAuthKeys for Store {
     fn device_auth_key(&self, user: &aether_core::Ulid, device: u8) -> Option<Vec<u8>> {
-        match self.device_auth_key_of(user, device) {
+        // A suspended account has no usable device, so every token it holds stops working.
+        match self.suspended(user).and_then(|s| if s { Ok(None) } else { self.device_auth_key_of(user, device) }) {
             Ok(k) => k,
             Err(e) => {
                 tracing::warn!(error = %e, "store: device auth key lookup failed");
