@@ -305,4 +305,47 @@ class OutboxProcessorTest {
         assertEquals(1, sent.size)
         assertEquals(OutboxPriority.P1_TEXT_MESSAGES, entry.priority)
     }
+
+    @Test
+    fun aDeviceTheContactJustLinkedGetsTheMessageToo() = runBlocking {
+        val processor = OutboxProcessor(
+            transaction = TestTransactions(db),
+            outbox = db.outboxDao(),
+            messages = db.messageDao(),
+            hlc = HybridLogicalClock(clock),
+            sealer = { payload ->
+                SealResult.Sealed(
+                    listOf(
+                        encryptedMessage {
+                            id = payload.envelopeId.toByteString()
+                            recipient = Ulid.parse(payload.recipients.single()).toByteString()
+                            recipientDevice = maxOf(1, payload.onlyDevice)
+                            ciphertext = ByteString.copyFrom(payload.content)
+                        },
+                    ),
+                )
+            },
+            transport = { _, frame ->
+                sent += frame
+                serverFrame {
+                    receipt = serverReceipt {
+                        messageId = frame.send.id
+                        recipientDevices = 2
+                    }
+                }
+            },
+            clock = clock,
+            dispatchers = SingleAetherDispatchers(Dispatchers.Unconfined),
+            discoverDevices = { user, count -> if (count > 1) listOf(DeviceAddress(user, 2)) else emptyList() },
+        )
+        val bundle = fx.outgoing(newChat().id, "hello")
+        processor.enqueueMessage(bundle, listOf(Fixtures.PEER), "hello".toByteArray())
+        processor.drain()
+
+        assertEquals(listOf(1, 2), sent.map { it.send.recipientDevice })
+        val item = EnvelopeBurst.decode(sent.last().send.ciphertext.toByteArray()).single()
+        assertEquals(bundle.message.id, item.id)
+        assertEquals("hello", item.content.decodeToString())
+        assertEquals(0, processor.drain())
+    }
 }

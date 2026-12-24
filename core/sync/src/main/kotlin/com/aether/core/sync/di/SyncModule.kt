@@ -84,6 +84,7 @@ object OutboxModule {
 
     @Provides
     @Singleton
+    @Suppress("LongParameterList")
     fun provideOutboxProcessor(
         transaction: DatabaseTransactionRunner,
         outbox: OutboxDao,
@@ -96,6 +97,7 @@ object OutboxModule {
         estimator: NetworkQualityEstimator,
         relay: RelayClient,
         devices: DeviceDao,
+        bootstrapper: SessionBootstrapper,
     ): OutboxProcessor = OutboxProcessor(
         transaction = transaction,
         outbox = outbox,
@@ -113,5 +115,6 @@ object OutboxModule {
         },
         linkUp = { relay.session.value?.isOpen == true },
         onDeviceGone = { devices.revoke(it.userId, it.deviceId, Instant.ofEpochMilli(clock.nowMillis())) },
+        discoverDevices = bootstrapper::discover,
     )
 }

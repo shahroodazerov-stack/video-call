@@ -47,6 +47,7 @@ class SessionBootstrapper(
 ) {
     private val blockedUntil = ConcurrentHashMap<DeviceAddress, Long>()
     private val refreshedAt = ConcurrentHashMap<DeviceAddress, Long>()
+    private val countedAt = ConcurrentHashMap<String, Long>()
 
     /** Devices the gateway answered for without giving usable prekeys, and until when that is believed. */
     private val unusableUntil = ConcurrentHashMap<DeviceAddress, Long>()
@@ -71,6 +72,20 @@ class SessionBootstrapper(
             known.isNotEmpty() && known.none { it.deviceId == sender.deviceId }
         }
         if (unknown.isNotEmpty()) establish(unknown.map { DeviceAddress(it.userId, DeviceAddress.ALL_DEVICES) })
+    }
+
+    /**
+     * The relay counts [count] devices for [userId]. When we know fewer, the account is looked up again; returns the
+     * devices found that way, ready to be sent to. Asked at most once per [retryAfterMillis], because a device whose
+     * prekeys are unusable is counted but never found.
+     */
+    suspend fun discover(userId: String, count: Int): List<DeviceAddress> {
+        val known = devices.activeDevices(userId).map { it.deviceId }.toSet()
+        val now = clock.nowMillis()
+        if (count <= known.size || now - (countedAt[userId] ?: Long.MIN_VALUE / 2) < retryAfterMillis) return emptyList()
+        countedAt[userId] = now
+        establish(listOf(DeviceAddress(userId, DeviceAddress.ALL_DEVICES)))
+        return devices.activeDevices(userId).filter { it.deviceId !in known }.map { DeviceAddress(userId, it.deviceId) }
     }
 
     /** Establishes sessions with [wanted]; returns how many new sessions were created. */
