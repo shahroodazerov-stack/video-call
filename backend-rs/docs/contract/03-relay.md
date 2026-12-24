@@ -415,7 +415,7 @@ ids in one `bytes` field.
 |---|---|---|
 | `Ping` | 1 `client_ts` u64 | — |
 | `Pong` | — | 1 `client_ts` (echo), 2 `server_ts` (now ms) |
-| `ServerReceipt` | — | 1 `message_id` (= client's `EncryptedMessage.id`), 2 `server_ts`, 3 `delivered_devices`, 4 `queued_devices` |
+| `ServerReceipt` | — | 1 `message_id` (= client's `EncryptedMessage.id`), 2 `server_ts`, 3 `delivered_devices`, 4 `queued_devices`, 5 `recipient_devices` (Rust gateway only: on a send to one device, the recipient's registered devices without the sending one; else 0) |
 | `ServerError` | — | 1 `code` (enum), 2 `message` (string), 3 `ref_seq`; 4 `retry_after_ms` **never** |
 | `EncryptedMessage` | 1 `id`, 4 `recipient`, 5 `recipient_device`, 6 `type`, 7 `ciphertext` (length only), 9 `flags`, 12 `deliver_at`, 13 `fanout_recipients`, 14 `expires_at` | overwrites 2 `sender_user`, 3 `sender_device`, 8 `server_ts`; fan-out: clears 13, sets 4. Everything else (incl. 10 `group_id`, 11 `group_epoch`, 9 `flags`, 12, 14, 5, 6, and unknown fields) is forwarded verbatim |
 | `AckBatch` | 1 `kind`, 2 `message_ids`, 3 `chat_id`, 4 `sender_user` | 1 `kind`, 2 `message_ids`, 3 `chat_id` (verbatim), 4 `sender_user` (= reader), 5 `ts` (now ms) |

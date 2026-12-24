@@ -193,6 +193,7 @@ async fn live_fan_out_to_every_recipient_device() {
     let (_, r) = a.request(client_frame::Body::Send(m.clone())).await;
     let rc = receipt(&r);
     assert_eq!((rc.message_id.clone(), rc.delivered_devices, rc.queued_devices), (m.id.clone(), 3, 3));
+    assert_eq!(rc.recipient_devices, 0, "only sends to one device report it");
     assert_ne!(rc.server_ts, 0);
     for b in &mut bs {
         let f = b.recv().await.expect("delivery");
@@ -203,7 +204,7 @@ async fn live_fan_out_to_every_recipient_device() {
         assert_eq!(d.ciphertext, m.ciphertext);
     }
     let (_, r) = a.request(client_frame::Body::Send(msg(bob, 2, b"two"))).await;
-    assert_eq!(receipt(&r).queued_devices, 1);
+    assert_eq!((receipt(&r).queued_devices, receipt(&r).recipient_devices), (1, 3));
     assert!(bs[0].recv().await.is_none());
     assert!(bs[1].recv().await.is_some());
     assert!(bs[2].recv().await.is_none());
@@ -220,6 +221,8 @@ async fn self_sync_skips_the_sending_device() {
     assert_eq!(receipt(&r).queued_devices, 1);
     assert!(a2.recv().await.is_some());
     assert!(a1.recv().await.is_none());
+    let (_, r) = a1.request(client_frame::Body::Send(msg(alice, 2, b"note"))).await;
+    assert_eq!(receipt(&r).recipient_devices, 1, "the sending device is not counted");
 }
 
 #[tokio::test]
