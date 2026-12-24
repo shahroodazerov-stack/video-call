@@ -23,5 +23,8 @@ sha2.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
-tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink"] }
+prost.workspace = true
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros", "net", "time"] }
+tokio-tungstenite = "0.28"
 http-body-util.workspace = true
