@@ -112,13 +112,18 @@ jobs:
           ram-size: 4096M
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: ./gradlew connectedDebugAndroidTest --continue
+          script: |
+            adb logcat -G 16M
+            ./gradlew connectedDebugAndroidTest --continue || { scripts/collect_device_logs.sh emulator-5554 build/device-logs; exit 1; }
       - name: Upload instrumentation reports
         if: always()
         uses: actions/upload-artifact@v6
         with:
           name: instrumentation-reports-${{ matrix.api }}
-          path: "**/build/reports/androidTests/**"
+          path: |
+            **/build/reports/androidTests/**
+            **/build/outputs/androidTest-results/**
+            build/device-logs/**
           if-no-files-found: ignore
 
   backend:
