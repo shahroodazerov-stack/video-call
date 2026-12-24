@@ -2,11 +2,14 @@
 //! private contact discovery over P-256 with a per-account daily quota.
 //!
 //! The server never sees a phone number in a discovery request: only 16-bit buckets and blinded points.
+//! [`reports`] takes user reports and applies the moderation service's decisions (contract 09).
+//!
 //! Limiter state is a small in-process map per account, swept as it grows, so it stays bounded by the number of
 //! accounts active within one window.
 
 pub mod oprf;
 pub mod p256;
+pub mod reports;
 pub mod username;
 
 use aether_core::http::{ApiError, Request, Response, json, read_json, status};

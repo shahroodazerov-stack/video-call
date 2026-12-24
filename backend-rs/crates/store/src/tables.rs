@@ -36,6 +36,10 @@
 //! | `kt_nodes` | level[1] ‖ index[8] | hash[32] of the perfect subtree (level 0: leaves) |
 //! | `kt_accounts` | user[16] | index[8] of the account's latest key-transparency leaf |
 //! | `mailbox_usage` | user[16] ‖ device | queued envelopes[4] ‖ queued payload bytes[8] (absent = empty) |
+//! | `reports` | report[16] | reporter, received_at, webhook JSON (deleted once handed over) |
+//! | `suspensions` | user[16], or phone_hash[32] of a deleted account | active, until, issued_at of the last action |
+//! | `call_links` | token[16] | call link record |
+//! | `call_links_by_user` | user[16] ‖ ts(created_at)[8] ‖ token[16] | — |
 
 use redb::TableDefinition;
 
@@ -79,10 +83,14 @@ pub(crate) enum T {
     KtNodes,
     KtAccounts,
     MailboxUsage,
+    Reports,
+    Suspensions,
+    CallLinks,
+    CallLinksByUser,
 }
 
 /// Number of tables.
-pub(crate) const COUNT: usize = T::MailboxUsage as usize + 1;
+pub(crate) const COUNT: usize = T::CallLinksByUser as usize + 1;
 
 /// Definitions, in [`T`] order.
 pub(crate) const DEFS: [Def; COUNT] = [
@@ -120,6 +128,10 @@ pub(crate) const DEFS: [Def; COUNT] = [
     TableDefinition::new("kt_nodes"),
     TableDefinition::new("kt_accounts"),
     TableDefinition::new("mailbox_usage"),
+    TableDefinition::new("reports"),
+    TableDefinition::new("suspensions"),
+    TableDefinition::new("call_links"),
+    TableDefinition::new("call_links_by_user"),
 ];
 
 /// The definition of `t`.
@@ -138,6 +150,8 @@ pub(crate) const META_SCHEMA: &[u8] = b"schema_version";
 pub(crate) const META_MAILBOX_SEQ: &[u8] = b"mailbox_seq";
 /// `meta` key of the key-transparency log size (u64).
 pub(crate) const META_KT_SIZE: &[u8] = b"kt_size";
+/// `meta` key of a standby's place in the change feed (epoch u64, seq u64).
+pub(crate) const META_REPLICA_POS: &[u8] = b"replica_pos";
 /// `meta` key set once identities that predate the log have been appended.
 pub(crate) const META_KT_BACKFILLED: &[u8] = b"kt_backfilled";
 
