@@ -27,9 +27,9 @@ import kotlinx.coroutines.flow.take
 internal fun OngoingCallRoute(onFinished: () -> Unit, answer: Boolean = false, outgoing: OutgoingCall? = null) {
     val groupCalls = rememberCallsPlatform().groupCalls()
     // Stays on screen after its end, to say so.
-    val group by remember {
-        groupCalls.state.filter { it?.isActive == true }.take(1)
-    }.collectAsStateWithLifecycle(groupCalls.state.value?.takeIf { it.isActive })
+    val running = remember { groupCalls.state.filter { it?.isActive == true }.take(1) }
+    val atStart = remember { groupCalls.state.value?.takeIf { it.isActive } }
+    val group by running.collectAsStateWithLifecycle(atStart)
     val shown = group
     if (shown == null) {
         ActiveCallRoute(onFinished = { if (groupCalls.state.value?.isActive != true) onFinished() }, outgoing = outgoing, answer = answer)
