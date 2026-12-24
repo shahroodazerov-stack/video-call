@@ -16,6 +16,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -81,6 +83,9 @@ class MainActivity :
     @Inject
     lateinit var savedMessages: SavedMessages
 
+    /** The person's own theme is on screen; until then the splash stays, so the default palette never flashes. */
+    private var themed = false
+
     private val startup: StartupViewModel by viewModels()
     private val deepLink = MutableStateFlow<DeepLinkRequest?>(null)
 
@@ -88,7 +93,7 @@ class MainActivity :
         val splash = installSplashScreen()
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        splash.setKeepOnScreenCondition { startup.route.value == StartRoute.Pending }
+        splash.setKeepOnScreenCondition { startup.route.value == StartRoute.Pending || !themed }
         if (savedInstanceState == null) handle(intent)
         // Recents-thumbnail privacy belongs to the app lock (Phase 053), which no settings screen enables yet; without
         // it, the legacy FLAG_SECURE fallback would block every screenshot on API < 33.
@@ -100,8 +105,12 @@ class MainActivity :
             }
         }
         setContent {
-            AetherTheme(repository = themePreferences) {
-                AppAccessibility(accessibilityPreferences) { AppContent() }
+            val theme by themePreferences.preferences.collectAsState(initial = null)
+            theme?.let { preferences ->
+                AetherTheme(preferences) {
+                    AppAccessibility(accessibilityPreferences) { AppContent() }
+                }
+                SideEffect { themed = true }
             }
         }
     }

@@ -4,3 +4,4 @@ PHASE_LEDGER.md merge=union
 *.png binary
 *.ttf binary
 *.jar binary
+app/src/main/generated/** linguist-generated=true -diff
