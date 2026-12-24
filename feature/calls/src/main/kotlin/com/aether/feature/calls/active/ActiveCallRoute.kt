@@ -75,6 +75,7 @@ fun ActiveCallRoute(
 
     var shareDialog by rememberSaveable { mutableStateOf(false) }
     var watchOpen by rememberSaveable { mutableStateOf(false) }
+    var addOpen by rememberSaveable { mutableStateOf(false) }
     val share = rememberScreenShareLauncher(viewModel::startScreenShare)
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) viewModel.openWatchMedia(uri)
@@ -119,6 +120,7 @@ fun ActiveCallRoute(
             onShareScreen = { if (call.screenSharing) viewModel.stopScreenShare() else shareDialog = true },
             onStopSharing = viewModel::stopScreenShare,
             onWatchTogether = { watchOpen = true },
+            onAddPerson = { addOpen = true },
         ),
         watchPanel = if (showWatch) {
             { modifier ->
@@ -138,6 +140,7 @@ fun ActiveCallRoute(
             null
         },
     )
+    if (addOpen) AddPersonDialog(onAdd = viewModel::addPerson, onDismiss = { addOpen = false })
     if (shareDialog) {
         ScreenShareDialog(
             onDismiss = { shareDialog = false },

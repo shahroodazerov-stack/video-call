@@ -3,6 +3,7 @@ package com.aether.app.calls
 import com.aether.app.di.ApplicationScope
 import com.aether.core.common.id.Ulid
 import com.aether.core.common.log.SafeLogger
+import com.aether.core.common.navigation.CallLink
 import com.aether.core.database.dao.GroupDao
 import com.aether.core.database.dao.UserDao
 import com.aether.core.database.prefs.PrivacyPreferencesRepository
@@ -13,12 +14,14 @@ import com.aether.core.sync.account.AccountState
 import com.aether.core.sync.account.AccountStore
 import com.aether.core.sync.calls.CallKeyInbox
 import com.aether.core.sync.calls.CallKeySender
+import com.aether.core.sync.calls.CallLinks
 import com.aether.core.sync.calls.CallSignalCipher
 import com.aether.core.sync.calls.GroupCallRooms
 import com.aether.core.sync.engine.ServerAckSink
 import com.aether.core.webrtc.e2ee.CallKeyDistributor
 import com.aether.core.webrtc.e2ee.CallKeyEnvelope
 import com.aether.core.webrtc.e2ee.IncomingCallKey
+import com.aether.core.webrtc.group.CallRoom
 import com.aether.core.webrtc.group.GroupCallDirectory
 import com.aether.core.webrtc.group.GroupCallGrant
 import com.aether.core.webrtc.group.GroupCallInfo
@@ -132,13 +135,21 @@ class RoomCallPeerResolver @Inject constructor(
 
 /** LiveKit admissions from the gateway's room broker; the room id doubles as the E2EE call id. */
 @Singleton
-class GatewayGroupCallTokens @Inject constructor(private val rooms: GroupCallRooms) : GroupCallTokenProvider {
-    override suspend fun grant(groupId: ByteArray, video: Boolean): GroupCallGrant {
-        val grant = rooms.join(groupId)
+class GatewayGroupCallTokens @Inject constructor(
+    private val rooms: GroupCallRooms,
+    private val links: CallLinks,
+) : GroupCallTokenProvider {
+    override suspend fun grant(room: CallRoom, video: Boolean): GroupCallGrant {
+        val grant = when (room) {
+            is CallRoom.Group -> rooms.join(room.groupId)
+            is CallRoom.Link -> links.join(room.link.token)
+        }
         return GroupCallGrant(url = grant.url, token = grant.token, callId = grant.room.toBytes(), first = grant.participants == 1)
     }
 
-    override suspend fun release(groupId: ByteArray) = rooms.leave(groupId)
+    override suspend fun release(grant: GroupCallGrant) = rooms.leave(Ulid.fromBytes(grant.callId))
+
+    override suspend fun newLink(video: Boolean): CallLink = links.create(video)
 }
 
 /** The group and its active members from Room. A group this account has left, or never was in, is not found. */

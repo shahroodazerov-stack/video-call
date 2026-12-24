@@ -9,8 +9,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.aether.core.common.hexToBytes
 import com.aether.feature.calls.active.ActiveCallRoute
+import com.aether.feature.calls.active.OutgoingCall
 import com.aether.feature.calls.di.CallsPlatformEntryPoint
 import com.aether.feature.calls.engine.CallTarget
 import com.aether.feature.calls.group.GroupCallRoute
@@ -19,20 +19,23 @@ import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.take
 
-/** The screen of the call that is already running (or ringing) under [callId]: a group's or a 1:1 one. */
+/**
+ * The screen of the call that is running, ringing or, with [outgoing], placed here. It may start as a 1:1 call and go on
+ * as a group call: when ringing for one is answered, or when someone is added.
+ */
 @Composable
-internal fun OngoingCallRoute(callId: String, answer: Boolean, onFinished: () -> Unit) {
+internal fun OngoingCallRoute(onFinished: () -> Unit, answer: Boolean = false, outgoing: OutgoingCall? = null) {
     val groupCalls = rememberCallsPlatform().groupCalls()
-    // A ringing group call becomes the group's as soon as it is answered. It stays on screen after its end, to say so.
-    val group by remember(callId) {
+    // Stays on screen after its end, to say so.
+    val group by remember {
         groupCalls.state.filter { it?.isActive == true }.take(1)
     }.collectAsStateWithLifecycle(groupCalls.state.value?.takeIf { it.isActive })
     val shown = group
     if (shown == null) {
-        ActiveCallRoute(onFinished = { if (groupCalls.state.value?.isActive != true) onFinished() }, answer = answer)
+        ActiveCallRoute(onFinished = { if (groupCalls.state.value?.isActive != true) onFinished() }, outgoing = outgoing, answer = answer)
     } else {
         // Already joined under this device's name.
-        val target = remember(shown) { CallTarget.Group(shown.groupIdHex.hexToBytes(), shown.title, selfName = "") }
+        val target = remember(shown) { shown.room?.let { CallTarget.Group(it, shown.title, selfName = "") } } ?: return
         GroupCallRoute(target = target, video = shown.cameraOn, onFinished = onFinished)
     }
 }

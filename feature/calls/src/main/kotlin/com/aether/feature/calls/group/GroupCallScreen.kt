@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.DataSaverOn
 import androidx.compose.material.icons.rounded.EmojiEmotions
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.PanTool
+import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.SpatialAudioOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -100,6 +101,7 @@ data class GroupCallActions(
     val onToggleCaptions: () -> Unit = {},
     val onInstallCaptionModel: () -> Unit = {},
     val onToggleSaver: () -> Unit = {},
+    val onAddPerson: () -> Unit = {},
     /** Reports the call surface size and the filmstrip tile size (px) to the layout planner. */
     val onSurfaceSize: (width: Int, height: Int, filmstripTile: Int) -> Unit = { _, _, _ -> },
 )
@@ -115,6 +117,7 @@ object GroupCallTestTags {
     const val MIC = "group-mic"
     const val LEAVE = "group-leave"
     const val SHARE = "group-share"
+    const val ADD = "group-add"
     const val NEXT_PAGE = "group-next-page"
 
     fun tile(id: String) = "group-tile-$id"
@@ -359,6 +362,16 @@ private fun GroupTools(model: GroupCallUiModel, actions: GroupCallActions, onRea
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
     ) {
         val spotlight = model.mode == GroupLayoutMode.SPOTLIGHT
+        if (model.canInvite) {
+            ToolChip(
+                glyph = CallGlyph.Vector(Icons.Rounded.PersonAdd),
+                label = stringResource(R.string.call_action_add),
+                description = stringResource(R.string.call_add_title),
+                active = false,
+                onClick = actions.onAddPerson,
+                tag = GroupCallTestTags.ADD,
+            )
+        }
         ToolChip(
             glyph = CallGlyph.Vector(if (spotlight) Icons.AutoMirrored.Rounded.ViewSidebar else Icons.Rounded.GridView),
             label = stringResource(if (spotlight) R.string.group_call_layout_spotlight else R.string.group_call_layout_grid),

@@ -9,6 +9,7 @@ import com.aether.core.webrtc.audio.AudioRoute
 import com.aether.core.webrtc.audio.ns.NoiseSuppressionMode
 import com.aether.core.webrtc.captions.CaptionStatus
 import com.aether.core.webrtc.captions.CaptionUiState
+import com.aether.core.webrtc.group.CallRoom
 import com.aether.core.webrtc.group.FloatingReaction
 import com.aether.core.webrtc.group.GroupCallPhase
 import com.aether.core.webrtc.group.GroupCallState
@@ -23,6 +24,7 @@ import com.aether.core.webrtc.session.CallUiState
 import com.aether.core.webrtc.session.CallVideoTracks
 import com.aether.core.webrtc.session.LocalCallIdentity
 import com.aether.feature.calls.engine.CallAudioFeatures
+import com.aether.feature.calls.engine.CallContact
 import com.aether.feature.calls.engine.CallHistorySource
 import com.aether.feature.calls.engine.CallTarget
 import com.aether.feature.calls.engine.CallTargetResolver
@@ -30,6 +32,7 @@ import com.aether.feature.calls.engine.GroupCallEngine
 import com.aether.feature.calls.engine.HeadphoneMonitor
 import com.aether.feature.calls.engine.OneToOneCallEngine
 import com.aether.feature.calls.engine.PushToTalkEngine
+import com.aether.feature.calls.engine.PushToTalkRoom
 import com.aether.feature.calls.ui.VideoSource
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
@@ -38,6 +41,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 
 val PeerId: ByteArray = ByteArray(16) { (it + 1).toByte() }
@@ -70,6 +74,10 @@ class FakeOneToOneEngine : OneToOneCallEngine {
     override val appData: Flow<ByteArray> = appDataFlow
     val calls = mutableListOf<String>()
     val sent = mutableListOf<ByteArray>()
+
+    override fun addPerson(userId: ByteArray) {
+        calls += "add:${userId.toHex()}"
+    }
 
     override fun startCall(peerUserId: ByteArray, video: Boolean) {
         calls += "start:${peerUserId.toHex()}:$video"
@@ -195,8 +203,12 @@ class FakeGroupEngine : GroupCallEngine {
     val calls = mutableListOf<String>()
     val visible = mutableListOf<List<TileViewport>>()
 
-    override fun join(groupId: ByteArray, title: String, displayName: String, video: Boolean) {
-        calls += "join:${groupId.toHex()}:$displayName:$video"
+    override fun invite(userId: ByteArray) {
+        calls += "invite:${userId.toHex()}"
+    }
+
+    override fun join(room: CallRoom, title: String, displayName: String, video: Boolean) {
+        calls += "join:${room.id}:$displayName:$video"
     }
 
     override fun leave() {
@@ -254,9 +266,9 @@ class FakePttEngine : PushToTalkEngine {
     override val state = MutableStateFlow(PttUiState())
     val calls = mutableListOf<String>()
 
-    override fun join(roomId: ByteArray) {
-        calls += "join:${roomId.toHex()}"
-        state.value = PttUiState(chatIdHex = roomId.toHex())
+    override fun join(room: PushToTalkRoom) {
+        calls += "join:${room.id.toHex()}"
+        state.value = PttUiState(chatIdHex = room.id.toHex())
     }
 
     override fun press() {
@@ -278,11 +290,15 @@ class FakeTargets(
 ) : CallTargetResolver {
     override suspend fun resolve(chatId: String): CallTarget? = targets[chatId]
 
-    override suspend fun pushToTalkRoom(chatId: String): ByteArray? = when (val t = targets[chatId]) {
-        is CallTarget.Group -> t.groupId
-        is CallTarget.Direct -> t.peerUserId
+    override suspend fun pushToTalkRoom(chatId: String): PushToTalkRoom? = when (val t = targets[chatId]) {
+        is CallTarget.Group -> PushToTalkRoom((t.room as CallRoom.Group).groupId, emptyList())
+        is CallTarget.Direct -> PushToTalkRoom(t.peerUserId, listOf(t.peerUserId))
         null -> null
     }
+
+    override suspend fun selfName(): String = "Me"
+
+    override fun contacts(): Flow<ImmutableList<CallContact>> = flowOf(persistentListOf())
 
     override suspend fun participantName(participantId: String): String? = names[participantId]
 }

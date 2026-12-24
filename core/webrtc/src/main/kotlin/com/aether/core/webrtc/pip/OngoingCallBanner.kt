@@ -61,7 +61,7 @@ data class CallBannerModel(
                 GroupCallPhase.ENDED -> return null
             }
             return CallBannerModel(
-                callId = state.groupIdHex,
+                callId = state.roomId,
                 peerName = state.title,
                 status = status,
                 muted = state.micMuted,

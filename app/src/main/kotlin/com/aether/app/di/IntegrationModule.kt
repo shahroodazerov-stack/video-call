@@ -27,7 +27,10 @@ import com.aether.core.designsystem.theme.prefs.ThemePreferencesRepository
 import com.aether.core.media.network.MediaNetworkProfileSource
 import com.aether.core.media.sticker.GifProxyConfig
 import com.aether.core.media.transfer.MediaTransferApi
+import com.aether.core.network.http.AuthenticatedHttp
 import com.aether.core.network.http.NetworkConfig
+import com.aether.core.sync.calls.CallLinks
+import com.aether.core.sync.calls.GroupCallRooms
 import com.aether.core.sync.chat.AttachmentUploads
 import com.aether.core.sync.push.MessageNotifier
 import com.aether.core.webrtc.e2ee.CallKeyDistributor
@@ -115,6 +118,9 @@ abstract class IntegrationModule {
     abstract fun bindBackupRelyingParty(impl: BuildConfigRelyingParty): BackupRelyingParty
 
     companion object {
+        @Provides
+        fun provideCallLinks(http: AuthenticatedHttp, rooms: GroupCallRooms): CallLinks = CallLinks(http, rooms, BuildConfig.AETHER_RP_ID)
+
         @Provides
         @Singleton
         fun provideNetworkConfig(): NetworkConfig = NetworkConfig(

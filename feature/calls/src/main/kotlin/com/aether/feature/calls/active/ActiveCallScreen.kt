@@ -90,6 +90,7 @@ data class ActiveCallActions(
     val onShareScreen: () -> Unit = {},
     val onStopSharing: () -> Unit = {},
     val onWatchTogether: () -> Unit = {},
+    val onAddPerson: () -> Unit = {},
 )
 
 /** Renderers for the live tracks; `null` slots fall back to the mesh backdrop / hide the self view. */
@@ -214,6 +215,7 @@ private fun StatusPills(model: CallScreenUiModel, modifier: Modifier = Modifier)
         AnimatedVisibility(visible = model.weakSignal, enter = fadeIn() + slideInVertically(), exit = fadeOut() + slideOutVertically()) {
             StatusPill(stringResource(R.string.call_weak_signal), CallTestTags.WEAK_SIGNAL)
         }
+        if (model.addFailed) StatusPill(stringResource(R.string.call_add_failed), CallTestTags.ADD_FAILED, tone = CallColors.OnMedia)
         when {
             model.outgoingVideoRequestPending ->
                 StatusPill(

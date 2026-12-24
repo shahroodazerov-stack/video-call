@@ -107,6 +107,8 @@ data class CallUiState(
     val lastHandoverBlipMs: Long? = null,
     /** We are presenting our screen (drives the floating red "Stop sharing" pill). */
     val screenSharing: Boolean = false,
+    /** Someone could not be added to the call. */
+    val addFailed: Boolean = false,
     val endReason: CallEndReason? = null,
 ) {
     val isActive: Boolean get() = phase != CallPhase.ENDED

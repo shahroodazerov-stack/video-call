@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ClosedCaption
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -65,6 +66,8 @@ object CallTestTags {
     const val CAPTIONS = "call-captions"
     const val SHARE_SCREEN = "call-share-screen"
     const val WATCH = "call-watch"
+    const val ADD = "call-add"
+    const val ADD_FAILED = "call-add-failed"
     const val CONSENT = "call-video-consent"
     const val CONSENT_ACCEPT = "call-video-consent-accept"
     const val CONSENT_AUDIO_ONLY = "call-video-consent-audio-only"
@@ -178,6 +181,15 @@ private fun CallTools(
         enabled = model.stage == CallStage.LIVE,
         onClick = actions.onWatchTogether,
         tag = CallTestTags.WATCH,
+    )
+    ToolChip(
+        glyph = CallGlyph.Vector(Icons.Rounded.PersonAdd),
+        label = stringResource(R.string.call_action_add),
+        description = stringResource(R.string.call_add_title),
+        active = false,
+        enabled = model.stage == CallStage.LIVE,
+        onClick = actions.onAddPerson,
+        tag = CallTestTags.ADD,
     )
 }
 

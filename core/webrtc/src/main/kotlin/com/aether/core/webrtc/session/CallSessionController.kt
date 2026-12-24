@@ -1,6 +1,7 @@
 package com.aether.core.webrtc.session
 
 import com.aether.core.common.log.SafeLogger
+import com.aether.core.common.navigation.CallLink
 import com.aether.core.common.toHex
 import com.aether.core.proto.wire.CallSignal
 import com.aether.core.webrtc.audio.AudioRoute
@@ -8,6 +9,7 @@ import com.aether.core.webrtc.degradation.DegradationMonitor
 import com.aether.core.webrtc.degradation.DegradationState
 import com.aether.core.webrtc.e2ee.CallKeyEnvelope
 import com.aether.core.webrtc.e2ee.CallMediaKeyRing
+import com.aether.core.webrtc.group.CallRoom
 import com.aether.core.webrtc.ice.IceCandidateSpec
 import com.aether.core.webrtc.ice.IceLinkState
 import com.aether.core.webrtc.ice.IceRestartController
@@ -32,8 +34,10 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -48,8 +52,8 @@ class CallSessionController(
     initialVideo: Boolean,
     private val deps: CallSessionDeps,
     initialRemoteDevice: Int = 0,
-    /** The caller asks into this group's call; answering joins it ([handOver]) instead of connecting to the caller. */
-    val groupId: ByteArray? = null,
+    /** The caller asks into this room; answering joins it ([handOver]) instead of connecting to the caller. */
+    val room: CallRoom? = null,
 ) {
     val callIdHex: String = callId.toHex()
     private val scope = CoroutineScope(SupervisorJob() + deps.dispatcher + CoroutineExceptionHandler { _, e -> onUnexpected(e) })
@@ -78,6 +82,12 @@ class CallSessionController(
         require(bytes.size > 2) { "app messages must not look like control messages" }
         return session?.sendData(bytes) ?: false
     }
+
+    private val _moves = MutableSharedFlow<CallLink>(extraBufferCapacity = 1)
+
+    /** The peer added someone: the call goes on in this room. */
+    val moves: SharedFlow<CallLink> = _moves.asSharedFlow()
+    private var moving = false
 
     private val _videoTracks = MutableStateFlow(CallVideoTracks())
     val videoTracks: StateFlow<CallVideoTracks> = _videoTracks.asStateFlow()
@@ -197,6 +207,25 @@ class CallSessionController(
         sendDetached(remoteDevice) { setAnswer(CallSignal.SdpAnswer.getDefaultInstance()) }
         end(CallEndReason.MOVED)
     }
+
+    /**
+     * Takes the peer along into [link] and ends this call; false when the peer could not be told and the call goes on.
+     * The peer hangs up once it is on its way, so the message has arrived by then.
+     */
+    suspend fun moveTo(link: CallLink): Boolean = withContext(deps.dispatcher) {
+        val connected = state.value.phase == CallPhase.CONNECTED
+        if (!connected || session?.sendData(CallControlMessage.MoveTo(link).encode()) != true) return@withContext false
+        moving = true
+        withTimeoutOrNull(MOVE_TIMEOUT_MS) { state.first { !it.isActive } }
+        end(CallEndReason.MOVED, CallSignal.HangupDetail.Reason.NORMAL)
+        true
+    }
+
+    /** The other half of the peer's [moveTo]. */
+    fun moved() = launch { end(CallEndReason.MOVED, CallSignal.HangupDetail.Reason.NORMAL) }
+
+    /** The person to add could not be: shown until the next try. */
+    fun setAddFailed(failed: Boolean) = launch { _state.update { it.copy(addFailed = failed) } }
 
     /** Busy elsewhere (another call active): reject without ringing. */
     fun rejectBusy(offer: CallSignal) = launch {
@@ -465,7 +494,11 @@ class CallSessionController(
                 if (phase != CallPhase.RINGING_LOCAL) return
                 CallEndReason.ANSWERED_ELSEWHERE
             }
-            else -> if (phase == CallPhase.RINGING_LOCAL) CallEndReason.MISSED else CallEndReason.HANGUP_REMOTE
+            else -> when {
+                phase == CallPhase.RINGING_LOCAL -> CallEndReason.MISSED
+                moving -> CallEndReason.MOVED
+                else -> CallEndReason.HANGUP_REMOTE
+            }
         }
         end(endReason)
     }
@@ -549,6 +582,11 @@ class CallSessionController(
             is PeerEvent.DataReceived -> when (val msg = CallControlMessage.decode(event.bytes)) {
                 is CallControlMessage.Muted -> _state.update { it.copy(remoteMuted = msg.muted) }
                 is CallControlMessage.CameraOn -> _state.update { it.copy(remoteVideoActive = msg.on && it.videoCall) }
+                // When both add someone at once, both sides must pick the same room.
+                is CallControlMessage.MoveTo -> {
+                    val keepsOwnRoom = moving && deps.identity.userId.toHex() < peer.userId.toHex()
+                    if (!keepsOwnRoom) _moves.tryEmit(msg.link)
+                }
                 is CallControlMessage.Held -> _state.update { it.copy(remoteOnHold = msg.held) }
                 null -> _appData.tryEmit(event.bytes)
             }
@@ -715,6 +753,7 @@ class CallSessionController(
     companion object {
         private const val TAG = "CallSession"
         private const val APP_DATA_BUFFER = 32
+        private const val MOVE_TIMEOUT_MS = 3_000L
         private const val HANGUP_SEND_MS = 30_000L
 
         fun participantId(userId: ByteArray, deviceId: Int): String = "${userId.toHex()}:$deviceId"

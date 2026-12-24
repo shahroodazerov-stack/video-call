@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.aether.feature.calls.active.AddPersonDialog
 import com.aether.feature.calls.active.CallScreenVisibility
 import com.aether.feature.calls.active.CallWindow
 import com.aether.feature.calls.active.ScreenShareDialog
@@ -41,6 +42,7 @@ fun GroupCallRoute(
     CallScreenVisibility(inPip = false) { platform.ongoingCallBanner().setCallScreenVisible(it) }
     CallWindow(watched = model.cameraOn || model.tiles.any { it.cameraOn || it.screenShare }, atTheEar = false)
     var shareDialog by rememberSaveable { mutableStateOf(false) }
+    var addOpen by rememberSaveable { mutableStateOf(false) }
     val share = rememberScreenShareLauncher(viewModel::startScreenShare)
     GroupCallScreen(
         model = model,
@@ -62,6 +64,7 @@ fun GroupCallRoute(
             onToggleCaptions = viewModel::toggleCaptions,
             onInstallCaptionModel = { viewModel.installCaptionModel() },
             onToggleSaver = viewModel::toggleSaver,
+            onAddPerson = { addOpen = true },
             onSurfaceSize = viewModel::onSurfaceSize,
         ),
         tileVideo = { tile, modifier ->
@@ -71,6 +74,7 @@ fun GroupCallRoute(
             }
         },
     )
+    if (addOpen) AddPersonDialog(onAdd = viewModel::invite, onDismiss = { addOpen = false })
     if (shareDialog) {
         ScreenShareDialog(
             onDismiss = { shareDialog = false },

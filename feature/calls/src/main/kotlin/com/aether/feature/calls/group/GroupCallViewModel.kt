@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.aether.core.common.time.Clock
+import com.aether.core.webrtc.group.CallRoom
 import com.aether.core.webrtc.group.FloatingReaction
 import com.aether.core.webrtc.group.GroupCallPhase
 import com.aether.core.webrtc.group.GroupCallState
@@ -83,6 +84,8 @@ data class GroupCallUiModel(
     val audioOnlySaver: Boolean = false,
     /** The room could not be joined. */
     val failed: Boolean = false,
+    /** People from outside can be asked into this call. */
+    val canInvite: Boolean = false,
 )
 
 /** Layout choices the user makes on the group screen. */
@@ -135,7 +138,7 @@ class GroupCallViewModel @Inject constructor(
     fun join(target: CallTarget.Group, video: Boolean) {
         if (joined.value) return
         title.value = target.title
-        engine.join(target.groupId, target.title, target.selfName, video)
+        engine.join(target.room, target.title, target.selfName, video)
         // Last: from here on a call that is not active means the screen is done.
         joined.value = true
     }
@@ -177,6 +180,8 @@ class GroupCallViewModel @Inject constructor(
     fun startScreenShare(request: ScreenShareRequest) = engine.startScreenShare(request)
     fun stopScreenShare() = engine.stopScreenShare()
     fun videoSource(participantId: String, screenShare: Boolean) = engine.videoSource(participantId, screenShare)
+
+    fun invite(userId: ByteArray) = engine.invite(userId)
 
     fun leave() {
         engine.leave()
@@ -236,6 +241,7 @@ class GroupCallViewModel @Inject constructor(
             captions = captions,
             audioOnlySaver = saverOn,
             failed = call.error != null,
+            canInvite = call.room is CallRoom.Link && call.phase == GroupCallPhase.CONNECTED,
         )
     }
 

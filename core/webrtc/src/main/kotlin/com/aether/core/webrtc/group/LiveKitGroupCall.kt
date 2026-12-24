@@ -78,7 +78,7 @@ class GroupDataMessage(val fromParticipantId: String, val topic: String, val pay
  */
 class LiveKitGroupCall(
     private val context: Context,
-    val groupIdHex: String,
+    val roomId: String,
     private val grant: GroupCallGrant,
     private val localParticipantId: String,
     private val localName: String,
@@ -92,11 +92,12 @@ class LiveKitGroupCall(
     dispatcher: CoroutineDispatcher,
     /** Opus bitrate cap for the microphone (8 kbps for push-to-talk, Phase 158); `null` = LiveKit default. */
     audioBitrateBps: Int? = null,
+    linkKey: ByteArray? = null,
     /** Whether a participant of the room belongs to the call: nobody else gets this device's media key. */
     private val admits: suspend (participantId: String) -> Boolean = { true },
 ) {
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
-    private val keyRing = CallMediaKeyRing(localParticipantId)
+    private val keyRing = CallMediaKeyRing(localParticipantId, linkKey)
 
     init {
         // The key provider below is native, and this may be the first call of the process: LiveKit loads the library later.
@@ -105,7 +106,7 @@ class LiveKitGroupCall(
 
     private val keyProvider = AetherFrameKeyProvider(keyRing)
     private val sealer = GroupDataSealer(keyRing)
-    private val _state = MutableStateFlow(GroupCallState(groupIdHex, GroupCallPhase.CONNECTING))
+    private val _state = MutableStateFlow(GroupCallState(roomId, GroupCallPhase.CONNECTING))
     val state: StateFlow<GroupCallState> = _state.asStateFlow()
     private val _data = MutableSharedFlow<GroupDataMessage>(extraBufferCapacity = DATA_BUFFER)
     val dataMessages: SharedFlow<GroupDataMessage> = _data.asSharedFlow()

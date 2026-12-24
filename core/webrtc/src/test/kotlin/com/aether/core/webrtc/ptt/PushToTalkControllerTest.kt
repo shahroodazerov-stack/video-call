@@ -99,7 +99,7 @@ class PushToTalkControllerTest {
     @Test
     fun holdingTheButtonTakesTheFloorAndReleasingFreesIt() = runTest {
         val ptt = controller()
-        ptt.join(byteArrayOf(0x0A, 0x0B))
+        ptt.join(byteArrayOf(0x0A, 0x0B), emptyList())
         testScheduler.runCurrent()
         assertEquals("0a0b", ptt.state.value.chatIdHex)
         roomState.value = roomState.value.copy(phase = GroupCallPhase.CONNECTED)
@@ -133,7 +133,7 @@ class PushToTalkControllerTest {
     @Test
     fun pressingWhileSomeoneElseTalksIsRefused() = runTest {
         val ptt = controller()
-        ptt.join(byteArrayOf(1))
+        ptt.join(byteArrayOf(1), emptyList())
         testScheduler.runCurrent()
         data.emit(GroupDataMessage("peer:1", FloorMessage.TOPIC, FloorMessage.encode(FloorMessage.Take(1, clock.nowMillis()))))
         data.emit(GroupDataMessage("peer:1", "other.topic", byteArrayOf(1)))
@@ -153,7 +153,7 @@ class PushToTalkControllerTest {
     @Test
     fun failedAdmissionLeavesTheChannelIdle() = runTest {
         val ptt = controller(grantFails = true)
-        ptt.join(byteArrayOf(1))
+        ptt.join(byteArrayOf(1), emptyList())
         testScheduler.runCurrent()
         ptt.press()
         ptt.release()

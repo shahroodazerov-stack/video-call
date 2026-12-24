@@ -3,6 +3,7 @@ package com.aether.core.common.links
 import com.aether.core.common.navigation.AetherDestination
 import com.aether.core.common.navigation.AetherLinks
 import com.aether.core.common.navigation.AetherLinks.Target
+import com.aether.core.common.navigation.CallLink
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
@@ -48,6 +49,20 @@ class AetherLinksTest {
         assertNull(AetherLinks.parse("https://aether.example:8443/u/$chat", host))
         assertNull(AetherLinks.parse("https://aether.example/u/$chat", null))
         assertNull(AetherLinks.parse("http://aether.example/u/$chat", host))
+    }
+
+    @Test
+    fun `call links need their key, which stays in the fragment`() {
+        val link = CallLink("AbCdEfGhIjKlMnOpQrStUv", CallLink.newKey())
+        val url = AetherLinks.call(host, link)
+        assertEquals("https://aether.example/call/${link.token}#${link.key}", url)
+        assertEquals(AetherDestination.JoinCallLink(link.token, link.key), destination(url))
+        assertEquals(link, CallLink.parse(link.encoded()))
+        assertEquals(32, link.keyBytes().size)
+        assertNull(AetherLinks.parse(url.substringBefore('#'), host))
+        assertNull(AetherLinks.parse(url.dropLast(1), host))
+        assertNull(CallLink.parse("short#${link.key}"))
+        assertEquals("CallLink([REDACTED])", link.toString())
     }
 
     @Test

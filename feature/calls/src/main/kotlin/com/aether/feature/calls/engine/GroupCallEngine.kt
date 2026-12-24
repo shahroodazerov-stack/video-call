@@ -1,5 +1,6 @@
 package com.aether.feature.calls.engine
 
+import com.aether.core.webrtc.group.CallRoom
 import com.aether.core.webrtc.group.FloatingReaction
 import com.aether.core.webrtc.group.GroupCallManager
 import com.aether.core.webrtc.group.GroupCallState
@@ -26,7 +27,10 @@ interface GroupCallEngine {
     val reactions: Flow<ImmutableList<FloatingReaction>>
     val handRaised: Flow<Boolean>
 
-    fun join(groupId: ByteArray, title: String, displayName: String, video: Boolean)
+    fun join(room: CallRoom, title: String, displayName: String, video: Boolean)
+
+    /** Rings someone into the call; only the room of a call link takes in people from outside a group. */
+    fun invite(userId: ByteArray)
     fun leave()
     fun setMicEnabled(enabled: Boolean)
     fun setCameraEnabled(enabled: Boolean)
@@ -54,10 +58,12 @@ class LiveKitGroupCallEngine @Inject constructor(
 
     override val handRaised: Flow<Boolean> = manager.active.flatMapLatest { it?.interactions?.handRaised ?: flowOf(false) }
 
-    override fun join(groupId: ByteArray, title: String, displayName: String, video: Boolean) {
+    override fun join(room: CallRoom, title: String, displayName: String, video: Boolean) {
         if (manager.state.value?.isActive != true) calls.activeCall.value?.hangUp()
-        manager.join(groupId, title, displayName, video)
+        manager.join(room, title, displayName, video)
     }
+
+    override fun invite(userId: ByteArray) = manager.invite(userId)
 
     override fun leave() = manager.leave()
 

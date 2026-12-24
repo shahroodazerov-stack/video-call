@@ -2,12 +2,14 @@ package com.aether.core.webrtc.session
 
 import android.content.Intent
 import com.aether.core.common.id.UlidGenerator
+import com.aether.core.common.navigation.CallLink
 import com.aether.core.common.time.FakeClock
 import com.aether.core.common.toHex
 import com.aether.core.proto.wire.CallSignal
 import com.aether.core.proto.wire.callSignal
 import com.aether.core.proto.wire.turnCredentials
 import com.aether.core.webrtc.audio.AudioRoute
+import com.aether.core.webrtc.group.CallRoom
 import com.aether.core.webrtc.group.GroupCallInfo
 import com.aether.core.webrtc.group.GroupCallPhase
 import com.aether.core.webrtc.group.GroupCallState
@@ -26,6 +28,7 @@ import com.aether.core.webrtc.testing.FakeNetworkSignals
 import com.aether.core.webrtc.testing.FakePeerSessionFactory
 import com.aether.core.webrtc.testing.FakeSignalingTransport
 import com.google.protobuf.ByteString
+import java.io.IOException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterNotNull
@@ -37,6 +40,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
@@ -108,11 +112,22 @@ class CallManagerTest {
     }
 
     private val group = byteArrayOf(1, 2, 3)
+    private val link = CallLink("AbCdEfGhIjKlMnOpQrStUv", CallLink.newKey())
     private val groupCalls = object : GroupCalls {
         override val state = MutableStateFlow<GroupCallState?>(null)
 
-        override fun join(groupId: ByteArray, title: String, displayName: String, video: Boolean) {
-            state.value = GroupCallState(groupId.toHex(), GroupCallPhase.CONNECTING, title = title, cameraOn = video)
+        override fun join(room: CallRoom, title: String, displayName: String, video: Boolean, micOn: Boolean) {
+            state.value =
+                GroupCallState(room.id, GroupCallPhase.CONNECTING, title = title, room = room, cameraOn = video, micMuted = !micOn)
+        }
+
+        val invited = mutableListOf<ByteArray>()
+        var offline = false
+
+        override suspend fun newRoom(video: Boolean): CallRoom.Link = if (offline) throw IOException("offline") else CallRoom.Link(link)
+
+        override fun invite(userId: ByteArray) {
+            invited += userId
         }
 
         override fun leave() {
@@ -179,7 +194,7 @@ class CallManagerTest {
 
     @Test
     fun `a group call makes callers find the line busy until it is left for another call`() = managerTest { m ->
-        groupCalls.join(group, "Design crew", "Me", video = false)
+        groupCalls.join(CallRoom.Group(group), "Design crew", "Me", video = false)
         transport.deliver(offer(ByteArray(16) { 7 }))
         runCurrent()
         assertEquals(null, m.callState.value)
@@ -205,12 +220,90 @@ class CallManagerTest {
 
         m.answer(m.activeCall.value!!.callIdHex, withVideo = true)
         runCurrent()
-        assertEquals(group.toHex(), groupCalls.state.value?.groupIdHex)
+        assertEquals(group.toHex(), groupCalls.state.value?.roomId)
         assertEquals(true, groupCalls.state.value?.cameraOn)
         assertTrue(transport.sent.last().hasAnswer(), "stops the other devices of this account")
         assertEquals(null, m.callState.value)
         assertTrue(factory.sessions.isEmpty())
         assertEquals(listOf(true), ended.map { it.group })
+    }
+
+    private suspend fun TestScope.connected(m: CallManager) {
+        transport.deliver(offer(ByteArray(16) { 7 }))
+        runCurrent()
+        m.answer(m.activeCall.value!!.callIdHex, withVideo = false)
+        runCurrent()
+        factory.last.events.tryEmit(PeerEvent.IceState(IceLinkState.CONNECTED))
+        runCurrent()
+        m.onMuteRequested(m.activeCall.value!!.callIdHex, true)
+        runCurrent()
+    }
+
+    @Test
+    fun `adding a person takes both into a room and rings the new one`() = managerTest { m ->
+        connected(m)
+        val cleo = ByteArray(16) { 3 }
+        m.addPerson(cleo)
+        runCurrent()
+        assertEquals(CallControlMessage.MoveTo(link), CallControlMessage.decode(factory.last.sentData.last()))
+        assertNull(groupCalls.state.value, "waits until the peer is on its way")
+        transport.deliver(incoming(ByteArray(16) { 7 }) { setHangup(CallSignal.HangupDetail.newBuilder()) })
+        runCurrent()
+        assertEquals(link.token, groupCalls.state.value?.roomId)
+        assertEquals(true, groupCalls.state.value?.micMuted)
+        assertArrayEquals(cleo, groupCalls.invited.single())
+        assertEquals(CallEndReason.MOVED, ended.single().reason)
+    }
+
+    @Test
+    fun `a peer who adds a person is followed into the room`() = managerTest { m ->
+        connected(m)
+        factory.last.events.tryEmit(PeerEvent.DataReceived(CallControlMessage.MoveTo(link).encode()))
+        runCurrent()
+        assertEquals(link.token, groupCalls.state.value?.roomId)
+        assertEquals(true, groupCalls.state.value?.micMuted)
+        assertTrue(transport.sent.last().hasHangup())
+        assertNull(m.activeCall.value)
+        assertEquals(CallEndReason.MOVED, ended.single().reason)
+    }
+
+    @Test
+    fun `when both add a person at once they meet in one room`() = managerTest { m ->
+        connected(m)
+        m.addPerson(ByteArray(16) { 3 })
+        runCurrent()
+        val theirs = CallLink("ZyXwVuTsRqPoNmLkJiHgFe", CallLink.newKey())
+        factory.last.events.tryEmit(PeerEvent.DataReceived(CallControlMessage.MoveTo(theirs).encode()))
+        runCurrent()
+        assertNull(groupCalls.state.value, "the lower account id keeps its room, so the peer comes here")
+        transport.deliver(incoming(ByteArray(16) { 7 }) { setHangup(CallSignal.HangupDetail.newBuilder()) })
+        runCurrent()
+        assertEquals(link.token, groupCalls.state.value?.roomId)
+    }
+
+    @Test
+    fun `the call goes on when nobody can be added`() = managerTest { m ->
+        connected(m)
+        groupCalls.offline = true
+        m.addPerson(ByteArray(16) { 3 }).join()
+        runCurrent()
+        assertEquals(CallPhase.CONNECTED, m.callState.value?.phase)
+        assertEquals(true, m.callState.value?.addFailed)
+        assertNull(groupCalls.state.value)
+    }
+
+    @Test
+    fun `ringing for a call link joins its room and malformed rooms never ring`() = managerTest { m ->
+        fun ring(room: String) =
+            incoming(ByteArray(16) { room.length.toByte() }) { setOffer(CallSignal.SdpOffer.newBuilder().setRoom(room)) }
+        transport.deliver(ring("nonsense"))
+        runCurrent()
+        assertNull(m.activeCall.value)
+        transport.deliver(ring(link.encoded()))
+        runCurrent()
+        m.answer(m.activeCall.value!!.callIdHex, withVideo = false)
+        runCurrent()
+        assertEquals(link.token, groupCalls.state.value?.roomId)
     }
 
     @Test

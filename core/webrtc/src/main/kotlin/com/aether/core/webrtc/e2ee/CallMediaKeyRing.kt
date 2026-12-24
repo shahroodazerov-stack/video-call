@@ -23,7 +23,14 @@ fun interface KeyRingListener {
  * late joiner or a leaked key cannot decrypt earlier media; a fresh random key is drawn whenever the membership
  * changes. Indices cycle through a ring of [RING_SIZE] slots, the same ring the native frame cryptor keeps.
  */
-class CallMediaKeyRing(val localParticipantId: String) {
+class CallMediaKeyRing(
+    val localParticipantId: String,
+    /**
+     * The key of a call link. Mixed into every media key, so that a participant the server slipped into the room, which
+     * is sent keys like everyone else, cannot use them without holding the link.
+     */
+    private val linkKey: ByteArray? = null,
+) {
     private val listeners = CopyOnWriteArraySet<KeyRingListener>()
     private val keys = HashMap<String, ParticipantKey>()
 
@@ -36,11 +43,11 @@ class CallMediaKeyRing(val localParticipantId: String) {
         listeners -= listener
     }
 
-    /** Draws a fresh random local key at the next ring index (call start, member joined or left). */
+    /** Draws a fresh random local key at the next ring index (call start, member joined or left) and returns what to send. */
     fun rotateLocal(): ParticipantKey {
         val current = synchronized(this) { keys[localParticipantId] }
         val next = ParticipantKey(localParticipantId, nextIndex(current), CryptoRandom.bytes(KEY_BYTES))
-        install(next)
+        install(ParticipantKey(next.participantId, next.keyIndex, mixed(next.material)))
         return next
     }
 
@@ -69,7 +76,7 @@ class CallMediaKeyRing(val localParticipantId: String) {
         require(participantId != localParticipantId) { "remote key for the local participant" }
         require(material.size == KEY_BYTES) { "media keys are 32 bytes" }
         require(keyIndex in 0 until RING_SIZE) { "key index out of ring" }
-        install(ParticipantKey(participantId, keyIndex, material.copyOf()))
+        install(ParticipantKey(participantId, keyIndex, mixed(material.copyOf())))
     }
 
     /**
@@ -93,6 +100,9 @@ class CallMediaKeyRing(val localParticipantId: String) {
         synchronized(this) { keys.values.toList().also { keys.clear() } }.forEach { it.material.wipe() }
     }
 
+    private fun mixed(material: ByteArray): ByteArray =
+        if (linkKey == null) material else Hkdf.derive(material, linkKey, LINK_INFO, KEY_BYTES)
+
     private fun install(key: ParticipantKey) {
         synchronized(this) { keys[key.participantId] = key }
         listeners.forEach { it.onKey(key) }
@@ -101,6 +111,7 @@ class CallMediaKeyRing(val localParticipantId: String) {
     companion object {
         const val KEY_BYTES = 32
         const val RING_SIZE = 16
+        private const val LINK_INFO = "Aether call link"
         private const val RATCHET_INFO = "Aether call key ratchet"
 
         fun ratchet(material: ByteArray): ByteArray = Hkdf.derive(material, null, RATCHET_INFO, KEY_BYTES)
