@@ -50,6 +50,9 @@ jobs:
       - name: Start two emulators
         run: |
           set -euo pipefail
+          # avdmanager and the emulator disagree on the default place on GitHub's runners.
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
           sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
           yes | "$sdk/sdkmanager" --install "$SYSTEM_IMAGE" emulator platform-tools > /dev/null || true
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
@@ -60,7 +63,7 @@ jobs:
               -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none > "$RUNNER_TEMP/emulator-$port.log" 2>&1 &
           done
           for port in 5554 5556; do
-            timeout 600 adb -s "emulator-$port" wait-for-device
+            timeout 600 adb -s "emulator-$port" wait-for-device || { cat "$RUNNER_TEMP/emulator-$port.log"; exit 1; }
             timeout 600 bash -c "until [ \"\$(adb -s emulator-$port shell getprop sys.boot_completed | tr -d '\r')\" = 1 ]; do sleep 3; done"
             for scale in window_animation_scale transition_animation_scale animator_duration_scale; do
               adb -s "emulator-$port" shell settings put global "$scale" 0

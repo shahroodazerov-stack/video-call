@@ -24,7 +24,7 @@ gateway_pid=""
 finish() {
   local code=$?
   [[ -n "$gateway_pid" ]] && kill "$gateway_pid" 2>/dev/null || true
-  for phone in "$anna" "$ben"; do adb -s "$phone" logcat -d > "$logs/logcat-$phone.txt" 2>/dev/null || true; done
+  for phone in "$anna" "$ben"; do "$root/scripts/collect_device_logs.sh" "$phone" "$logs"; done
   if [[ $code -eq 0 ]]; then echo "RESULT: PASS"; else echo "RESULT: FAIL (logs in $logs)"; fi
   exit "$code"
 }
@@ -62,6 +62,7 @@ prepare() {
   adb -s "$phone" install -r -t "$root/app/build/outputs/apk/debug/app-debug.apk" >/dev/null
   adb -s "$phone" install -r -t "$root/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk" >/dev/null
   adb -s "$phone" shell pm clear "$app" >/dev/null
+  adb -s "$phone" logcat -G 16M || true
   adb -s "$phone" logcat -c || true
 }
 prepare "$anna"
@@ -93,10 +94,13 @@ together() {
 }
 
 together s1_text s1_text
-together s2_calls s2_calls
+# The later stages need the texts of the first one, but no answered call: a calling bug must not hide what they find.
+failed=0
+together s2_calls s2_calls || failed=1
 adb -s "$ben" shell am force-stop "$app"
 stage s3_whileAway anna
 stage s4_back ben
 stage s5_backUp ben
 adb -s "$ben" shell pm clear "$app" >/dev/null
 together s6_oldFriend s6_newPhone
+exit "$failed"
