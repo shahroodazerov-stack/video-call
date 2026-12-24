@@ -77,7 +77,7 @@ class StickerDrawerTest {
         show(mockk { every { isEnabled } returns false })
         rule.onNodeWithText("GIFs").assertDoesNotExist()
         rule.onNodeWithContentDescription("😀").performClick()
-        rule.onNodeWithContentDescription("Toggle favorite").performTouchInput { longClick() }
+        rule.onNodeWithContentDescription("Sticker").performTouchInput { longClick() }
         assertEquals(listOf("r1"), picked.map { it.id })
         assertEquals(listOf("r2"), favorited.map { it.id })
 

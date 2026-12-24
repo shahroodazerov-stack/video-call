@@ -2,11 +2,14 @@ package com.aether.core.media.trim
 
 import android.graphics.Bitmap
 import android.net.Uri
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
@@ -63,7 +66,7 @@ class VideoTrimmerScreenTest {
         rule.onNodeWithText("Sound on").performClick()
         rule.onNodeWithText("Mute").performClick()
 
-        val handles = rule.onNodeWithContentDescription("Trim start / Trim end")
+        val handles = rule.onNodeWithTag(TIMELINE_TAG)
         handles.performTouchInput { swipeRight(startX = left + 2f, endX = centerX - 20f) }
         handles.performTouchInput { swipeLeft(startX = right - 2f, endX = centerX + 20f) }
         rule.waitForIdle()
@@ -81,6 +84,23 @@ class VideoTrimmerScreenTest {
         coVerify { trimmer.export(source, capture(range), TrimOutput.GIF, any(), VideoPreset.STANDARD) }
         assertTrue(range.captured.startMs > 0)
         assertTrue(range.captured.endMs < 20_000)
+    }
+
+    @Test
+    fun screenReaderMovesEachHandleAsASlider() {
+        val trimmer = trimmer()
+        rule.setContent { AetherTheme { VideoTrimmerScreen(source, trimmer, VideoPreset.STANDARD, onDone = {}) } }
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription("Trim start").performSemanticsAction(SemanticsActions.SetProgress) { it(0.25f) }
+        rule.onNodeWithContentDescription("Trim end").performSemanticsAction(SemanticsActions.SetProgress) { it(0.75f) }
+        rule.waitForIdle()
+        rule.onNodeWithText("GIF").performClick()
+        rule.onNodeWithText("Done").performClick()
+        rule.waitForIdle()
+        val range = slot<TrimRange>()
+        coVerify { trimmer.export(source, capture(range), TrimOutput.GIF, any(), VideoPreset.STANDARD) }
+        assertEquals(5_000L, range.captured.startMs)
+        assertEquals(15_000L, range.captured.endMs)
     }
 
     @Test

@@ -94,4 +94,24 @@
     <string name="media_gallery_net_4g">4G</string>
     <string name="media_gallery_net_wifi">Wi‑Fi</string>
     <string name="media_camera_edit">Edit</string>
+    <string name="media_transfer_cancel">Cancel transfer</string>
+    <string name="media_album_close">Close</string>
+    <string name="media_doc_seek">Playback position</string>
+    <string name="media_sticker">Sticker</string>
+    <string name="media_gallery_photo">Photo, %1$s</string>
+    <string name="media_gallery_video">Video, %1$s, %2$s</string>
+    <string name="media_record_start">start recording</string>
+    <string name="media_camera_take_photo">take photo</string>
+    <string name="media_camera_record_video">Record video</string>
+    <string name="media_camera_stop_video">stop recording</string>
+    <string name="media_camera_shot_photo">Photo %1$d</string>
+    <string name="media_camera_shot_video">Video %1$d</string>
+    <string name="media_color_white">White</string>
+    <string name="media_color_black">Black</string>
+    <string name="media_color_red">Red</string>
+    <string name="media_color_orange">Orange</string>
+    <string name="media_color_yellow">Yellow</string>
+    <string name="media_color_green">Green</string>
+    <string name="media_color_blue">Blue</string>
+    <string name="media_color_purple">Purple</string>
 </resources>

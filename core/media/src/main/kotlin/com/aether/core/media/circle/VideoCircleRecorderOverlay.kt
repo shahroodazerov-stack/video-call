@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.LayoutDirection
@@ -46,6 +47,7 @@ import com.aether.core.media.voice.VoiceRecordingEvent
 import com.aether.core.media.voice.VoiceRecordingPhase
 import com.aether.core.media.voice.formatVoiceDuration
 import com.aether.core.media.voice.holdToRecord
+import com.aether.core.media.voice.recordOnActivate
 
 /**
  * Round video note capture: a circular live preview with a record-progress ring (60 s cap), flip-camera button
@@ -118,9 +120,9 @@ private fun RecordButton(controller: VideoCircleController, phase: VoiceRecordin
             .semantics { contentDescription = label }
             .then(
                 if (handsFree) {
-                    Modifier.clickable { controller.dispatch(VoiceRecordingEvent.Send) }
+                    Modifier.clickable(role = Role.Button) { controller.dispatch(VoiceRecordingEvent.Send) }
                 } else {
-                    Modifier.holdToRecord(controller, controller::dispatch) {
+                    Modifier.recordOnActivate(controller::dispatch).holdToRecord(controller, controller::dispatch) {
                         controller.state.value.phase is VoiceRecordingPhase.Holding
                     }
                 },
@@ -141,7 +143,7 @@ private fun RoundAction(icon: AetherIcon, label: String, onClick: () -> Unit) {
         Modifier
             .size(44.dp)
             .background(AetherTheme.colors.surfaceGlass, CircleShape)
-            .clickable(onClick = onClick)
+            .clickable(role = Role.Button, onClick = onClick)
             .padding(8.dp)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,

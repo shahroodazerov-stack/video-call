@@ -1,6 +1,7 @@
 package com.aether.core.media.gallery
 
 import android.net.Uri
+import android.text.format.DateUtils
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -21,6 +22,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -38,7 +40,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -57,6 +61,7 @@ import com.aether.core.media.thumbnail.MediaThumbnail
 import com.aether.core.media.thumbnail.ThumbnailLoader
 import com.aether.core.media.trim.formatApproxBytes
 import com.aether.core.media.voice.formatVoiceDuration
+import java.util.concurrent.TimeUnit
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
@@ -139,7 +144,7 @@ private fun GalleryContent(
                         color = AetherTheme.colors.accent,
                         modifier = Modifier
                             .padding(horizontal = 16.dp)
-                            .clickable { permissions.launch(GalleryPermissions.required()) },
+                            .clickable(role = Role.Button) { permissions.launch(GalleryPermissions.required()) },
                     )
                 }
                 LazyVerticalGrid(
@@ -167,7 +172,7 @@ private fun GalleryContent(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Chip(stringResource(R.string.media_gallery_hd), selected = quality == ImageSendQuality.HD) {
+                Chip(stringResource(R.string.media_gallery_hd), selected = quality == ImageSendQuality.HD, choice = true) {
                     quality = if (quality == ImageSendQuality.HD) ImageSendQuality.STANDARD else ImageSendQuality.HD
                 }
                 Text(
@@ -192,12 +197,22 @@ private fun GalleryContent(
 @Composable
 private fun GalleryCell(item: GalleryItem, order: Int, thumbnails: ThumbnailLoader, onToggle: () -> Unit) {
     val colors = AetherTheme.colors
+    val context = LocalContext.current
+    val added = remember(item, context) {
+        val flags = DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME
+        DateUtils.formatDateTime(context, TimeUnit.SECONDS.toMillis(item.dateAddedSec), flags)
+    }
+    val label = if (item.isVideo) {
+        stringResource(R.string.media_gallery_video, formatVoiceDuration(item.durationMs), added)
+    } else {
+        stringResource(R.string.media_gallery_photo, added)
+    }
     Box(
         Modifier
             .aspectRatio(1f)
             .padding(1.dp)
-            .clickable(onClick = onToggle)
-            .semantics { contentDescription = if (item.isVideo) formatVoiceDuration(item.durationMs) else item.mimeType },
+            .selectable(selected = order >= 0, role = Role.Checkbox, onClick = onToggle)
+            .semantics { contentDescription = label },
     ) {
         MediaThumbnail(item.uri, item.isVideo, thumbnails, Modifier.fillMaxSize(), maxEdge = THUMB_EDGE)
         if (item.isVideo) {
@@ -233,7 +248,7 @@ private fun AccessPrompt(refused: Boolean, onAllow: () -> Unit) {
 }
 
 @Composable
-private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
+private fun Chip(label: String, selected: Boolean, choice: Boolean = false, onClick: () -> Unit) {
     val colors = AetherTheme.colors
     Text(
         label,
@@ -242,7 +257,8 @@ private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
         modifier = Modifier
             .clip(RoundedCornerShape(16.dp))
             .background(if (selected) colors.accent else colors.surfaceGlass)
-            .clickable(onClick = onClick)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { if (choice) this.selected = selected }
             .padding(horizontal = 14.dp, vertical = 8.dp),
     )
 }

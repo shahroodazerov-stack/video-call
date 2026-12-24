@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Text
@@ -33,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -121,14 +123,20 @@ private fun StickerGrid(
         return
     }
     val favoriteLabel = stringResource(R.string.media_sticker_favorite_toggle)
+    val stickerLabel = stringResource(R.string.media_sticker)
     LazyVerticalGrid(GridCells.Adaptive(StickerCell), contentPadding = PaddingValues(8.dp)) {
         items(stickers, key = { it.id }) { sticker ->
             Box(
                 Modifier
                     .aspectRatio(1f)
                     .padding(4.dp)
-                    .semantics { contentDescription = sticker.emoji.ifEmpty { favoriteLabel } }
-                    .combinedClickable(onLongClick = { onToggleFavorite(sticker) }, onClick = { onSticker(sticker) }),
+                    .semantics { contentDescription = sticker.emoji.ifEmpty { stickerLabel } }
+                    .combinedClickable(
+                        role = Role.Button,
+                        onLongClickLabel = favoriteLabel,
+                        onLongClick = { onToggleFavorite(sticker) },
+                        onClick = { onSticker(sticker) },
+                    ),
             ) {
                 StickerImage(sticker.file, sticker.format, images, Modifier.fillMaxSize())
             }
@@ -159,6 +167,7 @@ private fun GifPane(gifs: GifSearchClient, images: StickerImageLoader, onGif: (G
     var next by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
     val grid = rememberLazyGridState()
+    val gifLabel = stringResource(R.string.media_trim_gif)
     suspend fun load(reset: Boolean) {
         loading = true
         try {
@@ -211,8 +220,8 @@ private fun GifPane(gifs: GifSearchClient, images: StickerImageLoader, onGif: (G
                         .aspectRatio(ratio.coerceIn(MIN_RATIO, MAX_RATIO))
                         .clip(RoundedCornerShape(6.dp))
                         .background(AetherTheme.colors.surfaceGlass)
-                        .semantics { contentDescription = gif.description }
-                        .clickable { onGif(gif) },
+                        .semantics { contentDescription = gif.description.ifBlank { gifLabel } }
+                        .clickable(role = Role.Button) { onGif(gif) },
                 ) {
                     preview?.let { file ->
                         AsyncImage(file, contentDescription = null, imageLoader = images.loader, modifier = Modifier.fillMaxSize())
@@ -233,7 +242,7 @@ private fun TabChip(label: String, selected: Boolean, onClick: () -> Unit) {
         modifier = Modifier
             .clip(RoundedCornerShape(14.dp))
             .background(if (selected) colors.accent else colors.surfaceGlass)
-            .clickable(onClick = onClick)
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 6.dp),
     )
 }

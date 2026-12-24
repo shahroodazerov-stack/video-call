@@ -42,6 +42,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -54,6 +56,7 @@ import com.aether.core.designsystem.lightbox.ZoomState
 import com.aether.core.designsystem.placeholder.ThumbHashBytes
 import com.aether.core.designsystem.placeholder.ThumbHashImage
 import com.aether.core.designsystem.theme.AetherTheme
+import com.aether.core.media.R
 import com.aether.core.media.thumbnail.MediaThumbnail
 import com.aether.core.media.thumbnail.ThumbnailLoader
 import com.aether.core.media.voice.formatVoiceDuration
@@ -161,7 +164,10 @@ private fun Tile(
 fun ProgressRing(progress: Float, onCancel: () -> Unit, modifier: Modifier = Modifier) {
     val accent = Color.White
     Box(
-        modifier.size(44.dp).background(Color.Black.copy(alpha = CHIP_ALPHA), CircleShape).clickable(onClick = onCancel),
+        modifier
+            .size(44.dp)
+            .background(Color.Black.copy(alpha = CHIP_ALPHA), CircleShape)
+            .clickable(role = Role.Button, onClick = onCancel),
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.size(36.dp)) {
@@ -169,7 +175,12 @@ fun ProgressRing(progress: Float, onCancel: () -> Unit, modifier: Modifier = Mod
             drawArc(accent.copy(alpha = TRACK_ALPHA), 0f, FULL_TURN, false, style = stroke)
             drawArc(accent, START_ANGLE, progress.coerceIn(MIN_SWEEP, 1f) * FULL_TURN, false, style = stroke)
         }
-        Icon(AetherIcons.vector(AetherIcon.Close), contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
+        Icon(
+            AetherIcons.vector(AetherIcon.Close),
+            contentDescription = stringResource(R.string.media_transfer_cancel),
+            tint = accent,
+            modifier = Modifier.size(16.dp),
+        )
     }
 }
 
@@ -204,10 +215,10 @@ fun AlbumLightbox(
             modifier = Modifier.align(Alignment.TopCenter).padding(16.dp),
         )
         Box(
-            Modifier.align(Alignment.TopEnd).padding(8.dp).size(44.dp).clickable(onClick = onDismiss),
+            Modifier.align(Alignment.TopEnd).padding(8.dp).size(44.dp).clickable(role = Role.Button, onClick = onDismiss),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(AetherIcons.vector(AetherIcon.Close), contentDescription = null, tint = Color.White)
+            Icon(AetherIcons.vector(AetherIcon.Close), contentDescription = stringResource(R.string.media_album_close), tint = Color.White)
         }
     }
 }
@@ -266,10 +277,11 @@ private fun ZoomablePage(item: AlbumItem, thumbnails: ThumbnailLoader, onZoomCha
         }
         if (item.isVideo) {
             Box(
-                Modifier.size(64.dp).background(Color.Black.copy(alpha = CHIP_ALPHA), CircleShape).clickable(onClick = onPlay),
+                Modifier.size(64.dp).background(Color.Black.copy(alpha = CHIP_ALPHA), CircleShape)
+                    .clickable(role = Role.Button, onClick = onPlay),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(AetherIcons.vector(AetherIcon.Play), contentDescription = null, tint = Color.White)
+                Icon(AetherIcons.vector(AetherIcon.Play), contentDescription = stringResource(R.string.media_pip_play), tint = Color.White)
             }
         }
     }

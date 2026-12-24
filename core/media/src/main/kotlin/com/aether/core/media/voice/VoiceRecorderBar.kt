@@ -30,7 +30,10 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -171,9 +174,9 @@ private fun MicButton(controller: VoiceNoteRecorderController, phase: VoiceRecor
                 .semantics { contentDescription = label }
                 .then(
                     if (showSend) {
-                        Modifier.clickable { controller.dispatch(VoiceRecordingEvent.Send) }
+                        Modifier.clickable(role = Role.Button) { controller.dispatch(VoiceRecordingEvent.Send) }
                     } else {
-                        Modifier.holdToRecord(controller, controller::dispatch) {
+                        Modifier.recordOnActivate(controller::dispatch).holdToRecord(controller, controller::dispatch) {
                             controller.state.value.phase is VoiceRecordingPhase.Holding
                         }
                     },
@@ -218,10 +221,27 @@ internal fun Modifier.holdToRecord(key: Any, dispatch: (VoiceRecordingEvent) -> 
         }
     }
 
+/**
+ * Holding and sliding is impossible with a screen reader or a switch, so activating the button there starts a
+ * recording that is already locked: the pause, discard and send buttons appear at once.
+ */
+@Composable
+internal fun Modifier.recordOnActivate(dispatch: (VoiceRecordingEvent) -> Unit): Modifier {
+    val label = stringResource(R.string.media_record_start)
+    return semantics {
+        role = Role.Button
+        onClick(label) {
+            dispatch(VoiceRecordingEvent.Press)
+            dispatch(VoiceRecordingEvent.Drag(0f, Float.NEGATIVE_INFINITY))
+            true
+        }
+    }
+}
+
 @Composable
 internal fun IconAction(icon: AetherIcon, label: String, onClick: () -> Unit) {
     Box(
-        Modifier.size(40.dp).clickable(onClick = onClick).semantics { contentDescription = label },
+        Modifier.size(40.dp).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
         Icon(AetherIcons.vector(icon, AetherIconSize.Compact), contentDescription = null, tint = AetherTheme.colors.ink)

@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -44,7 +45,13 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -166,7 +173,7 @@ fun AetherCameraScreen(
                         Modifier
                             .clip(RoundedCornerShape(20.dp))
                             .background(colors.accent)
-                            .clickable { onSend(carousel.shots) }
+                            .clickable(role = Role.Button) { onSend(carousel.shots) }
                             .padding(horizontal = 16.dp, vertical = 10.dp),
                     ) {
                         Text(stringResource(R.string.media_camera_send, carousel.shots.size), color = colors.onAccent)
@@ -191,7 +198,7 @@ private fun EditChip(onClick: () -> Unit) {
         Modifier
             .clip(RoundedCornerShape(16.dp))
             .background(colors.surfaceGlass)
-            .clickable(onClick = onClick)
+            .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp)
             .testTag("camera-edit"),
     ) {
@@ -253,7 +260,7 @@ private fun TopBar(state: CameraUiState, engine: CameraCaptureEngine, onClose: (
                             modifier = Modifier
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(if (selected) AetherTheme.colors.accent else AetherTheme.colors.surfaceGlass)
-                                .clickable { engine.setMode(mode) }
+                                .selectable(selected = selected, role = Role.RadioButton) { engine.setMode(mode) }
                                 .padding(horizontal = 12.dp, vertical = 6.dp),
                         )
                     }
@@ -300,6 +307,10 @@ private fun Shutter(
 ) {
     val scope = rememberCoroutineScope()
     val label = stringResource(R.string.media_camera_shutter)
+    // Screen readers cannot hold, so taking a photo, starting a video and stopping it are separate actions there.
+    val photoLabel = stringResource(R.string.media_camera_take_photo)
+    val videoLabel = stringResource(R.string.media_camera_record_video)
+    val stopLabel = stringResource(R.string.media_camera_stop_video)
     val ring = if (state.isRecording) AetherTheme.colors.error else AetherTheme.colors.ink
     Box(
         Modifier
@@ -307,7 +318,20 @@ private fun Shutter(
             .border(BorderStroke(4.dp, ring), CircleShape)
             .padding(8.dp)
             .background(if (state.isRecording) AetherTheme.colors.error else AetherTheme.colors.ink, CircleShape)
-            .semantics { contentDescription = label }
+            .semantics {
+                contentDescription = label
+                role = Role.Button
+                if (!enabled) {
+                    disabled()
+                } else if (state.isRecording) {
+                    onClick(stopLabel) { onVideoStop().let { true } }
+                } else {
+                    onClick(photoLabel) { onPhoto().let { true } }
+                    if (state.videoAvailable) {
+                        customActions = listOf(CustomAccessibilityAction(videoLabel) { onVideoStart().let { true } })
+                    }
+                }
+            }
             .pointerInput(enabled, state.videoAvailable) {
                 if (!enabled) return@pointerInput
                 awaitEachGesture {
@@ -338,12 +362,15 @@ private fun Carousel(carousel: ShotCarousel, thumbnails: ThumbnailLoader, onSele
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(16.dp, 0.dp)) {
         itemsIndexed(carousel.shots, key = { _, shot -> shot.uri.toString() }) { index, shot ->
             val selected = index == carousel.selected
+            val shotName = if (shot.isVideo) R.string.media_camera_shot_video else R.string.media_camera_shot_photo
+            val shotLabel = stringResource(shotName, index + 1)
             Box(
                 Modifier
                     .size(56.dp)
                     .clip(RoundedCornerShape(10.dp))
                     .border(if (selected) 2.dp else 0.dp, AetherTheme.colors.accent, RoundedCornerShape(10.dp))
-                    .clickable { onSelect(index) },
+                    .selectable(selected = selected, role = Role.Tab) { onSelect(index) }
+                    .semantics { contentDescription = shotLabel },
             ) {
                 MediaThumbnail(shot.uri, shot.isVideo, thumbnails, Modifier.fillMaxSize(), maxEdge = 160)
                 if (shot.isVideo) {
@@ -360,7 +387,7 @@ private fun Carousel(carousel: ShotCarousel, thumbnails: ThumbnailLoader, onSele
                             .align(Alignment.TopEnd)
                             .size(20.dp)
                             .background(AetherTheme.colors.surfaceGlass, CircleShape)
-                            .clickable { onRemove(index) }
+                            .clickable(role = Role.Button) { onRemove(index) }
                             .semantics { contentDescription = removeLabel },
                         contentAlignment = Alignment.Center,
                     ) {
@@ -378,7 +405,7 @@ private fun RoundIcon(icon: AetherIcon, label: String, enabled: Boolean = true, 
         Modifier
             .size(44.dp)
             .background(AetherTheme.colors.surfaceGlass, CircleShape)
-            .clickable(enabled = enabled, onClick = onClick)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label }
             .graphicsLayer { alpha = if (enabled) 1f else DISABLED_ALPHA },
         contentAlignment = Alignment.Center,
