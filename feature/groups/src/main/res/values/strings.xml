@@ -140,6 +140,7 @@
     <string name="groups_community_topics">Topics</string>
     <string name="groups_community_add_topic">New topic</string>
     <string name="groups_community_topic_name">Topic name</string>
+    <string name="groups_community_leave">Leave community</string>
     <string name="groups_community_create">Create</string>
     <string name="groups_community_new">New community</string>
     <string name="groups_community_name">Community name</string>

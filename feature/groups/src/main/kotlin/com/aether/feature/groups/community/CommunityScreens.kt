@@ -15,8 +15,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Campaign
+import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.SnackbarHost
@@ -52,6 +54,8 @@ import com.aether.feature.groups.common.GroupsTextField
 import com.aether.feature.groups.common.GroupsTopBar
 import com.aether.feature.groups.common.PrimaryPillButton
 import com.aether.feature.groups.common.SectionHeader
+import com.aether.feature.groups.info.AddMembersSheet
+import com.aether.feature.groups.info.LeaveDialog
 
 @Composable
 fun CommunityRoute(onBack: () -> Unit, onOpenChat: (String) -> Unit, viewModel: CommunityViewModel = hiltViewModel()) {
@@ -64,6 +68,7 @@ fun CommunityRoute(onBack: () -> Unit, onOpenChat: (String) -> Unit, viewModel: 
             viewModel.onMessageShown()
         }
     }
+    LaunchedEffect(state.left) { if (state.left) onBack() }
     CommunityScreen(state, viewModel, onBack, onOpenChat, snackbar)
 }
 
@@ -77,9 +82,23 @@ fun CommunityScreen(
     snackbar: SnackbarHostState,
 ) {
     var adding by rememberSaveable { mutableStateOf(false) }
+    var inviting by rememberSaveable { mutableStateOf(false) }
+    var leaving by rememberSaveable { mutableStateOf(false) }
+    if (leaving) {
+        LeaveDialog(state.name, onDismiss = { leaving = false }) {
+            leaving = false
+            actions.onLeave()
+        }
+    }
     AetherScaffold(
         topBar = { GroupsTopBar(title = state.name, subtitle = state.description, onBack = onBack) },
-        overlay = { SnackbarHost(snackbar) },
+        overlay = {
+            SnackbarHost(snackbar)
+            AddMembersSheet(inviting, state.candidates, onDismiss = { inviting = false }) {
+                inviting = false
+                actions.onAddMembers(it)
+            }
+        },
     ) { padding ->
         if (state.loading) {
             Column(Modifier.padding(padding)) { repeat(SKELETON_ROWS) { ChatListItemSkeleton() } }
@@ -128,7 +147,24 @@ fun CommunityScreen(
                                 actions.onAddTopic(name)
                             })
                         }
+                        GroupsRow(
+                            stringResource(R.string.groups_create_add_members),
+                            icon = Icons.Rounded.PersonAdd,
+                            onClick = { inviting = true },
+                            modifier = Modifier.testTag(CommunityTags.ADD_MEMBERS),
+                        )
                     }
+                }
+            }
+            item(key = "leave") {
+                GroupsCard(Modifier.padding(top = 12.dp)) {
+                    GroupsRow(
+                        stringResource(R.string.groups_community_leave),
+                        icon = Icons.AutoMirrored.Rounded.Logout,
+                        destructive = true,
+                        onClick = { leaving = true },
+                        modifier = Modifier.testTag(CommunityTags.LEAVE),
+                    )
                 }
             }
         }
@@ -250,6 +286,8 @@ object CommunityTags {
     const val LIST = "community_list"
     const val CREATE_LIST = "community_create_list"
     const val ADD_TOPIC = "community_add_topic"
+    const val ADD_MEMBERS = "community_add_members"
+    const val LEAVE = "community_leave"
     const val TOPIC_FIELD = "community_topic_field"
     const val TOPIC_CREATE = "community_topic_create"
     const val NAME = "community_name"

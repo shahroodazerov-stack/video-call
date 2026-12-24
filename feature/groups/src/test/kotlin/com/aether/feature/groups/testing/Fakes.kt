@@ -128,6 +128,14 @@ class RecordingCommunityActions : CommunityActions, CreateCommunityActions {
         calls += "topic:$name"
     }
 
+    override fun onAddMembers(userIds: List<String>) {
+        calls += "add:${userIds.joinToString()}"
+    }
+
+    override fun onLeave() {
+        calls += "leave"
+    }
+
     override fun onName(value: String) {
         calls += "name:$value"
     }
