@@ -7,7 +7,7 @@
 
 mod backup;
 pub mod blobs;
-mod body;
+pub mod body;
 mod download;
 pub mod httpdate;
 pub mod serve;

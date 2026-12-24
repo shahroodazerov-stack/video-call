@@ -69,7 +69,15 @@ pub struct Sources {
     pub gateway: Option<Gateway>,
     pub turn: Option<aether_turn::TurnHandle>,
     pub backup: Option<Arc<backup::Status>>,
+    /// With a second box (`AETHER_REPLICATION_PEER`).
+    pub replication: Option<Replication>,
     pub started: Instant,
+}
+
+/// This box's side of the pair.
+pub enum Replication {
+    Active(Arc<crate::replication::Source>),
+    Standby(Arc<crate::replication::Progress>),
 }
 
 /// The gateway's own counters.
@@ -106,6 +114,31 @@ impl Sources {
             "Seconds since the gateway started.",
             self.started.elapsed().as_secs(),
         );
+        match &self.replication {
+            Some(Replication::Active(s)) => o.metric(
+                "aether_replication_followers",
+                "gauge",
+                "Standbys attached to this active gateway.",
+                s.followers.load(Ordering::Relaxed),
+            ),
+            Some(Replication::Standby(p)) => {
+                o.metric(
+                    "aether_replication_connected",
+                    "gauge",
+                    "1 while this standby's copy follows the active gateway.",
+                    u8::from(p.connected.load(Ordering::Relaxed)),
+                );
+                let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+                let last = p.last_frame.load(Ordering::Relaxed);
+                o.metric(
+                    "aether_replication_last_frame_seconds",
+                    "gauge",
+                    "Seconds since the active gateway last sent anything (a keep-alive comes every 5).",
+                    now.map_or(0, |d| d.as_secs() as i64 - last),
+                );
+            }
+            None => {}
+        }
         if let Some(p) = process() {
             o.metric("process_resident_memory_bytes", "gauge", "Resident set size.", p.rss_bytes);
             o.metric("process_resident_memory_peak_bytes", "gauge", "Peak resident set size.", p.hwm_bytes);

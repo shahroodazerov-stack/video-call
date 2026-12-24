@@ -82,6 +82,10 @@ message ServerReceipt {
   // Recipient devices that were online and received it immediately; the rest were mailboxed.
   uint32 delivered_devices = 3;
   uint32 queued_devices = 4;
+  // On a send to one device (recipient_device != 0): how many devices the recipient has now, without the sending
+  // device when the recipient is the sender's own account. More than the sender sealed for means its device list is
+  // out of date. 0 = not known (fan-out and all-device sends, gateways that do not fill it).
+  uint32 recipient_devices = 5;
 }
 
 message ServerError {

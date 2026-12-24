@@ -1,13 +1,16 @@
 //! Calls over HTTP (contract 05 §3–§4): coturn REST credentials (`GET /v1/calls/turn`) and the LiveKit group-room
-//! token broker (`/v1/calls/rooms…`) with an in-memory slot registry. 1:1 signalling lives in the relay.
+//! token broker (`/v1/calls/rooms…`) with an in-memory slot registry, and persistent call links that open such a room
+//! (`/v1/calls/links…`, contract 09 §4). 1:1 signalling lives in the relay.
 //!
 //! The registry is one mutex around a map of rooms; each room holds at most 64 slot expiries. Expired rooms are
 //! dropped lazily on join and swept when the map grows, so memory tracks the number of live rooms.
 
 mod jwt;
+mod links;
 
 use aether_core::http::{ApiError, Request, Response, json, read_body, status};
 use aether_core::{Authenticator, Clock, Params, Principal, Router, Ulid};
+use aether_store::Store;
 use http::StatusCode;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -66,6 +69,7 @@ enum RoomError {
 
 /// The calls HTTP service.
 pub struct CallsService {
+    store: Store,
     authn: Authenticator,
     clock: Clock,
     turn: TurnSettings,
@@ -92,8 +96,14 @@ struct Grant<'a> {
 }
 
 impl CallsService {
-    pub fn new(authn: Authenticator, clock: Clock, turn: TurnSettings, livekit: LiveKitSettings) -> Arc<Self> {
-        Arc::new(CallsService { authn, clock, turn, livekit, rooms: Mutex::new(HashMap::new()) })
+    pub fn new(
+        store: Store,
+        authn: Authenticator,
+        clock: Clock,
+        turn: TurnSettings,
+        livekit: LiveKitSettings,
+    ) -> Arc<Self> {
+        Arc::new(CallsService { store, authn, clock, turn, livekit, rooms: Mutex::new(HashMap::new()) })
     }
 
     fn principal(&self, req: &Request) -> Result<Principal, Response> {
@@ -172,6 +182,11 @@ impl CallsService {
         }
         r.members.insert(identity.to_owned(), until);
         Ok(r.members.len())
+    }
+
+    /// Seats taken in `room` now.
+    fn seats(&self, room: &str, now: i64) -> usize {
+        self.lock().get(room).map_or(0, |r| r.members.values().filter(|exp| **exp > now).count())
     }
 
     fn leave(&self, room: &str, identity: &str) {
@@ -292,4 +307,9 @@ pub fn routes(svc: &Arc<CallsService>, r: &mut Router) {
     route!("POST /v1/calls/rooms", create_room);
     route!("POST /v1/calls/rooms/{room}/token", join_room);
     route!("DELETE /v1/calls/rooms/{room}/participant", leave_room);
+    route!("POST /v1/calls/links", create_link);
+    route!("GET /v1/calls/links", list_links);
+    route!("GET /v1/calls/links/{token}", show_link);
+    route!("POST /v1/calls/links/{token}/join", join_link);
+    route!("DELETE /v1/calls/links/{token}", delete_link);
 }

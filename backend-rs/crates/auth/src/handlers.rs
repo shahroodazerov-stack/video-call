@@ -658,6 +658,9 @@ impl AuthService {
         if b.signature.len() != 64 || !ed25519_verify(&d.auth_key, &msg, &b.signature) {
             return Err(Error::Unauthorized);
         }
+        if self.store.suspended(&user)? {
+            return Err(Error::AccountSuspended);
+        }
         let _ = self.store.touch_device(user, b.device_id, self.now()).await;
         let tokens = self.auth.tokens();
         let token = tokens.issue(Principal { user_id: user, device_id: b.device_id }, &key_fingerprint(&d.auth_key));

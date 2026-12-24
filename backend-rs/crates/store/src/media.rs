@@ -8,6 +8,7 @@ use crate::store::{Store, rget, rscan_prefix};
 use crate::tables::T;
 use crate::writer::W;
 use aether_core::Ulid;
+use redb::ReadableTable;
 
 fn check(ok: bool, what: &str) -> Result<(), StoreError> {
     if ok { Ok(()) } else { Err(StoreError::invalid(what)) }
@@ -208,5 +209,26 @@ impl Store {
     pub fn media_owned_by(&self, owner: Ulid) -> Result<Vec<Ulid>, StoreError> {
         let r = self.rtx()?;
         rscan_prefix(&r.t(T::MediaByOwner)?, &owner.0, |k, _| crate::codec::ulid_at(k, 16).map(Some))
+    }
+
+    /// Calls `present(object_key, size)` for every chunk of every unexpired upload; returns the chunks looked at and
+    /// how many were not present.
+    pub fn check_media(&self, present: impl Fn(&str, u64) -> bool) -> Result<(u64, u64), StoreError> {
+        let now = self.clock().now_ms();
+        let r = self.rtx()?;
+        let chunks = r.t(T::MediaChunks)?;
+        let (mut seen, mut missing) = (0, 0);
+        for row in r.t(T::Media)?.iter()? {
+            let (k, v) = row?;
+            let id = crate::codec::ulid_at(k.value(), 0)?;
+            if dec_media(id, v.value())?.0.expires_at <= now {
+                continue;
+            }
+            for c in rscan_prefix(&chunks, &id.0, |k, v| dec_chunk(id, k, v).map(Some))? {
+                seen += 1;
+                missing += u64::from(!present(&c.object_key, c.size as u64));
+            }
+        }
+        Ok((seen, missing))
     }
 }

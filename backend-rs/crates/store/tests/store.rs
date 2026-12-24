@@ -617,3 +617,80 @@ async fn a_drained_mailbox_gives_its_space_back_on_restart() {
     s.enqueue(vec![envelope(user.id, 1, b"after")]).await.expect("enqueue");
     assert_eq!(s.pending(user.id, 1, 0, T0, 10).expect("pending").len(), 1);
 }
+
+/// A standby fed by a dump and the changes after it holds exactly the active store's rows.
+#[tokio::test]
+async fn a_replica_follows_every_change() {
+    use aether_store::{AccountDeletion, Change, DeletionChannel, Position, Replica};
+    fn drain(feed: &aether_store::Feed, replica: &Replica, mut pos: Position) -> Position {
+        while let Some(c) = feed.after(pos).expect("still in the feed") {
+            pos.seq += 1;
+            let Change::Rows(ops) = c else { panic!("only rows here") };
+            replica.apply(&ops, Some(pos)).unwrap();
+        }
+        pos
+    }
+    fn rows(s: &Store) -> Vec<Vec<u8>> {
+        let feed = s.feed(1 << 20);
+        let mut all = Vec::new();
+        s.dump(&feed, |b| {
+            all.push(b.to_vec());
+            true
+        })
+        .unwrap();
+        all
+    }
+
+    let clock = Clock::manual(1_800_000_000_000);
+    let store = Store::open_temporary(clock.clone()).unwrap();
+    let register = |n: u8| {
+        let user = User { id: Ulid([n; 16]), phone_hash: Some(vec![n; 32]), ..Default::default() };
+        let primary = Device { auth_key: vec![n; 32], registration_id: 1, ..Default::default() };
+        let agreement = Some(IdentityAgreement { key: vec![n; 32], signature: vec![n; 64] });
+        Registration { user, identity_key: vec![n; 32], identity_agreement: agreement, primary }
+    };
+    let letter = |to: u8, id: u8| Envelope {
+        user_id: Ulid([to; 16]),
+        device_id: 1,
+        message_id: Ulid([id; 16]),
+        payload: bytes::Bytes::from(vec![id; 300]),
+        ..Default::default()
+    };
+    store.register(register(1)).await.unwrap();
+    let feed = store.feed(1 << 20);
+    store.register(register(2)).await.unwrap();
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("replica.redb");
+    let replica = Replica::open(&path).unwrap();
+    assert_eq!(replica.position().unwrap(), None);
+    let mut pos = store.dump(&feed, |b| replica.apply(&b, None).is_ok()).unwrap().unwrap();
+    replica.apply(&[], Some(pos)).unwrap();
+
+    // Puts, deletes, taken rows and range deletes.
+    store.enqueue((1..=9).map(|i| letter(1, i)).collect()).await.unwrap();
+    store.enqueue((1..=9).map(|i| letter(2, i)).collect()).await.unwrap();
+    store.ack(Ulid([1; 16]), 1, &[Ulid([3; 16]), Ulid([4; 16])]).await.unwrap();
+    store.set_username(Ulid([2; 16]), "eve").await.unwrap();
+    store.set_username(Ulid([1; 16]), "ada").await.unwrap();
+    pos = drain(&feed, &replica, pos);
+    let gone = AccountDeletion { user_id: Ulid([2; 16]), channel: DeletionChannel::InApp, deleted_at: 5 };
+    store.delete_account(gone).await.unwrap();
+    pos = drain(&feed, &replica, pos);
+    assert_eq!(replica.position().unwrap(), Some(pos));
+    assert!(replica.apply(&[1, 0, 0, 0, 0, 9, 1], None).is_err(), "a torn change is refused");
+    replica
+        .apply(&[2, 0, 0, 0, 0, 11, b'r', b'e', b'p', b'l', b'i', b'c', b'a', b'_', b'p', b'o', b's'], None)
+        .unwrap();
+    drop(replica);
+
+    let promoted = Store::open(&path, StoreOptions::default(), clock).unwrap();
+    assert_eq!(rows(&promoted), rows(&store));
+
+    // Too far behind, or another process's feed: start again.
+    for i in 0..20u8 {
+        store.enqueue(vec![Envelope { payload: vec![i; 100_000].into(), ..letter(1, 100 + i) }]).await.unwrap();
+    }
+    assert!(feed.after(pos).is_err());
+    assert!(feed.after(Position { epoch: pos.epoch ^ 1, seq: 0 }).is_err());
+}
