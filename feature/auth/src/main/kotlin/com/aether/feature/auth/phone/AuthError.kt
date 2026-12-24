@@ -18,6 +18,9 @@ sealed interface AuthError {
     data class RateLimited(val retryAfterSeconds: Long?) : AuthError
     data object WrongPin : AuthError
     data object SmsUnavailable : AuthError
+
+    /** Moderation closed this account. */
+    data object AccountSuspended : AuthError
     data object NoPasskey : AuthError
     data object PasskeyFailed : AuthError
     data object PasskeyInUse : AuthError
@@ -57,9 +60,10 @@ internal object AuthErrors {
         else -> generic(error)
     }
 
-    private fun generic(error: Throwable): AuthError = when (error) {
-        is ApiException -> AuthError.Unexpected
-        is IOException -> AuthError.Network
+    private fun generic(error: Throwable): AuthError = when {
+        error is ApiException && error.errorCode == "account_suspended" -> AuthError.AccountSuspended
+        error is ApiException -> AuthError.Unexpected
+        error is IOException -> AuthError.Network
         else -> AuthError.Unexpected
     }
 }

@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.text.AnnotatedString
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.auth.testing.AuthSamples
 import org.junit.Assert.assertEquals
@@ -36,6 +37,15 @@ class PhoneAuthScreenTest {
         rule.onNodeWithTag(PhoneAuthTestTags.country("DE")).assertIsDisplayed().performClick()
         assertEquals(listOf("country:DE"), log)
         rule.onNodeWithTag(PhoneAuthTestTags.PICKER).assertDoesNotExist()
+    }
+
+    @Test
+    fun theCursorStaysWithTheDigitsWhenTheNumberIsFormatted() {
+        val shown = PhoneNumberTransformation("07400 1").filter(AnnotatedString("074001"))
+        assertEquals("07400 1", shown.text.text)
+        assertEquals(7, shown.offsetMapping.originalToTransformed(6))
+        assertEquals(6, shown.offsetMapping.transformedToOriginal(7))
+        assertEquals("0740012", PhoneNumberTransformation("07400 1").filter(AnnotatedString("0740012")).text.text)
     }
 
     @Test

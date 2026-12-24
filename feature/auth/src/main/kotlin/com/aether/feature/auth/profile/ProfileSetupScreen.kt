@@ -47,6 +47,7 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import com.aether.core.designsystem.avatar.AetherAvatar
 import com.aether.core.designsystem.avatar.AvatarUiModel
+import com.aether.core.designsystem.permission.OpenAppSettingsButton
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.auth.R
 import com.aether.feature.auth.phone.AuthTextField
@@ -146,6 +147,7 @@ fun ProfileSetupScreen(
                     modifier = Modifier.align(Alignment.End),
                 )
                 state.error?.let { ProfileErrorText(it) }
+                if (state.error == ProfileError.CameraDenied) OpenAppSettingsButton()
                 PrimaryButton(
                     stringResource(if (onBack != null) R.string.profile_save else R.string.profile_continue),
                     state.canSave,
@@ -194,7 +196,7 @@ private fun AvatarPicker(state: ProfileSetupUiState, actions: ProfileSetupAction
             TextButton(actions.onTakePhoto, Modifier.testTag(ProfileSetupTestTags.TAKE_PHOTO)) {
                 Text(stringResource(R.string.profile_photo_take), color = colors.accent)
             }
-            if (state.avatar != null) {
+            if (state.hasAvatar) {
                 TextButton(actions.onRemovePhoto, Modifier.testTag(ProfileSetupTestTags.REMOVE_PHOTO)) {
                     Text(stringResource(R.string.profile_photo_remove), color = colors.error)
                 }
@@ -240,6 +242,7 @@ private fun ProfileErrorText(error: ProfileError) {
         ProfileError.NameRequired -> stringResource(R.string.profile_error_name_required)
         ProfileError.UsernameTaken -> stringResource(R.string.profile_error_username_taken)
         ProfileError.UsernameInvalid -> stringResource(R.string.profile_error_username_invalid)
+        ProfileError.CameraDenied -> stringResource(R.string.profile_error_camera)
         ProfileError.PhotoUnreadable -> stringResource(R.string.profile_error_photo)
         ProfileError.Network -> stringResource(R.string.auth_error_network)
         ProfileError.Unexpected -> stringResource(R.string.auth_error_unexpected)

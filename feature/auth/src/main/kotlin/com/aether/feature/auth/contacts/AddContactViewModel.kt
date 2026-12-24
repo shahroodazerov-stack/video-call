@@ -30,7 +30,7 @@ sealed interface DiscoveryStatus {
     data object Failed : DiscoveryStatus
 }
 
-enum class AddStatus { Idle, Searching, Added, NotFound, Self, InvalidCode, Failed }
+enum class AddStatus { Idle, Searching, Added, NotFound, Self, InvalidCode, CameraDenied, Failed }
 
 @Immutable
 data class AddContactUiState(
@@ -104,6 +104,10 @@ class AddContactViewModel @Inject constructor(private val repository: ContactsRe
 
     fun setScanning(scanning: Boolean) {
         local.update { it.copy(scanning = scanning, addStatus = if (scanning) AddStatus.Idle else it.addStatus) }
+    }
+
+    fun onCameraDenied() {
+        local.update { it.copy(addStatus = AddStatus.CameraDenied) }
     }
 
     /** A scanned payload; returns true when it is an Aether contact code (scanning then stops). */

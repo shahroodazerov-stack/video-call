@@ -1,7 +1,6 @@
 package com.aether.app.platform.camera
 
 import android.Manifest
-import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -25,10 +24,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -41,6 +38,8 @@ import com.aether.app.platform.share.SharedContentSender
 import com.aether.app.platform.share.SharedItem
 import com.aether.core.common.id.Ulid
 import com.aether.core.common.navigation.AetherDestination
+import com.aether.core.designsystem.permission.OpenAppSettingsButton
+import com.aether.core.designsystem.permission.rememberPermissionGranted
 import com.aether.core.media.camera.AetherCameraScreen
 import com.aether.core.media.camera.CameraCaptureEngine
 import com.aether.core.media.camera.CapturedShot
@@ -107,11 +106,8 @@ class CameraViewModel @Inject constructor(
 
 @Composable
 fun CameraRoute(onNavigate: (AetherDestination) -> Unit, onBack: () -> Unit) {
-    val context = LocalContext.current
     val viewModel: CameraViewModel = hiltViewModel()
-    var granted by rememberSaveable {
-        mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
-    }
+    var granted by rememberPermissionGranted(Manifest.permission.CAMERA)
     var asked by rememberSaveable { mutableStateOf(false) }
     val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         asked = true
@@ -146,6 +142,7 @@ fun CameraRoute(onNavigate: (AetherDestination) -> Unit, onBack: () -> Unit) {
         )
     } else {
         CameraPermissionRationale(
+            refused = asked,
             onAllow = { permissions.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)) },
             onClose = onBack,
         )
@@ -155,7 +152,7 @@ fun CameraRoute(onNavigate: (AetherDestination) -> Unit, onBack: () -> Unit) {
 private const val SCRIM_ALPHA = 0.85f
 
 @Composable
-private fun CameraPermissionRationale(onAllow: () -> Unit, onClose: () -> Unit) {
+private fun CameraPermissionRationale(refused: Boolean, onAllow: () -> Unit, onClose: () -> Unit) {
     Surface(Modifier.fillMaxSize()) {
         Column(
             Modifier.fillMaxSize().padding(32.dp),
@@ -165,6 +162,7 @@ private fun CameraPermissionRationale(onAllow: () -> Unit, onClose: () -> Unit) 
             Text(stringResource(R.string.camera_permission_title), style = MaterialTheme.typography.headlineSmall)
             Text(stringResource(R.string.camera_permission_body), style = MaterialTheme.typography.bodyMedium)
             Button(onClick = onAllow) { Text(stringResource(R.string.camera_permission_allow)) }
+            if (refused) OpenAppSettingsButton()
             TextButton(onClick = onClose) { Text(stringResource(R.string.camera_permission_close)) }
         }
     }

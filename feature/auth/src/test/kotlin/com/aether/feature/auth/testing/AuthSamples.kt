@@ -20,7 +20,8 @@ object AuthSamples {
     val phone = PhoneAuthUiState(
         countries = countries,
         country = uk,
-        number = "07400 123456",
+        number = "07400123456",
+        formattedNumber = "07400 123456",
         e164 = "+447400123456",
         internationalNumber = "+44 7400 123456",
     )

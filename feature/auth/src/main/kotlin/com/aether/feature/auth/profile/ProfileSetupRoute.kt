@@ -40,7 +40,7 @@ fun ProfileSetupRoute(onDone: () -> Unit, onBack: (() -> Unit)? = null, viewMode
         uri?.let(viewModel::onPhotoChosen)
     }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) cameraOpen = true else viewModel.onPhotoCaptureFailed()
+        if (granted) cameraOpen = true else viewModel.onCameraDenied()
     }
     val actions = remember(viewModel) {
         ProfileSetupActions(

@@ -45,16 +45,19 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.LayoutDirection
@@ -198,6 +201,8 @@ private fun PhoneStep(state: PhoneAuthUiState, actions: PhoneAuthActions, onOpen
             modifier = Modifier.weight(1f),
             fieldTag = PhoneAuthTestTags.NUMBER,
             textDirection = TextDirection.Ltr,
+            contentType = ContentType.PhoneNumber,
+            visualTransformation = remember(state.formattedNumber) { PhoneNumberTransformation(state.formattedNumber) },
         )
     }
     PrimaryButton(stringResource(R.string.auth_continue), state.canSubmitNumber, PhoneAuthTestTags.CONTINUE, actions.onSubmitNumber)
@@ -304,7 +309,10 @@ private fun DigitBoxes(value: String, onValueChange: (String) -> Unit, label: St
             keyboardType = if (masked) KeyboardType.NumberPassword else KeyboardType.Number,
             imeAction = ImeAction.Done,
         ),
-        modifier = Modifier.fillMaxWidth().semantics { contentDescription = label }.testTag(tag),
+        modifier = Modifier.fillMaxWidth().semantics {
+            contentDescription = label
+            if (!masked) contentType = ContentType.SmsOtpCode
+        }.testTag(tag),
         decorationBox = {
             // Codes and PINs read left to right in every locale.
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) { DigitCells(value, masked) }
@@ -350,6 +358,7 @@ private fun ErrorText(error: AuthError) {
         is AuthError.RateLimited -> error.retryAfterSeconds?.let { stringResource(R.string.auth_error_rate_limited_seconds, it.toInt()) }
             ?: stringResource(R.string.auth_error_rate_limited)
         AuthError.WrongPin -> stringResource(R.string.auth_error_wrong_pin)
+        AuthError.AccountSuspended -> stringResource(R.string.auth_error_suspended)
         AuthError.SmsUnavailable -> stringResource(R.string.auth_error_sms_unavailable)
         AuthError.NoPasskey -> stringResource(R.string.auth_error_no_passkey)
         AuthError.PasskeyFailed -> stringResource(R.string.auth_error_passkey_failed)
@@ -422,6 +431,8 @@ internal fun AuthTextField(
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     fieldTag: String = "",
     textDirection: TextDirection = TextDirection.Content,
+    contentType: ContentType? = null,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
 ) {
     val colors = AetherTheme.colors
     Column(modifier) {
@@ -432,8 +443,12 @@ internal fun AuthTextField(
             singleLine = true,
             keyboardOptions = keyboardOptions,
             keyboardActions = keyboardActions,
+            visualTransformation = visualTransformation,
             textStyle = AetherTheme.typography.body.copy(color = colors.ink, textDirection = textDirection),
-            modifier = Modifier.fillMaxWidth().testTag(fieldTag).semantics { contentDescription = label },
+            modifier = Modifier.fillMaxWidth().testTag(fieldTag).semantics {
+                contentDescription = label
+                contentType?.let { this.contentType = it }
+            },
         )
     }
 }

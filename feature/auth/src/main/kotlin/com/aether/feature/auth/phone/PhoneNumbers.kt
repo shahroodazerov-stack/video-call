@@ -56,6 +56,14 @@ class PhoneNumbers(private val util: PhoneNumberUtil) {
         }
     }
 
+    /** The region a valid [e164] number belongs to and its national digits. */
+    fun split(e164: String): Pair<String, String>? = try {
+        val number = util.parse(e164, null)
+        util.getRegionCodeForNumber(number)?.let { it to util.getNationalSignificantNumber(number) }
+    } catch (_: NumberParseException) {
+        null
+    }
+
     /** International display form of a stored E.164 number ("+44 20 7946 0958"). */
     fun formatInternational(e164: String): String = try {
         util.format(util.parse(e164, null), PhoneNumberUtil.PhoneNumberFormat.INTERNATIONAL)

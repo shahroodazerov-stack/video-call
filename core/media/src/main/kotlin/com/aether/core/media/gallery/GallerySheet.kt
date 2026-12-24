@@ -41,7 +41,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.aether.core.designsystem.permission.OpenAppSettingsButton
 import com.aether.core.designsystem.sheet.AetherBottomSheet
 import com.aether.core.designsystem.sheet.AetherSheetState
 import com.aether.core.designsystem.theme.AetherTheme
@@ -98,6 +101,8 @@ private fun GalleryContent(
         access = GalleryPermissions.access(context)
         reloadToken++
     }
+    // Access may have been changed in the system settings meanwhile.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { access = GalleryPermissions.access(context) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(AlbumLayout.MAX_ITEMS)) { uris ->
         if (uris.isNotEmpty()) onSend(GallerySelection(uris.toImmutableList(), quality))
     }
@@ -125,7 +130,7 @@ private fun GalleryContent(
             }
         }
         when (access) {
-            GalleryAccess.NONE -> AccessPrompt { permissions.launch(GalleryPermissions.required()) }
+            GalleryAccess.NONE -> AccessPrompt(refused = reloadToken > 0) { permissions.launch(GalleryPermissions.required()) }
             GalleryAccess.PARTIAL, GalleryAccess.FULL -> {
                 if (access == GalleryAccess.PARTIAL) {
                     Text(
@@ -219,10 +224,11 @@ private fun GalleryCell(item: GalleryItem, order: Int, thumbnails: ThumbnailLoad
 }
 
 @Composable
-private fun AccessPrompt(onAllow: () -> Unit) {
+private fun AccessPrompt(refused: Boolean, onAllow: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(stringResource(R.string.media_gallery_allow), style = AetherTheme.typography.body, color = AetherTheme.colors.inkSecondary)
         Box(Modifier.padding(top = 12.dp)) { Chip(stringResource(R.string.media_gallery_allow_button), selected = true, onClick = onAllow) }
+        if (refused) OpenAppSettingsButton()
     }
 }
 

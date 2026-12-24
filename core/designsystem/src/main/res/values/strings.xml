@@ -27,4 +27,5 @@
     <string name="aether_reaction_description">React with %1$s</string>
     <string name="aether_list_detail_empty">Select a conversation</string>
     <string name="aether_lightbox_close">Close media viewer</string>
+    <string name="aether_open_settings">Open settings</string>
 </resources>

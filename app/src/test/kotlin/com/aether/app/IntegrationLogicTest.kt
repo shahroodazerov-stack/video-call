@@ -117,7 +117,16 @@ class IntegrationLogicTest {
         assertEquals(StartRoute.Graph(AetherDestination.Onboarding), StartupViewModel.routeFor(AccountState.Unregistered))
         assertEquals(
             StartRoute.Graph(AetherDestination.Home),
+            StartupViewModel.routeFor(AccountState.Registered(user, 1, isPrimary = true, displayName = "Ada", preKeysPublished = true)),
+        )
+        // Sign-up stopped before a name was saved; a linked device gets its name later.
+        assertEquals(
+            StartRoute.Graph(AetherDestination.RestoreBackup),
             StartupViewModel.routeFor(AccountState.Registered(user, 1, isPrimary = true, displayName = null, preKeysPublished = true)),
+        )
+        assertEquals(
+            StartRoute.Graph(AetherDestination.Home),
+            StartupViewModel.routeFor(AccountState.Registered(user, 2, isPrimary = false, displayName = null, preKeysPublished = true)),
         )
         assertEquals(StartRoute.SecureStorageUnavailable, StartupViewModel.routeFor(AccountState.Unavailable("keystore")))
     }
@@ -127,7 +136,10 @@ class IntegrationLogicTest {
         val registered = AccountState.Registered(user, 1, isPrimary = true, displayName = null, preKeysPublished = false)
         val onboarding = StartRoute.Graph(AetherDestination.Onboarding)
         assertEquals(onboarding, StartupViewModel.next(onboarding, registered))
-        assertEquals(StartRoute.Graph(AetherDestination.Home), StartupViewModel.next(StartRoute.Pending, registered))
+        val resumed = StartupViewModel.next(StartRoute.Pending, registered)
+        assertEquals(StartRoute.Graph(AetherDestination.RestoreBackup), resumed)
+        val named = AccountState.Registered(user, 1, isPrimary = true, displayName = "Ada", preKeysPublished = true)
+        assertEquals(resumed, StartupViewModel.next(resumed, named))
         val home = StartRoute.Graph(AetherDestination.Home)
         assertEquals(onboarding, StartupViewModel.next(home, AccountState.Unregistered))
     }
