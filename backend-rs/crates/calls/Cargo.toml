@@ -1,6 +1,6 @@
 [package]
 name = "aether-calls"
-description = "TURN REST credentials and the LiveKit group-room token broker (contract 05 §3–§4)."
+description = "TURN REST credentials and the LiveKit group-room token broker (contract 05 §3–§4), and call links (contract 09 §4)."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -12,6 +12,7 @@ workspace = true
 
 [dependencies]
 aether-core.workspace = true
+aether-store = { path = "../store" }
 aether-turn = { path = "../turn" }
 hmac = "0.13"
 http.workspace = true
@@ -24,4 +25,3 @@ tracing.workspace = true
 [dev-dependencies]
 tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros"] }
 http-body-util.workspace = true
-aether-store = { path = "../store" }

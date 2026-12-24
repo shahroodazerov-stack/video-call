@@ -25,13 +25,16 @@ pub enum BlobError {
     Io(#[from] io::Error),
 }
 
+/// Told each key written, or removed (`true`); a removed directory's key ends in `/`.
+pub type OnChange = Box<dyn Fn(String, bool) + Send + Sync>;
+
 /// The filesystem blob store rooted at one directory.
-#[derive(Debug)]
 pub struct Blobs {
     root: PathBuf,
     /// fsync each object before it becomes visible.
     sync: bool,
     tmp_seq: AtomicU64,
+    on_change: std::sync::OnceLock<OnChange>,
 }
 
 const LONG_DIR: &str = "~long";
@@ -49,7 +52,32 @@ impl Blobs {
     pub fn open(root: impl Into<PathBuf>, sync: bool) -> io::Result<Blobs> {
         let root = root.into();
         std::fs::create_dir_all(&root)?;
-        Ok(Blobs { root, sync, tmp_seq: AtomicU64::new(0) })
+        Ok(Blobs { root, sync, tmp_seq: AtomicU64::new(0), on_change: std::sync::OnceLock::new() })
+    }
+
+    /// Reports every later change to `f` (a standby copies the blobs too). Only the first call counts.
+    pub fn on_change(&self, f: OnChange) {
+        let _ = self.on_change.set(f);
+    }
+
+    fn changed(&self, path: &Path, removed: bool) {
+        if let Some(f) = self.on_change.get()
+            && let Some(key) = path.strip_prefix(&self.root).ok().and_then(Path::to_str)
+        {
+            f(key.to_owned(), removed);
+        }
+    }
+
+    /// Removes a backup namespace with everything in it.
+    pub fn remove_namespace(&self, ns: &Path) -> Result<(), BlobError> {
+        match std::fs::remove_dir_all(ns) {
+            Ok(()) => {
+                self.changed(&ns.join(""), true);
+                Ok(())
+            }
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+            Err(e) => Err(e.into()),
+        }
     }
 
     /// The root directory.
@@ -101,6 +129,8 @@ impl Blobs {
         })();
         if res.is_err() {
             let _ = std::fs::remove_file(&tmp);
+        } else {
+            self.changed(path, false);
         }
         Ok(res?)
     }
@@ -124,6 +154,8 @@ impl Blobs {
         })();
         if res.is_err() {
             let _ = std::fs::remove_file(tmp);
+        } else {
+            self.changed(path, false);
         }
         Ok(res?)
     }
@@ -144,7 +176,7 @@ impl Blobs {
     pub fn remove_all(&self, paths: &[PathBuf]) -> Result<(), BlobError> {
         for p in paths {
             match std::fs::remove_file(p) {
-                Ok(()) => {}
+                Ok(()) => self.changed(p, true),
                 Err(e) if e.kind() == io::ErrorKind::NotFound => {}
                 Err(e) => return Err(e.into()),
             }

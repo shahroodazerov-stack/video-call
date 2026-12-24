@@ -245,12 +245,7 @@ impl MediaService {
         blobs::blocking(move || {
             let names = Blobs::list_backup(&ns, "", usize::MAX)?;
             let n = names.len() as u64;
-            match std::fs::remove_dir_all(&ns) {
-                Ok(()) => {}
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-                Err(e) => return Err(e.into()),
-            }
-            let _ = blobs.remove_all(&[]);
+            blobs.remove_namespace(&ns)?;
             Ok(n)
         })
         .await
