@@ -57,6 +57,8 @@ class CrdtConvergenceTest {
 
     private suspend fun seed(db: AetherDatabase) {
         val chat = fx.seedChat(db)
+        // Both people's operations belong to this one chat, which a group id names on the wire.
+        chats[db] = chat.id
         fun msg(id: Ulid, type: MessageType) = MessageEntity(
             id = id, chatId = chat.id, senderUserId = Fixtures.PEER, isOutgoing = false, type = type,
             body = "original", status = MessageStatus.RECEIVED, timestamp = fx.now(), hlc = HybridLogicalClock.of(id),
@@ -78,10 +80,15 @@ class CrdtConvergenceTest {
         body,
     )
 
+    private val chats = HashMap<AetherDatabase, Ulid>()
+
+    private fun Opened.Decrypted.inChat(db: AetherDatabase) =
+        Opened.Decrypted(envelope.toBuilder().setGroupId(chats.getValue(db).toByteString()).build(), senderUser, senderDevice, content)
+
     private suspend fun applyAll(db: AetherDatabase, ops: List<Opened.Decrypted>) {
         val applier = applier(db)
         // One op per transaction: arrival order matters only if the CRDT is wrong.
-        ops.forEach { item -> TestTransactions(db).invoke { applier.apply(item, Instant.now()) } }
+        ops.forEach { item -> TestTransactions(db).invoke { applier.apply(item.inChat(db), Instant.now()) } }
     }
 
     private fun editOf(newText: String, on: Ulid = target) = content {
@@ -182,10 +189,11 @@ class CrdtConvergenceTest {
         val laterEdit = authorA.nextOperationId()
         val applier = applier(db)
         TestTransactions(db).invoke {
-            applier.apply(op(revokeId, Fixtures.PEER, content { revoke = revoke { targetId = target.toByteString() } }), Instant.now())
+            val revocation = op(revokeId, Fixtures.PEER, content { revoke = revoke { targetId = target.toByteString() } })
+            applier.apply(revocation.inChat(db), Instant.now())
         }
         val edited = TestTransactions(db).invoke {
-            applier.apply(op(laterEdit, Fixtures.PEER, editOf("zombie")), Instant.now())
+            applier.apply(op(laterEdit, Fixtures.PEER, editOf("zombie")).inChat(db), Instant.now())
         }
         assertFalse(edited)
         assertTrue(db.messageDao().get(target)!!.isRevoked)
@@ -198,7 +206,7 @@ class CrdtConvergenceTest {
         )
         val ordered = applier.order(batch)
         assertEquals(newMessage.toByteString(), ordered.first().envelope.id)
-        TestTransactions(db).invoke { ordered.forEach { applier.apply(it, Instant.now()) } }
+        TestTransactions(db).invoke { ordered.forEach { applier.apply(it.inChat(db), Instant.now()) } }
         assertEquals(listOf("❤"), db.reactionDao().reactionsOf(newMessage, Fixtures.SELF).map { it.emoji })
     }
 }

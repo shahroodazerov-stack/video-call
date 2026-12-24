@@ -4,6 +4,7 @@ import com.aether.core.sync.chat.ExpirationScheduler
 import com.aether.core.sync.chat.PendingMediaReleaser
 import com.aether.core.sync.chat.PresenceRepository
 import com.aether.core.sync.chat.ScheduledSendScheduler
+import com.aether.core.sync.engine.SyncEngine
 import com.aether.core.sync.location.LiveLocationRepository
 import com.aether.core.sync.outbox.DeviceAddress
 import com.aether.core.sync.outbox.OutboxProcessor
@@ -41,6 +42,7 @@ class MessagingRuntimeTest {
     private val profiles = mockk<ProfileSharing>(relaxed = true)
     private val receipts = mockk<ReceiptProcessor>()
     private val resender = mockk<MessageResender>()
+    private val sync = mockk<SyncEngine> { every { applied } returns MutableSharedFlow() }
     private val onEstablished = slot<() -> Unit>()
     private val requests = slot<Flow<List<DeviceAddress>>>()
 
@@ -48,7 +50,7 @@ class MessagingRuntimeTest {
 
     private fun runtime() = MessagingRuntime(
         lazyOf(outbox), lazyOf(bootstrapper), lazyOf(media), lazyOf(presence), lazyOf(work),
-        lazyOf(scheduled), lazyOf(expirations), lazyOf(live), lazyOf(profiles), lazyOf(receipts), lazyOf(resender),
+        lazyOf(scheduled), lazyOf(expirations), lazyOf(live), lazyOf(profiles), lazyOf(receipts), lazyOf(resender), lazyOf(sync),
     )
 
     private fun TestScope.stubStarts() {
@@ -67,7 +69,7 @@ class MessagingRuntimeTest {
     @Test
     fun `start runs every messaging component the registered session needs`() = runTest {
         stubStarts()
-        runtime().start(this)
+        runtime().start(backgroundScope)
         runCurrent()
 
         assertSame(needs, requests.captured, "the bootstrapper serves the outbox's session requests")

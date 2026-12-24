@@ -9,13 +9,16 @@ import com.aether.core.database.dao.PinDao
 import com.aether.core.database.dao.PollDao
 import com.aether.core.database.dao.ReactionDao
 import com.aether.core.database.entity.ChecklistItemEntity
+import com.aether.core.database.entity.MessageEntity
 import com.aether.core.database.entity.PinnedMessageEntity
 import com.aether.core.database.entity.ReactionEntity
+import com.aether.core.database.model.MemberStatus
 import com.aether.core.proto.WireIds.toUlidOrNull
 import com.aether.core.proto.wire.ChecklistOp
 import com.aether.core.proto.wire.Content
 import com.aether.core.sync.chat.DisappearingTimerPolicy
 import com.aether.core.sync.chat.SystemNotices
+import com.aether.core.sync.groups.GroupPermissionEngine
 import com.aether.core.sync.inbound.Opened
 import com.aether.core.sync.inbound.OperationApplier
 import com.google.protobuf.ByteString
@@ -26,11 +29,13 @@ import java.time.Instant
  * ([HybridLogicalClock.of]) and merged into the local clock; the DAOs then apply last-writer-wins by HLC:
  *
  * - **Edits**: only the author may edit; stale (HLC ≤ current) and post-revoke edits are dropped.
- * - **Revokes**: only the author (or a group admin flag from the author's own device); terminal, wins over edits.
+ * - **Revokes**: only the author, or a group admin by our own record of their role; terminal, wins over edits.
  * - **Reactions**: one per user (exclusive), newest HLC wins; removal deletes only older states.
  * - **Poll votes**: whole-ballot LWW per voter.
  * - **Checklists**: per-field LWW registers (text, checked, position, tombstone) merged by `ChecklistItemEntity.merge`,
  *   so concurrent check/rename/reorder on different fields all survive.
+ *
+ * An operation only reaches messages of the chat it was sent in.
  *
  * Within one sync batch operations are applied in [OpStamp] order (HLC, then operation ULID), which makes the result
  * independent of arrival order inside the batch.
@@ -49,6 +54,8 @@ class CrdtOperationApplier(
     private val groups: GroupDao? = null,
     /** Tells this account's own changes (synced from its other devices) from everyone else's, for notices. */
     private val selfUserId: (suspend () -> String?)? = null,
+    /** Destroys the downloaded files of a message its author took back. */
+    private val shred: suspend (List<String>) -> Unit = {},
 ) : OperationApplier {
     override suspend fun apply(chatId: Ulid, operationId: Ulid, item: Opened.Decrypted, receivedAt: Instant): Boolean {
         val stamp = HybridLogicalClock.of(operationId)
@@ -56,20 +63,21 @@ class CrdtOperationApplier(
         val at = Instant.ofEpochMilli(HybridLogicalClock.physicalMillis(stamp))
         val content = item.content
         return when {
-            content.hasReaction() -> applyReaction(content, item.senderUser, at, stamp)
-            content.hasEdit() -> applyEdit(content, item.senderUser, at, stamp)
-            content.hasRevoke() -> applyRevoke(content, item.senderUser, at, stamp)
-            content.hasPollVote() -> applyVote(content, item.senderUser, at, stamp)
-            content.hasChecklist() -> applyChecklist(content.checklist, item.senderUser, at, stamp)
+            content.hasReaction() -> applyReaction(chatId, content, item.senderUser, at, stamp)
+            content.hasEdit() -> applyEdit(chatId, content, item.senderUser, at, stamp)
+            content.hasRevoke() -> applyRevoke(chatId, content, item.senderUser, at, stamp)
+            content.hasPollVote() -> applyVote(chatId, content, item.senderUser, at, stamp)
+            content.hasChecklist() -> applyChecklist(chatId, content.checklist, item.senderUser, at, stamp)
             content.hasPin() -> applyPin(chatId, content, item.senderUser)
             content.hasDisappearingTimer() -> applyTimer(chatId, operationId, content.disappearingTimer.seconds, item.senderUser, at, stamp)
             else -> false
         }
     }
 
-    private suspend fun applyReaction(content: Content, sender: String, at: Instant, stamp: Long): Boolean {
-        val target = content.reaction.targetId.ulid() ?: return false
-        if (messages.get(target) == null) return false
+    private suspend fun messageIn(chatId: Ulid, id: Ulid?): MessageEntity? = id?.let { messages.get(it) }?.takeIf { it.chatId == chatId }
+
+    private suspend fun applyReaction(chatId: Ulid, content: Content, sender: String, at: Instant, stamp: Long): Boolean {
+        val target = messageIn(chatId, content.reaction.targetId.ulid())?.id ?: return false
         return if (content.reaction.remove) {
             reactions.remove(target, sender, content.reaction.emoji, stamp) > 0
         } else {
@@ -80,9 +88,8 @@ class CrdtOperationApplier(
     /** Pins carry their HLC explicitly (gap G5); LWW against the stored pin and unpin tombstone. */
     private suspend fun applyPin(chatId: Ulid, content: Content, sender: String): Boolean {
         val dao = pins ?: return false
-        val target = content.pin.targetId.ulid() ?: return false
-        val message = messages.get(target) ?: return false
-        if (message.chatId != chatId || message.isRevoked) return false
+        val message = messageIn(chatId, content.pin.targetId.ulid())?.takeIf { !it.isRevoked } ?: return false
+        val target = message.id
         val stamp = content.pin.hlc.takeIf { it > 0 } ?: return false
         hlc.observe(stamp)
         return if (content.pin.unpin) {
@@ -105,30 +112,35 @@ class CrdtOperationApplier(
         return true
     }
 
-    private suspend fun applyEdit(content: Content, sender: String, at: Instant, stamp: Long): Boolean {
-        val target = content.edit.targetId.ulid() ?: return false
-        val current = messages.get(target) ?: return false
+    private suspend fun applyEdit(chatId: Ulid, content: Content, sender: String, at: Instant, stamp: Long): Boolean {
+        val current = messageIn(chatId, content.edit.targetId.ulid()) ?: return false
         if (current.senderUserId != sender) return false
-        return messages.applyEdit(target, content.edit.text, at, stamp)
+        return messages.applyEdit(current.id, content.edit.text, at, stamp)
     }
 
-    private suspend fun applyRevoke(content: Content, sender: String, at: Instant, stamp: Long): Boolean {
-        val target = content.revoke.targetId.ulid() ?: return false
-        val current = messages.get(target) ?: return false
-        if (current.senderUserId != sender && !content.revoke.byAdmin) return false
+    private suspend fun applyRevoke(chatId: Ulid, content: Content, sender: String, at: Instant, stamp: Long): Boolean {
+        val current = messageIn(chatId, content.revoke.targetId.ulid()) ?: return false
+        if (current.senderUserId != sender && !(content.revoke.byAdmin && mayModerate(chatId, sender))) return false
         if (current.isRevoked) return false
-        messages.revoke(target, at, stamp)
+        shred(messages.revoke(current.id, at, stamp).localFiles)
         return true
     }
 
-    private suspend fun applyVote(content: Content, sender: String, at: Instant, stamp: Long): Boolean {
+    /** By our own record of [sender]'s role: the flag in the operation is only their claim. */
+    private suspend fun mayModerate(chatId: Ulid, sender: String): Boolean {
+        val group = groups?.getByChat(chatId) ?: return false
+        val member = groups.member(group.id, sender)?.takeIf { it.status == MemberStatus.ACTIVE } ?: return false
+        return GroupPermissionEngine.isAdmin(member.role)
+    }
+
+    private suspend fun applyVote(chatId: Ulid, content: Content, sender: String, at: Instant, stamp: Long): Boolean {
         val poll = content.pollVote.pollId.ulid() ?: return false
+        if (messageIn(chatId, polls.get(poll)?.messageId) == null) return false
         return polls.castVote(poll, sender, content.pollVote.optionIndexesList.toSet(), at, stamp, pending = false)
     }
 
-    private suspend fun applyChecklist(op: ChecklistOp, sender: String, at: Instant, stamp: Long): Boolean {
-        val checklist = op.checklistId.ulid() ?: return false
-        if (messages.get(checklist) == null) return false
+    private suspend fun applyChecklist(chatId: Ulid, op: ChecklistOp, sender: String, at: Instant, stamp: Long): Boolean {
+        val checklist = messageIn(chatId, op.checklistId.ulid())?.id ?: return false
         val updates: List<ChecklistItemEntity> = when (op.op) {
             ChecklistOp.Op.ADD_ITEM -> listOf(
                 blank(checklist, op.itemId, sender, at).copy(

@@ -317,8 +317,8 @@ fun interface ContentFilter {
 
 /**
  * Wraps the production `ContentApplier`: group events (and the other power-feature control content registered as
- * [interceptors]) are applied by their owners instead of being stored as chat bubbles. Group events are applied first
- * within a batch so a snapshot precedes the messages that arrived with it.
+ * [interceptors]) are applied by their owners instead of being stored as chat bubbles. The engine ends a batch at a group
+ * event, so the event is applied last: what arrived before it was written under the memberships before it.
  */
 class PowerFeaturesInboundApplier(
     private val delegate: InboundApplier,
@@ -335,6 +335,6 @@ class PowerFeaturesInboundApplier(
 
     override fun order(items: List<Opened.Decrypted>): List<Opened.Decrypted> {
         val (events, rest) = items.partition { it.content.hasGroupEvent() }
-        return events.sortedBy { runCatching { it.envelope.id.toUlidOrNull() }.getOrNull() } + delegate.order(rest)
+        return delegate.order(rest) + events
     }
 }

@@ -48,11 +48,29 @@ class SessionBootstrapper(
     private val blockedUntil = ConcurrentHashMap<DeviceAddress, Long>()
     private val refreshedAt = ConcurrentHashMap<DeviceAddress, Long>()
 
+    /** Devices the gateway answered for without giving usable prekeys, and until when that is believed. */
+    private val unusableUntil = ConcurrentHashMap<DeviceAddress, Long>()
+
+    /**
+     * No session can be made with [device] at present: its account is gone, or its prekeys are missing or refused. What
+     * is meant for others as well must not wait for it. A failed or throttled fetch does not count: that passes.
+     */
+    fun isUnreachable(device: DeviceAddress): Boolean = (unusableUntil[device] ?: 0L) > clock.nowMillis()
+
     /** Serves [needs] (normally `OutboxProcessor.sessionsNeeded`) until [scope] ends. */
     fun start(scope: CoroutineScope, needs: Flow<List<DeviceAddress>>, onEstablished: () -> Unit): Job = scope.launch {
         needs.collect { wanted ->
             if (establish(wanted) > 0) onEstablished()
         }
+    }
+
+    /** Looks the account of each of [senders] up again when it wrote from a device we did not know it had. */
+    suspend fun learn(senders: Collection<DeviceAddress>) {
+        val unknown = senders.distinct().filter { sender ->
+            val known = devices.activeDevices(sender.userId)
+            known.isNotEmpty() && known.none { it.deviceId == sender.deviceId }
+        }
+        if (unknown.isNotEmpty()) establish(unknown.map { DeviceAddress(it.userId, DeviceAddress.ALL_DEVICES) })
     }
 
     /** Establishes sessions with [wanted]; returns how many new sessions were created. */
@@ -111,7 +129,7 @@ class SessionBootstrapper(
             addresses.flatMap { bundles.fetchBundles(ulid, it.deviceId) }
         }
         if (fetched.isEmpty()) {
-            addresses.forEach { block(it) }
+            addresses.forEach { unusable(it) }
             SafeLogger.i(TAG) { "no published prekeys for ${addresses.size} requested device(s)" }
             return 0
         }
@@ -124,7 +142,7 @@ class SessionBootstrapper(
             val target = DeviceAddress(user, device)
             try {
                 val bundle = wire.toSessionBundle()
-                if (known && devices.get(user, device) == null) {
+                if (known && devices.get(user, device)?.takeIf { it.revokedAt == null } == null) {
                     devices.upsert(
                         DeviceEntity(
                             userId = user,
@@ -142,15 +160,20 @@ class SessionBootstrapper(
                     trusted = bundle.identityKey
                 }
                 blockedUntil.remove(target)
+                unusableUntil.remove(target)
             } catch (e: UnusablePreKeyBundleException) {
-                block(target)
+                unusable(target)
                 SafeLogger.w(TAG, e) { "unusable prekey bundle for device $device" }
             } catch (e: CryptoException) {
-                block(target)
+                unusable(target)
                 SafeLogger.w(TAG, e) { "PQXDH with device $device failed: ${e.javaClass.simpleName}" }
             }
         }
-        if (all) blockedUntil.remove(DeviceAddress(user, DeviceAddress.ALL_DEVICES))
+        if (all) {
+            val everyone = DeviceAddress(user, DeviceAddress.ALL_DEVICES)
+            blockedUntil.remove(everyone)
+            unusableUntil.remove(everyone)
+        }
         // The identity just trusted for new sessions must be the one the key-transparency log publishes.
         trusted?.let { transparency?.check(user, it) }
         return created
@@ -158,6 +181,12 @@ class SessionBootstrapper(
 
     private fun block(address: DeviceAddress, wait: Long = retryAfterMillis) {
         blockedUntil[address] = clock.nowMillis() + wait
+    }
+
+    private fun unusable(address: DeviceAddress) {
+        block(address)
+        // Outlives the block, so that it is still believed while the next fetch is under way.
+        unusableUntil[address] = clock.nowMillis() + 2 * retryAfterMillis
     }
 
     companion object {

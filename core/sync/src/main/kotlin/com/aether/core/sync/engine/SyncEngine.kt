@@ -209,17 +209,34 @@ class SyncEngine(
         val delivered = frames.filter { it.hasDeliver() }.map { it.deliver }
         if (delivered.isEmpty()) return emptyList()
         val repeated = repeatedAmong(delivered)
-        val envelopes = delivered.filter { it.id !in repeated }
+        if (repeated.isNotEmpty()) {
+            ackSink.acknowledge(delivered.map { it.id }.filter { it in repeated })
+            _progress.update { it.copy(duplicates = it.duplicates + repeated.size) }
+        }
+        val waiting = ArrayDeque(delivered.filter { it.id !in repeated })
+        val changed = mutableListOf<Opened.Decrypted>()
+        while (waiting.isNotEmpty()) changed += storeNext(waiting, ackSink)
+        return changed
+    }
+
+    /**
+     * Takes from [waiting] what can be opened under the group memberships stored so far: everything up to and including
+     * the next group event. Whoever that event adds may have written what follows it, and is refused until it is stored.
+     */
+    private suspend fun storeNext(waiting: ArrayDeque<EncryptedMessage>, ackSink: ServerAckSink): List<Opened.Decrypted> {
+        val envelopes = mutableListOf<EncryptedMessage>()
         // Ratchet state must advance in arrival order: open sequentially. Each plaintext is stashed with the chain state
         // it advanced (Redelivery) until the batch is committed, so a crash before the commit cannot lose it.
         val redelivery = RedeliveryBatch()
         val opened = withContext(dispatchers.default) {
-            envelopes.map { envelope ->
-                val tag = envelope.id.toByteArray()
-                if (tag.size != ENVELOPE_ID_BYTES) return@map opener.open(envelope)
-                withContext(Redelivery(tag, redelivery)) { opener.open(envelope) }
+            buildList {
+                do {
+                    val envelope = waiting.removeFirst().also { envelopes += it }
+                    val result = open(envelope, redelivery)
+                    if (result is Opened.Burst) addAll(result.items) else add(result)
+                } while (waiting.isNotEmpty() && !(result is Opened.Decrypted && result.content.hasGroupEvent()))
             }
-        }.flatMap { if (it is Opened.Burst) it.items else listOf(it) }
+        }
         val receivedAt = Instant.ofEpochMilli(clock.nowMillis())
         val unreadable = opened.filterIsInstance<Opened.Failed>()
         unreadable.forEach { SafeLogger.w(TAG) { "undecryptable envelope: ${it.reason}" } }
@@ -228,18 +245,24 @@ class SyncEngine(
         val (changed, rejected) = withContext(dispatchers.io) { store(batch) }
         val applied = changed.size
         settle(redelivery)
-        ackSink.acknowledge(delivered.map { it.id })
+        ackSink.acknowledge(envelopes.map { it.id })
         if (changed.isNotEmpty()) _applied.tryEmit(changed)
         _progress.update {
             it.copy(
                 applied = it.applied + applied,
-                duplicates = it.duplicates + repeated.size + (opened.size - applied - failed - rejected),
+                duplicates = it.duplicates + (opened.size - applied - failed - rejected),
                 undecryptable = it.undecryptable + failed,
                 rejected = it.rejected + rejected,
                 batches = it.batches + 1,
             )
         }
         return changed
+    }
+
+    private suspend fun open(envelope: EncryptedMessage, redelivery: RedeliveryBatch): Opened {
+        val tag = envelope.id.toByteArray()
+        if (tag.size != ENVELOPE_ID_BYTES) return opener.open(envelope)
+        return withContext(Redelivery(tag, redelivery)) { opener.open(envelope) }
     }
 
     /**

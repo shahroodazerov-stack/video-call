@@ -28,6 +28,7 @@ import com.aether.core.sync.engine.InboundSource
 import com.aether.core.sync.engine.SyncEngine
 import com.aether.core.sync.groups.Device
 import com.aether.core.sync.groups.GroupNetwork
+import com.aether.core.sync.groups.NewGroup
 import com.aether.core.sync.prekey.PreKeyBundleSource
 import com.aether.core.sync.prekey.SessionBootstrapper
 import com.aether.core.sync.receipts.DeliveryReceipts
@@ -316,6 +317,38 @@ class MessageRecoveryTest {
         settle()
         assertEquals("second", bob.row(second)?.body)
         assertEquals("the key arrived this time", asked, requests.size)
+    }
+
+    @Test
+    fun aPhoneThatWasAwayGetsWhatANewMemberWrote(): Unit = runBlocking {
+        val alice = phone("alice")
+        val bob = phone("bob")
+        val carol = phone("carol")
+        network.connectAll()
+        val group = alice.device.groups.createGroup(NewGroup("Team", null, listOf(bob.device.userId)))
+        settle()
+        // Bob's phone is off while Carol is added, writes, is removed, comes back and writes again.
+        val mail = mutableListOf<EncryptedMessage>()
+        suspend fun others() = repeat(ROUNDS) {
+            listOf(alice, carol).forEach { it.device.idle() }
+            listOf(alice, carol).forEach { it.device.outbox.drain() }
+            listOf(alice, carol).forEach { p -> network.relay.take(p.device.address).takeIf { it.isNotEmpty() }?.let { p.receive(it) } }
+            mail += network.relay.take(bob.device.address)
+        }
+        alice.device.groups.addMembers(group, listOf(carol.device.userId))
+        others()
+        val first = carol.send(group, "hi all")
+        others()
+        alice.device.groups.removeMember(group, carol.device.userId)
+        others()
+        alice.device.groups.addMembers(group, listOf(carol.device.userId))
+        others()
+        val second = carol.send(group, "back again")
+        others()
+        bob.receive(mail)
+        assertEquals("hi all", bob.row(first)?.body)
+        assertEquals("back again", bob.row(second)?.body)
+        assertEquals(mail.map { it.id }, bob.acked.takeLast(mail.size))
     }
 
     private companion object {

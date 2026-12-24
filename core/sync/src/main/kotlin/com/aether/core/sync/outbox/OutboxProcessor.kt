@@ -17,6 +17,7 @@ import com.aether.core.database.model.toImmutableBytes
 import com.aether.core.database.relation.MessageBundle
 import com.aether.core.proto.WireIds
 import com.aether.core.proto.WireIds.toByteString
+import com.aether.core.proto.WireIds.toUlidOrNull
 import com.aether.core.proto.wire.AckBatch
 import com.aether.core.proto.wire.ClientFrame
 import com.aether.core.proto.wire.ServerError
@@ -66,6 +67,9 @@ object OutboxErrors {
     /** A recipient's identity key changed after it had been verified: held until the user accepts the new one. */
     const val UNTRUSTED_IDENTITY = "UNTRUSTED_IDENTITY"
 
+    /** The relay does not know one of the recipient's devices any more: sealed again without it at once. */
+    const val DEVICE_GONE = "DEVICE_GONE"
+
     /** Sealing failed in the crypto layer (for example a damaged session); retried with backoff. */
     const val CRYPTO = "CRYPTO"
 }
@@ -99,6 +103,8 @@ class OutboxProcessor(
      * (sealing advances ratchets and freezes burst composition); the attach (`ReattachCoordinator`) wakes the loop.
      */
     private val linkUp: () -> Boolean = { true },
+    /** The relay does not know this device any more (it was unlinked): the next seal must leave it out. */
+    private val onDeviceGone: (suspend (DeviceAddress) -> Unit)? = null,
 ) {
     private val wake = Channel<Unit>(Channel.CONFLATED)
     private val drainLock = Mutex()
@@ -450,10 +456,23 @@ class OutboxProcessor(
 
     private suspend fun sendOne(priority: OutboxPriority, frame: ClientFrame): Outcome = try {
         val reply = withTimeoutOrNull(config.sendTimeoutMillis) { transport.send(priority, frame) }
-        if (reply == null) Outcome.Fail(OutboxErrors.TIMEOUT, permanent = false, retryAfterMillis = null) else classify(reply)
+        when (reply) {
+            null -> Outcome.Fail(OutboxErrors.TIMEOUT, permanent = false, retryAfterMillis = null)
+            else -> deviceGone(frame, reply) ?: classify(reply)
+        }
     } catch (e: IOException) {
         SafeLogger.w(TAG, e) { "outbox send failed" }
         Outcome.Fail(OutboxErrors.IO, permanent = false, retryAfterMillis = null)
+    }
+
+    /** One device of an account that is no longer linked must not fail the message for the others. */
+    private suspend fun deviceGone(frame: ClientFrame, reply: ServerFrame): Outcome? {
+        val forget = onDeviceGone ?: return null
+        if (!reply.hasError() || reply.error.code != ServerError.Code.UNKNOWN_RECIPIENT) return null
+        if (!frame.hasSend() || frame.send.recipientDevice == DeviceAddress.ALL_DEVICES) return null
+        val user = frame.send.recipient.toUlidOrNull()?.toString() ?: return null
+        withContext(dispatchers.io) { forget(DeviceAddress(user, frame.send.recipientDevice)) }
+        return Outcome.Fail(OutboxErrors.DEVICE_GONE, permanent = false, retryAfterMillis = 0L)
     }
 
     private fun classify(reply: ServerFrame): Outcome {

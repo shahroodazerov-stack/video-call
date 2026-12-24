@@ -142,10 +142,11 @@ class ContentApplier(
 
     /**
      * One-to-one traffic (messages, reactions, edits, typing) from a blocked user is dropped before it can create
-     * or touch a chat. Group traffic still applies: blocking a member doesn't remove them from shared groups.
+     * or touch a chat. Traffic of a group we know still applies: blocking a member doesn't remove them from shared groups.
      */
     private suspend fun isBlockedDirect(item: Opened.Decrypted): Boolean {
-        if (!item.envelope.groupId.isEmpty) return false
+        val group = item.envelope.groupId.toUlidOrNullSafe()
+        if (group != null && chats.get(group) != null) return false
         return users.get(item.senderUser)?.isBlocked == true
     }
 

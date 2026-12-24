@@ -191,6 +191,31 @@ class OutboxProcessorTest {
     }
 
     @Test
+    fun aDeviceTheRelayNoLongerKnowsIsForgottenAndTheRestGoesOut() = runBlocking {
+        val chat = newChat()
+        val gone = mutableListOf<DeviceAddress>()
+        val accept = respond
+        val processor = OutboxProcessor(
+            transaction = TestTransactions(db),
+            outbox = db.outboxDao(),
+            messages = db.messageDao(),
+            hlc = HybridLogicalClock(clock),
+            sealer = PassThroughSealer(),
+            transport = { _, frame ->
+                if (gone.isEmpty()) serverFrame { error = serverError { code = ServerError.Code.UNKNOWN_RECIPIENT } } else accept(frame)
+            },
+            clock = clock,
+            dispatchers = SingleAetherDispatchers(Dispatchers.Unconfined),
+            onDeviceGone = { gone += it },
+        )
+        val bundle = fx.outgoing(chat.id, "hi")
+        processor.enqueueMessage(bundle, listOf(Fixtures.PEER), "hi".toByteArray())
+        processor.drain()
+        assertEquals(listOf(DeviceAddress(Fixtures.PEER, 1)), gone)
+        assertEquals(MessageStatus.SENT, db.messageDao().get(bundle.message.id)!!.status)
+    }
+
+    @Test
     fun aFullRecipientMailboxDefersOnlyThatMessageForTheServerHint() = runBlocking {
         val chat = newChat()
         val accept = respond
