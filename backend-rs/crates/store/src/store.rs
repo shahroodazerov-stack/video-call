@@ -444,7 +444,8 @@ fn init_schema(db: &redb::Database) -> Result<u64, StoreError> {
 
 impl aether_core::token::DeviceAuthKeys for Store {
     fn device_auth_key(&self, user: &aether_core::Ulid, device: u8) -> Option<Vec<u8>> {
-        match self.device_auth_key_of(user, device) {
+        // A suspended account has no usable device, so every token it holds stops working.
+        match self.suspended(user).and_then(|s| if s { Ok(None) } else { self.device_auth_key_of(user, device) }) {
             Ok(k) => k,
             Err(e) => {
                 tracing::warn!(error = %e, "store: device auth key lookup failed");

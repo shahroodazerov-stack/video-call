@@ -61,11 +61,12 @@ production:
 | `AETHER_SEALED_SENDER_ROOT`, `AETHER_SEALED_SENDER_KEY` | Ed25519 seeds (standard base64, exactly 32 bytes) for sealed-sender certificates: the trust root clients pin on first use, and the server key it certifies. Generated and stored like the secrets above when unset. Never change the root once clients exist. |
 | `AETHER_SEALED_SENDER_KEY_ID` | Id of the server key (default 1); bump it with a new `AETHER_SEALED_SENDER_KEY` to rotate. |
 | `AETHER_KT_LOG_KEY` | Ed25519 seed (standard base64, 32 bytes) that signs key-transparency log heads. Generated and stored like the secrets above when unset. Clients pin its public key on first use, so never change it once clients exist. |
-| `AETHER_OTP_WEBHOOK_URL`, `AETHER_OTP_WEBHOOK_SECRET` | SMS gateway for one-time codes. Never set `AETHER_DEV_OTP` in production. |
+| `AETHER_OTP_WEBHOOK_URL`, `AETHER_OTP_WEBHOOK_SECRET` | SMS gateway for one-time codes. Never set `AETHER_DEV_OTP` in production. The URL must be `https`, or `http` to a loopback address for a sender on the same box. |
+| `AETHER_REPORT_WEBHOOK_URL`, `AETHER_REPORT_WEBHOOK_SECRET` | The moderation service that receives user reports, and the secret (standard base64, ≥ 32 bytes) both sides sign with; the same secret lets that service suspend and reinstate accounts ([contract 09](docs/contract/09-reports-call-links-moderation.md)). Without the URL, reports stay queued in the database and a warning is logged at start. |
 | `AETHER_FCM_CREDENTIALS` | Service-account JSON for FCM wake-ups (UnifiedPush works without it). |
 | `AETHER_TURN_LISTEN`, `AETHER_TURN_SECRET`, `AETHER_TURN_EXTERNAL_IP`, `AETHER_TURN_URIS` | Built-in TURN. `AETHER_TURN_URIS` may name several hosts (see [Scaling out](#scaling-out)); each user is handed the URIs of two of them. |
 | `AETHER_ROLE` | `gateway` (default) or `turn`: a TURN-only node for extra call-media capacity (see [Scaling out](#scaling-out)). |
-| `AETHER_LIVEKIT_URL`, `AETHER_LIVEKIT_API_KEY`, `AETHER_LIVEKIT_API_SECRET` | Group calls through a LiveKit SFU. |
+| `AETHER_LIVEKIT_URL`, `AETHER_LIVEKIT_API_KEY`, `AETHER_LIVEKIT_API_SECRET` | Group calls and call links through a LiveKit SFU. |
 | `AETHER_ANDROID_PACKAGES`, `AETHER_ANDROID_CERT_SHA256` | Digital Asset Links for passkeys. |
 
 Gateway-only knobs:

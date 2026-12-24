@@ -40,7 +40,7 @@ fn env(turn: bool, livekit: bool) -> Env {
         api_key: if livekit { "APIaether".into() } else { String::new() },
         api_secret: "dev-livekit-secret-change-me-0123456789".into(),
     };
-    let svc = CallsService::new(authn, clock.clone(), turn, livekit);
+    let svc = CallsService::new(store.clone(), authn, clock.clone(), turn, livekit);
     let mut router = Router::new();
     aether_calls::routes(&svc, &mut router);
     Env { router, clock, tokens, store }
@@ -167,4 +167,57 @@ async fn requested_room_is_create_or_join() {
     let (s, _, v) = e.call("POST", "/v1/calls/rooms", Some(&a), r#"{"room":"not-a-ulid"}"#).await;
     assert_eq!((s, v["message"].as_str()), (400, Some("calls: room id must be a ULID")));
     assert_eq!(e.call("POST", "/v1/calls/rooms", Some(&a), "null").await.0, 201);
+}
+
+#[tokio::test]
+async fn call_links_open_one_room_until_deleted_or_expired() {
+    let e = env(true, true);
+    let owner = Ulid::new();
+    let (a, b) = (e.device(owner, 1).await, e.device(Ulid::new(), 1).await);
+    let (s, _, l) = e.call("POST", "/v1/calls/links", Some(&a), r#"{"video":true}"#).await;
+    assert_eq!((s, l["video"].as_bool(), l["participants"].as_u64()), (201, Some(true), Some(0)));
+    assert_eq!((l["creator"].as_str(), l["created_at"].as_i64()), (Some(owner.to_string().as_str()), Some(T0)));
+    assert_eq!(l["expires_at"], T0 + 90 * 86_400_000);
+    assert!(l.get("room").is_none(), "the room is only for people who join");
+    let path = format!("/v1/calls/links/{}", l["token"].as_str().unwrap());
+    let join = format!("{path}/join");
+
+    let (s, _, g1) = e.call("POST", &join, Some(&a), "").await;
+    let (_, _, g2) = e.call("POST", &join, Some(&b), "").await;
+    assert_eq!((s, g2["participants"].as_u64()), (200, Some(2)));
+    assert_eq!(g1["room"], g2["room"]);
+    assert_eq!(e.call("GET", &path, Some(&b), "").await.2["participants"], 2);
+    // The room registry forgets a room after a day; the link opens it again.
+    e.clock.advance(Duration::from_secs(25 * 3600));
+    let (s, _, g3) = e.call("POST", &join, Some(&b), "").await;
+    assert_eq!((s, &g3["room"], g3["participants"].as_u64()), (200, &g1["room"], Some(1)));
+
+    assert_eq!(e.call("GET", "/v1/calls/links", Some(&a), "").await.2["links"].as_array().unwrap().len(), 1);
+    assert_eq!(e.call("GET", "/v1/calls/links", Some(&b), "").await.2["links"], serde_json::json!([]));
+    assert_eq!(e.call("DELETE", &path, Some(&b), "").await.0, 404, "only the creator deletes");
+    assert_eq!(e.call("DELETE", &path, Some(&a), "").await.0, 204);
+    assert_eq!(e.call("POST", &join, Some(&b), "").await.0, 404);
+
+    let (_, _, l) = e.call("POST", "/v1/calls/links", Some(&a), r#"{"video":false}"#).await;
+    let path = format!("/v1/calls/links/{}", l["token"].as_str().unwrap());
+    e.clock.advance(Duration::from_secs(90 * 86_400));
+    assert_eq!(e.call("GET", &path, Some(&a), "").await.0, 404, "expired");
+    for bad in ["/v1/calls/links/short", "/v1/calls/links/!!!!!!!!!!!!!!!!!!!!!!"] {
+        assert_eq!(e.call("GET", bad, Some(&a), "").await.0, 404);
+    }
+    assert_eq!(e.call("GET", &path, None, "").await.0, 401);
+    assert_eq!(e.call("POST", "/v1/calls/links", Some(&a), "{}").await.0, 400);
+}
+
+#[tokio::test]
+async fn an_account_holds_a_hundred_live_links() {
+    let e = env(true, true);
+    let t = e.device(Ulid::new(), 1).await;
+    for _ in 0..100 {
+        assert_eq!(e.call("POST", "/v1/calls/links", Some(&t), r#"{"video":false}"#).await.0, 201);
+    }
+    let (s, _, v) = e.call("POST", "/v1/calls/links", Some(&t), r#"{"video":false}"#).await;
+    assert_eq!((s, v["code"].as_str()), (409, Some("too_many_links")));
+    e.clock.advance(Duration::from_secs(90 * 86_400));
+    assert_eq!(e.call("POST", "/v1/calls/links", Some(&t), r#"{"video":false}"#).await.0, 201, "expired ones go");
 }

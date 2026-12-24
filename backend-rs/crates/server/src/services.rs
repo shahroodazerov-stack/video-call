@@ -6,8 +6,6 @@ use aether_auth::{AuthConfig, AuthService, BoxFuture, OtpSender};
 use aether_core::token::DeviceAuthKeys;
 use aether_core::{Authenticator, Clock, Router, Tokens};
 use aether_store::{Store, StoreOptions};
-use hmac::{Hmac, KeyInit, Mac};
-use sha2::Sha256;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -22,6 +20,7 @@ pub struct Services {
     pub media: Arc<aether_media::MediaService>,
     pub calls: Arc<aether_calls::CallsService>,
     pub directory: Arc<aether_directory::DirectoryService>,
+    pub reports: Arc<aether_directory::reports::ReportService>,
     pub preview: Arc<aether_preview::PreviewService>,
     /// The push wake-up scheduler (its counters feed `/metrics`).
     pub push: Arc<PushWaker>,
@@ -74,6 +73,7 @@ pub fn build(cfg: &Config, clock: Clock) -> Result<Services, String> {
     );
     media.set_backup_quota(cfg.backup_quota_bytes);
     let calls = aether_calls::CallsService::new(
+        store.clone(),
         authenticator.clone(),
         clock.clone(),
         aether_calls::TurnSettings {
@@ -96,6 +96,13 @@ pub fn build(cfg: &Config, clock: Clock) -> Result<Services, String> {
         clock.clone(),
         oprf.clone(),
         aether_directory::Limits::default(),
+    );
+    let reports = aether_directory::reports::ReportService::new(
+        store.clone(),
+        authenticator.clone(),
+        clock.clone(),
+        cfg.report_webhook_secret.clone(),
+        relay.clone(),
     );
     let preview = aether_preview::PreviewService::new(authenticator.clone(), clock.clone())?;
     let clock_for_push = clock.clone();
@@ -141,7 +148,7 @@ pub fn build(cfg: &Config, clock: Clock) -> Result<Services, String> {
     auth.add_purger(Arc::new(aether_media::BackupPurger(media.clone())));
     // Registration publishes the number's discovery entry (bucket + OPRF tag).
     auth.set_discovery(oprf);
-    Ok(Services { store, auth, relay, media, calls, directory, preview, push })
+    Ok(Services { store, auth, relay, media, calls, directory, reports, preview, push })
 }
 
 impl Services {
@@ -152,6 +159,7 @@ impl Services {
         aether_media::routes(&self.media, router);
         aether_calls::routes(&self.calls, router);
         aether_directory::routes(&self.directory, router);
+        aether_directory::reports::routes(&self.reports, router);
         aether_preview::routes(&self.preview, router);
     }
 }
@@ -230,27 +238,88 @@ impl OtpWebhook {
         }
         serde_json::to_vec(&Body { code, to: e164, ttl_s: ttl.as_secs() }).unwrap_or_default()
     }
-
-    fn signature(secret: &[u8], body: &[u8]) -> String {
-        let Ok(mut mac) = <Hmac<Sha256> as KeyInit>::new_from_slice(secret) else { return String::new() };
-        mac.update(body);
-        aether_auth::phone::hex(&mac.finalize().into_bytes())
-    }
 }
 
 impl OtpSender for OtpWebhook {
     fn send<'a>(&'a self, e164: &'a str, code: &'a str, ttl: Duration) -> BoxFuture<'a, Result<(), String>> {
         Box::pin(async move {
             let body = Self::body(e164, code, ttl);
-            let headers = [
-                ("content-type", "application/json".to_owned()),
-                ("x-aether-signature", Self::signature(&self.secret, &body)),
-            ];
-            match self.client.post(&self.url, &headers, body).await? {
+            match post_signed(&self.client, &self.url, &self.secret, body).await? {
                 s if (200..300).contains(&s) => Ok(()),
                 s => Err(format!("webhook answered {s}")),
             }
         })
+    }
+}
+
+/// POSTs a JSON body signed with `X-Aether-Signature`; the response status.
+async fn post_signed(
+    client: &aether_push::WebhookClient,
+    url: &str,
+    secret: &[u8],
+    body: Vec<u8>,
+) -> Result<u16, String> {
+    let headers = [
+        ("content-type", "application/json".to_owned()),
+        ("x-aether-signature", aether_directory::reports::signature(secret, &body)),
+    ];
+    client.post(url, &headers, body).await
+}
+
+/// Pause between looks at an empty report queue, and the first retry delay.
+const REPORT_POLL: Duration = Duration::from_secs(5);
+/// Longest delay between attempts while the moderation service fails.
+const REPORT_MAX_DELAY: Duration = Duration::from_secs(600);
+/// Undeliverable reports are deleted after this long: they hold people's messages.
+const REPORT_RETENTION_MS: i64 = 90 * 24 * 3600 * 1000;
+
+/// Hands queued reports to the moderation service (contract 09 §2) until the process exits.
+pub async fn deliver_reports(
+    store: Store,
+    clock: Clock,
+    client: aether_push::WebhookClient,
+    url: String,
+    secret: Vec<u8>,
+) {
+    let mut last = None;
+    let mut delay = REPORT_POLL;
+    loop {
+        // After a failure the next report goes first, so one the service chokes on does not hold up the rest.
+        let next = store.next_report(last).and_then(|r| if r.is_none() { store.next_report(None) } else { Ok(r) });
+        let r = match next {
+            Ok(Some(r)) => r,
+            Ok(None) => {
+                tokio::time::sleep(REPORT_POLL).await;
+                continue;
+            }
+            Err(e) => {
+                tracing::error!(error = %e, "reports: reading the queue failed");
+                tokio::time::sleep(REPORT_MAX_DELAY).await;
+                continue;
+            }
+        };
+        last = Some(r.id);
+        let expired = clock.now_ms() - r.received_at > REPORT_RETENTION_MS;
+        let done = match post_signed(&client, &url, &secret, r.body).await {
+            Ok(200..300) => true,
+            Ok(400) => {
+                tracing::error!(report = %r.id, "reports: the moderation service refused a report; dropped");
+                true
+            }
+            failed => {
+                tracing::warn!(outcome = ?failed, retry_s = delay.as_secs(), "reports: delivery failed");
+                if expired {
+                    tracing::error!(report = %r.id, "reports: undeliverable for 90 days; dropped");
+                }
+                expired
+            }
+        };
+        if done && store.delete_report(r.id).await.is_ok() {
+            delay = REPORT_POLL;
+        } else {
+            tokio::time::sleep(delay).await;
+            delay = (delay * 2).min(REPORT_MAX_DELAY);
+        }
     }
 }
 
@@ -278,8 +347,62 @@ mod tests {
         let body = OtpWebhook::body("+447700900123", "042133", Duration::from_secs(600));
         assert_eq!(body, br#"{"code":"042133","to":"+447700900123","ttl_s":600}"#);
         assert_eq!(
-            OtpWebhook::signature(b"webhook-secret-webhook-secret-01", &body),
+            aether_directory::reports::signature(b"webhook-secret-webhook-secret-01", &body),
             "fbb7a4215e18cf156c82173c824abea13bf33a2b3f5ef06efe3256e2202ab21a"
         );
+    }
+
+    /// A moderation service that fails, then refuses, then accepts.
+    #[allow(clippy::unwrap_used)]
+    #[tokio::test]
+    async fn reports_are_retried_until_the_service_answers() {
+        use aether_core::{Clock, Ulid};
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let _ = rustls_graviola::default_provider().install_default();
+        let clock = Clock::system();
+        let store = aether_store::Store::open_temporary(clock.clone()).unwrap();
+        let user = Ulid::new();
+        let device = aether_store::Device { auth_key: vec![1; 32], registration_id: 1, ..Default::default() };
+        let account = aether_store::User { id: user, phone_hash: Some(vec![1; 32]), ..Default::default() };
+        let reg = aether_store::Registration {
+            user: account,
+            identity_key: vec![1; 32],
+            identity_agreement: None,
+            primary: device,
+        };
+        store.register(reg).await.unwrap();
+        for i in 1..=2 {
+            let body = format!("{{\"n\":{i}}}").into_bytes();
+            let r = aether_store::QueuedReport { id: Ulid([i; 16]), reporter: user, received_at: clock.now_ms(), body };
+            store.queue_report(r, user).await.unwrap();
+        }
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/reports", listener.local_addr().unwrap());
+        let client = aether_push::WebhookClient::new(Duration::from_secs(5)).unwrap();
+        let loop_ = tokio::spawn(super::deliver_reports(store.clone(), clock, client, url, b"secret".to_vec()));
+        let mut seen = Vec::new();
+        for answer in ["500 Oops", "400 Bad Request", "204 No Content"] {
+            let (mut c, _) = listener.accept().await.unwrap();
+            let mut buf = Vec::new();
+            while !buf.ends_with(b"}") {
+                assert!(c.read_buf(&mut buf).await.unwrap() > 0);
+            }
+            let text = String::from_utf8(buf).unwrap();
+            let body = text.split_once("\r\n\r\n").unwrap().1.to_owned();
+            let sig = aether_directory::reports::signature(b"secret", body.as_bytes());
+            assert!(text.to_lowercase().contains(&format!("x-aether-signature: {sig}")));
+            seen.push(body);
+            let reply = format!("HTTP/1.1 {answer}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
+            c.write_all(reply.as_bytes()).await.unwrap();
+        }
+        assert_eq!(seen, ["{\"n\":1}", "{\"n\":2}", "{\"n\":1}"], "a failing report goes to the back");
+        for _ in 0..100 {
+            if store.next_report(None).unwrap().is_none() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert_eq!(store.next_report(None).unwrap(), None);
+        loop_.abort();
     }
 }

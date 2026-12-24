@@ -55,6 +55,10 @@ pub struct Config {
     pub dev_otp: String,
     pub otp_webhook_url: String,
     pub otp_webhook_secret: Option<Vec<u8>>,
+    /// Where user reports are handed over (`AETHER_REPORT_WEBHOOK_URL`; empty keeps them queued) and the secret shared
+    /// with the moderation service (`AETHER_REPORT_WEBHOOK_SECRET`), which also signs its actions.
+    pub report_webhook_url: String,
+    pub report_webhook_secret: Option<Vec<u8>>,
     pub phone_pepper: Vec<u8>,
     pub webauthn_rp_id: String,
     pub webauthn_origins: Vec<String>,
@@ -234,15 +238,21 @@ pub fn load_from(get: impl Fn(&str) -> String) -> Result<Config, ConfigError> {
         }
     }
     let phone_pepper = secret_bytes(&get("AETHER_PHONE_PEPPER")).map_err(|e| err("AETHER_PHONE_PEPPER", e))?;
-    let otp_webhook_url = get("AETHER_OTP_WEBHOOK_URL");
-    let otp_secret_raw = get("AETHER_OTP_WEBHOOK_SECRET");
-    let otp_webhook_secret = if !otp_secret_raw.is_empty() {
-        Some(secret_bytes(&otp_secret_raw).map_err(|e| err("AETHER_OTP_WEBHOOK_SECRET", e))?)
-    } else if !otp_webhook_url.is_empty() {
-        return Err(ConfigError("AETHER_OTP_WEBHOOK_SECRET is required with AETHER_OTP_WEBHOOK_URL".into()));
-    } else {
-        None
+    let webhook = |url_var: &str, secret_var: &str| -> Result<(String, Option<Vec<u8>>), ConfigError> {
+        let (url, secret) = (get(url_var), get(secret_var));
+        let secret =
+            if secret.is_empty() { None } else { Some(secret_bytes(&secret).map_err(|e| err(secret_var, e))?) };
+        if !url.is_empty() {
+            if secret.is_none() {
+                return Err(ConfigError(format!("{secret_var} is required with {url_var}")));
+            }
+            aether_push::check_webhook_url(&url).map_err(|e| err(url_var, e))?;
+        }
+        Ok((url, secret))
     };
+    let (otp_webhook_url, otp_webhook_secret) = webhook("AETHER_OTP_WEBHOOK_URL", "AETHER_OTP_WEBHOOK_SECRET")?;
+    let (report_webhook_url, report_webhook_secret) =
+        webhook("AETHER_REPORT_WEBHOOK_URL", "AETHER_REPORT_WEBHOOK_SECRET")?;
     let jwt_seed = seed32(&get("AETHER_JWT_SEED")).map_err(|e| err("AETHER_JWT_SEED", e))?;
     let url_signing_key = secret_bytes(&get("AETHER_URL_SIGNING_KEY")).map_err(|e| err("AETHER_URL_SIGNING_KEY", e))?;
     let tls_cert = Some(get("AETHER_TLS_CERT")).filter(|s| !s.is_empty());
@@ -361,6 +371,8 @@ pub fn load_from(get: impl Fn(&str) -> String) -> Result<Config, ConfigError> {
         dev_otp: get("AETHER_DEV_OTP"),
         otp_webhook_url,
         otp_webhook_secret,
+        report_webhook_url,
+        report_webhook_secret,
         phone_pepper,
         webauthn_rp_id,
         webauthn_origins,

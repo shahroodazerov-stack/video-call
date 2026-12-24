@@ -173,6 +173,13 @@ async fn run(cfg: config::Config) -> Result<(), String> {
         let _ = stop_tx.send(true);
     });
     tokio::spawn(heap::trim_periodically());
+    if let (false, Some(secret)) = (cfg.report_webhook_url.is_empty(), cfg.report_webhook_secret.clone()) {
+        let client = aether_push::WebhookClient::new(Duration::from_secs(10)).map_err(|e| format!("reports: {e}"))?;
+        let url = cfg.report_webhook_url.clone();
+        tokio::spawn(services::deliver_reports(svc.store.clone(), clock.clone(), client, url, secret));
+    } else {
+        tracing::warn!("AETHER_REPORT_WEBHOOK_URL is not set: user reports are stored but nobody receives them");
+    }
     tokio::spawn(services::sweep_periodically(svc.store.clone(), clock, Duration::from_secs(60)));
     // Expired uploads are no longer served; their chunk files go hourly so the disk only holds the last 30 days.
     tokio::spawn(svc.media.clone().reap_periodically(Duration::from_secs(3600)));

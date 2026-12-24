@@ -20,9 +20,11 @@ mod directory;
 mod error;
 mod keys;
 mod kt;
+mod links;
 mod mailbox;
 mod media;
 mod model;
+mod moderation;
 mod snapshot;
 mod store;
 mod sweep;
@@ -35,7 +37,9 @@ pub use kt::{
     KtProof, leaf_data as kt_leaf_data, leaf_hash as kt_leaf_hash, verify_consistency as kt_verify_consistency,
     verify_inclusion as kt_verify_inclusion,
 };
+pub use links::{CALL_LINK_TTL_MS, CallLink, MAX_CALL_LINKS};
 pub use model::*;
+pub use moderation::QueuedReport;
 pub use snapshot::SnapshotStats;
 pub use store::{Durability, Store, StoreOptions, StoreStats};
 pub use sweep::SweepStats;
