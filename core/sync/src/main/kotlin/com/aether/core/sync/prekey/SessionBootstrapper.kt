@@ -49,6 +49,9 @@ class SessionBootstrapper(
     private val refreshedAt = ConcurrentHashMap<DeviceAddress, Long>()
     private val countedAt = ConcurrentHashMap<String, Long>()
 
+    /** Look-ups in a row that did not find the device the relay counts. */
+    private val misses = ConcurrentHashMap<String, Int>()
+
     /** Devices the gateway answered for without giving usable prekeys, and until when that is believed. */
     private val unusableUntil = ConcurrentHashMap<DeviceAddress, Long>()
 
@@ -76,16 +79,24 @@ class SessionBootstrapper(
 
     /**
      * The relay counts [count] devices for [userId]. When we know fewer, the account is looked up again; returns the
-     * devices found that way, ready to be sent to. Asked at most once per [retryAfterMillis], because a device whose
-     * prekeys are unusable is counted but never found.
+     * devices found that way, ready to be sent to. A device that is just being linked publishes its prekeys a moment
+     * after it is counted, so the first [EARLY_LOOKUPS] misses do not count; after them the account is asked for at most
+     * once per [retryAfterMillis], because a device whose prekeys are unusable is counted but never found.
      */
     suspend fun discover(userId: String, count: Int): List<DeviceAddress> {
         val known = devices.activeDevices(userId).map { it.deviceId }.toSet()
         val now = clock.nowMillis()
-        if (count <= known.size || now - (countedAt[userId] ?: Long.MIN_VALUE / 2) < retryAfterMillis) return emptyList()
+        if (count <= known.size) {
+            misses.remove(userId)
+            return emptyList()
+        }
+        val missed = misses[userId] ?: 0
+        if (missed >= EARLY_LOOKUPS && now - (countedAt[userId] ?: Long.MIN_VALUE / 2) < retryAfterMillis) return emptyList()
         countedAt[userId] = now
         establish(listOf(DeviceAddress(userId, DeviceAddress.ALL_DEVICES)))
-        return devices.activeDevices(userId).filter { it.deviceId !in known }.map { DeviceAddress(userId, it.deviceId) }
+        val found = devices.activeDevices(userId).filter { it.deviceId !in known }.map { DeviceAddress(userId, it.deviceId) }
+        misses[userId] = if (found.isEmpty()) missed + 1 else 0
+        return found
     }
 
     /** Establishes sessions with [wanted]; returns how many new sessions were created. */
@@ -123,6 +134,8 @@ class SessionBootstrapper(
             val bundle = wire.toSessionBundle()
             sessions.processPreKeyBundle(ProtocolAddress(device.userId, device.deviceId), bundle)
             refreshedAt[device] = now
+            blockedUntil.remove(device)
+            unusableUntil.remove(device)
             transparency?.check(device.userId, bundle.identityKey)
             true
         } catch (e: UnusablePreKeyBundleException) {
@@ -206,6 +219,7 @@ class SessionBootstrapper(
 
     companion object {
         const val DEFAULT_RETRY_AFTER_MS = 60_000L
+        const val EARLY_LOOKUPS = 3
         const val REFRESH_INTERVAL_MS = 10 * 60_000L
         private const val TAG = "SessionBootstrap"
     }

@@ -15,6 +15,7 @@ import com.aether.core.sync.chat.MessageRepository
 import com.aether.core.sync.discovery.ContactDirectory
 import com.aether.core.sync.groups.GroupRepository
 import com.aether.core.sync.history.HistoryTransferService
+import com.aether.core.sync.outbox.OutboxProcessor
 import com.aether.core.webrtc.session.CallManager
 import com.aether.feature.settings.backup.BackupCoordinator
 import dagger.hilt.EntryPoint
@@ -61,4 +62,6 @@ interface TwoPhonesAccess {
     fun linking(): DeviceLinkManager
 
     fun history(): HistoryTransferService
+
+    fun outbox(): OutboxProcessor
 }

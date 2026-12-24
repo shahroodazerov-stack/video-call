@@ -121,6 +121,7 @@ abstract class AccountModule {
             clock: Clock,
             dispatchers: AetherDispatchers,
             random: SecureRandom,
+            linking: DeviceLinkManager,
         ): HistoryTransferService = HistoryTransferService(
             HistoryStoreHandle.of(chats, messages, users, transaction),
             identityStore,
@@ -128,6 +129,7 @@ abstract class AccountModule {
             clock,
             dispatchers,
             random,
+            awaitCompanion = { linking.awaitCompanion() },
         )
 
         @Provides
@@ -142,6 +144,7 @@ abstract class AccountModule {
             clock: Clock,
             dispatchers: AetherDispatchers,
             random: SecureRandom,
+            bootstrapper: SessionBootstrapper,
         ): DeviceLinkManager = DeviceLinkManager(
             store,
             api,
@@ -153,6 +156,7 @@ abstract class AccountModule {
             clock,
             dispatchers,
             random,
+            bootstrapper::refresh,
         )
 
         @Provides

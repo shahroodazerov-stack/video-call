@@ -222,7 +222,7 @@ class TwoPhonesTest {
         load()
         val approved = app.linking().approveCompanion(String(Base64.decode(checkNotNull(args.getString("e2eQr")), Base64.DEFAULT)))
         app.history().startSending(approved.transferId)
-        within("the new device in the list") { while (app.linking().refresh().isEmpty()) delay(POLL_MS) }
+        within("the new device in the list") { app.linking().selfDevices.first { devices -> devices.size > 1 } }
         // What either device writes shows on the other.
         send(chatWithPeer(), "from my first device")
         awaitText(chatWithPeer(), "from my second device")
@@ -331,8 +331,8 @@ class TwoPhonesTest {
         assertEquals(peer, message.senderUserId)
         app.chats().acceptRequest(message.chatId)
         app.chats().markRead(message.chatId, message.id, mapOf(peer to listOf(message.id)))
-        // The receipt leaves before the stage ends.
-        delay(SETTLE_MS)
+        // The receipt leaves before the stage ends; on a slow connection it first waits for others to go with.
+        within("the receipt to leave") { app.outbox().pendingCount.first { it == 0 } }
         return message
     }
 

@@ -59,6 +59,8 @@ class HistoryTransferService(
     private val random: SecureRandom,
     private val timing: HistoryTiming = HistoryTiming(),
     private val lanEndpoints: (port: Int) -> List<String> = LanHistoryServer::localEndpoints,
+    /** Waits for the approved companion. The export is made after it, so no message falls between history and sync. */
+    private val awaitCompanion: suspend () -> Boolean = { true },
 ) {
     private val scope = CoroutineScope(SupervisorJob() + dispatchers.io)
     private val _state = MutableStateFlow<HistoryTransferState>(HistoryTransferState.Idle)
@@ -71,6 +73,7 @@ class HistoryTransferService(
     fun startReceiving(transferId: ByteArray): Job = scope.launch { guarded { receive(transferId) } }
 
     suspend fun send(transferId: ByteArray) = withContext(dispatchers.io) {
+        if (!awaitCompanion()) throw IOException("the companion never joined")
         val batches = store.value.export(Instant.ofEpochMilli(clock.nowMillis()))
         HistoryCodec(identities.getIdentityKeyPair(), transferId, random).use { codec ->
             val chunks = batches.mapIndexed { i, batch -> codec.seal(i, batch, HistoryBatch.serializer()) }
