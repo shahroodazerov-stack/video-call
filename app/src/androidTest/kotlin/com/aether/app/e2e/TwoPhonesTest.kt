@@ -184,10 +184,7 @@ class TwoPhonesTest {
             val list = app.broadcasts().save(null, "Everyone", listOf(peerId().toString()))
             awaitStatus(send(list, "to the whole list"), MessageStatus.READ)
         } else {
-            val group = within("the group") {
-                app.chatDao().observeChatList(archived = false, includeLocked = false)
-                    .first { chats -> chats.any { it.chat.type == ChatType.GROUP } }.first { it.chat.type == ChatType.GROUP }.chat.id
-            }
+            val group = theGroup()
             val hello = awaitText(group, "hello group")
             app.chats().markRead(group, hello.id, mapOf(checkNotNull(hello.senderUserId) to listOf(hello.id)))
             val mine = send(group, "hello from a member")
@@ -226,6 +223,7 @@ class TwoPhonesTest {
         // What either device writes shows on the other.
         send(chatWithPeer(), "from my first device")
         awaitText(chatWithPeer(), "from my second device")
+        awaitText(theGroup(), "to the group from my second device")
     }
 
     @Test
@@ -244,8 +242,10 @@ class TwoPhonesTest {
         }
         awaitText(chat, "from my first device")
         within("the older messages") { while ("hello from ben" !in bodies(chat)) delay(POLL_MS) }
-        awaitStatus(send(chat, "from my second device"), MessageStatus.SENT)
-        delay(SETTLE_MS)
+        send(chat, "from my second device")
+        // It knows the groups made before it was linked, and can write in them.
+        send(theGroup(), "to the group from my second device")
+        within("both messages to leave") { app.outbox().pendingCount.first { it == 0 } }
     }
 
     // ---- steps ----
@@ -315,6 +315,11 @@ class TwoPhonesTest {
 
     private suspend fun awaitStatus(id: Ulid, atLeast: MessageStatus) = within("$atLeast for a sent message") {
         app.messageDao().observe(id).filterNotNull().first { it.message.status.code >= atLeast.code && it.message.status != MessageStatus.FAILED }
+    }
+
+    private suspend fun theGroup(): Ulid = within("the group") {
+        app.chatDao().observeChatList(archived = false, includeLocked = false)
+            .first { chats -> chats.any { it.chat.type == ChatType.GROUP } }.first { it.chat.type == ChatType.GROUP }.chat.id
     }
 
     private suspend fun bodies(chat: Ulid) = app.messageDao().observeLatest(chat, LATEST).first().map { it.message.body }

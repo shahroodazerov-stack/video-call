@@ -1,10 +1,15 @@
 package com.aether.core.sync.history
 
+import android.database.SQLException
 import com.aether.core.common.dispatchers.AetherDispatchers
+import com.aether.core.common.id.Ulid
 import com.aether.core.common.log.SafeLogger
 import com.aether.core.common.time.Clock
 import com.aether.core.crypto.CryptoException
 import com.aether.core.crypto.identity.IdentityStore
+import com.aether.core.database.AetherDatabase
+import com.aether.core.database.DatabaseTransactionRunner
+import com.aether.core.sync.groups.GroupAvatarStore
 import java.io.IOException
 import java.security.SecureRandom
 import java.time.Instant
@@ -107,6 +112,7 @@ class HistoryTransferService(
             val manifest = codec.open(HistoryCodec.MANIFEST, sealedManifest, HistoryManifest.serializer())
             val lan = LanHistoryClient.connect(manifest.lanEndpoints, transferId, timing.lanConnectMillis)
             var imported = 0
+            val chatIds = HashMap<Ulid, Ulid>()
             val overLan = lan != null
             lan.use { client ->
                 for (i in 0 until manifest.chunks) {
@@ -114,7 +120,7 @@ class HistoryTransferService(
                         ?: withTimeoutOrNull(timing.chunkTimeoutMillis) { poll { relay.get(transferId, i) } }
                         ?: throw IOException("history chunk $i never arrived")
                     val batch = codec.open(i, sealed, HistoryBatch.serializer())
-                    imported += store.value.import(batch, Instant.ofEpochMilli(clock.nowMillis()))
+                    imported += store.value.import(batch, Instant.ofEpochMilli(clock.nowMillis()), chatIds)
                     _state.value = HistoryTransferState.Receiving(i + 1, manifest.chunks, overLan)
                 }
             }
@@ -143,6 +149,9 @@ class HistoryTransferService(
         } catch (e: CryptoException) {
             SafeLogger.w(TAG, e) { "history transfer rejected" }
             _state.value = HistoryTransferState.Failed
+        } catch (e: SQLException) {
+            SafeLogger.e(TAG, e) { "history could not be stored" }
+            _state.value = HistoryTransferState.Failed
         }
     }
 
@@ -155,11 +164,7 @@ class HistoryTransferService(
 /** Indirection so the store (internal) can be constructed by DI and tests in this module. */
 class HistoryStoreHandle internal constructor(internal val value: HistoryStore) {
     companion object {
-        fun of(
-            chats: com.aether.core.database.dao.ChatDao,
-            messages: com.aether.core.database.dao.MessageDao,
-            users: com.aether.core.database.dao.UserDao,
-            transaction: com.aether.core.database.DatabaseTransactionRunner,
-        ) = HistoryStoreHandle(HistoryStore(chats, messages, users, transaction))
+        fun of(database: AetherDatabase, avatars: GroupAvatarStore, transaction: DatabaseTransactionRunner) =
+            HistoryStoreHandle(HistoryStore(database, avatars, transaction))
     }
 }
