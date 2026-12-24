@@ -225,7 +225,7 @@ class CallManagerTest {
         assertTrue(transport.sent.last().hasAnswer(), "stops the other devices of this account")
         assertEquals(null, m.callState.value)
         assertTrue(factory.sessions.isEmpty())
-        assertEquals(listOf(true), ended.map { it.group })
+        assertTrue(ended.isEmpty(), "the group call is logged when it ends")
     }
 
     private suspend fun TestScope.connected(m: CallManager) {

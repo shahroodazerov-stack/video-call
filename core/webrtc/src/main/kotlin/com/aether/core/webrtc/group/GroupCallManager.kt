@@ -15,11 +15,18 @@ import com.aether.core.webrtc.notification.CallActionHandler
 import com.aether.core.webrtc.notification.CallForegroundController
 import com.aether.core.webrtc.notification.CallNotificationKind
 import com.aether.core.webrtc.notification.CallNotificationModel
+import com.aether.core.webrtc.session.CallDirectionKind
+import com.aether.core.webrtc.session.CallEndReason
+import com.aether.core.webrtc.session.CallLifecycleListener
+import com.aether.core.webrtc.session.CallPeer
 import com.aether.core.webrtc.session.CallPeerResolver
+import com.aether.core.webrtc.session.CallQualitySummary
 import com.aether.core.webrtc.session.CallSessionController
+import com.aether.core.webrtc.session.EndedCall
 import com.aether.core.webrtc.session.LocalCallIdentity
 import com.google.protobuf.ByteString
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import javax.inject.Inject
@@ -60,6 +67,7 @@ class GroupCallManager @Inject constructor(
     private val directory: GroupCallDirectory,
     private val ringer: GroupCallRinger,
     private val peers: CallPeerResolver,
+    private val listeners: Set<@JvmSuppressWildcards CallLifecycleListener>,
 ) : GroupCalls, CallActionHandler {
     private val scope = CoroutineScope(SupervisorJob() + dispatchers.default)
     private val _active = MutableStateFlow<LiveKitGroupCall?>(null)
@@ -109,6 +117,8 @@ class GroupCallManager @Inject constructor(
         var last = joining
         var grant: GroupCallGrant? = null
         var ringing: Job? = null
+        var met = false
+        val startedAt = clock.nowMillis()
         try {
             grant = tokens.grant(room, video)
             val call = session(room, grant, displayName)
@@ -125,6 +135,7 @@ class GroupCallManager @Inject constructor(
                 )
                 if (next.isActive && next.notification() != last.notification()) showNotification(next)
                 last = next
+                met = met || next.participants.any { !it.isLocal }
                 // leave() may already have ended it.
                 _state.update { if (it?.isActive == true) next else it }
             }.first { !it.isActive }
@@ -143,9 +154,31 @@ class GroupCallManager @Inject constructor(
                 grant?.let { release(it) }
                 if (alone) withTimeoutOrNull(RELEASE_TIMEOUT_MS) { ringer.cancel(rung) }
                 rung.clear()
+                log(last, startedAt, startedHere = grant?.first == true, met)
             }
         }
         _state.value = last.copy(phase = GroupCallPhase.ENDED)
+    }
+
+    /** One history entry for the whole call; what rang for it is not logged once it was answered. */
+    private fun log(call: GroupCallState, startedAt: Long, startedHere: Boolean, met: Boolean) {
+        val ended = EndedCall(
+            callId = UUID.randomUUID().toString(),
+            peer = CallPeer(ByteArray(0), call.title),
+            direction = if (startedHere) CallDirectionKind.OUTGOING else CallDirectionKind.INCOMING,
+            video = call.cameraOn,
+            reason = when {
+                call.connectedAtMillis == null -> CallEndReason.FAILED
+                met -> CallEndReason.HANGUP_LOCAL
+                else -> CallEndReason.NO_ANSWER
+            },
+            startedAtMillis = startedAt,
+            connectedAtMillis = call.connectedAtMillis.takeIf { met },
+            endedAtMillis = clock.nowMillis(),
+            quality = CallQualitySummary(null, null, null, null, null, bytesSent = 0, bytesReceived = 0, relayed = false),
+            group = true,
+        )
+        listeners.forEach { it.onCallEnded(ended) }
     }
 
     private suspend fun ringMembers(groupId: ByteArray, video: Boolean) {

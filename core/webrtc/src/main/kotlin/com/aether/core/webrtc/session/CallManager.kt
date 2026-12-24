@@ -323,6 +323,8 @@ class CallManager internal constructor(
     }
 
     private fun notifyEnded(controller: CallSessionController, reason: CallEndReason, startedAt: Long) {
+        // Answered by joining the room, whose own call is logged when it ends.
+        if (controller.room != null && reason == CallEndReason.MOVED) return
         val state = controller.state.value
         val ended = EndedCall(
             callId = controller.callIdHex,

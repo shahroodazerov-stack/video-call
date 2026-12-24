@@ -10,6 +10,10 @@ import com.aether.core.webrtc.engine.CallAudioTaps
 import com.aether.core.webrtc.engine.PeerConnectionFactoryProvider
 import com.aether.core.webrtc.notification.CallForegroundController
 import com.aether.core.webrtc.notification.CallNotificationModel
+import com.aether.core.webrtc.session.CallDirectionKind
+import com.aether.core.webrtc.session.CallEndReason
+import com.aether.core.webrtc.session.CallLifecycleListener
+import com.aether.core.webrtc.session.EndedCall
 import com.aether.core.webrtc.testing.FakeIdentity
 import com.aether.core.webrtc.testing.FakeKeyDistributor
 import com.aether.core.webrtc.testing.FakeNetworkSignals
@@ -55,6 +59,7 @@ class GroupCallManagerTest {
     private val transport = FakeSignalingTransport()
     private val shown = mutableListOf<CallNotificationModel>()
     private val stopped = mutableListOf<String>()
+    private val ended = mutableListOf<EndedCall>()
     private val foreground = mockk<CallForegroundController> {
         every { show(capture(shown)) } returns Unit
         every { stop(capture(stopped)) } returns Unit
@@ -111,6 +116,7 @@ class GroupCallManagerTest {
         foreground = foreground,
         peers = mockk { coEvery { displayName(match { it.contentEquals(bob) }) } returns "Bob" },
         directory = { GroupCallInfo("Design crew", "Me", listOf(FakeIdentity().userId, bob, cleo)) },
+        listeners = setOf(CallLifecycleListener { ended += it }),
         ringer = GroupCallRinger(transport, FakeIdentity(), UlidGenerator(FakeClock())),
     )
 
@@ -160,6 +166,8 @@ class GroupCallManagerTest {
         val hangups = transport.sent.drop(2)
         assertEquals(transport.sent.take(2).map { it.callId }, hangups.map { it.callId })
         assertEquals(setOf(CallSignal.HangupDetail.Reason.TIMEOUT), hangups.map { it.hangup.reason }.toSet())
+        assertEquals(CallDirectionKind.OUTGOING, ended.single().direction)
+        assertEquals(true, ended.single().group)
     }
 
     @Test
@@ -196,6 +204,8 @@ class GroupCallManagerTest {
         calls.leave()
         runCurrent()
         assertTrue("answered, so nothing to cancel", transport.sent.none { it.hasHangup() })
+        assertEquals(CallEndReason.HANGUP_LOCAL, ended.single().reason)
+        assertEquals(9_000L, ended.single().connectedAtMillis)
     }
 
     @Test
@@ -220,6 +230,7 @@ class GroupCallManagerTest {
         runCurrent()
         assertEquals(GroupCallPhase.ENDED, calls.state.value?.phase)
         assertEquals("Couldn't join the call", calls.state.value?.error)
+        assertEquals(CallEndReason.FAILED, ended.single().reason)
         assertEquals(listOf(id), stopped)
     }
 }
