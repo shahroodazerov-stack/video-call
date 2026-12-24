@@ -201,7 +201,7 @@ private fun PhoneStep(state: PhoneAuthUiState, actions: PhoneAuthActions, onOpen
             modifier = Modifier.weight(1f),
             fieldTag = PhoneAuthTestTags.NUMBER,
             textDirection = TextDirection.Ltr,
-            contentType = ContentType.PhoneNumber,
+            fieldModifier = Modifier.semantics { contentType = ContentType.PhoneNumber },
             visualTransformation = remember(state.formattedNumber) { PhoneNumberTransformation(state.formattedNumber) },
         )
     }
@@ -431,7 +431,7 @@ internal fun AuthTextField(
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     fieldTag: String = "",
     textDirection: TextDirection = TextDirection.Content,
-    contentType: ContentType? = null,
+    fieldModifier: Modifier = Modifier,
     visualTransformation: VisualTransformation = VisualTransformation.None,
 ) {
     val colors = AetherTheme.colors
@@ -445,10 +445,7 @@ internal fun AuthTextField(
             keyboardActions = keyboardActions,
             visualTransformation = visualTransformation,
             textStyle = AetherTheme.typography.body.copy(color = colors.ink, textDirection = textDirection),
-            modifier = Modifier.fillMaxWidth().testTag(fieldTag).semantics {
-                contentDescription = label
-                contentType?.let { this.contentType = it }
-            },
+            modifier = fieldModifier.fillMaxWidth().testTag(fieldTag).semantics { contentDescription = label },
         )
     }
 }
