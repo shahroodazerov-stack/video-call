@@ -62,6 +62,8 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import livekit.LivekitModels
 import livekit.org.webrtc.AudioTrackSink
 import livekit.org.webrtc.PeerConnection
@@ -152,7 +154,10 @@ class LiveKitGroupCall(
         scope.launch { room.events.events.collect(::onRoomEvent) }
         scope.launch {
             keyDistributor.incoming.collect { incoming ->
-                if (incoming.envelope.callId.contentEquals(grant.callId) && admits(incoming.fromParticipant)) keyRing.acceptRemote(incoming)
+                if (incoming.envelope.callId.contentEquals(grant.callId) && admits(incoming.fromParticipant)) {
+                    val taken = keyRing.acceptRemote(incoming)
+                    SafeLogger.d(TAG) { "media key ${incoming.envelope.keyIndex} received, taken: $taken" }
+                }
             }
         }
         try {
@@ -349,6 +354,7 @@ class LiveKitGroupCall(
             is RoomEvent.ActiveSpeakersChanged ->
                 _state.update { s -> s.copy(activeSpeakers = event.speakers.mapNotNull { it.identity?.value }.toImmutableList()) }
             is RoomEvent.DataReceived -> onData(event)
+            is RoomEvent.TrackE2EEStateEvent -> SafeLogger.d(TAG) { "${event.participant::class.simpleName} encryption: ${event.state}" }
             else -> Unit
         }
         refresh()
@@ -362,14 +368,20 @@ class LiveKitGroupCall(
         _data.tryEmit(GroupDataMessage(from, topic, plain))
     }
 
-    /** Fresh local key for the current membership, sent to every remote member over Signal. */
-    private suspend fun rekey() {
+    private val rekeying = Mutex()
+
+    /**
+     * Fresh local key for the current membership, sent to every remote member over Signal. One at a time: the key in use
+     * must be the one that the most recent membership was sent.
+     */
+    private suspend fun rekey() = rekeying.withLock {
         val key = keyRing.rotateLocal()
         val recipients = room.remoteParticipants.values.mapNotNull { it.identity?.value }.filter { admits(it) }
-        if (recipients.isEmpty()) return
+        if (recipients.isEmpty()) return@withLock
         try {
             keyDistributor.send(grant.callId, recipients, CallKeyEnvelope(grant.callId, key.keyIndex, key.material))
             sendKeyIndex = key.keyIndex
+            SafeLogger.d(TAG) { "media key ${key.keyIndex} sent to ${recipients.size}" }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

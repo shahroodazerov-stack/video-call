@@ -129,22 +129,33 @@ class TwoPhonesTest {
             val ringing = within("the phone to ring") { call { it.phase == CallPhase.RINGING_LOCAL } }
             app.calls().answer(ringing.callId, withVideo = false)
         }
-        val room = within("the call to move into a room") {
+        val call = within("the call to move into a room") {
             app.groupCalls().state.filterNotNull().first { it.phase == GroupCallPhase.CONNECTED && it.participants.size == 2 }
-            checkNotNull(app.groupCalls().active.value).room
+            checkNotNull(app.groupCalls().active.value)
         }
-        within("sound that can be decrypted") { while (playedAudio(room) == 0L) delay(POLL_MS) }
-        // The other one needs the time to hear us too.
-        delay(TALK_MS)
+        var sound = emptyMap<String, Any?>()
+        try {
+            // Nobody may leave before the other one has heard them too, so whoever hears raises a hand.
+            withTimeout(STEP_MS) {
+                while (!call.state.value.participants.all { it.handRaised }) {
+                    sound = inboundAudio(call.room)
+                    // Audio that came out of the decoder. Packets we have no key for are dropped before it.
+                    if ((sound["jitterBufferEmittedCount"] as? Number ?: 0).toLong() > 0) call.interactions.setHandRaised(true)
+                    delay(POLL_MS)
+                }
+            }
+        } catch (e: TimeoutCancellationException) {
+            throw AssertionError("$role: not both heard each other: ${call.state.value.participants}, sound here: $sound", e)
+        }
+        // Our hand may still be on its way.
+        delay(SETTLE_MS)
         app.groupCalls().leave()
     }
 
-    /** Audio that came out of the decoder. Packets we have no key for are dropped before it. */
-    private suspend fun playedAudio(room: Room): Long {
+    private suspend fun inboundAudio(room: Room): Map<String, Any?> {
         val report = CompletableDeferred<RTCStatsReport>()
         room.getSubscriberRTCStats { report.complete(it) }
-        return report.await().statsMap.values.filter { it.type == "inbound-rtp" }
-            .sumOf { (it.members["jitterBufferEmittedCount"] as? Number)?.toLong() ?: 0L }
+        return report.await().statsMap.values.firstOrNull { it.type == "inbound-rtp" }?.members.orEmpty()
     }
 
     /** Only one phone's app is running: a message and a call that nobody answers. */
