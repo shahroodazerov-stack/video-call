@@ -15,9 +15,12 @@ import java.io.IOException
 import java.io.RandomAccessFile
 import java.security.MessageDigest
 import java.time.Instant
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -35,7 +38,17 @@ class ResumableMediaDownloader @Inject constructor(
     private val clock: Clock,
     private val dispatchers: AetherDispatchers,
 ) {
+    /**
+     * One lock per attachment, because its callers share the `.part` file and the ledger.
+     * ponytail: entries live as long as the process (about 100 bytes each); reference-count them if that ever matters.
+     */
+    private val locks = ConcurrentHashMap<Ulid, Mutex>()
+
+    /** Safe to call while the same attachment is already downloading: the later caller waits and gets the same file. */
     suspend fun download(attachmentId: Ulid, onProgress: (done: Long, total: Long) -> Unit = { _, _ -> }): File =
+        locks.computeIfAbsent(attachmentId) { Mutex() }.withLock { downloadLocked(attachmentId, onProgress) }
+
+    private suspend fun downloadLocked(attachmentId: Ulid, onProgress: (done: Long, total: Long) -> Unit): File =
         withContext(dispatchers.io) {
             val row = dao.get(attachmentId) ?: throw IOException("unknown attachment")
             row.localPath?.let(::File)?.takeIf { it.isFile }?.let { return@withContext it }
