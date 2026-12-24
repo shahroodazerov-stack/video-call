@@ -34,7 +34,7 @@ fun GroupCallRoute(
     val model by viewModel.state.collectAsStateWithLifecycle()
     val finished by viewModel.finished.collectAsStateWithLifecycle()
     val permissions = rememberCallPermissionGate()
-    LaunchedEffect(target) { permissions.withPermissions(video) { allowed -> viewModel.join(target, allowed) } }
+    LaunchedEffect(target) { permissions.withPermissions(video, bluetooth = true) { allowed -> viewModel.join(target, allowed) } }
     LaunchedEffect(finished) { if (finished) onFinished() }
     var shareDialog by rememberSaveable { mutableStateOf(false) }
     val share = rememberScreenShareLauncher(viewModel::startScreenShare)

@@ -104,7 +104,7 @@ object CallScreenMapper {
         CallPhase.RINGING_REMOTE -> CallStage.RINGING
         CallPhase.RINGING_LOCAL -> if (state.direction == CallDirectionKind.INCOMING) CallStage.INCOMING else CallStage.RINGING
         CallPhase.CONNECTING -> CallStage.CONNECTING
-        CallPhase.CONNECTED -> CallStage.LIVE
+        CallPhase.CONNECTED -> if (state.remoteOnHold) CallStage.ON_HOLD else CallStage.LIVE
         CallPhase.RECONNECTING -> CallStage.RECONNECTING
         CallPhase.ON_HOLD -> CallStage.ON_HOLD
         CallPhase.ENDED -> CallStage.ENDED

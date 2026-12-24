@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
 
 /** Construction inputs of [CallManager] that tests replace wholesale. */
@@ -209,8 +210,7 @@ class CallManager internal constructor(
             }
             CallScreening.RING -> Unit
         }
-        val controller = newController(callId, CallDirectionKind.INCOMING, peer, offer.offer.video, offer.fromDevice)
-        controller.ring(offer)
+        val controller = newController(callId, CallDirectionKind.INCOMING, peer, offer.offer.video, offer.fromDevice, offer)
         val info = TelecomCallInfo(controller.callIdHex, fromUser.hex(), peer.displayName, offer.offer.video, true)
         if (!system.reportIncoming(info)) {
             // Without Telecom (or when it refused) show our own incoming UI right away.
@@ -224,9 +224,12 @@ class CallManager internal constructor(
         peer: CallPeer,
         video: Boolean,
         remoteDevice: Int,
+        ringFor: CallSignal? = null,
     ): CallSessionController {
         val controller = CallSessionController(callId, direction, peer, video, sessionDeps(), remoteDevice)
         startedAt = deps.clock.nowMillis()
+        // Before anyone can see the call: an answer that overtakes the offer finds nothing to answer and is lost.
+        ringFor?.let(controller::ring)
         _activeCall.value = controller
         observe(controller)
         return controller
@@ -255,6 +258,9 @@ class CallManager internal constructor(
                 onTransition(controller, previous, state, started)
                 previous = state
             }
+        }
+        scope.launch {
+            controller.state.mapNotNull { it.audioRoute }.distinctUntilChanged().collect { system.setAudioRoute(controller.callIdHex, it) }
         }
         scope.launch {
             controller.state.map { Triple(it.micMuted, it.phase, it.screenSharing) }.distinctUntilChanged().collect { (_, phase, _) ->

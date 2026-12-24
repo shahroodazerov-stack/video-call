@@ -22,9 +22,13 @@ import com.aether.core.webrtc.testing.FakePeerSessionFactory
 import com.aether.core.webrtc.testing.FakeSignalingTransport
 import com.google.protobuf.ByteString
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestResult
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -71,6 +75,10 @@ class CallManagerTest {
         }
         override fun markVideo(callId: String, video: Boolean) {
             log += "video=$video"
+        }
+        val routes = mutableListOf<AudioRoute>()
+        override fun setAudioRoute(callId: String, route: AudioRoute) {
+            routes += route
         }
         override fun markDisconnected(callId: String, reason: CallEndReason) {
             check(!refusing) { "startForegroundService() not allowed" }
@@ -136,6 +144,25 @@ class CallManagerTest {
 
     private fun offer(callId: ByteArray, video: Boolean = false) =
         incoming(callId) { setOffer(CallSignal.SdpOffer.newBuilder().setSdp("remote-offer").setVideo(video)) }
+
+    @Test
+    fun `an answer given the moment the call appears is not lost`() = managerTest { m ->
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { m.answer(m.activeCall.filterNotNull().first().callIdHex, false) }
+        transport.deliver(offer(ByteArray(16) { 7 }))
+        runCurrent()
+        assertEquals(CallPhase.CONNECTING, m.callState.value?.phase)
+        assertTrue(transport.sent.any { it.hasAnswer() })
+    }
+
+    @Test
+    fun `telecom is told where the call plays`() = managerTest { m ->
+        m.startCall(peerId, video = true)
+        runCurrent()
+        assertEquals(listOf(AudioRoute.SPEAKER), system.routes)
+        m.onAudioEndpoint(m.activeCall.value!!.callIdHex, TelecomAudioEndpoint.EARPIECE)
+        runCurrent()
+        assertEquals(AudioRoute.EARPIECE, m.callState.value?.audioRoute)
+    }
 
     @Test
     fun `incoming offer rings, answers, connects and is logged when hung up`() = managerTest { m ->

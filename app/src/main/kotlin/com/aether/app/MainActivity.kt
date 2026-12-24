@@ -167,7 +167,8 @@ class MainActivity :
          * resolved by the caller).
          */
         fun destinationOf(intent: Intent?): AetherDestination? = when (intent?.action) {
-            in CALL_ACTIONS -> intent?.getStringExtra(CallIntents.EXTRA_CALL_ID)?.let(AetherDestination::ActiveCall)
+            in CALL_ACTIONS -> intent?.getStringExtra(CallIntents.EXTRA_CALL_ID)
+                ?.let { AetherDestination.ActiveCall(it, answer = intent.action == CallIntents.ACTION_ANSWER) }
             ACTION_OPEN_CHAT -> intent?.chatIdExtra()?.let { AetherDestination.Chat(it) }
             ACTION_QUICK_VOICE_NOTE -> intent?.chatIdExtra()?.let { AetherDestination.Chat(it, startVoiceNote = true) }
                 ?: AetherDestination.ChatPicker(voiceNote = true)

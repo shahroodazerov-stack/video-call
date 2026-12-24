@@ -44,6 +44,9 @@ class NotificationPermissionPromptTest {
         coEvery { setPermissionAsked() } answers {
             stored.value.copy(permissionAsked = true).also { stored.value = it }
         }
+        coEvery { setFullScreenCallsAsked() } answers {
+            stored.value.copy(fullScreenCallsAsked = true).also { stored.value = it }
+        }
     }
     private val asked = mutableListOf<Any?>()
     private var onHome by mutableStateOf(false)

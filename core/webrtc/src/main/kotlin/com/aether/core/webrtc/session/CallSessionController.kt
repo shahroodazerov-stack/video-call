@@ -92,6 +92,9 @@ class CallSessionController(
     private var degradation: DegradationState? = null
     private var makingOffer = false
 
+    /** The connection as last reported, also while the call is on hold and its phase does not show it. */
+    private var link = IceLinkState.NEW
+
     /** An offer of ours is out and unanswered. */
     private var offerPending = false
     private var timeoutJob: Job? = null
@@ -207,16 +210,13 @@ class CallSessionController(
 
     // ---------------------------------------------------------------------------------------------- controls
 
-    fun setMuted(muted: Boolean) = launch {
-        session?.setMicrophoneEnabled(!muted)
-        _state.update { it.copy(micMuted = muted) }
-        session?.sendData(CallControlMessage.Muted(muted).encode())
-    }
+    fun setMuted(muted: Boolean) = launch { setMutedNow(muted) }
 
     fun toggleMute() = launch { setMutedNow(!state.value.micMuted) }
 
     private fun setMutedNow(muted: Boolean) {
-        session?.setMicrophoneEnabled(!muted)
+        // Unmuting a call on hold takes effect when it resumes.
+        session?.setMicrophoneEnabled(!muted && state.value.phase != CallPhase.ON_HOLD)
         _state.update { it.copy(micMuted = muted) }
         session?.sendData(CallControlMessage.Muted(muted).encode())
     }
@@ -252,13 +252,21 @@ class CallSessionController(
         monitor?.setUserSaver(enabled)
     }
 
-    /** GSM call-waiting hold from Telecom: silence both directions until resumed. */
+    /** GSM call-waiting hold from Telecom: silence both directions until resumed. A call nobody answered yet just rings on. */
     fun setHeld(held: Boolean) = launch {
         val s = session ?: return@launch
+        if (isUnanswered() || held == (state.value.phase == CallPhase.ON_HOLD)) return@launch
         s.setMicrophoneEnabled(!held && !state.value.micMuted)
+        s.setPlaybackEnabled(!held)
         s.setVideoSendAllowed(!held && state.value.localVideoEnabled && (degradation?.videoAllowed ?: true))
         s.sendData(CallControlMessage.Held(held).encode())
-        _state.update { it.copy(phase = if (held) CallPhase.ON_HOLD else CallPhase.CONNECTED) }
+        if (held) {
+            _state.update { it.copy(phase = CallPhase.ON_HOLD) }
+        } else {
+            _state.update { it.copy(phase = if (it.connectedAtMillis == null) CallPhase.CONNECTING else CallPhase.CONNECTED) }
+            // The connection may have been made or lost meanwhile.
+            onIceState(link)
+        }
     }
 
     // ---------------------------------------------------------------------------------------------- Phase 155
@@ -533,7 +541,7 @@ class CallSessionController(
             is PeerEvent.DataReceived -> when (val msg = CallControlMessage.decode(event.bytes)) {
                 is CallControlMessage.Muted -> _state.update { it.copy(remoteMuted = msg.muted) }
                 is CallControlMessage.CameraOn -> _state.update { it.copy(remoteVideoActive = msg.on && it.videoCall) }
-                is CallControlMessage.Held -> Unit
+                is CallControlMessage.Held -> _state.update { it.copy(remoteOnHold = msg.held) }
                 null -> _appData.tryEmit(event.bytes)
             }
             PeerEvent.DataChannelOpen -> {
@@ -544,6 +552,7 @@ class CallSessionController(
     }
 
     private fun onIceState(ice: IceLinkState) {
+        link = ice
         val phase = state.value.phase
         if (phase == CallPhase.ENDED) return
         when (ice) {
@@ -554,7 +563,8 @@ class CallSessionController(
                         it.copy(
                             phase = CallPhase.CONNECTED,
                             connectedAtMillis = it.connectedAtMillis ?: deps.clock.nowMillis(),
-                            remoteVideoActive = it.videoCall,
+                            // Assumed until the peer says otherwise; a reconnect keeps what it said.
+                            remoteVideoActive = if (it.connectedAtMillis == null) it.videoCall else it.remoteVideoActive,
                         )
                     }
                 }

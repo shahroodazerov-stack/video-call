@@ -99,6 +99,27 @@ class AetherConnectionCallbacksTest {
     }
 
     @Test
+    fun theChosenRouteWinsOverTelecomsFirstReport() {
+        val ear = CallEndpoint("Ear", CallEndpoint.TYPE_EARPIECE, ParcelUuid(UUID.randomUUID()))
+        val speaker = CallEndpoint("Speaker", CallEndpoint.TYPE_SPEAKER, ParcelUuid(UUID.randomUUID()))
+        registry.prepare(TelecomCallInfo("call-1", "peer-1", "Ada", video = true, incoming = false))
+        registry.requestRoute("call-1", TelecomAudioEndpoint.SPEAKER)
+        val c = connection(video = true)
+        c.onCallEndpointChanged(ear)
+        verify(exactly = 0) { events.onAudioEndpoint(any(), any()) }
+        c.onCallEndpointChanged(speaker)
+        c.onCallEndpointChanged(ear)
+        verify(exactly = 1) { events.onAudioEndpoint("call-1", TelecomAudioEndpoint.SPEAKER) }
+        verify(exactly = 1) { events.onAudioEndpoint("call-1", TelecomAudioEndpoint.EARPIECE) }
+
+        // A route Telecom does not have cannot hold back its reports.
+        c.onAvailableCallEndpointsChanged(mutableListOf(ear, speaker))
+        c.requestRoute(TelecomAudioEndpoint.BLUETOOTH)
+        c.onCallEndpointChanged(speaker)
+        verify(exactly = 2) { events.onAudioEndpoint("call-1", TelecomAudioEndpoint.SPEAKER) }
+    }
+
+    @Test
     fun stateTransitionsAreIdempotentAndDisconnectUnregisters() {
         val c = connection(video = false)
         c.markDialing()

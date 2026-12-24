@@ -57,6 +57,9 @@ interface PeerSession {
 
     fun setMicrophoneEnabled(enabled: Boolean)
 
+    /** Plays or silences the peer's voice (a call on hold is silent both ways). */
+    fun setPlaybackEnabled(enabled: Boolean)
+
     /** Starts/stops the camera; returns `false` when no camera could be opened. */
     suspend fun setCameraEnabled(enabled: Boolean): Boolean
     suspend fun switchCamera(): Boolean

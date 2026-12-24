@@ -15,6 +15,7 @@ import com.aether.core.webrtc.e2ee.CallKeyDistributor
 import com.aether.core.webrtc.e2ee.CallKeyEnvelope
 import com.aether.core.webrtc.e2ee.CallMediaKeyRing
 import com.aether.core.webrtc.engine.CallAudioTaps
+import com.aether.core.webrtc.engine.PeerConnectionFactoryProvider
 import com.aether.core.webrtc.net.CallNetworkSignals
 import com.aether.core.webrtc.screenshare.ScreenCaptureGeometry
 import com.aether.core.webrtc.screenshare.ScreenShareRequest
@@ -94,6 +95,12 @@ class LiveKitGroupCall(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private val keyRing = CallMediaKeyRing(localParticipantId)
+
+    init {
+        // The key provider below is native, and this may be the first call of the process: LiveKit loads the library later.
+        PeerConnectionFactoryProvider.initializeGlobals(context)
+    }
+
     private val keyProvider = AetherFrameKeyProvider(keyRing)
     private val sealer = GroupDataSealer(keyRing)
     private val _state = MutableStateFlow(GroupCallState(groupIdHex, GroupCallPhase.CONNECTING))

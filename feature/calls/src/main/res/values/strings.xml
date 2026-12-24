@@ -176,6 +176,12 @@
     <string name="history_quality_poor">Poor quality</string>
     <string name="history_back">Back</string>
 
+    <!-- Incoming calls on the lock screen (Android 14+) -->
+    <string name="full_screen_title">Let calls show on your lock screen</string>
+    <string name="full_screen_body">Android is not letting Aether open incoming calls while your phone is locked, so you could miss them.</string>
+    <string name="full_screen_allow">Open settings</string>
+    <string name="full_screen_later">Not now</string>
+
     <!-- Start call -->
     <string name="start_call_unavailable">This chat cannot be called</string>
 </resources>

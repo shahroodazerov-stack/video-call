@@ -1,6 +1,7 @@
 package com.aether.core.webrtc.session
 
 import android.telecom.DisconnectCause
+import com.aether.core.webrtc.audio.AudioRoute
 import com.aether.core.webrtc.notification.CallForegroundController
 import com.aether.core.webrtc.notification.CallNotificationModel
 import com.aether.core.webrtc.notification.CallRinger
@@ -8,6 +9,7 @@ import com.aether.core.webrtc.telecom.PhoneAccountRegistrar
 import com.aether.core.webrtc.telecom.TelecomCallInfo
 import com.aether.core.webrtc.telecom.TelecomCallPlacer
 import com.aether.core.webrtc.telecom.TelecomCallRegistry
+import com.aether.core.webrtc.telecom.endpoint
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -17,6 +19,9 @@ interface CallSystemIntegration {
     fun placeOutgoing(info: TelecomCallInfo): Boolean
     fun markActive(callId: String)
     fun markVideo(callId: String, video: Boolean)
+
+    /** Tells Telecom where the call plays; it owns the route of its calls and would otherwise switch back to its own. */
+    fun setAudioRoute(callId: String, route: AudioRoute)
     fun markDisconnected(callId: String, reason: CallEndReason)
     fun showNotification(model: CallNotificationModel)
     fun clearNotification()
@@ -63,6 +68,10 @@ class AndroidCallSystemIntegration @Inject constructor(
 
     override fun markVideo(callId: String, video: Boolean) {
         registry.connection(callId)?.setVideo(video)
+    }
+
+    override fun setAudioRoute(callId: String, route: AudioRoute) {
+        registry.requestRoute(callId, route.endpoint)
     }
 
     override fun markDisconnected(callId: String, reason: CallEndReason) {

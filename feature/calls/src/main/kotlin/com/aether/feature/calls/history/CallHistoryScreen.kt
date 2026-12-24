@@ -51,6 +51,7 @@ import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.webrtc.history.CallQualityGrade
 import com.aether.core.webrtc.pip.CallBannerModel
 import com.aether.feature.calls.R
+import com.aether.feature.calls.permission.FullScreenCallsCard
 import com.aether.feature.calls.ui.OngoingCallBar
 
 object HistoryTestTags {
@@ -108,6 +109,7 @@ fun CallHistoryScreen(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).testTag(HistoryTestTags.BANNER),
                 )
             }
+            FullScreenCallsCard(Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
             FilterRow(filter, unreadMissed, onFilter)
             if (calls.itemCount == 0) {
                 Box(Modifier.fillMaxSize().testTag(HistoryTestTags.EMPTY), contentAlignment = Alignment.Center) {

@@ -3,6 +3,7 @@ package com.aether.feature.calls.active
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
@@ -18,8 +19,13 @@ object CallPermissions {
     fun required(video: Boolean): List<String> =
         if (video) listOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA) else listOf(Manifest.permission.RECORD_AUDIO)
 
-    fun missing(context: Context, video: Boolean): List<String> =
-        required(video).filter { ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED }
+    /** Without it Android 12+ hides Bluetooth headsets from the app. */
+    private fun headset(): List<String> =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) listOf(Manifest.permission.BLUETOOTH_CONNECT) else emptyList()
+
+    fun missing(context: Context, video: Boolean, bluetooth: Boolean = false): List<String> =
+        (required(video) + if (bluetooth) headset() else emptyList())
+            .filter { ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED }
 
     /** Video degrades to voice when only the camera was refused; nothing starts without the microphone. */
     fun outcome(video: Boolean, granted: Map<String, Boolean>, alreadyGranted: Set<String>): Boolean? {
@@ -30,8 +36,9 @@ object CallPermissions {
 }
 
 /** Asks for the call permissions, then runs the action with the video flag the grants allow (or not at all). */
-class CallPermissionGate internal constructor(private val run: (video: Boolean, action: (Boolean) -> Unit) -> Unit) {
-    fun withPermissions(video: Boolean, action: (videoAllowed: Boolean) -> Unit) = run(video, action)
+class CallPermissionGate internal constructor(private val run: (video: Boolean, bluetooth: Boolean, action: (Boolean) -> Unit) -> Unit) {
+    /** [bluetooth] also asks for headsets; a refusal does not stop the call. Not while a call rings: that would delay the answer. */
+    fun withPermissions(video: Boolean, bluetooth: Boolean = false, action: (videoAllowed: Boolean) -> Unit) = run(video, bluetooth, action)
 }
 
 @Composable
@@ -45,8 +52,8 @@ fun rememberCallPermissionGate(): CallPermissionGate {
         CallPermissions.outcome(video, granted, alreadyGranted)?.let(action)
     }
     return remember(launcher, context) {
-        CallPermissionGate { video, action ->
-            val missing = CallPermissions.missing(context, video)
+        CallPermissionGate { video, bluetooth, action ->
+            val missing = CallPermissions.missing(context, video, bluetooth)
             if (missing.isEmpty()) {
                 action(video)
             } else {

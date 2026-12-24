@@ -1,6 +1,7 @@
 package com.aether.core.webrtc.session
 
 import com.aether.core.common.log.SafeLogger
+import com.aether.core.webrtc.audio.AudioRoute
 import com.aether.core.webrtc.notification.CallNotificationModel
 import com.aether.core.webrtc.telecom.TelecomCallInfo
 import kotlinx.coroutines.CancellationException
@@ -20,6 +21,9 @@ internal class GuardedCallSystem(private val delegate: CallSystemIntegration) : 
     override fun markActive(callId: String) = guarded("markActive", Unit) { delegate.markActive(callId) }
 
     override fun markVideo(callId: String, video: Boolean) = guarded("markVideo", Unit) { delegate.markVideo(callId, video) }
+
+    override fun setAudioRoute(callId: String, route: AudioRoute) =
+        guarded("setAudioRoute", Unit) { delegate.setAudioRoute(callId, route) }
 
     override fun markDisconnected(callId: String, reason: CallEndReason) =
         guarded("markDisconnected", Unit) { delegate.markDisconnected(callId, reason) }

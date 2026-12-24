@@ -44,6 +44,8 @@ import dagger.hilt.android.EntryPointAccessors
 fun ActiveCallRoute(
     onFinished: () -> Unit,
     outgoing: OutgoingCall? = null,
+    /** The user already pressed Answer (in the notification): pick up as soon as the call is known. */
+    answer: Boolean = false,
     viewModel: ActiveCallViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
@@ -58,8 +60,17 @@ fun ActiveCallRoute(
     CallScreenVisibility(inPip) { platform.ongoingCallBanner().setCallScreenVisible(it) }
 
     LaunchedEffect(outgoing) {
-        if (outgoing != null) permissions.withPermissions(outgoing.video) { video -> viewModel.startOutgoing(outgoing.peerUserId, video) }
+        if (outgoing != null) {
+            permissions.withPermissions(outgoing.video, bluetooth = true) { video ->
+                viewModel.startOutgoing(outgoing.peerUserId, video)
+            }
+        }
     }
+    val ringing = state.call?.takeIf { it.incoming }
+    LaunchedEffect(answer, ringing?.callId) {
+        if (answer && ringing != null) permissions.withPermissions(ringing.videoCall) { video -> viewModel.answer(video) }
+    }
+    CallWindow(state.call)
     LaunchedEffect(state.finished) { if (state.finished) onFinished() }
 
     var shareDialog by rememberSaveable { mutableStateOf(false) }

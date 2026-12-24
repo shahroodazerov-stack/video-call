@@ -76,6 +76,8 @@ data class CallUiState(
     val remoteVideoActive: Boolean,
     val micMuted: Boolean = false,
     val remoteMuted: Boolean = false,
+    /** The peer put us on hold (it took another call). */
+    val remoteOnHold: Boolean = false,
     val audioRoute: AudioRoute? = null,
     val availableAudioRoutes: ImmutableList<AudioRoute> = persistentListOf(),
     val audioRouteName: String? = null,

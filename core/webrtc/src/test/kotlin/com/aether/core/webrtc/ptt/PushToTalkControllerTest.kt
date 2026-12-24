@@ -4,6 +4,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.aether.core.common.dispatchers.SingleAetherDispatchers
 import com.aether.core.common.time.FakeClock
 import com.aether.core.webrtc.engine.CallAudioTaps
+import com.aether.core.webrtc.engine.PeerConnectionFactoryProvider
 import com.aether.core.webrtc.group.GroupCallGrant
 import com.aether.core.webrtc.group.GroupCallPhase
 import com.aether.core.webrtc.group.GroupCallState
@@ -57,6 +58,8 @@ class PushToTalkControllerTest {
 
     @Before
     fun setUp() {
+        mockkObject(PeerConnectionFactoryProvider.Companion)
+        every { PeerConnectionFactoryProvider.initializeGlobals(any()) } returns Unit
         mockkStatic(FrameCryptorFactory::class)
         every { FrameCryptorFactory.createFrameCryptorKeyProvider(any(), any(), any(), any(), any(), any(), any()) } returns
             mockk(relaxed = true)

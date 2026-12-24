@@ -67,7 +67,9 @@ sealed interface AetherDestination {
 
     // --- :feature:calls ---
     @Serializable data object CallHistory : AetherDestination
-    @Serializable data class ActiveCall(val callId: String) : AetherDestination
+
+    /** [answer]: the user pressed Answer in the notification, so the screen picks up. */
+    @Serializable data class ActiveCall(val callId: String, val answer: Boolean = false) : AetherDestination
     @Serializable data class StartCall(val chatId: String, val video: Boolean) : AetherDestination
     @Serializable data class PushToTalk(val chatId: String) : AetherDestination
 
