@@ -106,16 +106,31 @@ together() {
   wait "$b" || failed=1
   return "$failed"
 }
+# Play services updates itself soon after an emulator's first boot and restarts. Android then kills every app that has
+# its provider open, ours included (Cronet comes from there). gms_kills counts that; once <command...> repeats a stage
+# that was cut short this way, and no other failure.
+gms_kills() {
+  for phone in "$anna" "$ben"; do adb -s "$phone" logcat -d -b system; done |
+    grep -acE "Killing [0-9]+:$app/.* depends on provider com\.google\.android\.gms/" || true
+}
+once() {
+  local before
+  before=$(gms_kills)
+  "$@" && return 0
+  [[ $(gms_kills) -gt $before ]] || return 1
+  echo "Play services restarted and took the app with it: running this stage again"
+  "$@"
+}
 
-together s1_text s1_text
+once together s1_text s1_text
 # The later stages need the texts of the first one, but no answered call: a calling bug must not hide what they find.
 failed=0
-together s2_calls s2_calls || failed=1
-together s2_addPerson s2_addPerson || failed=1
+once together s2_calls s2_calls || failed=1
+once together s2_addPerson s2_addPerson || failed=1
 adb -s "$ben" shell am force-stop "$app"
-stage s3_whileAway anna
-stage s4_back ben
-stage s5_backUp ben
+once stage s3_whileAway anna
+once stage s4_back ben
+once stage s5_backUp ben
 adb -s "$ben" shell pm clear "$app" >/dev/null
-together s6_oldFriend s6_newPhone
+once together s6_oldFriend s6_newPhone
 exit "$failed"
