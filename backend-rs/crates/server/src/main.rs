@@ -36,6 +36,13 @@ fn main() -> ExitCode {
         Ok(c) => c,
         Err(e) => return stopped(&e),
     };
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+        [] => {}
+        ["restore"] => return restore(&cfg, None),
+        ["restore", stamp] => return restore(&cfg, Some(stamp)),
+        _ => return stopped(&"usage: aether-server [restore [snapshot]]"),
+    }
     // A TURN node keeps no state: nothing it generated would be used, so nothing is written.
     let persisted = if cfg.role == config::Role::Turn { Ok(Vec::new()) } else { secrets::persist_generated(&mut cfg) };
     match persisted {
@@ -70,6 +77,28 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Err(e) => stopped(&e),
+    }
+}
+
+/// `aether-server restore [snapshot]`: fills an empty `AETHER_DATA_DIR` from `AETHER_BACKUP_DIR`.
+fn restore(cfg: &config::Config, stamp: Option<&str>) -> ExitCode {
+    let Some(dir) = &cfg.backup_dir else { return stopped(&"restore needs AETHER_BACKUP_DIR") };
+    match backup::restore(dir, &cfg.data_dir, stamp) {
+        Ok(r) if r.missing == 0 => {
+            tracing::info!(snapshot = r.stamp, blobs = r.blobs, media_chunks = r.chunks, "restore: done");
+            ExitCode::SUCCESS
+        }
+        Ok(r) => {
+            tracing::error!(
+                snapshot = r.stamp,
+                blobs = r.blobs,
+                media_chunks = r.chunks,
+                missing = r.missing,
+                "restore: the database is back, but some media is missing from the backup"
+            );
+            ExitCode::FAILURE
+        }
+        Err(e) => stopped(&format!("restore: {e}")),
     }
 }
 

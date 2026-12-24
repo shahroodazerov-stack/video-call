@@ -405,4 +405,146 @@ mod tests {
         assert_eq!(store.next_report(None).unwrap(), None);
         loop_.abort();
     }
+
+    /// The restore drill: a gateway with an account, a photo, a queued message, a call link and a suspension is backed
+    /// up and lost; the one started from the backup serves all of it, to the same access token.
+    #[allow(clippy::unwrap_used)]
+    #[tokio::test]
+    async fn a_lost_gateway_comes_back_from_its_backup() {
+        use crate::{backup, config, secrets};
+        use aether_core::http::{Request, full};
+        use aether_core::{Clock, Principal, Router, Ulid, token::key_fingerprint};
+        use http_body_util::BodyExt;
+        use sha2::{Digest, Sha256};
+
+        async fn call(
+            r: &Router,
+            method: &str,
+            path: &str,
+            token: &str,
+            body: &[u8],
+            h: &[(&str, &str)],
+        ) -> (u16, String, Vec<u8>) {
+            let mut b =
+                http::Request::builder().method(method).uri(path).header("authorization", format!("Bearer {token}"));
+            for (k, v) in h {
+                b = b.header(*k, *v);
+            }
+            let req: Request = b.body(full(body.to_vec())).unwrap();
+            let resp = r.dispatch(req).await;
+            let location = resp.headers().get("location").map(|v| v.to_str().unwrap().to_owned()).unwrap_or_default();
+            let status = resp.status().as_u16();
+            (status, location, resp.into_body().collect().await.unwrap().to_bytes().to_vec())
+        }
+        let start = |data: &std::path::Path| {
+            let dir = data.to_string_lossy().into_owned();
+            let mut cfg = config::load_from(|k| match k {
+                "AETHER_DATA_DIR" => dir.clone(),
+                "AETHER_LIVEKIT_URL" => "wss://lk.example".into(),
+                "AETHER_LIVEKIT_API_KEY" | "AETHER_LIVEKIT_API_SECRET" => "k".into(),
+                "AETHER_DB_MIN_FREE_MIB" => "0".into(),
+                _ => String::new(),
+            })
+            .unwrap();
+            secrets::persist_generated(&mut cfg).unwrap();
+            let svc = super::build(&cfg, Clock::system()).unwrap();
+            let mut router = Router::new();
+            svc.routes(&mut router);
+            (cfg, svc, router)
+        };
+
+        let _ = rustls_graviola::default_provider().install_default();
+        let tmp = tempfile::tempdir().unwrap();
+        let (live, fresh) = (tmp.path().join("live"), tmp.path().join("fresh"));
+        let (cfg, svc, router) = start(&live);
+        let mut users = Vec::new();
+        for i in 1..=2u8 {
+            let id = Ulid::new();
+            let device = aether_store::Device { auth_key: vec![i; 32], registration_id: 1, ..Default::default() };
+            let user = aether_store::User { id, phone_hash: Some(vec![i; 32]), ..Default::default() };
+            let reg = aether_store::Registration {
+                user,
+                identity_key: vec![i; 32],
+                identity_agreement: None,
+                primary: device,
+            };
+            svc.store.register(reg).await.unwrap();
+            users.push(id);
+        }
+        let (ada, eve) = (users[0], users[1]);
+        let tokens = aether_core::Tokens::new(&cfg.jwt_seed, cfg.jwt_issuer.clone(), cfg.access_ttl, Clock::system());
+        let token = tokens.issue(Principal { user_id: ada, device_id: 1 }, &key_fingerprint(&[1; 32]));
+
+        let photo = vec![42u8; 70_000];
+        let media_id = |url: &str| url["/v1/media/".len()..].split('?').next().unwrap().to_owned();
+        let upload = |r: Router, t: String, photo: Vec<u8>| async move {
+            let len = photo.len().to_string();
+            let tus = ("tus-resumable", "1.0.0");
+            let (s, location, _) =
+                call(&r, "POST", "/v1/media/uploads", &t, b"", &[tus, ("upload-length", &len)]).await;
+            assert_eq!(s, 201);
+            let path = location[location.find("/v1/").unwrap()..].to_owned();
+            for (i, chunk) in photo.chunks(65_536).enumerate() {
+                let offset = (i * 65_536).to_string();
+                let sum = format!("sha256 {}", aether_core::b64::encode(&Sha256::digest(chunk)));
+                let octets = ("content-type", "application/offset+octet-stream");
+                let h = [tus, octets, ("upload-offset", offset.as_str()), ("upload-checksum", sum.as_str())];
+                assert_eq!(call(&r, "PATCH", &path, &t, chunk, &h).await.0, 204);
+            }
+            // The signed download link handed out before the loss must outlive it.
+            let sign = format!("{}/url", path.replace("/uploads", ""));
+            let (_, _, body) = call(&r, "POST", &sign, &t, b"", &[]).await;
+            let url = serde_json::from_slice::<serde_json::Value>(&body).unwrap()["url"].as_str().unwrap().to_owned();
+            let path = url[url.find("/v1/").unwrap()..].to_owned();
+            (r, path)
+        };
+        let (router, kept) = upload(router, token.clone(), photo.clone()).await;
+        let (router, deleted_later) = upload(router, token.clone(), photo.clone()).await;
+        assert_eq!(call(&router, "PUT", "/v1/backup/objects/manifest", &token, b"sealed", &[]).await.0, 204);
+        let (s, _, link) = call(&router, "POST", "/v1/calls/links", &token, b"{\"video\":true}", &[]).await;
+        assert_eq!(s, 201);
+        let link: serde_json::Value = serde_json::from_slice(&link).unwrap();
+        let link = format!("/v1/calls/links/{}", link["token"].as_str().unwrap());
+        let mail = aether_store::Envelope {
+            user_id: ada,
+            device_id: 1,
+            message_id: Ulid::new(),
+            payload: bytes::Bytes::from_static(b"ciphertext"),
+            ..Default::default()
+        };
+        svc.store.enqueue(vec![mail.clone()]).await.unwrap();
+        svc.store.set_suspension(eve, None, 1).await.unwrap();
+        svc.store.set_suspension(eve, Some(0), 2).await.unwrap();
+
+        // Two backups: a photo deleted between them is only in the second run's trash, and the first needs it.
+        let dir = tmp.path().join("backup");
+        let plan = backup::Plan { dir: dir.clone(), data_dir: live.clone(), keep: 7 };
+        backup::run_once(&svc.store, &plan, 1_798_394_101).unwrap();
+        let gone = Ulid::parse(&media_id(&deleted_later)).unwrap();
+        svc.store.delete_media(gone).await.unwrap();
+        std::fs::remove_dir_all(live.join("blobs/media").join(gone.to_string())).unwrap();
+        backup::run_once(&svc.store, &plan, 1_798_480_501).unwrap();
+        svc.store.close().await.unwrap();
+        drop((svc, router));
+        std::fs::remove_dir_all(&live).unwrap();
+
+        let r = backup::restore(&dir, &fresh, Some("20261227T175501Z")).unwrap();
+        assert_eq!((r.blobs, r.chunks, r.missing), (5, 4, 0));
+        assert!(backup::restore(&dir, &fresh, None).is_err(), "never over an existing database");
+        let (_, svc, router) = start(&fresh);
+        for path in [&kept, &deleted_later] {
+            let (s, _, got) = call(&router, "GET", path, &token, b"", &[]).await;
+            assert_eq!((s, got == photo), (200, true));
+        }
+        assert_eq!(call(&router, "GET", "/v1/backup/objects/manifest", &token, b"", &[]).await.2, b"sealed");
+        assert_eq!(call(&router, "GET", &link, &token, b"", &[]).await.0, 200);
+        let pending = svc.store.pending(ada, 1, 0, Clock::system().now_ms(), 10).unwrap();
+        assert_eq!((pending.len(), &pending[0].payload), (1, &mail.payload));
+        assert!(svc.store.suspended(&eve).unwrap());
+
+        // The newest snapshot no longer knows the deleted photo; a chunk lost from the backup is reported.
+        std::fs::remove_file(dir.join("blobs").join(format!("media/{}/1", media_id(&kept)))).unwrap();
+        let r = backup::restore(&dir, &tmp.path().join("third"), None).unwrap();
+        assert_eq!((r.stamp.as_str(), r.chunks, r.missing), ("20261228T175501Z", 2, 1));
+    }
 }

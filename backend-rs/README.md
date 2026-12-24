@@ -131,9 +131,23 @@ them. It keeps the newest `AETHER_BACKUP_KEEP` snapshots (default 7). A half-wri
 removed by the next run. Put the directory on a second disk: the unit already provides `/var/lib/aether-backup`, so
 mount the disk at `/var/lib/private/aether-backup` and set `AETHER_BACKUP_DIR=/var/lib/aether-backup`.
 
-To restore, stop the service, copy `snapshots/<stamp>/aether.redb` and `snapshots/<stamp>/secrets/` into the data
-directory and the mirror into `<data dir>/blobs/`, then start it. On the development container a snapshot of 33 000
-entries took 30 ms while `loadgen` ran, and a gateway started from it resumed at the same mailbox sequence.
+To restore, stop the service, move whatever is left of the old data directory away, and run
+
+```bash
+AETHER_DATA_DIR=/var/lib/private/aether AETHER_BACKUP_DIR=/var/lib/private/aether-backup aether-server restore
+```
+
+as root, with the service's other `AETHER_*` settings loaded, then start the service. It takes the newest snapshot, or
+the one named (`aether-server restore 20261227T175501Z`), brings back its secrets and every blob it needs (including
+ones only the trash still holds), and then checks that every media chunk the database names is there. It exits 1 and
+says how many are missing otherwise. It never writes over an existing database. Secrets set through the environment are
+not in the backup: keep `/etc/aether/aether.env` somewhere safe as well.
+
+**Practise it.** The same command pointed at a scratch `AETHER_DATA_DIR` is the drill: it touches neither the service
+nor the backup. Run it monthly and after changing the backup disk. What a restore loses is everything since the
+snapshot, so lower `AETHER_BACKUP_INTERVAL` if a day is too much. On every push
+`a_lost_gateway_comes_back_from_its_backup` loses a gateway and checks that the restored one serves the same tokens,
+media, download links, queued messages, call links and suspensions.
 
 ## Metrics
 
