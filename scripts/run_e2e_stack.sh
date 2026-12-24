@@ -19,6 +19,8 @@ export AETHER_TURN_SECRET="${AETHER_TURN_SECRET:-$(openssl rand -hex 24)}"
 export AETHER_LIVEKIT_API_SECRET="${AETHER_LIVEKIT_API_SECRET:-$(openssl rand -hex 24)}"
 export AETHER_PG_PASSWORD="${AETHER_PG_PASSWORD:-$(openssl rand -hex 16)}"
 export AETHER_S3_SECRET_KEY="${AETHER_S3_SECRET_KEY:-$(openssl rand -hex 16)}"
+# 443 may be taken on the machine that runs this.
+export AETHER_TURN_TLS_PORT="${AETHER_TURN_TLS_PORT:-5349}"
 gateway="${AETHER_SMOKE_URL:-https://localhost:8443}"
 ready_timeout="${READY_TIMEOUT_S:-240}"
 
