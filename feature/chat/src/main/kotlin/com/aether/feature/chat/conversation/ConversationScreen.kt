@@ -97,6 +97,7 @@ import com.aether.feature.chat.conversation.components.MessageRow
 import com.aether.feature.chat.conversation.components.MessageRowCallbacks
 import com.aether.feature.chat.conversation.components.MessageRowState
 import com.aether.feature.chat.conversation.components.PinnedBanner
+import com.aether.feature.chat.conversation.components.ReadOnlyBar
 import com.aether.feature.chat.conversation.components.RecordMode
 import com.aether.feature.chat.conversation.components.RequestBar
 import com.aether.feature.chat.conversation.components.SystemNoticeRow
@@ -533,6 +534,8 @@ fun ConversationScreen(
                     onBlock = { vm.declineRequest(block = true) },
                     onDelete = { vm.declineRequest(block = false) },
                 )
+            } else if (header?.readOnly != null) {
+                ReadOnlyBar(header.readOnly)
             } else if (!state.isSelecting) {
                 ComposerDock(
                     state = state.composer,

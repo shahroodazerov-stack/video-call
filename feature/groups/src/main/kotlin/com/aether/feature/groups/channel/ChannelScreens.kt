@@ -22,6 +22,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Share
@@ -65,6 +66,7 @@ fun ChannelRoute(
     onBack: () -> Unit,
     onOpenThread: (chatId: String, rootId: String) -> Unit,
     onJoinDiscussion: (inviteCode: String) -> Unit,
+    onOpenChat: (chatId: String, postId: String?) -> Unit,
     viewModel: ChannelViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -74,6 +76,7 @@ fun ChannelRoute(
         viewModel.navigationEvents.collect { event ->
             when (event) {
                 is ChannelNavigation.Thread -> onOpenThread(event.chatId, event.rootId)
+                is ChannelNavigation.Chat -> onOpenChat(event.chatId, event.postId)
                 is ChannelNavigation.JoinDiscussion -> onJoinDiscussion(event.inviteCode)
             }
         }
@@ -194,9 +197,14 @@ private fun NotSubscribed(state: ChannelUiState, actions: ChannelActions, modifi
 @Composable
 private fun PostCard(post: ChannelPostUi, interactive: Boolean, actions: ChannelActions) {
     val colors = AetherTheme.colors
-    GroupsCard(Modifier.padding(vertical = 5.dp).testTag(ChannelTags.post(post.id))) {
+    val open = stringResource(R.string.groups_channel_open_post)
+    GroupsCard(
+        Modifier.padding(vertical = 5.dp).testTag(ChannelTags.post(post.id))
+            .clickable(onClickLabel = open) { actions.onOpenChat(post.id) },
+    ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
-            Text(post.body, style = AetherTheme.typography.body, color = colors.ink)
+            if (post.body.isNotEmpty()) Text(post.body, style = AetherTheme.typography.body, color = colors.ink)
+            if (post.hasMore) Text(open, style = AetherTheme.typography.label, color = colors.accent)
             Spacer(Modifier.size(10.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 post.reactions.forEach { chip ->
@@ -257,6 +265,13 @@ private fun OwnerComposer(state: ChannelUiState, actions: ChannelActions) {
             maxLines = 5,
             fieldTag = ChannelTags.DRAFT,
         )
+        IconButton(onClick = { actions.onOpenChat(null) }, modifier = Modifier.testTag(ChannelTags.ATTACH)) {
+            Icon(
+                Icons.Rounded.AttachFile,
+                contentDescription = stringResource(R.string.groups_channel_post_media),
+                tint = AetherTheme.colors.accent,
+            )
+        }
         IconButton(
             onClick = actions::onPublish,
             enabled = state.draft.isNotBlank() && !state.working,
@@ -362,6 +377,7 @@ object ChannelTags {
     const val UNSUBSCRIBE = "channel_unsubscribe"
     const val DRAFT = "channel_draft"
     const val PUBLISH = "channel_publish"
+    const val ATTACH = "channel_attach"
     const val NAME = "channel_name"
     const val HANDLE = "channel_handle"
     const val DISCUSSION = "channel_discussion"

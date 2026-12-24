@@ -19,6 +19,8 @@
     <string name="groups_error_generic">Something went wrong. Please try again.</string>
 
     <!-- Phase 110: create group -->
+    <string name="groups_channel_open_post">Open post</string>
+    <string name="groups_channel_post_media">Post photos or files</string>
     <string name="groups_broadcast_new">New broadcast list</string>
     <string name="groups_broadcast_edit">Broadcast list</string>
     <string name="groups_broadcast_name">List name</string>

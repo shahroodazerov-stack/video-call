@@ -180,6 +180,10 @@ class RecordingChannelActions : ChannelActions {
         calls += "react:$postId:$emoji"
     }
 
+    override fun onOpenChat(postId: String?) {
+        calls += "open:$postId"
+    }
+
     override fun onComments(postId: String) {
         calls += "comments:$postId"
     }

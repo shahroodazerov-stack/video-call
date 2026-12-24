@@ -67,6 +67,7 @@ fun NavGraphBuilder.groupsGraph(navigator: AetherNavigator) {
         ChannelRoute(
             onBack = navigator::back,
             onOpenThread = { chatId, rootId -> navigator.navigate(AetherDestination.Thread(chatId, rootId)) },
+            onOpenChat = { chatId, postId -> navigator.navigate(AetherDestination.Chat(chatId, focusMessageId = postId)) },
             onJoinDiscussion = { code -> navigator.navigate(AetherDestination.JoinGroup(code)) },
         )
     }

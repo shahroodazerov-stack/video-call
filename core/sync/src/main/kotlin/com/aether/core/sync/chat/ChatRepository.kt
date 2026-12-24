@@ -12,9 +12,11 @@ import com.aether.core.database.dao.PinDao
 import com.aether.core.database.dao.UserDao
 import com.aether.core.database.entity.ChatEntity
 import com.aether.core.database.entity.DraftEntity
+import com.aether.core.database.entity.GroupEntity
 import com.aether.core.database.entity.GroupMemberEntity
 import com.aether.core.database.entity.UserEntity
 import com.aether.core.database.model.ChatType
+import com.aether.core.database.model.GroupRole
 import com.aether.core.database.model.MemberStatus
 import com.aether.core.database.relation.ChatListItem
 import com.aether.core.database.relation.PinnedMessageWithMessage
@@ -22,6 +24,8 @@ import com.aether.core.network.relay.DeviceCredentials
 import com.aether.core.proto.wire.AckBatch
 import com.aether.core.sync.crdt.LocalOperations
 import com.aether.core.sync.groups.GroupPermissionEngine
+import com.aether.core.sync.groups.GroupPosting
+import com.aether.core.sync.groups.PostKind
 import com.aether.core.sync.outbox.OutboxProcessor
 import com.aether.core.sync.selfsync.AccountStateSync
 import java.time.Instant
@@ -157,7 +161,7 @@ class RoomChatRepository @Inject constructor(
             chat.type == ChatType.DIRECT && chat.peerUserId != null -> users.observe(chat.peerUserId!!).map { peer ->
                 ChatSnapshot(chat, peer, null, memberCount = 2)
             }
-            chat.type == ChatType.GROUP || chat.type == ChatType.COMMUNITY_ANNOUNCEMENTS -> groups.observeByChat(chatId)
+            chat.type in GROUP_TYPES -> groups.observeByChat(chatId)
                 .flatMapLatest { group ->
                     if (group == null) {
                         flowOf(ChatSnapshot(chat, null, null, 0))
@@ -165,14 +169,22 @@ class RoomChatRepository @Inject constructor(
                         groups.observeWithMembers(group.id).map { withMembers ->
                             val active = withMembers?.members?.count { it.member.status == MemberStatus.ACTIVE } ?: 0
                             val self = selfUserId()
-                            ChatSnapshot(chat, null, group, active, canModerate = withMembers?.members.orEmpty().any {
-                                it.member.userId == self && it.member.isAdmin()
-                            })
+                            val me = withMembers?.members?.firstOrNull { it.member.userId == self }?.member
+                            ChatSnapshot(chat, null, group, active, canModerate = me?.isAdmin() == true, readOnly = readOnly(group, me))
                         }
                     }
                 }
             chat.type == ChatType.BROADCAST -> chats.observeBroadcastSize(chatId).map { ChatSnapshot(chat, null, null, it) }
             else -> flowOf(ChatSnapshot(chat, null, null, 1))
+        }
+    }
+
+    private fun readOnly(group: GroupEntity, me: GroupMemberEntity?): ReadOnlyReason? {
+        val role = me?.takeIf { it.status == MemberStatus.ACTIVE }?.role ?: GroupRole.UNKNOWN
+        return when (GroupPosting.refusal(group, role, PostKind.MESSAGE)) {
+            null -> null
+            GroupPosting.NOT_A_MEMBER -> ReadOnlyReason.NOT_A_MEMBER
+            else -> ReadOnlyReason.ADMINS_ONLY
         }
     }
 
@@ -266,5 +278,6 @@ class RoomChatRepository @Inject constructor(
 
     private companion object {
         const val MAX_READ_RECEIPTS = 1_000
+        val GROUP_TYPES = setOf(ChatType.GROUP, ChatType.COMMUNITY_ANNOUNCEMENTS, ChatType.CHANNEL)
     }
 }

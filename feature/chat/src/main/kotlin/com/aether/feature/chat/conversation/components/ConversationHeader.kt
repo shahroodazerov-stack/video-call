@@ -134,6 +134,7 @@ private fun HeaderSubtitle(header: ConversationHeaderUi, formatters: ChatFormatt
     val activityText = activity?.let { activityLabel(header, it) }
     val disappearing = header.disappearingSeconds
     val text = activityText ?: when {
+        header.isChannel -> stringResource(R.string.chat_channel)
         header.isGroup -> pluralStringResource(R.plurals.chat_members, header.memberCount, header.memberCount)
         header.isBroadcast -> pluralStringResource(R.plurals.chat_recipients, header.memberCount, header.memberCount)
         header.online -> stringResource(R.string.chat_online)

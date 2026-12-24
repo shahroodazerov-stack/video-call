@@ -28,6 +28,9 @@
         <item quantity="one">%d recipient</item>
         <item quantity="other">%d recipients</item>
     </plurals>
+    <string name="chat_channel">Channel</string>
+    <string name="chat_read_only_admins">Only admins can send messages here</string>
+    <string name="chat_read_only_left">You\'re not in this group any more, so you can\'t send messages</string>
     <string name="chat_note_to_self">Notes to self</string>
 
     <!-- Timeline (090 / 091) -->

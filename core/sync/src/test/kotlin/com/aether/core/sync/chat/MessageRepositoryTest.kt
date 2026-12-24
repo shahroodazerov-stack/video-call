@@ -6,6 +6,7 @@ import com.aether.core.database.entity.GroupEntity
 import com.aether.core.database.entity.GroupMemberEntity
 import com.aether.core.database.entity.MessageEntity
 import com.aether.core.database.entity.UserEntity
+import com.aether.core.database.model.ChatType
 import com.aether.core.database.model.GroupRole
 import com.aether.core.database.model.MemberStatus
 import com.aether.core.database.model.MessageStatus
@@ -293,6 +294,13 @@ class MessageRepositoryTest {
         h.db.groupDao().upsert(group)
         h.db.groupDao().upsertMembers(listOf(me(GroupRole.MEMBER)))
         assertFalse(repo.revoke(chat.id, theirs))
+        suspend fun readOnly() = h.chats.observeChat(chat.id).first()!!.readOnly
+        h.db.chatDao().upsert(chat.copy(type = ChatType.GROUP, peerUserId = null))
+        assertNull(readOnly())
+        h.db.groupDao().upsert(group.copy(isAnnouncement = true))
+        assertEquals(ReadOnlyReason.ADMINS_ONLY, readOnly())
+        h.db.groupDao().upsertMembers(listOf(me(GroupRole.MEMBER).copy(status = MemberStatus.LEFT)))
+        assertEquals(ReadOnlyReason.NOT_A_MEMBER, readOnly())
 
         h.db.groupDao().upsertMembers(listOf(me(GroupRole.ADMIN)))
         assertTrue(repo.revoke(chat.id, theirs))
