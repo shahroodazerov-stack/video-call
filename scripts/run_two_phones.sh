@@ -94,10 +94,13 @@ together() {
 }
 
 together s1_text s1_text
-together s2_calls s2_calls
+# The later stages need the texts of the first one, but no answered call: a calling bug must not hide what they find.
+failed=0
+together s2_calls s2_calls || failed=1
 adb -s "$ben" shell am force-stop "$app"
 stage s3_whileAway anna
 stage s4_back ben
 stage s5_backUp ben
 adb -s "$ben" shell pm clear "$app" >/dev/null
 together s6_oldFriend s6_newPhone
+exit "$failed"
