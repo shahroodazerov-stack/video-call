@@ -54,6 +54,16 @@ enum class CaptureMode(val extensionMode: Int) {
     HDR(ExtensionMode.HDR),
 }
 
+/** The flash button's states. For video, [ON] keeps the lamp lit while recording. */
+enum class FlashMode(internal val imageCapture: Int) {
+    OFF(ImageCapture.FLASH_MODE_OFF),
+    AUTO(ImageCapture.FLASH_MODE_AUTO),
+    ON(ImageCapture.FLASH_MODE_ON),
+    ;
+
+    fun next(): FlashMode = entries[(ordinal + 1) % entries.size]
+}
+
 /** What the camera screen renders. */
 @Immutable
 data class CameraUiState(
@@ -70,6 +80,8 @@ data class CameraUiState(
     val exposureStepNum: Int = 0,
     val exposureStepDen: Int = 1,
     val videoAvailable: Boolean = true,
+    val hasFlash: Boolean = false,
+    val flash: FlashMode = FlashMode.OFF,
     val isRecording: Boolean = false,
     val recordedMs: Long = 0,
     val isCapturing: Boolean = false,
@@ -137,6 +149,13 @@ class CameraCaptureEngine @Inject constructor(
         rebind()
     }
 
+    @MainThread
+    fun cycleFlash() {
+        if (!_state.value.hasFlash || _state.value.isRecording) return
+        _state.update { it.copy(flash = it.flash.next()) }
+        imageCapture.flashMode = _state.value.flash.imageCapture
+    }
+
     /** Focuses and meters at [point] (from `PreviewView.meteringPointFactory`), auto-cancelling after 3 s. */
     @MainThread
     fun focus(point: MeteringPoint) {
@@ -202,6 +221,7 @@ class CameraCaptureEngine @Inject constructor(
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             pending = pending.withAudioEnabled()
         }
+        if (_state.value.hasFlash && _state.value.flash == FlashMode.ON) camera?.cameraControl?.enableTorch(true)
         recording = pending.start(ContextCompat.getMainExecutor(context), ::onVideoEvent)
         _state.update { it.copy(isRecording = true, recordedMs = 0) }
     }
@@ -255,6 +275,7 @@ class CameraCaptureEngine @Inject constructor(
                 mode = mode,
                 availableModes = modes.toImmutableSet(),
                 videoAvailable = withVideo.isSuccess,
+                hasFlash = bound.cameraInfo.hasFlashUnit(),
                 zoomRatio = zoom?.zoomRatio ?: 1f,
                 minZoom = zoom?.minZoomRatio ?: 1f,
                 maxZoom = zoom?.maxZoomRatio ?: 1f,
@@ -283,6 +304,7 @@ class CameraCaptureEngine @Inject constructor(
                 }
                 videoFile = null
                 recording = null
+                if (_state.value.hasFlash) camera?.cameraControl?.enableTorch(false)
                 _state.update { it.copy(isRecording = false) }
                 val shot = file?.takeIf { ok }?.let { CapturedShot(Uri.fromFile(it), isVideo = true, durationMs = durationMs) }
                 videoDone?.complete(shot)

@@ -45,9 +45,11 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -101,6 +103,7 @@ fun VideoTrimmerScreen(
     var mute by remember { mutableStateOf(!video.hasAudio) }
     var output by remember { mutableStateOf(TrimOutput.VIDEO) }
     var exporting by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
     val player = remember(source) {
         ExoPlayer.Builder(context).build().apply {
             setMediaItem(MediaItem.fromUri(source))
@@ -147,6 +150,14 @@ fun VideoTrimmerScreen(
             onStart = { range = range.withStart(it, maxLengthMs) },
             onEnd = { range = range.withEnd(it, maxLengthMs) },
         )
+        if (failed) {
+            Text(
+                stringResource(R.string.media_trim_failed),
+                style = AetherTheme.typography.label,
+                color = colors.error,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (video.hasAudio && output == TrimOutput.VIDEO) {
                 val sound = stringResource(if (mute) R.string.media_trim_mute else R.string.media_trim_unmute)
@@ -157,12 +168,14 @@ fun VideoTrimmerScreen(
             Pill(stringResource(if (exporting) R.string.media_trim_exporting else R.string.media_trim_done), true) {
                 if (exporting) return@Pill
                 exporting = true
+                failed = false
                 player.pause()
                 scope.launch {
                     try {
                         onDone(trimmer.export(source, range, output, mute, preset))
                     } catch (e: IOException) {
                         SafeLogger.w(TAG, e) { "trim export failed" }
+                        failed = true
                     } finally {
                         exporting = false
                     }

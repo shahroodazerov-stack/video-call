@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -81,8 +82,8 @@ class CameraViewModel @Inject constructor(
     }
 
     /** Returns where to go next: the chat picker for a shortcut capture, or null (back to the chat) otherwise. */
-    fun onCaptured(shots: List<CapturedShot>): AetherDestination? {
-        val content = contentOf(shots) ?: return null
+    fun onCaptured(shots: List<CapturedShot>, caption: String): AetherDestination? {
+        val content = contentOf(shots, caption) ?: return null
         val target = chatId
         return if (target == null) {
             pending.put(content)
@@ -95,9 +96,9 @@ class CameraViewModel @Inject constructor(
     }
 
     companion object {
-        fun contentOf(shots: List<CapturedShot>): SharedContent? = shots.takeIf { it.isNotEmpty() }?.let { list ->
+        fun contentOf(shots: List<CapturedShot>, caption: String = ""): SharedContent? = shots.takeIf { it.isNotEmpty() }?.let { list ->
             SharedContent(
-                text = null,
+                text = caption.trim().ifEmpty { null },
                 items = list.map { SharedItem(it.uri.toString(), if (it.isVideo) "video/mp4" else "image/jpeg") }.toImmutableList(),
             )
         }
@@ -109,6 +110,7 @@ fun CameraRoute(onNavigate: (AetherDestination) -> Unit, onBack: () -> Unit) {
     val viewModel: CameraViewModel = hiltViewModel()
     var granted by rememberPermissionGranted(Manifest.permission.CAMERA)
     var asked by rememberSaveable { mutableStateOf(false) }
+    var caption by rememberSaveable { mutableStateOf("") }
     val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         asked = true
         granted = result[Manifest.permission.CAMERA] == true
@@ -125,7 +127,7 @@ fun CameraRoute(onNavigate: (AetherDestination) -> Unit, onBack: () -> Unit) {
                     viewModel.onCircleRecorded(circle)
                     onBack()
                 },
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().safeDrawingPadding(),
             )
         }
     } else if (granted) {
@@ -133,12 +135,14 @@ fun CameraRoute(onNavigate: (AetherDestination) -> Unit, onBack: () -> Unit) {
             engine = viewModel.engine,
             thumbnails = viewModel.thumbnails,
             onSend = { shots ->
-                val next = viewModel.onCaptured(shots)
+                val next = viewModel.onCaptured(shots, caption)
                 onBack()
                 next?.let(onNavigate)
             },
             onClose = onBack,
             editor = viewModel.editor,
+            caption = caption,
+            onCaptionChange = { caption = it },
         )
     } else {
         CameraPermissionRationale(

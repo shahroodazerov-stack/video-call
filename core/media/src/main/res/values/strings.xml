@@ -114,4 +114,17 @@
     <string name="media_color_green">Green</string>
     <string name="media_color_blue">Blue</string>
     <string name="media_color_purple">Purple</string>
+    <string name="media_caption_hint">Add a caption</string>
+    <string name="media_camera_flash_off">Flash off</string>
+    <string name="media_camera_flash_auto">Flash automatic</string>
+    <string name="media_camera_flash_on">Flash on</string>
+    <string name="media_camera_photo_failed">The photo could not be taken. Try again.</string>
+    <string name="media_camera_video_failed">The video could not be saved. Try again.</string>
+    <string name="media_camera_edit_failed">The edit could not be saved. The original is unchanged.</string>
+    <string name="media_camera_discard_title">Discard captures?</string>
+    <string name="media_camera_discard_body">The photos and videos you took have not been sent.</string>
+    <string name="media_camera_discard">Discard</string>
+    <string name="media_trim_failed">The video could not be prepared. Try again.</string>
+    <string name="media_sticker_gifs_failed">GIFs could not be loaded. Check your connection.</string>
+    <string name="media_sticker_gifs_none">No GIFs found</string>
 </resources>

@@ -165,17 +165,20 @@ private fun GifPane(gifs: GifSearchClient, images: StickerImageLoader, onGif: (G
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<ImmutableList<GifResult>>(persistentListOf()) }
     var next by remember { mutableStateOf<String?>(null) }
-    var loading by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(true) }
+    var failed by remember { mutableStateOf(false) }
     val grid = rememberLazyGridState()
     val gifLabel = stringResource(R.string.media_trim_gif)
     suspend fun load(reset: Boolean) {
         loading = true
+        failed = false
         try {
             val page = if (query.isBlank()) gifs.featured(if (reset) null else next) else gifs.search(query, if (reset) null else next)
             results = (if (reset) page.results else results + page.results).toImmutableList()
             next = page.next
         } catch (e: IOException) {
             SafeLogger.w(TAG, e) { "gif search failed" }
+            failed = true
         } finally {
             loading = false
         }
@@ -203,6 +206,9 @@ private fun GifPane(gifs: GifSearchClient, images: StickerImageLoader, onGif: (G
                 inner()
             },
         )
+        if (results.isEmpty() && !loading) {
+            Empty(stringResource(if (failed) R.string.media_sticker_gifs_failed else R.string.media_sticker_gifs_none))
+        }
         LazyVerticalGrid(GridCells.Adaptive(GifCell), state = grid, contentPadding = PaddingValues(8.dp)) {
             items(results, key = { it.id }) { gif ->
                 val preview by produceState<File?>(null, gif.previewUrl) {

@@ -33,6 +33,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,13 +67,14 @@ import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 
-/** What the user chose: the picked items (gallery order of selection) and the image quality toggle. */
-class GallerySelection(val uris: ImmutableList<Uri>, val quality: ImageSendQuality)
+/** What the user chose: the picked items (gallery order of selection), the image quality toggle and the caption, if any. */
+class GallerySelection(val uris: ImmutableList<Uri>, val quality: ImageSendQuality, val caption: String? = null)
 
 /**
  * Frosted gallery bottom sheet: recent photos/videos from MediaStore (live-refreshing), numbered multi-select up to
  * an album of 10, an HD toggle and a live data-cost line ("~42 KB on 2G · ~1.8 MB HD"). "All photos" opens the
  * system Photo Picker (no permission needed); without media permission the sheet offers access or the picker.
+ * [captions] adds a caption field; only callers that send [GallerySelection.caption] may turn it on.
  */
 @Composable
 fun GalleryPickerSheet(
@@ -82,9 +84,10 @@ fun GalleryPickerSheet(
     network: MediaNetworkProfileSource,
     onSend: (GallerySelection) -> Unit,
     onDismiss: () -> Unit,
+    captions: Boolean = false,
 ) {
     AetherBottomSheet(state, onDismissRequest = onDismiss) {
-        GalleryContent(gallery, thumbnails, network, onSend)
+        GalleryContent(gallery, thumbnails, network, captions, onSend)
     }
 }
 
@@ -93,6 +96,7 @@ private fun GalleryContent(
     gallery: MediaStoreGallery,
     thumbnails: ThumbnailLoader,
     network: MediaNetworkProfileSource,
+    captions: Boolean,
     onSend: (GallerySelection) -> Unit,
 ) {
     val context = LocalContext.current
@@ -100,6 +104,7 @@ private fun GalleryContent(
     var items by remember { mutableStateOf<ImmutableList<GalleryItem>>(persistentListOf()) }
     var selected by remember { mutableStateOf<List<GalleryItem>>(emptyList()) }
     var quality by remember { mutableStateOf(ImageSendQuality.STANDARD) }
+    var caption by rememberSaveable { mutableStateOf("") }
     var reloadToken by remember { mutableIntStateOf(0) }
     val link by network.state.collectAsStateWithLifecycle()
     val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -166,6 +171,9 @@ private fun GalleryContent(
                 }
             }
         }
+        if (selected.isNotEmpty() && captions) {
+            MediaCaptionField(caption, { caption = it }, Modifier.padding(horizontal = 12.dp))
+        }
         if (selected.isNotEmpty()) {
             Row(
                 Modifier.fillMaxWidth().padding(12.dp),
@@ -187,7 +195,7 @@ private fun GalleryContent(
                     modifier = Modifier.weight(1f),
                 )
                 Chip(stringResource(R.string.media_gallery_send, selected.size), selected = true) {
-                    onSend(GallerySelection(selected.map { it.uri }.toImmutableList(), quality))
+                    onSend(GallerySelection(selected.map { it.uri }.toImmutableList(), quality, caption.trim().ifEmpty { null }))
                 }
             }
         }

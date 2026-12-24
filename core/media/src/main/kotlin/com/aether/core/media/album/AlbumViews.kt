@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -212,10 +213,15 @@ fun AlbumLightbox(
             "${pager.currentPage + 1} / ${items.size}",
             style = AetherTheme.typography.telemetry,
             color = Color.White,
-            modifier = Modifier.align(Alignment.TopCenter).padding(16.dp),
+            modifier = Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(16.dp),
         )
         Box(
-            Modifier.align(Alignment.TopEnd).padding(8.dp).size(44.dp).clickable(role = Role.Button, onClick = onDismiss),
+            Modifier
+                .align(Alignment.TopEnd)
+                .safeDrawingPadding()
+                .padding(8.dp)
+                .size(44.dp)
+                .clickable(role = Role.Button, onClick = onDismiss),
             contentAlignment = Alignment.Center,
         ) {
             Icon(AetherIcons.vector(AetherIcon.Close), contentDescription = stringResource(R.string.media_album_close), tint = Color.White)

@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import com.aether.core.designsystem.sheet.AetherSheetState
 import com.aether.core.designsystem.sheet.SheetDetent
@@ -67,7 +68,7 @@ class GallerySheetTest {
         shadowOf(ApplicationProvider.getApplicationContext<Application>()).grantPermissions(*permissions)
     }
 
-    private fun show() {
+    private fun show(captions: Boolean = false) {
         rule.setContent {
             AetherTheme {
                 GalleryPickerSheet(
@@ -77,6 +78,7 @@ class GallerySheetTest {
                     network = network,
                     onSend = { sent += it },
                     onDismiss = {},
+                    captions = captions,
                 )
             }
         }
@@ -108,6 +110,17 @@ class GallerySheetTest {
         val selection = sent.single()
         assertEquals(ImageSendQuality.HD, selection.quality)
         assertEquals(listOf(items[2].uri, items[0].uri), selection.uris)
+    }
+
+    @Test
+    fun captionGoesOutWithTheSelection() {
+        grant(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO)
+        show(captions = true)
+        rule.onNodeWithContentDescription("Add a caption").assertDoesNotExist()
+        rule.onAllNodesWithContentDescription("Photo, ", substring = true)[0].performClick()
+        rule.onNodeWithContentDescription("Add a caption").performTextInput(" At the lake ")
+        rule.onNodeWithText("Send 1").performClick()
+        assertEquals("At the lake", sent.single().caption)
     }
 
     @Test
