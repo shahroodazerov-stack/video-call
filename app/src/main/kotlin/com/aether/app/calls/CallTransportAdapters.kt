@@ -3,6 +3,7 @@ package com.aether.app.calls
 import com.aether.app.di.ApplicationScope
 import com.aether.core.common.id.Ulid
 import com.aether.core.common.log.SafeLogger
+import com.aether.core.database.dao.GroupDao
 import com.aether.core.database.dao.UserDao
 import com.aether.core.database.prefs.PrivacyPreferencesRepository
 import com.aether.core.network.relay.RelayClient
@@ -18,7 +19,9 @@ import com.aether.core.sync.engine.ServerAckSink
 import com.aether.core.webrtc.e2ee.CallKeyDistributor
 import com.aether.core.webrtc.e2ee.CallKeyEnvelope
 import com.aether.core.webrtc.e2ee.IncomingCallKey
+import com.aether.core.webrtc.group.GroupCallDirectory
 import com.aether.core.webrtc.group.GroupCallGrant
+import com.aether.core.webrtc.group.GroupCallInfo
 import com.aether.core.webrtc.group.GroupCallTokenProvider
 import com.aether.core.webrtc.ice.CallPrivacyPolicy
 import com.aether.core.webrtc.session.CallPeerResolver
@@ -132,10 +135,26 @@ class RoomCallPeerResolver @Inject constructor(
 class GatewayGroupCallTokens @Inject constructor(private val rooms: GroupCallRooms) : GroupCallTokenProvider {
     override suspend fun grant(groupId: ByteArray, video: Boolean): GroupCallGrant {
         val grant = rooms.join(groupId)
-        return GroupCallGrant(url = grant.url, token = grant.token, callId = grant.room.toBytes())
+        return GroupCallGrant(url = grant.url, token = grant.token, callId = grant.room.toBytes(), first = grant.participants == 1)
     }
 
     override suspend fun release(groupId: ByteArray) = rooms.leave(groupId)
+}
+
+/** The group and its active members from Room. A group this account has left, or never was in, is not found. */
+@Singleton
+class RoomGroupCallDirectory @Inject constructor(
+    private val groups: GroupDao,
+    private val users: UserDao,
+    private val identity: LocalCallIdentity,
+) : GroupCallDirectory {
+    override suspend fun find(groupId: ByteArray): GroupCallInfo? {
+        val id = groupId.takeIf { it.size == Ulid.BYTES }?.let(Ulid::fromBytes) ?: return null
+        val group = groups.get(id) ?: return null
+        val members = groups.activeMembers(id).mapNotNull { Ulid.parseOrNull(it.userId)?.toBytes() }
+        return GroupCallInfo(group.name, users.observeSelf().first()?.displayName.orEmpty(), members)
+            .takeIf { it.hasMember(identity.userId) }
+    }
 }
 
 /** "Protect IP address in calls" (Privacy dashboard) → relay-only ICE for 1:1, group and push-to-talk calls. */

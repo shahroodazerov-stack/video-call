@@ -16,7 +16,9 @@ import com.aether.core.webrtc.notification.CallNotificationKind
 import com.aether.core.webrtc.notification.CallNotificationModel
 import com.aether.core.webrtc.session.CallSessionController
 import com.aether.core.webrtc.session.LocalCallIdentity
+import com.google.protobuf.ByteString
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.util.concurrent.CopyOnWriteArrayList
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -51,19 +53,21 @@ class GroupCallManager @Inject constructor(
     private val clock: Clock,
     private val audioTaps: CallAudioTaps,
     private val foreground: CallForegroundController,
-) : CallActionHandler {
+    private val directory: GroupCallDirectory,
+    private val ringer: GroupCallRinger,
+) : GroupCalls, CallActionHandler {
     private val scope = CoroutineScope(SupervisorJob() + dispatchers.default)
     private val _active = MutableStateFlow<LiveKitGroupCall?>(null)
     val active: StateFlow<LiveKitGroupCall?> = _active.asStateFlow()
     private val _state = MutableStateFlow<GroupCallState?>(null)
 
     /** From the moment of joining, before the room exists; the last call stays here as ENDED. */
-    val state: StateFlow<GroupCallState?> = _state.asStateFlow()
+    override val state: StateFlow<GroupCallState?> = _state.asStateFlow()
     private var session: Job? = null
 
     /** Joins the group's call. While a call is active this returns to it instead. */
     @Synchronized
-    fun join(groupId: ByteArray, title: String, displayName: String, video: Boolean) {
+    override fun join(groupId: ByteArray, title: String, displayName: String, video: Boolean) {
         if (_state.value?.isActive == true) return
         val joining = GroupCallState(groupId.toHex(), GroupCallPhase.CONNECTING, title = title, cameraOn = video)
         _state.value = joining
@@ -76,7 +80,7 @@ class GroupCallManager @Inject constructor(
     }
 
     @Synchronized
-    fun leave() {
+    override fun leave() {
         _state.update { it?.copy(phase = GroupCallPhase.ENDED) }
         session?.cancel()
     }
@@ -84,10 +88,14 @@ class GroupCallManager @Inject constructor(
     private suspend fun run(groupId: ByteArray, joining: GroupCallState, displayName: String, video: Boolean) {
         showNotification(joining)
         var last = joining
+        val rung = CopyOnWriteArrayList<GroupCallRinger.Ringing>()
+        var ringing: Job? = null
         try {
-            val call = room(groupId, tokens.grant(groupId, video), displayName)
+            val grant = tokens.grant(groupId, video)
+            val call = room(groupId, grant, displayName)
             _active.value = call
             call.connect(video)
+            if (grant.first) ringing = scope.launch { ringMembers(groupId, video, rung) }
             call.state.onEach { now ->
                 val connectedAt = last.connectedAtMillis ?: clock.nowMillis().takeIf { now.phase == GroupCallPhase.CONNECTED }
                 val next = now.copy(title = joining.title, connectedAtMillis = connectedAt)
@@ -105,9 +113,23 @@ class GroupCallManager @Inject constructor(
             _active.value?.leave()
             _active.value = null
             foreground.stop(joining.groupIdHex)
-            withContext(NonCancellable) { release(groupId) }
+            ringing?.cancel()
+            val alone = last.connectedAtMillis == null || last.participants.none { !it.isLocal }
+            withContext(NonCancellable) {
+                release(groupId)
+                if (alone) withTimeoutOrNull(RELEASE_TIMEOUT_MS) { ringer.cancel(rung) }
+            }
         }
         _state.value = last.copy(phase = GroupCallPhase.ENDED)
+    }
+
+    private suspend fun ringMembers(groupId: ByteArray, video: Boolean, rung: MutableList<GroupCallRinger.Ringing>) {
+        val others = directory.find(groupId)?.members.orEmpty().filterNot { it.contentEquals(identity.userId) }
+        // A big group is not woken for every call; its members see the call when they open it.
+        if (others.size >= MAX_RUNG) return
+        others.forEach { member ->
+            rung += ringer.ring(listOf(member), video) { setGroupId(ByteString.copyFrom(groupId)) }
+        }
     }
 
     private suspend fun room(groupId: ByteArray, grant: GroupCallGrant, displayName: String) = LiveKitGroupCall(
@@ -123,6 +145,7 @@ class GroupCallManager @Inject constructor(
         clock = clock,
         audioTaps = audioTaps,
         dispatcher = dispatchers.default.limitedParallelism(1),
+        admits = { directory.find(groupId)?.admits(it) == true },
     )
 
     private suspend fun release(groupId: ByteArray) {
@@ -167,6 +190,7 @@ class GroupCallManager @Inject constructor(
 
     private companion object {
         const val TAG = "GroupCallManager"
+        const val MAX_RUNG = 32
         const val RELEASE_TIMEOUT_MS = 5_000L
     }
 }

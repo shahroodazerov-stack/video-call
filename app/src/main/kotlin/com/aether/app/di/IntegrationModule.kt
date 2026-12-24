@@ -9,6 +9,7 @@ import com.aether.app.calls.GatewayGroupCallTokens
 import com.aether.app.calls.PreferenceCallPrivacyPolicy
 import com.aether.app.calls.RelayCallSignalingTransport
 import com.aether.app.calls.RoomCallPeerResolver
+import com.aether.app.calls.RoomGroupCallDirectory
 import com.aether.app.calls.SignalCallKeyDistributor
 import com.aether.app.net.AppMediaTransferApi
 import com.aether.app.net.ConnectivityRoamingProbe
@@ -30,6 +31,7 @@ import com.aether.core.network.http.NetworkConfig
 import com.aether.core.sync.chat.AttachmentUploads
 import com.aether.core.sync.push.MessageNotifier
 import com.aether.core.webrtc.e2ee.CallKeyDistributor
+import com.aether.core.webrtc.group.GroupCallDirectory
 import com.aether.core.webrtc.group.GroupCallTokenProvider
 import com.aether.core.webrtc.ice.CallPrivacyPolicy
 import com.aether.core.webrtc.net.CallNetworkSignals
@@ -98,6 +100,9 @@ abstract class IntegrationModule {
 
     @Binds
     abstract fun bindGroupCallTokenProvider(impl: GatewayGroupCallTokens): GroupCallTokenProvider
+
+    @Binds
+    abstract fun bindGroupCallDirectory(impl: RoomGroupCallDirectory): GroupCallDirectory
 
     // --- settings / security ---
     @Binds

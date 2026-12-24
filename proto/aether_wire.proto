@@ -814,6 +814,10 @@ message CallSignal {
     string sdp = 1;
     bool video = 2;
     bytes sealed = 3;
+    // Sealed only. An offer without SDP asks the callee into a call room instead of a 1:1 call: the group call of this
+    // group, or the room of a call link ("<token>#<key>"). It is answered, declined and timed out like any other offer.
+    bytes group_id = 4;
+    string room = 5;
   }
   message SdpAnswer {
     string sdp = 1;

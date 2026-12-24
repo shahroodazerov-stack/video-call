@@ -48,6 +48,8 @@ class CallSessionController(
     initialVideo: Boolean,
     private val deps: CallSessionDeps,
     initialRemoteDevice: Int = 0,
+    /** The caller asks into this group's call; answering joins it ([handOver]) instead of connecting to the caller. */
+    val groupId: ByteArray? = null,
 ) {
     val callIdHex: String = callId.toHex()
     private val scope = CoroutineScope(SupervisorJob() + deps.dispatcher + CoroutineExceptionHandler { _, e -> onUnexpected(e) })
@@ -182,12 +184,18 @@ class CallSessionController(
 
     fun hangUp() = launch {
         if (!state.value.isActive) return@launch
-        val reason = when (state.value.phase) {
-            CallPhase.CALLING, CallPhase.RINGING_REMOTE -> CallEndReason.CANCELLED
-            CallPhase.RINGING_LOCAL -> CallEndReason.DECLINED
-            else -> CallEndReason.HANGUP_LOCAL
+        when (state.value.phase) {
+            CallPhase.CALLING, CallPhase.RINGING_REMOTE -> end(CallEndReason.CANCELLED, CallSignal.HangupDetail.Reason.NORMAL)
+            CallPhase.RINGING_LOCAL -> end(CallEndReason.DECLINED, CallSignal.HangupDetail.Reason.DECLINED)
+            else -> end(CallEndReason.HANGUP_LOCAL, CallSignal.HangupDetail.Reason.NORMAL)
         }
-        end(reason, CallSignal.HangupDetail.Reason.NORMAL)
+    }
+
+    /** Answered by joining the call room: the empty answer stops this account's other devices from ringing. */
+    fun handOver() = launch {
+        if (state.value.phase != CallPhase.RINGING_LOCAL) return@launch
+        sendDetached(remoteDevice) { setAnswer(CallSignal.SdpAnswer.getDefaultInstance()) }
+        end(CallEndReason.MOVED)
     }
 
     /** Busy elsewhere (another call active): reject without ringing. */
@@ -657,12 +665,8 @@ class CallSessionController(
      * Sent outside the call's own scope, which ends with the call: the microphone and camera must not stay on while a
      * hangup waits for the network. Device 0 is every device of the peer.
      */
-    private fun sendHangup(reason: CallSignal.HangupDetail.Reason, toDevice: Int) {
-        CoroutineScope(deps.dispatcher).launch {
-            withTimeoutOrNull(HANGUP_SEND_MS) {
-                send(toDevice) { setHangup(CallSignal.HangupDetail.newBuilder().setReason(reason)) }
-            }
-        }
+    private fun sendDetached(toDevice: Int, payload: CallSignal.Builder.() -> Unit) {
+        CoroutineScope(deps.dispatcher).launch { withTimeoutOrNull(HANGUP_SEND_MS) { send(toDevice, payload) } }
     }
 
     private suspend fun send(toDevice: Int = remoteDevice, payload: CallSignal.Builder.() -> Unit) {
@@ -687,7 +691,11 @@ class CallSessionController(
     private fun end(reason: CallEndReason, hangup: CallSignal.HangupDetail.Reason? = null) {
         if (state.value.phase == CallPhase.ENDED) return
         // Until someone answers, every device of the callee may be ringing or about to be woken.
-        if (hangup != null) sendHangup(hangup, if (isUnanswered()) 0 else remoteDevice)
+        if (hangup != null) {
+            sendDetached(if (isUnanswered()) 0 else remoteDevice) {
+                setHangup(CallSignal.HangupDetail.newBuilder().setReason(hangup))
+            }
+        }
         timeoutJob?.cancel()
         reconnectJob?.cancel()
         iceRestart?.cancel()

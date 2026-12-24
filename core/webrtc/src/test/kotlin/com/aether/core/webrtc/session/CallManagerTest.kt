@@ -3,10 +3,15 @@ package com.aether.core.webrtc.session
 import android.content.Intent
 import com.aether.core.common.id.UlidGenerator
 import com.aether.core.common.time.FakeClock
+import com.aether.core.common.toHex
 import com.aether.core.proto.wire.CallSignal
 import com.aether.core.proto.wire.callSignal
 import com.aether.core.proto.wire.turnCredentials
 import com.aether.core.webrtc.audio.AudioRoute
+import com.aether.core.webrtc.group.GroupCallInfo
+import com.aether.core.webrtc.group.GroupCallPhase
+import com.aether.core.webrtc.group.GroupCallState
+import com.aether.core.webrtc.group.GroupCalls
 import com.aether.core.webrtc.ice.IceLinkState
 import com.aether.core.webrtc.ice.TurnCredentialProvider
 import com.aether.core.webrtc.notification.CallNotificationKind
@@ -22,6 +27,7 @@ import com.aether.core.webrtc.testing.FakePeerSessionFactory
 import com.aether.core.webrtc.testing.FakeSignalingTransport
 import com.google.protobuf.ByteString
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -101,7 +107,18 @@ class CallManagerTest {
         override suspend fun awaitScreenCaptureForeground(): Boolean = projectionReady.also { log += "awaitProjection" }
     }
 
-    private var inGroupCall = false
+    private val group = byteArrayOf(1, 2, 3)
+    private val groupCalls = object : GroupCalls {
+        override val state = MutableStateFlow<GroupCallState?>(null)
+
+        override fun join(groupId: ByteArray, title: String, displayName: String, video: Boolean) {
+            state.value = GroupCallState(groupId.toHex(), GroupCallPhase.CONNECTING, title = title, cameraOn = video)
+        }
+
+        override fun leave() {
+            state.value = null
+        }
+    }
 
     private fun TestScope.manager(): CallManager = CallManager(
         CallManagerDeps(
@@ -122,8 +139,10 @@ class CallManagerTest {
             ids = UlidGenerator(clock),
             dispatcher = StandardTestDispatcher(testScheduler),
             listeners = setOf(CallLifecycleListener { ended += it }),
-            inGroupCall = { inGroupCall },
-            leaveGroupCall = { inGroupCall = false },
+            groupCalls = groupCalls,
+            directory = { id ->
+                GroupCallInfo("Design crew", "Me", listOf(peerId, FakeIdentity().userId)).takeIf { id.contentEquals(group) }
+            },
         ),
         registry = null,
     ).also { it.start() }
@@ -160,15 +179,46 @@ class CallManagerTest {
 
     @Test
     fun `a group call makes callers find the line busy until it is left for another call`() = managerTest { m ->
-        inGroupCall = true
+        groupCalls.join(group, "Design crew", "Me", video = false)
         transport.deliver(offer(ByteArray(16) { 7 }))
         runCurrent()
         assertEquals(null, m.callState.value)
         assertEquals(CallSignal.HangupDetail.Reason.BUSY, transport.sent.last().hangup.reason)
         m.startCall(peerId, video = false)
         runCurrent()
-        assertEquals(false, inGroupCall)
+        assertEquals(null, groupCalls.state.value)
         assertEquals(CallPhase.CALLING, m.callState.value?.phase)
+    }
+
+    private fun groupOffer(callId: ByteArray, groupId: ByteArray) =
+        incoming(callId) { setOffer(CallSignal.SdpOffer.newBuilder().setGroupId(ByteString.copyFrom(groupId)).setVideo(true)) }
+
+    @Test
+    fun `answering a member who starts a group call joins the group's call`() = managerTest { m ->
+        transport.deliver(groupOffer(ByteArray(16) { 7 }, group))
+        runCurrent()
+        assertEquals("Design crew (Alex)", m.callState.value?.peer?.displayName)
+        assertEquals(CallPhase.RINGING_LOCAL, m.callState.value?.phase)
+        transport.deliver(groupOffer(ByteArray(16) { 8 }, group))
+        runCurrent()
+        assertTrue(transport.sent.none { it.hasHangup() }, "two members starting at once is one call")
+
+        m.answer(m.activeCall.value!!.callIdHex, withVideo = true)
+        runCurrent()
+        assertEquals(group.toHex(), groupCalls.state.value?.groupIdHex)
+        assertEquals(true, groupCalls.state.value?.cameraOn)
+        assertTrue(transport.sent.last().hasAnswer(), "stops the other devices of this account")
+        assertEquals(null, m.callState.value)
+        assertTrue(factory.sessions.isEmpty())
+        assertEquals(listOf(true), ended.map { it.group })
+    }
+
+    @Test
+    fun `a group call this account does not belong to never rings`() = managerTest { m ->
+        transport.deliver(groupOffer(ByteArray(16) { 7 }, byteArrayOf(9)))
+        runCurrent()
+        assertEquals(null, m.callState.value)
+        assertTrue(transport.sent.isEmpty())
     }
 
     @Test

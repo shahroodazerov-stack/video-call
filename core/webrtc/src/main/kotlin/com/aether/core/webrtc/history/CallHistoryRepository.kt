@@ -115,15 +115,18 @@ class CallHistoryRepository internal constructor(
             dao.finish(existing.id, outcome, connectedAt, endedAt, quality)
             return
         }
-        val peer = accountId(call.peer.userId)
+        val peer = if (call.group) null else accountId(call.peer.userId)
         dao.upsert(
             CallLogEntity(
                 id = ids.next(),
                 callId = call.callId,
-                chatId = chats.findDirectChat(peer)?.id,
+                chatId = peer?.let { chats.findDirectChat(it) }?.id,
                 peerUserId = peer,
                 direction = if (call.direction == CallDirectionKind.INCOMING) CallDirection.INCOMING else CallDirection.OUTGOING,
-                type = if (call.video) CallType.VIDEO else CallType.VOICE,
+                type = when {
+                    call.group -> if (call.video) CallType.GROUP_VIDEO else CallType.GROUP_VOICE
+                    else -> if (call.video) CallType.VIDEO else CallType.VOICE
+                },
                 outcome = outcome,
                 startedAt = Instant.ofEpochMilli(call.startedAtMillis),
                 connectedAt = connectedAt,
@@ -178,7 +181,7 @@ class CallHistoryRepository internal constructor(
             CallEndReason.NO_ANSWER, CallEndReason.CANCELLED -> CallOutcome.CANCELLED
             CallEndReason.FAILED -> if (connected) CallOutcome.ANSWERED else CallOutcome.FAILED
             // Picked up on another of our devices: that device logs the call; this one records it as answered.
-            CallEndReason.ANSWERED_ELSEWHERE -> CallOutcome.ANSWERED
+            CallEndReason.ANSWERED_ELSEWHERE, CallEndReason.MOVED -> CallOutcome.ANSWERED
         }
 
         fun CallQualitySummary.toEntity() = CallQuality(

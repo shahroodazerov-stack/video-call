@@ -48,6 +48,8 @@ data class EndedCall(
     val connectedAtMillis: Long?,
     val endedAtMillis: Long,
     val quality: CallQualitySummary,
+    /** It asked into a group call. */
+    val group: Boolean = false,
 )
 
 @Singleton
@@ -76,7 +78,7 @@ class AndroidCallSystemIntegration @Inject constructor(
 
     override fun markDisconnected(callId: String, reason: CallEndReason) {
         val cause = when (reason) {
-            CallEndReason.HANGUP_LOCAL, CallEndReason.CANCELLED -> DisconnectCause.LOCAL
+            CallEndReason.HANGUP_LOCAL, CallEndReason.CANCELLED, CallEndReason.MOVED -> DisconnectCause.LOCAL
             CallEndReason.HANGUP_REMOTE -> DisconnectCause.REMOTE
             CallEndReason.DECLINED -> DisconnectCause.REJECTED
             CallEndReason.BUSY -> DisconnectCause.BUSY

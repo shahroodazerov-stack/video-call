@@ -16,20 +16,24 @@ import com.aether.feature.calls.engine.CallTarget
 import com.aether.feature.calls.group.GroupCallRoute
 import com.aether.feature.calls.ui.OngoingCallBar
 import dagger.hilt.android.EntryPointAccessors
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.take
 
 /** The screen of the call that is already running (or ringing) under [callId]: a group's or a 1:1 one. */
 @Composable
 internal fun OngoingCallRoute(callId: String, answer: Boolean, onFinished: () -> Unit) {
-    val platform = rememberCallsPlatform()
-    val group = remember(callId) {
-        platform.groupCalls().state.value?.takeIf { it.isActive && it.groupIdHex == callId }
-    }
-    if (group == null) {
-        ActiveCallRoute(onFinished = onFinished, answer = answer)
+    val groupCalls = rememberCallsPlatform().groupCalls()
+    // A ringing group call becomes the group's as soon as it is answered. It stays on screen after its end, to say so.
+    val group by remember(callId) {
+        groupCalls.state.filter { it?.isActive == true }.take(1)
+    }.collectAsStateWithLifecycle(groupCalls.state.value?.takeIf { it.isActive })
+    val shown = group
+    if (shown == null) {
+        ActiveCallRoute(onFinished = { if (groupCalls.state.value?.isActive != true) onFinished() }, answer = answer)
     } else {
         // Already joined under this device's name.
-        val target = remember(group) { CallTarget.Group(group.groupIdHex.hexToBytes(), group.title, selfName = "") }
-        GroupCallRoute(target = target, video = group.cameraOn, onFinished = onFinished)
+        val target = remember(shown) { CallTarget.Group(shown.groupIdHex.hexToBytes(), shown.title, selfName = "") }
+        GroupCallRoute(target = target, video = shown.cameraOn, onFinished = onFinished)
     }
 }
 

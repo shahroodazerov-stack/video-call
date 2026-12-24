@@ -1,8 +1,10 @@
 package com.aether.core.webrtc.group
 
 import com.aether.core.common.dispatchers.SingleAetherDispatchers
+import com.aether.core.common.id.UlidGenerator
 import com.aether.core.common.time.FakeClock
 import com.aether.core.common.toHex
+import com.aether.core.proto.wire.CallSignal
 import com.aether.core.webrtc.engine.CallAudioTaps
 import com.aether.core.webrtc.engine.PeerConnectionFactoryProvider
 import com.aether.core.webrtc.notification.CallForegroundController
@@ -10,6 +12,7 @@ import com.aether.core.webrtc.notification.CallNotificationModel
 import com.aether.core.webrtc.testing.FakeIdentity
 import com.aether.core.webrtc.testing.FakeKeyDistributor
 import com.aether.core.webrtc.testing.FakeNetworkSignals
+import com.aether.core.webrtc.testing.FakeSignalingTransport
 import io.livekit.android.LiveKit
 import io.mockk.every
 import io.mockk.mockk
@@ -43,6 +46,9 @@ class GroupCallManagerTest {
     private val group = byteArrayOf(0x0A, 0x0B)
     private val id = group.toHex()
     private val roomState = MutableStateFlow(GroupCallState(id, GroupCallPhase.CONNECTING))
+    private val bob = ByteArray(16) { 2 }
+    private val cleo = ByteArray(16) { 3 }
+    private val transport = FakeSignalingTransport()
     private val shown = mutableListOf<CallNotificationModel>()
     private val stopped = mutableListOf<String>()
     private val foreground = mockk<CallForegroundController> {
@@ -51,12 +57,13 @@ class GroupCallManagerTest {
     }
     private val tokens = object : GroupCallTokenProvider {
         var full = false
+        var first = false
         val log = mutableListOf<String>()
 
         override suspend fun grant(groupId: ByteArray, video: Boolean): GroupCallGrant {
             log += "join"
             check(!full) { "room full" }
-            return GroupCallGrant("wss://sfu", "token", ByteArray(8))
+            return GroupCallGrant("wss://sfu", "token", ByteArray(8), first)
         }
 
         override suspend fun release(groupId: ByteArray) {
@@ -95,6 +102,8 @@ class GroupCallManagerTest {
         clock = FakeClock(startMillis = 9_000),
         audioTaps = CallAudioTaps(),
         foreground = foreground,
+        directory = { GroupCallInfo("Design crew", "Me", listOf(FakeIdentity().userId, bob, cleo)) },
+        ringer = GroupCallRinger(transport, FakeIdentity(), UlidGenerator(FakeClock())),
     )
 
     @Test
@@ -123,6 +132,33 @@ class GroupCallManagerTest {
         assertEquals(listOf("join", "release"), tokens.log)
         assertEquals(GroupCallPhase.ENDED, calls.state.value?.phase)
         assertNull(calls.active.value)
+    }
+
+    @Test
+    fun startingACallRingsTheOtherMembersUntilTheStarterGivesUpAlone() = runTest {
+        tokens.first = true
+        val calls = manager()
+        calls.join(group, "Design crew", "Me", video = true)
+        runCurrent()
+        assertEquals(listOf(bob, cleo).map { it.toHex() }, transport.sent.map { it.toUser.toByteArray().toHex() })
+        assertEquals(2, transport.sent.map { it.callId }.toSet().size)
+        transport.sent.forEach {
+            assertEquals(id, it.offer.groupId.toByteArray().toHex())
+            assertEquals(true, it.offer.video)
+        }
+        calls.leave()
+        runCurrent()
+        val hangups = transport.sent.drop(2)
+        assertEquals(transport.sent.take(2).map { it.callId }, hangups.map { it.callId })
+        assertEquals(setOf(CallSignal.HangupDetail.Reason.TIMEOUT), hangups.map { it.hangup.reason }.toSet())
+    }
+
+    @Test
+    fun onlyMembersOfTheGroupAreGivenTheKey() {
+        val info = GroupCallInfo("Design crew", "Me", listOf(bob))
+        assertEquals(true, info.admits("${bob.toHex()}:2"))
+        assertEquals(false, info.admits("${cleo.toHex()}:2"))
+        assertEquals(false, info.admits(""))
     }
 
     @Test

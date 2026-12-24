@@ -11,7 +11,10 @@ import com.aether.core.proto.wire.CallSignal
 import com.aether.core.webrtc.audio.AudioRoute
 import com.aether.core.webrtc.audio.AudioRouting
 import com.aether.core.webrtc.e2ee.CallKeyDistributor
+import com.aether.core.webrtc.group.GroupCallDirectory
 import com.aether.core.webrtc.group.GroupCallManager
+import com.aether.core.webrtc.group.GroupCallState
+import com.aether.core.webrtc.group.GroupCalls
 import com.aether.core.webrtc.ice.CallPrivacyPolicy
 import com.aether.core.webrtc.ice.IceServerPlanner
 import com.aether.core.webrtc.ice.TurnCredentialProvider
@@ -41,6 +44,7 @@ import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
 
 /** Construction inputs of [CallManager] that tests replace wholesale. */
+@Suppress("LongParameterList")
 class CallManagerDeps(
     val transport: CallSignalingTransport,
     val peerSessionFactory: PeerSessionFactory,
@@ -57,9 +61,8 @@ class CallManagerDeps(
     val listeners: Set<CallLifecycleListener>,
     val timeouts: CallTimeouts = CallTimeouts(),
     val privacy: CallPrivacyPolicy = CallPrivacyPolicy.DIRECT_ALLOWED,
-    /** Group calls share the microphone with 1:1 calls: one at a time. */
-    val inGroupCall: () -> Boolean = { false },
-    val leaveGroupCall: () -> Unit = {},
+    val groupCalls: GroupCalls,
+    val directory: GroupCallDirectory,
 )
 
 /**
@@ -92,11 +95,12 @@ class CallManager internal constructor(
         registry: TelecomCallRegistry,
         privacy: CallPrivacyPolicy,
         groupCalls: GroupCallManager,
+        directory: GroupCallDirectory,
     ) : this(
         CallManagerDeps(
             transport, peerSessionFactory, turn, network, keyDistributor, audioRouting, identity, peerResolver, system, clock, ids,
             dispatchers.default.limitedParallelism(1), listeners, privacy = privacy,
-            inGroupCall = { groupCalls.state.value?.isActive == true }, leaveGroupCall = groupCalls::leave,
+            groupCalls = groupCalls, directory = directory,
         ),
         registry,
     )
@@ -138,7 +142,7 @@ class CallManager internal constructor(
 
     fun startCall(peerUserId: ByteArray, video: Boolean): Job = scope.launch {
         if (_activeCall.value?.state?.value?.isActive == true) return@launch
-        if (deps.inGroupCall()) deps.leaveGroupCall()
+        if (groupCall() != null) deps.groupCalls.leave()
         val peer = CallPeer(peerUserId, deps.peerResolver.displayName(peerUserId))
         val callId = deps.ids.next().toBytes().also(::remember)
         val controller = newController(callId, CallDirectionKind.OUTGOING, peer, video, remoteDevice = 0)
@@ -198,11 +202,20 @@ class CallManager internal constructor(
     private suspend fun onIncomingOffer(offer: CallSignal, callId: ByteArray) {
         if (!remember(callId)) return
         val fromUser = offer.fromUser.toByteArray()
-        val peer = CallPeer(fromUser, deps.peerResolver.displayName(fromUser))
-        val busy = _activeCall.value?.state?.value?.isActive == true || deps.inGroupCall()
+        val groupId = offer.offer.groupId.takeUnless { it.isEmpty }?.toByteArray()
+        val caller = deps.peerResolver.displayName(fromUser)
+        val name = if (groupId == null) {
+            caller
+        } else {
+            val group = deps.directory.find(groupId)
+            if (group?.hasMember(fromUser) != true || isAt(groupId)) return
+            "${group.title} ($caller)"
+        }
+        val peer = CallPeer(fromUser, name)
+        val busy = _activeCall.value?.state?.value?.isActive == true || groupCall() != null
         if (busy) {
             val video = offer.offer.video
-            val rejecter = CallSessionController(callId, CallDirectionKind.INCOMING, peer, video, sessionDeps(), offer.fromDevice)
+            val rejecter = CallSessionController(callId, CallDirectionKind.INCOMING, peer, video, sessionDeps(), offer.fromDevice, groupId)
             rejecter.rejectBusy(offer)
             notifyEnded(rejecter, CallEndReason.MISSED, deps.clock.nowMillis())
             return
@@ -211,19 +224,26 @@ class CallManager internal constructor(
             CallScreening.DROP -> return
             CallScreening.SILENCE -> {
                 val video = offer.offer.video
-                val silenced = CallSessionController(callId, CallDirectionKind.INCOMING, peer, video, sessionDeps(), offer.fromDevice)
+                val silenced =
+                    CallSessionController(callId, CallDirectionKind.INCOMING, peer, video, sessionDeps(), offer.fromDevice, groupId)
                 notifyEnded(silenced, CallEndReason.MISSED, deps.clock.nowMillis())
                 return
             }
             CallScreening.RING -> Unit
         }
-        val controller = newController(callId, CallDirectionKind.INCOMING, peer, offer.offer.video, offer.fromDevice, offer)
+        val controller = newController(callId, CallDirectionKind.INCOMING, peer, offer.offer.video, offer.fromDevice, offer, groupId)
         val info = TelecomCallInfo(controller.callIdHex, fromUser.hex(), peer.displayName, offer.offer.video, true)
         if (!system.reportIncoming(info)) {
             // Without Telecom (or when it refused) show our own incoming UI right away.
             onShowIncomingCallUi(controller.callIdHex)
         }
     }
+
+    private fun groupCall(): GroupCallState? = deps.groupCalls.state.value?.takeIf { it.isActive }
+
+    /** Already in the group's call, or ringing for it because two members started it at once. */
+    private fun isAt(groupId: ByteArray): Boolean = groupCall()?.groupIdHex == groupId.hex() ||
+        _activeCall.value?.takeIf { it.state.value.isActive }?.groupId.contentEquals(groupId)
 
     private fun newController(
         callId: ByteArray,
@@ -232,8 +252,9 @@ class CallManager internal constructor(
         video: Boolean,
         remoteDevice: Int,
         ringFor: CallSignal? = null,
+        groupId: ByteArray? = null,
     ): CallSessionController {
-        val controller = CallSessionController(callId, direction, peer, video, sessionDeps(), remoteDevice)
+        val controller = CallSessionController(callId, direction, peer, video, sessionDeps(), remoteDevice, groupId)
         startedAt = deps.clock.nowMillis()
         // Before anyone can see the call: an answer that overtakes the offer finds nothing to answer and is lost.
         ringFor?.let(controller::ring)
@@ -305,6 +326,7 @@ class CallManager internal constructor(
             connectedAtMillis = state.connectedAtMillis,
             endedAtMillis = deps.clock.nowMillis(),
             quality = controller.quality.summary(),
+            group = controller.groupId != null,
         )
         deps.listeners.forEach { listener ->
             scope.launch { listener.onCallEnded(ended) }
@@ -329,7 +351,20 @@ class CallManager internal constructor(
     // ------------------------------------------------------------------------------------- UI / actions
 
     fun answer(callId: String, withVideo: Boolean) {
-        controller(callId)?.answer(withVideo)
+        val call = controller(callId) ?: return
+        val groupId = call.groupId
+        if (groupId == null) call.answer(withVideo) else scope.launch { joinGroupCall(call, groupId, withVideo) }
+    }
+
+    private suspend fun joinGroupCall(invite: CallSessionController, groupId: ByteArray, withVideo: Boolean) {
+        val group = deps.directory.find(groupId)
+        if (group == null) {
+            invite.decline()
+        } else if (invite.state.value.isRinging) {
+            // First, so that the call screen finds the group call when the ringing ends.
+            deps.groupCalls.join(groupId, group.title, group.selfName, withVideo && invite.state.value.videoCall)
+            invite.handOver()
+        }
     }
 
     override fun decline(callId: String) {

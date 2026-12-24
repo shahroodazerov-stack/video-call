@@ -92,6 +92,8 @@ class LiveKitGroupCall(
     dispatcher: CoroutineDispatcher,
     /** Opus bitrate cap for the microphone (8 kbps for push-to-talk, Phase 158); `null` = LiveKit default. */
     audioBitrateBps: Int? = null,
+    /** Whether a participant of the room belongs to the call: nobody else gets this device's media key. */
+    private val admits: suspend (participantId: String) -> Boolean = { true },
 ) {
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private val keyRing = CallMediaKeyRing(localParticipantId)
@@ -145,7 +147,7 @@ class LiveKitGroupCall(
         scope.launch { room.events.events.collect(::onRoomEvent) }
         scope.launch {
             keyDistributor.incoming.collect { incoming ->
-                if (incoming.envelope.callId.contentEquals(grant.callId)) keyRing.acceptRemote(incoming)
+                if (incoming.envelope.callId.contentEquals(grant.callId) && admits(incoming.fromParticipant)) keyRing.acceptRemote(incoming)
             }
         }
         try {
@@ -358,7 +360,7 @@ class LiveKitGroupCall(
     /** Fresh local key for the current membership, sent to every remote member over Signal. */
     private suspend fun rekey() {
         val key = keyRing.rotateLocal()
-        val recipients = room.remoteParticipants.values.mapNotNull { it.identity?.value }
+        val recipients = room.remoteParticipants.values.mapNotNull { it.identity?.value }.filter { admits(it) }
         if (recipients.isEmpty()) return
         try {
             keyDistributor.send(grant.callId, recipients, CallKeyEnvelope(grant.callId, key.keyIndex, key.material))

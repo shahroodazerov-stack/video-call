@@ -55,7 +55,7 @@ class LiveKitGroupCallEngine @Inject constructor(
     override val handRaised: Flow<Boolean> = manager.active.flatMapLatest { it?.interactions?.handRaised ?: flowOf(false) }
 
     override fun join(groupId: ByteArray, title: String, displayName: String, video: Boolean) {
-        calls.activeCall.value?.hangUp()
+        if (manager.state.value?.isActive != true) calls.activeCall.value?.hangUp()
         manager.join(groupId, title, displayName, video)
     }
 

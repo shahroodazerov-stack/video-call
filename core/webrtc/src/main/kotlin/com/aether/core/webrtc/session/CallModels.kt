@@ -26,7 +26,20 @@ enum class CallPhase {
     ENDED,
 }
 
-enum class CallEndReason { HANGUP_LOCAL, HANGUP_REMOTE, DECLINED, BUSY, NO_ANSWER, FAILED, ANSWERED_ELSEWHERE, MISSED, CANCELLED }
+enum class CallEndReason {
+    HANGUP_LOCAL,
+    HANGUP_REMOTE,
+    DECLINED,
+    BUSY,
+    NO_ANSWER,
+    FAILED,
+    ANSWERED_ELSEWHERE,
+    MISSED,
+    CANCELLED,
+
+    /** Goes on in a call room on this device. */
+    MOVED,
+}
 
 enum class CameraFacing {
     FRONT,
