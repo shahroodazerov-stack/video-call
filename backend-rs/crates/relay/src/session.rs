@@ -474,7 +474,7 @@ impl Session<'_> {
             if queued == 0 {
                 return e(Code::UnknownRecipient, "no fan-out recipient has a device");
             }
-            return Ok(vec![receipt(&m.id, now as u64, live, queued)]);
+            return Ok(vec![receipt(&m.id, now as u64, live, queued, 0)]);
         }
         let Some(expires_at) = expiry_of(m.expires_at, now) else {
             return e(Code::BadFrame, "envelope already expired");
@@ -493,7 +493,11 @@ impl Session<'_> {
         else {
             return Ok(vec![mailbox_full_frame(seq)]);
         };
-        Ok(vec![receipt(&m.id, now as u64, live, queued)])
+        let registered = match m.recipient_device {
+            0 => 0,
+            _ => self.relay.devices_of(recipient, 0, Some(self.p))?.len() as u32,
+        };
+        Ok(vec![receipt(&m.id, now as u64, live, queued, registered)])
     }
 
     /// §5.3.
@@ -880,12 +884,13 @@ fn mailbox_full_frame(ref_seq: u32) -> Vec<u8> {
     }))
 }
 
-fn receipt(id: &Bytes, server_ts: u64, delivered: u32, queued: u32) -> Vec<u8> {
+fn receipt(id: &Bytes, server_ts: u64, delivered: u32, queued: u32, registered: u32) -> Vec<u8> {
     frame(server_frame::Body::Receipt(wire::ServerReceipt {
         message_id: id.clone(),
         server_ts,
         delivered_devices: delivered,
         queued_devices: queued,
+        recipient_devices: registered,
     }))
 }
 
