@@ -32,6 +32,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
@@ -284,9 +285,8 @@ class OutboxProcessor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                // A bug in one row's handling must not stop the pipeline: requeue what was claimed and try again later.
+                // A bug in one row's handling must not stop the pipeline: drain() requeued what was claimed, try again later.
                 SafeLogger.e(TAG, e) { "outbox pass failed" }
-                withContext(dispatchers.io) { outbox.resetInFlight(now()) }
                 withTimeoutOrNull(FAILED_PASS_PAUSE_MS) { wake.receive() }
                 continue
             }
@@ -300,10 +300,19 @@ class OutboxProcessor(
     suspend fun drain(): Int = drainLock.withLock {
         if (!linkUp()) return@withLock 0
         var completed = 0
-        var batch = claim()
-        while (batch.isNotEmpty()) {
-            completed += process(batch)
-            batch = claim()
+        try {
+            var batch = claim()
+            while (batch.isNotEmpty()) {
+                completed += process(batch)
+                batch = claim()
+            }
+        } catch (e: Exception) {
+            // What was claimed goes back, or it would wait for the next start of the app. The relay deduplicates what
+            // had already left.
+            withContext(NonCancellable + dispatchers.io) { outbox.resetInFlight(now()) }
+            // WorkManager stops a running flush whenever the queue changes: the processor carries on at once.
+            if (e is CancellationException) wake()
+            throw e
         }
         completed
     }

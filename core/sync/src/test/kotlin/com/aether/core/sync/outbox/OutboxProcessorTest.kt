@@ -26,10 +26,15 @@ import com.google.protobuf.ByteString
 import java.io.IOException
 import java.time.Instant
 import kotlin.random.Random
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -347,5 +352,38 @@ class OutboxProcessorTest {
         assertEquals(bundle.message.id, item.id)
         assertEquals("hello", item.content.decodeToString())
         assertEquals(0, processor.drain())
+    }
+
+    /** Found with two phones: a background flush replaced half way left the reply "sending" until the next app start. */
+    @Test
+    fun aFlushStoppedHalfWayLeavesItsMessageForTheNextPass() = runBlocking {
+        val sending = CompletableDeferred<Unit>()
+        var stuck = true
+        val processor = OutboxProcessor(
+            transaction = TestTransactions(db),
+            outbox = db.outboxDao(),
+            messages = db.messageDao(),
+            hlc = HybridLogicalClock(clock),
+            sealer = PassThroughSealer(),
+            transport = { _, frame ->
+                if (stuck) {
+                    sending.complete(Unit)
+                    awaitCancellation()
+                }
+                respond(frame)
+            },
+            clock = clock,
+            dispatchers = SingleAetherDispatchers(Dispatchers.Unconfined),
+        )
+        val bundle = fx.outgoing(newChat().id, "welcome back")
+        processor.enqueueMessage(bundle, listOf(Fixtures.PEER), "welcome back".toByteArray())
+
+        val flush = launch(Dispatchers.Default) { processor.drain() }
+        withTimeout(5_000) { sending.await() }
+        flush.cancelAndJoin()
+        stuck = false
+
+        assertEquals(1, processor.drain())
+        assertEquals(MessageStatus.SENT, db.messageDao().get(bundle.message.id)!!.status)
     }
 }
