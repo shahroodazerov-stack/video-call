@@ -555,4 +555,31 @@
         <item quantity="one">Wrong PIN. %1$d try left before a lockout.</item>
         <item quantity="other">Wrong PIN. %1$d tries left before a lockout.</item>
     </plurals>
+    <string name="report_title">Report %1$s</string>
+    <string name="report_reason_title">What is wrong?</string>
+    <string name="report_reason_spam">Spam</string>
+    <string name="report_reason_scam">Scam or fraud</string>
+    <string name="report_reason_harassment">Harassment or bullying</string>
+    <string name="report_reason_hate">Hate speech</string>
+    <string name="report_reason_violence">Violence or threats</string>
+    <string name="report_reason_sexual">Unwanted sexual content</string>
+    <string name="report_reason_child_safety">Harm to a child</string>
+    <string name="report_reason_self_harm">Suicide or self-harm</string>
+    <string name="report_reason_impersonation">Pretending to be someone else</string>
+    <string name="report_reason_illegal">Something illegal</string>
+    <string name="report_reason_other">Something else</string>
+    <string name="report_note">Anything else we should know? (optional)</string>
+    <string name="report_messages_title">Messages</string>
+    <string name="report_messages_include">Send these messages with the report</string>
+    <string name="report_messages_body">Your chats are encrypted, so moderators can read only what you send here. The other person is not told.</string>
+    <string name="report_message_media">Photo, video or other media. Only its type is sent.</string>
+    <string name="report_block">Block %1$s</string>
+    <string name="report_block_body">They can no longer message or call you.</string>
+    <string name="report_send">Send report</string>
+    <string name="report_sending">Sending…</string>
+    <string name="report_sent">Thank you. Your report was sent and will be reviewed.</string>
+    <string name="report_done">Done</string>
+    <string name="report_error_too_many">You have sent many reports today. Try again tomorrow.</string>
+    <string name="report_error_unreachable">Could not reach Aether. Check your connection and try again.</string>
+    <string name="report_error_refused">The report could not be accepted. Try again later.</string>
 </resources>

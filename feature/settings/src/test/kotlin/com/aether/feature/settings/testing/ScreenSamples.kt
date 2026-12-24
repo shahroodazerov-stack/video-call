@@ -13,6 +13,7 @@ import com.aether.core.database.prefs.LockScreenPrivacy
 import com.aether.core.database.prefs.PrivacySetting
 import com.aether.core.database.prefs.VibrationPattern
 import com.aether.core.designsystem.theme.prefs.ThemePreferences
+import com.aether.core.network.report.ReportReason
 import com.aether.feature.settings.accessibility.AccessibilityActions
 import com.aether.feature.settings.accessibility.AccessibilityScreen
 import com.aether.feature.settings.accessibility.AccessibilityUiState
@@ -36,6 +37,10 @@ import com.aether.feature.settings.privacy.ContactOption
 import com.aether.feature.settings.privacy.PrivacyActions
 import com.aether.feature.settings.privacy.PrivacyDashboardScreen
 import com.aether.feature.settings.privacy.PrivacyUiState
+import com.aether.feature.settings.report.ReportActions
+import com.aether.feature.settings.report.ReportMessageUi
+import com.aether.feature.settings.report.ReportScreen
+import com.aether.feature.settings.report.ReportUiState
 import com.aether.feature.settings.root.SettingsProfileUi
 import com.aether.feature.settings.root.SettingsRootScreen
 import com.aether.feature.settings.root.SettingsRootUiState
@@ -77,6 +82,7 @@ enum class SettingsScreenSample {
     Language,
     Accessibility,
     LinkedDevices,
+    Report,
 }
 
 @Composable
@@ -108,6 +114,15 @@ fun SettingsScreenSample.Render() {
         SettingsScreenSample.Language -> LanguageScreen(state = LanguageUiState(selected = null, loaded = true), onBack = {}, onSelect = {})
         SettingsScreenSample.LinkedDevices ->
             LinkedDevicesScreen(LinkedDevicesSamples.primary, onBack = {}, onLinkDevice = {}, onLogOut = {})
+        SettingsScreenSample.Report -> ReportScreen(
+            state = ReportUiState(
+                name = "Mallory",
+                reason = ReportReason.Scam,
+                messages = persistentListOf(ReportMessageUi("1", "You won! Send your card number."), ReportMessageUi("2", null)),
+            ),
+            actions = ReportActions({}, {}, {}, {}, {}),
+            onBack = {},
+        )
         SettingsScreenSample.Accessibility -> AccessibilityScreen(
             state = AccessibilityUiState(AccessibilityPreferences(highContrastOutlines = true), systemReducedMotion = true),
             onBack = {},

@@ -15,6 +15,7 @@ import com.aether.feature.settings.language.LanguageRoute
 import com.aether.feature.settings.network.NetworkLabRoute
 import com.aether.feature.settings.notifications.NotificationStudioRoute
 import com.aether.feature.settings.privacy.PrivacyDashboardRoute
+import com.aether.feature.settings.report.ReportRoute
 import com.aether.feature.settings.root.SettingsRootRoute
 import com.aether.feature.settings.security.SecurityCenterRoute
 import com.aether.feature.settings.storage.StorageDashboardRoute
@@ -72,6 +73,9 @@ fun NavGraphBuilder.settingsGraph(navigator: AetherNavigator) {
     }
     composable<AetherDestination.NetworkLab> {
         SettingsEnvironment { NetworkLabRoute(onBack = navigator::back) }
+    }
+    composable<AetherDestination.Report> {
+        SettingsEnvironment { ReportRoute(onBack = navigator::back) }
     }
     composable<AetherDestination.Diagnostics> {
         SettingsEnvironment { DiagnosticsRoute(onBack = navigator::back) }

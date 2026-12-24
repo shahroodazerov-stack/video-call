@@ -100,6 +100,12 @@ sealed interface AetherDestination {
     @Serializable data object Accessibility : AetherDestination
     @Serializable data object Diagnostics : AetherDestination
     @Serializable data object NetworkLab : AetherDestination
+
+    /**
+     * Reports (and blocks) [userId]. With [messageId] that message goes with the report, with only [chatId] their last
+     * few messages there; the user sees them and can leave them out.
+     */
+    @Serializable data class Report(val userId: String, val chatId: String? = null, val messageId: String? = null) : AetherDestination
 }
 
 /** Implemented by `:app`; injected into feature screens/view models via CompositionLocal or Hilt. */
