@@ -25,6 +25,7 @@ mod mailbox;
 mod media;
 mod model;
 mod moderation;
+mod replica;
 mod snapshot;
 mod store;
 mod sweep;
@@ -40,6 +41,7 @@ pub use kt::{
 pub use links::{CALL_LINK_TTL_MS, CallLink, MAX_CALL_LINKS};
 pub use model::*;
 pub use moderation::QueuedReport;
+pub use replica::{Change, Feed, Position, REPLICA_LAYOUT, Replica};
 pub use snapshot::SnapshotStats;
 pub use store::{Durability, Store, StoreOptions, StoreStats};
 pub use sweep::SweepStats;

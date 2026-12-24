@@ -150,6 +150,8 @@ pub(crate) const META_SCHEMA: &[u8] = b"schema_version";
 pub(crate) const META_MAILBOX_SEQ: &[u8] = b"mailbox_seq";
 /// `meta` key of the key-transparency log size (u64).
 pub(crate) const META_KT_SIZE: &[u8] = b"kt_size";
+/// `meta` key of a standby's place in the change feed (epoch u64, seq u64).
+pub(crate) const META_REPLICA_POS: &[u8] = b"replica_pos";
 /// `meta` key set once identities that predate the log have been appended.
 pub(crate) const META_KT_BACKFILLED: &[u8] = b"kt_backfilled";
 

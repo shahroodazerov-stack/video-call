@@ -65,7 +65,8 @@ production:
 | `AETHER_REPORT_WEBHOOK_URL`, `AETHER_REPORT_WEBHOOK_SECRET` | The moderation service that receives user reports, and the secret (standard base64, ≥ 32 bytes) both sides sign with; the same secret lets that service suspend and reinstate accounts ([contract 09](docs/contract/09-reports-call-links-moderation.md)). Without the URL, reports stay queued in the database and a warning is logged at start. |
 | `AETHER_FCM_CREDENTIALS` | Service-account JSON for FCM wake-ups (UnifiedPush works without it). |
 | `AETHER_TURN_LISTEN`, `AETHER_TURN_SECRET`, `AETHER_TURN_EXTERNAL_IP`, `AETHER_TURN_URIS` | Built-in TURN. `AETHER_TURN_URIS` may name several hosts (see [Scaling out](#scaling-out)); each user is handed the URIs of two of them. |
-| `AETHER_ROLE` | `gateway` (default) or `turn`: a TURN-only node for extra call-media capacity (see [Scaling out](#scaling-out)). |
+| `AETHER_ROLE` | `gateway` (default) or `turn`: a TURN-only node for extra call-media capacity (see [Scaling out](#scaling-out)); or `standby`: a live copy of another gateway, ready to take over ([docs/REPLICATION.md](docs/REPLICATION.md)). |
+| `AETHER_REPLICATION_PEER`, `AETHER_REPLICATION_SECRET`, `AETHER_REPLICATION_CA` | The other box of an active/standby pair, the secret both share (standard base64, ≥ 32 bytes; it opens the whole database) and, optionally, the certificate to trust. Set on both boxes. |
 | `AETHER_LIVEKIT_URL`, `AETHER_LIVEKIT_API_KEY`, `AETHER_LIVEKIT_API_SECRET` | Group calls and call links through a LiveKit SFU. |
 | `AETHER_ANDROID_PACKAGES`, `AETHER_ANDROID_CERT_SHA256` | Digital Asset Links for passkeys. |
 
@@ -149,6 +150,12 @@ snapshot, so lower `AETHER_BACKUP_INTERVAL` if a day is too much. On every push
 `a_lost_gateway_comes_back_from_its_backup` loses a gateway and checks that the restored one serves the same tokens,
 media, download links, queued messages, call links and suspensions.
 
+## Standby
+
+A backup loses what came after it; a standby normally loses less than a second. A second box with `AETHER_ROLE=standby`
+follows every commit and blob of the first, and `aether-server promote` makes it the active gateway. The box it replaced
+steps down by itself when it returns. Set-up, limits and the takeover steps: [docs/REPLICATION.md](docs/REPLICATION.md).
+
 ## Metrics
 
 With `AETHER_METRICS_ADDR` set, `GET /metrics` serves, from counters the services already keep (a scrape is a few
@@ -161,7 +168,8 @@ atomic loads and two `/proc` reads):
   I/O-failure flags;
 - push wake-ups by outcome and queue depth;
 - TURN allocations, relayed bytes and packets, drops, authentication failures;
-- backups: time and duration of the last success, failures.
+- backups: time and duration of the last success, failures;
+- replication: standbys attached (active box), connected and seconds since the last frame (standby).
 
 Worth alerting on:
 - `aether_store_queue_depth` staying above a few thousand (disk too slow; `/readyz` fails at 50 000);
@@ -197,6 +205,18 @@ On a 4-vCPU Xeon (2.3 GHz) container, release build without `target-cpu`, 2 work
 What that means for the EliteDesk (16 GB, the unit's 4 GiB memory ceiling, two pinned cores): about 380 000 idle
 WebSocket phones or 90 000 idle QUIC phones fit in memory, and two Zen 1 cores should relay roughly 10 000–15 000
 messages a second (extrapolated from the container; re-run loadgen on the box to confirm).
+
+Larger runs on the same container (4 shared cores, load generator included; 200 senders, 100,000 messages, none lost):
+
+| | WebSocket | HTTP/3 |
+|---|---|---|
+| Idle sessions held | 10,000 at 11.5 KiB | 10,000 at 47.4 KiB |
+| Throughput | 18.7 k msg/s | 12.5 k msg/s |
+| Send to deliver, p50 / p99 | 91 / 131 ms | 131 / 283 ms |
+| CPU per message | 64 µs | 100 µs |
+
+A standby attached to the gateway costs little: with 1,000 sessions and 50 senders, 13.9 k msg/s against 14.4 k alone,
+p99 44 ms against 41 ms (standby and load generator on the same container).
 
 Where the QUIC session's extra 35 KiB goes: not the flow-control windows or stream limits. Halving the stream and
 connection windows, cutting the stream limit to 4, and swapping CUBIC for NewReno each moved the per-session figure

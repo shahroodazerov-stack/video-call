@@ -33,6 +33,19 @@ pub enum Role {
     /// Only the STUN/TURN relay: no database, no HTTP. Extra boxes in this role carry call media for a gateway
     /// that lists them in `AETHER_TURN_URIS` and shares their `AETHER_TURN_SECRET`.
     Turn,
+    /// A live copy of the gateway at `AETHER_REPLICATION_PEER`, ready to be promoted (`docs/REPLICATION.md`).
+    Standby,
+}
+
+/// A pair of gateways, one active and one standby.
+#[derive(Clone)]
+pub struct Replication {
+    /// The other box's own origin.
+    pub peer: String,
+    /// Shared secret, as configured (base64): the bearer token of every replication request.
+    pub secret: String,
+    /// PEM file of the certificates to trust instead of the public authorities.
+    pub ca: Option<PathBuf>,
 }
 
 /// The complete gateway configuration.
@@ -40,8 +53,10 @@ pub enum Role {
 #[allow(dead_code)]
 #[derive(Clone)]
 pub struct Config {
-    /// `AETHER_ROLE`: `gateway` (default) or `turn`.
+    /// `AETHER_ROLE`: `gateway` (default), `turn` or `standby`.
     pub role: Role,
+    /// The other box (`AETHER_REPLICATION_PEER`, `AETHER_REPLICATION_SECRET`, `AETHER_REPLICATION_CA`).
+    pub replication: Option<Replication>,
     // ---- Shared with the Go gateway ----
     pub http_addr: SocketAddr,
     pub public_url: String,
@@ -275,7 +290,8 @@ pub fn load_from(get: impl Fn(&str) -> String) -> Result<Config, ConfigError> {
     let role = match or("AETHER_ROLE", "gateway").as_str() {
         "gateway" => Role::Gateway,
         "turn" => Role::Turn,
-        other => return Err(err("AETHER_ROLE", format!("unknown value {other:?} (gateway|turn)"))),
+        "standby" => Role::Standby,
+        other => return Err(err("AETHER_ROLE", format!("unknown value {other:?} (gateway|turn|standby)"))),
     };
     let db_durability = match or("AETHER_DB_DURABILITY", "immediate").as_str() {
         "immediate" => Durability::Immediate,
@@ -357,8 +373,29 @@ pub fn load_from(get: impl Fn(&str) -> String) -> Result<Config, ConfigError> {
         return Err(ConfigError("AETHER_ROLE=turn needs AETHER_TURN_LISTEN".into()));
     }
 
+    let replication = match (get("AETHER_REPLICATION_PEER"), get("AETHER_REPLICATION_SECRET")) {
+        (peer, secret) if peer.is_empty() && secret.is_empty() => None,
+        (peer, secret) if peer.is_empty() || secret.is_empty() => {
+            return Err(ConfigError(
+                "AETHER_REPLICATION_PEER and AETHER_REPLICATION_SECRET must be set together".into(),
+            ));
+        }
+        (peer, secret) => {
+            secret_bytes(&secret).map_err(|e| err("AETHER_REPLICATION_SECRET", e))?;
+            if !peer.starts_with("https://") {
+                return Err(ConfigError("AETHER_REPLICATION_PEER must be an https URL".into()));
+            }
+            let ca = Some(get("AETHER_REPLICATION_CA")).filter(|s| !s.is_empty()).map(PathBuf::from);
+            Some(Replication { peer: peer.trim_end_matches('/').to_owned(), secret, ca })
+        }
+    };
+    if role == Role::Standby && replication.is_none() {
+        return Err(ConfigError("AETHER_ROLE=standby needs AETHER_REPLICATION_PEER".into()));
+    }
+
     Ok(Config {
         role,
+        replication,
         http_addr,
         public_url: or("AETHER_PUBLIC_URL", "https://localhost:8443").trim_end_matches('/').to_owned(),
         tls_cert,

@@ -26,6 +26,8 @@ pub(crate) struct Shared {
     pub(crate) stats: Counters,
     /// redb refuses every write after an I/O failure until the database is reopened.
     pub(crate) poisoned: std::sync::atomic::AtomicBool,
+    /// Committed changes for a standby, once one is configured.
+    pub(crate) feed: std::sync::OnceLock<Arc<crate::replica::Feed>>,
 }
 
 /// Watches the free space of the database's file system.
@@ -127,11 +129,13 @@ pub(crate) struct W<'t> {
     pub(crate) now: i64,
     /// The last assigned mailbox seq.
     pub(crate) seq: u64,
+    /// Every change of the batch, encoded for the feed (`None` without a standby).
+    log: Option<Vec<u8>>,
 }
 
 impl<'t> W<'t> {
-    pub(crate) fn new(txn: &'t WriteTransaction, now: i64, seq: u64) -> W<'t> {
-        W { txn, open: [const { None }; COUNT], now, seq }
+    pub(crate) fn new(txn: &'t WriteTransaction, now: i64, seq: u64, log: bool) -> W<'t> {
+        W { txn, open: [const { None }; COUNT], now, seq, log: log.then(Vec::new) }
     }
 
     fn t(&mut self, t: T) -> Result<&mut RawTable<'t>, OpErr> {
@@ -170,12 +174,17 @@ impl<'t> W<'t> {
     /// Inserts or replaces `k`.
     pub(crate) fn put(&mut self, t: T, k: &[u8], v: &[u8]) -> Result<(), OpErr> {
         self.t(t)?.insert(k, v)?;
+        if let Some(log) = &mut self.log {
+            crate::replica::log_put(log, t, k, v);
+        }
         Ok(())
     }
 
     /// Removes `k`; returns whether it existed.
     pub(crate) fn del(&mut self, t: T, k: &[u8]) -> Result<bool, OpErr> {
-        Ok(self.t(t)?.remove(k)?.is_some())
+        let existed = self.t(t)?.remove(k)?.is_some();
+        self.log_del(t, k, existed);
+        Ok(existed)
     }
 
     /// Removes `k` and decodes its old value with `f`.
@@ -185,9 +194,17 @@ impl<'t> W<'t> {
         k: &[u8],
         f: impl FnOnce(&[u8]) -> Result<X, Corrupt>,
     ) -> Result<Option<X>, OpErr> {
-        match self.t(t)?.remove(k)? {
-            Some(g) => Ok(Some(f(g.value())?)),
-            None => Ok(None),
+        let old = match self.t(t)?.remove(k)? {
+            Some(g) => Some(f(g.value())?),
+            None => None,
+        };
+        self.log_del(t, k, old.is_some());
+        Ok(old)
+    }
+
+    fn log_del(&mut self, t: T, k: &[u8], existed: bool) {
+        if let Some(log) = self.log.as_mut().filter(|_| existed) {
+            crate::replica::log_del(log, t, k);
         }
     }
 
@@ -231,6 +248,9 @@ impl<'t> W<'t> {
     /// Removes every entry with `lo <= key < hi`.
     pub(crate) fn purge(&mut self, t: T, lo: &[u8], hi: Option<&[u8]>) -> Result<(), OpErr> {
         self.t(t)?.retain_in(bounds(lo, hi), |_, _| false)?;
+        if let Some(log) = &mut self.log {
+            crate::replica::log_purge(log, t, lo, hi);
+        }
         Ok(())
     }
 
@@ -241,8 +261,8 @@ impl<'t> W<'t> {
     }
 
     /// Closes every table (required before commit).
-    fn close(self) -> u64 {
-        self.seq
+    fn close(self) -> (u64, Option<Vec<u8>>) {
+        (self.seq, self.log)
     }
 }
 
@@ -396,7 +416,8 @@ fn commit_batch(
 ) -> Result<(), StoreError> {
     let txn = begin(shared, durable, quick_repair)?;
     let start = *seq;
-    let mut w = W::new(&txn, now, start);
+    let feed = shared.feed.get();
+    let mut w = W::new(&txn, now, start, feed.is_some());
     let mut fatal = None;
     for job in batch.iter_mut() {
         if let Err(msg) = job.apply(&mut w) {
@@ -414,12 +435,16 @@ fn commit_batch(
         }
     }
     // Seqs handed out in a failed batch are never reused (gaps are allowed, reuse is not).
-    *seq = w.close();
+    let log;
+    (*seq, log) = w.close();
     if let Some(msg) = fatal {
         let _ = txn.abort();
         return Err(StoreError::Io(msg));
     }
     txn.commit().map_err(StoreError::io)?;
+    if let (Some(feed), Some(log)) = (feed, log.filter(|l| !l.is_empty())) {
+        feed.push(crate::replica::Change::Rows(log.into()));
+    }
     shared.stats.commits.fetch_add(1, Ordering::Relaxed);
     Ok(())
 }

@@ -17,6 +17,7 @@ pub struct Services {
     pub store: Store,
     pub auth: Arc<AuthService>,
     pub relay: Arc<aether_relay::Relay>,
+    pub blobs: Arc<aether_media::blobs::Blobs>,
     pub media: Arc<aether_media::MediaService>,
     pub calls: Arc<aether_calls::CallsService>,
     pub directory: Arc<aether_directory::DirectoryService>,
@@ -60,9 +61,10 @@ pub fn build(cfg: &Config, clock: Clock) -> Result<Services, String> {
     );
     let blobs = aether_media::blobs::Blobs::open(cfg.data_dir.join("blobs"), true)
         .map_err(|e| format!("blob dir {}: {e}", cfg.data_dir.join("blobs").display()))?;
+    let blobs = Arc::new(blobs);
     let media = aether_media::MediaService::new(
         store.clone(),
-        Arc::new(blobs),
+        blobs.clone(),
         authenticator.clone(),
         clock.clone(),
         aether_media::MediaConfig {
@@ -148,7 +150,7 @@ pub fn build(cfg: &Config, clock: Clock) -> Result<Services, String> {
     auth.add_purger(Arc::new(aether_media::BackupPurger(media.clone())));
     // Registration publishes the number's discovery entry (bucket + OPRF tag).
     auth.set_discovery(oprf);
-    Ok(Services { store, auth, relay, media, calls, directory, reports, preview, push })
+    Ok(Services { store, auth, relay, blobs, media, calls, directory, reports, preview, push })
 }
 
 impl Services {

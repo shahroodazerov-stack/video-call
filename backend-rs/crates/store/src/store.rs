@@ -192,7 +192,12 @@ impl Store {
             min_free: opts.min_free_bytes,
         });
         let space_low = AtomicBool::new(space.as_ref().is_some_and(writer::SpaceGuard::low));
-        let shared = Arc::new(Shared { db, stats: Counters::default(), poisoned: AtomicBool::new(false) });
+        let shared = Arc::new(Shared {
+            db,
+            stats: Counters::default(),
+            poisoned: AtomicBool::new(false),
+            feed: std::sync::OnceLock::new(),
+        });
         let (sender, rx) = mpsc::channel();
         let cfg = WriterConfig {
             max_batch: opts.max_batch.max(1),
@@ -325,6 +330,10 @@ impl Store {
             return Err(StoreError::Closed);
         }
         rx.await.map_err(|_| StoreError::Closed)?
+    }
+
+    pub(crate) fn shared(&self) -> &Shared {
+        &self.inner.shared
     }
 
     /// Begins a raw redb read transaction (whole-database copies).

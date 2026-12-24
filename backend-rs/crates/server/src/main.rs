@@ -12,6 +12,7 @@ mod logging;
 mod metrics;
 mod net;
 mod peers;
+mod replication;
 mod secrets;
 mod services;
 mod tls;
@@ -32,7 +33,7 @@ fn main() -> ExitCode {
     if let Some(f) = bad_filter {
         tracing::warn!(filter = %f, "AETHER_LOG not understood; logging at info");
     }
-    let mut cfg = match config::load() {
+    let cfg = match config::load() {
         Ok(c) => c,
         Err(e) => return stopped(&e),
     };
@@ -41,17 +42,16 @@ fn main() -> ExitCode {
         [] => {}
         ["restore"] => return restore(&cfg, None),
         ["restore", stamp] => return restore(&cfg, Some(stamp)),
-        _ => return stopped(&"usage: aether-server [restore [snapshot]]"),
-    }
-    // A TURN node keeps no state: nothing it generated would be used, so nothing is written.
-    let persisted = if cfg.role == config::Role::Turn { Ok(Vec::new()) } else { secrets::persist_generated(&mut cfg) };
-    match persisted {
-        Ok(written) if !written.is_empty() => {
-            tracing::warn!(vars = ?written, dir = %cfg.data_dir.join("secrets").display(),
-                "generated secrets for unset variables and stored them; back this directory up with the database");
+        ["promote"] => {
+            return match replication::promote(&cfg) {
+                Ok(term) => {
+                    tracing::info!(term, "promote: this box is now the active gateway; move the public address to it");
+                    ExitCode::SUCCESS
+                }
+                Err(e) => stopped(&format!("promote: {e}")),
+            };
         }
-        Ok(_) => {}
-        Err(e) => return stopped(&e),
+        _ => return stopped(&"usage: aether-server [restore [snapshot] | promote]"),
     }
     let runtime = match tokio::runtime::Builder::new_multi_thread()
         .worker_threads(cfg.workers)
@@ -66,7 +66,7 @@ fn main() -> ExitCode {
         Err(e) => return stopped(&e),
     };
     let result = match cfg.role {
-        config::Role::Gateway => runtime.block_on(run(cfg)),
+        config::Role::Gateway | config::Role::Standby => runtime.block_on(run_pair(cfg)),
         config::Role::Turn => runtime.block_on(run_turn(cfg)),
     };
     // Background tasks (heap trimming, sweepers) are abandoned rather than awaited.
@@ -118,7 +118,68 @@ impl net::Handler for App {
     }
 }
 
-async fn run(cfg: config::Config) -> Result<(), String> {
+/// Runs the gateway, first as a standby when that is this box's role.
+async fn run_pair(mut cfg: config::Config) -> Result<(), String> {
+    // Outbound TLS clients (push, webhooks, replication) use the process-default provider: the same pure-Rust
+    // graviola stack.
+    let _ = rustls_graviola::default_provider().install_default();
+    let peer = cfg.replication.as_ref().map(replication::Peer::new).transpose()?;
+    let mut state = replication::state(&cfg)?;
+    if let (replication::State::Active(term), Some(peer)) = (state, &peer) {
+        state = replication::check_before_start(&cfg, peer, term).await?;
+    }
+    let term = match (state, &peer) {
+        (replication::State::Active(term), _) => term,
+        (replication::State::Standby, Some(peer)) => match run_standby(&cfg, peer).await? {
+            Some(term) => term,
+            None => return Ok(()),
+        },
+        (replication::State::Standby, None) => return Err("a standby needs AETHER_REPLICATION_PEER".into()),
+    };
+    // Only now: a standby gets the active gateway's secrets instead of making its own.
+    let written = secrets::persist_generated(&mut cfg)?;
+    if !written.is_empty() {
+        tracing::warn!(vars = ?written, dir = %cfg.data_dir.join("secrets").display(),
+            "generated secrets for unset variables and stored them; back this directory up with the database");
+    }
+    run(cfg, peer, term).await
+}
+
+/// Follows the active gateway; `Some(term)` once this box is promoted, `None` when it was stopped.
+async fn run_standby(cfg: &config::Config, peer: &replication::Peer) -> Result<Option<u64>, String> {
+    let Some(repl) = &cfg.replication else { return Err("a standby needs AETHER_REPLICATION_PEER".into()) };
+    let identity =
+        tls::Identity::load(cfg.tls_cert.as_deref(), cfg.tls_key.as_deref(), &[]).map_err(|e| e.to_string())?;
+    let tls = tls::server_config(&identity, &[b"h2", b"http/1.1"]).map_err(|e| e.to_string())?;
+    let listener = net::bind(cfg.http_addr).map_err(|e| format!("listen {}: {e}", cfg.http_addr))?;
+    let mut router = Router::new();
+    replication::standby_routes(&mut router, repl);
+    let (stop_tx, stop_rx) = watch::channel(false);
+    let progress = Arc::new(replication::Progress::default());
+    if let Some(addr) = cfg.metrics_addr {
+        let sources = metrics::Sources {
+            gateway: None,
+            turn: None,
+            backup: None,
+            replication: Some(metrics::Replication::Standby(progress.clone())),
+            started: std::time::Instant::now(),
+        };
+        serve_metrics(addr, sources, stop_rx.clone());
+    }
+    let acceptor = tokio_rustls::TlsAcceptor::from(tls);
+    let app = Arc::new(App { router });
+    let server = tokio::spawn(net::serve(listener, acceptor, app, net::Limits::default(), stop_rx, DRAIN));
+    tracing::info!(addr = %cfg.http_addr, peer = repl.peer, "standby listening");
+    let outcome = tokio::select! {
+        r = replication::follow(cfg, peer, &progress) => r.map(Some),
+        () = wait_for_signal() => Ok(None),
+    };
+    let _ = stop_tx.send(true);
+    let _ = server.await;
+    outcome
+}
+
+async fn run(cfg: config::Config, peer: Option<replication::Peer>, term: u64) -> Result<(), String> {
     if !cfg.ignored.is_empty() {
         tracing::warn!(vars = ?cfg.ignored, "ignoring Go gateway service settings: storage is embedded");
     }
@@ -128,8 +189,6 @@ async fn run(cfg: config::Config) -> Result<(), String> {
         );
     }
 
-    // Outbound TLS clients (push, webhooks) use the process-default provider: the same pure-Rust graviola stack.
-    let _ = rustls_graviola::default_provider().install_default();
     let clock = aether_core::Clock::system();
     let svc = services::build(&cfg, clock.clone())?;
     match svc.store.kt_backfill().await {
@@ -138,7 +197,13 @@ async fn run(cfg: config::Config) -> Result<(), String> {
         Err(e) => return Err(format!("key-transparency backfill: {e}")),
     }
 
+    let (stop_tx, stop_rx) = watch::channel(false);
     let mut router = Router::new();
+    let source = cfg.replication.as_ref().map(|r| {
+        let s = replication::Source::new(svc.store.clone(), svc.blobs.clone(), &cfg, r, term, stop_rx.clone());
+        s.routes(&mut router);
+        s
+    });
     let store = svc.store.clone();
     let db_check: wellknown::Check = (
         "store",
@@ -166,7 +231,6 @@ async fn run(cfg: config::Config) -> Result<(), String> {
         ..net::Limits::default()
     };
 
-    let (stop_tx, stop_rx) = watch::channel(false);
     let mut quic_gauge = None;
     let quic = if cfg.http3 {
         let h3_limits = h3::Limits { max_connections: cfg.h3_max_connections, per_network, ..h3::Limits::default() };
@@ -187,6 +251,8 @@ async fn run(cfg: config::Config) -> Result<(), String> {
     let store = svc.store.clone();
     let fatal = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let fatal_set = fatal.clone();
+    let fenced = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let fenced_set = fenced.clone();
     tokio::spawn(async move {
         tokio::select! {
             () = wait_for_signal() => tracing::info!("shutting down"),
@@ -195,6 +261,15 @@ async fn run(cfg: config::Config) -> Result<(), String> {
                 // reopens it, repairing if needed, once there is room again.
                 tracing::error!("shutting down: the database failed an I/O operation and must be reopened");
                 fatal_set.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
+            () = async {
+                match peer {
+                    Some(p) => replication::fenced(p, term).await,
+                    None => std::future::pending().await,
+                }
+            } => {
+                tracing::error!("shutting down: the peer took over as the active gateway");
+                fenced_set.store(true, std::sync::atomic::Ordering::Relaxed);
             }
         }
         // Relay sessions close first (1000 "session closed") so in-flight connections drain promptly.
@@ -231,6 +306,7 @@ async fn run(cfg: config::Config) -> Result<(), String> {
             gateway: Some(gateway),
             turn: turn_handle,
             backup: backup_status,
+            replication: source.map(metrics::Replication::Active),
             started: std::time::Instant::now(),
         };
         serve_metrics(addr, sources, stop_rx.clone());
@@ -247,6 +323,10 @@ async fn run(cfg: config::Config) -> Result<(), String> {
     }
     // Every acknowledged write is made durable before the process exits.
     let closed = svc.store.close().await.map_err(|e| format!("close store: {e}"));
+    if fenced.load(std::sync::atomic::Ordering::Relaxed) {
+        replication::step_down(&cfg.data_dir).map_err(|e| format!("step down: {e}"))?;
+        return Err("the peer took over; exiting so the service manager restarts this box as the standby".into());
+    }
     if fatal.load(std::sync::atomic::Ordering::Relaxed) {
         return Err("database I/O failure (disk full?); exiting so the service manager restarts the gateway".into());
     }
@@ -266,6 +346,7 @@ async fn run_turn(cfg: config::Config) -> Result<(), String> {
             gateway: None,
             turn: Some(server.handle()),
             backup: None,
+            replication: None,
             started: std::time::Instant::now(),
         };
         serve_metrics(addr, sources, stop_rx.clone());
