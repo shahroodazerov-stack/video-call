@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="aether_nav_chats">चैट</string>
+    <string name="aether_nav_stories">स्टोरी</string>
+    <string name="aether_nav_calls">कॉल</string>
+    <string name="aether_nav_communities">समुदाय</string>
+    <plurals name="aether_unread_badge_description">
+        <item quantity="one">%d अपठित</item>
+        <item quantity="other">%d अपठित</item>
+    </plurals>
+    <string name="aether_badge_overflow">99+</string>
+    <string name="aether_audio_play">वॉइस संदेश चलाएँ</string>
+    <string name="aether_audio_pause">वॉइस संदेश रोकें</string>
+    <string name="aether_audio_speed">चलाने की गति %1$s</string>
+    <string name="aether_audio_scrubber">वॉइस संदेश की स्थिति</string>
+    <string name="aether_audio_recording">वॉइस संदेश रिकॉर्ड हो रहा है</string>
+    <string name="aether_net_offline">ऑफ़लाइन — कतार में</string>
+    <plurals name="aether_net_offline_queued">
+        <item quantity="one">ऑफ़लाइन — %d कतार में</item>
+        <item quantity="other">ऑफ़लाइन — %d कतार में</item>
+    </plurals>
+    <string name="aether_net_survival">2G सर्वाइवल मोड · ऑडियो अनुकूलित</string>
+    <string name="aether_net_connecting">कनेक्ट हो रहा है…</string>
+    <string name="aether_net_reconnecting">फिर से कनेक्ट हो रहा है…</string>
+    <string name="aether_sheet_handle">हैंडल, आकार बदलने के लिए दो बार टैप करें</string>
+    <string name="aether_sheet_dismiss">बंद करें</string>
+    <string name="aether_reaction_description">%1$s से प्रतिक्रिया दें</string>
+    <string name="aether_list_detail_empty">कोई बातचीत चुनें</string>
+    <string name="aether_lightbox_close">मीडिया व्यूअर बंद करें</string>
+    <string name="aether_open_settings">सेटिंग खोलें</string>
+</resources>
