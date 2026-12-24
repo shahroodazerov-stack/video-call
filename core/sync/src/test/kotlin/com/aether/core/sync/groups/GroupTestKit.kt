@@ -17,6 +17,10 @@ import com.aether.core.database.AetherDatabase
 import com.aether.core.database.entity.DeviceEntity
 import com.aether.core.database.entity.UserEntity
 import com.aether.core.database.model.OutboxKind
+import com.aether.core.database.prefs.AudienceRule
+import com.aether.core.database.prefs.AudienceSetting
+import com.aether.core.database.prefs.PrivacyPreferences
+import com.aether.core.database.prefs.PrivacySetting
 import com.aether.core.network.codec.FrameHeader
 import com.aether.core.network.codec.ZstdDictionaryCompressor
 import com.aether.core.network.codec.ZstdDictionarySource
@@ -430,6 +434,9 @@ class Device(val network: GroupNetwork, val name: String, val userId: String, de
         dispatchers = dispatchers,
     )
     var extraHandlers: Set<GroupEventHandler> = emptySet()
+
+    /** This account's "Add me to groups" setting. */
+    var groupAdds = AudienceRule.Everyone
     val applier by lazy {
         GroupEventApplier(
             db.groupDao(),
@@ -443,6 +450,13 @@ class Device(val network: GroupNetwork, val name: String, val userId: String, de
             scope,
             extraHandlers + AdminLogEventHandler(adminLog) + GroupInviteEventHandler(invites),
             db.messageDao(),
+            GroupAddPolicy(
+                db.userDao(),
+                db.dbMetaDao(),
+                { PrivacyPreferences(mapOf(PrivacySetting.GroupAdd to AudienceSetting(groupAdds))) },
+                { address },
+            ),
+            events,
         )
     }
     val inbound by lazy {

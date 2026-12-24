@@ -184,10 +184,9 @@ class GroupRepository(
         transaction {
             groups.create(ChatEntity(id = id, type = ChatType.GROUP, title = name, createdAt = at, updatedAt = at), group, members)
             notice(id, selfId, at, SystemEvent.GROUP_CREATED)
-            if (others.isNotEmpty()) {
-                val community = spec.communityId?.let { communities.get(it) }
-                events.send(id, others, GroupEvents.snapshot(group, members, selfId, spec.avatarJpeg, at.toEpochMilli(), community))
-            }
+            // Also with nobody else in it: this account's other devices learn about the group from the same event.
+            val community = spec.communityId?.let { communities.get(it) }
+            events.send(id, others, GroupEvents.snapshot(group, members, selfId, spec.avatarJpeg, at.toEpochMilli(), community))
         }
         if (others.isNotEmpty()) background("distribute") { distributor.refresh(id, others) }
         adminLog.ensureKey(id).wipe()
