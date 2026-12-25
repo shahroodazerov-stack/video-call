@@ -86,6 +86,10 @@ class FakePeerSession(val config: PeerSessionConfig) : PeerSession {
         videoSending = allowed
     }
 
+    override fun restartBandwidthEstimate() {
+        log += "restartEstimate"
+    }
+
     override fun applyAudio(opus: OpusParameters, profile: CallNetworkProfile) {
         lastOpus = opus
     }
