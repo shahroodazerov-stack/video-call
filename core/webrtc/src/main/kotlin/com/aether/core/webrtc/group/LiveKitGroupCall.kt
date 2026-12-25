@@ -343,14 +343,23 @@ class LiveKitGroupCall(
     private suspend fun onRoomEvent(event: RoomEvent) {
         when (event) {
             is RoomEvent.Reconnecting -> _state.update { it.copy(phase = GroupCallPhase.RECONNECTING) }
-            is RoomEvent.Reconnected -> _state.update { it.copy(phase = GroupCallPhase.CONNECTED) }
+            is RoomEvent.Reconnected -> {
+                _state.update { it.copy(phase = GroupCallPhase.CONNECTED) }
+                applySubscriptions()
+            }
             is RoomEvent.Disconnected -> {
                 _state.update { it.copy(phase = GroupCallPhase.ENDED) }
                 release()
                 return
             }
-            is RoomEvent.ParticipantConnected, is RoomEvent.ParticipantDisconnected -> rekey()
-            is RoomEvent.TrackPublished, is RoomEvent.TrackUnpublished -> applySubscriptions()
+            is RoomEvent.ParticipantConnected, is RoomEvent.ParticipantDisconnected -> {
+                applySubscriptions()
+                rekey()
+            }
+            // LiveKit reports no track that is published while it is still connecting, and `connect` returns before it is
+            // connected: look again then. It also ignores the quality of a video that has not arrived yet.
+            is RoomEvent.Connected, is RoomEvent.TrackPublished, is RoomEvent.TrackUnpublished, is RoomEvent.TrackSubscribed ->
+                applySubscriptions()
             is RoomEvent.ActiveSpeakersChanged ->
                 _state.update { s -> s.copy(activeSpeakers = event.speakers.mapNotNull { it.identity?.value }.toImmutableList()) }
             is RoomEvent.DataReceived -> onData(event)
