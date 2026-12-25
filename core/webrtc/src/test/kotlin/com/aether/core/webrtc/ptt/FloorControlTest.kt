@@ -64,6 +64,24 @@ class FloorControlTest {
     }
 
     @Test
+    fun `whoever joins while someone talks finds the floor taken`() {
+        val a = FloorControl("a")
+        repeat(2) {
+            a.press(0)
+            a.release(0)
+        }
+        a.press(0)
+        val eager = FloorControl("eager")
+        assertEquals(true, eager.press(900).transmit)
+        val late = FloorControl("late")
+        val keepalive = checkNotNull(a.tick(1_000).send)
+        assertEquals(false, eager.onMessage("a", keepalive, 1_000).transmit, "stops talking over the holder")
+        late.onMessage("a", keepalive, 1_000)
+        assertEquals("a", late.state.holder)
+        assertEquals(true, late.press(1_100).denied)
+    }
+
+    @Test
     fun `silent holder times out and long talks are cut`() {
         val a = FloorControl("a")
         val b = FloorControl("b")

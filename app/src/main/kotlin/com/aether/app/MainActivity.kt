@@ -16,7 +16,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -48,6 +47,7 @@ import com.aether.core.database.prefs.NotificationPreferencesRepository
 import com.aether.core.database.prefs.SecurityPreferencesRepository
 import com.aether.core.designsystem.input.IncognitoKeyboard
 import com.aether.core.designsystem.theme.AetherTheme
+import com.aether.core.designsystem.theme.prefs.ThemePreferences
 import com.aether.core.designsystem.theme.prefs.ThemePreferencesRepository
 import com.aether.core.webrtc.notification.CallIntents
 import com.aether.core.webrtc.notification.LockScreenCallWindow
@@ -83,8 +83,12 @@ class MainActivity :
     @Inject
     lateinit var savedMessages: SavedMessages
 
-    /** The person's own theme is on screen; until then the splash stays, so the default palette never flashes. */
-    private var themed = false
+    /**
+     * The person's own theme, null until it is read; the splash stays until then, so the default palette never flashes.
+     * The splash must wait for this value and not for a composition: while it holds the first draw the main thread is
+     * never idle, and a Compose test only starts composing once the launch has gone idle.
+     */
+    private val theme = MutableStateFlow<ThemePreferences?>(null)
 
     private val startup: StartupViewModel by viewModels()
     private val deepLink = MutableStateFlow<DeepLinkRequest?>(null)
@@ -93,7 +97,7 @@ class MainActivity :
         val splash = installSplashScreen()
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        splash.setKeepOnScreenCondition { startup.route.value == StartRoute.Pending || !themed }
+        splash.setKeepOnScreenCondition { startup.route.value == StartRoute.Pending || theme.value == null }
         if (savedInstanceState == null) handle(intent)
         // Recents-thumbnail privacy belongs to the app lock (Phase 053), which no settings screen enables yet; without
         // it, the legacy FLAG_SECURE fallback would block every screenshot on API < 33.
@@ -104,13 +108,13 @@ class MainActivity :
                 secureWindow.policy.collect { secureWindow.apply(this@MainActivity) }
             }
         }
+        lifecycleScope.launch { themePreferences.preferences.collect { theme.value = it } }
         setContent {
-            val theme by themePreferences.preferences.collectAsState(initial = null)
-            theme?.let { preferences ->
+            val current by theme.collectAsState()
+            current?.let { preferences ->
                 AetherTheme(preferences) {
                     AppAccessibility(accessibilityPreferences) { AppContent() }
                 }
-                SideEffect { themed = true }
             }
         }
     }

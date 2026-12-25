@@ -3,7 +3,7 @@ name: Security audit
 # Phase 189: static security audit, dependency vulnerability audit and the release-classpath hygiene check.
 on:
   push:
-    branches: ["**"]
+    branches: [main] # pull requests cover the other branches
   pull_request:
   workflow_dispatch:
   schedule:
@@ -33,6 +33,10 @@ jobs:
       - uses: gradle/actions/setup-gradle@v5
       - name: Audit script self-test
         run: python3 scripts/test_security_audit.py
+      - name: Store listing meets Google Play's limits and matches the app
+        run: |
+          python3 scripts/test_check_store_listing.py
+          python3 scripts/check_store_listing.py
       - name: Merge release manifest and lint :app
         env:
           # The release build refuses placeholder endpoints; the audit only needs a public HTTPS host to merge against.

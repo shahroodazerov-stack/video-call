@@ -132,6 +132,7 @@ func Run(ctx context.Context, cfg Config) Report {
 		{"turn credentials", r.turn},
 		{"call signalling A<->B", r.callSignal},
 		{"sfu room grant", r.room},
+		{"report a user", r.report},
 	}
 	var report Report
 	defer r.close()
@@ -663,6 +664,23 @@ func (r *runner) room(ctx context.Context) (string, error) {
 		return "", fmt.Errorf("join: %w", err)
 	}
 	return fmt.Sprintf("room %s granted, %d participants after join (SFU %s)", grant.Room, joined.Participants, grant.URL), nil
+}
+
+// report files a user report. Only the Rust gateway has the route (backend-rs/docs/contract, 09).
+func (r *runner) report(ctx context.Context) (string, error) {
+	id := ulid.New().String()
+	body := map[string]any{
+		"id": id, "reported_user": r.bob.user.String(), "reason": "spam", "context": "direct", "note": "smoke test",
+		"messages": []map[string]any{{"id": ulid.New().String(), "sent_at": time.Now().UnixMilli(), "kind": "text", "text": "buy now"}},
+	}
+	status, err := r.do(ctx, http.MethodPost, "/v1/reports", r.alice.token, body, nil, http.StatusCreated)
+	if status == http.StatusNotFound {
+		return "", skipError{"gateway takes no user reports"}
+	}
+	if err != nil {
+		return "", err
+	}
+	return "report " + id + " accepted", nil
 }
 
 // --- HTTP helpers ---
