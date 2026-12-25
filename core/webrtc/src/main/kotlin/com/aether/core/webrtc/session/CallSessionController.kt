@@ -176,7 +176,7 @@ class CallSessionController(
         if (state.value.phase != CallPhase.RINGING_LOCAL) return@launch
         val offer = pendingRemoteOffer ?: return@launch
         timeoutJob?.cancel()
-        val video = withVideo && state.value.videoCall && profile.allowsVideo
+        val video = withVideo && state.value.videoCall
         _state.update { it.copy(phase = CallPhase.CONNECTING, videoCall = video, localVideoEnabled = video) }
         val s = openSession()
         s.setRemoteOffer(offer)
@@ -567,6 +567,8 @@ class CallSessionController(
                 profile = newProfile
                 s.applyNetworkProfile(newProfile)
                 degradationMonitor.setProfile(newProfile)
+                // The camera may have been asked for while the network was too slow to start it.
+                if (newProfile.allowsVideo && state.value.localVideoEnabled) enableCamera(s, true)
             }
         }
         scope.launch { deps.audioRouting.state.collect(::onAudioRoutes) }
@@ -657,6 +659,7 @@ class CallSessionController(
         }
     }
 
+    /** On a network too slow for video the camera counts as on, shown as paused, and starts once the network allows it. */
     private suspend fun enableCamera(s: PeerSession, enabled: Boolean): Boolean {
         val ok = s.setCameraEnabled(enabled && profile.allowsVideo)
         val on = enabled && ok

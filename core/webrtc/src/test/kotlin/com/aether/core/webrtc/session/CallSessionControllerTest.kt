@@ -323,6 +323,25 @@ class CallSessionControllerTest {
     }
 
     @Test
+    fun `a video call answered on a slow network stays one and gets its camera later`() = callTest {
+        network.profile.value = CallNetworkProfile.SURVIVAL_2G
+        val c = controller(CallDirectionKind.INCOMING, video = true)
+        c.ring(offer(video = true))
+        runCurrent()
+        c.answer(withVideo = true)
+        runCurrent()
+        assertTrue(c.state.value.videoCall)
+        assertTrue("answer(video=true)" in factory.last.log)
+        assertFalse(factory.last.cameraOn)
+
+        network.profile.value = CallNetworkProfile.STANDARD_4G
+        runCurrent()
+        assertTrue(factory.last.cameraOn)
+        c.hangUp()
+        runCurrent()
+    }
+
+    @Test
     fun `remote ice restart is answered`() = callTest {
         val c = connectOutgoing(video = false)
         c.onSignal(signal { setIceRestart(CallSignal.IceRestartOffer.newBuilder().setSdp("restart-offer")) })

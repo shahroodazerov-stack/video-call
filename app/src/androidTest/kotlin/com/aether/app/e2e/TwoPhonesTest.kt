@@ -43,9 +43,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import livekit.org.webrtc.RTCStatsReport
+import livekit.org.webrtc.VideoSink
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -403,6 +405,36 @@ class TwoPhonesTest {
         // The receipt leaves before the stage ends; on a slow connection it first waits for others to go with.
         within("the receipt to leave") { app.outbox().pendingCount.first { it == 0 } }
         return message
+    }
+
+    /** A video call: whoever has seen the other's picture mutes, and nobody hangs up before both have. */
+    @Test
+    fun s2_video() = stage {
+        load()
+        if (isAnna) {
+            app.calls().startCall(peerId().toBytes(), video = true).join()
+        } else {
+            val ringing = within("the phone to ring") { call { it.phase == CallPhase.RINGING_LOCAL } }
+            assertTrue("a voice call came in", ringing.videoCall)
+            app.calls().answer(ringing.callId, withVideo = true)
+        }
+        within("the call to connect") { call { it.phase == CallPhase.CONNECTED } }
+        val call = checkNotNull(app.calls().activeCall.value)
+        val seen = CompletableDeferred<Unit>()
+        val sink = VideoSink { seen.complete(Unit) }
+        val picture = within("the other's video track") { call.videoTracks.mapNotNull { it.remote }.first() }
+        picture.addSink(sink)
+        try {
+            withTimeout(STEP_MS) { seen.await() }
+        } catch (e: TimeoutCancellationException) {
+            throw AssertionError("$role: no picture arrived: ${call.state.value}", e)
+        }
+        call.setMuted(true)
+        within("the other side to see us") { call { it.remoteMuted } }
+        picture.removeSink(sink)
+        delay(SETTLE_MS)
+        if (isAnna) app.calls().hangUp(call.state.value.callId)
+        within("the call to end") { ended() }
     }
 
     private suspend fun placeCall() {
