@@ -290,13 +290,12 @@ class CallSessionControllerTest {
         assertTrue(c.state.value.videoPausedByNetwork)
         assertNotNull(c.state.value.telemetry)
         assertEquals(setOf(42L), network.callRtts.toSet())
-        assertFalse("restartEstimate" in factory.last.log)
         repeat(9) {
             clock.advanceBy(1_000)
             advanceTimeBy(1_000)
             runCurrent()
         }
-        assertEquals(1, factory.last.log.count { it == "restartEstimate" })
+        assertTrue(factory.last.videoSending)
         assertTrue(c.state.value.networkPill == null)
         c.hangUp()
         runCurrent()

@@ -3,6 +3,8 @@ package com.aether.app.e2e
 import android.Manifest
 import android.content.Context
 import android.os.Bundle
+import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import android.util.Base64
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -28,6 +30,7 @@ import com.aether.core.sync.groups.NewGroup
 import com.aether.core.webrtc.group.GroupCallPhase
 import com.aether.core.webrtc.group.TileViewport
 import com.aether.core.webrtc.session.CallPhase
+import com.aether.core.webrtc.session.CallSessionController
 import com.aether.core.webrtc.session.CallUiState
 import com.aether.feature.settings.backup.BackupOutcome
 import com.aether.feature.settings.backup.RestoreOutcome
@@ -47,8 +50,10 @@ import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import livekit.org.webrtc.RTCStatsReport
+import livekit.org.webrtc.VideoFrame
 import livekit.org.webrtc.VideoSink
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -411,6 +416,48 @@ class TwoPhonesTest {
     @Test
     fun s2_video() = stage {
         load()
+        val call = videoCall()
+        awaitPicture(call)
+        call.setMuted(true)
+        within("the other side to see us") { call { it.remoteMuted } }
+        delay(SETTLE_MS)
+        if (isAnna) app.calls().hangUp(call.state.value.callId)
+        within("the call to end") { ended() }
+    }
+
+    /** Anna's connection turns bad in a video call: her video pauses, the call goes on, and the video comes back by itself. */
+    @Test
+    fun s2_weakLink() = stage {
+        load()
+        val call = videoCall()
+        val pictures = awaitPicture(call)
+        call.setMuted(true)
+        within("the other side to see us") { call { it.remoteMuted } }
+        if (isAnna) {
+            try {
+                limitUplink(on = true)
+                awaitVideo(call, paused = true)
+                delay(WEAK_MS)
+                assertEquals("the call goes on", CallPhase.CONNECTED, call.state.value.phase)
+            } finally {
+                limitUplink(on = false)
+            }
+            awaitVideo(call, paused = false)
+            delay(STEADY_MS)
+            assertFalse("video stays on: ${call.state.value}", call.state.value.videoPausedByNetwork)
+            call.setMuted(false)
+            within("the other side to see us again") { call { !it.remoteMuted } }
+            app.calls().hangUp(call.state.value.callId)
+        } else {
+            within("the other side's video to come back", STAGE_MS) { call { !it.remoteMuted } }
+            assertTrue("the picture stopped: ${pictures.longestGapMs} ms", pictures.longestGapMs >= WEAK_MS)
+            assertTrue("the picture is back: ${pictures.sinceLastMs} ms ago", pictures.sinceLastMs < SETTLE_MS)
+            call.setMuted(false)
+        }
+        within("the call to end") { ended() }
+    }
+
+    private suspend fun videoCall(): CallSessionController {
         if (isAnna) {
             app.calls().startCall(peerId().toBytes(), video = true).join()
         } else {
@@ -419,22 +466,55 @@ class TwoPhonesTest {
             app.calls().answer(ringing.callId, withVideo = true)
         }
         within("the call to connect") { call { it.phase == CallPhase.CONNECTED } }
-        val call = checkNotNull(app.calls().activeCall.value)
-        val seen = CompletableDeferred<Unit>()
-        val sink = VideoSink { seen.complete(Unit) }
-        val picture = within("the other's video track") { call.videoTracks.mapNotNull { it.remote }.first() }
-        picture.addSink(sink)
+        return checkNotNull(app.calls().activeCall.value)
+    }
+
+    private suspend fun awaitPicture(call: CallSessionController): Pictures {
+        val pictures = Pictures()
+        within("the other's video track") { call.videoTracks.mapNotNull { it.remote }.first() }.addSink(pictures)
         try {
-            withTimeout(STEP_MS) { seen.await() }
+            withTimeout(STEP_MS) { pictures.first.await() }
         } catch (e: TimeoutCancellationException) {
             throw AssertionError("$role: no picture arrived: ${call.state.value}", e)
         }
-        call.setMuted(true)
-        within("the other side to see us") { call { it.remoteMuted } }
-        picture.removeSink(sink)
-        delay(SETTLE_MS)
-        if (isAnna) app.calls().hangUp(call.state.value.callId)
-        within("the call to end") { ended() }
+        return pictures
+    }
+
+    private suspend fun awaitVideo(call: CallSessionController, paused: Boolean) = try {
+        withTimeout(STEP_MS) { call.state.first { it.videoPausedByNetwork == paused } }
+    } catch (e: TimeoutCancellationException) {
+        throw AssertionError("$role: video not ${if (paused) "paused" else "back"}: ${call.state.value}", e)
+    }
+
+    /** When the other's pictures arrive. */
+    private class Pictures : VideoSink {
+        val first = CompletableDeferred<Unit>()
+
+        @Volatile private var last = 0L
+
+        @Volatile var longestGapMs = 0L
+            private set
+        val sinceLastMs get() = SystemClock.elapsedRealtime() - last
+
+        override fun onFrame(frame: VideoFrame) {
+            val now = SystemClock.elapsedRealtime()
+            if (last != 0L) longestGapMs = maxOf(longestGapMs, now - last)
+            last = now
+            first.complete(Unit)
+        }
+    }
+
+    /** Lets this phone send next to nothing. Needs the root shell the script switches on. */
+    private fun limitUplink(on: Boolean) {
+        val change = if (on) "replace dev %s root netem rate 50kbit limit 10" else "del dev %s root"
+        listOf("wlan0", "eth0").forEach { shell("tc qdisc ${change.format(it)}") }
+        val now = shell("tc qdisc show")
+        assertEquals("network limit: $now", on, "netem" in now)
+    }
+
+    private fun shell(command: String): String {
+        val output = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command)
+        return ParcelFileDescriptor.AutoCloseInputStream(output).bufferedReader().use { it.readText() }
     }
 
     private suspend fun placeCall() {
@@ -488,6 +568,10 @@ class TwoPhonesTest {
         const val POLL_MS = 500L
         const val SETTLE_MS = 3_000L
         const val TALK_MS = 4_000L
+        const val WEAK_MS = 5_000L
+
+        /** Longer than a retry of the video that fails. */
+        const val STEADY_MS = 20_000L
         const val UNANSWERED_CALL_MS = 5_000L
         const val RETRIES = 20
         const val LATEST = 50

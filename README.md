@@ -251,7 +251,7 @@ A push carries no content: it only wakes the app, which then fetches and decrypt
 | Workflow | What it runs |
 |---|---|
 | `android.yml` (every push) | Module boundaries, ktlint, detekt, Android Lint, unit and screenshot tests, `assembleDebug`; an API 34 x86_64 emulator running `connectedDebugAndroidTest` for every module (SQLCipher encryption and crash recovery, Keystore, real-codec media, `LaunchSmokeTest`, StrictMode compliance, LeakCanary memory stress); Go `vet`, `test -race` and `docker compose config`. |
-| `two-phones.yml` (every push) | Two installs of the app on two emulators against the Rust gateway: sign-up, texting with ticks, calls both ways, a message and a missed call while the app is not running, and moving to a new phone with a backup. |
+| `two-phones.yml` (every push) | Two installs of the app on two emulators against the Rust gateway: sign-up, texting with ticks, calls both ways, a video call that survives a bad connection, a message and a missed call while the app is not running, and moving to a new phone with a backup. |
 | `benchmark.yml` | Baseline and startup profile generation, startup / scroll / idle-memory macrobenchmarks with budget checks, Doze and battery audit (API 34 emulator). |
 | `chaos.yml` | The 2G chaos suite against an in-process gateway and against the docker stack. |
 | `e2e-stack.yml` | `docker compose up`, migrations and the end-to-end smoke test. |

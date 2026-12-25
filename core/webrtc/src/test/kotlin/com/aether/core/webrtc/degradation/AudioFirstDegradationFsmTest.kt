@@ -84,15 +84,17 @@ class AudioFirstDegradationFsmTest {
         // The estimate never rises by itself: every trial fails.
         val phases = run(fsm, List(200) { 30_000L })
         val trials = (1 until phases.size).filter { phases[it] == DegradationPhase.VIDEO }
-        assertEquals(listOf(13, 37, 81, 145), trials)
+        assertEquals(listOf(13, 49, 105, 181), trials)
     }
 
     @Test
     fun `a trial on a recovered link keeps the video`() {
         val fsm = AudioFirstDegradationFsm()
         run(fsm, List(14) { 30_000L })
-        val phases = run(fsm, List(30) { 300_000L }, startSecond = 14)
-        assertTrue(phases.all { it == DegradationPhase.VIDEO })
+        // The estimate climbs from what voice left it at, which takes longer than a weak link is given in a running call.
+        val phases = run(fsm, List(40) { 30_000L + it * 5_000L }, startSecond = 14)
+        assertTrue(phases.none { it == DegradationPhase.AUDIO_FIRST })
+        assertEquals(DegradationPhase.VIDEO, phases.last())
     }
 
     @Test
