@@ -1,6 +1,7 @@
 package com.aether.core.webrtc.session
 
 import android.telecom.DisconnectCause
+import com.aether.core.webrtc.audio.AudioRoute
 import com.aether.core.webrtc.notification.CallForegroundController
 import com.aether.core.webrtc.notification.CallNotificationModel
 import com.aether.core.webrtc.notification.CallRinger
@@ -8,6 +9,7 @@ import com.aether.core.webrtc.telecom.PhoneAccountRegistrar
 import com.aether.core.webrtc.telecom.TelecomCallInfo
 import com.aether.core.webrtc.telecom.TelecomCallPlacer
 import com.aether.core.webrtc.telecom.TelecomCallRegistry
+import com.aether.core.webrtc.telecom.endpoint
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -17,9 +19,12 @@ interface CallSystemIntegration {
     fun placeOutgoing(info: TelecomCallInfo): Boolean
     fun markActive(callId: String)
     fun markVideo(callId: String, video: Boolean)
+
+    /** Tells Telecom where the call plays; it owns the route of its calls and would otherwise switch back to its own. */
+    fun setAudioRoute(callId: String, route: AudioRoute)
     fun markDisconnected(callId: String, reason: CallEndReason)
     fun showNotification(model: CallNotificationModel)
-    fun clearNotification()
+    fun clearNotification(callId: String)
     fun startRinging()
     fun stopRinging()
 
@@ -43,6 +48,8 @@ data class EndedCall(
     val connectedAtMillis: Long?,
     val endedAtMillis: Long,
     val quality: CallQualitySummary,
+    /** It asked into a group call. */
+    val group: Boolean = false,
 )
 
 @Singleton
@@ -65,9 +72,13 @@ class AndroidCallSystemIntegration @Inject constructor(
         registry.connection(callId)?.setVideo(video)
     }
 
+    override fun setAudioRoute(callId: String, route: AudioRoute) {
+        registry.requestRoute(callId, route.endpoint)
+    }
+
     override fun markDisconnected(callId: String, reason: CallEndReason) {
         val cause = when (reason) {
-            CallEndReason.HANGUP_LOCAL, CallEndReason.CANCELLED -> DisconnectCause.LOCAL
+            CallEndReason.HANGUP_LOCAL, CallEndReason.CANCELLED, CallEndReason.MOVED -> DisconnectCause.LOCAL
             CallEndReason.HANGUP_REMOTE -> DisconnectCause.REMOTE
             CallEndReason.DECLINED -> DisconnectCause.REJECTED
             CallEndReason.BUSY -> DisconnectCause.BUSY
@@ -80,7 +91,7 @@ class AndroidCallSystemIntegration @Inject constructor(
 
     override fun showNotification(model: CallNotificationModel) = foreground.show(model)
 
-    override fun clearNotification() = foreground.stop()
+    override fun clearNotification(callId: String) = foreground.stop(callId)
 
     override fun startRinging() = ringer.start()
 

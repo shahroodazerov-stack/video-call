@@ -70,8 +70,16 @@ sealed interface AetherDestination {
 
     // --- :feature:calls ---
     @Serializable data object CallHistory : AetherDestination
-    @Serializable data class ActiveCall(val callId: String) : AetherDestination
+
+    /** [answer]: the user pressed Answer in the notification, so the screen picks up. */
+    @Serializable data class ActiveCall(val callId: String, val answer: Boolean = false) : AetherDestination
     @Serializable data class StartCall(val chatId: String, val video: Boolean) : AetherDestination
+
+    /** Makes a link that others join a call with. */
+    @Serializable data object NewCallLink : AetherDestination
+
+    /** Someone opened a [CallLink]: shows whose it is and asks before joining. */
+    @Serializable data class JoinCallLink(val token: String, val key: String) : AetherDestination
     @Serializable data class PushToTalk(val chatId: String) : AetherDestination
 
     // --- :feature:stories ---

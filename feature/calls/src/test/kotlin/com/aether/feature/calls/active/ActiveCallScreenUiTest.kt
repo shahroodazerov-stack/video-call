@@ -8,6 +8,7 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.webrtc.audio.ns.NoiseSuppressionMode
@@ -57,6 +58,7 @@ class ActiveCallScreenUiTest {
         onShareScreen = { events += "share" },
         onStopSharing = { events += "stopShare" },
         onWatchTogether = { events += "watch" },
+        onAddPerson = { events += "add" },
     )
 
     private fun show(model: CallScreenUiModel, captions: CaptionsUiModel = CaptionsUiModel(), inPip: Boolean = false) {
@@ -139,10 +141,11 @@ class ActiveCallScreenUiTest {
         show(CallScreenMapper.map(callState(), 0))
         rule.onNodeWithTag(CallTestTags.SHARE_SCREEN).performClick()
         rule.onNodeWithTag(CallTestTags.WATCH).performClick()
-        rule.onNodeWithTag(CallTestTags.CAPTIONS).performClick()
+        rule.onNodeWithTag(CallTestTags.ADD).performScrollTo().performClick()
+        rule.onNodeWithTag(CallTestTags.CAPTIONS).performScrollTo().performClick()
         rule.onNodeWithTag(CallTestTags.MUTE).performClick()
         rule.onNodeWithTag(CallTestTags.HANG_UP).performClick()
-        assertEquals(listOf("share", "watch", "captions", "mute", "hangUp"), events)
+        assertEquals(listOf("share", "watch", "add", "captions", "mute", "hangUp"), events)
     }
 
     @Test

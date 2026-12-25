@@ -183,6 +183,10 @@ class WebRtcPeerSession(
         audioTrack.setEnabled(enabled)
     }
 
+    override fun setPlaybackEnabled(enabled: Boolean) {
+        pc.receivers.mapNotNull { it.track() as? AudioTrack }.forEach { it.setEnabled(enabled) }
+    }
+
     override suspend fun setCameraEnabled(enabled: Boolean): Boolean {
         if (!enabled) {
             stopCamera()

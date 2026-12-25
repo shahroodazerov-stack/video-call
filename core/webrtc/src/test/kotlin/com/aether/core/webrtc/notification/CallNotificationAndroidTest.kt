@@ -139,7 +139,9 @@ class CallNotificationAndroidTest {
 
         controller.onForegroundStarted(CallServiceTypes.PHONE_CALL or CallServiceTypes.MEDIA_PROJECTION)
         assertTrue(controller.awaitMediaProjectionType(timeoutMs = 10))
-        controller.stop()
+        controller.stop("the call before")
+        assertEquals(CallNotificationKind.ONGOING, controller.current.value?.kind)
+        controller.stop("call-1")
         assertNull(controller.current.value)
         assertFalse(controller.awaitMediaProjectionType(timeoutMs = 10))
         assertEquals(CallForegroundService::class.java.name, app.nextStoppedService.component?.className)
@@ -175,7 +177,7 @@ class CallNotificationAndroidTest {
         controller.show(model(CallNotificationKind.INCOMING))
         assertEquals(CallForegroundService::class.java.name, app.nextStartedService.component?.className)
         // Ringing is cancelled before the service ran: stopping it now would crash the app, so it stops itself.
-        controller.stop()
+        controller.stop("call-1")
         assertNull(app.nextStoppedService)
         val service = Robolectric.buildService(CallForegroundService::class.java, Intent()).create().startCommand(0, 1).get()
         val shadow = shadowOf(service)
@@ -187,7 +189,7 @@ class CallNotificationAndroidTest {
         // With the start handled, a later call stops its running service directly again.
         controller.show(model(CallNotificationKind.ONGOING))
         Robolectric.buildService(CallForegroundService::class.java, Intent()).create().startCommand(0, 2).get()
-        controller.stop()
+        controller.stop("call-1")
         assertEquals(CallForegroundService::class.java.name, app.nextStoppedService.component?.className)
     }
 }

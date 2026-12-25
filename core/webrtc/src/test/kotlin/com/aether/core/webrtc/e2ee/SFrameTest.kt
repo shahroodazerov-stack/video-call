@@ -99,6 +99,19 @@ class SFrameTest {
     }
 
     @Test
+    fun `media keys of a call link are of no use without the link`() {
+        val linkKey = ByteArray(32) { 9 }
+        val alice = CallMediaKeyRing("alice", linkKey)
+        val bob = CallMediaKeyRing("bob", linkKey)
+        val intruder = CallMediaKeyRing("server")
+        val sent = alice.rotateLocal()
+        listOf(bob, intruder).forEach { it.installRemote("alice", sent.keyIndex, sent.material) }
+        val used = alice.ratchetLocal().material
+        assertArrayEquals(used, bob.ratchetRemote("alice")!!.material)
+        assertFalse(used.contentEquals(intruder.ratchetRemote("alice")!!.material))
+    }
+
+    @Test
     fun `key ring ratchet is one-way and deterministic for both sides`() {
         val alice = CallMediaKeyRing("alice")
         val bob = CallMediaKeyRing("bob")

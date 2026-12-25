@@ -26,7 +26,20 @@ enum class CallPhase {
     ENDED,
 }
 
-enum class CallEndReason { HANGUP_LOCAL, HANGUP_REMOTE, DECLINED, BUSY, NO_ANSWER, FAILED, ANSWERED_ELSEWHERE, MISSED, CANCELLED }
+enum class CallEndReason {
+    HANGUP_LOCAL,
+    HANGUP_REMOTE,
+    DECLINED,
+    BUSY,
+    NO_ANSWER,
+    FAILED,
+    ANSWERED_ELSEWHERE,
+    MISSED,
+    CANCELLED,
+
+    /** Goes on in a call room on this device. */
+    MOVED,
+}
 
 enum class CameraFacing {
     FRONT,
@@ -76,6 +89,8 @@ data class CallUiState(
     val remoteVideoActive: Boolean,
     val micMuted: Boolean = false,
     val remoteMuted: Boolean = false,
+    /** The peer put us on hold (it took another call). */
+    val remoteOnHold: Boolean = false,
     val audioRoute: AudioRoute? = null,
     val availableAudioRoutes: ImmutableList<AudioRoute> = persistentListOf(),
     val audioRouteName: String? = null,
@@ -92,6 +107,8 @@ data class CallUiState(
     val lastHandoverBlipMs: Long? = null,
     /** We are presenting our screen (drives the floating red "Stop sharing" pill). */
     val screenSharing: Boolean = false,
+    /** Someone could not be added to the call. */
+    val addFailed: Boolean = false,
     val endReason: CallEndReason? = null,
 ) {
     val isActive: Boolean get() = phase != CallPhase.ENDED

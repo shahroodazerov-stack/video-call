@@ -11,16 +11,20 @@ import com.aether.core.database.model.CallOutcome
 import com.aether.core.database.model.CallType
 import com.aether.core.database.relation.CallLogWithPeer
 import com.aether.core.webrtc.history.CallQualityGrade
+import com.aether.core.webrtc.pip.OngoingCallBanner
 import com.aether.core.webrtc.session.CallPhase
 import com.aether.feature.calls.testing.FakeHistorySource
 import com.aether.feature.calls.testing.FakeOneToOneEngine
 import com.aether.feature.calls.testing.MainDispatcherExtension
 import com.aether.feature.calls.testing.callState
+import io.mockk.every
+import io.mockk.mockk
 import java.time.Instant
 import java.time.ZoneId
 import java.util.Locale
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
@@ -40,6 +44,7 @@ class CallHistoryViewModelTest {
 
     private val now = 1_700_000_000_000L
     private val utc = ZoneId.of("UTC")
+    private val ongoing = mockk<OngoingCallBanner> { every { banner } returns flowOf(null) }
     private val lanes get() = SingleAetherDispatchers(main.dispatcher)
 
     @Test
@@ -80,7 +85,7 @@ class CallHistoryViewModelTest {
             CallLogWithPeer(log("01HX0000000000000000000002", CallOutcome.MISSED), user("Bea")),
         )
         val source = FakeHistorySource(rows, unread = 1)
-        val vm = CallHistoryViewModel(source, FakeOneToOneEngine(), FakeClock(now), lanes)
+        val vm = CallHistoryViewModel(source, FakeOneToOneEngine(), FakeClock(now), lanes, ongoing)
         backgroundScope.launch { vm.unreadMissed.collect {} }
         advanceUntilIdle()
         assertEquals(1, source.markedRead)
@@ -97,24 +102,12 @@ class CallHistoryViewModelTest {
         val entry = log("01HX0000000000000000000001", CallOutcome.MISSED)
         val source = FakeHistorySource(listOf(CallLogWithPeer(entry, user("Alex"))))
         source.onCallBack = { engine.state.value = callState(CallPhase.CALLING) }
-        val vm = CallHistoryViewModel(source, engine, FakeClock(now), lanes)
+        val vm = CallHistoryViewModel(source, engine, FakeClock(now), lanes, ongoing)
         val row = CallHistoryViewModel.row(CallLogWithPeer(entry, user("Alex")), now, utc, Locale.US)
         vm.callBack(row)
         runCurrent()
         assertEquals("c0ffee", vm.openCallEvents.first())
         assertEquals(listOf(entry), source.calledBack)
-    }
-
-    @Test
-    fun bannerFollowsTheOngoingCall() = runTest(main.dispatcher) {
-        val engine = FakeOneToOneEngine()
-        val vm = CallHistoryViewModel(FakeHistorySource(emptyList()), engine, FakeClock(now + 61_000), lanes)
-        backgroundScope.launch { vm.banner.collect {} }
-        runCurrent()
-        assertNull(vm.banner.value)
-        engine.state.value = callState(connectedAt = now)
-        runCurrent()
-        assertEquals("1:01", vm.banner.value?.status)
     }
 
     private fun user(name: String) =

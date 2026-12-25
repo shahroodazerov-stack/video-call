@@ -14,8 +14,10 @@ import com.aether.core.network.transport.RawTestCodec
 import com.aether.core.network.transport.TransportException
 import com.aether.core.network.transport.TransportKind
 import com.aether.core.network.transport.TransportUnauthorizedException
+import com.aether.core.proto.wire.CallSignal
 import com.aether.core.proto.wire.ClientFrame
 import com.aether.core.proto.wire.ServerError
+import com.aether.core.proto.wire.ServerFrame
 import com.aether.core.proto.wire.pong
 import com.aether.core.proto.wire.serverError
 import com.aether.core.proto.wire.serverFrame
@@ -117,6 +119,18 @@ class RelayClientTest {
         connectivity.switchTo(FakeConnectivity.wifi(1))
         assertEquals(1, reply.await().receipt.messageId.byteAt(0).toInt())
         assertEquals(ConnectionState.Connected(TransportKind.LOCAL), relay.state.value)
+    }
+
+    @Test
+    fun `a call that arrives before anyone listens is kept`() = runTest {
+        val gateway = ScriptedGateway(backgroundScope)
+        val relay = client(gateway, FakeConnectivity(FakeConnectivity.wifi(1)))
+        relay.start(backgroundScope)
+        runCurrent()
+        val ringing = CallSignal.newBuilder().setCallId(ByteString.copyFromUtf8("call-1")).build()
+        gateway.pipes.single().server.send(RawTestCodec.encodeServer(ServerFrame.newBuilder().setCall(ringing).build()))
+        runCurrent()
+        assertEquals(ringing, relay.calls.first().call)
     }
 
     @Test

@@ -40,6 +40,17 @@ jobs:
       - name: Build the gateway
         working-directory: backend-rs
         run: cargo build --release --locked -p aether-server
+      - name: Get a LiveKit server
+        env:
+          # The version docker-compose.yml runs; sum from the release's checksums.txt.
+          LIVEKIT_VERSION: 1.8.4
+          LIVEKIT_SHA256: b660f4a72fe493e7c2a27861c403fba3d8c8fec4ce5e223515b26850c24d2dae
+        run: |
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/livekit.tgz" \
+            "https://github.com/livekit/livekit/releases/download/v$LIVEKIT_VERSION/livekit_${LIVEKIT_VERSION}_linux_amd64.tar.gz"
+          echo "$LIVEKIT_SHA256  $RUNNER_TEMP/livekit.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/livekit.tgz" -C "$RUNNER_TEMP" livekit-server
+          sudo apt-get update -qq && sudo apt-get install -y -qq socat
       - name: Build the app and its test
         run: scripts/gradle_retry.sh :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Enable KVM
@@ -72,6 +83,7 @@ jobs:
       - name: Run
         env:
           TWO_PHONES_LOGS: ${{ runner.temp }}/two-phones
+          LIVEKIT_SERVER: ${{ runner.temp }}/livekit-server
         run: scripts/run_two_phones.sh emulator-5554 emulator-5556
       - name: Upload logs
         if: always()

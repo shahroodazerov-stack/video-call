@@ -22,6 +22,9 @@ class TelecomCallRegistry @Inject constructor() {
     private val infos = ConcurrentHashMap<String, TelecomCallInfo>()
     private val connections = ConcurrentHashMap<String, AetherConnection>()
 
+    /** Routes chosen before Telecom created the connection. */
+    private val routes = ConcurrentHashMap<String, TelecomAudioEndpoint>()
+
     fun prepare(info: TelecomCallInfo) {
         infos[info.callId] = info
     }
@@ -30,6 +33,13 @@ class TelecomCallRegistry @Inject constructor() {
 
     internal fun attach(callId: String, connection: AetherConnection) {
         connections[callId] = connection
+        routes.remove(callId)?.let(connection::requestRoute)
+    }
+
+    /** Moves the call's audio in Telecom, which may still be creating the connection. */
+    fun requestRoute(callId: String, route: TelecomAudioEndpoint) {
+        if (infos.containsKey(callId)) routes[callId] = route
+        connections[callId]?.let { connection -> routes.remove(callId)?.let(connection::requestRoute) }
     }
 
     fun connection(callId: String): AetherConnection? = connections[callId]
@@ -37,6 +47,7 @@ class TelecomCallRegistry @Inject constructor() {
     internal fun remove(callId: String) {
         connections.remove(callId)
         infos.remove(callId)
+        routes.remove(callId)
     }
 
     val activeCallIds: Set<String> get() = connections.keys.toSet()
