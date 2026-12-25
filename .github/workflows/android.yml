@@ -2,7 +2,7 @@ name: Aether CI
 
 on:
   push:
-    branches: ["**"]
+    branches: [main] # pull requests cover the other branches
   pull_request:
   workflow_dispatch:
 
@@ -14,8 +14,9 @@ concurrency:
 
 env:
   GRADLE_OPTS: -Dorg.gradle.daemon=false
-  # The Robolectric Android runtime for `@Config(sdk = [35])` with the Robolectric version in libs.versions.toml.
-  ROBOLECTRIC_RUNTIME: 15-robolectric-12650502-i7
+  # The Android runtimes of the Robolectric version in libs.versions.toml: 15 for tests with `@Config(sdk = [35])`,
+  # 16 (the targetSdk) for the others.
+  ROBOLECTRIC_RUNTIMES: 15-robolectric-13954326-i7 16-robolectric-13921718-i7
 
 jobs:
   build-and-unit-test:
@@ -41,23 +42,24 @@ jobs:
         uses: actions/cache@v5
         with:
           path: ~/.m2/repository/org/robolectric/android-all-instrumented
-          key: robolectric-${{ env.ROBOLECTRIC_RUNTIME }}
+          key: robolectric-${{ env.ROBOLECTRIC_RUNTIMES }}
       - name: Prefetch Robolectric runtime
         if: steps.robolectric-cache.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
-          v="$ROBOLECTRIC_RUNTIME"
-          dir="$HOME/.m2/repository/org/robolectric/android-all-instrumented/$v"
-          path="org/robolectric/android-all-instrumented/$v/android-all-instrumented-$v"
-          mkdir -p "$dir"
-          # Google's Central mirror first (Central itself rate-limits runners with 429), Central as the fallback.
-          for ext in pom pom.sha512 jar jar.sha512; do
-            out="$dir/android-all-instrumented-$v.$ext"
-            curl -fsSL --retry 4 --retry-all-errors --retry-delay 10 -o "$out" \
-              "https://maven-central.storage-download.googleapis.com/maven2/$path.$ext" ||
-              curl -fsSL --retry 8 --retry-all-errors --retry-delay 15 -o "$out" "https://repo1.maven.org/maven2/$path.$ext"
+          for v in $ROBOLECTRIC_RUNTIMES; do
+            dir="$HOME/.m2/repository/org/robolectric/android-all-instrumented/$v"
+            path="org/robolectric/android-all-instrumented/$v/android-all-instrumented-$v"
+            mkdir -p "$dir"
+            # Google's Central mirror first (Central itself rate-limits runners with 429), Central as the fallback.
+            for ext in pom pom.sha512 jar jar.sha512; do
+              out="$dir/android-all-instrumented-$v.$ext"
+              curl -fsSL --retry 4 --retry-all-errors --retry-delay 10 -o "$out" \
+                "https://maven-central.storage-download.googleapis.com/maven2/$path.$ext" ||
+                curl -fsSL --retry 8 --retry-all-errors --retry-delay 15 -o "$out" "https://repo1.maven.org/maven2/$path.$ext"
+            done
+            echo "$(cat "$dir/android-all-instrumented-$v.jar.sha512")  $dir/android-all-instrumented-$v.jar" | sha512sum -c -
           done
-          echo "$(cat "$dir/android-all-instrumented-$v.jar.sha512")  $dir/android-all-instrumented-$v.jar" | sha512sum -c -
       - name: Unit tests
         run: scripts/gradle_retry.sh testDebugUnitTest :core:common:test :core:proto:test --continue
       - name: Core coverage gate (line coverage of :core:* >= 85%)
@@ -87,7 +89,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [34]
+        api: [34, 36]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5

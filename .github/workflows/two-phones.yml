@@ -4,7 +4,7 @@ name: Two phones
 # calls that arrive while the app is not running, and moving to a new phone with a backup (scripts/run_two_phones.sh).
 on:
   push:
-    branches: ["**"]
+    branches: [main] # pull requests cover the other branches
     paths-ignore: ["**/*.md", "docs/**", "store/**"]
   pull_request:
     paths-ignore: ["**/*.md", "docs/**", "store/**"]
