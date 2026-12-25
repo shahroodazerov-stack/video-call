@@ -273,6 +273,7 @@ class CallSessionControllerTest {
             second++
             CallStatsSample(
                 timestampMs = 0,
+                roundTripTimeMs = 42.0,
                 availableOutgoingBitrateBps = 40_000,
                 packetsSent = second * 50,
                 audioBytesSent = second * 1_000,
@@ -288,6 +289,7 @@ class CallSessionControllerTest {
         assertEquals(DegradationState.PILL_WEAK_SIGNAL, c.state.value.networkPill)
         assertTrue(c.state.value.videoPausedByNetwork)
         assertNotNull(c.state.value.telemetry)
+        assertEquals(setOf(42L), network.callRtts.toSet())
         c.hangUp()
         runCurrent()
     }

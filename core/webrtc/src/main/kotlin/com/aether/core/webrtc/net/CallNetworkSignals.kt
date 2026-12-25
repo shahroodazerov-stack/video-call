@@ -13,6 +13,9 @@ interface CallNetworkSignals {
 
     /** Emitted whenever the default network changes (Wi-Fi ⇄ cellular, cell re-attach): triggers an ICE restart. */
     val handovers: Flow<NetworkHandover>
+
+    /** The round trip to the other side, measured once a second during a one-to-one call. */
+    fun onCallRtt(millis: Long) = Unit
 }
 
 /**

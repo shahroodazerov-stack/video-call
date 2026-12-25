@@ -646,6 +646,7 @@ class CallSessionController(
     private fun onMetrics(sample: CallStatsSample, metrics: LinkMetrics) {
         val telemetry = SignalQuality.telemetry(sample, metrics)
         qualityAccumulator.add(sample, metrics)
+        telemetry.roundTripTimeMs?.let { deps.network.onCallRtt(it.toLong()) }
         _state.update { it.copy(telemetry = telemetry) }
     }
 
