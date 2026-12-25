@@ -171,6 +171,8 @@ class ActiveCallViewModel @Inject constructor(
     fun toggleCaptions() = audio.setCaptionsEnabled(!state.value.captions.enabled)
     fun installCaptionModel() = audio.installCaptionModel()
     fun startScreenShare(request: ScreenShareRequest) = engine.startScreenShare(request)
+    fun addPerson(userId: ByteArray) = engine.addPerson(userId)
+
     fun stopScreenShare() = engine.stopScreenShare()
 
     fun onRemoteResolution(width: Int, height: Int) {

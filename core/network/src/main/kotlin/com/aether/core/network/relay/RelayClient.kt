@@ -410,7 +410,14 @@ class RelayClient(
                     _sync.send(f)
                 }
             },
-            launch { for (f in session.streams.calls) _calls.emit(f) },
+            launch {
+                for (f in session.streams.calls) {
+                    // The gateway hands over stored signals as soon as it is reached. An app that a call just started
+                    // may not listen yet, and a flow without a collector drops what it is given.
+                    _calls.subscriptionCount.first { it > 0 }
+                    _calls.emit(f)
+                }
+            },
             launch { for (f in session.streams.presence) _presence.emit(f) },
             launch { for (f in session.streams.control) _control.emit(f) },
         )

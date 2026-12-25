@@ -1,7 +1,10 @@
 package com.aether.core.webrtc.group
 
+import com.aether.core.common.navigation.CallLink
+import com.aether.core.common.toHex
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.coroutines.flow.StateFlow
 
 /**
  * Admission to a group call room, minted by the backend's LiveKit token endpoint (bound in `:app`). The token's
@@ -13,13 +16,65 @@ class GroupCallGrant(
     val token: String,
     /** Opaque id shared by all members; scopes the E2EE key envelopes (1–64 bytes). */
     val callId: ByteArray,
+    /** Nobody was in the room before this device: it starts the call. */
+    val first: Boolean = false,
 ) {
     override fun toString(): String = "GroupCallGrant(url=$url, token=[REDACTED])"
 }
 
-/** Bound in `:app`: asks the backend to admit this device to the group's call (creating the room if needed). */
+/** Where a call with more than two people takes place. */
+sealed interface CallRoom {
+    /** Names the call on this device: in notifications, navigation and [GroupCallState]. */
+    val id: String
+
+    /** The call of a group, open to its members. */
+    class Group(val groupId: ByteArray) : CallRoom {
+        override val id: String = groupId.toHex()
+    }
+
+    /** The room of a call link, open to whoever holds it. */
+    class Link(val link: CallLink) : CallRoom {
+        override val id: String get() = link.token
+    }
+}
+
+/** Bound in `:app`: asks the backend to admit this device to a call (creating a group's room if needed). */
 fun interface GroupCallTokenProvider {
-    suspend fun grant(groupId: ByteArray, video: Boolean): GroupCallGrant
+    suspend fun grant(room: CallRoom, video: Boolean): GroupCallGrant
+
+    /** This device left the call: gives its place in the room back. */
+    suspend fun release(grant: GroupCallGrant) = Unit
+
+    /** Makes a room that anyone can be asked into. */
+    suspend fun newLink(video: Boolean): CallLink = throw UnsupportedOperationException("no call links")
+}
+
+/** A group as this device knows it. [members] are the account ids of its active members, this account included. */
+class GroupCallInfo(val title: String, val selfName: String, val members: List<ByteArray>) {
+    fun hasMember(userId: ByteArray): Boolean = members.any { it.contentEquals(userId) }
+
+    /** The gateway admits whoever knows the room, so it is each device that decides who belongs there. */
+    fun admits(participantId: String): Boolean = members.any { it.toHex() == participantId.substringBefore(':') }
+}
+
+/** Bound in `:app`: looks a group up in the local database, `null` when this account is not in it. */
+fun interface GroupCallDirectory {
+    suspend fun find(groupId: ByteArray): GroupCallInfo?
+}
+
+/** The group calls of this device, as the 1:1 calls see them: both use the same microphone. */
+interface GroupCalls {
+    val state: StateFlow<GroupCallState?>
+
+    /** Joins the call in [room]. While a call is active this returns to it instead. */
+    fun join(room: CallRoom, title: String, displayName: String, video: Boolean, micOn: Boolean = true)
+
+    /** Makes a room that anyone can be asked into. */
+    suspend fun newRoom(video: Boolean): CallRoom.Link
+
+    /** Rings [userId] into the active call; only a [CallRoom.Link] takes in people from outside a group. */
+    fun invite(userId: ByteArray)
+    fun leave()
 }
 
 enum class GroupCallPhase { CONNECTING, CONNECTED, RECONNECTING, ENDED }
@@ -40,7 +95,7 @@ data class GroupParticipant(
 )
 
 data class GroupCallState(
-    val groupIdHex: String,
+    val roomId: String,
     val phase: GroupCallPhase,
     val participants: ImmutableList<GroupParticipant> = persistentListOf(),
     /** Ids ordered by LiveKit's active-speaker ranking (loudest first). */
@@ -51,7 +106,12 @@ data class GroupCallState(
     /** Binaural placement of speakers (Phase 156; headphones only). */
     val spatialAudio: Boolean = false,
     val error: String? = null,
+    val title: String = "",
+    val room: CallRoom? = null,
+    val connectedAtMillis: Long? = null,
 ) {
+    val isActive: Boolean get() = phase != GroupCallPhase.ENDED
+
     companion object {
         const val MAX_PARTICIPANTS = 64
     }

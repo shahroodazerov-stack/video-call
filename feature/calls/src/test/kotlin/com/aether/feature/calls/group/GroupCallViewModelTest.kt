@@ -15,6 +15,7 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -137,6 +138,22 @@ class GroupCallViewModelTest {
         assertFalse(vm.finished.value)
         engine.stateFlow.value = groupState(*members(2), phase = GroupCallPhase.ENDED)
         runCurrent()
+        assertTrue(vm.finished.value)
+    }
+
+    @Test
+    fun aRoomThatCannotBeJoinedSaysSoBeforeTheScreenCloses() = runTest(main.dispatcher) {
+        engine.stateFlow.value = groupState(phase = GroupCallPhase.ENDED)
+        val vm = viewModel()
+        assertEquals(GroupCallPhase.CONNECTING, vm.state.value.phase, "the call before is not shown")
+        engine.stateFlow.value = groupState(phase = GroupCallPhase.CONNECTING)
+        vm.join(target, video = false)
+        runCurrent()
+        engine.stateFlow.value = groupState(phase = GroupCallPhase.ENDED).copy(error = "no room")
+        runCurrent()
+        assertTrue(vm.state.value.failed)
+        assertFalse(vm.finished.value)
+        advanceTimeBy(2_001)
         assertTrue(vm.finished.value)
     }
 

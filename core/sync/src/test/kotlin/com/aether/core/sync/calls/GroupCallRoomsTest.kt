@@ -85,15 +85,37 @@ class GroupCallRoomsTest {
     @Test
     fun `leave tolerates missing rooms and an unavailable broker`() = runTest {
         val http = FakeHttp { response(204) }
-        rooms(http).leave(group)
+        rooms(http).leave(room)
         assertEquals("DELETE", http.requests.single().method)
         assertTrue(http.requests.single().url.endsWith("/v1/calls/rooms/$room/participant"))
 
         http.reply = { response(404) }
-        rooms(http).leave(group)
+        rooms(http).leave(room)
         http.reply = { response(503) }
-        rooms(http).leave(group)
+        rooms(http).leave(room)
         http.reply = { response(500) }
-        assertEquals(500, assertThrows<ApiException> { rooms(http).leave(group) }.status)
+        assertEquals(500, assertThrows<ApiException> { rooms(http).leave(room) }.status)
+    }
+
+    @Test
+    fun `call links are made, looked up, joined and deleted without telling the key`() = runTest {
+        val token = "AbCdEfGhIjKlMnOpQrStUv"
+        val http = FakeHttp { response(201, """{"token":"$token","video":true,"creator":"$room","created_at":1,"participants":0}""") }
+        val config = NetworkConfig(apiBaseUrl = "https://api.aether.test")
+        val links = CallLinks(AuthenticatedHttp({ http }, config) { "tok" }, rooms(http), "aether.test")
+        val link = links.create(video = true)
+        assertEquals("https://aether.test/call/$token#${link.key}", links.url(link))
+        assertEquals("""{"video":true}""", http.requests.last().body!!.decodeToString())
+        assertEquals(room.toString(), links.find(token)?.creator)
+        http.reply = { response(200, """{"room":"$room","url":"wss://sfu.test","token":"jwt","participants":1}""") }
+        assertEquals(room, links.join(token).room)
+        http.reply = { response(204) }
+        links.delete(token)
+        val paths = listOf("", "/$token", "/$token/join", "/$token")
+        assertEquals(paths.map { "https://api.aether.test/v1/calls/links$it" }, http.requests.map { it.url })
+        assertTrue(http.requests.none { link.key in it.url || link.key in it.body?.decodeToString().orEmpty() })
+        http.reply = { response(404, """{"code":"not_found"}""") }
+        assertEquals(null, links.find(token))
+        links.delete(token)
     }
 }

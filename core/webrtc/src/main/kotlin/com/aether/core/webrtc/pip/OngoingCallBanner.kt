@@ -1,6 +1,9 @@
 package com.aether.core.webrtc.pip
 
 import com.aether.core.common.time.Clock
+import com.aether.core.webrtc.group.GroupCallManager
+import com.aether.core.webrtc.group.GroupCallPhase
+import com.aether.core.webrtc.group.GroupCallState
 import com.aether.core.webrtc.session.CallManager
 import com.aether.core.webrtc.session.CallPhase
 import com.aether.core.webrtc.session.CallUiState
@@ -50,6 +53,23 @@ data class CallBannerModel(
             )
         }
 
+        fun of(state: GroupCallState, nowMillis: Long): CallBannerModel? {
+            val status = when (state.phase) {
+                GroupCallPhase.CONNECTING -> "Connecting…"
+                GroupCallPhase.RECONNECTING -> "Reconnecting…"
+                GroupCallPhase.CONNECTED -> elapsed(nowMillis - (state.connectedAtMillis ?: nowMillis))
+                GroupCallPhase.ENDED -> return null
+            }
+            return CallBannerModel(
+                callId = state.roomId,
+                peerName = state.title,
+                status = status,
+                muted = state.micMuted,
+                video = state.cameraOn,
+                pulsing = state.phase == GroupCallPhase.CONNECTED,
+            )
+        }
+
         fun elapsed(millis: Long): String {
             val total = (millis / MILLIS).coerceAtLeast(0)
             val h = total / SECONDS_PER_HOUR
@@ -73,9 +93,10 @@ data class CallBannerModel(
 class OngoingCallBanner internal constructor(
     callState: Flow<CallUiState?>,
     private val clock: Clock,
+    groupState: Flow<GroupCallState?> = flowOf(null),
 ) {
     @Inject
-    constructor(manager: CallManager, clock: Clock) : this(manager.callState, clock)
+    constructor(manager: CallManager, clock: Clock, groupCalls: GroupCallManager) : this(manager.callState, clock, groupCalls.state)
 
     private val callScreenVisible = MutableStateFlow(false)
     val isCallScreenVisible: StateFlow<Boolean> = callScreenVisible.asStateFlow()
@@ -85,17 +106,17 @@ class OngoingCallBanner internal constructor(
     }
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    val banner: Flow<CallBannerModel?> = combine(callState, callScreenVisible) { state, visible -> state.takeUnless { visible } }
-        .flatMapLatest { state ->
-            if (state == null) {
-                flowOf<CallBannerModel?>(null)
-            } else {
-                flow<CallBannerModel?> {
-                    while (true) {
-                        emit(CallBannerModel.of(state, clock.nowMillis()))
-                        if (state.phase != CallPhase.CONNECTED) break
-                        delay(TICK_MS)
-                    }
+    val banner: Flow<CallBannerModel?> = combine(callState, groupState, callScreenVisible) { call, group, visible ->
+        { now: Long -> if (visible) null else call?.let { CallBannerModel.of(it, now) } ?: group?.let { CallBannerModel.of(it, now) } }
+    }
+        .flatMapLatest { modelAt ->
+            flow {
+                while (true) {
+                    val model = modelAt(clock.nowMillis())
+                    emit(model)
+                    // Only a connected call shows a running time.
+                    if (model?.pulsing != true) break
+                    delay(TICK_MS)
                 }
             }
         }

@@ -19,6 +19,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.CallMade
 import androidx.compose.material.icons.automirrored.rounded.CallMissed
 import androidx.compose.material.icons.automirrored.rounded.CallReceived
+import androidx.compose.material.icons.rounded.AddLink
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -51,6 +52,7 @@ import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.webrtc.history.CallQualityGrade
 import com.aether.core.webrtc.pip.CallBannerModel
 import com.aether.feature.calls.R
+import com.aether.feature.calls.permission.FullScreenCallsCard
 import com.aether.feature.calls.ui.OngoingCallBar
 
 object HistoryTestTags {
@@ -59,13 +61,19 @@ object HistoryTestTags {
     const val FILTER_MISSED = "history-filter-missed"
     const val EMPTY = "history-empty"
     const val BANNER = "history-banner"
+    const val NEW_LINK = "history-new-link"
 
     fun row(id: String) = "history-row-$id"
     fun callBack(id: String) = "history-call-back-$id"
 }
 
 @Composable
-fun CallHistoryRoute(onOpenCall: (String) -> Unit, onBack: (() -> Unit)?, viewModel: CallHistoryViewModel = hiltViewModel()) {
+fun CallHistoryRoute(
+    onOpenCall: (String) -> Unit,
+    onNewLink: () -> Unit,
+    onBack: (() -> Unit)?,
+    viewModel: CallHistoryViewModel = hiltViewModel(),
+) {
     val filter by viewModel.filter.collectAsStateWithLifecycle()
     val unread by viewModel.unreadMissed.collectAsStateWithLifecycle()
     val banner by viewModel.banner.collectAsStateWithLifecycle()
@@ -80,6 +88,7 @@ fun CallHistoryRoute(onOpenCall: (String) -> Unit, onBack: (() -> Unit)?, viewMo
         onCallBack = viewModel::callBack,
         onOpenCall = onOpenCall,
         onBack = onBack,
+        onNewLink = onNewLink,
     )
 }
 
@@ -95,10 +104,11 @@ fun CallHistoryScreen(
     onOpenCall: (String) -> Unit,
     onBack: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    onNewLink: () -> Unit = {},
 ) {
     AetherScaffold(
         modifier = modifier.fillMaxSize(),
-        topBar = { HistoryTopBar(onBack) },
+        topBar = { HistoryTopBar(onBack, onNewLink) },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             if (banner != null) {
@@ -108,6 +118,7 @@ fun CallHistoryScreen(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).testTag(HistoryTestTags.BANNER),
                 )
             }
+            FullScreenCallsCard(Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
             FilterRow(filter, unreadMissed, onFilter)
             if (calls.itemCount == 0) {
                 Box(Modifier.fillMaxSize().testTag(HistoryTestTags.EMPTY), contentAlignment = Alignment.Center) {
@@ -129,7 +140,7 @@ fun CallHistoryScreen(
 }
 
 @Composable
-private fun HistoryTopBar(onBack: (() -> Unit)?) {
+private fun HistoryTopBar(onBack: (() -> Unit)?, onNewLink: () -> Unit) {
     AetherGlassSurface(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), shape = RoundedCornerShape(28.dp)) {
         Row(Modifier.heightIn(min = 56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (onBack != null) {
@@ -141,8 +152,11 @@ private fun HistoryTopBar(onBack: (() -> Unit)?) {
                 stringResource(R.string.history_title),
                 style = AetherTheme.typography.title,
                 color = AetherTheme.colors.ink,
-                modifier = Modifier.padding(horizontal = 12.dp).semantics { heading() },
+                modifier = Modifier.weight(1f).padding(horizontal = 12.dp).semantics { heading() },
             )
+            IconButton(onClick = onNewLink, modifier = Modifier.testTag(HistoryTestTags.NEW_LINK)) {
+                Icon(Icons.Rounded.AddLink, stringResource(R.string.call_link_new), tint = AetherTheme.colors.ink)
+            }
         }
     }
 }

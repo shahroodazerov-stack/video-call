@@ -11,6 +11,7 @@ dependencies {
     implementation(projects.core.webrtc)
     implementation(projects.core.database)
     implementation(projects.core.network)
+    implementation(projects.core.sync)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.process)

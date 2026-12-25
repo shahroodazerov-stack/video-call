@@ -90,6 +90,7 @@ data class CallScreenUiModel(
     val videoRequestFrom: String? = null,
     val outgoingVideoRequestPending: Boolean = false,
     val videoRequestDeclined: Boolean = false,
+    val addFailed: Boolean = false,
     val screenSharing: Boolean = false,
     val noiseMode: NoiseSuppressionMode = NoiseSuppressionMode.STANDARD,
     val endReason: CallEndReason? = null,
@@ -104,7 +105,7 @@ object CallScreenMapper {
         CallPhase.RINGING_REMOTE -> CallStage.RINGING
         CallPhase.RINGING_LOCAL -> if (state.direction == CallDirectionKind.INCOMING) CallStage.INCOMING else CallStage.RINGING
         CallPhase.CONNECTING -> CallStage.CONNECTING
-        CallPhase.CONNECTED -> CallStage.LIVE
+        CallPhase.CONNECTED -> if (state.remoteOnHold) CallStage.ON_HOLD else CallStage.LIVE
         CallPhase.RECONNECTING -> CallStage.RECONNECTING
         CallPhase.ON_HOLD -> CallStage.ON_HOLD
         CallPhase.ENDED -> CallStage.ENDED
@@ -139,6 +140,7 @@ object CallScreenMapper {
             videoRequestFrom = state.incomingVideoRequest?.fromName,
             outgoingVideoRequestPending = state.outgoingVideoRequestPending,
             videoRequestDeclined = state.videoRequestDeclined,
+            addFailed = state.addFailed,
             screenSharing = state.screenSharing,
             noiseMode = noiseMode,
             endReason = state.endReason,

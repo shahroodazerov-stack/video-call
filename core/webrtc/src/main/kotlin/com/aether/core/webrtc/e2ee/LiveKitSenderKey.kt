@@ -1,0 +1,25 @@
+package com.aether.core.webrtc.e2ee
+
+import com.aether.core.common.log.SafeLogger
+import io.livekit.android.e2ee.E2EEManager
+import io.livekit.android.room.participant.Participant
+import livekit.org.webrtc.FrameCryptor
+
+/**
+ * Makes the tracks this device sends use the key at [keyIndex]. LiveKit leaves its senders at index 0 and offers no way
+ * to move them, but our key changes with every member who joins or leaves: without this, whoever joins later is sent a
+ * key that is never used and hears nothing. `consumer-rules.pro` keeps the field.
+ */
+internal fun E2EEManager.useSenderKeyIndex(participantId: String, keyIndex: Int) {
+    try {
+        (cryptorsField.get(this) as Map<*, *>).entries.toList().forEach { (trackAndOwner, cryptor) ->
+            val owner = (trackAndOwner as Pair<*, *>).second as Participant.Identity
+            if (owner.value == participantId) (cryptor as FrameCryptor).setKeyIndex(keyIndex)
+        }
+    } catch (e: RuntimeException) {
+        // LiveKit changes the map on its own threads; the next refresh of the call tries again.
+        SafeLogger.w("LiveKitSenderKey", e) { "sender key index not applied" }
+    }
+}
+
+private val cryptorsField by lazy { E2EEManager::class.java.getDeclaredField("frameCryptors").apply { isAccessible = true } }

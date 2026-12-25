@@ -19,7 +19,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.aether.feature.calls.R
-import com.aether.feature.calls.active.ActiveCallRoute
 import com.aether.feature.calls.active.OutgoingCall
 import com.aether.feature.calls.engine.CallTarget
 import com.aether.feature.calls.engine.CallTargetResolver
@@ -79,7 +78,7 @@ fun StartCallRoute(chatId: String, video: Boolean, onFinished: () -> Unit, viewM
         is StartCallState.Ready -> when (val target = current.target) {
             is CallTarget.Direct -> {
                 val outgoing = remember(target) { OutgoingCall(target.peerUserId, video) }
-                ActiveCallRoute(onFinished = onFinished, outgoing = outgoing)
+                OngoingCallRoute(onFinished = onFinished, outgoing = outgoing)
             }
             is CallTarget.Group -> GroupCallRoute(target = target, video = video, onFinished = onFinished)
         }

@@ -65,6 +65,7 @@
                 <data android:host="${appLinkHost}" />
                 <data android:pathPrefix="/u/" />
                 <data android:pathPrefix="/join/" />
+                <data android:pathPrefix="/call/" />
             </intent-filter>
             <meta-data
                 android:name="android.app.shortcuts"

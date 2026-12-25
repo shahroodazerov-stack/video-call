@@ -2,8 +2,10 @@ package com.aether.core.webrtc.telecom
 
 import android.net.Uri
 import android.os.Build
+import android.os.OutcomeReceiver
 import android.telecom.CallAudioState
 import android.telecom.CallEndpoint
+import android.telecom.CallEndpointException
 import android.telecom.Connection
 import android.telecom.DisconnectCause
 import android.telecom.TelecomManager
@@ -20,6 +22,13 @@ class AetherConnection internal constructor(
     private val registry: TelecomCallRegistry,
 ) : Connection() {
     private val events: TelecomCallEvents? get() = registry.events
+
+    /** The route the call wants and Telecom has not switched to yet; its reports of other routes are stale until then. */
+    @Volatile
+    private var wantedRoute: TelecomAudioEndpoint? = null
+
+    @Volatile
+    private var endpoints: List<CallEndpoint> = emptyList()
 
     init {
         connectionProperties = PROPERTY_SELF_MANAGED
@@ -74,20 +83,85 @@ class AetherConnection internal constructor(
     override fun onCallAudioStateChanged(state: CallAudioState?) {
         if (state == null || Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return
         events?.onMuteRequested(info.callId, state.isMuted)
-        events?.onAudioEndpoint(info.callId, routeOf(state.route))
+        requestWantedRoute()
+        onRoute(routeOf(state.route))
+    }
+
+    /** Moves the call to [route] if Telecom offers it, now or as soon as it does. */
+    fun requestRoute(route: TelecomAudioEndpoint) {
+        wantedRoute = route
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) requestWantedEndpoint() else requestWantedRoute()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun requestWantedRoute() {
+        val mask = when (wantedRoute) {
+            TelecomAudioEndpoint.EARPIECE -> CallAudioState.ROUTE_EARPIECE
+            TelecomAudioEndpoint.SPEAKER -> CallAudioState.ROUTE_SPEAKER
+            TelecomAudioEndpoint.WIRED_HEADSET -> CallAudioState.ROUTE_WIRED_HEADSET
+            TelecomAudioEndpoint.BLUETOOTH -> CallAudioState.ROUTE_BLUETOOTH
+            else -> return
+        }
+        // No audio state yet: tried again when Telecom reports the first one.
+        val audio = callAudioState ?: return
+        when {
+            audio.route == mask -> Unit
+            audio.supportedRouteMask and mask == 0 -> wantedRoute = null
+            else -> setAudioRoute(mask)
+        }
     }
 
     @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
-    override fun onCallEndpointChanged(callEndpoint: CallEndpoint) {
-        val endpoint = when (callEndpoint.endpointType) {
-            CallEndpoint.TYPE_EARPIECE -> TelecomAudioEndpoint.EARPIECE
-            CallEndpoint.TYPE_SPEAKER -> TelecomAudioEndpoint.SPEAKER
-            CallEndpoint.TYPE_WIRED_HEADSET -> TelecomAudioEndpoint.WIRED_HEADSET
-            CallEndpoint.TYPE_BLUETOOTH -> TelecomAudioEndpoint.BLUETOOTH
-            CallEndpoint.TYPE_STREAMING -> TelecomAudioEndpoint.STREAMING
-            else -> TelecomAudioEndpoint.UNKNOWN
+    private fun requestWantedEndpoint() {
+        val wanted = wantedRoute ?: return
+        if (endpoints.isEmpty()) return
+        val endpoint = endpoints.firstOrNull { endpointOf(it) == wanted }
+        if (endpoint == null) {
+            wantedRoute = null
+            return
         }
-        events?.onAudioEndpoint(info.callId, endpoint)
+        requestCallEndpointChange(
+            endpoint,
+            Runnable::run,
+            object : OutcomeReceiver<Void, CallEndpointException> {
+                override fun onResult(result: Void?) = settled()
+
+                override fun onError(error: CallEndpointException) {
+                    SafeLogger.w(TAG, error) { "telecom kept its audio route" }
+                    settled()
+                }
+
+                private fun settled() {
+                    if (wantedRoute == wanted) wantedRoute = null
+                }
+            },
+        )
+    }
+
+    private fun onRoute(route: TelecomAudioEndpoint) {
+        val wanted = wantedRoute
+        if (wanted != null && wanted != route) return
+        wantedRoute = null
+        events?.onAudioEndpoint(info.callId, route)
+    }
+
+    @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+    override fun onAvailableCallEndpointsChanged(availableEndpoints: MutableList<CallEndpoint>) {
+        endpoints = availableEndpoints
+        requestWantedEndpoint()
+    }
+
+    @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+    override fun onCallEndpointChanged(callEndpoint: CallEndpoint) = onRoute(endpointOf(callEndpoint))
+
+    @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+    private fun endpointOf(endpoint: CallEndpoint): TelecomAudioEndpoint = when (endpoint.endpointType) {
+        CallEndpoint.TYPE_EARPIECE -> TelecomAudioEndpoint.EARPIECE
+        CallEndpoint.TYPE_SPEAKER -> TelecomAudioEndpoint.SPEAKER
+        CallEndpoint.TYPE_WIRED_HEADSET -> TelecomAudioEndpoint.WIRED_HEADSET
+        CallEndpoint.TYPE_BLUETOOTH -> TelecomAudioEndpoint.BLUETOOTH
+        CallEndpoint.TYPE_STREAMING -> TelecomAudioEndpoint.STREAMING
+        else -> TelecomAudioEndpoint.UNKNOWN
     }
 
     @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)

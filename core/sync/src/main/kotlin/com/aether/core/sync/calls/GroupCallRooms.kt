@@ -43,22 +43,27 @@ class GroupCallRooms(private val http: AuthenticatedHttp) {
         val response = http.execute(
             HttpRequest("POST", http.url(ROOMS), body = body, contentType = AuthenticatedHttp.JSON, category = TrafficCategory.VOICE_CALLS),
         )
+        return parseGrant(response.body, room)
+    }
+
+    /** The grant in a broker's reply; [expected] is the room that was asked for, when the caller knows it. */
+    internal fun parseGrant(body: ByteArray, expected: Ulid? = null): GroupCallRoomGrant {
         val grant = try {
-            json.decodeFromString(GrantJson.serializer(), response.body.decodeToString())
+            json.decodeFromString(GrantJson.serializer(), body.decodeToString())
         } catch (e: SerializationException) {
             throw IOException("malformed room grant", e)
         } catch (e: IllegalArgumentException) {
             throw IOException("malformed room grant", e)
         }
         val granted = Ulid.parseOrNull(grant.room) ?: throw IOException("malformed room id")
-        if (granted != room) throw IOException("broker admitted to an unexpected room")
+        if (expected != null && granted != expected) throw IOException("broker admitted to an unexpected room")
         return GroupCallRoomGrant(granted, grant.url, grant.token, grant.expiresAt, grant.participants, grant.maxParticipants)
     }
 
     /** Releases this device's slot (`DELETE /v1/calls/rooms/{room}/participant`); a missing room is not an error. */
-    suspend fun leave(groupId: ByteArray) {
+    suspend fun leave(room: Ulid) {
         try {
-            val url = http.url("$ROOMS/${roomFor(groupId)}/participant")
+            val url = http.url("$ROOMS/$room/participant")
             http.executeOrNull(HttpRequest("DELETE", url, category = TrafficCategory.VOICE_CALLS))
         } catch (e: ApiException) {
             if (e.status != SERVICE_UNAVAILABLE) throw e

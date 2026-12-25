@@ -76,13 +76,13 @@ class AndroidCallSystemIntegrationTest {
 
         val model = CallNotificationModel("c1", "Ada", CallNotificationKind.ONGOING, video = false)
         integration.showNotification(model)
-        integration.clearNotification()
+        integration.clearNotification("c1")
         integration.startRinging()
         integration.stopRinging()
         coEvery { foreground.awaitMediaProjectionType(any()) } returns true
         assertTrue(integration.awaitScreenCaptureForeground())
         verify { foreground.show(model) }
-        verify { foreground.stop() }
+        verify { foreground.stop("c1") }
         verify { ringer.start(null) }
         verify { ringer.stop() }
     }

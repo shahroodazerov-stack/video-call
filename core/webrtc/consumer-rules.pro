@@ -1,1 +1,4 @@
 # Consumer R8 rules for :core:webrtc
+
+# LiveKitSenderKey.kt reads this field by name.
+-keepclassmembers class io.livekit.android.e2ee.E2EEManager { java.util.Map frameCryptors; }
