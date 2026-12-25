@@ -647,8 +647,10 @@ class CallSessionController(
     }
 
     private fun onDegradation(degraded: DegradationState) {
+        val wasPaused = degradation?.videoAllowed == false
         degradation = degraded
         val s = session ?: return
+        if (wasPaused && degraded.videoAllowed) s.restartBandwidthEstimate()
         val current = state.value
         s.setVideoSendAllowed(degraded.videoAllowed && current.localVideoEnabled && current.phase != CallPhase.ON_HOLD)
         s.applyAudio(OpusProfiles.forProfile(profile, degraded = degraded.protectAudio), profile)

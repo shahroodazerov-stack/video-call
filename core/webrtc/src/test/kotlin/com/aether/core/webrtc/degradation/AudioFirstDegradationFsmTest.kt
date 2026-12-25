@@ -79,11 +79,29 @@ class AudioFirstDegradationFsmTest {
     }
 
     @Test
+    fun `a link that only carries voice is tried with video again, less often each time`() {
+        val fsm = AudioFirstDegradationFsm()
+        // The estimate never rises by itself: every trial fails.
+        val phases = run(fsm, List(200) { 30_000L })
+        val trials = (1 until phases.size).filter { phases[it] == DegradationPhase.VIDEO }
+        assertEquals(listOf(13, 37, 81, 145), trials)
+    }
+
+    @Test
+    fun `a trial on a recovered link keeps the video`() {
+        val fsm = AudioFirstDegradationFsm()
+        run(fsm, List(14) { 30_000L })
+        val phases = run(fsm, List(30) { 300_000L }, startSecond = 14)
+        assertTrue(phases.all { it == DegradationPhase.VIDEO })
+    }
+
+    @Test
     fun `hysteresis band between 80 and 150 kbps never flaps`() {
         val fsm = AudioFirstDegradationFsm()
         run(fsm, List(5) { 40_000L })
         val phases = run(fsm, List(30) { if (it % 2 == 0) 120_000L else 140_000L }, startSecond = 5)
-        assertTrue(phases.all { it == DegradationPhase.AUDIO_FIRST }, "stays audio-first inside the band")
+        val expected = List(8) { DegradationPhase.AUDIO_FIRST } + List(22) { DegradationPhase.VIDEO }
+        assertEquals(expected, phases, "audio-first until the one trial, which the band is good enough for")
         val video = AudioFirstDegradationFsm()
         val videoPhases = run(video, List(30) { if (it % 2 == 0) 90_000L else 145_000L })
         assertTrue(videoPhases.all { it == DegradationPhase.VIDEO }, "stays video inside the band")
@@ -138,7 +156,7 @@ class AudioFirstDegradationFsmTest {
     }
 
     @Test
-    fun `2G profile forces audio-first immediately and lifting it resumes measured phase`() {
+    fun `2G profile forces audio-first immediately and lifting it starts afresh`() {
         val fsm = AudioFirstDegradationFsm()
         run(fsm, List(3) { 2_000_000L })
         val forced = fsm.onProfile(CallNetworkProfile.SURVIVAL_2G, 3_000)

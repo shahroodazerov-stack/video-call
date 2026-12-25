@@ -64,6 +64,10 @@ data class DegradationThresholds(
     val lowHoldMs: Long = 3_000,
     val highWatermarkBps: Long = 150_000,
     val highHoldMs: Long = 5_000,
+    val firstRetryMs: Long = 10_000,
+    val maxRetryMs: Long = 60_000,
+    /** Video that lasted this long ends a run of failed retries. */
+    val steadyMs: Long = 30_000,
 ) {
     init {
         require(highWatermarkBps > lowWatermarkBps) { "hysteresis requires high > low watermark" }
@@ -77,6 +81,8 @@ data class DegradationThresholds(
  * - VIDEO → DEGRADING when the effective uplink (bandwidth estimate × (1 − loss)) drops below 80 kbps;
  * - DEGRADING → AUDIO_FIRST once it stayed below for 3 s (any good sample returns to VIDEO);
  * - AUDIO_FIRST → RECOVERING when it rises above 150 kbps; RECOVERING → VIDEO after 5 s above (any dip resets);
+ * - AUDIO_FIRST → VIDEO after 10 s as a trial. WebRTC lets the estimate grow only a little above what is being sent, so
+ *   6 kbps of voice alone never shows that a link has recovered. A trial that fails doubles the wait, up to 60 s;
  * - profile 2G/offline and the user's saver force AUDIO_FIRST immediately and take precedence over measurements.
  */
 class AudioFirstDegradationFsm(
@@ -89,18 +95,33 @@ class AudioFirstDegradationFsm(
     private var profile: CallNetworkProfile = CallNetworkProfile.STANDARD_4G
     private var userSaver: Boolean = false
 
-    /** Weak-signal tracking runs underneath forced modes so lifting them lands in the right phase. */
     private var weakPhase: DegradationPhase = DegradationPhase.VIDEO
     private var weakSince: Long = startMs
     private var lastBps: Long? = null
+    private var retryMs = thresholds.firstRetryMs
+    private var videoSince = startMs
 
     fun onProfile(profile: CallNetworkProfile, nowMs: Long): DegradationState {
+        val wasForced = forced
         this.profile = profile
-        return publish(nowMs)
+        return afterForced(wasForced, nowMs)
     }
 
     fun onUserSaver(enabled: Boolean, nowMs: Long): DegradationState {
+        val wasForced = forced
         userSaver = enabled
+        return afterForced(wasForced, nowMs)
+    }
+
+    private val forced: Boolean get() = userSaver || !profile.allowsVideo
+
+    /** Nothing but voice was sent while video was forced off, so the estimate of that time says nothing: start afresh. */
+    private fun afterForced(wasForced: Boolean, nowMs: Long): DegradationState {
+        if (wasForced && !forced) {
+            retryMs = thresholds.firstRetryMs
+            videoSince = nowMs
+            move(DegradationPhase.VIDEO, nowMs)
+        }
         return publish(nowMs)
     }
 
@@ -108,7 +129,7 @@ class AudioFirstDegradationFsm(
         val now = metrics.timestampMs
         val bps = metrics.effectiveUplinkBps
         lastBps = bps
-        if (bps != null) step(bps, now)
+        if (bps != null || weakPhase == DegradationPhase.AUDIO_FIRST) step(bps ?: 0, now)
         return publish(now)
     }
 
@@ -119,12 +140,25 @@ class AudioFirstDegradationFsm(
             DegradationPhase.VIDEO -> if (low) move(DegradationPhase.DEGRADING, now)
             DegradationPhase.DEGRADING -> when {
                 !low -> move(DegradationPhase.VIDEO, now)
-                now - weakSince >= thresholds.lowHoldMs -> move(DegradationPhase.AUDIO_FIRST, now)
+                now - weakSince >= thresholds.lowHoldMs -> {
+                    if (now - videoSince >= thresholds.steadyMs) retryMs = thresholds.firstRetryMs
+                    move(DegradationPhase.AUDIO_FIRST, now)
+                }
             }
-            DegradationPhase.AUDIO_FIRST -> if (high) move(DegradationPhase.RECOVERING, now)
+            DegradationPhase.AUDIO_FIRST -> when {
+                high -> move(DegradationPhase.RECOVERING, now)
+                now - weakSince >= retryMs -> {
+                    retryMs = (retryMs * 2).coerceAtMost(thresholds.maxRetryMs)
+                    videoSince = now
+                    move(DegradationPhase.VIDEO, now)
+                }
+            }
             DegradationPhase.RECOVERING -> when {
                 !high -> move(DegradationPhase.AUDIO_FIRST, now)
-                now - weakSince >= thresholds.highHoldMs -> move(DegradationPhase.VIDEO, now)
+                now - weakSince >= thresholds.highHoldMs -> {
+                    videoSince = now
+                    move(DegradationPhase.VIDEO, now)
+                }
             }
         }
     }

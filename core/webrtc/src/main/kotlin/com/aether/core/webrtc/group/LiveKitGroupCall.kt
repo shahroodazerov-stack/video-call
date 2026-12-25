@@ -20,6 +20,8 @@ import com.aether.core.webrtc.engine.PeerConnectionFactoryProvider
 import com.aether.core.webrtc.net.CallNetworkSignals
 import com.aether.core.webrtc.screenshare.ScreenCaptureGeometry
 import com.aether.core.webrtc.screenshare.ScreenShareRequest
+import com.aether.core.webrtc.stats.RtcStatsParser
+import com.aether.core.webrtc.stats.toEntries
 import com.aether.core.webrtc.video.VideoCodecKind
 import com.aether.core.webrtc.video.VideoContentKind
 import com.aether.core.webrtc.video.VideoLayerPlanner
@@ -169,7 +171,7 @@ class LiveKitGroupCall(
             room.localParticipant.setMicrophoneEnabled(micEnabled)
             cameraWanted = video
             applyCamera()
-            rekey()
+            scope.launch { rekey() }
             applySubscriptions()
             refresh()
             scope.launch {
@@ -182,6 +184,12 @@ class LiveKitGroupCall(
                 while (true) {
                     delay(LEVEL_REFRESH_MS)
                     refresh()
+                }
+            }
+            scope.launch {
+                while (true) {
+                    delay(RTT_REFRESH_MS)
+                    reportRoundTrip()
                 }
             }
         } catch (e: CancellationException) {
@@ -373,6 +381,11 @@ class LiveKitGroupCall(
         scope.cancel()
     }
 
+    /** Corrects a network that was wrongly classed as slow, which would keep the camera off for the whole call. */
+    private fun reportRoundTrip() = room.getPublisherRTCStats { report ->
+        RtcStatsParser.parse(0, report.toEntries()).roundTripTimeMs?.let { network.onCallRtt(it.toLong()) }
+    }
+
     private suspend fun onRoomEvent(event: RoomEvent) {
         when (event) {
             is RoomEvent.Reconnecting -> _state.update { it.copy(phase = GroupCallPhase.RECONNECTING) }
@@ -387,7 +400,7 @@ class LiveKitGroupCall(
             }
             is RoomEvent.ParticipantConnected, is RoomEvent.ParticipantDisconnected -> {
                 applySubscriptions()
-                rekey()
+                scope.launch { rekey() }
             }
             // LiveKit reports no track that is published while it is still connecting, and `connect` returns before it is
             // connected: look again then. It also ignores the quality of a video that has not arrived yet.
@@ -411,19 +424,40 @@ class LiveKitGroupCall(
     }
 
     private val rekeying = Mutex()
+    private var rekeysAsked = 0
+    private var rekeysDone = 0
+
+    /** Who was sent the key in use. */
+    private var sendKeyHolders = emptySet<String>()
 
     /**
      * Fresh local key for the current membership, sent to every remote member over Signal. One at a time: the key in use
-     * must be the one that the most recent membership was sent.
+     * must be the one that the most recent membership was sent. Whoever is listening already keeps hearing the previous
+     * key until the new one had time to arrive.
      */
-    private suspend fun rekey() = rekeying.withLock {
+    private suspend fun rekey() {
+        val asked = ++rekeysAsked
+        rekeying.withLock {
+            // Several people joining together share one key.
+            if (rekeysDone >= asked) return
+            rekeysDone = rekeysAsked
+            sendNewKey()
+        }
+    }
+
+    private suspend fun sendNewKey() {
         val key = keyRing.rotateLocal()
         val recipients = room.remoteParticipants.values.mapNotNull { it.identity?.value }.filter { admits(it) }
-        if (recipients.isEmpty()) return@withLock
+        if (recipients.isEmpty()) {
+            sendKeyHolders = emptySet()
+            return
+        }
         try {
             keyDistributor.send(grant.callId, recipients, CallKeyEnvelope(grant.callId, key.keyIndex, key.material))
-            sendKeyIndex = key.keyIndex
             SafeLogger.d(TAG) { "media key ${key.keyIndex} sent to ${recipients.size}" }
+            if (recipients.any { it in sendKeyHolders }) delay(KEY_TRAVEL_MS)
+            sendKeyIndex = key.keyIndex
+            sendKeyHolders = recipients.toSet()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -524,5 +558,9 @@ class LiveKitGroupCall(
         const val TAG = "GroupCall"
         const val DATA_BUFFER = 64
         const val LEVEL_REFRESH_MS = 250L
+        const val RTT_REFRESH_MS = 1_000L
+
+        /** A key took 1.2 s to arrive on two slow emulators. */
+        const val KEY_TRAVEL_MS = 2_000L
     }
 }
