@@ -179,9 +179,11 @@ class ChatSubScreensTest {
         rule.waitForIdle()
         rule.onNodeWithTag("timer-3600").performClick()
         rule.waitForIdle()
+        rule.onNode(hasScrollAction()).performScrollToNode(hasTestTag("info-report"))
+        rule.onNodeWithTag("info-report").performClick()
         rule.onNode(hasScrollAction()).performScrollToNode(hasTestTag("tab-VOICE"))
         rule.onNodeWithTag("tab-VOICE").performClick()
-        assertEquals(AetherDestination.SafetyNumber("alice"), navigated.first())
+        assertEquals(listOf(AetherDestination.SafetyNumber("alice"), AetherDestination.Report("alice", "c1")), navigated)
         assertEquals(listOf<Long?>(3_600L), timers)
         assertEquals(listOf(SharedTab.VOICE), tabs)
     }

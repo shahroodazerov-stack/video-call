@@ -197,6 +197,7 @@
     <string name="chat_action_remind">Remind me</string>
     <string name="chat_action_select">Select</string>
     <string name="chat_action_delete">Delete</string>
+    <string name="chat_action_report">Report</string>
     <string name="chat_action_share">Share</string>
     <string name="chat_action_retry">Retry</string>
     <plurals name="chat_selected">
@@ -376,6 +377,7 @@
     <string name="chat_info_delete_title">Delete this chat?</string>
     <string name="chat_info_delete_body">The chat and everything in it is removed from this device. This can\'t be undone.</string>
     <string name="chat_info_block">Block %1$s</string>
+    <string name="chat_info_report">Report %1$s</string>
     <string name="chat_info_unblock">Unblock %1$s</string>
     <string name="chat_info_block_body">They won\'t be able to message or call you, and you won\'t see their stories. They aren\'t told. Groups you share are unaffected.</string>
     <string name="chat_info_unblock_body">They\'ll be able to message and call you again. Anything they sent while blocked was not kept.</string>

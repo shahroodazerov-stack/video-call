@@ -383,6 +383,7 @@ private fun ChatGallerySheet(visible: Boolean, media: ChatMediaViewModel, onDism
                 onDismiss()
             },
             onDismiss = onDismiss,
+            captions = true,
         )
     }
 }
@@ -531,6 +532,7 @@ fun ConversationScreen(
                 RequestBar(
                     name = header.title,
                     onAccept = vm::acceptRequest,
+                    onReport = { header.peerUserId?.let { actions.onNavigate(AetherDestination.Report(it, header.chatId)) } },
                     onBlock = { vm.declineRequest(block = true) },
                     onDelete = { vm.declineRequest(block = false) },
                 )
@@ -863,6 +865,9 @@ private fun Overlays(
                     MessageActionId.REMIND -> onSheet(ConversationSheet.Remind(target))
                     MessageActionId.RETRY -> vm.retry(target)
                     MessageActionId.SELECT -> vm.toggleSelection(target.id)
+                    MessageActionId.REPORT -> target.senderId?.let {
+                        actions.onNavigate(AetherDestination.Report(it, state.header?.chatId, target.id))
+                    }
                     MessageActionId.DELETE -> {
                         val canRevoke = MessageActions.canRevoke(listOf(target), state.header?.canModerate == true)
                         onSheet(ConversationSheet.Delete(listOf(target.id), canRevoke))

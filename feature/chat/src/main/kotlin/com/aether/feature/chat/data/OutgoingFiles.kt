@@ -9,7 +9,7 @@ import com.aether.core.common.id.Ulid
  */
 interface OutgoingFiles {
     /** Photos and videos from the gallery as one album message; [hd] keeps more detail at a higher data cost. */
-    suspend fun sendGallery(chatId: Ulid, uris: List<Uri>, hd: Boolean): Boolean
+    suspend fun sendGallery(chatId: Ulid, uris: List<Uri>, hd: Boolean, caption: String?): Boolean
 
     /** Any files, each sent as a document exactly as picked (no recompression). */
     suspend fun sendDocuments(chatId: Ulid, uris: List<Uri>): Boolean

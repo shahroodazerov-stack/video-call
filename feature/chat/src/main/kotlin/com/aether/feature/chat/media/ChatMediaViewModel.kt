@@ -203,12 +203,12 @@ class ChatMediaViewModel @Inject constructor(
         }
     }
 
-    private suspend fun sendAttachment(attachment: PreparedAttachment, replyTo: String?, threadRootId: String?) {
+    private suspend fun sendAttachment(attachment: PreparedAttachment, replyTo: String?, threadRootId: String?, caption: String? = null) {
         val options = SendOptions(
             replyToMessageId = replyTo?.let(Ulid::parseOrNull),
             threadRootId = threadRootId?.let(Ulid::parseOrNull),
         )
-        val result = messages.send(chatId, OutgoingContent.Media(listOf(attachment)), options)
+        val result = messages.send(chatId, OutgoingContent.Media(listOf(attachment), caption), options)
         uploads.enqueue(result.pendingUploads)
     }
 
@@ -222,9 +222,9 @@ class ChatMediaViewModel @Inject constructor(
         viewModelScope.launch {
             val single = selection.uris.singleOrNull()
             if (single != null && clips.isVideo(single)) {
-                _trimming.value = TrimRequest(single, if (hd) VideoPreset.HD else VideoPreset.STANDARD)
+                _trimming.value = TrimRequest(single, if (hd) VideoPreset.HD else VideoPreset.STANDARD, selection.caption)
             } else {
-                files.sendGallery(chatId, selection.uris, hd)
+                files.sendGallery(chatId, selection.uris, hd, selection.caption)
             }
         }
     }
@@ -241,8 +241,9 @@ class ChatMediaViewModel @Inject constructor(
     }
 
     fun sendTrimmed(result: TrimResult) {
+        val caption = _trimming.value?.caption
         _trimming.value = null
-        viewModelScope.launch { sendAttachment(clips.attachment(result), replyTo = null, threadRootId = null) }
+        viewModelScope.launch { sendAttachment(clips.attachment(result), replyTo = null, threadRootId = null, caption) }
     }
 
     /** Sends picked files as documents, one message each. */
@@ -264,4 +265,4 @@ class ChatMediaViewModel @Inject constructor(
 
 /** A picked video waiting in the trimmer, exported at [preset] (HD when the gallery's HD toggle was on). */
 @Immutable
-data class TrimRequest(val uri: Uri, val preset: VideoPreset)
+data class TrimRequest(val uri: Uri, val preset: VideoPreset, val caption: String? = null)

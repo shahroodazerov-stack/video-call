@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Palette
@@ -308,7 +309,13 @@ fun ContactInfoScreen(
             item(key = "cards") { SettingsCards(state, formatters, onNavigate, onScreenSecure) { timerSheet = true } }
             item(key = "calls") { recentCalls() }
             item(key = "block") {
-                BlockCard(state.isBlocked, state.name, hasChat = state.chatId != null, onErase = { eraseSheet = it }) { blockSheet = true }
+                BlockCard(
+                    state.isBlocked,
+                    state.name,
+                    hasChat = state.chatId != null,
+                    onErase = { eraseSheet = it },
+                    onReport = { onNavigate(AetherDestination.Report(state.userId, state.chatId)) },
+                ) { blockSheet = true }
             }
             item(key = "tabs") { SharedTabs(state.tab, onTab) }
             sharedItems(state.chatId, state.tab, shared, formatters, onNavigate)
@@ -447,7 +454,14 @@ private fun SettingsCards(
 }
 
 @Composable
-private fun BlockCard(blocked: Boolean, name: String, hasChat: Boolean, onErase: (clear: Boolean) -> Unit, onClick: () -> Unit) {
+private fun BlockCard(
+    blocked: Boolean,
+    name: String,
+    hasChat: Boolean,
+    onErase: (clear: Boolean) -> Unit,
+    onReport: () -> Unit,
+    onClick: () -> Unit,
+) {
     AetherGlassSurface(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), shape = RoundedCornerShape(22.dp)) {
         Column {
             if (hasChat) {
@@ -458,6 +472,7 @@ private fun BlockCard(blocked: Boolean, name: String, hasChat: Boolean, onErase:
             }
             val label = if (blocked) stringResource(R.string.chat_info_unblock, name) else stringResource(R.string.chat_info_block, name)
             SheetRow(Icons.Rounded.Block, label, onClick, destructive = !blocked, tag = "info-block")
+            SheetRow(Icons.Rounded.Flag, stringResource(R.string.chat_info_report, name), onReport, destructive = true, tag = "info-report")
         }
     }
 }

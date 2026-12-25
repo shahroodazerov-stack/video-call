@@ -22,6 +22,7 @@ import androidx.compose.material.icons.automirrored.rounded.ExitToApp
 import androidx.compose.material.icons.automirrored.rounded.Message
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.PersonRemove
@@ -85,6 +86,7 @@ class GroupInfoNavigation(
     val onPermissions: () -> Unit,
     val onInvite: () -> Unit,
     val onCommunity: (communityId: String) -> Unit,
+    val onReport: (userId: String) -> Unit,
 )
 
 /** Extra rows contributed by later phases (mute, export, admin log…), rendered in the actions card. */
@@ -236,7 +238,7 @@ fun GroupInfoScreen(
                 actions.onLeave()
             })
         }
-        MemberSheet(state, actions)
+        MemberSheet(state, actions, navigation.onReport)
         AddMembersSheet(
             visible = addingMembers,
             candidates = state.addCandidates,
@@ -334,7 +336,7 @@ internal fun MemberRow(member: MemberUi, onClick: () -> Unit) {
 }
 
 @Composable
-private fun MemberSheet(state: GroupInfoUiState, viewModel: GroupInfoActions) {
+private fun MemberSheet(state: GroupInfoUiState, viewModel: GroupInfoActions, onReport: (userId: String) -> Unit) {
     val selected = state.selectedMember
     val sheet = rememberGroupsSheet(visible = selected != null)
     AetherBottomSheet(state = sheet, onDismissRequest = viewModel::onDismissMember) {
@@ -368,6 +370,15 @@ private fun MemberSheet(state: GroupInfoUiState, viewModel: GroupInfoActions) {
                 onClick = { viewModel.onRemoveMember(member) },
             )
         }
+        GroupsRow(
+            stringResource(R.string.groups_report_member, member.name),
+            icon = Icons.Rounded.Flag,
+            destructive = true,
+            onClick = {
+                viewModel.onDismissMember()
+                onReport(member.userId)
+            },
+        )
         Spacer(Modifier.height(16.dp))
     }
 }

@@ -22,6 +22,7 @@ enum class MessageActionId(@StringRes val label: Int, val icon: AetherIcon, val 
     REMIND(R.string.chat_action_remind, AetherIcon.TickQueued),
     RETRY(R.string.chat_action_retry, AetherIcon.TickFailed),
     SELECT(R.string.chat_action_select, AetherIcon.TickSent),
+    REPORT(R.string.chat_action_report, AetherIcon.TickFailed, destructive = true),
     DELETE(R.string.chat_action_delete, AetherIcon.Delete, destructive = true),
 }
 
@@ -46,6 +47,7 @@ object MessageActions {
         if (live && !secret) add(MessageActionId.REMIND)
         if (message.isFailed) add(MessageActionId.RETRY)
         if (!inThread) add(MessageActionId.SELECT)
+        if (live && !message.isOutgoing && message.senderId != null) add(MessageActionId.REPORT)
         add(MessageActionId.DELETE)
     }
 
