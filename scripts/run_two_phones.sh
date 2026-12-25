@@ -133,6 +133,7 @@ once together s1_text s1_text
 # The later stages need the texts of the first one, but no answered call: a calling bug must not hide what they find.
 failed=0
 once together s2_calls s2_calls || failed=1
+once together s2_video s2_video || failed=1
 once together s2_addPerson s2_addPerson || failed=1
 adb -s "$ben" shell am force-stop "$app"
 once stage s3_whileAway anna

@@ -133,6 +133,10 @@ class FakePeerSessionFactory : PeerSessionFactory {
 class FakeNetworkSignals(initial: CallNetworkProfile = CallNetworkProfile.STANDARD_4G) : CallNetworkSignals {
     override val profile = MutableStateFlow(initial)
     override val handovers = MutableSharedFlow<NetworkHandover>(extraBufferCapacity = 8)
+    val callRtts = mutableListOf<Long>()
+    override fun onCallRtt(millis: Long) {
+        callRtts += millis
+    }
 }
 
 class FakeKeyDistributor : CallKeyDistributor {

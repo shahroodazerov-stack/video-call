@@ -49,6 +49,30 @@ class NetworkQualityEstimatorTest {
     }
 
     @Test
+    fun `a call's round trip corrects a slow start but never makes the link look worse`() {
+        nqe.onLinkChanged(link(kbps = 30_000, unmetered = true))
+        nqe.recordRttUpperBound(500)
+        assertNull(nqe.metrics.value.rttMillis, "says nothing about a link that was not measured")
+        nqe.recordRtt(2_000)
+        clock.advanceBy(3_000)
+        nqe.evaluate()
+        nqe.evaluate()
+        assertEquals(NetworkProfile.SURVIVAL_2G, nqe.profile.value)
+
+        repeat(30) {
+            clock.advanceBy(1_000)
+            nqe.recordRttUpperBound(1)
+        }
+        assertEquals(NetworkProfile.UNLIMITED_WIFI, nqe.profile.value)
+
+        repeat(30) {
+            clock.advanceBy(1_000)
+            nqe.recordRttUpperBound(900)
+        }
+        assertEquals(NetworkProfile.UNLIMITED_WIFI, nqe.profile.value)
+    }
+
+    @Test
     fun `unknown signals are ignored and unvalidated links are offline`() {
         assertEquals(NetworkProfile.STANDARD_4G, ProfileClassifier.classify(metrics(null, null, null)))
         assertEquals(NetworkProfile.CONSTRAINED_3G, ProfileClassifier.classify(metrics(null, 300.0, null)))

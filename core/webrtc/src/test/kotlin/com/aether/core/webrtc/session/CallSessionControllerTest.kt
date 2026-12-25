@@ -273,6 +273,7 @@ class CallSessionControllerTest {
             second++
             CallStatsSample(
                 timestampMs = 0,
+                roundTripTimeMs = 42.0,
                 availableOutgoingBitrateBps = 40_000,
                 packetsSent = second * 50,
                 audioBytesSent = second * 1_000,
@@ -288,6 +289,7 @@ class CallSessionControllerTest {
         assertEquals(DegradationState.PILL_WEAK_SIGNAL, c.state.value.networkPill)
         assertTrue(c.state.value.videoPausedByNetwork)
         assertNotNull(c.state.value.telemetry)
+        assertEquals(setOf(42L), network.callRtts.toSet())
         c.hangUp()
         runCurrent()
     }
@@ -318,6 +320,53 @@ class CallSessionControllerTest {
         assertEquals(CallNetworkProfile.SURVIVAL_2G, factory.last.profile)
         assertFalse(factory.last.videoSending)
         assertEquals(DegradationState.PILL_NETWORK, c.state.value.networkPill)
+        c.hangUp()
+        runCurrent()
+    }
+
+    @Test
+    fun `a video call answered on a slow network stays one and gets its camera later`() = callTest {
+        network.profile.value = CallNetworkProfile.SURVIVAL_2G
+        val c = controller(CallDirectionKind.INCOMING, video = true)
+        c.ring(offer(video = true))
+        runCurrent()
+        c.answer(withVideo = true)
+        runCurrent()
+        assertTrue(c.state.value.videoCall)
+        assertTrue("answer(video=true)" in factory.last.log)
+        assertFalse(factory.last.cameraOn)
+
+        network.profile.value = CallNetworkProfile.STANDARD_4G
+        runCurrent()
+        assertTrue(factory.last.cameraOn)
+        c.hangUp()
+        runCurrent()
+    }
+
+    @Test
+    fun `a call set up on 2G tells the peer once the network is better`() = callTest {
+        network.profile.value = CallNetworkProfile.SURVIVAL_2G
+        val c = connectOutgoing(video = true)
+        val before = transport.sent.size
+        network.profile.value = CallNetworkProfile.STANDARD_4G
+        advanceTimeBy(2_001)
+        assertEquals(before + 1, transport.sent.size)
+        assertEquals(CallSignal.PayloadCase.ICE_RESTART, transport.sent.last().payloadCase)
+        assertEquals("offer(video=true,restart=false)", factory.last.log.last { it.startsWith("offer(") })
+        c.onSignal(answer("better"))
+        advanceTimeBy(10_000)
+        assertEquals(before + 1, transport.sent.size)
+        c.hangUp()
+        runCurrent()
+    }
+
+    @Test
+    fun `an ice restart with the camera off leaves room to turn it on again`() = callTest {
+        val c = connectOutgoing(video = true)
+        c.setVideoEnabled(false)
+        c.onSignal(signal { setIceRestart(CallSignal.IceRestartOffer.newBuilder().setSdp("restart-offer")) })
+        runCurrent()
+        assertEquals("answer(video=true)", factory.last.log.last { it.startsWith("answer(") })
         c.hangUp()
         runCurrent()
     }

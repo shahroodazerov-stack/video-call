@@ -79,7 +79,6 @@ class WebRtcPeerSession(
 
     private val factory = provider.factory
     private var profile = config.profile
-    private var opus: OpusParameters = OpusProfiles.forProfile(profile)
     private val pendingCandidates = ArrayList<IceCandidate>()
     private var remoteDescriptionSet = false
 
@@ -137,7 +136,7 @@ class WebRtcPeerSession(
                 _events.tryEmit(PeerEvent.DataReceived(bytes))
             }
         })
-        applyAudio(opus, profile)
+        applyAudio(OpusProfiles.forProfile(profile), profile)
     }
 
     override suspend fun createOffer(withVideo: Boolean, iceRestart: Boolean): String {
@@ -146,7 +145,7 @@ class WebRtcPeerSession(
             if (iceRestart) mandatory.add(MediaConstraints.KeyValuePair("IceRestart", "true"))
         }
         val offer = awaitCreate { pc.createOffer(it, constraints) }
-        val munged = munger.munge(offer.description, opus, SdpMunger.Role.OFFER, videoBandwidthKbps = videoCapKbps())
+        val munged = munger.munge(offer.description, OpusProfiles.forProfile(profile), SdpMunger.Role.OFFER)
         awaitSet { pc.setLocalDescription(it, SessionDescription(SessionDescription.Type.OFFER, munged)) }
         return munged
     }
@@ -154,7 +153,7 @@ class WebRtcPeerSession(
     override suspend fun createAnswer(withVideo: Boolean): String {
         ensureVideo(withVideo)
         val answer = awaitCreate { pc.createAnswer(it, MediaConstraints()) }
-        val munged = munger.munge(answer.description, opus, SdpMunger.Role.ANSWER, videoBandwidthKbps = videoCapKbps())
+        val munged = munger.munge(answer.description, OpusProfiles.forProfile(profile), SdpMunger.Role.ANSWER)
         awaitSet { pc.setLocalDescription(it, SessionDescription(SessionDescription.Type.ANSWER, munged)) }
         return munged
     }
@@ -212,8 +211,7 @@ class WebRtcPeerSession(
         surfaceHelper = helper
         videoSource = source
         localVideo = track
-        ensureVideo(true)
-        videoTransceiver?.sender?.setTrack(track, false)
+        sendVideo(track)
         applyVideoPlan()
         _videoTracks.value = _videoTracks.value.copy(local = track)
         return true
@@ -235,7 +233,6 @@ class WebRtcPeerSession(
     }
 
     override fun applyAudio(opus: OpusParameters, profile: CallNetworkProfile) {
-        this.opus = opus
         audioSender.applyAudioPlan(AudioEncodingPlan.of(opus, profile, redEnabled = true))
     }
 
@@ -276,8 +273,7 @@ class WebRtcPeerSession(
         screenHelper = helper
         screenSource = source
         screenTrack = track
-        ensureVideo(true)
-        videoTransceiver?.sender?.setTrack(track, false)
+        sendVideo(track)
         applyVideoPlan()
         _videoTracks.value = _videoTracks.value.copy(local = track)
         if (request.systemAudioSupported) capturer.mediaProjection?.let { provider.screenAudioMixer.attach(context, it) }
@@ -326,6 +322,26 @@ class WebRtcPeerSession(
         _videoTracks.value = CallVideoTracks()
     }
 
+    private var videoEncrypted = false
+
+    /**
+     * The native cryptor reads the kind of the sender's track and crashes when there is none, so it can only be attached
+     * after the first track. Until it is, that track is off and sends black, never an unencrypted picture.
+     */
+    private fun sendVideo(track: VideoTrack) {
+        ensureVideo(true)
+        val sender = videoTransceiver?.sender ?: return
+        if (videoEncrypted) {
+            sender.setTrack(track, false)
+            return
+        }
+        track.setEnabled(false)
+        sender.setTrack(track, false)
+        cryptors.encryptSender(sender, config.localParticipantId, localKeyIndex())
+        videoEncrypted = true
+        track.setEnabled(true)
+    }
+
     private fun ensureVideo(withVideo: Boolean) {
         val transceiver = videoTransceiver
         if (transceiver == null) {
@@ -335,14 +351,11 @@ class WebRtcPeerSession(
             val offered = pc.transceivers.firstOrNull { it.mediaType == MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO && !it.isStopped }
             if (offered != null) {
                 offered.setDirection(direction(withVideo))
-                cryptors.encryptSender(offered.sender, config.localParticipantId, localKeyIndex())
                 videoTransceiver = offered
                 return
             }
             val init = RtpTransceiver.RtpTransceiverInit(direction(withVideo), listOf(STREAM_ID))
-            videoTransceiver = pc.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO, init).also { created ->
-                cryptors.encryptSender(created.sender, config.localParticipantId, localKeyIndex())
-            }
+            videoTransceiver = pc.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO, init)
         } else {
             transceiver.setDirection(direction(withVideo))
         }
@@ -363,12 +376,6 @@ class WebRtcPeerSession(
         val sending = videoSendAllowed && (localVideo != null || screenTrack != null)
         val effective = if (sending) plan else plan.copy(layers = plan.layers.map { it.copy(active = false) })
         sender.applyVideoPlan(effective)
-    }
-
-    private fun videoCapKbps(): Int? = when (profile) {
-        CallNetworkProfile.CONSTRAINED_3G -> CAP_3G_KBPS
-        CallNetworkProfile.SURVIVAL_2G, CallNetworkProfile.OFFLINE -> CAP_2G_KBPS
-        else -> null
     }
 
     private fun stopCamera() {
@@ -456,8 +463,6 @@ class WebRtcPeerSession(
         const val SCREEN_THREAD = "AetherScreen"
         const val SCREEN_TRACK_ID = "aether-screen"
         const val MICROS = 1_000.0
-        const val CAP_3G_KBPS = 250
-        const val CAP_2G_KBPS = 30
         const val MIN_W = 640
         const val MIN_H = 360
         const val MIN_FPS = 15

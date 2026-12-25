@@ -9,7 +9,7 @@ package com.aether.core.webrtc.sdp
  *  - replaces `a=ptime` / `a=maxptime`;
  *  - prefers RFC 2198 `audio/red` (redundancy of Opus frames) by moving its payload type to the front of the `m=` line,
  *    completing its `a=fmtp:<red> <opus>/<opus>` line and, in offers only, adding RED when the local stack did not;
- *  - optionally caps `m=video` bandwidth with `b=AS` / `b=TIAS`.
+ * Video bandwidth is never capped here: the other phone would keep a `b=` line's limit for the rest of the call.
  *
  * Line endings of the input are preserved (`\r\n` per RFC 8866, `\n` tolerated).
  */
@@ -21,7 +21,6 @@ class SdpMunger {
         opus: OpusParameters,
         role: Role,
         preferRed: Boolean = true,
-        videoBandwidthKbps: Int? = null,
     ): String {
         val eol = if (sdp.contains("\r\n")) "\r\n" else "\n"
         val trailing = sdp.endsWith(eol)
@@ -31,21 +30,11 @@ class SdpMunger {
         sections.forEach { section ->
             val rewritten = when (section.kind) {
                 "audio" -> rewriteAudio(section.lines, opus, role, preferRed)
-                "video" -> if (videoBandwidthKbps != null) capBandwidth(section.lines, videoBandwidthKbps) else section.lines
                 else -> section.lines
             }
             out += rewritten
         }
         return out.joinToString(eol) + if (trailing) eol else ""
-    }
-
-    /** Applies only a video bandwidth cap (used when the network profile changes without touching audio). */
-    fun capVideoBandwidth(sdp: String, kbps: Int): String {
-        val eol = if (sdp.contains("\r\n")) "\r\n" else "\n"
-        val trailing = sdp.endsWith(eol)
-        val lines = sdp.split(eol).let { if (trailing) it.dropLast(1) else it }
-        return splitSections(lines).flatMap { if (it.kind == "video") capBandwidth(it.lines, kbps) else it.lines }
-            .joinToString(eol) + if (trailing) eol else ""
     }
 
     private class Section(val kind: String?, val lines: List<String>)
@@ -161,16 +150,6 @@ class SdpMunger {
             val lastFmtp = lines.indexOfLast { it.startsWith("a=fmtp:") || it.startsWith("a=rtpmap:") }
             lines.add(if (lastFmtp >= 0) lastFmtp + 1 else lines.size, prefix + value)
         }
-    }
-
-    private fun capBandwidth(section: List<String>, kbps: Int): List<String> {
-        require(kbps > 0) { "bandwidth must be positive" }
-        val lines = section.filterNot { it.startsWith("b=AS:") || it.startsWith("b=TIAS:") }.toMutableList()
-        // RFC 8866 order: m= then i= then c= then b=.
-        val after = lines.indexOfLast { it.startsWith("c=") || it.startsWith("i=") }.takeIf { it >= 0 } ?: 0
-        lines.add(after + 1, "b=AS:$kbps")
-        lines.add(after + 2, "b=TIAS:${kbps * 1_000}")
-        return lines
     }
 
     private fun flag(value: Boolean) = if (value) "1" else "0"

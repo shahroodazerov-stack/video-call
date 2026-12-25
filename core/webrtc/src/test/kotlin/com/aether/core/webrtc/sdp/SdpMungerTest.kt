@@ -105,8 +105,8 @@ class SdpMungerTest {
 
     @Test
     fun `munging is idempotent`() {
-        val once = munger.munge(SdpFixtures.LIBWEBRTC_OFFER, twoG, Role.OFFER, videoBandwidthKbps = 300)
-        val twice = munger.munge(once, twoG, Role.OFFER, videoBandwidthKbps = 300)
+        val once = munger.munge(SdpFixtures.LIBWEBRTC_OFFER, twoG, Role.OFFER)
+        val twice = munger.munge(once, twoG, Role.OFFER)
         assertEquals(once, twice)
     }
 
@@ -128,16 +128,9 @@ class SdpMungerTest {
     }
 
     @Test
-    fun `video bandwidth cap inserted after c line and replaces older caps`() {
-        val capped = munger.capVideoBandwidth(SdpFixtures.LIBWEBRTC_OFFER, 300)
-        val video = lines(capped).dropWhile { !it.startsWith("m=video") }
-        assertEquals("c=IN IP4 0.0.0.0", video[1])
-        assertEquals("b=AS:300", video[2])
-        assertEquals("b=TIAS:300000", video[3])
-        val recapped = munger.capVideoBandwidth(capped, 100)
-        assertEquals(1, lines(recapped).count { it.startsWith("b=AS:") })
-        assertTrue("b=AS:100" in lines(recapped))
-        assertFalse(lines(audioSection(recapped).joinToString("\r\n")).any { it.startsWith("b=") }, "audio not capped")
+    fun `video is left without a bandwidth cap on 2G`() {
+        val munged = munger.munge(SdpFixtures.LIBWEBRTC_OFFER, twoG, Role.OFFER)
+        assertFalse(lines(munged).any { it.startsWith("b=") })
     }
 
     @Test

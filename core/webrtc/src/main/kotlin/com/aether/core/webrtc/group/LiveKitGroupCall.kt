@@ -148,7 +148,11 @@ class LiveKitGroupCall(
                 audioProcessorOptions = AudioProcessorOptions(capturePostProcessor = noiseSuppression.processor),
             ),
         ),
-    )
+    ).apply {
+        // This telemetry for the LiveKit server reads the camera track while leaving disposes it, which crashes the app.
+        @Suppress("VisibleForTests") // The only switch LiveKit has for it.
+        enableMetrics = false
+    }
 
     fun connect(video: Boolean, micEnabled: Boolean = true) = scope.launch {
         scope.launch { room.events.events.collect(::onRoomEvent) }

@@ -100,7 +100,7 @@ class EstimatorMediaNetworkProfileSource @Inject constructor(
 /** Call view of the estimator: the profile drives the degradation FSM, handovers trigger ICE restarts. */
 @Singleton
 class EstimatorCallNetworkSignals @Inject constructor(
-    estimator: NetworkQualityEstimator,
+    private val estimator: NetworkQualityEstimator,
     connectivity: ConnectivityMonitor,
     private val clock: Clock,
     @ApplicationScope scope: CoroutineScope,
@@ -110,6 +110,8 @@ class EstimatorCallNetworkSignals @Inject constructor(
         .stateIn(scope, SharingStarted.Eagerly, estimator.profile.value.toCall())
 
     override val handovers: Flow<NetworkHandover> = handoversOf(connectivity.link) { clock.monotonicNanos() / NANOS_PER_MILLI }
+
+    override fun onCallRtt(millis: Long) = estimator.recordRttUpperBound(millis)
 
     companion object {
         private const val NANOS_PER_MILLI = 1_000_000L

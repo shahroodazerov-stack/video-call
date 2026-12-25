@@ -101,6 +101,10 @@ class CallSessionController(
     private var batcher: TrickleIceBatcher? = null
     private val keyRing = CallMediaKeyRing(localParticipantId)
     private var profile: CallNetworkProfile = deps.network.profile.value
+
+    /** What our last offer or answer was made for: it tells the peer how good the voice it sends us may be. */
+    private var describedProfile = profile
+    private var describeJob: Job? = null
     private var degradation: DegradationState? = null
     private var makingOffer = false
 
@@ -139,11 +143,18 @@ class CallSessionController(
 
     private suspend fun makeOffer(s: PeerSession, withVideo: Boolean, iceRestart: Boolean = false): String {
         makingOffer = true
+        describedProfile = profile
         try {
             return s.createOffer(withVideo = withVideo, iceRestart = iceRestart).also { offerPending = true }
         } finally {
             makingOffer = false
         }
+    }
+
+    /** [withVideo] says whether our video may ever flow, not whether the camera is on: turning it on later sends no offer. */
+    private suspend fun makeAnswer(s: PeerSession, withVideo: Boolean): String {
+        describedProfile = profile
+        return s.createAnswer(withVideo)
     }
 
     /**
@@ -176,13 +187,13 @@ class CallSessionController(
         if (state.value.phase != CallPhase.RINGING_LOCAL) return@launch
         val offer = pendingRemoteOffer ?: return@launch
         timeoutJob?.cancel()
-        val video = withVideo && state.value.videoCall && profile.allowsVideo
+        val video = withVideo && state.value.videoCall
         _state.update { it.copy(phase = CallPhase.CONNECTING, videoCall = video, localVideoEnabled = video) }
         val s = openSession()
         s.setRemoteOffer(offer)
         pendingRemoteOffer = null
         if (video) enableCamera(s, true)
-        val sdp = s.createAnswer(withVideo = video)
+        val sdp = makeAnswer(s, withVideo = video)
         send { setAnswer(CallSignal.SdpAnswer.newBuilder().setSdp(sdp)) }
         deps.audioRouting.activate()
     }
@@ -347,7 +358,7 @@ class CallSessionController(
         pendingRemoteOffer = null
         s.setRemoteOffer(offer)
         enableCamera(s, true)
-        val sdp = s.createAnswer(withVideo = true)
+        val sdp = makeAnswer(s, withVideo = true)
         send { setAnswer(CallSignal.SdpAnswer.newBuilder().setSdp(sdp)) }
         _state.update { it.copy(incomingVideoRequest = null, videoCall = true) }
     }
@@ -359,7 +370,7 @@ class CallSessionController(
         if (state.value.incomingVideoRequest == null) return@launch
         pendingRemoteOffer = null
         s.setRemoteOffer(offer)
-        val sdp = s.createAnswer(withVideo = false)
+        val sdp = makeAnswer(s, withVideo = false)
         send { setAnswer(CallSignal.SdpAnswer.newBuilder().setSdp(sdp)) }
         _state.update { it.copy(incomingVideoRequest = null) }
     }
@@ -426,7 +437,7 @@ class CallSessionController(
             enableCamera(s, false)
             _state.update { it.copy(videoCall = false, localVideoEnabled = false, remoteVideoActive = false) }
         }
-        val sdp = s.createAnswer(withVideo = state.value.videoCall && state.value.localVideoEnabled)
+        val sdp = makeAnswer(s, withVideo = state.value.videoCall)
         send { setAnswer(CallSignal.SdpAnswer.newBuilder().setSdp(sdp)) }
     }
 
@@ -471,13 +482,14 @@ class CallSessionController(
                 }
             }
         }
+        describeProfile()
     }
 
     private suspend fun onRemoteIceRestart(sdp: String) {
         val s = session ?: return
         if (losesGlare()) return
         s.setRemoteOffer(sdp)
-        val answer = s.createAnswer(withVideo = state.value.videoCall && state.value.localVideoEnabled)
+        val answer = makeAnswer(s, withVideo = state.value.videoCall)
         send { setAnswer(CallSignal.SdpAnswer.newBuilder().setSdp(answer)) }
     }
 
@@ -567,6 +579,9 @@ class CallSessionController(
                 profile = newProfile
                 s.applyNetworkProfile(newProfile)
                 degradationMonitor.setProfile(newProfile)
+                // The camera may have been asked for while the network was too slow to start it.
+                if (newProfile.allowsVideo && state.value.localVideoEnabled) enableCamera(s, true)
+                describeProfile()
             }
         }
         scope.launch { deps.audioRouting.state.collect(::onAudioRoutes) }
@@ -614,6 +629,7 @@ class CallSessionController(
                         )
                     }
                 }
+                describeProfile()
             }
             IceLinkState.DISCONNECTED, IceLinkState.FAILED -> onIceLost(phase)
             else -> Unit
@@ -644,6 +660,7 @@ class CallSessionController(
     private fun onMetrics(sample: CallStatsSample, metrics: LinkMetrics) {
         val telemetry = SignalQuality.telemetry(sample, metrics)
         qualityAccumulator.add(sample, metrics)
+        telemetry.roundTripTimeMs?.let { deps.network.onCallRtt(it.toLong()) }
         _state.update { it.copy(telemetry = telemetry) }
     }
 
@@ -657,6 +674,7 @@ class CallSessionController(
         }
     }
 
+    /** On a network too slow for video the camera counts as on, shown as paused, and starts once the network allows it. */
     private suspend fun enableCamera(s: PeerSession, enabled: Boolean): Boolean {
         val ok = s.setCameraEnabled(enabled && profile.allowsVideo)
         val on = enabled && ok
@@ -665,10 +683,29 @@ class CallSessionController(
         return on
     }
 
-    private suspend fun restartIce() {
+    /**
+     * Tells the peer about a changed network, or a call set up on 2G would keep its telephone-grade voice for good.
+     * Waits a moment because changing networks also restarts ICE, and that offer says the same.
+     */
+    private fun describeProfile() {
+        describeJob?.cancel()
+        if (profile == describedProfile || profile == CallNetworkProfile.OFFLINE) return
+        describeJob = scope.launch {
+            delay(DESCRIBE_DELAY_MS)
+            val current = state.value
+            if (current.phase != CallPhase.CONNECTED || current.incomingVideoRequest != null || makingOffer || offerPending) return@launch
+            // On its own: cancelling this job must not lose an offer that is already on its way.
+            if (profile != describedProfile) scope.launch { sendReoffer(iceRestart = false) }
+        }
+    }
+
+    private suspend fun restartIce() = sendReoffer(iceRestart = true)
+
+    /** An offer the peer answers without asking its user anything, unlike [renegotiate]. */
+    private suspend fun sendReoffer(iceRestart: Boolean) {
         val s = session ?: return
         if (state.value.phase == CallPhase.ENDED) return
-        val sdp = makeOffer(s, withVideo = state.value.videoCall && state.value.localVideoEnabled, iceRestart = true)
+        val sdp = makeOffer(s, withVideo = state.value.videoCall, iceRestart = iceRestart)
         send { setIceRestart(CallSignal.IceRestartOffer.newBuilder().setSdp(sdp)) }
     }
 
@@ -753,6 +790,7 @@ class CallSessionController(
     companion object {
         private const val TAG = "CallSession"
         private const val APP_DATA_BUFFER = 32
+        private const val DESCRIBE_DELAY_MS = 2_000L
         private const val MOVE_TIMEOUT_MS = 3_000L
         private const val HANGUP_SEND_MS = 30_000L
 
