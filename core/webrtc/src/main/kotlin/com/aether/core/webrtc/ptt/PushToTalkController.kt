@@ -8,6 +8,8 @@ import com.aether.core.common.toHex
 import com.aether.core.webrtc.audio.ns.NoiseSuppressionController
 import com.aether.core.webrtc.e2ee.CallKeyDistributor
 import com.aether.core.webrtc.engine.CallAudioTaps
+import com.aether.core.webrtc.group.CallRoom
+import com.aether.core.webrtc.group.GroupCallInfo
 import com.aether.core.webrtc.group.GroupCallPhase
 import com.aether.core.webrtc.group.GroupCallTokenProvider
 import com.aether.core.webrtc.group.LiveKitGroupCall
@@ -65,11 +67,12 @@ class PushToTalkController @Inject constructor(
     private var floor: FloorControl? = null
     private var jobs: List<Job> = emptyList()
 
-    fun join(chatId: ByteArray) = scope.launch {
+    /** [members] are the account ids of the chat's members: nobody else in the room gets this device's media key. */
+    fun join(chatId: ByteArray, members: List<ByteArray>) = scope.launch {
         leaveNow()
         val localId = CallSessionController.participantId(identity.userId, identity.deviceId)
         val grant = try {
-            tokens.grant(chatId, video = false)
+            tokens.grant(CallRoom.Group(chatId), video = false)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -78,7 +81,7 @@ class PushToTalkController @Inject constructor(
         }
         val call = LiveKitGroupCall(
             context = context,
-            groupIdHex = chatId.toHex(),
+            roomId = chatId.toHex(),
             grant = grant,
             localParticipantId = localId,
             localName = "",
@@ -90,6 +93,7 @@ class PushToTalkController @Inject constructor(
             audioTaps = audioTaps,
             dispatcher = dispatchers.default.limitedParallelism(1),
             audioBitrateBps = PTT_BITRATE_BPS,
+            admits = GroupCallInfo(title = "", selfName = "", members)::admits,
         )
         val control = FloorControl(localId)
         room = call

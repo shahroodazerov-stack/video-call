@@ -114,9 +114,11 @@ class CallForegroundController @Inject constructor(
      * Ends the call notification. A service started with startForegroundService() that is brought down before it
      * called startForeground() crashes the app ("did not then call Service.startForeground()"), which a call
      * cancelled within milliseconds of ringing would do; while that start is pending the service is left to stop
-     * itself once it has entered the foreground.
+     * itself once it has entered the foreground. Only the call being shown can end it: when one call replaces another,
+     * the old one may finish after the new one took over the notification.
      */
-    fun stop() {
+    fun stop(callId: String) {
+        if (_current.value?.callId != callId) return
         activeTypes.value = 0
         _current.value = null
         if (!foregroundPending.get()) context.stopService(Intent(context, CallForegroundService::class.java))

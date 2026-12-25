@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.aether.core.common.time.Clock
+import com.aether.core.webrtc.group.CallRoom
 import com.aether.core.webrtc.group.FloatingReaction
 import com.aether.core.webrtc.group.GroupCallPhase
 import com.aether.core.webrtc.group.GroupCallState
@@ -23,11 +24,15 @@ import javax.inject.Inject
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
@@ -77,6 +82,10 @@ data class GroupCallUiModel(
     val presenter: String? = null,
     val captions: CaptionsUiModel = CaptionsUiModel(),
     val audioOnlySaver: Boolean = false,
+    /** The room could not be joined. */
+    val failed: Boolean = false,
+    /** People from outside can be asked into this call. */
+    val canInvite: Boolean = false,
 )
 
 /** Layout choices the user makes on the group screen. */
@@ -86,6 +95,7 @@ private data class LayoutPrefs(val mode: GroupLayoutMode, val pinned: String?, v
  * Group call screen state (Phases 153–157): ranks members with [SpeakerRanker], lays them out with
  * [GroupLayoutPlanner] (grid pages, spotlight, filmstrip), and subscribes video only for the tiles on screen.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class GroupCallViewModel @Inject constructor(
     private val engine: GroupCallEngine,
@@ -105,7 +115,8 @@ class GroupCallViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     val state: StateFlow<GroupCallUiModel> = combine(
-        engine.state,
+        // Until this screen joined, an ended call is the one before.
+        engine.state.map { call -> call?.takeIf { it.isActive || joined.value } },
         prefs,
         combine(engine.reactions, engine.handRaised, headphonesConnected, ::Triple),
         combine(title, saver, audio.captions) { t, s, c -> Triple(t, s, CaptionsUiModel.of(c)) },
@@ -114,15 +125,22 @@ class GroupCallViewModel @Inject constructor(
     }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), GroupCallUiModel())
 
     /** The room ended (or was never admitted) after we asked to join: leave the screen. */
-    val finished: StateFlow<Boolean> = combine(joined, engine.state.map { it?.phase }) { asked, phase ->
-        asked && phase == GroupCallPhase.ENDED
+    val finished: StateFlow<Boolean> = joined.flatMapLatest { asked ->
+        if (!asked) return@flatMapLatest flowOf(false)
+        engine.state.map { call ->
+            val ended = call?.isActive != true
+            // Long enough to read why.
+            if (ended && call?.error != null) delay(FAILURE_NOTICE_MS)
+            ended
+        }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), false)
 
     fun join(target: CallTarget.Group, video: Boolean) {
         if (joined.value) return
-        joined.value = true
         title.value = target.title
-        engine.join(target.groupId, target.selfName, video)
+        engine.join(target.room, target.title, target.selfName, video)
+        // Last: from here on a call that is not active means the screen is done.
+        joined.value = true
     }
 
     fun onSurfaceSize(widthPx: Int, heightPx: Int, filmstripPx: Int) {
@@ -162,6 +180,8 @@ class GroupCallViewModel @Inject constructor(
     fun startScreenShare(request: ScreenShareRequest) = engine.startScreenShare(request)
     fun stopScreenShare() = engine.stopScreenShare()
     fun videoSource(participantId: String, screenShare: Boolean) = engine.videoSource(participantId, screenShare)
+
+    fun invite(userId: ByteArray) = engine.invite(userId)
 
     fun leave() {
         engine.leave()
@@ -220,6 +240,8 @@ class GroupCallViewModel @Inject constructor(
             presenter = presenter?.displayName,
             captions = captions,
             audioOnlySaver = saverOn,
+            failed = call.error != null,
+            canInvite = call.room is CallRoom.Link && call.phase == GroupCallPhase.CONNECTED,
         )
     }
 
@@ -244,6 +266,7 @@ class GroupCallViewModel @Inject constructor(
     }
 
     private companion object {
+        const val FAILURE_NOTICE_MS = 2_000L
         const val STOP_TIMEOUT_MS = 5_000L
         const val DEFAULT_FILMSTRIP_PX = 240
     }

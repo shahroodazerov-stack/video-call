@@ -1,11 +1,18 @@
 package com.aether.app.navigation
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -15,6 +22,7 @@ import com.aether.core.common.navigation.AetherDestination
 import com.aether.core.common.navigation.AetherNavigator
 import com.aether.feature.auth.navigation.authGraph
 import com.aether.feature.calls.navigation.callsGraph
+import com.aether.feature.calls.start.OngoingCallHost
 import com.aether.feature.chat.navigation.chatGraph
 import com.aether.feature.groups.navigation.groupsGraph
 import com.aether.feature.home.navigation.homeGraph
@@ -37,10 +45,21 @@ fun AetherNavHost(
 ) {
     val controller = rememberNavController()
     val navigator = remember(controller) { AppNavigator(controller) }
+    val current by controller.currentBackStackEntryAsState()
     Box(modifier) {
-        AetherGraphs(controller, navigator, start)
+        Column {
+            var barShown by remember { mutableStateOf(false) }
+            // The call history draws the bar itself.
+            val bar = current?.destination?.hasRoute<AetherDestination.CallHistory>() != true
+            Box(Modifier.onSizeChanged { barShown = it.height > 0 }) {
+                if (bar) OngoingCallHost(onOpenCall = { navigator.navigate(AetherDestination.ActiveCall(it)) })
+            }
+            // Below the bar the status bar is already accounted for.
+            Box(if (barShown) Modifier.weight(1f).consumeWindowInsets(WindowInsets.statusBars) else Modifier.weight(1f)) {
+                AetherGraphs(controller, navigator, start)
+            }
+        }
         FloatingPlayerHost(navigator)
-        val current by controller.currentBackStackEntryAsState()
         overlay(current?.destination?.hasRoute<AetherDestination.Home>() == true)
     }
     LaunchedEffect(deepLink) {

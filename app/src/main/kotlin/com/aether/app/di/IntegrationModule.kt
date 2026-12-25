@@ -9,6 +9,7 @@ import com.aether.app.calls.GatewayGroupCallTokens
 import com.aether.app.calls.PreferenceCallPrivacyPolicy
 import com.aether.app.calls.RelayCallSignalingTransport
 import com.aether.app.calls.RoomCallPeerResolver
+import com.aether.app.calls.RoomGroupCallDirectory
 import com.aether.app.calls.SignalCallKeyDistributor
 import com.aether.app.net.AppMediaTransferApi
 import com.aether.app.net.ConnectivityRoamingProbe
@@ -26,10 +27,14 @@ import com.aether.core.designsystem.theme.prefs.ThemePreferencesRepository
 import com.aether.core.media.network.MediaNetworkProfileSource
 import com.aether.core.media.sticker.GifProxyConfig
 import com.aether.core.media.transfer.MediaTransferApi
+import com.aether.core.network.http.AuthenticatedHttp
 import com.aether.core.network.http.NetworkConfig
+import com.aether.core.sync.calls.CallLinks
+import com.aether.core.sync.calls.GroupCallRooms
 import com.aether.core.sync.chat.AttachmentUploads
 import com.aether.core.sync.push.MessageNotifier
 import com.aether.core.webrtc.e2ee.CallKeyDistributor
+import com.aether.core.webrtc.group.GroupCallDirectory
 import com.aether.core.webrtc.group.GroupCallTokenProvider
 import com.aether.core.webrtc.ice.CallPrivacyPolicy
 import com.aether.core.webrtc.net.CallNetworkSignals
@@ -99,6 +104,9 @@ abstract class IntegrationModule {
     @Binds
     abstract fun bindGroupCallTokenProvider(impl: GatewayGroupCallTokens): GroupCallTokenProvider
 
+    @Binds
+    abstract fun bindGroupCallDirectory(impl: RoomGroupCallDirectory): GroupCallDirectory
+
     // --- settings / security ---
     @Binds
     abstract fun bindTwoStepGateway(impl: AccountTwoStepGateway): TwoStepVerificationGateway
@@ -110,6 +118,9 @@ abstract class IntegrationModule {
     abstract fun bindBackupRelyingParty(impl: BuildConfigRelyingParty): BackupRelyingParty
 
     companion object {
+        @Provides
+        fun provideCallLinks(http: AuthenticatedHttp, rooms: GroupCallRooms): CallLinks = CallLinks(http, rooms, BuildConfig.AETHER_RP_ID)
+
         @Provides
         @Singleton
         fun provideNetworkConfig(): NetworkConfig = NetworkConfig(

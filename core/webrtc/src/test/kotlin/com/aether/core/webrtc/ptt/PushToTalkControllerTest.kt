@@ -4,6 +4,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.aether.core.common.dispatchers.SingleAetherDispatchers
 import com.aether.core.common.time.FakeClock
 import com.aether.core.webrtc.engine.CallAudioTaps
+import com.aether.core.webrtc.engine.PeerConnectionFactoryProvider
 import com.aether.core.webrtc.group.GroupCallGrant
 import com.aether.core.webrtc.group.GroupCallPhase
 import com.aether.core.webrtc.group.GroupCallState
@@ -57,6 +58,8 @@ class PushToTalkControllerTest {
 
     @Before
     fun setUp() {
+        mockkObject(PeerConnectionFactoryProvider.Companion)
+        every { PeerConnectionFactoryProvider.initializeGlobals(any()) } returns Unit
         mockkStatic(FrameCryptorFactory::class)
         every { FrameCryptorFactory.createFrameCryptorKeyProvider(any(), any(), any(), any(), any(), any(), any()) } returns
             mockk(relaxed = true)
@@ -96,7 +99,7 @@ class PushToTalkControllerTest {
     @Test
     fun holdingTheButtonTakesTheFloorAndReleasingFreesIt() = runTest {
         val ptt = controller()
-        ptt.join(byteArrayOf(0x0A, 0x0B))
+        ptt.join(byteArrayOf(0x0A, 0x0B), emptyList())
         testScheduler.runCurrent()
         assertEquals("0a0b", ptt.state.value.chatIdHex)
         roomState.value = roomState.value.copy(phase = GroupCallPhase.CONNECTED)
@@ -130,7 +133,7 @@ class PushToTalkControllerTest {
     @Test
     fun pressingWhileSomeoneElseTalksIsRefused() = runTest {
         val ptt = controller()
-        ptt.join(byteArrayOf(1))
+        ptt.join(byteArrayOf(1), emptyList())
         testScheduler.runCurrent()
         data.emit(GroupDataMessage("peer:1", FloorMessage.TOPIC, FloorMessage.encode(FloorMessage.Take(1, clock.nowMillis()))))
         data.emit(GroupDataMessage("peer:1", "other.topic", byteArrayOf(1)))
@@ -150,7 +153,7 @@ class PushToTalkControllerTest {
     @Test
     fun failedAdmissionLeavesTheChannelIdle() = runTest {
         val ptt = controller(grantFails = true)
-        ptt.join(byteArrayOf(1))
+        ptt.join(byteArrayOf(1), emptyList())
         testScheduler.runCurrent()
         ptt.press()
         ptt.release()

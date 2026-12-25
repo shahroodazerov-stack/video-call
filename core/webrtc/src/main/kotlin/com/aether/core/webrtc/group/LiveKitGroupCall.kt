@@ -14,7 +14,9 @@ import com.aether.core.webrtc.e2ee.AetherFrameKeyProvider
 import com.aether.core.webrtc.e2ee.CallKeyDistributor
 import com.aether.core.webrtc.e2ee.CallKeyEnvelope
 import com.aether.core.webrtc.e2ee.CallMediaKeyRing
+import com.aether.core.webrtc.e2ee.useSenderKeyIndex
 import com.aether.core.webrtc.engine.CallAudioTaps
+import com.aether.core.webrtc.engine.PeerConnectionFactoryProvider
 import com.aether.core.webrtc.net.CallNetworkSignals
 import com.aether.core.webrtc.screenshare.ScreenCaptureGeometry
 import com.aether.core.webrtc.screenshare.ScreenShareRequest
@@ -60,6 +62,8 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import livekit.LivekitModels
 import livekit.org.webrtc.AudioTrackSink
 import livekit.org.webrtc.PeerConnection
@@ -77,7 +81,7 @@ class GroupDataMessage(val fromParticipantId: String, val topic: String, val pay
  */
 class LiveKitGroupCall(
     private val context: Context,
-    val groupIdHex: String,
+    val roomId: String,
     private val grant: GroupCallGrant,
     private val localParticipantId: String,
     private val localName: String,
@@ -91,12 +95,21 @@ class LiveKitGroupCall(
     dispatcher: CoroutineDispatcher,
     /** Opus bitrate cap for the microphone (8 kbps for push-to-talk, Phase 158); `null` = LiveKit default. */
     audioBitrateBps: Int? = null,
+    linkKey: ByteArray? = null,
+    /** Whether a participant of the room belongs to the call: nobody else gets this device's media key. */
+    private val admits: suspend (participantId: String) -> Boolean = { true },
 ) {
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
-    private val keyRing = CallMediaKeyRing(localParticipantId)
+    private val keyRing = CallMediaKeyRing(localParticipantId, linkKey)
+
+    init {
+        // The key provider below is native, and this may be the first call of the process: LiveKit loads the library later.
+        PeerConnectionFactoryProvider.initializeGlobals(context)
+    }
+
     private val keyProvider = AetherFrameKeyProvider(keyRing)
     private val sealer = GroupDataSealer(keyRing)
-    private val _state = MutableStateFlow(GroupCallState(groupIdHex, GroupCallPhase.CONNECTING))
+    private val _state = MutableStateFlow(GroupCallState(roomId, GroupCallPhase.CONNECTING))
     val state: StateFlow<GroupCallState> = _state.asStateFlow()
     private val _data = MutableSharedFlow<GroupDataMessage>(extraBufferCapacity = DATA_BUFFER)
     val dataMessages: SharedFlow<GroupDataMessage> = _data.asSharedFlow()
@@ -112,6 +125,9 @@ class LiveKitGroupCall(
         onHand = { id, raised -> setHandRaised(id, raised) },
     )
     private var audioOnlySaver = false
+
+    /** The key our tracks are encrypted with: the latest one the others were sent. */
+    private var sendKeyIndex = 0
     private val joinOrder = HashMap<String, Int>()
 
     /** The LiveKit room, for `room.initVideoRenderer(...)` in the call UI. */
@@ -138,7 +154,10 @@ class LiveKitGroupCall(
         scope.launch { room.events.events.collect(::onRoomEvent) }
         scope.launch {
             keyDistributor.incoming.collect { incoming ->
-                if (incoming.envelope.callId.contentEquals(grant.callId)) keyRing.acceptRemote(incoming)
+                if (incoming.envelope.callId.contentEquals(grant.callId) && admits(incoming.fromParticipant)) {
+                    val taken = keyRing.acceptRemote(incoming)
+                    SafeLogger.d(TAG) { "media key ${incoming.envelope.keyIndex} received, taken: $taken" }
+                }
             }
         }
         try {
@@ -324,17 +343,27 @@ class LiveKitGroupCall(
     private suspend fun onRoomEvent(event: RoomEvent) {
         when (event) {
             is RoomEvent.Reconnecting -> _state.update { it.copy(phase = GroupCallPhase.RECONNECTING) }
-            is RoomEvent.Reconnected -> _state.update { it.copy(phase = GroupCallPhase.CONNECTED) }
+            is RoomEvent.Reconnected -> {
+                _state.update { it.copy(phase = GroupCallPhase.CONNECTED) }
+                applySubscriptions()
+            }
             is RoomEvent.Disconnected -> {
                 _state.update { it.copy(phase = GroupCallPhase.ENDED) }
                 release()
                 return
             }
-            is RoomEvent.ParticipantConnected, is RoomEvent.ParticipantDisconnected -> rekey()
-            is RoomEvent.TrackPublished, is RoomEvent.TrackUnpublished -> applySubscriptions()
+            is RoomEvent.ParticipantConnected, is RoomEvent.ParticipantDisconnected -> {
+                applySubscriptions()
+                rekey()
+            }
+            // LiveKit reports no track that is published while it is still connecting, and `connect` returns before it is
+            // connected: look again then. It also ignores the quality of a video that has not arrived yet.
+            is RoomEvent.Connected, is RoomEvent.TrackPublished, is RoomEvent.TrackUnpublished, is RoomEvent.TrackSubscribed ->
+                applySubscriptions()
             is RoomEvent.ActiveSpeakersChanged ->
                 _state.update { s -> s.copy(activeSpeakers = event.speakers.mapNotNull { it.identity?.value }.toImmutableList()) }
             is RoomEvent.DataReceived -> onData(event)
+            is RoomEvent.TrackE2EEStateEvent -> SafeLogger.d(TAG) { "${event.participant::class.simpleName} encryption: ${event.state}" }
             else -> Unit
         }
         refresh()
@@ -348,13 +377,20 @@ class LiveKitGroupCall(
         _data.tryEmit(GroupDataMessage(from, topic, plain))
     }
 
-    /** Fresh local key for the current membership, sent to every remote member over Signal. */
-    private suspend fun rekey() {
+    private val rekeying = Mutex()
+
+    /**
+     * Fresh local key for the current membership, sent to every remote member over Signal. One at a time: the key in use
+     * must be the one that the most recent membership was sent.
+     */
+    private suspend fun rekey() = rekeying.withLock {
         val key = keyRing.rotateLocal()
-        val recipients = room.remoteParticipants.values.mapNotNull { it.identity?.value }
-        if (recipients.isEmpty()) return
+        val recipients = room.remoteParticipants.values.mapNotNull { it.identity?.value }.filter { admits(it) }
+        if (recipients.isEmpty()) return@withLock
         try {
             keyDistributor.send(grant.callId, recipients, CallKeyEnvelope(grant.callId, key.keyIndex, key.material))
+            sendKeyIndex = key.keyIndex
+            SafeLogger.d(TAG) { "media key ${key.keyIndex} sent to ${recipients.size}" }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -388,6 +424,7 @@ class LiveKitGroupCall(
 
     private fun refresh() {
         val local = room.localParticipant
+        room.e2eeManager?.useSenderKeyIndex(localParticipantId, sendKeyIndex)
         val members = buildList {
             add(local.snapshot(localParticipantId, localName, isLocal = true))
             room.remoteParticipants.values.take(GroupCallState.MAX_PARTICIPANTS - 1).forEach { p ->

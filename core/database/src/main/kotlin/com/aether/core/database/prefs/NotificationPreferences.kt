@@ -78,6 +78,8 @@ data class NotificationPreferences(
     val chats: Map<String, ChatNotificationSettings> = emptyMap(),
     /** The system's notification question was shown once; it is not repeated on every start. */
     val permissionAsked: Boolean = false,
+    /** Likewise for calls that cover the lock screen (Android 14+). */
+    val fullScreenCallsAsked: Boolean = false,
 ) {
     fun sanitized(): NotificationPreferences = copy(
         messageVibration = messageVibration.sanitizedAllowingEmpty(),
@@ -119,6 +121,8 @@ class NotificationPreferencesRepository(private val store: JsonPreferencesStore<
     suspend fun setInAppSounds(enabled: Boolean) = store.update { it.copy(inAppSounds = enabled) }
 
     suspend fun setPermissionAsked() = store.update { it.copy(permissionAsked = true) }
+
+    suspend fun setFullScreenCallsAsked() = store.update { it.copy(fullScreenCallsAsked = true) }
 
     suspend fun setMessageTone(uri: String?) =
         store.update { it.copy(messageToneUri = uri, globalChannelVersion = it.globalChannelVersion + 1) }

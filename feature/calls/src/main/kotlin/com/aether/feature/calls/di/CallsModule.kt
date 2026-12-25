@@ -1,5 +1,6 @@
 package com.aether.feature.calls.di
 
+import com.aether.core.webrtc.group.GroupCallManager
 import com.aether.core.webrtc.pip.CallPipController
 import com.aether.core.webrtc.pip.OngoingCallBanner
 import com.aether.feature.calls.engine.AudioManagerHeadphoneMonitor
@@ -65,4 +66,5 @@ interface CallsPlatformEntryPoint {
     fun pipController(): CallPipController
     fun renderContext(): CallVideoRenderContext
     fun ongoingCallBanner(): OngoingCallBanner
+    fun groupCalls(): GroupCallManager
 }

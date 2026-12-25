@@ -10,8 +10,9 @@ import java.net.URLDecoder
  * - the custom scheme `aether://` (notifications, reminders, QR codes, launcher shortcuts):
  *   `aether://chat/{chatId}[?focusMessageId={id}]`, `aether://contact?u={userId}[&n=…]`, `aether://user/{userId}`,
  *   `aether://join/{inviteCode}`, `aether://channel/{channelId}.{ownerId}`, `aether://new-chat`, `aether://camera`, `aether://saved`;
- * - verified HTTPS App Links on the deployment's own host (invites and profiles only, because chat ids are minted
- *   per device): `https://{host}/u/{userId}` and `https://{host}/join/{inviteCode}`.
+ * - verified HTTPS App Links on the deployment's own host (invites, profiles and calls only, because chat ids are
+ *   minted per device): `https://{host}/u/{userId}`, `https://{host}/join/{inviteCode}` and
+ *   `https://{host}/call/{token}#{key}` ([CallLink]).
  *
  * Everything is validated (ULIDs, invite-code grammar, length caps, exact host match); anything else is rejected
  * rather than guessed, so a crafted link can never reach a destination with attacker-chosen free text.
@@ -28,6 +29,7 @@ object AetherLinks {
     const val HOST_SAVED = "saved"
     const val PATH_PROFILE = "u"
     const val PATH_JOIN = "join"
+    const val PATH_CALL = "call"
     private const val MAX_LENGTH = 512
     private val INVITE_TOKEN = Regex("[A-Za-z0-9_-]{16,64}")
 
@@ -55,6 +57,8 @@ object AetherLinks {
     fun profile(appLinkHost: String, userId: String): String = "https://$appLinkHost/$PATH_PROFILE/$userId"
 
     fun invite(appLinkHost: String, inviteCode: String): String = "https://$appLinkHost/$PATH_JOIN/$inviteCode"
+
+    fun call(appLinkHost: String, link: CallLink): String = "https://$appLinkHost/$PATH_CALL/${link.encoded()}"
 
     private fun custom(uri: URI): Target? {
         val segments = segments(uri)
@@ -84,6 +88,7 @@ object AetherLinks {
         val (kind, value) = segments
         return when (kind) {
             PATH_PROFILE -> ulid(value)?.let { AetherDestination.ContactInfo(it).asTarget() }
+            PATH_CALL -> CallLink.of(value, uri.rawFragment.orEmpty())?.let { AetherDestination.JoinCallLink(it.token, it.key).asTarget() }
             PATH_JOIN -> value.takeIf(::isInviteCode)?.let { AetherDestination.JoinGroup(it).asTarget() }
             else -> null
         }

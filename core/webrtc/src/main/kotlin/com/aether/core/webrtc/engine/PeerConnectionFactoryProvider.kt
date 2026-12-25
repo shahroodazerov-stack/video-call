@@ -57,12 +57,15 @@ class PeerConnectionFactoryProvider @Inject constructor(
         return factory.createAudioSource(constraints)
     }
 
-    /** Releases native resources; the next access re-creates them. */
+    /**
+     * Releases native resources; the next access re-creates them. The audio processing hook is not destroyed: libwebrtc
+     * keeps one per process, shared with every LiveKit room, and [ExternalAudioProcessingFactory.destroy] frees it
+     * without forgetting it, so the next call to use or destroy it crashes the process.
+     */
     fun release() = synchronized(lock) {
         state?.let {
             it.factory.dispose()
             it.adm.release()
-            it.processing.destroy()
             it.eglBase.release()
         }
         state = null

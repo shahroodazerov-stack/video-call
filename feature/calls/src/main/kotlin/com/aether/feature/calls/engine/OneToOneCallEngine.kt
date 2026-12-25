@@ -45,6 +45,9 @@ interface OneToOneCallEngine {
     fun startScreenShare(request: ScreenShareRequest)
     fun stopScreenShare()
 
+    /** Brings someone into the call, which goes on as a group call. */
+    fun addPerson(userId: ByteArray)
+
     /** Sends a Watch-Together message over the call's E2EE data channel; false when no channel is open. */
     fun sendAppData(bytes: ByteArray): Boolean
 }
@@ -110,6 +113,10 @@ class CallManagerEngine @Inject constructor(private val manager: CallManager) : 
     }
 
     override fun stopScreenShare() = manager.stopScreenShare()
+
+    override fun addPerson(userId: ByteArray) {
+        manager.addPerson(userId)
+    }
 
     override fun sendAppData(bytes: ByteArray): Boolean = active?.sendAppData(bytes) ?: false
 }

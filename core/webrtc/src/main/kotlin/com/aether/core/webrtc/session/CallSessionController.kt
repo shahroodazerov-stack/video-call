@@ -1,6 +1,7 @@
 package com.aether.core.webrtc.session
 
 import com.aether.core.common.log.SafeLogger
+import com.aether.core.common.navigation.CallLink
 import com.aether.core.common.toHex
 import com.aether.core.proto.wire.CallSignal
 import com.aether.core.webrtc.audio.AudioRoute
@@ -8,6 +9,7 @@ import com.aether.core.webrtc.degradation.DegradationMonitor
 import com.aether.core.webrtc.degradation.DegradationState
 import com.aether.core.webrtc.e2ee.CallKeyEnvelope
 import com.aether.core.webrtc.e2ee.CallMediaKeyRing
+import com.aether.core.webrtc.group.CallRoom
 import com.aether.core.webrtc.ice.IceCandidateSpec
 import com.aether.core.webrtc.ice.IceLinkState
 import com.aether.core.webrtc.ice.IceRestartController
@@ -32,8 +34,10 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -48,6 +52,8 @@ class CallSessionController(
     initialVideo: Boolean,
     private val deps: CallSessionDeps,
     initialRemoteDevice: Int = 0,
+    /** The caller asks into this room; answering joins it ([handOver]) instead of connecting to the caller. */
+    val room: CallRoom? = null,
 ) {
     val callIdHex: String = callId.toHex()
     private val scope = CoroutineScope(SupervisorJob() + deps.dispatcher + CoroutineExceptionHandler { _, e -> onUnexpected(e) })
@@ -77,6 +83,12 @@ class CallSessionController(
         return session?.sendData(bytes) ?: false
     }
 
+    private val _moves = MutableSharedFlow<CallLink>(extraBufferCapacity = 1)
+
+    /** The peer added someone: the call goes on in this room. */
+    val moves: SharedFlow<CallLink> = _moves.asSharedFlow()
+    private var moving = false
+
     private val _videoTracks = MutableStateFlow(CallVideoTracks())
     val videoTracks: StateFlow<CallVideoTracks> = _videoTracks.asStateFlow()
 
@@ -91,6 +103,9 @@ class CallSessionController(
     private var profile: CallNetworkProfile = deps.network.profile.value
     private var degradation: DegradationState? = null
     private var makingOffer = false
+
+    /** The connection as last reported, also while the call is on hold and its phase does not show it. */
+    private var link = IceLinkState.NEW
 
     /** An offer of ours is out and unanswered. */
     private var offerPending = false
@@ -179,13 +194,38 @@ class CallSessionController(
 
     fun hangUp() = launch {
         if (!state.value.isActive) return@launch
-        val reason = when (state.value.phase) {
-            CallPhase.CALLING, CallPhase.RINGING_REMOTE -> CallEndReason.CANCELLED
-            CallPhase.RINGING_LOCAL -> CallEndReason.DECLINED
-            else -> CallEndReason.HANGUP_LOCAL
+        when (state.value.phase) {
+            CallPhase.CALLING, CallPhase.RINGING_REMOTE -> end(CallEndReason.CANCELLED, CallSignal.HangupDetail.Reason.NORMAL)
+            CallPhase.RINGING_LOCAL -> end(CallEndReason.DECLINED, CallSignal.HangupDetail.Reason.DECLINED)
+            else -> end(CallEndReason.HANGUP_LOCAL, CallSignal.HangupDetail.Reason.NORMAL)
         }
-        end(reason, CallSignal.HangupDetail.Reason.NORMAL)
     }
+
+    /** Answered by joining the call room: the empty answer stops this account's other devices from ringing. */
+    fun handOver() = launch {
+        if (state.value.phase != CallPhase.RINGING_LOCAL) return@launch
+        sendDetached(remoteDevice) { setAnswer(CallSignal.SdpAnswer.getDefaultInstance()) }
+        end(CallEndReason.MOVED)
+    }
+
+    /**
+     * Takes the peer along into [link] and ends this call; false when the peer could not be told and the call goes on.
+     * The peer hangs up once it is on its way, so the message has arrived by then.
+     */
+    suspend fun moveTo(link: CallLink): Boolean = withContext(deps.dispatcher) {
+        val connected = state.value.phase == CallPhase.CONNECTED
+        if (!connected || session?.sendData(CallControlMessage.MoveTo(link).encode()) != true) return@withContext false
+        moving = true
+        withTimeoutOrNull(MOVE_TIMEOUT_MS) { state.first { !it.isActive } }
+        end(CallEndReason.MOVED, CallSignal.HangupDetail.Reason.NORMAL)
+        true
+    }
+
+    /** The other half of the peer's [moveTo]. */
+    fun moved() = launch { end(CallEndReason.MOVED, CallSignal.HangupDetail.Reason.NORMAL) }
+
+    /** The person to add could not be: shown until the next try. */
+    fun setAddFailed(failed: Boolean) = launch { _state.update { it.copy(addFailed = failed) } }
 
     /** Busy elsewhere (another call active): reject without ringing. */
     fun rejectBusy(offer: CallSignal) = launch {
@@ -207,16 +247,13 @@ class CallSessionController(
 
     // ---------------------------------------------------------------------------------------------- controls
 
-    fun setMuted(muted: Boolean) = launch {
-        session?.setMicrophoneEnabled(!muted)
-        _state.update { it.copy(micMuted = muted) }
-        session?.sendData(CallControlMessage.Muted(muted).encode())
-    }
+    fun setMuted(muted: Boolean) = launch { setMutedNow(muted) }
 
     fun toggleMute() = launch { setMutedNow(!state.value.micMuted) }
 
     private fun setMutedNow(muted: Boolean) {
-        session?.setMicrophoneEnabled(!muted)
+        // Unmuting a call on hold takes effect when it resumes.
+        session?.setMicrophoneEnabled(!muted && state.value.phase != CallPhase.ON_HOLD)
         _state.update { it.copy(micMuted = muted) }
         session?.sendData(CallControlMessage.Muted(muted).encode())
     }
@@ -252,13 +289,21 @@ class CallSessionController(
         monitor?.setUserSaver(enabled)
     }
 
-    /** GSM call-waiting hold from Telecom: silence both directions until resumed. */
+    /** GSM call-waiting hold from Telecom: silence both directions until resumed. A call nobody answered yet just rings on. */
     fun setHeld(held: Boolean) = launch {
         val s = session ?: return@launch
+        if (isUnanswered() || held == (state.value.phase == CallPhase.ON_HOLD)) return@launch
         s.setMicrophoneEnabled(!held && !state.value.micMuted)
+        s.setPlaybackEnabled(!held)
         s.setVideoSendAllowed(!held && state.value.localVideoEnabled && (degradation?.videoAllowed ?: true))
         s.sendData(CallControlMessage.Held(held).encode())
-        _state.update { it.copy(phase = if (held) CallPhase.ON_HOLD else CallPhase.CONNECTED) }
+        if (held) {
+            _state.update { it.copy(phase = CallPhase.ON_HOLD) }
+        } else {
+            _state.update { it.copy(phase = if (it.connectedAtMillis == null) CallPhase.CONNECTING else CallPhase.CONNECTED) }
+            // The connection may have been made or lost meanwhile.
+            onIceState(link)
+        }
     }
 
     // ---------------------------------------------------------------------------------------------- Phase 155
@@ -449,7 +494,11 @@ class CallSessionController(
                 if (phase != CallPhase.RINGING_LOCAL) return
                 CallEndReason.ANSWERED_ELSEWHERE
             }
-            else -> if (phase == CallPhase.RINGING_LOCAL) CallEndReason.MISSED else CallEndReason.HANGUP_REMOTE
+            else -> when {
+                phase == CallPhase.RINGING_LOCAL -> CallEndReason.MISSED
+                moving -> CallEndReason.MOVED
+                else -> CallEndReason.HANGUP_REMOTE
+            }
         }
         end(endReason)
     }
@@ -533,7 +582,12 @@ class CallSessionController(
             is PeerEvent.DataReceived -> when (val msg = CallControlMessage.decode(event.bytes)) {
                 is CallControlMessage.Muted -> _state.update { it.copy(remoteMuted = msg.muted) }
                 is CallControlMessage.CameraOn -> _state.update { it.copy(remoteVideoActive = msg.on && it.videoCall) }
-                is CallControlMessage.Held -> Unit
+                // When both add someone at once, both sides must pick the same room.
+                is CallControlMessage.MoveTo -> {
+                    val keepsOwnRoom = moving && deps.identity.userId.toHex() < peer.userId.toHex()
+                    if (!keepsOwnRoom) _moves.tryEmit(msg.link)
+                }
+                is CallControlMessage.Held -> _state.update { it.copy(remoteOnHold = msg.held) }
                 null -> _appData.tryEmit(event.bytes)
             }
             PeerEvent.DataChannelOpen -> {
@@ -544,6 +598,7 @@ class CallSessionController(
     }
 
     private fun onIceState(ice: IceLinkState) {
+        link = ice
         val phase = state.value.phase
         if (phase == CallPhase.ENDED) return
         when (ice) {
@@ -554,7 +609,8 @@ class CallSessionController(
                         it.copy(
                             phase = CallPhase.CONNECTED,
                             connectedAtMillis = it.connectedAtMillis ?: deps.clock.nowMillis(),
-                            remoteVideoActive = it.videoCall,
+                            // Assumed until the peer says otherwise; a reconnect keeps what it said.
+                            remoteVideoActive = if (it.connectedAtMillis == null) it.videoCall else it.remoteVideoActive,
                         )
                     }
                 }
@@ -647,12 +703,8 @@ class CallSessionController(
      * Sent outside the call's own scope, which ends with the call: the microphone and camera must not stay on while a
      * hangup waits for the network. Device 0 is every device of the peer.
      */
-    private fun sendHangup(reason: CallSignal.HangupDetail.Reason, toDevice: Int) {
-        CoroutineScope(deps.dispatcher).launch {
-            withTimeoutOrNull(HANGUP_SEND_MS) {
-                send(toDevice) { setHangup(CallSignal.HangupDetail.newBuilder().setReason(reason)) }
-            }
-        }
+    private fun sendDetached(toDevice: Int, payload: CallSignal.Builder.() -> Unit) {
+        CoroutineScope(deps.dispatcher).launch { withTimeoutOrNull(HANGUP_SEND_MS) { send(toDevice, payload) } }
     }
 
     private suspend fun send(toDevice: Int = remoteDevice, payload: CallSignal.Builder.() -> Unit) {
@@ -677,7 +729,11 @@ class CallSessionController(
     private fun end(reason: CallEndReason, hangup: CallSignal.HangupDetail.Reason? = null) {
         if (state.value.phase == CallPhase.ENDED) return
         // Until someone answers, every device of the callee may be ringing or about to be woken.
-        if (hangup != null) sendHangup(hangup, if (isUnanswered()) 0 else remoteDevice)
+        if (hangup != null) {
+            sendDetached(if (isUnanswered()) 0 else remoteDevice) {
+                setHangup(CallSignal.HangupDetail.newBuilder().setReason(hangup))
+            }
+        }
         timeoutJob?.cancel()
         reconnectJob?.cancel()
         iceRestart?.cancel()
@@ -697,6 +753,7 @@ class CallSessionController(
     companion object {
         private const val TAG = "CallSession"
         private const val APP_DATA_BUFFER = 32
+        private const val MOVE_TIMEOUT_MS = 3_000L
         private const val HANGUP_SEND_MS = 30_000L
 
         fun participantId(userId: ByteArray, deviceId: Int): String = "${userId.toHex()}:$deviceId"

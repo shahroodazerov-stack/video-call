@@ -6,8 +6,9 @@
 #
 #   ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
 #   (cd backend-rs && cargo build --release -p aether-server)
-#   scripts/run_two_phones.sh emulator-5554 emulator-5556
+#   LIVEKIT_SERVER=path/to/livekit-server scripts/run_two_phones.sh emulator-5554 emulator-5556
 #
+# Also needs socat, which puts TLS in front of LiveKit: the app does not talk to anything without it.
 # The gateway runs in a temporary directory with credentials made up for this run. Its certificate authority is
 # installed on the two devices, which only debug builds of the app trust.
 set -euo pipefail
@@ -21,10 +22,13 @@ work="$(mktemp -d)"
 logs="${TWO_PHONES_LOGS:-$work/logs}"
 mkdir -p "$logs" "$work/data"
 
+livekit="${LIVEKIT_SERVER:-livekit-server}"
 gateway_pid=""
+livekit_pid=""
+proxy_pid=""
 finish() {
   local code=$?
-  [[ -n "$gateway_pid" ]] && kill "$gateway_pid" 2>/dev/null || true
+  for pid in "$gateway_pid" "$livekit_pid" "$proxy_pid"; do [[ -n "$pid" ]] && kill "$pid" 2>/dev/null || true; done
   for phone in "$anna" "$ben"; do "$root/scripts/collect_device_logs.sh" "$phone" "$logs"; done
   if [[ $code -eq 0 ]]; then echo "RESULT: PASS"; else echo "RESULT: FAIL (logs in $logs)"; fi
   exit "$code"
@@ -41,11 +45,21 @@ openssl x509 -req -in "$work/csr.pem" -CA "$work/ca.pem" -CAkey "$work/ca.key" -
   -out "$work/leaf.pem" 2>/dev/null
 cat "$work/leaf.pem" "$work/ca.pem" > "$work/chain.pem"
 
+livekit_key="$(openssl rand -hex 8)"
+livekit_secret="$(openssl rand -hex 24)"
+LIVEKIT_KEYS="$livekit_key: $livekit_secret" "$livekit" --node-ip "$host_ip" > "$logs/livekit.log" 2>&1 &
+livekit_pid=$!
+socat "OPENSSL-LISTEN:7443,fork,reuseaddr,cert=$work/chain.pem,key=$work/key.pem,verify=0" TCP:127.0.0.1:7880 > "$logs/socat.log" 2>&1 &
+proxy_pid=$!
+for _ in $(seq 1 50); do curl -sf --cacert "$work/ca.pem" https://127.0.0.1:7443/ >/dev/null && break; sleep 0.2; done
+curl -sf --cacert "$work/ca.pem" https://127.0.0.1:7443/ >/dev/null || { tail -40 "$logs/livekit.log" "$logs/socat.log"; exit 1; }
+
 code="$(printf '%06d' $((RANDOM * RANDOM % 1000000)))"
 AETHER_HTTP_ADDR=127.0.0.1:8443 AETHER_PUBLIC_URL=https://10.0.2.2:8443 AETHER_DATA_DIR="$work/data" \
   AETHER_TLS_CERT="$work/chain.pem" AETHER_TLS_KEY="$work/key.pem" AETHER_DEV_OTP="$code" \
   AETHER_TURN_SECRET="$(openssl rand -hex 24)" AETHER_TURN_LISTEN=0.0.0.0:3478 AETHER_TURN_EXTERNAL_IP="$host_ip" \
   AETHER_TURN_URIS="turn:10.0.2.2:3478?transport=udp,turn:10.0.2.2:3478?transport=tcp" \
+  AETHER_LIVEKIT_URL=wss://10.0.2.2:7443 AETHER_LIVEKIT_API_KEY="$livekit_key" AETHER_LIVEKIT_API_SECRET="$livekit_secret" \
   "$server" > "$logs/gateway.log" 2>&1 &
 gateway_pid=$!
 for _ in $(seq 1 50); do curl -sf --cacert "$work/ca.pem" https://127.0.0.1:8443/healthz >/dev/null && break; sleep 0.2; done
@@ -94,19 +108,35 @@ together() {
   wait "$b" || failed=1
   return "$failed"
 }
+# Play services updates itself soon after an emulator's first boot and restarts. Android then kills every app that has
+# its provider open, ours included (Cronet comes from there). gms_kills counts that; once <command...> repeats a stage
+# that was cut short this way, and no other failure.
+gms_kills() {
+  for phone in "$anna" "$ben"; do adb -s "$phone" logcat -d -b system; done |
+    grep -acE "Killing [0-9]+:$app/.* depends on provider com\.google\.android\.gms/" || true
+}
+once() {
+  local before
+  before=$(gms_kills)
+  "$@" && return 0
+  [[ $(gms_kills) -gt $before ]] || return 1
+  echo "Play services restarted and took the app with it: running this stage again"
+  "$@"
+}
 
-together s1_text s1_text
+once together s1_text s1_text
 # The later stages need the texts of the first one, but no answered call: a calling bug must not hide what they find.
 failed=0
-together s2_calls s2_calls || failed=1
+once together s2_calls s2_calls || failed=1
+once together s2_addPerson s2_addPerson || failed=1
 adb -s "$ben" shell am force-stop "$app"
-stage s3_whileAway anna
-stage s4_back ben
-stage s5_backUp ben
+once stage s3_whileAway anna
+once stage s4_back ben
+once stage s5_backUp ben
 adb -s "$ben" shell pm clear "$app" >/dev/null
-together s6_oldFriend s6_newPhone
-together s7_group s7_group || failed=1
-together s8_photo s8_photo || failed=1
+once together s6_oldFriend s6_newPhone
+once together s7_group s7_group || failed=1
+once together s8_photo s8_photo || failed=1
 
 # Anna's second device takes over Ben's phone. The code it shows is carried to the first one, as a camera would.
 adb -s "$ben" shell pm clear "$app" >/dev/null

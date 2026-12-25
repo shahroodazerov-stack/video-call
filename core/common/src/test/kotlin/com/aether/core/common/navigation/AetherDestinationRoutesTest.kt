@@ -50,6 +50,8 @@ class AetherDestinationRoutesTest {
         AetherDestination.CallHistory,
         AetherDestination.ActiveCall("call1"),
         AetherDestination.StartCall("c1", video = true),
+        AetherDestination.NewCallLink,
+        AetherDestination.JoinCallLink("token", "key"),
         AetherDestination.PushToTalk("c1"),
         AetherDestination.Stories,
         AetherDestination.StoryViewer("u1", storyId = "s1"),

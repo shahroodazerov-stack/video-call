@@ -9,6 +9,7 @@ import com.aether.app.MainActivity
 import com.aether.app.platform.share.SharedContent
 import com.aether.core.common.navigation.AetherDestination
 import com.aether.core.common.navigation.AetherLinks
+import com.aether.core.webrtc.notification.CallIntents
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -32,6 +33,14 @@ class IntentRoutingTest {
         assertEquals(AetherDestination.ChatPicker(chatId = chat), MainActivity.destinationOf(direct))
         val forged = Intent(plain).putExtra(ShortcutManagerCompat.EXTRA_SHORTCUT_ID, "../../etc")
         assertEquals(AetherDestination.ChatPicker(), MainActivity.destinationOf(forged))
+    }
+
+    @Test
+    fun answerInTheCallNotificationAnswers() {
+        val call = Intent(CallIntents.ACTION_ANSWER).putExtra(CallIntents.EXTRA_CALL_ID, "c0ffee")
+        assertEquals(AetherDestination.ActiveCall("c0ffee", answer = true), MainActivity.destinationOf(call))
+        val shown = Intent(call).setAction(CallIntents.ACTION_SHOW_INCOMING)
+        assertEquals(AetherDestination.ActiveCall("c0ffee"), MainActivity.destinationOf(shown))
     }
 
     @Test
