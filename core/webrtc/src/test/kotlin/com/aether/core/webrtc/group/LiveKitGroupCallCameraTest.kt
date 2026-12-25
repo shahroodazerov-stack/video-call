@@ -1,0 +1,122 @@
+package com.aether.core.webrtc.group
+
+import androidx.test.core.app.ApplicationProvider
+import com.aether.core.common.time.FakeClock
+import com.aether.core.webrtc.engine.CallAudioTaps
+import com.aether.core.webrtc.engine.PeerConnectionFactoryProvider
+import com.aether.core.webrtc.net.CallNetworkProfile
+import com.aether.core.webrtc.testing.FakeKeyDistributor
+import com.aether.core.webrtc.testing.FakeNetworkSignals
+import io.livekit.android.LiveKit
+import io.livekit.android.room.Room
+import io.livekit.android.room.participant.LocalParticipant
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.mockkObject
+import io.mockk.mockkStatic
+import io.mockk.unmockkAll
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
+import livekit.org.webrtc.FrameCryptorFactory
+import org.junit.After
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** The camera button of a group call on a network that is (or seems) too slow for video. LiveKit's room is mocked. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class LiveKitGroupCallCameraTest {
+    private val network = FakeNetworkSignals()
+    private val local = mockk<LocalParticipant>(relaxed = true)
+
+    @Before
+    fun setUp() {
+        mockkObject(PeerConnectionFactoryProvider.Companion)
+        every { PeerConnectionFactoryProvider.initializeGlobals(any()) } returns Unit
+        mockkStatic(FrameCryptorFactory::class)
+        every { FrameCryptorFactory.createFrameCryptorKeyProvider(any(), any(), any(), any(), any(), any(), any()) } returns
+            mockk(relaxed = true)
+        val room = mockk<Room>(relaxed = true)
+        every { room.localParticipant } returns local
+        every { room.events } returns mockk { every { events } returns MutableSharedFlow() }
+        every { room.remoteParticipants } returns emptyMap()
+        coEvery { local.setCameraEnabled(any()) } returns true
+        mockkObject(LiveKit)
+        every { LiveKit.create(any(), any(), any()) } returns room
+    }
+
+    @After
+    fun tearDown() = unmockkAll()
+
+    private fun TestScope.call() = LiveKitGroupCall(
+        context = ApplicationProvider.getApplicationContext(),
+        roomId = "01",
+        grant = GroupCallGrant("wss://sfu", "token", ByteArray(8)),
+        localParticipantId = "me:1",
+        localName = "",
+        keyDistributor = FakeKeyDistributor(),
+        network = network,
+        noiseSuppression = mockk(relaxed = true),
+        clock = FakeClock(),
+        audioTaps = CallAudioTaps(),
+        dispatcher = StandardTestDispatcher(testScheduler),
+    )
+
+    @Test
+    fun cameraWaitsForANetworkThatCarriesVideo() = runTest {
+        network.profile.value = CallNetworkProfile.SURVIVAL_2G
+        val call = call()
+        call.connect(video = true)
+        testScheduler.runCurrent()
+        assertTrue(call.state.value.cameraOn)
+        coVerify(exactly = 0) { local.setCameraEnabled(true) }
+
+        network.profile.value = CallNetworkProfile.STANDARD_4G
+        testScheduler.runCurrent()
+        coVerify(exactly = 1) { local.setCameraEnabled(true) }
+        call.leave()
+        testScheduler.runCurrent()
+    }
+
+    @Test
+    fun aCameraSwitchedOffWhileItWaitsStaysOff() = runTest {
+        network.profile.value = CallNetworkProfile.SURVIVAL_2G
+        val call = call()
+        call.connect(video = true)
+        call.setCameraEnabled(false)
+        testScheduler.runCurrent()
+        network.profile.value = CallNetworkProfile.UNLIMITED_WIFI
+        testScheduler.runCurrent()
+        assertFalse(call.state.value.cameraOn)
+        coVerify(exactly = 0) { local.setCameraEnabled(true) }
+        call.leave()
+        testScheduler.runCurrent()
+    }
+
+    @Test
+    fun aCameraThatFailsShowsAsOff() = runTest {
+        network.profile.value = CallNetworkProfile.UNLIMITED_WIFI
+        coEvery { local.setCameraEnabled(true) } throws SecurityException("no camera permission")
+        val call = call()
+        call.connect(video = false)
+        call.setCameraEnabled(true)
+        testScheduler.runCurrent()
+        assertFalse(call.state.value.cameraOn)
+
+        coEvery { local.setCameraEnabled(true) } throws NotImplementedError()
+        call.setCameraEnabled(true)
+        testScheduler.runCurrent()
+        assertFalse("a device without a camera", call.state.value.cameraOn)
+        call.leave()
+        testScheduler.runCurrent()
+    }
+}

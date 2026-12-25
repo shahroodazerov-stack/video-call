@@ -69,8 +69,13 @@ curl -sf --cacert "$work/ca.pem" https://127.0.0.1:8443/healthz >/dev/null || { 
 hash="$(openssl x509 -subject_hash_old -noout -in "$work/ca.pem")"
 prepare() {
   local phone=$1 trusted=/data/misc/user/0/cacerts-added
-  adb -s "$phone" root >/dev/null
-  adb -s "$phone" wait-for-device
+  # A phone that has only just booted sometimes closes the connection instead of answering.
+  for _ in 1 2 3 4 5; do
+    adb -s "$phone" root >/dev/null || true
+    timeout 60 adb -s "$phone" wait-for-device || true
+    [[ "$(adb -s "$phone" shell id -u | tr -d '\r')" == 0 ]] && break
+    sleep 2
+  done
   adb -s "$phone" shell mkdir -p "$trusted"
   adb -s "$phone" push "$work/ca.pem" "$trusted/$hash.0" >/dev/null
   adb -s "$phone" shell "chown -R system:system $trusted && chmod 755 $trusted && chmod 644 $trusted/$hash.0 && restorecon -R $trusted"
