@@ -344,6 +344,34 @@ class CallSessionControllerTest {
     }
 
     @Test
+    fun `a call set up on 2G tells the peer once the network is better`() = callTest {
+        network.profile.value = CallNetworkProfile.SURVIVAL_2G
+        val c = connectOutgoing(video = true)
+        val before = transport.sent.size
+        network.profile.value = CallNetworkProfile.STANDARD_4G
+        advanceTimeBy(2_001)
+        assertEquals(before + 1, transport.sent.size)
+        assertEquals(CallSignal.PayloadCase.ICE_RESTART, transport.sent.last().payloadCase)
+        assertEquals("offer(video=true,restart=false)", factory.last.log.last { it.startsWith("offer(") })
+        c.onSignal(answer("better"))
+        advanceTimeBy(10_000)
+        assertEquals(before + 1, transport.sent.size)
+        c.hangUp()
+        runCurrent()
+    }
+
+    @Test
+    fun `an ice restart with the camera off leaves room to turn it on again`() = callTest {
+        val c = connectOutgoing(video = true)
+        c.setVideoEnabled(false)
+        c.onSignal(signal { setIceRestart(CallSignal.IceRestartOffer.newBuilder().setSdp("restart-offer")) })
+        runCurrent()
+        assertEquals("answer(video=true)", factory.last.log.last { it.startsWith("answer(") })
+        c.hangUp()
+        runCurrent()
+    }
+
+    @Test
     fun `remote ice restart is answered`() = callTest {
         val c = connectOutgoing(video = false)
         c.onSignal(signal { setIceRestart(CallSignal.IceRestartOffer.newBuilder().setSdp("restart-offer")) })

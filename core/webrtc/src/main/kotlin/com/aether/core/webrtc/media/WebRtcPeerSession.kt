@@ -79,7 +79,6 @@ class WebRtcPeerSession(
 
     private val factory = provider.factory
     private var profile = config.profile
-    private var opus: OpusParameters = OpusProfiles.forProfile(profile)
     private val pendingCandidates = ArrayList<IceCandidate>()
     private var remoteDescriptionSet = false
 
@@ -137,7 +136,7 @@ class WebRtcPeerSession(
                 _events.tryEmit(PeerEvent.DataReceived(bytes))
             }
         })
-        applyAudio(opus, profile)
+        applyAudio(OpusProfiles.forProfile(profile), profile)
     }
 
     override suspend fun createOffer(withVideo: Boolean, iceRestart: Boolean): String {
@@ -146,7 +145,7 @@ class WebRtcPeerSession(
             if (iceRestart) mandatory.add(MediaConstraints.KeyValuePair("IceRestart", "true"))
         }
         val offer = awaitCreate { pc.createOffer(it, constraints) }
-        val munged = munger.munge(offer.description, opus, SdpMunger.Role.OFFER)
+        val munged = munger.munge(offer.description, OpusProfiles.forProfile(profile), SdpMunger.Role.OFFER)
         awaitSet { pc.setLocalDescription(it, SessionDescription(SessionDescription.Type.OFFER, munged)) }
         return munged
     }
@@ -154,7 +153,7 @@ class WebRtcPeerSession(
     override suspend fun createAnswer(withVideo: Boolean): String {
         ensureVideo(withVideo)
         val answer = awaitCreate { pc.createAnswer(it, MediaConstraints()) }
-        val munged = munger.munge(answer.description, opus, SdpMunger.Role.ANSWER)
+        val munged = munger.munge(answer.description, OpusProfiles.forProfile(profile), SdpMunger.Role.ANSWER)
         awaitSet { pc.setLocalDescription(it, SessionDescription(SessionDescription.Type.ANSWER, munged)) }
         return munged
     }
@@ -234,7 +233,6 @@ class WebRtcPeerSession(
     }
 
     override fun applyAudio(opus: OpusParameters, profile: CallNetworkProfile) {
-        this.opus = opus
         audioSender.applyAudioPlan(AudioEncodingPlan.of(opus, profile, redEnabled = true))
     }
 
