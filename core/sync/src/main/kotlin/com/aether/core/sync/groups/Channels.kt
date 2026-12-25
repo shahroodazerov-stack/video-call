@@ -21,6 +21,7 @@ import com.aether.core.database.model.ChannelRole
 import com.aether.core.database.model.ChatType
 import com.aether.core.database.model.GroupRole
 import com.aether.core.database.model.MemberStatus
+import com.aether.core.database.model.MessageType
 import com.aether.core.database.model.OutboxKind
 import com.aether.core.proto.WireIds.toByteString
 import com.aether.core.proto.WireIds.toUlidOrNull
@@ -95,6 +96,8 @@ data class ChannelPost(
     val reactions: Map<String, Int>,
     /** Root of the comment thread in the discussion group, when the owner mirrored the post there. */
     val discussionRoot: Ulid?,
+    /** More than its text: photos, a file, a poll… which the chat view shows. */
+    val hasMore: Boolean = false,
 )
 
 /** What the create-channel flow collects. */
@@ -165,7 +168,7 @@ class ChannelRepository(
     fun observePosts(id: Ulid, limit: Int = MAX_STAT_POSTS): Flow<List<ChannelPost>> =
         combine(messages.observeLatest(id, limit), meta.observeValue(statsKey(id))) { latest, raw ->
             val stats = decodeStats(raw)
-            latest.filter { it.message.threadRootId == null }.map { row ->
+            latest.filter { it.message.threadRootId == null && !it.message.isRevoked && it.message.type != MessageType.SYSTEM }.map { row ->
                 val stat = stats.posts[row.message.id.toString()]
                 ChannelPost(
                     id = row.message.id,
@@ -174,6 +177,7 @@ class ChannelRepository(
                     views = stat?.views ?: 0,
                     reactions = stat?.reactions.orEmpty(),
                     discussionRoot = stat?.root?.let(Ulid::parseOrNull),
+                    hasMore = row.message.type != MessageType.TEXT,
                 )
             }
         }

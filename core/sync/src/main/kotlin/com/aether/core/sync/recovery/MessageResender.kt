@@ -100,11 +100,17 @@ class MessageResender(
         // Our own devices see each other's requests; they are not meant for us.
         if (requester == credentials.userId().toString() || ack.senderDevice !in 1..ProtocolAddress.MAX_DEVICE_ID) return
         val device = DeviceAddress(requester, ack.senderDevice)
-        if (devices.activeDevices(requester).none { it.deviceId == device.deviceId }) return
+        if (!isKnown(device)) {
+            // Linked since we last looked its account up.
+            sessions.establish(listOf(DeviceAddress(requester, DeviceAddress.ALL_DEVICES)))
+            if (!isKnown(device)) return
+        }
         val ids = runCatching { WireIds.unpackIds(ack.messageIds) }.getOrNull()?.distinct()?.take(MAX_IDS) ?: return
         val group = runCatching { ack.chatId.toUlidOrNull() }.getOrNull()?.let { groups.get(it) }
         if (group == null) serveDirect(device, ids) else serveGroup(device, group, ids)
     }
+
+    private suspend fun isKnown(device: DeviceAddress) = devices.activeDevices(device.userId).any { it.deviceId == device.deviceId }
 
     private suspend fun serveDirect(device: DeviceAddress, ids: List<Ulid>) {
         if (users.get(device.userId)?.isBlocked == true) return

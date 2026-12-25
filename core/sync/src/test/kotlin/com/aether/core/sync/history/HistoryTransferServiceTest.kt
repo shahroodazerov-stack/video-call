@@ -8,13 +8,18 @@ import com.aether.core.crypto.identity.IdentityKeyPair
 import com.aether.core.crypto.identity.PersistentIdentityStore
 import com.aether.core.database.AetherDatabase
 import com.aether.core.database.entity.ChatEntity
+import com.aether.core.database.entity.GroupEntity
+import com.aether.core.database.entity.GroupMemberEntity
 import com.aether.core.database.entity.MessageEntity
 import com.aether.core.database.entity.UserEntity
 import com.aether.core.database.model.ChatType
+import com.aether.core.database.model.GroupRole
 import com.aether.core.database.model.MessageStatus
 import com.aether.core.database.model.MessageType
+import com.aether.core.sync.groups.GroupAvatarStore
 import com.aether.core.sync.testing.TestTransactions
 import com.aether.core.sync.testing.inMemoryDatabase
+import java.nio.file.Files
 import java.security.SecureRandom
 import java.time.Duration
 import java.time.Instant
@@ -72,8 +77,13 @@ class HistoryTransferServiceTest {
         }
     }
 
+    private fun store(db: AetherDatabase): HistoryStore {
+        val icons = Files.createTempDirectory("icons").toFile()
+        return HistoryStore(db, GroupAvatarStore(icons, SingleAetherDispatchers(Dispatchers.IO)), TestTransactions(db))
+    }
+
     private fun service(db: AetherDatabase, keys: IdentityKeyPair = identity, lan: Boolean) = HistoryTransferService(
-        HistoryStoreHandle.of(db.chatDao(), db.messageDao(), db.userDao(), TestTransactions(db)),
+        HistoryStoreHandle(store(db)),
         PersistentIdentityStore.inMemory(clock, random).also { runBlocking { it.importLocalIdentity(keys, 7) } },
         relay,
         clock,
@@ -142,6 +152,31 @@ class HistoryTransferServiceTest {
     }
 
     @Test
+    fun aChatThatExistsAlreadyTakesTheHistoryAndGroupsWorkOnTheNewDevice(): Unit = runBlocking {
+        seed(3)
+        val group = Ulid.parse("01HZY3J5X0T3V9G6M2Q8R4C7KF")
+        val list = Ulid.parse("01HZY3J5X0T3V9G6M2Q8R4C7KG")
+        val groups = primaryDb.groupDao()
+        groups.create(
+            ChatEntity(id = group, type = ChatType.GROUP, title = "Choir", createdAt = now, updatedAt = now),
+            GroupEntity(id = group, chatId = group, name = "Choir", createdBy = "ada", createdAt = now, updatedAt = now),
+            listOf(GroupMemberEntity(group, "ada", GroupRole.OWNER, joinedAt = now), GroupMemberEntity(group, "me", joinedAt = now)),
+        )
+        primaryDb.chatDao().insert(ChatEntity(id = list, type = ChatType.BROADCAST, title = "All", createdAt = now, updatedAt = now))
+        // A message from Ada came before the history: here her chat has another id.
+        val here = Ulid.parse("01HZY3J5X0T3V9G6M2Q8R4C7KH")
+        companionDb.userDao().upsert(UserEntity(id = "ada", displayName = "ada", createdAt = now, updatedAt = now))
+        companionDb.chatDao().insert(ChatEntity(id = here, type = ChatType.DIRECT, peerUserId = "ada", createdAt = now, updatedAt = now))
+
+        assertEquals(3, transfer(lan = true))
+        assertEquals(3, companionDb.messageDao().observeLatest(here, 10).first().size)
+        assertNull(companionDb.chatDao().get(ada))
+        assertEquals(GroupRole.OWNER, companionDb.groupDao().member(group, "ada")?.role)
+        assertEquals(2, companionDb.groupDao().get(group)?.memberCount)
+        assertNull("a broadcast list stays where it was made", companionDb.chatDao().get(list))
+    }
+
+    @Test
     fun withoutALanTheCompressedChunksGoThroughTheRelay(): Unit = runBlocking {
         seed(30)
         assertEquals(30, transfer(lan = false))
@@ -164,10 +199,10 @@ class HistoryTransferServiceTest {
     @Test
     fun importingTwiceAddsNothing(): Unit = runBlocking {
         seed(10)
-        val store = HistoryStore(primaryDb.chatDao(), primaryDb.messageDao(), primaryDb.userDao(), TestTransactions(primaryDb))
+        val store = store(primaryDb)
         val batches = store.export(now)
-        val target = HistoryStore(companionDb.chatDao(), companionDb.messageDao(), companionDb.userDao(), TestTransactions(companionDb))
-        assertEquals(10, batches.sumOf { target.import(it, now) })
-        assertEquals(0, batches.sumOf { target.import(it, now) })
+        val target = store(companionDb)
+        assertEquals(10, batches.sumOf { target.import(it, now, mutableMapOf()) })
+        assertEquals(0, batches.sumOf { target.import(it, now, mutableMapOf()) })
     }
 }

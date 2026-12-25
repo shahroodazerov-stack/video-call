@@ -14,6 +14,7 @@ import androidx.navigation.toRoute
 import com.aether.core.common.navigation.AetherDestination
 import com.aether.core.common.navigation.AetherNavigator
 import com.aether.feature.groups.R
+import com.aether.feature.groups.broadcast.BroadcastListRoute
 import com.aether.feature.groups.channel.ChannelRoute
 import com.aether.feature.groups.channel.CreateChannelRoute
 import com.aether.feature.groups.common.GroupsRow
@@ -46,6 +47,13 @@ fun NavGraphBuilder.groupsGraph(navigator: AetherNavigator) {
             onCreated = { groupId -> navigator.navigate(AetherDestination.Chat(groupId), popUpToHome = true) },
         )
     }
+    composable<AetherDestination.BroadcastList> {
+        BroadcastListRoute(
+            onBack = navigator::back,
+            onSaved = { chatId -> navigator.navigate(AetherDestination.Chat(chatId), popUpToHome = true) },
+            onDeleted = { navigator.navigate(AetherDestination.Home, popUpToHome = true) },
+        )
+    }
     composable<AetherDestination.GroupInfo> { entry ->
         val groupId = entry.toRoute<AetherDestination.GroupInfo>().groupId
         GroupInfoRoute(
@@ -59,6 +67,7 @@ fun NavGraphBuilder.groupsGraph(navigator: AetherNavigator) {
         ChannelRoute(
             onBack = navigator::back,
             onOpenThread = { chatId, rootId -> navigator.navigate(AetherDestination.Thread(chatId, rootId)) },
+            onOpenChat = { chatId, postId -> navigator.navigate(AetherDestination.Chat(chatId, focusMessageId = postId)) },
             onJoinDiscussion = { code -> navigator.navigate(AetherDestination.JoinGroup(code)) },
         )
     }

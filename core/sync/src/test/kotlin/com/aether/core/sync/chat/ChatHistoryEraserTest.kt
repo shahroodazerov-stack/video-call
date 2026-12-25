@@ -40,7 +40,7 @@ class ChatHistoryEraserTest {
         db.chatDao(),
         db.attachmentDao(),
         db.groupDao(),
-        SecureFileShredder(SingleAetherDispatchers(Dispatchers.Unconfined)),
+        SecureFileShredder(db.attachmentDao(), SingleAetherDispatchers(Dispatchers.Unconfined)),
         { Fixtures.SELF },
         h.clock,
     )

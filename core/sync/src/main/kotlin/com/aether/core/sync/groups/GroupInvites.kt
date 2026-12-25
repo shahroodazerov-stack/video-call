@@ -124,9 +124,9 @@ class GroupInviteRepository(
         val name = users.get(selfId)?.displayName.orEmpty()
         transaction {
             meta.put(DbMetaEntity(pendingKey(invite.groupId), invite.adminId, at))
-            events.request(
+            events.sendWithoutChat(
                 invite.groupId,
-                invite.adminId,
+                listOf(invite.adminId),
                 groupEvent {
                     groupId = invite.groupId.toByteString()
                     type = GroupEvent.Type.JOIN_REQUESTED
@@ -280,10 +280,10 @@ class GroupInviteRepository(
         if (users.get(userId) == null) users.upsert(GroupRepository.placeholderUser(userId, name.take(GroupLimits.MAX_NAME_LENGTH), at))
     }
 
-    private fun pendingKey(groupId: Ulid) = "$PENDING_PREFIX$groupId"
-
     companion object {
         const val PENDING_PREFIX = "group.join.pending."
+
+        internal fun pendingKey(groupId: Ulid) = "$PENDING_PREFIX$groupId"
     }
 }
 

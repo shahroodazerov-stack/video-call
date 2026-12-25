@@ -5,7 +5,9 @@ import com.aether.core.sync.chat.ExpirationScheduler
 import com.aether.core.sync.chat.PendingMediaReleaser
 import com.aether.core.sync.chat.PresenceRepository
 import com.aether.core.sync.chat.ScheduledSendScheduler
+import com.aether.core.sync.engine.SyncEngine
 import com.aether.core.sync.location.LiveLocationRepository
+import com.aether.core.sync.outbox.DeviceAddress
 import com.aether.core.sync.outbox.OutboxProcessor
 import com.aether.core.sync.prekey.SessionBootstrapper
 import com.aether.core.sync.profile.ProfileSharing
@@ -31,6 +33,7 @@ import kotlinx.coroutines.launch
  * - a contact who could not decrypt a message never gets it again ([MessageResender.start]);
  * - contacts never receive our name, about and photo ([ProfileSharing.start]);
  * - the background outbox flush is not armed while rows wait ([SyncWorkScheduler.watchOutbox]);
+ * - a contact's newly linked device is never written to ([SessionBootstrapper.learn]);
  * - scheduled sends, disappearing-message deletions and live-location shares lose their timers after a process
  *   restart ([rearmTimers]).
  *
@@ -49,6 +52,7 @@ class MessagingRuntime @Inject constructor(
     private val profiles: Lazy<ProfileSharing>,
     private val receipts: Lazy<ReceiptProcessor>,
     private val resender: Lazy<MessageResender>,
+    private val sync: Lazy<SyncEngine>,
 ) {
     fun start(scope: CoroutineScope) {
         // Subscribed before the outbox loop first drains: the request stream does not replay.
@@ -60,6 +64,11 @@ class MessagingRuntime @Inject constructor(
         resender.get().start(scope)
         receipts.get().start(scope)
         work.get().watchOutbox(scope)
+        scope.launch {
+            sync.get().applied.collect { items ->
+                step("the devices of senders") { bootstrapper.get().learn(items.map { DeviceAddress(it.senderUser, it.senderDevice) }) }
+            }
+        }
         scope.launch { rearmTimers() }
     }
 
@@ -79,7 +88,7 @@ class MessagingRuntime @Inject constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            SafeLogger.w(TAG, e) { "could not re-arm $what at start-up" }
+            SafeLogger.w(TAG, e) { "messaging runtime: $what failed" }
         }
     }
 

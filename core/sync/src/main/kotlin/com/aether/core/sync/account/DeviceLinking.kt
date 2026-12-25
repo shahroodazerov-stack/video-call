@@ -16,6 +16,8 @@ import com.aether.core.crypto.identity.IdentityStore
 import com.aether.core.database.dao.DeviceDao
 import com.aether.core.database.entity.DeviceEntity
 import com.aether.core.database.model.DevicePlatform
+import com.aether.core.sync.outbox.DeviceAddress
+import java.io.IOException
 import java.security.SecureRandom
 import java.time.Instant
 import java.time.format.DateTimeParseException
@@ -99,7 +101,13 @@ class DeviceLinkManager(
     private val clock: Clock,
     private val dispatchers: AetherDispatchers,
     private val random: SecureRandom,
+    /** Makes a session with another device of this account; false while it has not published its prekeys. */
+    private val connect: suspend (DeviceAddress) -> Boolean = { true },
 ) {
+    /** This account's devices when the last companion was approved: whichever joins next is that companion. */
+    @Volatile
+    private var beforeApproval: Set<Int>? = null
+
     /** Companions approved here whose first appearance in the list must not raise an alert. */
     private val approvedHere = AtomicInteger(0)
 
@@ -136,9 +144,34 @@ class DeviceLinkManager(
             code.wipe()
         }
         withContext(dispatchers.io) { gateway.putProvisioning(request.provisioningId, envelope) }
+        beforeApproval = known.map { it.deviceId }.toSet()
         approvedHere.incrementAndGet()
         SafeLogger.i(TAG) { "companion approved; waiting for it to redeem the link code" }
         ApprovedCompanion(verification, request.provisioningId)
+    }
+
+    /**
+     * Primary side, after [approveCompanion]: waits until the companion joined and can be written to. From then on it
+     * gets a copy of everything sent here; what came before is for the history transfer. False after [timeoutMillis].
+     */
+    suspend fun awaitCompanion(pollMillis: Long = POLL_MILLIS, timeoutMillis: Long = LINK_TIMEOUT_MILLIS): Boolean =
+        withTimeoutOrNull(timeoutMillis) {
+            while (!companionJoined()) delay(pollMillis)
+            true
+        } ?: false
+
+    private suspend fun companionJoined(): Boolean = withContext(dispatchers.io) {
+        val record = accounts.current() ?: throw NotRegisteredException()
+        val before = beforeApproval ?: return@withContext false
+        try {
+            val joined = gateway.listDevices(record.deviceId).map { it.deviceId }.filter { it !in before }
+            val ready = joined.isNotEmpty() && joined.all { connect(DeviceAddress(record.userId.toString(), it)) }
+            if (ready) refresh()
+            ready
+        } catch (e: IOException) {
+            SafeLogger.w(TAG, e) { "could not look for the companion; trying again" }
+            false
+        }
     }
 
     fun startCompanionLink(): CompanionLink = CompanionLink(ProvisioningSession.create(random))

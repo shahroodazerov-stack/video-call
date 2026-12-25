@@ -13,6 +13,7 @@ import com.aether.core.crypto.keystore.InMemorySecureBlobStore
 import com.aether.core.database.AetherDatabase
 import com.aether.core.database.entity.UserEntity
 import com.aether.core.database.model.DevicePlatform
+import com.aether.core.sync.outbox.DeviceAddress
 import com.aether.core.sync.testing.inMemoryDatabase
 import java.security.SecureRandom
 import java.time.Instant
@@ -23,6 +24,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
@@ -39,6 +41,7 @@ class DeviceLinkManagerTest {
     private val random = SecureRandom()
     private val account = Ulid.parse("01HZY3J5X0T3V9G6M2Q8R4C7KD")
     private val gateway = FakeGateway()
+    private var published = false
     private val primary = Side(1, DeviceLabel("Pixel 9 Pro", DevicePlatformKind.Android))
     private val companion = Side(null, DeviceLabel("Galaxy Tab S10", DevicePlatformKind.Android))
 
@@ -85,6 +88,7 @@ class DeviceLinkManagerTest {
         val accounts = AccountStore(InMemorySecureBlobStore())
         val identity: IdentityStore = PersistentIdentityStore.inMemory(clock, random)
         val alerts = mutableListOf<Pair<Int, String?>>()
+        val connected = mutableSetOf<DeviceAddress>()
         var deviceId: Int? = deviceId
         val manager = DeviceLinkManager(
             accounts,
@@ -103,6 +107,7 @@ class DeviceLinkManagerTest {
             clock,
             SingleAetherDispatchers(Dispatchers.Unconfined),
             random,
+            { device -> published && connected.add(device) },
         )
 
         suspend fun save(id: Int, primary: Boolean) {
@@ -153,6 +158,21 @@ class DeviceLinkManagerTest {
         assertEquals(listOf(2, 1), seenByCompanion.map { it.deviceId })
         assertNull("the primary never published a label", seenByCompanion[1].name)
         assertTrue(companion.alerts.isEmpty())
+    }
+
+    @Test
+    fun theHistoryWaitsUntilTheCompanionCanBeWrittenTo(): Unit = runBlocking {
+        registerPrimary()
+        val link = companion.manager.startCompanionLink()
+        primary.manager.approveCompanion(link.qrContent)
+        assertFalse("nobody joined", primary.manager.awaitCompanion(pollMillis = 1, timeoutMillis = 20))
+        companion.manager.completeCompanionLink(checkNotNull(companion.manager.awaitProvision(link, pollMillis = 5)))
+        assertFalse("no prekeys yet", primary.manager.awaitCompanion(pollMillis = 1, timeoutMillis = 20))
+        assertTrue("nothing is sent to it before", primary.manager.selfDevices.first().none { it.deviceId == 2 })
+        published = true
+        assertTrue(primary.manager.awaitCompanion(pollMillis = 1))
+        assertEquals(setOf(DeviceAddress(account.toString(), 2)), primary.connected)
+        assertEquals(listOf(1, 2), primary.manager.selfDevices.first().map { it.deviceId })
     }
 
     @Test

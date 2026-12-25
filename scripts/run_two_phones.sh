@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Two phones against the production gateway (backend-rs): sign-up, texting with ticks, calls both ways, a message and
-# a call while one app is not running, and a move to a new phone with a backup. The phones are two booted emulators or
-# rooted test devices with Google APIs; the app and its test APK are the debug builds.
+# a call while one app is not running, a move to a new phone with a backup, a group, a photo and a
+# linked device. The phones are two booted emulators or rooted test devices with Google APIs; the app and its test APK
+# are the debug builds.
 #
 #   ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
 #   (cd backend-rs && cargo build --release -p aether-server)
@@ -73,13 +74,14 @@ alphabet=0123456789abcdefghjkmnpqrstvwxyz
 recovery_key=""
 for byte in $(openssl rand 64 | od -An -v -tu1); do recovery_key+="${alphabet:$((byte % 32)):1}"; done
 
-# stage <test> <who>: runs one half of a stage. `am instrument` exits with 0 whatever happens; its output tells.
+# stage <test> <who> [phone] [extra arguments]: runs one half of a stage. `am instrument` exits with 0 whatever happens; its output tells.
 stage() {
   local test=$1 who=$2 phone number out
   if [[ $who == anna ]]; then phone=$anna number=+12025550143; else phone=$ben number=+12025550178; fi
+  phone="${3:-$phone}"
   out="$logs/$test-$who.txt"
   timeout 420 adb -s "$phone" shell am instrument -w -e class "com.aether.app.e2e.TwoPhonesTest#$test" \
-    -e e2eRole "$who" -e e2eRun "$run_id" -e e2eNumber "$number" -e e2eCode "$code" -e e2eRecoveryKey "$recovery_key" \
+    -e e2eRole "$who" -e e2eRun "$run_id" -e e2eNumber "$number" -e e2eCode "$code" -e e2eRecoveryKey "$recovery_key" ${4:-} \
     "$app.test/androidx.test.runner.AndroidJUnitRunner" > "$out" 2>&1 || true
   if grep -q '^OK (1 test)' "$out"; then echo "PASS $test ($who)"; else echo "FAIL $test ($who)"; sed 's/^/    /' "$out" | head -40; return 1; fi
 }
@@ -103,4 +105,18 @@ stage s4_back ben
 stage s5_backUp ben
 adb -s "$ben" shell pm clear "$app" >/dev/null
 together s6_oldFriend s6_newPhone
+together s7_group s7_group || failed=1
+together s8_photo s8_photo || failed=1
+
+# Anna's second device takes over Ben's phone. The code it shows is carried to the first one, as a camera would.
+adb -s "$ben" shell pm clear "$app" >/dev/null
+stage s9_newDevice anna "$ben" & new_device=$!
+qr=""
+for _ in $(seq 1 120); do
+  qr="$(adb -s "$ben" shell cat "/data/data/$app/files/qr.txt" 2>/dev/null | tr -d '\r\n')" || true
+  [[ -n "$qr" ]] && break
+  sleep 1
+done
+stage s9_oldDevice anna "$anna" "-e e2eQr $qr" || failed=1
+wait "$new_device" || failed=1
 exit "$failed"

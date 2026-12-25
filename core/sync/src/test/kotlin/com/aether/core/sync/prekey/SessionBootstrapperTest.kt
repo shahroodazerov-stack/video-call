@@ -147,6 +147,22 @@ class SessionBootstrapperTest {
     }
 
     @Test
+    fun `a device still being linked is looked for again at once, a hopeless one only now and then`() = runTest {
+        knownPeer()
+        source.reply = { listOf(bundle(1)) }
+        repeat(2) { assertEquals(emptyList<DeviceAddress>(), bootstrapper.discover(PEER, count = 3).filter { it.deviceId != 1 }) }
+        source.reply = { listOf(bundle(1), bundle(2)) }
+        assertEquals(listOf(DeviceAddress(PEER, 2)), bootstrapper.discover(PEER, count = 3))
+
+        repeat(10) { bootstrapper.discover(PEER, count = 3) }
+        val calls = source.calls.size
+        assertEquals(3 + SessionBootstrapper.EARLY_LOOKUPS, calls)
+        clock.advanceBy(1_001)
+        bootstrapper.discover(PEER, count = 3)
+        assertEquals(calls + 1, source.calls.size)
+    }
+
+    @Test
     fun `a throttled fetch waits for the gateway's retry hint`() = runTest {
         source.reply = { throw ApiException(429, "rate_limited", retryAfterMillis = 1_200_000) }
         assertEquals(0, bootstrapper.establish(listOf(DeviceAddress(PEER, 1))))

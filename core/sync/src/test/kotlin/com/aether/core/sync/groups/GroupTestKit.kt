@@ -17,6 +17,10 @@ import com.aether.core.database.AetherDatabase
 import com.aether.core.database.entity.DeviceEntity
 import com.aether.core.database.entity.UserEntity
 import com.aether.core.database.model.OutboxKind
+import com.aether.core.database.prefs.AudienceRule
+import com.aether.core.database.prefs.AudienceSetting
+import com.aether.core.database.prefs.PrivacyPreferences
+import com.aether.core.database.prefs.PrivacySetting
 import com.aether.core.network.codec.FrameHeader
 import com.aether.core.network.codec.ZstdDictionaryCompressor
 import com.aether.core.network.codec.ZstdDictionarySource
@@ -28,8 +32,10 @@ import com.aether.core.proto.wire.AckBatch
 import com.aether.core.proto.wire.ClientFrame
 import com.aether.core.proto.wire.Content
 import com.aether.core.proto.wire.EncryptedMessage
+import com.aether.core.proto.wire.ServerError
 import com.aether.core.proto.wire.ServerFrame
 import com.aether.core.proto.wire.content
+import com.aether.core.proto.wire.serverError
 import com.aether.core.proto.wire.serverFrame
 import com.aether.core.proto.wire.serverReceipt
 import com.aether.core.sync.chat.ChatAddressing
@@ -55,6 +61,7 @@ import com.aether.core.sync.location.LocationCadence
 import com.aether.core.sync.location.LocationFix
 import com.aether.core.sync.location.LocationSource
 import com.aether.core.sync.location.MapThumbnails
+import com.aether.core.sync.outbox.DeviceAddress
 import com.aether.core.sync.outbox.OutboxProcessor
 import com.aether.core.sync.outbox.SessionEnvelopeSealer
 import com.aether.core.sync.selfsync.AccountStateSync
@@ -113,8 +120,18 @@ class SimRelay(private val clock: FakeClock) {
         directory.getOrPut(address.name) { mutableListOf() } += address.deviceId
     }
 
+    fun unregister(address: ProtocolAddress) {
+        directory[address.name]?.remove(address.deviceId)
+        mailboxes.remove(address)
+    }
+
     fun accept(from: ProtocolAddress, message: EncryptedMessage): ServerFrame {
         uplink += message
+        val named = message.recipientDevice.takeIf { it != 0 }
+            ?.let { ProtocolAddress(Ulid.fromBytes(message.recipient.toByteArray()).toString(), it) }
+        if (named != null && named !in devicesOf(named.name)) {
+            return serverFrame { error = serverError { code = ServerError.Code.UNKNOWN_RECIPIENT } }
+        }
         val stamped = message.toBuilder().setServerTs(clock.nowMillis())
         // Like the Rust relay: a SENDER_HIDDEN fan-out is stored without its sender (the Go gateway stamps it anyway).
         val hidden = !message.fanoutRecipients.isEmpty && message.flags and EncryptedMessage.Flag.SENDER_HIDDEN_VALUE != 0
@@ -262,6 +279,9 @@ class Device(val network: GroupNetwork, val name: String, val userId: String, de
         sentFrames += frame
         if (frame.hasAck()) network.relay.acceptReceipt(address, frame.ack) else network.relay.accept(address, frame.send)
     }
+
+    /** Devices the key server has nothing usable for. */
+    val unreachable = mutableSetOf<DeviceAddress>()
     val storyDistributions = StoryDistributions(db.dbMetaDao(), ulids, clock)
     val distributor = SenderKeyDistributor(
         crypto = crypto,
@@ -278,14 +298,16 @@ class Device(val network: GroupNetwork, val name: String, val userId: String, de
         messages = db.messageDao(),
         hlc = hlc,
         sealer = SenderKeyFanOutSealer(
-            SessionEnvelopeSealer(sessions, db.deviceDao(), credentials, testCompressor),
+            SessionEnvelopeSealer(sessions, db.deviceDao(), credentials, testCompressor) { it in unreachable },
             distributor,
             credentials,
             testCompressor,
+            unreachable = { it in unreachable },
         ),
         transport = { _, frame -> transport(frame) },
         clock = clock,
         dispatchers = dispatchers,
+        onDeviceGone = { db.deviceDao().revoke(it.userId, it.deviceId, network.now()) },
     )
     val opener = SenderKeyEnvelopeOpener(SessionEnvelopeOpener(sessions, testCompressor), distributor, testCompressor)
     val avatarDir: File = Files.createTempDirectory("avatars").toFile()
@@ -314,11 +336,11 @@ class Device(val network: GroupNetwork, val name: String, val userId: String, de
     val communities = CommunityRepository(db.communityDao(), db.groupDao(), groups, ulids, clock, self)
     val invites = GroupInviteRepository(tx, db.groupDao(), db.userDao(), db.dbMetaDao(), groups, events, distributor, clock, self)
     val addressing = ChatAddressing(db.chatDao(), db.groupDao(), credentials)
-    val dispatcher = MessageDispatcher(db.messageDao(), outbox, addressing, dispatchers)
+    val dispatcher = MessageDispatcher(db.messageDao(), db.chatDao(), outbox, addressing, tx, hlc, clock, dispatchers)
 
     val timer = RecordingTimer()
     val scheduled = ScheduledSendScheduler(db.messageDao(), dispatcher, timer, clock, dispatchers)
-    val expirations = ExpirationScheduler(db.messageDao(), SecureFileShredder(dispatchers), timer, clock, dispatchers)
+    val expirations = ExpirationScheduler(db.messageDao(), SecureFileShredder(db.attachmentDao(), dispatchers), timer, clock, dispatchers)
 
     val accountState = AccountStateSync(
         tx,
@@ -350,7 +372,7 @@ class Device(val network: GroupNetwork, val name: String, val userId: String, de
         dispatcher = dispatcher,
         scheduled = scheduled,
         accountState = accountState,
-        shredder = SecureFileShredder(dispatchers),
+        shredder = SecureFileShredder(db.attachmentDao(), dispatchers),
         clock = clock,
         dispatchers = dispatchers,
         guard = GroupPostingPolicy(db.groupDao(), db.messageDao(), self),
@@ -412,6 +434,9 @@ class Device(val network: GroupNetwork, val name: String, val userId: String, de
         dispatchers = dispatchers,
     )
     var extraHandlers: Set<GroupEventHandler> = emptySet()
+
+    /** This account's "Add me to groups" setting. */
+    var groupAdds = AudienceRule.Everyone
     val applier by lazy {
         GroupEventApplier(
             db.groupDao(),
@@ -425,6 +450,13 @@ class Device(val network: GroupNetwork, val name: String, val userId: String, de
             scope,
             extraHandlers + AdminLogEventHandler(adminLog) + GroupInviteEventHandler(invites),
             db.messageDao(),
+            GroupAddPolicy(
+                db.userDao(),
+                db.dbMetaDao(),
+                { PrivacyPreferences(mapOf(PrivacySetting.GroupAdd to AudienceSetting(groupAdds))) },
+                { address },
+            ),
+            events,
         )
     }
     val inbound by lazy {

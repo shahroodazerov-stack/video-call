@@ -16,8 +16,10 @@ import com.aether.core.database.model.ChatType
 import com.aether.core.database.model.GroupRole
 import com.aether.core.database.model.MemberStatus
 import com.aether.core.database.model.SystemEvent
+import com.aether.core.proto.WireIds.toByteString
 import com.aether.core.proto.WireIds.toUlidOrNull
 import com.aether.core.proto.wire.GroupEvent
+import com.aether.core.proto.wire.groupEvent
 import com.aether.core.sync.chat.SystemNotices
 import com.aether.core.sync.chat.SystemNotices.Notice
 import com.aether.core.sync.crdt.HybridLogicalClock
@@ -70,6 +72,8 @@ class GroupEventApplier(
     private val handlers: Set<GroupEventHandler> = emptySet(),
     /** Where timeline notices of applied changes go (`null` writes none). */
     private val messages: MessageDao? = null,
+    private val addPolicy: GroupAddPolicy,
+    private val events: GroupEventSender,
 ) {
     suspend fun apply(item: Opened.Decrypted, receivedAt: Instant): Boolean {
         val event = item.content.groupEvent
@@ -80,6 +84,10 @@ class GroupEventApplier(
         val at = event.ts.takeIf { it > 0 }?.let(Instant::ofEpochMilli) ?: receivedAt
         val selfId = self()
         if (event.type == GroupEvent.Type.CREATED) return applySnapshot(groupId, event, item.senderUser, selfId, at, operationId)
+        if (event.type == GroupEvent.Type.JOIN_REQUESTED && item.senderUser == selfId) {
+            addPolicy.requested(groupId, at)
+            return true
+        }
         val group = groups.get(groupId) ?: return false
         val senderMember = groups.member(groupId, item.senderUser)
         val senderRole = senderMember?.takeIf { it.status == MemberStatus.ACTIVE }?.role ?: GroupRole.UNKNOWN
@@ -111,6 +119,12 @@ class GroupEventApplier(
             groups.member(groupId, sender)?.takeIf { it.status == MemberStatus.ACTIVE }?.role?.let(GroupPermissionEngine::isAdmin) == true
         }
         if (!trusted || selfId !in roles) return false
+        val alreadyIn = groups.member(groupId, selfId)?.status == MemberStatus.ACTIVE
+        if (!alreadyIn && !addPolicy.allows(groupId, sender)) {
+            decline(groupId, selfId, listed, event.epoch, at)
+            return false
+        }
+        addPolicy.joined(groupId)
         val title = GroupLimits.normalizeName(event.title).ifEmpty { groupId.toString() }
         val avatarVersion = event.encryptedMetadata.takeIf { !it.isEmpty }?.let { avatars.write(groupId, it.toByteArray()) }
         val base = existing ?: GroupEntity(
@@ -161,6 +175,19 @@ class GroupEventApplier(
             }
         }
         return true
+    }
+
+    /** Not joining: the members, who were told we are in, see us leave. */
+    private suspend fun decline(groupId: Ulid, selfId: String, members: List<String>, epoch: Int, at: Instant) {
+        val leave = groupEvent {
+            this.groupId = groupId.toByteString()
+            type = GroupEvent.Type.MEMBER_LEFT
+            this.epoch = epoch
+            Ulid.parseOrNull(selfId)?.let { actor = it.toByteString() }
+            this.members = GroupEvents.packUsers(listOf(selfId))
+            ts = at.toEpochMilli()
+        }
+        events.sendWithoutChat(groupId, members.filter { it != selfId }, leave)
     }
 
     private fun distributeLater(groupId: Ulid, members: List<String>) {
@@ -317,8 +344,8 @@ fun interface ContentFilter {
 
 /**
  * Wraps the production `ContentApplier`: group events (and the other power-feature control content registered as
- * [interceptors]) are applied by their owners instead of being stored as chat bubbles. Group events are applied first
- * within a batch so a snapshot precedes the messages that arrived with it.
+ * [interceptors]) are applied by their owners instead of being stored as chat bubbles. The engine ends a batch at a group
+ * event, so the event is applied last: what arrived before it was written under the memberships before it.
  */
 class PowerFeaturesInboundApplier(
     private val delegate: InboundApplier,
@@ -335,6 +362,6 @@ class PowerFeaturesInboundApplier(
 
     override fun order(items: List<Opened.Decrypted>): List<Opened.Decrypted> {
         val (events, rest) = items.partition { it.content.hasGroupEvent() }
-        return events.sortedBy { runCatching { it.envelope.id.toUlidOrNull() }.getOrNull() } + delegate.order(rest)
+        return delegate.order(rest) + events
     }
 }

@@ -414,7 +414,7 @@ private fun EditInfoDialog(header: GroupHeaderUi, onDismiss: () -> Unit, onSave:
 }
 
 @Composable
-private fun LeaveDialog(name: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+internal fun LeaveDialog(name: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = AetherTheme.colors.surfaceElevated,
@@ -428,7 +428,7 @@ private fun LeaveDialog(name: String, onDismiss: () -> Unit, onConfirm: () -> Un
 }
 
 @Composable
-private fun AddMembersSheet(visible: Boolean, candidates: ImmutableList<ContactUi>, onDismiss: () -> Unit, onAdd: (List<String>) -> Unit) {
+internal fun AddMembersSheet(visible: Boolean, candidates: ImmutableList<ContactUi>, onDismiss: () -> Unit, onAdd: (List<String>) -> Unit) {
     val sheet = rememberGroupsSheet(visible = visible, detent = SheetDetent.Expanded)
     var chosen by remember(visible) { mutableStateOf(emptySet<String>()) }
     AetherBottomSheet(state = sheet, onDismissRequest = onDismiss) {

@@ -6,8 +6,11 @@ import com.aether.core.database.model.MemberStatus
 import com.aether.core.proto.WireIds
 import com.aether.core.proto.WireIds.toByteString
 import com.aether.core.proto.wire.EncryptedMessage
+import com.aether.core.proto.wire.content
+import com.aether.core.proto.wire.revoke
 import com.aether.core.sync.fanout.SenderKeyShareLedger
 import com.aether.core.sync.inbound.Opened
+import com.aether.core.sync.outbox.DeviceAddress
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -132,6 +135,61 @@ class SenderKeyFanOutTest {
         bob.db.groupDao().upsertMembers(listOf(member.copy(status = MemberStatus.REMOVED)))
         assertTrue(!bob.receive(held))
         assertEquals("SKEY_NOT_MEMBER", (bob.opened.last() as Opened.Failed).reason)
+    }
+
+    @Test
+    fun `a member nobody can reach does not hold up the group`() = runBlocking<Unit> {
+        net.connectAll()
+        val gone = Ulid.parse(carol.userId).toString()
+        alice.sessions.deleteSession(carol.address)
+        alice.unreachable += DeviceAddress(gone, 1)
+        val id = alice.groups.createGroup(NewGroup("Ops", null, listOf(bob.userId, gone)))
+        alice.sendGroupText(id, "still here")
+        net.deliverAll()
+        assertEquals(listOf("still here"), bob.texts(id))
+        assertEquals(0, alice.db.outboxDao().observePendingCount().first())
+    }
+
+    @Test
+    fun `an unlinked device neither fails nor delays what its account and the group are sent`() = runBlocking<Unit> {
+        val tablet = net.device("bob-tablet", userId = bob.userId, deviceId = 2)
+        val id = groupOfThree()
+        alice.sendGroupText(id, "one")
+        net.deliverAll()
+        net.relay.unregister(tablet.address)
+        alice.groups.updateInfo(id, "Ops 2", null)
+        alice.groups.removeMember(id, carol.userId)
+        alice.sendGroupText(id, "two")
+        net.deliverAll()
+        assertEquals(listOf("one", "two"), bob.texts(id))
+        assertEquals(0, alice.db.outboxDao().observePendingCount().first())
+        assertEquals(listOf(1), alice.db.deviceDao().activeDevices(bob.userId).map { it.deviceId })
+    }
+
+    @Test
+    fun `only admins delete others' messages, and nobody reaches into another chat`() = runBlocking<Unit> {
+        val id = groupOfThree()
+        val text = alice.sendGroupText(id, "keep me")
+        net.deliverAll()
+        val claim = content {
+            revoke = revoke {
+                targetId = text.toByteString()
+                byAdmin = true
+            }
+        }
+        carol.sendGroupContent(id, claim)
+        net.deliverAll()
+        assertEquals(listOf("keep me"), bob.texts(id))
+        // Carol is an admin of her own group, but the message is not in it.
+        val other = carol.groups.createGroup(NewGroup("Mine", null, listOf(bob.userId)))
+        carol.sendGroupContent(other, claim)
+        net.deliverAll()
+        assertEquals(listOf("keep me"), bob.texts(id))
+        val carols = carol.sendGroupText(id, "spam")
+        net.deliverAll()
+        alice.sendGroupContent(id, claim.toBuilder().setRevoke(claim.revoke.toBuilder().setTargetId(carols.toByteString())).build())
+        net.deliverAll()
+        assertEquals(listOf("keep me"), bob.texts(id))
     }
 
     @Test

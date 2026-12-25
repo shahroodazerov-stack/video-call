@@ -19,6 +19,15 @@
     <string name="groups_error_generic">Something went wrong. Please try again.</string>
 
     <!-- Phase 110: create group -->
+    <string name="groups_channel_open_post">Open post</string>
+    <string name="groups_channel_post_media">Post photos or files</string>
+    <string name="groups_broadcast_new">New broadcast list</string>
+    <string name="groups_broadcast_edit">Broadcast list</string>
+    <string name="groups_broadcast_name">List name</string>
+    <string name="groups_broadcast_create">Create list</string>
+    <string name="groups_broadcast_delete">Delete list</string>
+    <string name="groups_broadcast_note">Everyone gets your message in their own chat with you. They don\'t see the list or each other.</string>
+    <string name="groups_broadcast_failed">The list couldn\'t be changed. Try again.</string>
     <string name="groups_create_title">New group</string>
     <string name="groups_create_add_members">Add members</string>
     <string name="groups_create_action">Create group</string>
@@ -133,6 +142,7 @@
     <string name="groups_community_topics">Topics</string>
     <string name="groups_community_add_topic">New topic</string>
     <string name="groups_community_topic_name">Topic name</string>
+    <string name="groups_community_leave">Leave community</string>
     <string name="groups_community_create">Create</string>
     <string name="groups_community_new">New community</string>
     <string name="groups_community_name">Community name</string>

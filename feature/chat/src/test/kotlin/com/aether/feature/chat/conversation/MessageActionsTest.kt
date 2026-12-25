@@ -60,6 +60,8 @@ class MessageActionsTest {
         assertFalse(MessageActions.canRevoke(listOf(message(1, outgoing = true), message(2))))
         assertFalse(MessageActions.canRevoke(listOf(message(1, outgoing = true, revoked = true))))
         assertFalse(MessageActions.canRevoke(emptyList()))
+        assertTrue(MessageActions.canRevoke(listOf(message(1, outgoing = true), message(2)), canModerate = true))
+        assertFalse(MessageActions.canRevoke(listOf(message(1, revoked = true)), canModerate = true))
     }
 
     @Test

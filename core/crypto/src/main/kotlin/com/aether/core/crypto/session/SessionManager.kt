@@ -50,6 +50,12 @@ class SessionManager(
     suspend fun remoteIdentity(address: ProtocolAddress): IdentityKey? =
         withSessionLock(address) { sessionStore.loadSession(address)?.current?.remoteIdentity }
 
+    /** Whether [encrypt] would accept the identity this session was made with. */
+    suspend fun isTrusted(address: ProtocolAddress): Boolean = withSessionLock(address) {
+        val session = sessionStore.loadSession(address)?.current ?: return@withSessionLock false
+        identityStore.isTrustedIdentity(address, session.remoteIdentity, Direction.SENDING)
+    }
+
     suspend fun deleteSession(address: ProtocolAddress) = withSessionLock(address) { sessionStore.deleteSession(address) }
 
     /** Initiator: runs PQXDH against [bundle] (recipient may be offline) and stores the new session. */
