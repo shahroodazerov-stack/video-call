@@ -93,7 +93,10 @@ object InboundModule {
         chats: ChatDao,
         groups: GroupDao,
         addressing: ChatAddressing,
-    ): OperationApplier = CrdtOperationApplier(messages, reactions, polls, checklists, hlc, pins, chats, groups) { addressing.selfUserId() }
+        shredder: SecureFileShredder,
+    ): OperationApplier = CrdtOperationApplier(
+        messages, reactions, polls, checklists, hlc, pins, chats, groups, addressing::selfUserId, shred = { shredder.shred(it) },
+    )
 
     @Provides
     @Singleton

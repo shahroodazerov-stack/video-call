@@ -41,13 +41,20 @@ data class CommunityUiState(
     val isAdmin: Boolean = false,
     val announcement: TopicUi? = null,
     val topics: ImmutableList<TopicUi> = persistentListOf(),
+    /** Contacts who are not in the community yet. */
+    val candidates: ImmutableList<ContactUi> = persistentListOf(),
     val working: Boolean = false,
+    val left: Boolean = false,
     @StringRes val message: Int? = null,
 )
 
 /** What the community screen can ask for (implemented by [CommunityViewModel]; fakes in tests). */
 interface CommunityActions {
     fun onAddTopic(name: String)
+
+    fun onAddMembers(userIds: List<String>)
+
+    fun onLeave()
 }
 
 /** Phase 113 — a community: announcement feed on top, topic groups below. */
@@ -55,11 +62,16 @@ interface CommunityActions {
 class CommunityViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val communities: CommunityRepository,
+    groups: GroupRepository,
 ) : ViewModel(), CommunityActions {
     val communityId: Ulid = Ulid.parse(savedStateHandle.toRoute<AetherDestination.Community>().communityId)
     private val local = MutableStateFlow(CommunityUiState())
 
-    val state: StateFlow<CommunityUiState> = combine(local, communities.observeCommunity(communityId)) { ui, details ->
+    val state: StateFlow<CommunityUiState> = combine(
+        local,
+        communities.observeCommunity(communityId),
+        groups.observeContacts(),
+    ) { ui, details, contacts ->
         if (details == null) return@combine ui
         ui.copy(
             loading = false,
@@ -68,13 +80,24 @@ class CommunityViewModel @Inject constructor(
             isAdmin = details.isAdmin,
             announcement = details.announcement?.let { TopicUi(it.id.toString(), it.name, it.memberCount, isAnnouncement = true) },
             topics = details.topics.map { TopicUi(it.id.toString(), it.name, it.memberCount, isAnnouncement = false) }.toImmutableList(),
+            candidates = contacts.filter { it.userId !in details.memberIds }
+                .map { ContactUi(it.userId, it.displayName, it.username, it.avatarPath) }.toImmutableList(),
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), CommunityUiState())
 
-    override fun onAddTopic(name: String) {
+    override fun onAddTopic(name: String) = change { communities.addTopic(communityId, name) }
+
+    override fun onAddMembers(userIds: List<String>) = change { communities.addMembers(communityId, userIds) }
+
+    override fun onLeave() = change {
+        communities.leaveCommunity(communityId)
+        local.update { it.copy(left = true) }
+    }
+
+    private fun change(block: suspend () -> Unit) {
         local.update { it.copy(working = true) }
         viewModelScope.launch {
-            runCatching { communities.addTopic(communityId, name) }
+            runCatching { block() }
                 .onSuccess { local.update { it.copy(working = false) } }
                 .onFailure { error -> local.update { it.copy(working = false, message = GroupErrors.messageFor(error)) } }
         }

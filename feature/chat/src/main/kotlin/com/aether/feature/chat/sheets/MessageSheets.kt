@@ -244,6 +244,8 @@ fun AttachContent(
     onEvent: () -> Unit = {},
     onGallery: () -> Unit = {},
     onDocument: () -> Unit = {},
+    /** Polls and checklists need answers everyone sees, which a broadcast list has not. */
+    canPoll: Boolean = true,
 ) {
     SheetTitle(stringResource(R.string.chat_attach))
     SheetRow(Icons.Rounded.PhotoLibrary, stringResource(R.string.chat_attach_gallery), onGallery, tag = "attach-gallery")
@@ -252,6 +254,7 @@ fun AttachContent(
     SheetRow(Icons.Rounded.Place, stringResource(R.string.chat_location), onLocation, tag = "attach-location")
     SheetRow(Icons.Rounded.Person, stringResource(R.string.chat_contact), onContact, tag = "attach-contact")
     SheetRow(Icons.Rounded.Event, stringResource(R.string.chat_event), onEvent, tag = "attach-event")
+    if (!canPoll) return
     SheetRow(Icons.Rounded.Poll, stringResource(R.string.chat_attach_poll), onPoll, tag = "attach-poll")
     SheetRow(Icons.Rounded.Checklist, stringResource(R.string.chat_attach_checklist), onChecklist, tag = "attach-checklist")
 }

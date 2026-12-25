@@ -5,7 +5,6 @@ import androidx.paging.PagingConfig
 import androidx.paging.PagingData
 import com.aether.core.common.dispatchers.AetherDispatchers
 import com.aether.core.common.id.Ulid
-import com.aether.core.common.media.MediaRetention
 import com.aether.core.common.time.Clock
 import com.aether.core.database.DatabaseTransactionRunner
 import com.aether.core.database.dao.ChatDao
@@ -24,6 +23,7 @@ import com.aether.core.database.entity.MessageEntity
 import com.aether.core.database.entity.MessageLocationEntity
 import com.aether.core.database.entity.PollEntity
 import com.aether.core.database.entity.ReactionEntity
+import com.aether.core.database.model.ChatType
 import com.aether.core.database.model.MessageStatus
 import com.aether.core.database.model.MessageType
 import com.aether.core.database.model.OutboxKind
@@ -37,7 +37,6 @@ import com.aether.core.sync.crdt.HybridLogicalClock
 import com.aether.core.sync.crdt.LocalOperations
 import com.aether.core.sync.outbox.OutboxProcessor
 import com.aether.core.sync.selfsync.AccountStateSync
-import java.io.File
 import java.time.Instant
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -189,7 +188,10 @@ class RoomMessageRepository @Inject constructor(
         val verdict = guard.check(chatId, content, at)
         val throttledUntil = (verdict as? OutgoingGuard.Verdict.Delayed)?.notBefore
         val scheduleAt = listOfNotNull(options.scheduleAt, throttledUntil).maxOrNull()?.takeIf { it.isAfter(at) }
-        val denied = verdict is OutgoingGuard.Verdict.Denied
+        val broadcast = chat.type == ChatType.BROADCAST
+        // Votes and ticked items have no way back into a broadcast list.
+        val denied = verdict is OutgoingGuard.Verdict.Denied ||
+            broadcast && (content is OutgoingContent.Poll || content is OutgoingContent.Checklist)
         val base = MessageEntity(
             id = id,
             chatId = chatId,
@@ -214,15 +216,16 @@ class RoomMessageRepository @Inject constructor(
         val replyTo = options.replyToMessageId?.let { messages.get(it) }
         val needsUpload = draft.bundle.attachments.filter { it.remoteId == null }
         val immediate = !denied && scheduleAt == null && needsUpload.isEmpty()
-        val entry = if (immediate) dispatcher.entryFor(draft.bundle, replyTo, draft.poll) else null
+        val entry = if (immediate && !broadcast) dispatcher.entryFor(draft.bundle, replyTo, draft.poll) else null
         transaction {
             if (entry != null) messages.insertOutgoing(draft.bundle, entry) else messages.insertBundle(draft.bundle)
             if (scheduleAt == null && entry == null) messages.updateChatSummary(chatId, id, at)
             val poll = draft.poll
             if (draft.pollEntity != null && poll != null) polls.create(draft.pollEntity, poll.options)
             if (draft.checklist.isNotEmpty()) checklists.merge(draft.checklist)
+            if (immediate && broadcast) dispatcher.dispatch(id)
         }
-        if (entry != null) outbox.wake()
+        if (immediate) outbox.wake()
         if (denied) return@withContext SendResult(id, emptyList())
         if (draft.checklist.isNotEmpty()) queueChecklistItems(chatId, id, draft.checklist)
         if (scheduleAt != null) scheduled.rearm()
@@ -379,6 +382,7 @@ class RoomMessageRepository @Inject constructor(
             return EditResult.WINDOW_EXPIRED
         }
         if (text.isEmpty() || text == current.body) return EditResult.UNCHANGED
+        copiesOf(messageId).forEach { edit(it.chatId, it.id, text) }
         val route = addressing.route(chatId)
         return if (operations.edit(
                 chatId,
@@ -391,14 +395,17 @@ class RoomMessageRepository @Inject constructor(
 
     override suspend fun revoke(chatId: Ulid, messageId: Ulid): Boolean {
         val files = withContext(dispatchers.io) { messages.getWithRelations(messageId) }
-            ?.takeIf { it.message.isOutgoing }
+            ?.takeIf { it.message.isOutgoing || it.message.type != MessageType.SYSTEM && addressing.mayModerate(chatId) }
             ?.attachments?.flatMap { listOfNotNull(it.localPath, it.microPreviewPath) }
             ?: return false
+        copiesOf(messageId).forEach { revoke(it.chatId, it.id) }
         val route = addressing.route(chatId)
         val revoked = operations.revoke(chatId, messageId, route.recipients, route.groupId)
         if (revoked) shredder.shred(files)
         return revoked
     }
+
+    private suspend fun copiesOf(id: Ulid) = withContext(dispatchers.io) { messages.broadcastCopies(id) }
 
     override suspend fun deleteForMe(ids: List<Ulid>) {
         val purge = withContext(dispatchers.io) {
@@ -432,74 +439,11 @@ class RoomMessageRepository @Inject constructor(
             .sortedBy { it.message.timestamp }
         val created = mutableListOf<Ulid>()
         val uploads = mutableListOf<Ulid>()
-        val self = addressing.selfUserId()
         targetChatIds.forEach { target ->
-            val timer = withContext(dispatchers.io) { chats.get(target) }?.disappearingTimerSeconds
             originals.forEach { original ->
-                val at = now()
-                val id = hlc.nextOperationId()
-                val message = original.message.copy(
-                    localId = 0,
-                    id = id,
-                    chatId = target,
-                    senderUserId = self,
-                    senderDeviceId = null,
-                    isOutgoing = true,
-                    status = MessageStatus.QUEUED,
-                    timestamp = at,
-                    serverTimestamp = null,
-                    receivedAt = null,
-                    replyToMessageId = null,
-                    threadRootId = null,
-                    threadReplyCount = 0,
-                    lastThreadReplyAt = null,
-                    forwardCount = if (hideSender) 0 else original.message.forwardCount + 1,
-                    editedAt = null,
-                    editVersion = 0,
-                    expireTimerSeconds = timer,
-                    expiresAt = null,
-                    isSilent = false,
-                    scheduledAt = null,
-                    viewCount = 0,
-                    hlc = HybridLogicalClock.of(id),
-                )
-                val attachments = original.orderedAttachments.map { a ->
-                    // An upload near the end of its server retention would reach the recipient already gone: send the
-                    // local copy again instead (a fresh upload under a fresh key).
-                    val reupload = a.remoteId != null && !MediaRetention.isReusable(a.remoteId, at.toEpochMilli()) &&
-                        withContext(dispatchers.io) { a.localPath?.let { File(it).isFile } == true }
-                    val remoteId = if (reupload) null else a.remoteId
-                    a.copy(
-                        id = hlc.nextOperationId(),
-                        messageId = id,
-                        remoteId = remoteId,
-                        mediaKey = if (reupload) null else a.mediaKey,
-                        transferState = if (remoteId != null) TransferState.UPLOADED else TransferState.PENDING_UPLOAD,
-                        transferredBytes = 0,
-                        createdAt = at,
-                        updatedAt = at,
-                    )
-                }
-                val bundle = MessageBundle(
-                    message = message,
-                    attachments = attachments,
-                    location = original.location?.copy(messageId = id, isLive = false, liveUntil = null, updatedAt = at),
-                    contactCards = original.contactCards.map { it.copy(messageId = id) },
-                )
-                val pending = attachments.filter { it.remoteId == null }
-                val entry = if (pending.isEmpty()) dispatcher.entryFor(bundle, null, null) else null
-                withContext(dispatchers.io) {
-                    transaction {
-                        if (entry != null) {
-                            messages.insertOutgoing(bundle, entry)
-                        } else {
-                            messages.insertBundle(bundle)
-                            messages.updateChatSummary(target, id, at)
-                        }
-                    }
-                }
-                created += id
-                uploads += pending.map { it.id }
+                val copy = dispatcher.copy(original, target, forwardCount = if (hideSender) 0 else original.message.forwardCount + 1)
+                created += copy.id
+                uploads += copy.pendingUploads
             }
         }
         outbox.wake()

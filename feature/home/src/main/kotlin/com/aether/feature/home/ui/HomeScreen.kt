@@ -83,6 +83,7 @@ object HomeTestTags {
     const val REQUESTS = "home-requests"
     const val ALL_STORIES = "home-all-stories"
     const val NEW_GROUP = "home-new-group"
+    const val NEW_BROADCAST = "home-new-broadcast"
     const val NEW_CHANNEL = "home-new-channel"
     const val NEW_COMMUNITY = "home-new-community"
     const val NEW_CONTACT = "home-new-contact"
@@ -138,6 +139,7 @@ class HomeActions(
     val onArchived: () -> Unit,
     val onNewChat: () -> Unit = {},
     val onNewGroup: () -> Unit = {},
+    val onNewBroadcast: () -> Unit = {},
     val onNewChannel: () -> Unit = {},
     val onNewCommunity: () -> Unit = {},
     val onCalls: () -> Unit = {},
@@ -374,6 +376,7 @@ private fun NewMenu(actions: HomeActions) {
             listOf(
                 Triple(R.string.home_new_chat, HomeTestTags.NEW_CHAT, actions.onNewChat),
                 Triple(R.string.home_new_group, HomeTestTags.NEW_GROUP, actions.onNewGroup),
+                Triple(R.string.home_new_broadcast, HomeTestTags.NEW_BROADCAST, actions.onNewBroadcast),
                 Triple(R.string.home_new_channel, HomeTestTags.NEW_CHANNEL, actions.onNewChannel),
                 Triple(R.string.home_new_community, HomeTestTags.NEW_COMMUNITY, actions.onNewCommunity),
                 Triple(R.string.home_add_contact, HomeTestTags.NEW_CONTACT, actions.onAddContact),

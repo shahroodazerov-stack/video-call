@@ -138,6 +138,7 @@ class RoomGlobalSearch @Inject constructor(
         ChatType.CHANNEL -> ChatKind.Channel
         ChatType.DIRECT -> ChatKind.Direct
         ChatType.NOTE_TO_SELF -> ChatKind.NoteToSelf
+        ChatType.BROADCAST -> ChatKind.Group
         else -> ChatKind.Group
     }
 

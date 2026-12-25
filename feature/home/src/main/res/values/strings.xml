@@ -8,6 +8,7 @@
     <string name="home_all_stories">All</string>
     <string name="home_new_chat">New chat</string>
     <string name="home_new_group">New group</string>
+    <string name="home_new_broadcast">New broadcast list</string>
     <string name="home_new_channel">New channel</string>
     <string name="home_new_community">Communities</string>
     <string name="home_settings">Settings</string>

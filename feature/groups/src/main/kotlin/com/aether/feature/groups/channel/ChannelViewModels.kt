@@ -50,6 +50,7 @@ data class ChannelPostUi(
     val views: Int,
     val reactions: ImmutableList<ReactionChipUi>,
     val hasComments: Boolean,
+    val hasMore: Boolean = false,
 )
 
 @Immutable
@@ -75,6 +76,9 @@ data class ChannelUiState(
 sealed interface ChannelNavigation {
     data class Thread(val chatId: String, val rootId: String) : ChannelNavigation
 
+    /** The channel as a chat: media, and for the owner sending, editing and deleting any kind of post. */
+    data class Chat(val chatId: String, val postId: String?) : ChannelNavigation
+
     data class JoinDiscussion(val inviteCode: String) : ChannelNavigation
 }
 
@@ -91,6 +95,8 @@ interface ChannelActions {
     fun onReact(postId: String, emoji: String)
 
     fun onComments(postId: String)
+
+    fun onOpenChat(postId: String?)
 }
 
 /** Phase 114 — a broadcast channel: posts with view/reaction counters, comments in the discussion group. */
@@ -182,6 +188,11 @@ class ChannelViewModel @Inject constructor(
         }
     }
 
+    override fun onOpenChat(postId: String?) {
+        val id = channelId ?: return
+        navigation.trySend(ChannelNavigation.Chat(id.toString(), postId))
+    }
+
     fun onMessageShown() = local.update { it.copy(message = null) }
 
     private fun markViewed(newest: Ulid) {
@@ -205,6 +216,7 @@ class ChannelViewModel @Inject constructor(
         views = views,
         reactions = reactions.entries.sortedByDescending { it.value }.map { ReactionChipUi(it.key, it.value) }.toImmutableList(),
         hasComments = commentsAvailable && discussionRoot != null,
+        hasMore = hasMore,
     )
 }
 

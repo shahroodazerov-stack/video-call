@@ -82,17 +82,19 @@ class GroupPostingPolicy(
 /**
  * Inbound half of the posting rules: a post from someone the local state says may not post it (a muted member, a
  * member posting media while media is off, anyone but admins in an announcement feed) is dropped instead of being
- * stored. Slow Mode is not re-checked inbound: the sender's clock and scheduled sends make it advisory there.
+ * stored, and so is anything from someone who is not a member. Slow Mode is not re-checked inbound: the sender's clock
+ * and scheduled sends make it advisory there.
  */
 class GroupPostingInterceptor(private val groups: GroupDao) : ContentInterceptor {
     override suspend fun intercept(item: Opened.Decrypted, receivedAt: Instant): Boolean? {
         val raw = item.envelope.groupId
         if (raw.isEmpty) return null
         val groupId = runCatching { raw.toUlidOrNull() }.getOrNull() ?: return null
-        val kind = GroupPosting.kindOf(item.content) ?: return null
         val group = groups.get(groupId) ?: return null
         val member = groups.member(groupId, item.senderUser)
         val role = member?.takeIf { it.status == MemberStatus.ACTIVE }?.role ?: GroupRole.UNKNOWN
+        // Reactions, edits, votes and the like need no posting right, but only members have a say in the group.
+        val kind = GroupPosting.kindOf(item.content) ?: return if (role == GroupRole.UNKNOWN) false else null
         return if (GroupPosting.refusal(group, role, kind) == null) null else false
     }
 }

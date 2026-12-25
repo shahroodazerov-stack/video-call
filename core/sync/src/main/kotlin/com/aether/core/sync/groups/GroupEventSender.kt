@@ -97,11 +97,11 @@ class GroupEventSender(private val outbox: OutboxProcessor) {
         enqueue(groupId, recipients, event, senderKey = true)
 
     /**
-     * Pairwise event about a group whose chat does not exist locally yet (a join request through an invite link): the
-     * outbox row is not attached to any chat.
+     * Pairwise event about a group whose chat does not exist locally (a join request through an invite link, or
+     * declining to be added): the outbox row is not attached to any chat.
      */
-    suspend fun request(groupId: Ulid, recipient: String, event: GroupEvent): Boolean =
-        enqueue(groupId, listOf(recipient), event, senderKey = false, chatId = null)
+    suspend fun sendWithoutChat(groupId: Ulid, recipients: Collection<String>, event: GroupEvent): Boolean =
+        enqueue(groupId, recipients, event, senderKey = false, chatId = null)
 
     private suspend fun enqueue(
         groupId: Ulid,

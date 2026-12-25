@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
 import com.aether.core.common.navigation.AetherDestination
 import com.aether.core.sync.chat.ChatActivity
+import com.aether.core.sync.chat.ReadOnlyReason
 import com.aether.feature.chat.model.MessageKind
 import com.aether.feature.chat.model.MessageUiModel
 import com.aether.feature.chat.model.ReplyPreviewUi
@@ -38,6 +39,13 @@ data class ConversationHeaderUi(
     val isBlocked: Boolean = false,
     /** A message request from a non-contact: Accept / Block / Delete replace the composer. */
     val isRequest: Boolean = false,
+    /** A broadcast list: every message goes to each of the [memberCount] recipients separately. */
+    val isBroadcast: Boolean = false,
+    /** This account may delete other people's messages for everyone. */
+    val canModerate: Boolean = false,
+    val isChannel: Boolean = false,
+    /** Set when this account may read but not write here: a note replaces the composer. */
+    val readOnly: ReadOnlyReason? = null,
 )
 
 @Immutable
