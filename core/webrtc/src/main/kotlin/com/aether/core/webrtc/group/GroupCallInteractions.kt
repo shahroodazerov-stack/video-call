@@ -32,6 +32,7 @@ class GroupCallInteractions(
     private val _handRaised = MutableStateFlow(false)
     val handRaised: StateFlow<Boolean> = _handRaised.asStateFlow()
     private var nextId = 0L
+    private var announcing: Job? = null
     private val job: Job = scope.launch {
         incoming.collect { message ->
             if (message.topic != CallInteraction.TOPIC) return@collect
@@ -49,13 +50,27 @@ class GroupCallInteractions(
         publish(CallInteraction.TOPIC, CallInteraction.encode(CallInteraction.Reaction(emoji)))
     }
 
+    /** A raised hand is announced again and again: whoever joins later, or has no key for us yet, missed the first time. */
     fun setHandRaised(raised: Boolean) {
+        if (raised && _handRaised.value) return
         _handRaised.value = raised
         onHand(localParticipantId, raised)
-        publish(CallInteraction.TOPIC, CallInteraction.encode(CallInteraction.HandRaise(raised)))
+        announcing?.cancel()
+        val message = CallInteraction.encode(CallInteraction.HandRaise(raised))
+        publish(CallInteraction.TOPIC, message)
+        if (!raised) return
+        announcing = scope.launch {
+            while (true) {
+                delay(HAND_REPEAT_MS)
+                publish(CallInteraction.TOPIC, message)
+            }
+        }
     }
 
-    fun close() = job.cancel()
+    fun close() {
+        job.cancel()
+        announcing?.cancel()
+    }
 
     private fun show(participantId: String, emoji: String): Boolean {
         val now = clock.nowMillis()
@@ -67,5 +82,9 @@ class GroupCallInteractions(
             _reactions.update { list -> list.filterNot { it.id == reaction.id }.toImmutableList() }
         }
         return true
+    }
+
+    companion object {
+        const val HAND_REPEAT_MS = 3_000L
     }
 }
