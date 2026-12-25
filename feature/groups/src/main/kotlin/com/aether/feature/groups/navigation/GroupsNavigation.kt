@@ -124,6 +124,7 @@ private fun groupInfoNavigation(navigator: AetherNavigator, groupId: String) = G
     onPermissions = { navigator.navigate(AetherDestination.GroupPermissions(groupId)) },
     onInvite = { navigator.navigate(AetherDestination.GroupInvite(groupId)) },
     onCommunity = { communityId -> navigator.navigate(AetherDestination.Community(communityId)) },
+    onReport = { userId -> navigator.navigate(AetherDestination.Report(userId, groupId)) },
 )
 
 /**

@@ -2,7 +2,8 @@ package com.aether.feature.chat.conversation.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -21,8 +22,16 @@ import com.aether.feature.chat.R
  * Replaces the composer in a message request: the user decides before anything goes back to a stranger. Block also
  * deletes the chat; Delete removes it without blocking (a new message opens a new request).
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun RequestBar(name: String, onAccept: () -> Unit, onBlock: () -> Unit, onDelete: () -> Unit, modifier: Modifier = Modifier) {
+fun RequestBar(
+    name: String,
+    onAccept: () -> Unit,
+    onReport: () -> Unit,
+    onBlock: () -> Unit,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val colors = AetherTheme.colors
     AetherGlassSurface(
         modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp).testTag("request-bar"),
@@ -31,7 +40,11 @@ fun RequestBar(name: String, onAccept: () -> Unit, onBlock: () -> Unit, onDelete
         Column(Modifier.padding(start = 16.dp, end = 6.dp, top = 10.dp, bottom = 2.dp)) {
             Text(stringResource(R.string.chat_request_title, name), style = AetherTheme.typography.bodyEmphasis, color = colors.ink)
             Text(stringResource(R.string.chat_request_body), style = AetherTheme.typography.bodySmall, color = colors.inkSecondary)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            // Wraps where the four labels are long or the text is large.
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = onReport, modifier = Modifier.testTag("request-report")) {
+                    Text(stringResource(R.string.chat_action_report), color = colors.error)
+                }
                 TextButton(onClick = onBlock, modifier = Modifier.testTag("request-block")) {
                     Text(stringResource(R.string.chat_request_block), color = colors.error)
                 }

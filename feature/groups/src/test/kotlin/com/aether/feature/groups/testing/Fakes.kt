@@ -83,6 +83,7 @@ fun recordingNavigation(log: MutableList<String>) = GroupInfoNavigation(
     onPermissions = { log += "permissions" },
     onInvite = { log += "invite" },
     onCommunity = { log += "community:$it" },
+    onReport = { log += "report:$it" },
 )
 
 class RecordingPermissionsActions : GroupPermissionsActions {

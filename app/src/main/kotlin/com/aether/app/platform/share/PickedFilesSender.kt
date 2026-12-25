@@ -19,16 +19,16 @@ class PickedFilesSender @Inject constructor(
     private val sender: SharedContentSender,
     private val dispatchers: AetherDispatchers,
 ) : OutgoingFiles {
-    override suspend fun sendGallery(chatId: Ulid, uris: List<Uri>, hd: Boolean): Boolean {
+    override suspend fun sendGallery(chatId: Ulid, uris: List<Uri>, hd: Boolean, caption: String?): Boolean {
         val quality = if (hd) ImageSendQuality.HD else ImageSendQuality.STANDARD
-        return sender.deliver(chatId, contentOf(uris), quality = quality) == ShareDelivery.SENT
+        return sender.deliver(chatId, contentOf(uris, caption), quality = quality) == ShareDelivery.SENT
     }
 
     override suspend fun sendDocuments(chatId: Ulid, uris: List<Uri>): Boolean =
         sender.deliver(chatId, contentOf(uris), asDocuments = true) == ShareDelivery.SENT
 
-    private suspend fun contentOf(uris: List<Uri>): SharedContent = withContext(dispatchers.io) {
+    private suspend fun contentOf(uris: List<Uri>, caption: String? = null): SharedContent = withContext(dispatchers.io) {
         val items = uris.take(SharedContent.MAX_ITEMS).map { uri -> SharedItem(uri.toString(), context.contentResolver.getType(uri)) }
-        SharedContent(text = null, items = items.toImmutableList())
+        SharedContent(text = caption, items = items.toImmutableList())
     }
 }

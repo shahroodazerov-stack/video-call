@@ -74,6 +74,8 @@ class GroupInfoScreenTest {
         assertEquals("role:${target.userId}:MODERATOR", actions.calls.last())
         rule.onNodeWithText("Remove from group", substring = true).performClick()
         assertEquals("remove:${target.userId}", actions.calls.last())
+        rule.onNodeWithText("Report ${target.name}").performClick()
+        assertEquals("report:${target.userId}", navigation.last())
     }
 
     private fun androidx.compose.ui.test.junit4.ComposeContentTestRule.onAllNodesWithTagCount(tag: String): Int =

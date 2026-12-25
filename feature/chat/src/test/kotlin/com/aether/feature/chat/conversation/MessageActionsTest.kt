@@ -9,13 +9,13 @@ import org.junit.jupiter.api.Test
 
 class MessageActionsTest {
     @Test
-    fun `incoming text offers reactions reply thread forward copy star pin remind select delete`() {
+    fun `incoming text offers reactions reply thread forward copy star pin remind select report delete`() {
         val actions = MessageActions.forMessage(message(1), isPinned = false)
         assertEquals(
             listOf(
                 MessageActionId.MORE_REACTIONS, MessageActionId.REPLY, MessageActionId.THREAD, MessageActionId.FORWARD,
                 MessageActionId.COPY, MessageActionId.STAR, MessageActionId.PIN, MessageActionId.REMIND,
-                MessageActionId.SELECT, MessageActionId.DELETE,
+                MessageActionId.SELECT, MessageActionId.REPORT, MessageActionId.DELETE,
             ),
             actions,
         )
@@ -30,6 +30,7 @@ class MessageActionsTest {
         assertTrue(MessageActionId.UNSTAR in actions)
         assertTrue(MessageActionId.UNPIN in actions)
         assertTrue(MessageActionId.RETRY in actions)
+        assertFalse(MessageActionId.REPORT in actions)
         assertFalse(MessageActionId.STAR in actions)
     }
 

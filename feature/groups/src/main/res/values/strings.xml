@@ -71,6 +71,7 @@
     <string name="groups_demote_to_moderator">Change to moderator</string>
     <string name="groups_demote_to_member">Remove admin rights</string>
     <string name="groups_remove_member">Remove from group</string>
+    <string name="groups_report_member">Report %1$s</string>
     <string name="groups_leave">Leave group</string>
     <string name="groups_leave_title">Leave \"%1$s\"?</string>
     <string name="groups_leave_body">You\'ll stop receiving messages. New messages are encrypted with fresh keys you won\'t have.</string>
