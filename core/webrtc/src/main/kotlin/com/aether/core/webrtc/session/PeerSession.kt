@@ -66,8 +66,6 @@ interface PeerSession {
 
     /** Pauses/resumes video *encoding* without tearing down the track (degradation FSM). */
     fun setVideoSendAllowed(allowed: Boolean)
-    /** Forgets a bandwidth estimate that shrank while only voice was sent. */
-    fun restartBandwidthEstimate()
     fun applyAudio(opus: OpusParameters, profile: CallNetworkProfile)
     fun applyNetworkProfile(profile: CallNetworkProfile)
 

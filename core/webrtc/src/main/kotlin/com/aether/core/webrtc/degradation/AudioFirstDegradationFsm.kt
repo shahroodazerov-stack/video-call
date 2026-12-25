@@ -66,6 +66,8 @@ data class DegradationThresholds(
     val highHoldMs: Long = 5_000,
     val firstRetryMs: Long = 10_000,
     val maxRetryMs: Long = 60_000,
+    /** How long a trial may stay below the low watermark while the estimate climbs with the traffic. */
+    val trialHoldMs: Long = 15_000,
     /** Video that lasted this long ends a run of failed retries. */
     val steadyMs: Long = 30_000,
 ) {
@@ -82,7 +84,8 @@ data class DegradationThresholds(
  * - DEGRADING → AUDIO_FIRST once it stayed below for 3 s (any good sample returns to VIDEO);
  * - AUDIO_FIRST → RECOVERING when it rises above 150 kbps; RECOVERING → VIDEO after 5 s above (any dip resets);
  * - AUDIO_FIRST → VIDEO after 10 s as a trial. WebRTC lets the estimate grow only a little above what is being sent, so
- *   6 kbps of voice alone never shows that a link has recovered. A trial that fails doubles the wait, up to 60 s;
+ *   6 kbps of voice alone never shows that a link has recovered. A trial has 15 s to climb out of the low range; one
+ *   that fails doubles the wait, up to 60 s;
  * - profile 2G/offline and the user's saver force AUDIO_FIRST immediately and take precedence over measurements.
  */
 class AudioFirstDegradationFsm(
@@ -100,6 +103,9 @@ class AudioFirstDegradationFsm(
     private var lastBps: Long? = null
     private var retryMs = thresholds.firstRetryMs
     private var videoSince = startMs
+
+    /** Video has just been allowed again and the estimate still is what voice alone left it at. */
+    private var trial = false
 
     fun onProfile(profile: CallNetworkProfile, nowMs: Long): DegradationState {
         val wasForced = forced
@@ -120,6 +126,7 @@ class AudioFirstDegradationFsm(
         if (wasForced && !forced) {
             retryMs = thresholds.firstRetryMs
             videoSince = nowMs
+            trial = true
             move(DegradationPhase.VIDEO, nowMs)
         }
         return publish(nowMs)
@@ -136,11 +143,12 @@ class AudioFirstDegradationFsm(
     private fun step(bps: Long, now: Long) {
         val low = bps < thresholds.lowWatermarkBps
         val high = bps > thresholds.highWatermarkBps
+        if (!low) trial = false
         when (weakPhase) {
             DegradationPhase.VIDEO -> if (low) move(DegradationPhase.DEGRADING, now)
             DegradationPhase.DEGRADING -> when {
                 !low -> move(DegradationPhase.VIDEO, now)
-                now - weakSince >= thresholds.lowHoldMs -> {
+                now - weakSince >= (if (trial) thresholds.trialHoldMs else thresholds.lowHoldMs) -> {
                     if (now - videoSince >= thresholds.steadyMs) retryMs = thresholds.firstRetryMs
                     move(DegradationPhase.AUDIO_FIRST, now)
                 }
@@ -150,6 +158,7 @@ class AudioFirstDegradationFsm(
                 now - weakSince >= retryMs -> {
                     retryMs = (retryMs * 2).coerceAtMost(thresholds.maxRetryMs)
                     videoSince = now
+                    trial = true
                     move(DegradationPhase.VIDEO, now)
                 }
             }

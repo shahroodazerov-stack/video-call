@@ -569,7 +569,9 @@ class TwoPhonesTest {
         const val SETTLE_MS = 3_000L
         const val TALK_MS = 4_000L
         const val WEAK_MS = 5_000L
-        const val STEADY_MS = 10_000L
+
+        /** Longer than a retry of the video that fails. */
+        const val STEADY_MS = 20_000L
         const val UNANSWERED_CALL_MS = 5_000L
         const val RETRIES = 20
         const val LATEST = 50

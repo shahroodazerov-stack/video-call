@@ -85,6 +85,7 @@ class DegradationMonitor(
         if (after.phase != before.phase) {
             SafeLogger.i(TAG) { "degradation ${before.phase} -> ${after.phase} (${after.effectiveUplinkBps} bps)" }
         }
+        if (after.phase == DegradationPhase.DEGRADING) SafeLogger.d(TAG) { "weak uplink: ${after.effectiveUplinkBps} bps" }
         _state.value = after
     }
 

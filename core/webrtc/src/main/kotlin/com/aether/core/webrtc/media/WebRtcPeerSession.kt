@@ -232,10 +232,6 @@ class WebRtcPeerSession(
         applyVideoPlan()
     }
 
-    override fun restartBandwidthEstimate() {
-        pc.setBitrate(null, START_BPS, null)
-    }
-
     override fun applyAudio(opus: OpusParameters, profile: CallNetworkProfile) {
         audioSender.applyAudioPlan(AudioEncodingPlan.of(opus, profile, redEnabled = true))
     }
@@ -467,9 +463,6 @@ class WebRtcPeerSession(
         const val SCREEN_THREAD = "AetherScreen"
         const val SCREEN_TRACK_ID = "aether-screen"
         const val MICROS = 1_000.0
-
-        /** What WebRTC itself starts a call with. */
-        const val START_BPS = 300_000
         const val MIN_W = 640
         const val MIN_H = 360
         const val MIN_FPS = 15
