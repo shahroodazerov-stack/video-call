@@ -163,11 +163,17 @@ class LiveKitGroupCall(
         try {
             room.connect(grant.url, grant.token, ConnectOptions(autoSubscribe = false, rtcConfig = relayOnlyConfig()))
             room.localParticipant.setMicrophoneEnabled(micEnabled)
-            if (video && network.profile.value.allowsVideo) room.localParticipant.setCameraEnabled(true)
+            cameraWanted = video
+            applyCamera()
             rekey()
             applySubscriptions()
             refresh()
-            scope.launch { network.profile.collect { applySubscriptions() } }
+            scope.launch {
+                network.profile.collect {
+                    applySubscriptions()
+                    applyCamera()
+                }
+            }
             scope.launch {
                 while (true) {
                     delay(LEVEL_REFRESH_MS)
@@ -189,8 +195,27 @@ class LiveKitGroupCall(
     }
 
     fun setCameraEnabled(enabled: Boolean) = scope.launch {
-        room.localParticipant.setCameraEnabled(enabled && network.profile.value.allowsVideo)
+        cameraWanted = enabled
+        applyCamera()
         refresh()
+    }
+
+    /** What the user asked for, and what the camera button shows: on a network too slow for video the camera waits. */
+    private var cameraWanted = false
+
+    private suspend fun applyCamera() {
+        val local = room.localParticipant
+        // LiveKit updates isCameraEnabled late, so switching off is never skipped.
+        if (cameraWanted && (local.isCameraEnabled || !network.profile.value.allowsVideo)) return
+        val applied = try {
+            local.setCameraEnabled(cameraWanted)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            SafeLogger.w(TAG, e) { "camera not switched" }
+            false
+        }
+        if (!applied) cameraWanted = false
     }
 
     fun setAudioOnlySaver(enabled: Boolean) = scope.launch {
@@ -441,7 +466,7 @@ class LiveKitGroupCall(
                 },
                 participants = members.toImmutableList(),
                 micMuted = !local.isMicrophoneEnabled,
-                cameraOn = local.isCameraEnabled,
+                cameraOn = cameraWanted,
                 screenSharing = local.isScreenShareActive(),
             )
         }
