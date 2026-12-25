@@ -1,5 +1,12 @@
 import org.gradle.api.services.BuildService
 import org.gradle.api.services.BuildServiceParameters
+
+buildscript {
+    // The R8 bundled with this AGP gives two builds of one commit different output once baseline profiles are compiled
+    // in: it orders and lists merged constructors differently from run to run, which breaks reproducible releases.
+    dependencies { classpath(libs.r8) }
+}
+
 // Root build: plugin versions are declared once here (apply false) and consumed by modules/build-logic.
 plugins {
     alias(libs.plugins.android.application) apply false

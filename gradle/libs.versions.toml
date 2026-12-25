@@ -1,6 +1,7 @@
 [versions]
 # --- Toolchain lock (Phase 001) ---
 agp = "8.10.1"
+r8 = "8.13.25"
 kotlin = "2.1.21"
 ksp = "2.1.21-2.0.1"
 jvmTarget = "17"
@@ -97,6 +98,7 @@ sqliteJdbc = "3.49.1.0"
 [libraries]
 # Build-logic classpath
 android-gradlePlugin = { group = "com.android.tools.build", name = "gradle", version.ref = "agp" }
+r8 = { module = "com.android.tools:r8", version.ref = "r8" }
 kotlin-gradlePlugin = { group = "org.jetbrains.kotlin", name = "kotlin-gradle-plugin", version.ref = "kotlin" }
 compose-gradlePlugin = { group = "org.jetbrains.kotlin", name = "compose-compiler-gradle-plugin", version.ref = "kotlin" }
 ksp-gradlePlugin = { group = "com.google.devtools.ksp", name = "com.google.devtools.ksp.gradle.plugin", version.ref = "ksp" }
