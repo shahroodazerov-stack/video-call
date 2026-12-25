@@ -2,14 +2,19 @@ package com.aether.core.webrtc.group
 
 import androidx.test.core.app.ApplicationProvider
 import com.aether.core.common.time.FakeClock
+import com.aether.core.webrtc.e2ee.useSenderKeyIndex
 import com.aether.core.webrtc.engine.CallAudioTaps
 import com.aether.core.webrtc.engine.PeerConnectionFactoryProvider
 import com.aether.core.webrtc.net.CallNetworkProfile
 import com.aether.core.webrtc.testing.FakeKeyDistributor
 import com.aether.core.webrtc.testing.FakeNetworkSignals
 import io.livekit.android.LiveKit
+import io.livekit.android.e2ee.E2EEManager
+import io.livekit.android.events.RoomEvent
 import io.livekit.android.room.Room
 import io.livekit.android.room.participant.LocalParticipant
+import io.livekit.android.room.participant.Participant
+import io.livekit.android.room.participant.RemoteParticipant
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -35,10 +40,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** The camera button of a group call on a network that is (or seems) too slow for video. LiveKit's room is mocked. */
+/** The camera on a network that is (or seems) too slow for video, and media keys as people join. LiveKit's room is mocked. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
-class LiveKitGroupCallCameraTest {
+class LiveKitGroupCallTest {
     private val network = FakeNetworkSignals()
     private val local = mockk<LocalParticipant>(relaxed = true)
     private val room = mockk<Room>(relaxed = true)
@@ -51,7 +56,7 @@ class LiveKitGroupCallCameraTest {
         every { FrameCryptorFactory.createFrameCryptorKeyProvider(any(), any(), any(), any(), any(), any(), any()) } returns
             mockk(relaxed = true)
         every { room.localParticipant } returns local
-        every { room.events } returns mockk { every { events } returns MutableSharedFlow() }
+        every { room.events } returns mockk { every { events } returns roomEvents }
         every { room.remoteParticipants } returns emptyMap()
         coEvery { local.setCameraEnabled(any()) } returns true
         mockkObject(LiveKit)
@@ -61,13 +66,16 @@ class LiveKitGroupCallCameraTest {
     @After
     fun tearDown() = unmockkAll()
 
+    private val roomEvents = MutableSharedFlow<RoomEvent>(extraBufferCapacity = 8)
+    private val keys = FakeKeyDistributor()
+
     private fun TestScope.call() = LiveKitGroupCall(
         context = ApplicationProvider.getApplicationContext(),
         roomId = "01",
         grant = GroupCallGrant("wss://sfu", "token", ByteArray(8)),
         localParticipantId = "me:1",
         localName = "",
-        keyDistributor = FakeKeyDistributor(),
+        keyDistributor = keys,
         network = network,
         noiseSuppression = mockk(relaxed = true),
         clock = FakeClock(),
@@ -104,6 +112,43 @@ class LiveKitGroupCallCameraTest {
         assertEquals(listOf(5L), network.callRtts)
         call.leave()
         testScheduler.runCurrent()
+    }
+
+    @Test
+    fun aNewKeyIsUsedOnlyOnceThoseListeningCanHaveIt() = runTest {
+        mockkStatic("com.aether.core.webrtc.e2ee.LiveKitSenderKeyKt")
+        val used = mutableListOf<Int>()
+        every { any<E2EEManager>().useSenderKeyIndex(any(), capture(used)) } returns Unit
+        val call = call()
+        join("ann:1")
+        call.connect(video = false)
+        testScheduler.advanceTimeBy(300)
+        val first = keys.sent.single().second.keyIndex
+        assertEquals("nobody had an older key", first, used.last())
+
+        join("ben:1")
+        join("cat:1")
+        testScheduler.advanceTimeBy(1_900)
+        assertEquals("ann still hears us", first, used.last())
+        testScheduler.advanceTimeBy(5_000)
+        assertEquals(listOf("ann:1", "ben:1", "cat:1"), keys.sent.last().first)
+        assertEquals("everyone hears us", keys.sent.last().second.keyIndex, used.last())
+        assertTrue("two people joining together cost at most two keys", keys.sent.size <= 3)
+        call.leave()
+        testScheduler.runCurrent()
+    }
+
+    private val others = LinkedHashMap<Participant.Identity, RemoteParticipant>()
+
+    private fun join(id: String) {
+        val identity = Participant.Identity(id)
+        val participant = mockk<RemoteParticipant>(relaxed = true) {
+            every { this@mockk.identity } returns identity
+            every { trackPublications } returns emptyMap()
+        }
+        others[identity] = participant
+        every { room.remoteParticipants } returns others.toMap()
+        roomEvents.tryEmit(RoomEvent.ParticipantConnected(room, participant))
     }
 
     @Test
