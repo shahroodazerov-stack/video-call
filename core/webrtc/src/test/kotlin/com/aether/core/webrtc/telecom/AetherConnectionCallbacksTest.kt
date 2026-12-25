@@ -99,6 +99,19 @@ class AetherConnectionCallbacksTest {
     }
 
     @Test
+    fun onlyAChangeOfTelecomsMuteIsPassedOn() {
+        val c = connection(video = false)
+        c.onMuteStateChanged(false)
+        c.onMuteStateChanged(false)
+        verify(exactly = 0) { events.onMuteRequested(any(), any()) }
+        c.onMuteStateChanged(true)
+        c.onMuteStateChanged(true)
+        c.onMuteStateChanged(false)
+        verify(exactly = 1) { events.onMuteRequested("call-1", true) }
+        verify(exactly = 1) { events.onMuteRequested("call-1", false) }
+    }
+
+    @Test
     fun theChosenRouteWinsOverTelecomsFirstReport() {
         val ear = CallEndpoint("Ear", CallEndpoint.TYPE_EARPIECE, ParcelUuid(UUID.randomUUID()))
         val speaker = CallEndpoint("Speaker", CallEndpoint.TYPE_SPEAKER, ParcelUuid(UUID.randomUUID()))

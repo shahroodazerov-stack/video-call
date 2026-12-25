@@ -30,6 +30,9 @@ class AetherConnection internal constructor(
     @Volatile
     private var endpoints: List<CallEndpoint> = emptyList()
 
+    @Volatile
+    private var telecomMuted = false
+
     init {
         connectionProperties = PROPERTY_SELF_MANAGED
         connectionCapabilities = CAPABILITY_HOLD or CAPABILITY_SUPPORT_HOLD or CAPABILITY_MUTE or
@@ -82,7 +85,7 @@ class AetherConnection internal constructor(
     @Deprecated("Deprecated in API 34; onCallEndpointChanged/onMuteStateChanged are used there")
     override fun onCallAudioStateChanged(state: CallAudioState?) {
         if (state == null || Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return
-        events?.onMuteRequested(info.callId, state.isMuted)
+        onMuted(state.isMuted)
         requestWantedRoute()
         onRoute(routeOf(state.route))
     }
@@ -165,8 +168,16 @@ class AetherConnection internal constructor(
     }
 
     @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
-    override fun onMuteStateChanged(isMuted: Boolean) {
-        events?.onMuteRequested(info.callId, isMuted)
+    override fun onMuteStateChanged(isMuted: Boolean) = onMuted(isMuted)
+
+    /**
+     * Telecom repeats its own mute state with every change of the audio and does not know of a mute made in the app. Only a
+     * change of it is someone pressing a button; a repeated "not muted" must not open the microphone again.
+     */
+    private fun onMuted(muted: Boolean) {
+        if (muted == telecomMuted) return
+        telecomMuted = muted
+        events?.onMuteRequested(info.callId, muted)
     }
 
     /** Media is flowing (outgoing answered, or incoming accepted). */
