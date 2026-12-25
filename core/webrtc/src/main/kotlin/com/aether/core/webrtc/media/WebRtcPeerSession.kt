@@ -212,8 +212,7 @@ class WebRtcPeerSession(
         surfaceHelper = helper
         videoSource = source
         localVideo = track
-        ensureVideo(true)
-        videoTransceiver?.sender?.setTrack(track, false)
+        sendVideo(track)
         applyVideoPlan()
         _videoTracks.value = _videoTracks.value.copy(local = track)
         return true
@@ -276,8 +275,7 @@ class WebRtcPeerSession(
         screenHelper = helper
         screenSource = source
         screenTrack = track
-        ensureVideo(true)
-        videoTransceiver?.sender?.setTrack(track, false)
+        sendVideo(track)
         applyVideoPlan()
         _videoTracks.value = _videoTracks.value.copy(local = track)
         if (request.systemAudioSupported) capturer.mediaProjection?.let { provider.screenAudioMixer.attach(context, it) }
@@ -326,6 +324,26 @@ class WebRtcPeerSession(
         _videoTracks.value = CallVideoTracks()
     }
 
+    private var videoEncrypted = false
+
+    /**
+     * The native cryptor reads the kind of the sender's track and crashes when there is none, so it can only be attached
+     * after the first track. Until it is, that track is off and sends black, never an unencrypted picture.
+     */
+    private fun sendVideo(track: VideoTrack) {
+        ensureVideo(true)
+        val sender = videoTransceiver?.sender ?: return
+        if (videoEncrypted) {
+            sender.setTrack(track, false)
+            return
+        }
+        track.setEnabled(false)
+        sender.setTrack(track, false)
+        cryptors.encryptSender(sender, config.localParticipantId, localKeyIndex())
+        videoEncrypted = true
+        track.setEnabled(true)
+    }
+
     private fun ensureVideo(withVideo: Boolean) {
         val transceiver = videoTransceiver
         if (transceiver == null) {
@@ -335,14 +353,11 @@ class WebRtcPeerSession(
             val offered = pc.transceivers.firstOrNull { it.mediaType == MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO && !it.isStopped }
             if (offered != null) {
                 offered.setDirection(direction(withVideo))
-                cryptors.encryptSender(offered.sender, config.localParticipantId, localKeyIndex())
                 videoTransceiver = offered
                 return
             }
             val init = RtpTransceiver.RtpTransceiverInit(direction(withVideo), listOf(STREAM_ID))
-            videoTransceiver = pc.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO, init).also { created ->
-                cryptors.encryptSender(created.sender, config.localParticipantId, localKeyIndex())
-            }
+            videoTransceiver = pc.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO, init)
         } else {
             transceiver.setDirection(direction(withVideo))
         }
