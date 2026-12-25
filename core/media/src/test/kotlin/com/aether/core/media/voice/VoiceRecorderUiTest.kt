@@ -1,11 +1,13 @@
 package com.aether.core.media.voice
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import com.aether.core.common.time.FakeClock
@@ -215,6 +217,16 @@ class VoiceRecorderUiTest {
         rule.onNodeWithContentDescription("Discard voice note").performClick()
         rule.onNodeWithText("Hold to record a voice note").assertIsDisplayed()
         assertTrue(sent.isEmpty())
+    }
+
+    @Test
+    fun activatingWithAScreenReaderStartsALockedRecording() {
+        rule.setContent { AetherTheme { VoiceRecorderBar(controller, onSend = { sent += it }) } }
+        rule.onNodeWithContentDescription("Hold to record a voice note").performSemanticsAction(SemanticsActions.OnClick)
+        rule.waitForIdle()
+        assertEquals(VoiceRecordingPhase.Locked, controller.state.value.phase)
+        rule.onNodeWithContentDescription("Pause recording").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Discard voice note").performClick()
     }
 
     /** The recorder publishes elapsed time from its 50 ms sampling loop, which runs on a real-time delay. */

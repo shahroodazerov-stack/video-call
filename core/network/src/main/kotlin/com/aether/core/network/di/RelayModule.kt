@@ -18,6 +18,7 @@ import com.aether.core.network.relay.DeviceCredentials
 import com.aether.core.network.relay.DeviceTokenAuthenticator
 import com.aether.core.network.relay.ProcessAppVisibility
 import com.aether.core.network.relay.RelayClient
+import com.aether.core.network.report.ReportClient
 import com.aether.core.network.scheduler.CallActivity
 import com.aether.core.network.scheduler.PriorityFrameScheduler
 import com.aether.core.network.transport.AetherTransportSocket
@@ -125,4 +126,8 @@ object RelayModule {
     @Singleton
     fun provideLinkPreviewClient(http: AuthenticatedHttp, estimator: NetworkQualityEstimator): LinkPreviewClient =
         LinkPreviewClient(http, estimator.profile)
+
+    @Provides
+    @Singleton
+    fun provideReportClient(http: AuthenticatedHttp): ReportClient = ReportClient(http)
 }

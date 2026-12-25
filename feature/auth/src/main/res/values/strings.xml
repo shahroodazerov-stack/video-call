@@ -47,6 +47,7 @@
     <string name="auth_error_rate_limited_seconds">Too many requests. Try again in %1$d s.</string>
     <string name="auth_error_wrong_pin">Incorrect PIN. Enter it again; we will send another code.</string>
     <string name="auth_error_sms_unavailable">SMS sign-up is unavailable right now. Use a passkey instead.</string>
+    <string name="auth_error_suspended">This account is suspended for breaking the rules, so you cannot sign in with it.</string>
     <string name="auth_error_no_passkey">No Aether passkey was found on this device or in your password manager.</string>
     <string name="auth_error_passkey_failed">The passkey could not be used. Try again.</string>
     <string name="auth_error_passkey_in_use">That passkey already belongs to an account.</string>
@@ -75,6 +76,7 @@
     <string name="profile_error_name_required">Add your name to continue.</string>
     <string name="profile_error_username_taken">That username was just taken. Try another.</string>
     <string name="profile_error_username_invalid">That username is not allowed.</string>
+    <string name="profile_error_camera">Camera access is off. Allow it to take a photo.</string>
     <string name="profile_error_photo">That photo could not be opened.</string>
     <string name="studio_title">Move and scale</string>
     <string name="studio_zoom">Zoom</string>
@@ -91,6 +93,7 @@
         <item quantity="other">Checked %1$d numbers, %2$d on Aether.</item>
     </plurals>
     <string name="contacts_denied">Contacts access is off. You can still add people by username or QR code.</string>
+    <string name="contacts_camera_denied">Camera access is off, so codes cannot be scanned.</string>
     <string name="contacts_failed">Could not reach Aether. Try again.</string>
     <string name="contacts_username">Add by username</string>
     <string name="contacts_add">Add</string>
@@ -107,6 +110,7 @@
     <string name="contacts_empty">No contacts yet.</string>
     <string name="onboarding_link_device">Link to an existing phone</string>
     <string name="link_back">Back</string>
+    <string name="link_camera_denied">Camera access is off. Allow it to scan the code.</string>
     <string name="link_scan_title">Link a device</string>
     <string name="link_scan_body">Open Aether on the new phone, tablet or computer, choose “Link to an existing phone” and point this camera at the QR code it shows.</string>
     <string name="link_approved_title">Check the code</string>

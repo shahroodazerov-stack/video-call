@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Aether</string>
+    <string name="secure_storage_unavailable_title">Le stockage sécurisé est indisponible</string>
+    <string name="secure_storage_unavailable_body">Aether n’a pas pu déverrouiller ses clés protégées par le matériel. Votre compte et vos messages sont toujours sur cet appareil. Déverrouillez votre téléphone et réessayez.</string>
+    <string name="secure_storage_retry">Réessayer</string>
+    <string name="notification_you">Vous</string>
+    <string name="notification_unknown_sender">Utilisateur Aether</string>
+    <string name="notification_new_message">Nouveau message</string>
+    <string name="notification_photo">Photo</string>
+    <string name="notification_video">Vidéo</string>
+    <string name="notification_voice">Message vocal</string>
+    <string name="notification_video_message">Message vidéo</string>
+    <string name="notification_file">Fichier</string>
+    <string name="notification_sticker">Sticker</string>
+    <string name="notification_gif">GIF</string>
+    <string name="notification_location">Position</string>
+    <string name="notification_contact">Contact</string>
+    <string name="notification_poll">Sondage</string>
+    <string name="notification_checklist">Liste de tâches</string>
+    <string name="notification_event">Événement</string>
+    <plurals name="notification_new_messages">
+        <item quantity="one">%d nouveau message</item>
+        <item quantity="many">%d nouveaux messages</item>
+        <item quantity="other">%d nouveaux messages</item>
+    </plurals>
+    <string name="widget_chats_label">Discussions</string>
+    <string name="widget_chats_description">Discussions épinglées et récentes avec le nombre de non lus</string>
+    <string name="widget_chats_title">Discussions</string>
+    <string name="widget_voice_note_label">Note vocale rapide</string>
+    <string name="widget_voice_note_description">Enregistrez une note vocale pour une discussion en un geste</string>
+    <string name="widget_voice_note_title">Note vocale</string>
+    <string name="widget_voice_note_action">Enregistrer une note vocale</string>
+    <string name="widget_voice_note_to">Enregistrer une note vocale pour %1$s</string>
+    <string name="widget_signed_out">Ouvrez Aether pour vous connecter</string>
+    <string name="widget_no_chats">Aucune discussion</string>
+    <string name="widget_pinned">Épinglé</string>
+    <plurals name="widget_unread_total">
+        <item quantity="one">%1$d message non lu</item>
+        <item quantity="many">%1$d messages non lus</item>
+        <item quantity="other">%1$d messages non lus</item>
+    </plurals>
+    <plurals name="widget_chat_unread">
+        <item quantity="one">%1$s, %2$d message non lu</item>
+        <item quantity="many">%1$s, %2$d messages non lus</item>
+        <item quantity="other">%1$s, %2$d messages non lus</item>
+    </plurals>
+    <string name="share_target_label">Envoyer avec Aether</string>
+    <string name="picker_title_share">Envoyer à…</string>
+    <string name="picker_title_voice_note">Note vocale pour…</string>
+    <string name="picker_back">Retour</string>
+    <string name="picker_search">Rechercher une discussion</string>
+    <string name="picker_send">Envoyer</string>
+    <string name="picker_send_failed">Impossible de lire le contenu partagé. Essayez de le partager à nouveau.</string>
+    <string name="picker_empty">Aucune discussion à choisir</string>
+    <string name="picker_group">Groupe</string>
+    <plurals name="picker_items">
+        <item quantity="one">%1$d élément</item>
+        <item quantity="many">%1$d éléments</item>
+        <item quantity="other">%1$d éléments</item>
+    </plurals>
+    <string name="shortcut_new_chat_short">Nouvelle discussion</string>
+    <string name="shortcut_new_chat_long">Démarrer une discussion</string>
+    <string name="shortcut_camera_short">Appareil photo</string>
+    <string name="shortcut_camera_long">Prendre une photo ou une vidéo</string>
+    <string name="shortcut_saved_short">Enregistrés</string>
+    <string name="shortcut_saved_long">Messages enregistrés</string>
+    <string name="new_chat_title">Nouvelle discussion</string>
+    <string name="new_chat_search">Rechercher un contact</string>
+    <string name="new_chat_add_contact">Ajouter un contact</string>
+    <string name="new_chat_empty">Aucun contact. Ajoutez quelqu’un pour commencer à discuter.</string>
+    <string name="camera_permission_title">Accès à l’appareil photo requis</string>
+    <string name="camera_permission_body">Autorisez l’accès à l’appareil photo pour prendre des photos et des vidéos. L’accès au micro ajoute le son aux vidéos.</string>
+    <string name="camera_permission_allow">Autoriser</string>
+    <string name="camera_permission_close">Pas maintenant</string>
+    <string name="notification_reply">Répondre</string>
+    <string name="notification_reply_label">Message</string>
+    <string name="notification_mark_read">Marquer comme lu</string>
+</resources>

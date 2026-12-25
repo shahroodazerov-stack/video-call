@@ -11,6 +11,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aether.feature.home.ui.HomeActions
 import com.aether.feature.home.ui.HomeEvents
 import com.aether.feature.home.ui.HomeScreen
+import com.aether.feature.home.ui.NotificationsOffBanner
 
 @Composable
 fun HomeRoute(actions: HomeActions, viewModel: HomeViewModel = hiltViewModel()) {
@@ -39,5 +40,5 @@ fun HomeRoute(actions: HomeActions, viewModel: HomeViewModel = hiltViewModel()) 
             onRemoveFromVault = viewModel::removeFromVault,
         )
     }
-    HomeScreen(state, actions, events = events)
+    HomeScreen(state, actions, events = events, header = { NotificationsOffBanner() })
 }

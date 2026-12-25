@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Aether</string>
+    <string name="secure_storage_unavailable_title">सुरक्षित स्टोरेज उपलब्ध नहीं है</string>
+    <string name="secure_storage_unavailable_body">Aether अपनी हार्डवेयर से सुरक्षित कुंजियाँ नहीं खोल सका। आपका खाता और संदेश अब भी इसी डिवाइस पर हैं। फ़ोन अनलॉक करें और फिर कोशिश करें।</string>
+    <string name="secure_storage_retry">फिर कोशिश करें</string>
+    <string name="notification_you">आप</string>
+    <string name="notification_unknown_sender">Aether उपयोगकर्ता</string>
+    <string name="notification_new_message">नया संदेश</string>
+    <string name="notification_photo">फ़ोटो</string>
+    <string name="notification_video">वीडियो</string>
+    <string name="notification_voice">वॉइस संदेश</string>
+    <string name="notification_video_message">वीडियो संदेश</string>
+    <string name="notification_file">फ़ाइल</string>
+    <string name="notification_sticker">स्टिकर</string>
+    <string name="notification_gif">GIF</string>
+    <string name="notification_location">लोकेशन</string>
+    <string name="notification_contact">संपर्क</string>
+    <string name="notification_poll">पोल</string>
+    <string name="notification_checklist">चेकलिस्ट</string>
+    <string name="notification_event">इवेंट</string>
+    <plurals name="notification_new_messages">
+        <item quantity="one">%d नया संदेश</item>
+        <item quantity="other">%d नए संदेश</item>
+    </plurals>
+    <string name="widget_chats_label">चैट</string>
+    <string name="widget_chats_description">पिन की गई और हाल की चैट, अपठित संख्या के साथ</string>
+    <string name="widget_chats_title">चैट</string>
+    <string name="widget_voice_note_label">झटपट वॉइस नोट</string>
+    <string name="widget_voice_note_description">एक टैप में किसी चैट के लिए वॉइस नोट रिकॉर्ड करें</string>
+    <string name="widget_voice_note_title">वॉइस नोट</string>
+    <string name="widget_voice_note_action">वॉइस नोट रिकॉर्ड करें</string>
+    <string name="widget_voice_note_to">%1$s के लिए वॉइस नोट रिकॉर्ड करें</string>
+    <string name="widget_signed_out">साइन इन करने के लिए Aether खोलें</string>
+    <string name="widget_no_chats">अभी कोई चैट नहीं</string>
+    <string name="widget_pinned">पिन की गई</string>
+    <plurals name="widget_unread_total">
+        <item quantity="one">%1$d अपठित संदेश</item>
+        <item quantity="other">%1$d अपठित संदेश</item>
+    </plurals>
+    <plurals name="widget_chat_unread">
+        <item quantity="one">%1$s, %2$d अपठित संदेश</item>
+        <item quantity="other">%1$s, %2$d अपठित संदेश</item>
+    </plurals>
+    <string name="share_target_label">Aether से भेजें</string>
+    <string name="picker_title_share">इन्हें भेजें…</string>
+    <string name="picker_title_voice_note">वॉइस नोट किसके लिए…</string>
+    <string name="picker_back">वापस</string>
+    <string name="picker_search">चैट खोजें</string>
+    <string name="picker_send">भेजें</string>
+    <string name="picker_send_failed">शेयर की गई चीज़ पढ़ी नहीं जा सकी। उसे फिर से शेयर करें।</string>
+    <string name="picker_empty">चुनने के लिए कोई चैट नहीं है</string>
+    <string name="picker_group">ग्रुप</string>
+    <plurals name="picker_items">
+        <item quantity="one">%1$d आइटम</item>
+        <item quantity="other">%1$d आइटम</item>
+    </plurals>
+    <string name="shortcut_new_chat_short">नई चैट</string>
+    <string name="shortcut_new_chat_long">नई चैट शुरू करें</string>
+    <string name="shortcut_camera_short">कैमरा</string>
+    <string name="shortcut_camera_long">फ़ोटो या वीडियो लें</string>
+    <string name="shortcut_saved_short">सहेजे गए</string>
+    <string name="shortcut_saved_long">सहेजे गए संदेश</string>
+    <string name="new_chat_title">नई चैट</string>
+    <string name="new_chat_search">संपर्क खोजें</string>
+    <string name="new_chat_add_contact">संपर्क जोड़ें</string>
+    <string name="new_chat_empty">अभी कोई संपर्क नहीं। चैट शुरू करने के लिए किसी को जोड़ें।</string>
+    <string name="camera_permission_title">कैमरे की अनुमति चाहिए</string>
+    <string name="camera_permission_body">फ़ोटो और वीडियो लेने के लिए कैमरे की अनुमति दें। माइक्रोफ़ोन की अनुमति से वीडियो में आवाज़ जुड़ती है।</string>
+    <string name="camera_permission_allow">अनुमति दें</string>
+    <string name="camera_permission_close">अभी नहीं</string>
+    <string name="notification_reply">जवाब दें</string>
+    <string name="notification_reply_label">संदेश</string>
+    <string name="notification_mark_read">पढ़ा हुआ चिह्नित करें</string>
+</resources>

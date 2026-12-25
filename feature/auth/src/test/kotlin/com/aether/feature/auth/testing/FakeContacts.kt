@@ -76,5 +76,7 @@ object ContactSamples {
         onAddUsername = { log += "add" },
         onScan = { log += "scan" },
         onCloseScanner = { log += "close" },
+        onOpenContact = { log += "open:$it" },
+        onBack = { log += "back" },
     )
 }

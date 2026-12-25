@@ -145,4 +145,9 @@ class PhotoEditorTest {
         assertEquals(0xFF000000.toInt(), PhotoEditorRenderer.contrastingBackground(Color.WHITE))
         assertEquals(0xFFFFFFFF.toInt(), PhotoEditorRenderer.contrastingBackground(Color.BLACK))
     }
+
+    @Test
+    fun everyPaletteColourHasAName() {
+        assertEquals(PhotoEditorState.PALETTE.size, PALETTE_NAMES.size)
+    }
 }

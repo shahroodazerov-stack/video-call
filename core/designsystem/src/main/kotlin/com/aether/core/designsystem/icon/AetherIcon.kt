@@ -132,6 +132,8 @@ enum class AetherIcon(val paths: ImmutableList<String>) {
     ),
 
     // Media studio tools
+    Flash(persistentListOf("M13 3.5l-7.25 9.75h5.5l-0.75 7.25l7.75-10h-5.75z")),
+    FlashOff(persistentListOf("M13 3.5l-7.25 9.75h5.5l-0.75 7.25l7.75-10h-5.75z", "M4 4l16 16")),
     Crop(persistentListOf("M6.75 3v13.25a1 1 0 0 0 1 1h13.25", "M3 6.75h13.25a1 1 0 0 1 1 1v13.25")),
     Rotate(persistentListOf("M5.25 12a6.75 6.75 0 1 0 2-4.8", "M4.75 3.75v3.75h3.75")),
     Draw(persistentListOf("M14.75 5.25l4 4l-10.5 10.5h-4v-4z", "M12.75 7.25l4 4")),

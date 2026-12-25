@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import com.aether.core.designsystem.permission.OPEN_SETTINGS_TAG
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.auth.testing.ContactSamples
 import org.junit.Assert.assertEquals
@@ -52,7 +53,14 @@ class AddContactScreenTest {
         rule.onNodeWithTag(AddContactTestTags.ADD).assertIsEnabled().performClick()
         rule.onNodeWithTag(AddContactTestTags.LIST).performScrollToNode(hasTestTag(AddContactTestTags.contact(ContactSamples.grace.id)))
         rule.onNodeWithText("Grace Hopper").assertIsDisplayed()
-        assertEquals(listOf("add"), log)
+        rule.onNodeWithText("Grace Hopper").performClick()
+        assertEquals(listOf("add", "open:${ContactSamples.grace.id}"), log)
+    }
+
+    @Test
+    fun aDeniedPermissionOffersTheSystemSettings() {
+        show(ContactSamples.denied)
+        rule.onNodeWithTag(OPEN_SETTINGS_TAG).assertIsDisplayed()
     }
 
     @Test

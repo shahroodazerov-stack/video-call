@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -43,6 +44,10 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -239,21 +244,23 @@ private fun ToolOptions(state: PhotoEditorState) {
             EditorTool.CROP -> {
                 Chip(stringResource(R.string.media_editor_rotate), selected = false, onClick = state::rotate)
                 AspectPreset.entries.forEach { preset ->
-                    Chip(preset.label(), selected = state.document.aspect == preset) { state.setAspect(preset) }
+                    Chip(preset.label(), selected = state.document.aspect == preset, choice = true) { state.setAspect(preset) }
                 }
             }
             EditorTool.STAMP -> PhotoEditorState.STAMPS.forEach { emoji ->
-                Text(emoji, fontSize = 28.sp, modifier = Modifier.clickable { state.addStamp(emoji) }.padding(4.dp))
+                Text(emoji, fontSize = 28.sp, modifier = Modifier.clickable(role = Role.Button) { state.addStamp(emoji) }.padding(4.dp))
             }
             EditorTool.BLUR, EditorTool.PIXELATE -> Unit
-            else -> PhotoEditorState.PALETTE.forEach { argb ->
+            else -> PhotoEditorState.PALETTE.forEachIndexed { index, argb ->
+                val name = stringResource(PALETTE_NAMES[index])
                 Box(
                     Modifier
                         .size(28.dp)
                         .clip(CircleShape)
                         .background(Color(argb))
                         .border(if (state.color == argb) 3.dp else 1.dp, AetherTheme.colors.accent, CircleShape)
-                        .clickable { state.color = argb },
+                        .selectable(selected = state.color == argb, role = Role.RadioButton) { state.color = argb }
+                        .semantics { contentDescription = name },
                 )
             }
         }
@@ -267,7 +274,7 @@ private fun ToolBar(state: PhotoEditorState, onText: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         EditorTool.entries.forEach { tool ->
-            Chip(stringResource(tool.label()), selected = state.tool == tool) {
+            Chip(stringResource(tool.label()), selected = state.tool == tool, choice = true) {
                 state.tool = tool
                 if (tool == EditorTool.TEXT) onText()
             }
@@ -300,7 +307,7 @@ private fun TextEntry(text: String, onChange: (String) -> Unit, onCommit: () -> 
 }
 
 @Composable
-private fun Chip(label: String, selected: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
+private fun Chip(label: String, selected: Boolean, enabled: Boolean = true, choice: Boolean = false, onClick: () -> Unit) {
     val colors = AetherTheme.colors
     Text(
         label,
@@ -313,7 +320,9 @@ private fun Chip(label: String, selected: Boolean, enabled: Boolean = true, onCl
         modifier = Modifier
             .clip(RoundedCornerShape(16.dp))
             .background(if (selected) colors.accent else colors.surfaceGlass)
-            .clickable(enabled = enabled, onClick = onClick)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            // An action such as "Done" is only drawn highlighted; it is not a selected option.
+            .semantics { if (choice) this.selected = selected }
             .padding(horizontal = 14.dp, vertical = 8.dp),
     )
 }
@@ -328,6 +337,18 @@ private fun AspectPreset.label(): String = when (this) {
     AspectPreset.SIXTEEN_NINE -> "16:9"
     AspectPreset.NINE_SIXTEEN -> "9:16"
 }
+
+/** What a screen reader calls each colour of [PhotoEditorState.PALETTE], in the same order. */
+internal val PALETTE_NAMES = listOf(
+    R.string.media_color_white,
+    R.string.media_color_black,
+    R.string.media_color_red,
+    R.string.media_color_orange,
+    R.string.media_color_yellow,
+    R.string.media_color_green,
+    R.string.media_color_blue,
+    R.string.media_color_purple,
+)
 
 private fun EditorTool.label(): Int = when (this) {
     EditorTool.CROP -> R.string.media_editor_crop

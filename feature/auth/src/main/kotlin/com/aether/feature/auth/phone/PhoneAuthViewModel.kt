@@ -1,6 +1,7 @@
 package com.aether.feature.auth.phone
 
 import androidx.compose.runtime.Immutable
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.aether.core.common.dispatchers.AetherDispatchers
@@ -48,7 +49,10 @@ data class PhoneAuthUiState(
     val step: AuthStep = AuthStep.Phone,
     val countries: ImmutableList<Country> = persistentListOf(),
     val country: Country? = null,
+    /** What was typed: digits, with a leading "+" while an international number is being entered. */
     val number: String = "",
+    /** [number] the way [country] writes it ("07400 123456"); display only, and it may lag behind [number]. */
+    val formattedNumber: String = "",
     val e164: String? = null,
     /** [e164] in international display form ("+44 7400 123456"). */
     val internationalNumber: String? = null,
@@ -81,6 +85,7 @@ class PhoneAuthViewModel @Inject constructor(
     private val numbers: PhoneNumbers,
     private val defaultRegion: DefaultRegionSource,
     private val dispatchers: AetherDispatchers,
+    private val saved: SavedStateHandle,
 ) : ViewModel() {
     private val _state = MutableStateFlow(PhoneAuthUiState())
     val state: StateFlow<PhoneAuthUiState> = _state.asStateFlow()
@@ -91,28 +96,58 @@ class PhoneAuthViewModel @Inject constructor(
     private var verification: PhoneVerification? = null
     private var lockToken: ByteArray? = null
     private var countdown: Job? = null
+    private var formatting: Job? = null
 
     init {
         viewModelScope.launch {
             val (countries, country) = withContext(dispatchers.default) {
                 val all = numbers.countries(Locale.getDefault())
-                val region = defaultRegion.regionCode()
+                val region = saved[KEY_REGION] ?: defaultRegion.regionCode()
                 all to (all.firstOrNull { it.regionCode == region } ?: all.firstOrNull())
             }
             _state.update { it.copy(countries = countries.toImmutableList(), country = it.country ?: country) }
+            restore()
         }
     }
 
-    fun selectCountry(country: Country) = viewModelScope.launch {
-        val current = _state.value.number
-        val (formatted, e164) = format(country, current)
-        _state.update { it.copy(country = country, number = formatted, e164 = e164, internationalNumber = display(e164), error = null) }
+    /** Android may end the process while the user reads the SMS in another app: go on where sign-up was. */
+    private suspend fun restore() {
+        val step = saved.get<String>(KEY_STEP)?.let(AuthStep::valueOf) ?: return
+        if (step == AuthStep.EnrollPasskey) return _state.update { it.copy(step = step) }
+        val phone = saved.get<String>(KEY_PHONE) ?: return
+        val session = saved.get<String>(KEY_SESSION) ?: return
+        verification = PhoneVerification(session, saved[KEY_EXPIRES] ?: 0, phone)
+        val shown = display(phone)
+        _state.update { it.copy(step = step, number = saved[KEY_NUMBER] ?: "", e164 = phone, internationalNumber = shown) }
     }
 
-    fun onNumberChanged(input: String) = viewModelScope.launch {
-        val country = _state.value.country ?: return@launch
-        val (formatted, e164) = format(country, input)
-        _state.update { it.copy(number = formatted, e164 = e164, internationalNumber = display(e164), error = null) }
+    fun selectCountry(country: Country) {
+        _state.update { it.copy(country = country) }
+        onNumberChanged(_state.value.number)
+    }
+
+    /**
+     * Keeps exactly what was typed, at once: a text field whose value comes back later or reformatted loses digits
+     * and misplaces the cursor. Validation and formatting follow in the background.
+     */
+    fun onNumberChanged(input: String) {
+        val digits = input.filter(Char::isDigit).take(MAX_DIGITS)
+        val number = if (input.trimStart().startsWith("+")) "+$digits" else digits
+        _state.update { it.copy(number = number, formattedNumber = "", e164 = null, internationalNumber = null, error = null) }
+        val country = _state.value.country ?: return
+        formatting?.cancel()
+        formatting = viewModelScope.launch {
+            val (formatted, e164) = format(country, number)
+            // A complete "+44 7400 123456" (pasted or auto-filled) picks its own country.
+            val national = e164?.takeIf { number.startsWith("+") }?.let { withContext(dispatchers.default) { numbers.split(it) } }
+            val owner = national?.let { (region, _) -> _state.value.countries.firstOrNull { it.regionCode == region } }
+            if (national != null && owner != null) {
+                _state.update { it.copy(country = owner) }
+                return@launch onNumberChanged(national.second)
+            }
+            val shown = display(e164)
+            _state.update { it.copy(formattedNumber = formatted, e164 = e164, internationalNumber = shown) }
+        }
     }
 
     fun submitNumber() {
@@ -134,6 +169,7 @@ class PhoneAuthViewModel @Inject constructor(
     fun editNumber() {
         clearLock()
         verification = null
+        saved.remove<String>(KEY_STEP)
         countdown?.cancel()
         _state.update { it.copy(step = AuthStep.Phone, code = "", pin = "", pinAccepted = false, error = null, resendInSeconds = 0) }
     }
@@ -184,7 +220,8 @@ class PhoneAuthViewModel @Inject constructor(
     }
 
     private suspend fun format(country: Country, input: String): Pair<String, String?> = withContext(dispatchers.default) {
-        numbers.formatAsYouType(country.regionCode, input) to numbers.toE164(country.regionCode, input)
+        val formatted = if (input.startsWith("+")) input else numbers.formatAsYouType(country.regionCode, input)
+        formatted to numbers.toE164(country.regionCode, input)
     }
 
     private suspend fun display(e164: String?): String? = e164?.let { withContext(dispatchers.default) { numbers.formatInternational(it) } }
@@ -194,7 +231,7 @@ class PhoneAuthViewModel @Inject constructor(
         _state.update { it.copy(busy = true, error = null) }
         viewModelScope.launch {
             try {
-                verification = repository.requestCode(phone)
+                awaitCode(repository.requestCode(phone))
                 _state.update { it.copy(step = AuthStep.Code, code = "", busy = false) }
                 startCountdown()
             } catch (e: CancellationException) {
@@ -206,6 +243,17 @@ class PhoneAuthViewModel @Inject constructor(
         }
     }
 
+    /** The codes and PINs themselves are never saved. */
+    private fun awaitCode(sent: PhoneVerification) {
+        verification = sent
+        saved[KEY_STEP] = AuthStep.Code.name
+        saved[KEY_SESSION] = sent.sessionId
+        saved[KEY_EXPIRES] = sent.expiresInSeconds
+        saved[KEY_PHONE] = sent.phoneE164
+        saved[KEY_NUMBER] = _state.value.number
+        saved[KEY_REGION] = _state.value.country?.regionCode
+    }
+
     private fun verifyCode(code: String) {
         val pending = verification ?: return run { _state.update { it.copy(error = AuthError.CodeExpired) } }
         if (_state.value.busy) return
@@ -214,6 +262,7 @@ class PhoneAuthViewModel @Inject constructor(
             try {
                 repository.verifyCode(pending, code, lockToken)
                 verification = null
+                saved[KEY_STEP] = AuthStep.EnrollPasskey.name
                 clearLock()
                 countdown?.cancel()
                 _state.update { it.copy(busy = false, step = AuthStep.EnrollPasskey, code = "", pin = "", resendInSeconds = 0) }
@@ -229,6 +278,7 @@ class PhoneAuthViewModel @Inject constructor(
         if (AuthErrors.isRegistrationLocked(error)) {
             // The gateway consumed the code before checking the lock: the PIN step requests a fresh one.
             verification = null
+            saved.remove<String>(KEY_STEP)
             val wrongPin = lockToken != null
             clearLock()
             countdown?.cancel()
@@ -264,7 +314,7 @@ class PhoneAuthViewModel @Inject constructor(
             try {
                 clearLock()
                 lockToken = repository.registrationLockToken(chars, phone)
-                verification = repository.requestCode(phone)
+                awaitCode(repository.requestCode(phone))
                 _state.update { it.copy(busy = false, step = AuthStep.Code, code = "", pin = "", pinAccepted = true) }
                 startCountdown()
             } catch (e: CancellationException) {
@@ -316,6 +366,14 @@ class PhoneAuthViewModel @Inject constructor(
     companion object {
         const val PIN_LENGTH = 6
         const val RESEND_SECONDS = 60
+        /** E.164 allows 15 digits; national forms add at most a short trunk prefix. */
+        private const val MAX_DIGITS = 17
+        private const val KEY_STEP = "step"
+        private const val KEY_SESSION = "session"
+        private const val KEY_EXPIRES = "expires"
+        private const val KEY_PHONE = "phone"
+        private const val KEY_NUMBER = "number"
+        private const val KEY_REGION = "region"
         private const val SECOND_MILLIS = 1_000L
         private const val TAG = "PhoneAuth"
     }

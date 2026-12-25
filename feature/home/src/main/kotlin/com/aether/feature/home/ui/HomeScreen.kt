@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.lazy.LazyColumn
@@ -23,6 +24,8 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -90,6 +93,9 @@ object HomeTestTags {
     const val PINNED_HEADER = "home-pinned"
     const val ARCHIVED = "home-archived"
     const val EMPTY = "home-empty"
+    const val EMPTY_ADD = "home-empty-add"
+    const val NOTIFICATIONS_OFF = "home-notifications-off"
+    const val NOTIFICATIONS_ON = "home-notifications-on"
     const val TABS = "home-tabs"
     const val PEEK = "home-peek"
     const val PEEK_SCRIM = "home-peek-scrim"
@@ -251,7 +257,7 @@ fun HomeScreen(
                 }
                 when {
                     state.showsVaultGate -> item(key = "vault-gate") { VaultGate(state.vault, events.onVaultPin) }
-                    state.isEmpty && state.tab == HomeTab.All -> item(key = "empty") { EmptyState() }
+                    state.isEmpty && state.tab == HomeTab.All -> item(key = "empty") { EmptyState(actions.onAddContact) }
                     state.isEmpty -> item(key = "empty-filter") { FilterEmpty(state.tab) }
                 }
             }
@@ -396,7 +402,7 @@ private fun BarAction(icon: ImageVector, label: String, tag: String, onClick: ()
 }
 
 @Composable
-private fun EmptyState() {
+private fun EmptyState(onAddContact: () -> Unit) {
     Column(
         Modifier.fillMaxWidth().padding(32.dp).testTag(HomeTestTags.EMPTY),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -409,6 +415,11 @@ private fun EmptyState() {
             color = AetherTheme.colors.inkSecondary,
             textAlign = TextAlign.Center,
         )
+        Button(
+            onClick = onAddContact,
+            colors = ButtonDefaults.buttonColors(containerColor = AetherTheme.colors.accent, contentColor = AetherTheme.colors.onAccent),
+            modifier = Modifier.heightIn(min = 48.dp).testTag(HomeTestTags.EMPTY_ADD),
+        ) { Text(stringResource(R.string.home_add_contact)) }
     }
 }
 

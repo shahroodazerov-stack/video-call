@@ -35,4 +35,5 @@
     <string name="aether_reaction_description">التفاعل بـ %1$s</string>
     <string name="aether_list_detail_empty">اختر محادثة</string>
     <string name="aether_lightbox_close">إغلاق عارض الوسائط</string>
+    <string name="aether_open_settings">فتح الإعدادات</string>
 </resources>
