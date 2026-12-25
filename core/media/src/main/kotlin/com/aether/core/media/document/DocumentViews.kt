@@ -44,6 +44,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -235,11 +236,16 @@ private fun AudioTrackPreview(file: File, info: DocumentInfo, dispatchers: Aethe
             style = AetherTheme.typography.body,
             color = colors.inkSecondary,
         )
-        Slider(value = position, onValueChange = { f ->
-            position = f
-            val d = player.duration.takeIf { it > 0 } ?: info.durationMs ?: 0
-            player.seekTo((f * d).toLong())
-        })
+        val seekLabel = stringResource(R.string.media_doc_seek)
+        Slider(
+            value = position,
+            onValueChange = { f ->
+                position = f
+                val d = player.duration.takeIf { it > 0 } ?: info.durationMs ?: 0
+                player.seekTo((f * d).toLong())
+            },
+            modifier = Modifier.semantics { contentDescription = seekLabel },
+        )
         Text(
             "${formatVoiceDuration(player.currentPosition)} / ${formatVoiceDuration(info.durationMs ?: player.duration.coerceAtLeast(0))}",
             style = AetherTheme.typography.telemetry,
@@ -249,10 +255,14 @@ private fun AudioTrackPreview(file: File, info: DocumentInfo, dispatchers: Aethe
             Modifier
                 .size(64.dp)
                 .background(colors.accent, CircleShape)
-                .clickable { if (player.isPlaying) player.pause() else player.play() },
+                .clickable(role = Role.Button) { if (player.isPlaying) player.pause() else player.play() },
             contentAlignment = Alignment.Center,
         ) {
-            Icon(AetherIcons.vector(if (playing) AetherIcon.Pause else AetherIcon.Play), contentDescription = null, tint = colors.onAccent)
+            Icon(
+                AetherIcons.vector(if (playing) AetherIcon.Pause else AetherIcon.Play),
+                contentDescription = stringResource(if (playing) R.string.media_pip_pause else R.string.media_pip_play),
+                tint = colors.onAccent,
+            )
         }
     }
 }

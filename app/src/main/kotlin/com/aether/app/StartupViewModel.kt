@@ -42,19 +42,22 @@ class StartupViewModel @Inject constructor(private val accounts: AccountManager)
 
     companion object {
         /**
-         * Like [routeFor], except that registering *during* onboarding keeps the onboarding graph: the auth flow then
-         * continues with profile setup and navigates to Home itself, instead of the whole NavHost being swapped out
-         * underneath it the moment the OTP is accepted.
+         * Like [routeFor], except that a registered account keeps the graph it is in: the auth flow continues with
+         * profile setup and navigates to Home itself, instead of the whole NavHost being swapped out underneath it the
+         * moment the OTP is accepted or the name is saved.
          */
         fun next(previous: StartRoute, state: AccountState): StartRoute {
-            val onboarding = previous == StartRoute.Graph(AetherDestination.Onboarding)
-            return if (onboarding && state is AccountState.Registered) previous else routeFor(state)
+            return if (previous is StartRoute.Graph && state is AccountState.Registered) previous else routeFor(state)
         }
 
         fun routeFor(state: AccountState): StartRoute = when (state) {
             AccountState.Loading -> StartRoute.Pending
             AccountState.Unregistered -> StartRoute.Graph(AetherDestination.Onboarding)
-            is AccountState.Registered -> StartRoute.Graph(AetherDestination.Home)
+            is AccountState.Registered -> StartRoute.Graph(
+                // Sign-up was interrupted before a name was saved: go on with its remaining steps. A linked device
+                // gets the name from the primary one.
+                if (state.isPrimary && state.displayName == null) AetherDestination.RestoreBackup else AetherDestination.Home,
+            )
             is AccountState.Unavailable -> StartRoute.SecureStorageUnavailable
         }
     }

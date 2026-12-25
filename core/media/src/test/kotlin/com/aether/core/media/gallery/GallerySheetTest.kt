@@ -6,10 +6,12 @@ import android.graphics.Bitmap
 import android.net.Uri
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import com.aether.core.designsystem.sheet.AetherSheetState
 import com.aether.core.designsystem.sheet.SheetDetent
@@ -66,7 +68,7 @@ class GallerySheetTest {
         shadowOf(ApplicationProvider.getApplicationContext<Application>()).grantPermissions(*permissions)
     }
 
-    private fun show() {
+    private fun show(captions: Boolean = false) {
         rule.setContent {
             AetherTheme {
                 GalleryPickerSheet(
@@ -76,6 +78,7 @@ class GallerySheetTest {
                     network = network,
                     onSend = { sent += it },
                     onDismiss = {},
+                    captions = captions,
                 )
             }
         }
@@ -88,19 +91,19 @@ class GallerySheetTest {
         show()
         rule.onNodeWithText("Gallery").assertIsDisplayed()
         rule.onNodeWithText("All photos").assertIsDisplayed()
-        rule.onNodeWithContentDescription("0:12").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Video, 0:12", substring = true).assertIsDisplayed()
 
-        rule.onNodeWithContentDescription("image/png").performClick()
-        rule.onNodeWithContentDescription("0:12").performClick()
+        rule.onAllNodesWithContentDescription("Photo, ", substring = true)[1].performClick()
+        rule.onNodeWithContentDescription("Video, 0:12", substring = true).performClick()
         rule.onNodeWithText("1").assertIsDisplayed()
         rule.onNodeWithText("2").assertIsDisplayed()
         rule.onNodeWithText("Send 2").assertIsDisplayed()
         rule.onAllNodesWithText("2G", substring = true)[0].assertIsDisplayed()
 
         // Deselect and reselect, then flip HD on and send.
-        rule.onNodeWithContentDescription("image/png").performClick()
+        rule.onAllNodesWithContentDescription("Photo, ", substring = true)[1].performClick()
         rule.onNodeWithText("Send 1").assertIsDisplayed()
-        rule.onNodeWithContentDescription("image/jpeg").performClick()
+        rule.onAllNodesWithContentDescription("Photo, ", substring = true)[0].performClick()
         rule.onNodeWithText("HD").performClick()
         rule.onNodeWithText("Send 2").performClick()
 
@@ -110,11 +113,22 @@ class GallerySheetTest {
     }
 
     @Test
+    fun captionGoesOutWithTheSelection() {
+        grant(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO)
+        show(captions = true)
+        rule.onNodeWithContentDescription("Add a caption").assertDoesNotExist()
+        rule.onAllNodesWithContentDescription("Photo, ", substring = true)[0].performClick()
+        rule.onNodeWithContentDescription("Add a caption").performTextInput(" At the lake ")
+        rule.onNodeWithText("Send 1").performClick()
+        assertEquals("At the lake", sent.single().caption)
+    }
+
+    @Test
     fun partialAccessOffersToSelectMorePhotos() {
         grant(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
         show()
         rule.onNodeWithText("Select more photos").assertIsDisplayed().performClick()
-        rule.onNodeWithContentDescription("image/jpeg").assertIsDisplayed()
+        rule.onAllNodesWithContentDescription("Photo, ", substring = true)[0].assertIsDisplayed()
     }
 
     @Test

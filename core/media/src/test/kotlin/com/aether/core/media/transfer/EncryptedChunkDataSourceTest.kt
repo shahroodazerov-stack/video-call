@@ -24,6 +24,9 @@ import com.aether.core.media.transfer.upload.UploadSessionStore
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.Random
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -147,6 +150,18 @@ class EncryptedChunkDataSourceTest {
         val file = downloader.download(id)
         assertArrayEquals(plaintext, file.readBytes())
         assertEquals(file.absolutePath, fixture.db.attachmentDao().get(id)!!.localPath)
+    }
+
+    @Test
+    fun overlappingDownloadsOfOneAttachmentShareTheResult() = runTest {
+        val id = checkNotNull(EncryptedMediaUris.attachmentId(uri))
+        fixture.db.attachmentDao().setLocalPath(id, null, java.time.Instant.EPOCH)
+        val dispatchers = TestDispatchers(Dispatchers.IO)
+        val downloader = ResumableMediaDownloader(fixture.db.attachmentDao(), reader(), store(), workspace, clock, dispatchers)
+        val files = List(2) { async(Dispatchers.IO) { downloader.download(id) } }.awaitAll()
+        assertEquals(files[0], files[1])
+        assertArrayEquals(plaintext, files[0].readBytes())
+        assertEquals("each chunk is fetched once", 8, server.rangeRequests.size)
     }
 
     @Test

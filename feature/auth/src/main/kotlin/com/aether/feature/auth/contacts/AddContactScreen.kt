@@ -2,6 +2,7 @@ package com.aether.feature.auth.contacts
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,8 +18,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,6 +35,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -39,6 +45,7 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import com.aether.core.designsystem.avatar.AetherAvatar
 import com.aether.core.designsystem.avatar.AvatarUiModel
+import com.aether.core.designsystem.permission.OpenAppSettingsButton
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.media.qr.QrCodeImage
 import com.aether.feature.auth.R
@@ -50,6 +57,7 @@ import com.aether.feature.auth.phone.Title
 object AddContactTestTags {
     const val ROOT = "add-contact"
     const val LIST = "add-contact-list"
+    const val BACK = "add-contact-back"
     const val FIND = "add-contact-find"
     const val DISCOVERY_STATUS = "add-contact-discovery-status"
     const val USERNAME = "add-contact-username"
@@ -68,6 +76,8 @@ class AddContactActions(
     val onAddUsername: () -> Unit,
     val onScan: () -> Unit,
     val onCloseScanner: () -> Unit,
+    val onOpenContact: (String) -> Unit,
+    val onBack: () -> Unit,
 )
 
 @Composable
@@ -86,6 +96,9 @@ fun AddContactScreen(
         ) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    IconButton(onClick = actions.onBack, modifier = Modifier.testTag(AddContactTestTags.BACK)) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.link_back), tint = colors.ink)
+                    }
                     Title(stringResource(R.string.contacts_title))
                     Body(stringResource(R.string.contacts_body))
                 }
@@ -97,7 +110,7 @@ fun AddContactScreen(
             if (state.contacts.isEmpty()) {
                 item { Text(stringResource(R.string.contacts_empty), style = AetherTheme.typography.body, color = colors.inkSecondary) }
             }
-            items(state.contacts, key = { it.id }) { ContactItem(it) }
+            items(state.contacts, key = { it.id }) { ContactItem(it) { actions.onOpenContact(it.id) } }
         }
         if (state.scanning) ScannerOverlay(actions, scanner)
     }
@@ -139,6 +152,7 @@ private fun DiscoverySection(status: DiscoveryStatus, actions: AddContactActions
             DiscoveryStatus.Failed -> stringResource(R.string.contacts_failed) to colors.error
         }
         if (text != null) StatusText(text, color, AddContactTestTags.DISCOVERY_STATUS)
+        if (status == DiscoveryStatus.PermissionDenied) OpenAppSettingsButton()
     }
 }
 
@@ -175,9 +189,11 @@ private fun UsernameSection(state: AddContactUiState, actions: AddContactActions
             AddStatus.NotFound -> stringResource(R.string.contacts_not_found) to colors.error
             AddStatus.Self -> stringResource(R.string.contacts_self) to colors.inkSecondary
             AddStatus.InvalidCode -> stringResource(R.string.contacts_invalid_code) to colors.error
+            AddStatus.CameraDenied -> stringResource(R.string.contacts_camera_denied) to colors.inkSecondary
             AddStatus.Failed -> stringResource(R.string.contacts_failed) to colors.error
         }
         if (text != null) StatusText(text, color, AddContactTestTags.ADD_STATUS)
+        if (state.addStatus == AddStatus.CameraDenied) OpenAppSettingsButton()
     }
 }
 
@@ -202,10 +218,10 @@ private fun CodeSection(selfCode: String?, actions: AddContactActions) {
 }
 
 @Composable
-private fun ContactItem(contact: ContactRow) {
+private fun ContactItem(contact: ContactRow, onClick: () -> Unit) {
     val colors = AetherTheme.colors
     Row(
-        Modifier.fillMaxWidth().testTag(AddContactTestTags.contact(contact.id)),
+        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).testTag(AddContactTestTags.contact(contact.id)),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

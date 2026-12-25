@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="aether_nav_chats">Discussions</string>
+    <string name="aether_nav_stories">Stories</string>
+    <string name="aether_nav_calls">Appels</string>
+    <string name="aether_nav_communities">Communautés</string>
+    <plurals name="aether_unread_badge_description">
+        <item quantity="one">%d non lu</item>
+        <item quantity="many">%d non lus</item>
+        <item quantity="other">%d non lus</item>
+    </plurals>
+    <string name="aether_badge_overflow">99+</string>
+    <string name="aether_audio_play">Lire le message vocal</string>
+    <string name="aether_audio_pause">Mettre en pause le message vocal</string>
+    <string name="aether_audio_speed">Vitesse de lecture %1$s</string>
+    <string name="aether_audio_scrubber">Position dans le message vocal</string>
+    <string name="aether_audio_recording">Enregistrement du message vocal</string>
+    <string name="aether_net_offline">Hors ligne — En attente</string>
+    <plurals name="aether_net_offline_queued">
+        <item quantity="one">Hors ligne — %d en attente</item>
+        <item quantity="many">Hors ligne — %d en attente</item>
+        <item quantity="other">Hors ligne — %d en attente</item>
+    </plurals>
+    <string name="aether_net_survival">Mode survie 2G · Audio optimisé</string>
+    <string name="aether_net_connecting">Connexion…</string>
+    <string name="aether_net_reconnecting">Reconnexion…</string>
+    <string name="aether_sheet_handle">Poignée ; appuyez deux fois pour redimensionner</string>
+    <string name="aether_sheet_dismiss">Fermer</string>
+    <string name="aether_reaction_description">Réagir avec %1$s</string>
+    <string name="aether_list_detail_empty">Sélectionnez une conversation</string>
+    <string name="aether_lightbox_close">Fermer la visionneuse</string>
+    <string name="aether_open_settings">Ouvrir les réglages</string>
+</resources>

@@ -1,5 +1,6 @@
 package com.aether.feature.auth.phone
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
 import com.aether.core.common.dispatchers.SingleAetherDispatchers
 import com.aether.core.network.http.ApiException
@@ -43,7 +44,8 @@ class PhoneAuthViewModelTest {
     @After
     fun tearDown() = Dispatchers.resetMain()
 
-    private fun viewModel() = PhoneAuthViewModel(repository, numbers, { "GB" }, SingleAetherDispatchers(dispatcher))
+    private fun viewModel(saved: SavedStateHandle = SavedStateHandle()) =
+        PhoneAuthViewModel(repository, numbers, { "GB" }, SingleAetherDispatchers(dispatcher), saved)
 
     private fun test(block: suspend TestScope.() -> Unit) = runTest(dispatcher) { block() }
 
@@ -64,11 +66,33 @@ class PhoneAuthViewModelTest {
         assertEquals(AuthError.InvalidNumber, vm.state.value.error)
         assertTrue(repository.requested.isEmpty())
         vm.onNumberChanged("07400123456")
-        assertEquals("07400 123456", vm.state.value.number)
+        assertEquals("07400123456", vm.state.value.number)
+        assertEquals("07400 123456", vm.state.value.formattedNumber)
         assertEquals("+447400123456", vm.state.value.e164)
         assertEquals("+44 7400 123456", vm.state.value.internationalNumber)
         vm.selectCountry(vm.state.value.countries.single { it.regionCode == "US" })
         assertNull(vm.state.value.e164)
+    }
+
+    @Test
+    fun aPastedInternationalNumberPicksItsCountry() = test {
+        val vm = viewModel()
+        vm.onNumberChanged("+49 30 901820")
+        assertEquals("DE", vm.state.value.country?.regionCode)
+        assertEquals("30901820", vm.state.value.number)
+        assertEquals("+4930901820", vm.state.value.e164)
+    }
+
+    @Test
+    fun aRestartedProcessStillAcceptsTheCode() = test {
+        val saved = SavedStateHandle()
+        viewModel(saved).enterValidNumber()
+        val vm = viewModel(saved)
+        assertEquals(AuthStep.Code, vm.state.value.step)
+        assertEquals("+44 7400 123456", vm.state.value.internationalNumber)
+        vm.onCodeChanged("123456")
+        assertEquals("session-1", repository.verified.single().first)
+        assertEquals(AuthStep.EnrollPasskey, viewModel(saved).state.value.step)
     }
 
     @Test

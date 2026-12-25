@@ -1,7 +1,6 @@
 package com.aether.feature.auth.link
 
 import android.Manifest
-import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -29,14 +28,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -44,9 +41,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.aether.core.designsystem.permission.OpenAppSettingsButton
+import com.aether.core.designsystem.permission.rememberPermissionGranted
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.media.qr.QrCodeImage
 import com.aether.core.media.qr.QrScanner
@@ -77,17 +75,21 @@ class LinkDeviceActions(
 @Composable
 fun LinkDeviceRoute(onBack: () -> Unit, onFinished: () -> Unit, viewModel: LinkDeviceViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val context = LocalContext.current
-    var cameraGranted by remember {
-        mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
-    }
+    var cameraGranted by rememberPermissionGranted(Manifest.permission.CAMERA)
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { cameraGranted = it }
     if (state.approving && !cameraGranted) LaunchedEffect(Unit) { permission.launch(Manifest.permission.CAMERA) }
     val actions = remember(viewModel) {
         LinkDeviceActions(onBack, viewModel::onConfirm, viewModel::onMismatch, viewModel::onRetry, onFinished)
     }
     LinkDeviceScreen(state, actions) { modifier ->
-        if (cameraGranted) QrScanner(onScanned = viewModel::onScanned, modifier = modifier)
+        if (cameraGranted) {
+            QrScanner(onScanned = viewModel::onScanned, modifier = modifier)
+        } else {
+            Column(modifier.padding(24.dp), Arrangement.Center, Alignment.CenterHorizontally) {
+                Body(stringResource(R.string.link_camera_denied))
+                OpenAppSettingsButton()
+            }
+        }
     }
 }
 

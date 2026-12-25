@@ -43,9 +43,18 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
@@ -94,6 +103,7 @@ fun VideoTrimmerScreen(
     var mute by remember { mutableStateOf(!video.hasAudio) }
     var output by remember { mutableStateOf(TrimOutput.VIDEO) }
     var exporting by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
     val player = remember(source) {
         ExoPlayer.Builder(context).build().apply {
             setMediaItem(MediaItem.fromUri(source))
@@ -140,21 +150,32 @@ fun VideoTrimmerScreen(
             onStart = { range = range.withStart(it, maxLengthMs) },
             onEnd = { range = range.withEnd(it, maxLengthMs) },
         )
+        if (failed) {
+            Text(
+                stringResource(R.string.media_trim_failed),
+                style = AetherTheme.typography.label,
+                color = colors.error,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (video.hasAudio && output == TrimOutput.VIDEO) {
-                Pill(stringResource(if (mute) R.string.media_trim_mute else R.string.media_trim_unmute), mute) { mute = !mute }
+                val sound = stringResource(if (mute) R.string.media_trim_mute else R.string.media_trim_unmute)
+                Pill(sound, mute, choice = true) { mute = !mute }
             }
-            TrimOutput.entries.forEach { o -> Pill(stringResource(o.label()), output == o) { output = o } }
+            TrimOutput.entries.forEach { o -> Pill(stringResource(o.label()), output == o, choice = true) { output = o } }
             Box(Modifier.weight(1f))
             Pill(stringResource(if (exporting) R.string.media_trim_exporting else R.string.media_trim_done), true) {
                 if (exporting) return@Pill
                 exporting = true
+                failed = false
                 player.pause()
                 scope.launch {
                     try {
                         onDone(trimmer.export(source, range, output, mute, preset))
                     } catch (e: IOException) {
                         SafeLogger.w(TAG, e) { "trim export failed" }
+                        failed = true
                     } finally {
                         exporting = false
                     }
@@ -170,6 +191,9 @@ private fun Timeline(strip: List<Bitmap?>, range: TrimRange, onStart: (Float) ->
     val endLabel = stringResource(R.string.media_trim_end_handle)
     val accent = AetherTheme.colors.accent
     val current by rememberUpdatedState(range)
+    // The range is reset when the frame rate arrives, so the running gesture must call the latest callbacks.
+    val currentOnStart by rememberUpdatedState(onStart)
+    val currentOnEnd by rememberUpdatedState(onEnd)
     BoxWithConstraints(Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(8.dp))) {
         val widthPx = constraints.maxWidth.toFloat()
         Row(Modifier.fillMaxSize()) {
@@ -184,7 +208,7 @@ private fun Timeline(strip: List<Bitmap?>, range: TrimRange, onStart: (Float) ->
         Canvas(
             Modifier
                 .fillMaxSize()
-                .semantics { contentDescription = "$startLabel / $endLabel" }
+                .testTag(TIMELINE_TAG)
                 .pointerInput(widthPx) {
                     var grabbingStart = true
                     detectHorizontalDragGestures(
@@ -195,7 +219,7 @@ private fun Timeline(strip: List<Bitmap?>, range: TrimRange, onStart: (Float) ->
                     ) { change, _ ->
                         change.consume()
                         val f = (change.position.x / widthPx).coerceIn(0f, 1f)
-                        if (grabbingStart) onStart(f) else onEnd(f)
+                        if (grabbingStart) currentOnStart(f) else currentOnEnd(f)
                     }
                 },
         ) {
@@ -209,11 +233,26 @@ private fun Timeline(strip: List<Bitmap?>, range: TrimRange, onStart: (Float) ->
             drawRect(accent, Offset(l, 0f), Size(handle, size.height))
             drawRect(accent, Offset(r - handle, 0f), Size(handle, size.height))
         }
+        Row(Modifier.fillMaxSize()) {
+            Box(Modifier.weight(1f).fillMaxHeight().handle(startLabel, range.startFraction, range.startMs, onStart))
+            Box(Modifier.weight(1f).fillMaxHeight().handle(endLabel, range.endFraction, range.endMs, onEnd))
+        }
+    }
+}
+
+/** One trim handle as a slider for screen readers and switches; touches go through to the timeline underneath. */
+private fun Modifier.handle(label: String, fraction: Float, atMs: Long, onMove: (Float) -> Unit): Modifier = semantics {
+    contentDescription = label
+    stateDescription = formatVoiceDuration(atMs)
+    progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f)
+    setProgress { target ->
+        onMove(target.coerceIn(0f, 1f))
+        true
     }
 }
 
 @Composable
-private fun Pill(label: String, selected: Boolean, onClick: () -> Unit) {
+private fun Pill(label: String, selected: Boolean, choice: Boolean = false, onClick: () -> Unit) {
     val colors = AetherTheme.colors
     Text(
         label,
@@ -222,7 +261,8 @@ private fun Pill(label: String, selected: Boolean, onClick: () -> Unit) {
         modifier = Modifier
             .clip(RoundedCornerShape(16.dp))
             .background(if (selected) colors.accent else colors.surfaceGlass)
-            .clickable(onClick = onClick)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { if (choice) this.selected = selected }
             .padding(horizontal = 14.dp, vertical = 8.dp),
     )
 }
@@ -234,6 +274,7 @@ private fun TrimOutput.label(): Int = when (this) {
 }
 
 private const val TAG = "TrimmerScreen"
+internal const val TIMELINE_TAG = "trim-timeline"
 private const val FILMSTRIP_FRAMES = 10
 private const val LOOP_POLL_MS = 40L
 private const val DIM_ALPHA = 0.55f

@@ -35,7 +35,7 @@ enum class UsernameStatus {
     Unverified,
 }
 
-enum class ProfileError { NameRequired, UsernameTaken, UsernameInvalid, PhotoUnreadable, Network, Unexpected }
+enum class ProfileError { NameRequired, UsernameTaken, UsernameInvalid, PhotoUnreadable, CameraDenied, Network, Unexpected }
 
 /** The avatar studio: the decoded source photo and the current pan/zoom (in viewport units, viewport = 1). */
 @Immutable
@@ -161,6 +161,10 @@ class ProfileSetupViewModel @Inject constructor(
                 _state.update { it.copy(busy = false, error = ProfileError.PhotoUnreadable) }
             }
         }
+    }
+
+    fun onCameraDenied() {
+        _state.update { it.copy(error = ProfileError.CameraDenied) }
     }
 
     fun onPhotoCaptureFailed() {

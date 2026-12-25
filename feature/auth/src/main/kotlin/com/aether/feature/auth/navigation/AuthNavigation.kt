@@ -31,7 +31,7 @@ fun NavGraphBuilder.authGraph(navigator: AetherNavigator) {
         })
     }
     composable<AetherDestination.AddContact> {
-        AddContactRoute()
+        AddContactRoute(onOpenContact = { navigator.navigate(AetherDestination.ContactInfo(it)) }, onBack = navigator::back)
     }
     composable<AetherDestination.LinkDeviceScanner> { entry ->
         val fromSettings = entry.toRoute<AetherDestination.LinkDeviceScanner>().fromSettings

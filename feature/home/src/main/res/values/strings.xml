@@ -19,6 +19,9 @@
     <string name="home_archived_empty">No archived chats</string>
     <string name="home_empty_title">No chats yet</string>
     <string name="home_empty_body">Find people you know, then say hello. Every message is end-to-end encrypted.</string>
+    <string name="home_notifications_off">Notifications are off. You will miss messages and calls.</string>
+    <string name="home_notifications_turn_on">Turn on</string>
+    <string name="home_notifications_dismiss">Not now</string>
     <string name="home_your_story">Your story</string>
     <string name="home_you">You</string>
     <string name="home_draft">Draft:</string>

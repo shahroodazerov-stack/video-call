@@ -28,6 +28,7 @@ import com.aether.feature.groups.navigation.groupsGraph
 import com.aether.feature.home.navigation.homeGraph
 import com.aether.feature.settings.navigation.settingsGraph
 import com.aether.feature.stories.navigation.storiesGraph
+import kotlinx.coroutines.flow.first
 
 /**
  * Root navigation graph: every feature registers its destinations through its `*Graph(navigator)` extension.
@@ -62,7 +63,10 @@ fun AetherNavHost(
         overlay(current?.destination?.hasRoute<AetherDestination.Home>() == true)
     }
     LaunchedEffect(deepLink) {
-        if (deepLink != null && start != AetherDestination.Onboarding) navigator.navigate(deepLink.destination)
+        if (deepLink == null) return@LaunchedEffect
+        // Until sign-up reaches the chat list there is nothing to open the target on.
+        controller.currentBackStackEntryFlow.first { controller.hasHome() }
+        navigator.navigate(deepLink.destination)
     }
 }
 
@@ -78,6 +82,13 @@ private fun AetherGraphs(controller: NavHostController, navigator: AetherNavigat
         settingsGraph(navigator)
         platformGraph(navigator)
     }
+}
+
+private fun NavHostController.hasHome(): Boolean = try {
+    getBackStackEntry(AetherDestination.Home)
+    true
+} catch (_: IllegalArgumentException) {
+    false
 }
 
 /** A one-shot navigation request from an Intent; [id] makes repeated taps on the same target distinct. */
