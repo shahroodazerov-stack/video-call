@@ -281,10 +281,11 @@ class DatabaseRestoreSink(
 
         /** Parents first. Tables missing here belong to the device: devices, outbox, sync_state, db_meta, metering. */
         val RESTORED = listOf(
-            USERS, CHATS, "communities", "groups", "group_members", "channels", MESSAGES, "reactions", "attachments", "read_receipts",
-            "polls", "poll_options", "poll_votes", "checklist_items", "message_edits", "pinned_messages", "starred_messages",
-            "mentions", "link_previews", "message_locations", "contact_cards", "drafts", "chat_folders",
-            "chat_folder_members", "reaction_tombstones", "pin_tombstones", "call_logs", "stories", "story_views", "story_audience_members",
+            USERS, CHATS, "communities", "groups", "group_members", "channels", "broadcast_members", MESSAGES, "reactions",
+            "attachments", "read_receipts", "polls", "poll_options", "poll_votes", "checklist_items", "message_edits",
+            "pinned_messages", "starred_messages", "mentions", "link_previews", "message_locations", "contact_cards",
+            "drafts", "chat_folders", "chat_folder_members", "reaction_tombstones", "pin_tombstones", "call_logs", "stories",
+            "story_views", "story_audience_members",
         )
 
         /** Columns holding a chat id (a group's own id equals its chat's, but is the same on every device). */

@@ -5,6 +5,7 @@ import com.aether.core.common.id.UlidGenerator
 import com.aether.core.common.log.SafeLogger
 import com.aether.core.common.wipe
 import com.aether.core.crypto.CryptoException
+import com.aether.core.crypto.UntrustedIdentityException
 import com.aether.core.crypto.group.GroupCipher
 import com.aether.core.crypto.group.GroupSessionCoordinator
 import com.aether.core.crypto.group.MembershipChange
@@ -18,6 +19,7 @@ import com.aether.core.database.model.OutboxPriority
 import com.aether.core.proto.WireIds.toByteString
 import com.aether.core.proto.WireIds.toUlidOrNull
 import com.aether.core.proto.wire.EncryptedMessage
+import com.aether.core.proto.wire.ServerError
 import com.aether.core.proto.wire.clientFrame
 import com.aether.core.proto.wire.encryptedMessage
 import com.aether.core.sync.inbound.isBrokenSession
@@ -27,6 +29,7 @@ import com.aether.core.sync.outbox.OutboxTransport
 import com.google.protobuf.ByteString
 import java.io.IOException
 import java.nio.ByteBuffer
+import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineStart
@@ -116,7 +119,8 @@ class SenderKeyDistributor(
 
     /**
      * Encrypts [plaintext] once under [distribution] for [targets]; returns the serialized `SenderKeyMessage`, or `null`
-     * when some SKDM was not acknowledged (the caller retries; delivered SKDMs are remembered).
+     * when some SKDM was not acknowledged (the caller retries; delivered SKDMs are remembered). A device that cannot take
+     * one now ([Shared.SKIPPED]) holds nobody up: it asks for the key when it finds a message it cannot read.
      */
     suspend fun sealOnce(distribution: Ulid, targets: List<ProtocolAddress>, plaintext: ByteArray): ByteArray? = locked(distribution) {
         if (!shareLocked(distribution, targets, keep = emptySet())) return@locked null
@@ -252,16 +256,19 @@ class SenderKeyDistributor(
         if (pending.isEmpty()) return true.also { serialized.wipe() }
         val delivered = coroutineScope {
             pending.map { device ->
-                async(start = CoroutineStart.UNDISPATCHED) { device.takeIf { sendSkdm(distribution, device, serialized) } }
-            }.awaitAll().filterNotNull()
+                async(start = CoroutineStart.UNDISPATCHED) { device to sendSkdm(distribution, device, serialized) }
+            }.awaitAll()
         }
         serialized.wipe()
-        ledger.store(distribution, checkNotNull(share).copy(devices = share!!.devices + delivered))
-        return delivered.size == pending.size
+        val holders = delivered.filter { it.second == Shared.DELIVERED }.map { it.first }
+        ledger.store(distribution, checkNotNull(share).copy(devices = share!!.devices + holders))
+        return delivered.none { it.second == Shared.RETRY }
     }
 
-    private suspend fun sendSkdm(distribution: Ulid, device: ProtocolAddress, skdm: ByteArray): Boolean {
-        val recipientId = Ulid.parseOrNull(device.name) ?: return false
+    private enum class Shared { DELIVERED, RETRY, SKIPPED }
+
+    private suspend fun sendSkdm(distribution: Ulid, device: ProtocolAddress, skdm: ByteArray): Shared {
+        val recipientId = Ulid.parseOrNull(device.name) ?: return Shared.SKIPPED
         return try {
             val ciphertext = sessions.encrypt(device, skdm)
             val frame = clientFrame {
@@ -274,13 +281,25 @@ class SenderKeyDistributor(
                     groupId = distribution.toByteString()
                 }
             }
-            !transport.send(OutboxPriority.P1_TEXT_MESSAGES, frame).hasError()
+            val reply = transport.send(OutboxPriority.P1_TEXT_MESSAGES, frame)
+            when {
+                !reply.hasError() -> Shared.DELIVERED
+                reply.error.code == ServerError.Code.UNKNOWN_RECIPIENT -> {
+                    devices.revoke(device.name, device.deviceId, Instant.now())
+                    Shared.SKIPPED
+                }
+                reply.error.code == ServerError.Code.MAILBOX_FULL -> Shared.SKIPPED
+                else -> Shared.RETRY
+            }
         } catch (e: IOException) {
             SafeLogger.w(TAG, e) { "sender key distribution send failed" }
-            false
+            Shared.RETRY
+        } catch (e: UntrustedIdentityException) {
+            SafeLogger.w(TAG, e) { "sender key held back: a new identity key awaits approval" }
+            Shared.SKIPPED
         } catch (e: CryptoException) {
             SafeLogger.w(TAG, e) { "sender key distribution could not be sealed" }
-            false
+            Shared.RETRY
         }
     }
 

@@ -128,6 +128,14 @@ class RecordingCommunityActions : CommunityActions, CreateCommunityActions {
         calls += "topic:$name"
     }
 
+    override fun onAddMembers(userIds: List<String>) {
+        calls += "add:${userIds.joinToString()}"
+    }
+
+    override fun onLeave() {
+        calls += "leave"
+    }
+
     override fun onName(value: String) {
         calls += "name:$value"
     }
@@ -170,6 +178,10 @@ class RecordingChannelActions : ChannelActions {
 
     override fun onReact(postId: String, emoji: String) {
         calls += "react:$postId:$emoji"
+    }
+
+    override fun onOpenChat(postId: String?) {
+        calls += "open:$postId"
     }
 
     override fun onComments(postId: String) {

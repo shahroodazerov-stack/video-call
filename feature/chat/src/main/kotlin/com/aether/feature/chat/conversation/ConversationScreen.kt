@@ -97,6 +97,7 @@ import com.aether.feature.chat.conversation.components.MessageRow
 import com.aether.feature.chat.conversation.components.MessageRowCallbacks
 import com.aether.feature.chat.conversation.components.MessageRowState
 import com.aether.feature.chat.conversation.components.PinnedBanner
+import com.aether.feature.chat.conversation.components.ReadOnlyBar
 import com.aether.feature.chat.conversation.components.RecordMode
 import com.aether.feature.chat.conversation.components.RequestBar
 import com.aether.feature.chat.conversation.components.SystemNoticeRow
@@ -533,6 +534,8 @@ fun ConversationScreen(
                     onBlock = { vm.declineRequest(block = true) },
                     onDelete = { vm.declineRequest(block = false) },
                 )
+            } else if (header?.readOnly != null) {
+                ReadOnlyBar(header.readOnly)
             } else if (!state.isSelecting) {
                 ComposerDock(
                     state = state.composer,
@@ -763,7 +766,7 @@ private fun SelectionBar(
 ) {
     val selected = items.itemSnapshotList.mapNotNull { (it as? TimelineItem.Message)?.message }.filter { it.id in state.selection }
     val loaded = items.itemSnapshotList.mapNotNull { (it as? TimelineItem.Message)?.message }
-    val caps = MessageActions.selection(selected)
+    val caps = MessageActions.selection(selected, state.header?.canModerate == true)
     val colors = AetherTheme.colors
     AetherGlassSurface(
         Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
@@ -860,7 +863,10 @@ private fun Overlays(
                     MessageActionId.REMIND -> onSheet(ConversationSheet.Remind(target))
                     MessageActionId.RETRY -> vm.retry(target)
                     MessageActionId.SELECT -> vm.toggleSelection(target.id)
-                    MessageActionId.DELETE -> onSheet(ConversationSheet.Delete(listOf(target.id), MessageActions.canRevoke(listOf(target))))
+                    MessageActionId.DELETE -> {
+                        val canRevoke = MessageActions.canRevoke(listOf(target), state.header?.canModerate == true)
+                        onSheet(ConversationSheet.Delete(listOf(target.id), canRevoke))
+                    }
                 }
             }
         },
@@ -962,6 +968,7 @@ private fun Overlays(
                     close()
                     actions.onPickGallery()
                 },
+                canPoll = state.header?.isBroadcast != true,
                 onDocument = {
                     close()
                     actions.onPickDocument()

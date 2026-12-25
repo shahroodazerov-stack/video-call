@@ -161,7 +161,7 @@ fun MessageContent(message: MessageUiModel, actions: MessageContentActions, show
             )
         }
         when {
-            message.isRevoked -> RevokedTombstone(message.isOutgoing, secondary)
+            message.isRevoked -> RevokedTombstone(message, secondary)
             message.isViewOnce -> ViewOnceCard(message, actions)
             else -> KindContent(message, actions, ink, secondary)
         }
@@ -204,12 +204,18 @@ private fun KindContent(message: MessageUiModel, actions: MessageContentActions,
 }
 
 @Composable
-private fun RevokedTombstone(isOutgoing: Boolean, color: Color) {
+private fun RevokedTombstone(message: MessageUiModel, color: Color) {
     Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(Icons.Rounded.Block, contentDescription = null, tint = color, modifier = Modifier.size(16.dp))
         Spacer(Modifier.width(6.dp))
         Text(
-            stringResource(if (isOutgoing) R.string.chat_revoked_own else R.string.chat_revoked_other),
+            stringResource(
+                when {
+                    message.isRevokedByAdmin -> R.string.chat_revoked_admin
+                    message.isOutgoing -> R.string.chat_revoked_own
+                    else -> R.string.chat_revoked_other
+                },
+            ),
             style = AetherTheme.typography.body.copy(fontStyle = FontStyle.Italic),
             color = color,
         )

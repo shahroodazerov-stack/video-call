@@ -7,6 +7,7 @@ import com.aether.core.proto.WireIds
 import com.aether.core.proto.WireIds.toByteString
 import com.aether.core.proto.wire.EncryptedMessage
 import com.aether.core.proto.wire.encryptedMessage
+import com.aether.core.sync.outbox.DeviceAddress
 import com.aether.core.sync.outbox.OutboundEnvelopeSealer
 import com.aether.core.sync.outbox.OutboxPayload
 import com.aether.core.sync.outbox.SealResult
@@ -23,13 +24,16 @@ class SenderKeyFanOutSealer(
     private val distributor: SenderKeyDistributor,
     private val credentials: DeviceCredentials,
     private val compressor: ZstdDictionaryCompressor,
+    /** Devices no session can be made with: the other members do not wait for them. */
+    private val unreachable: (DeviceAddress) -> Boolean = { false },
 ) : OutboundEnvelopeSealer {
     override suspend fun seal(payload: OutboxPayload.Envelope): SealResult {
         val distribution = payload.senderKeyDistribution ?: return pairwise.seal(payload)
         val self = credentials.userId().toString()
         val users = payload.recipients.distinct().filter { it != self }
         val targets = distributor.targets(if (payload.selfSync) users + self else users)
-        if (targets.missing.isNotEmpty()) return SealResult.MissingSessions(targets.missing)
+        val missing = if (targets.ready.isEmpty()) targets.missing else targets.missing.filterNot(unreachable)
+        if (missing.isNotEmpty()) return SealResult.MissingSessions(missing)
         if (targets.ready.isEmpty()) return if (users.isEmpty()) SealResult.Sealed(emptyList()) else SealResult.NoDevices
         val plaintext = compressor.encode(payload.content)
         val ciphertext = distributor.sealOnce(distribution, targets.ready, plaintext) ?: return SealResult.Deferred(SKDM_PENDING)

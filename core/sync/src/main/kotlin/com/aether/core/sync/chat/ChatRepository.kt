@@ -2,6 +2,7 @@ package com.aether.core.sync.chat
 
 import com.aether.core.common.dispatchers.AetherDispatchers
 import com.aether.core.common.id.Ulid
+import com.aether.core.common.id.UlidGenerator
 import com.aether.core.common.time.Clock
 import com.aether.core.database.dao.ChatDao
 import com.aether.core.database.dao.DraftDao
@@ -9,15 +10,22 @@ import com.aether.core.database.dao.GroupDao
 import com.aether.core.database.dao.MessageDao
 import com.aether.core.database.dao.PinDao
 import com.aether.core.database.dao.UserDao
+import com.aether.core.database.entity.ChatEntity
 import com.aether.core.database.entity.DraftEntity
+import com.aether.core.database.entity.GroupEntity
+import com.aether.core.database.entity.GroupMemberEntity
 import com.aether.core.database.entity.UserEntity
 import com.aether.core.database.model.ChatType
+import com.aether.core.database.model.GroupRole
 import com.aether.core.database.model.MemberStatus
 import com.aether.core.database.relation.ChatListItem
 import com.aether.core.database.relation.PinnedMessageWithMessage
 import com.aether.core.network.relay.DeviceCredentials
 import com.aether.core.proto.wire.AckBatch
 import com.aether.core.sync.crdt.LocalOperations
+import com.aether.core.sync.groups.GroupPermissionEngine
+import com.aether.core.sync.groups.GroupPosting
+import com.aether.core.sync.groups.PostKind
 import com.aether.core.sync.outbox.OutboxProcessor
 import com.aether.core.sync.selfsync.AccountStateSync
 import java.time.Instant
@@ -83,8 +91,14 @@ interface ChatRepository {
     /** The 1:1 chat with [userId], if one exists. */
     suspend fun directChatWith(userId: String): Ulid?
 
+    /** The 1:1 chat with [userId], created on first use. */
+    suspend fun openDirectChat(userId: String): Ulid
+
     suspend fun selfUserId(): String
 }
+
+/** An owner or admin who is still in the group. */
+internal fun GroupMemberEntity.isAdmin() = status == MemberStatus.ACTIVE && GroupPermissionEngine.isAdmin(role)
 
 /** Who receives a chat's envelopes: the peer of a 1:1, active members of a group (minus self). */
 @Singleton
@@ -102,12 +116,16 @@ class ChatAddressing @Inject constructor(
 
     data class Route(val recipients: List<String>, val groupId: Ulid?)
 
+    /** Whether this account may delete other people's messages in [chatId] for everyone. */
+    suspend fun mayModerate(chatId: Ulid): Boolean =
+        groups.getByChat(chatId)?.let { groups.member(it.id, selfUserId()) }?.isAdmin() == true
+
     suspend fun route(chatId: Ulid): Route {
         val chat = chats.get(chatId) ?: return Route(emptyList(), null)
         val me = selfUserId()
         return when (chat.type) {
             ChatType.DIRECT -> Route(listOfNotNull(chat.peerUserId), null)
-            ChatType.NOTE_TO_SELF -> Route(emptyList(), null)
+            ChatType.NOTE_TO_SELF, ChatType.BROADCAST -> Route(emptyList(), null)
             else -> {
                 val group = groups.getByChat(chatId) ?: return Route(emptyList(), chatId)
                 Route(groups.activeMembers(group.id).map { it.userId }.filter { it != me }, group.id)
@@ -132,6 +150,7 @@ class RoomChatRepository @Inject constructor(
     private val dispatchers: AetherDispatchers,
     private val accountState: AccountStateSync,
     private val operations: LocalOperations,
+    private val ulids: UlidGenerator,
 ) : ChatRepository {
     private fun now(): Instant = Instant.ofEpochMilli(clock.nowMillis())
 
@@ -142,18 +161,30 @@ class RoomChatRepository @Inject constructor(
             chat.type == ChatType.DIRECT && chat.peerUserId != null -> users.observe(chat.peerUserId!!).map { peer ->
                 ChatSnapshot(chat, peer, null, memberCount = 2)
             }
-            chat.type == ChatType.GROUP || chat.type == ChatType.COMMUNITY_ANNOUNCEMENTS -> groups.observeByChat(chatId)
+            chat.type in GROUP_TYPES -> groups.observeByChat(chatId)
                 .flatMapLatest { group ->
                     if (group == null) {
                         flowOf(ChatSnapshot(chat, null, null, 0))
                     } else {
                         groups.observeWithMembers(group.id).map { withMembers ->
                             val active = withMembers?.members?.count { it.member.status == MemberStatus.ACTIVE } ?: 0
-                            ChatSnapshot(chat, null, group, active)
+                            val self = selfUserId()
+                            val me = withMembers?.members?.firstOrNull { it.member.userId == self }?.member
+                            ChatSnapshot(chat, null, group, active, canModerate = me?.isAdmin() == true, readOnly = readOnly(group, me))
                         }
                     }
                 }
+            chat.type == ChatType.BROADCAST -> chats.observeBroadcastSize(chatId).map { ChatSnapshot(chat, null, null, it) }
             else -> flowOf(ChatSnapshot(chat, null, null, 1))
+        }
+    }
+
+    private fun readOnly(group: GroupEntity, me: GroupMemberEntity?): ReadOnlyReason? {
+        val role = me?.takeIf { it.status == MemberStatus.ACTIVE }?.role ?: GroupRole.UNKNOWN
+        return when (GroupPosting.refusal(group, role, PostKind.MESSAGE)) {
+            null -> null
+            GroupPosting.NOT_A_MEMBER -> ReadOnlyReason.NOT_A_MEMBER
+            else -> ReadOnlyReason.ADMINS_ONLY
         }
     }
 
@@ -234,6 +265,12 @@ class RoomChatRepository @Inject constructor(
 
     override suspend fun directChatWith(userId: String): Ulid? = withContext(dispatchers.io) { chats.findDirectChat(userId)?.id }
 
+    override suspend fun openDirectChat(userId: String): Ulid = withContext(dispatchers.io) {
+        chats.getOrCreateDirectChat(userId) {
+            ChatEntity(id = ulids.next(), type = ChatType.DIRECT, peerUserId = userId, createdAt = now(), updatedAt = now())
+        }.id
+    }
+
     override suspend fun selfUserId(): String = addressing.selfUserId()
 
     /** Convenience for one-shot reads in workers. */
@@ -241,5 +278,6 @@ class RoomChatRepository @Inject constructor(
 
     private companion object {
         const val MAX_READ_RECEIPTS = 1_000
+        val GROUP_TYPES = setOf(ChatType.GROUP, ChatType.COMMUNITY_ANNOUNCEMENTS, ChatType.CHANNEL)
     }
 }

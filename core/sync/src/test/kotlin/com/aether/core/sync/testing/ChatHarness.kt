@@ -79,8 +79,8 @@ class ChatHarness(
     val operations = LocalOperations(
         transactions, hlc, outbox, db.messageDao(), db.reactionDao(), db.pinDao(), db.chatDao(),
     ) { Fixtures.SELF }
-    val dispatcher = MessageDispatcher(db.messageDao(), outbox, addressing, dispatchers)
-    val shredder = SecureFileShredder(dispatchers)
+    val dispatcher = MessageDispatcher(db.messageDao(), db.chatDao(), outbox, addressing, transactions, hlc, clock, dispatchers)
+    val shredder = SecureFileShredder(db.attachmentDao(), dispatchers)
     val scheduled = ScheduledSendScheduler(db.messageDao(), dispatcher, timer, clock, dispatchers)
     val expirations = ExpirationScheduler(db.messageDao(), shredder, timer, clock, dispatchers)
     val privacy = ResolvedChatPrivacy(privacyPreferences)
@@ -137,6 +137,7 @@ class ChatHarness(
         dispatchers = dispatchers,
         accountState = accountState,
         operations = operations,
+        ulids = fx.ulids,
     )
 
     override fun close() {

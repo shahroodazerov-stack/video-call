@@ -60,4 +60,18 @@ class CommunityTest {
         assertEquals(setOf("General", "Garden"), carolView.topics.map { it.name }.toSet())
         assertEquals(feed, carolView.announcement?.id)
     }
+
+    @Test
+    fun `the owner leaves and a member takes over`() = runBlocking<Unit> {
+        net.connectAll()
+        val id = alice.communities.createCommunity(NewCommunity("Club", null, listOf(bob.userId), listOf("General")))
+        net.deliverAll()
+        alice.communities.leaveCommunity(id)
+        net.deliverAll()
+        assertEquals(null, alice.communities.observeCommunity(id).first())
+        val theirs = requireNotNull(bob.communities.observeCommunity(id).first())
+        assertTrue(theirs.isAdmin)
+        assertEquals(setOf(bob.userId), theirs.memberIds)
+        bob.communities.addTopic(id, "Without Alice")
+    }
 }

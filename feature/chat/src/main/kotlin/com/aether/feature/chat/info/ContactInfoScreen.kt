@@ -151,6 +151,8 @@ class ContactInfoViewModel @Inject constructor(
 
     /** Fires once the chat is gone: the conversation underneath this profile no longer exists. */
     val deleted: Flow<Unit> = deletedEvents.receiveAsFlow()
+    private val destinationEvents = Channel<AetherDestination>(Channel.CONFLATED)
+    val destinations: Flow<AetherDestination> = destinationEvents.receiveAsFlow()
     private val userId: String = requireNotNull(savedStateHandle.get<String>(ARG_USER_ID))
     private val tab = MutableStateFlow(SharedTab.MEDIA)
     private val chatId = MutableStateFlow<Ulid?>(null)
@@ -190,6 +192,11 @@ class ContactInfoViewModel @Inject constructor(
 
     fun selectTab(value: SharedTab) {
         tab.value = value
+    }
+
+    /** Goes to what [destination] makes of the 1:1 chat, which is created if there is none yet. */
+    fun openChat(destination: (chatId: String) -> AetherDestination) {
+        viewModelScope.launch { destinationEvents.send(destination(chats.openDirectChat(userId).toString())) }
     }
 
     fun setDisappearing(seconds: Long?) {
@@ -234,6 +241,7 @@ fun ContactInfoRoute(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val shared = viewModel.shared.collectAsLazyPagingItems()
     LaunchedEffect(viewModel) { viewModel.deleted.collect { onChatDeleted() } }
+    LaunchedEffect(viewModel) { viewModel.destinations.collect(onNavigate) }
     ContactInfoScreen(
         state,
         shared,
@@ -245,6 +253,7 @@ fun ContactInfoRoute(
         onErase = { clear -> if (clear) viewModel.clearHistory() else viewModel.deleteChat() },
         onScreenSecure = viewModel::setScreenSecure,
         recentCalls = { RecentCallsRoute(onNavigate) },
+        onOpenChat = viewModel::openChat,
     )
 }
 
@@ -260,6 +269,7 @@ fun ContactInfoScreen(
     onErase: (clear: Boolean) -> Unit = {},
     onScreenSecure: (Boolean) -> Unit = {},
     recentCalls: @Composable () -> Unit = {},
+    onOpenChat: ((chatId: String) -> AetherDestination) -> Unit = {},
 ) {
     val formatters = rememberChatFormatters()
     var timerSheet by rememberSaveable { mutableStateOf(false) }
@@ -294,7 +304,7 @@ fun ContactInfoScreen(
             contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 16.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
-            item(key = "header") { ProfileHeader(state, onNavigate) }
+            item(key = "header") { ProfileHeader(state, onOpenChat) }
             item(key = "cards") { SettingsCards(state, formatters, onNavigate, onScreenSecure) { timerSheet = true } }
             item(key = "calls") { recentCalls() }
             item(key = "block") {
@@ -307,7 +317,7 @@ fun ContactInfoScreen(
 }
 
 @Composable
-private fun ProfileHeader(state: ContactInfoUiState, onNavigate: (AetherDestination) -> Unit) {
+private fun ProfileHeader(state: ContactInfoUiState, onOpenChat: ((chatId: String) -> AetherDestination) -> Unit) {
     val colors = AetherTheme.colors
     val avatar = AvatarUiModel(state.userId, state.name, imageUrl = state.avatarPath)
     Box(Modifier.fillMaxWidth().height(260.dp)) {
@@ -339,19 +349,14 @@ private fun ProfileHeader(state: ContactInfoUiState, onNavigate: (AetherDestinat
         }
     }
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-        state.chatId?.let { chatId ->
-            HeaderAction(
-                Icons.AutoMirrored.Rounded.Chat,
-                stringResource(R.string.chat_info_message),
-            ) { onNavigate(AetherDestination.Chat(chatId)) }
-            HeaderAction(
-                Icons.Rounded.Call,
-                stringResource(R.string.chat_voice_call),
-            ) { onNavigate(AetherDestination.StartCall(chatId, video = false)) }
-            HeaderAction(
-                Icons.Rounded.Videocam,
-                stringResource(R.string.chat_video_call),
-            ) { onNavigate(AetherDestination.StartCall(chatId, video = true)) }
+        HeaderAction(Icons.AutoMirrored.Rounded.Chat, stringResource(R.string.chat_info_message)) {
+            onOpenChat { AetherDestination.Chat(it) }
+        }
+        HeaderAction(Icons.Rounded.Call, stringResource(R.string.chat_voice_call)) {
+            onOpenChat { AetherDestination.StartCall(it, video = false) }
+        }
+        HeaderAction(Icons.Rounded.Videocam, stringResource(R.string.chat_video_call)) {
+            onOpenChat { AetherDestination.StartCall(it, video = true) }
         }
     }
     state.about?.takeIf { it.isNotBlank() }?.let {

@@ -17,6 +17,7 @@ import com.aether.core.database.dao.GroupDao
 import com.aether.core.database.dao.MessageDao
 import com.aether.core.database.dao.ReactionDao
 import com.aether.core.database.dao.UserDao
+import com.aether.core.database.prefs.PrivacyPreferencesRepository
 import com.aether.core.network.relay.DeviceCredentials
 import com.aether.core.sync.chat.MessageRepository
 import com.aether.core.sync.chat.OutgoingGuard
@@ -33,6 +34,7 @@ import com.aether.core.sync.groups.CommunityRepository
 import com.aether.core.sync.groups.ContentFilter
 import com.aether.core.sync.groups.ContentInterceptor
 import com.aether.core.sync.groups.EveryoneMentionFilter
+import com.aether.core.sync.groups.GroupAddPolicy
 import com.aether.core.sync.groups.GroupAdminLog
 import com.aether.core.sync.groups.GroupAvatarStore
 import com.aether.core.sync.groups.GroupEventApplier
@@ -61,6 +63,7 @@ import javax.inject.Qualifier
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 
 /** Process-lifetime scope for group background work (Sender Key distribution, delta polling, live location). */
 @Qualifier
@@ -282,7 +285,24 @@ abstract class GroupsDataModule {
             @GroupsScope scope: CoroutineScope,
             handlers: Set<@JvmSuppressWildcards GroupEventHandler>,
             messages: MessageDao,
-        ): GroupEventApplier =
-            GroupEventApplier(groups, chats, users, communities, avatars, distributor, hlc, self, scope, handlers, messages)
+            meta: DbMetaDao,
+            privacy: PrivacyPreferencesRepository,
+            address: LocalDeviceAddress,
+            events: GroupEventSender,
+        ): GroupEventApplier = GroupEventApplier(
+            groups,
+            chats,
+            users,
+            communities,
+            avatars,
+            distributor,
+            hlc,
+            self,
+            scope,
+            handlers,
+            messages,
+            GroupAddPolicy(users, meta, { privacy.preferences.first() }, address),
+            events,
+        )
     }
 }

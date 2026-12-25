@@ -9,10 +9,9 @@ import com.aether.core.crypto.identity.PreKeyStore
 import com.aether.core.crypto.keystore.SecureBlobStore
 import com.aether.core.crypto.prekey.PreKeyServerApi
 import com.aether.core.crypto.session.SessionManager
+import com.aether.core.database.AetherDatabase
 import com.aether.core.database.DatabaseTransactionRunner
-import com.aether.core.database.dao.ChatDao
 import com.aether.core.database.dao.DeviceDao
-import com.aether.core.database.dao.MessageDao
 import com.aether.core.database.dao.UserDao
 import com.aether.core.network.http.AetherHttpStack
 import com.aether.core.network.http.AuthenticatedHttp
@@ -34,6 +33,7 @@ import com.aether.core.sync.calls.CallSignalCipher
 import com.aether.core.sync.calls.GroupCallRooms
 import com.aether.core.sync.discovery.DiscoveryApi
 import com.aether.core.sync.discovery.HttpDiscoveryApi
+import com.aether.core.sync.groups.GroupAvatarStore
 import com.aether.core.sync.history.HistoryStoreHandle
 import com.aether.core.sync.history.HistoryTransferService
 import com.aether.core.sync.history.HttpHistoryRelay
@@ -112,22 +112,23 @@ abstract class AccountModule {
         @Provides
         @Singleton
         fun provideHistoryTransferService(
-            chats: ChatDao,
-            messages: MessageDao,
-            users: UserDao,
+            database: AetherDatabase,
+            avatars: GroupAvatarStore,
             transaction: DatabaseTransactionRunner,
             identityStore: IdentityStore,
             http: AuthenticatedHttp,
             clock: Clock,
             dispatchers: AetherDispatchers,
             random: SecureRandom,
+            linking: DeviceLinkManager,
         ): HistoryTransferService = HistoryTransferService(
-            HistoryStoreHandle.of(chats, messages, users, transaction),
+            HistoryStoreHandle.of(database, avatars, transaction),
             identityStore,
             HttpHistoryRelay(http),
             clock,
             dispatchers,
             random,
+            awaitCompanion = { linking.awaitCompanion() },
         )
 
         @Provides
@@ -142,6 +143,7 @@ abstract class AccountModule {
             clock: Clock,
             dispatchers: AetherDispatchers,
             random: SecureRandom,
+            bootstrapper: SessionBootstrapper,
         ): DeviceLinkManager = DeviceLinkManager(
             store,
             api,
@@ -153,6 +155,7 @@ abstract class AccountModule {
             clock,
             dispatchers,
             random,
+            bootstrapper::refresh,
         )
 
         @Provides

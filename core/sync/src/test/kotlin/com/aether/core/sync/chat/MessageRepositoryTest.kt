@@ -2,7 +2,13 @@ package com.aether.core.sync.chat
 
 import com.aether.core.common.id.Ulid
 import com.aether.core.database.entity.ChatEntity
+import com.aether.core.database.entity.GroupEntity
+import com.aether.core.database.entity.GroupMemberEntity
 import com.aether.core.database.entity.MessageEntity
+import com.aether.core.database.entity.UserEntity
+import com.aether.core.database.model.ChatType
+import com.aether.core.database.model.GroupRole
+import com.aether.core.database.model.MemberStatus
 import com.aether.core.database.model.MessageStatus
 import com.aether.core.database.model.MessageType
 import com.aether.core.database.model.OutboxKind
@@ -250,5 +256,71 @@ class MessageRepositoryTest {
         h.db.messageDao().setStatus(id, MessageStatus.FAILED)
         repo.retry(id)
         assertEquals(MessageStatus.QUEUED, h.db.messageDao().get(id)!!.status)
+    }
+
+    @Test
+    fun aBroadcastReachesEveryMemberInTheirOwnChat(): Unit = runBlocking {
+        val people = (1..3).map { Ulid.fromBytes(ByteArray(Ulid.BYTES) { i -> (it + i).toByte() }).toString() }
+        people.forEach { h.db.userDao().upsert(UserEntity(id = it, displayName = it, createdAt = h.fx.now(), updatedAt = h.fx.now())) }
+        val lists = BroadcastLists(h.db.chatDao(), h.transactions, h.hlc, h.clock, h.dispatchers)
+        val list = lists.save(null, "Family", people)
+        val id = repo.send(list, OutgoingContent.Text("dinner at 8")).messageId
+
+        val copies = h.db.messageDao().broadcastCopies(id)
+        assertEquals(people.toSet(), copies.map { h.db.chatDao().get(it.chatId)!!.peerUserId }.toSet())
+        copies.forEach { assertEquals(it.id, h.db.outboxDao().observeForChat(it.chatId).first().single().targetMessageId) }
+        assertTrue(copies.all { it.body == "dinner at 8" && it.forwardCount == 0 })
+
+        // The list shows how far the slowest copy got.
+        copies.drop(1).forEach { h.db.messageDao().advanceDeliveryStatus(it.id, MessageStatus.READ) }
+        assertEquals(MessageStatus.SENDING, h.db.messageDao().get(id)!!.status)
+        h.db.messageDao().advanceDeliveryStatus(copies.first().id, MessageStatus.DELIVERED)
+        assertEquals(MessageStatus.DELIVERED, h.db.messageDao().get(id)!!.status)
+
+        assertTrue(repo.revoke(list, id))
+        assertTrue(h.db.messageDao().broadcastCopies(id).all { it.isRevoked })
+
+        val poll = repo.send(list, OutgoingContent.Poll("?", listOf("a", "b"))).messageId
+        assertEquals(MessageStatus.FAILED, h.db.messageDao().get(poll)!!.status)
+    }
+
+    @Test
+    fun onlyAGroupAdminDeletesWhatOthersWrote(): Unit = runBlocking {
+        seed()
+        val theirs = incoming("spam")
+        val at = h.fx.now()
+        val group = GroupEntity(id = chat.id, chatId = chat.id, name = "g", createdBy = Fixtures.SELF, createdAt = at, updatedAt = at)
+        fun me(role: GroupRole) = GroupMemberEntity(chat.id, Fixtures.SELF, role, MemberStatus.ACTIVE, joinedAt = at)
+        h.db.groupDao().upsert(group)
+        h.db.groupDao().upsertMembers(listOf(me(GroupRole.MEMBER)))
+        assertFalse(repo.revoke(chat.id, theirs))
+        suspend fun readOnly() = h.chats.observeChat(chat.id).first()!!.readOnly
+        h.db.chatDao().upsert(chat.copy(type = ChatType.GROUP, peerUserId = null))
+        assertNull(readOnly())
+        h.db.groupDao().upsert(group.copy(isAnnouncement = true))
+        assertEquals(ReadOnlyReason.ADMINS_ONLY, readOnly())
+        h.db.groupDao().upsertMembers(listOf(me(GroupRole.MEMBER).copy(status = MemberStatus.LEFT)))
+        assertEquals(ReadOnlyReason.NOT_A_MEMBER, readOnly())
+
+        h.db.groupDao().upsertMembers(listOf(me(GroupRole.ADMIN)))
+        assertTrue(repo.revoke(chat.id, theirs))
+        assertTrue(h.db.messageDao().get(theirs)!!.revokedByAdmin)
+        assertTrue(contentOf(rows().last()).revoke.byAdmin)
+    }
+
+    @Test
+    fun deletingAForwardedCopyKeepsTheOriginalsFile(): Unit = runBlocking {
+        seed()
+        val dir = Files.createTempDirectory("media").toFile()
+        val file = File(dir, "photo.webp").apply { writeBytes(ByteArray(64) { 7 }) }
+        val id = repo.send(chat.id, OutgoingContent.Text("photo")).messageId
+        h.db.messageDao().upsertAttachments(listOf(h.attachmentFor(id, file.path)))
+        val copy = repo.forward(listOf(id), listOf(chat.id), hideSender = false).messageIds.single()
+
+        repo.deleteForMe(listOf(copy))
+        assertTrue(file.exists())
+        repo.deleteForMe(listOf(id))
+        assertFalse(file.exists())
+        dir.deleteRecursively()
     }
 }

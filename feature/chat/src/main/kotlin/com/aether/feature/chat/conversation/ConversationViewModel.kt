@@ -286,6 +286,10 @@ class ConversationViewModel @Inject constructor(
             keyChangePending = type == ChatType.DIRECT && snap.peer?.id?.let { safety.needsApproval(it) } == true,
             isBlocked = type == ChatType.DIRECT && snap.peer?.isBlocked == true,
             isRequest = snap.chat.isRequest,
+            isBroadcast = type == ChatType.BROADCAST,
+            canModerate = snap.canModerate,
+            isChannel = type == ChatType.CHANNEL,
+            readOnly = snap.readOnly,
         )
     }
 
@@ -295,7 +299,9 @@ class ConversationViewModel @Inject constructor(
         val header = uiState.value.header ?: return
         val destination = when {
             header.peerUserId != null -> AetherDestination.ContactInfo(header.peerUserId)
+            header.isChannel -> AetherDestination.Channel(header.chatId)
             header.groupId != null -> AetherDestination.GroupInfo(header.groupId)
+            header.isBroadcast -> AetherDestination.BroadcastList(header.chatId)
             else -> return
         }
         effects.trySend(ConversationEffect.Navigate(destination))

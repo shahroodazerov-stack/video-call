@@ -14,6 +14,9 @@ interface DbMetaDao {
     @Query("SELECT * FROM db_meta WHERE `key` = :key")
     suspend fun get(key: String): DbMetaEntity?
 
+    @Query("DELETE FROM db_meta WHERE `key` = :key")
+    suspend fun delete(key: String)
+
     @Query("SELECT value FROM db_meta WHERE `key` = :key")
     fun observeValue(key: String): Flow<String?>
 }

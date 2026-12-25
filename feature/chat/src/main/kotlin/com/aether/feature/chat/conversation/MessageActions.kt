@@ -49,15 +49,16 @@ object MessageActions {
         add(MessageActionId.DELETE)
     }
 
-    /** "Delete for everyone" only applies to your own messages that are not already tombstones. */
-    fun canRevoke(messages: Collection<MessageUiModel>): Boolean = messages.isNotEmpty() && messages.all { it.isOutgoing && !it.isRevoked }
+    /** "Delete for everyone": your own messages, or anyone's in a group you administer ([canModerate]). */
+    fun canRevoke(messages: Collection<MessageUiModel>, canModerate: Boolean = false): Boolean =
+        messages.isNotEmpty() && messages.all { (it.isOutgoing || canModerate) && !it.isRevoked }
 
-    fun selection(messages: Collection<MessageUiModel>): SelectionCapabilities {
+    fun selection(messages: Collection<MessageUiModel>, canModerate: Boolean = false): SelectionCapabilities {
         val live = messages.filter { !it.isRevoked }
         return SelectionCapabilities(
             canCopy = live.any { !it.isViewOnce && it.copyableText != null },
             canForward = live.isNotEmpty() && live.size == messages.size && live.none { it.isViewOnce },
-            canRevoke = canRevoke(messages),
+            canRevoke = canRevoke(messages, canModerate),
             allStarred = messages.isNotEmpty() && messages.all { it.isStarred },
         )
     }
