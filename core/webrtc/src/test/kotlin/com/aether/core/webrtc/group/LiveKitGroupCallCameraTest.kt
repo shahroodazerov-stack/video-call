@@ -111,6 +111,11 @@ class LiveKitGroupCallCameraTest {
         call.setCameraEnabled(true)
         testScheduler.runCurrent()
         assertFalse(call.state.value.cameraOn)
+
+        coEvery { local.setCameraEnabled(true) } throws NotImplementedError()
+        call.setCameraEnabled(true)
+        testScheduler.runCurrent()
+        assertFalse("a device without a camera", call.state.value.cameraOn)
         call.leave()
         testScheduler.runCurrent()
     }

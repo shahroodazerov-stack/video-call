@@ -71,7 +71,7 @@ jobs:
           for port in 5554 5556; do
             echo no | "$sdk/avdmanager" create avd --force --name "phone$port" --package "$SYSTEM_IMAGE" --device pixel_6
             nohup "$ANDROID_HOME/emulator/emulator" -avd "phone$port" -port "$port" -memory 3072 -cores 2 -no-window \
-              -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none > "$RUNNER_TEMP/emulator-$port.log" 2>&1 &
+              -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none -camera-front emulated > "$RUNNER_TEMP/emulator-$port.log" 2>&1 &
           done
           for port in 5554 5556; do
             timeout 600 adb -s "emulator-$port" wait-for-device || { cat "$RUNNER_TEMP/emulator-$port.log"; exit 1; }

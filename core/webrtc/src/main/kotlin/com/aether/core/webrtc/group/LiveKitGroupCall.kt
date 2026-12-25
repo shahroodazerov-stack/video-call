@@ -214,6 +214,10 @@ class LiveKitGroupCall(
         } catch (e: Exception) {
             SafeLogger.w(TAG, e) { "camera not switched" }
             false
+        } catch (e: NotImplementedError) {
+            // What LiveKit throws when it finds no camera on the device.
+            SafeLogger.w(TAG, e) { "no camera" }
+            false
         }
         if (!applied) cameraWanted = false
     }
