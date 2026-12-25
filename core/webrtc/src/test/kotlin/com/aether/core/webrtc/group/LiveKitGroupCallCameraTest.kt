@@ -22,7 +22,11 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import livekit.org.webrtc.FrameCryptorFactory
+import livekit.org.webrtc.RTCStats
+import livekit.org.webrtc.RTCStatsCollectorCallback
+import livekit.org.webrtc.RTCStatsReport
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -37,6 +41,7 @@ import org.robolectric.annotation.Config
 class LiveKitGroupCallCameraTest {
     private val network = FakeNetworkSignals()
     private val local = mockk<LocalParticipant>(relaxed = true)
+    private val room = mockk<Room>(relaxed = true)
 
     @Before
     fun setUp() {
@@ -45,7 +50,6 @@ class LiveKitGroupCallCameraTest {
         mockkStatic(FrameCryptorFactory::class)
         every { FrameCryptorFactory.createFrameCryptorKeyProvider(any(), any(), any(), any(), any(), any(), any()) } returns
             mockk(relaxed = true)
-        val room = mockk<Room>(relaxed = true)
         every { room.localParticipant } returns local
         every { room.events } returns mockk { every { events } returns MutableSharedFlow() }
         every { room.remoteParticipants } returns emptyMap()
@@ -83,6 +87,21 @@ class LiveKitGroupCallCameraTest {
         network.profile.value = CallNetworkProfile.STANDARD_4G
         testScheduler.runCurrent()
         coVerify(exactly = 1) { local.setCameraEnabled(true) }
+        call.leave()
+        testScheduler.runCurrent()
+    }
+
+    @Test
+    fun theRoundTripOfTheCallCorrectsTheNetworkEstimate() = runTest {
+        val pair = mapOf("nominated" to true, "state" to "succeeded", "currentRoundTripTime" to 0.005)
+        every { room.getPublisherRTCStats(any()) } answers {
+            val stats = RTCStats(0, "candidate-pair", "P", pair)
+            firstArg<RTCStatsCollectorCallback>().onStatsDelivered(RTCStatsReport(0, mapOf("P" to stats)))
+        }
+        val call = call()
+        call.connect(video = false)
+        testScheduler.advanceTimeBy(1_001)
+        assertEquals(listOf(5L), network.callRtts)
         call.leave()
         testScheduler.runCurrent()
     }
