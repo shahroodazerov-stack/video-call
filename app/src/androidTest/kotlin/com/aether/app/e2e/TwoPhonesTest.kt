@@ -3,6 +3,7 @@ package com.aether.app.e2e
 import android.Manifest
 import android.content.Context
 import android.os.Bundle
+import android.util.Base64
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -15,12 +16,15 @@ import com.aether.core.crypto.backup.BackupCredential
 import com.aether.core.crypto.backup.RecoveryKey
 import com.aether.core.database.entity.ChatEntity
 import com.aether.core.database.entity.MessageEntity
+import com.aether.core.database.model.AttachmentKind
 import com.aether.core.database.model.CallOutcome
 import com.aether.core.database.model.ChatType
 import com.aether.core.database.model.MessageStatus
 import com.aether.core.network.http.ApiException
 import com.aether.core.sync.chat.OutgoingContent
+import com.aether.core.sync.chat.PreparedAttachment
 import com.aether.core.sync.discovery.AddContactResult
+import com.aether.core.sync.groups.NewGroup
 import com.aether.core.webrtc.group.GroupCallPhase
 import com.aether.core.webrtc.session.CallPhase
 import com.aether.core.webrtc.session.CallUiState
@@ -28,6 +32,7 @@ import com.aether.feature.settings.backup.BackupOutcome
 import com.aether.feature.settings.backup.RestoreOutcome
 import dagger.hilt.android.EntryPointAccessors
 import io.livekit.android.room.Room
+import java.io.File
 import java.io.IOException
 import java.time.Instant
 import kotlinx.coroutines.CompletableDeferred
@@ -213,6 +218,81 @@ class TwoPhonesTest {
         awaitStatus(send(chatWithPeer(), "welcome back"), MessageStatus.DELIVERED)
     }
 
+    /** A group, where the admin deletes what the other wrote, and a broadcast list. */
+    @Test
+    fun s7_group() = stage {
+        load()
+        if (isAnna) {
+            val group = app.groups().createGroup(NewGroup(GROUP, description = null, memberIds = listOf(peerId().toString())))
+            awaitStatus(send(group, "hello group"), MessageStatus.READ)
+            assertTrue(app.messages().revoke(group, awaitText(group, "hello from a member").id))
+            val list = app.broadcasts().save(null, "Everyone", listOf(peerId().toString()))
+            awaitStatus(send(list, "to the whole list"), MessageStatus.READ)
+        } else {
+            val group = theGroup()
+            val hello = awaitText(group, "hello group")
+            app.chats().markRead(group, hello.id, mapOf(checkNotNull(hello.senderUserId) to listOf(hello.id)))
+            val mine = send(group, "hello from a member")
+            within("the admin deleting it") { app.messageDao().observe(mine).filterNotNull().first { it.message.revokedByAdmin } }
+            readFromPeer("to the whole list")
+        }
+    }
+
+    /** A photo: uploaded, announced, downloaded and the same bytes. */
+    @Test
+    fun s8_photo() = stage {
+        load()
+        val picture = ByteArray(PHOTO_BYTES) { (it * it + it / 7).toByte() }
+        val chat = chatWithPeer()
+        if (isAnna) {
+            val file = File(ApplicationProvider.getApplicationContext<Context>().filesDir, "photo-$run.jpg").apply { writeBytes(picture) }
+            val photo = PreparedAttachment(AttachmentKind.IMAGE, "image/jpeg", file.path, file.length(), width = 640, height = 480)
+            val sent = app.messages().send(chat, OutgoingContent.Media(listOf(photo), caption = "a photo"))
+            sent.pendingUploads.forEach { app.uploads().enqueue(it) }
+            awaitStatus(sent.messageId, MessageStatus.READ)
+        } else {
+            val message = readFromPeer("a photo")
+            val attachment = checkNotNull(app.messageDao().getWithRelations(message.id)).attachments.single()
+            val file = within("the download") { app.downloads().download(attachment.id) }
+            assertTrue("the photo changed on the way", picture.contentEquals(file.readBytes()))
+        }
+    }
+
+    /** Anna links a second device: the wiped other phone, which shows the QR code this one scans. */
+    @Test
+    fun s9_oldDevice() = stage {
+        load()
+        val approved = app.linking().approveCompanion(String(Base64.decode(checkNotNull(args.getString("e2eQr")), Base64.DEFAULT)))
+        app.history().startSending(approved.transferId)
+        within("the new device in the list") { app.linking().selfDevices.first { devices -> devices.size > 1 } }
+        // What either device writes shows on the other.
+        send(chatWithPeer(), "from my first device")
+        awaitText(chatWithPeer(), "from my second device")
+        awaitText(theGroup(), "to the group from my second device")
+    }
+
+    @Test
+    fun s9_newDevice() = stage {
+        app.accounts().load()
+        val link = app.linking().startCompanionLink()
+        val qr = File(ApplicationProvider.getApplicationContext<Context>().filesDir, "qr.txt")
+        qr.writeText(Base64.encodeToString(link.qrContent.toByteArray(), Base64.NO_WRAP))
+        val provision = checkNotNull(app.linking().awaitProvision(link)) { "nobody scanned the code" }
+        app.linking().completeCompanionLink(provision)
+        app.history().startReceiving(provision.transferId)
+        val peer = within("the account") { checkNotNull(app.accountApi().lookupUsername(peerName)) }
+        val chat = within("the chat on the new device") {
+            while (app.chatDao().findDirectChat(peer) == null) delay(POLL_MS)
+            app.chatDao().findDirectChat(peer)!!.id
+        }
+        awaitText(chat, "from my first device")
+        within("the older messages") { while ("hello from ben" !in bodies(chat)) delay(POLL_MS) }
+        send(chat, "from my second device")
+        // It knows the groups made before it was linked, and can write in them.
+        send(theGroup(), "to the group from my second device")
+        within("both messages to leave") { app.outbox().pendingCount.first { it == 0 } }
+    }
+
     // ---- steps ----
 
     private suspend fun load() {
@@ -273,8 +353,18 @@ class TwoPhonesTest {
         }
     }
 
+    private suspend fun awaitText(chat: Ulid, text: String): MessageEntity = within("\"$text\" to arrive") {
+        app.messageDao().observeLatest(chat, LATEST).first { list -> list.any { it.message.body == text } }
+            .first { it.message.body == text }.message
+    }
+
     private suspend fun awaitStatus(id: Ulid, atLeast: MessageStatus) = within("$atLeast for a sent message") {
         app.messageDao().observe(id).filterNotNull().first { it.message.status.code >= atLeast.code && it.message.status != MessageStatus.FAILED }
+    }
+
+    private suspend fun theGroup(): Ulid = within("the group") {
+        app.chatDao().observeChatList(archived = false, includeLocked = false)
+            .first { chats -> chats.any { it.chat.type == ChatType.GROUP } }.first { it.chat.type == ChatType.GROUP }.chat.id
     }
 
     private suspend fun bodies(chat: Ulid) = app.messageDao().observeLatest(chat, LATEST).first().map { it.message.body }
@@ -291,8 +381,8 @@ class TwoPhonesTest {
         assertEquals(peer, message.senderUserId)
         app.chats().acceptRequest(message.chatId)
         app.chats().markRead(message.chatId, message.id, mapOf(peer to listOf(message.id)))
-        // The receipt leaves before the stage ends.
-        delay(SETTLE_MS)
+        // The receipt leaves before the stage ends; on a slow connection it first waits for others to go with.
+        within("the receipt to leave") { app.outbox().pendingCount.first { it == 0 } }
         return message
     }
 
@@ -350,5 +440,7 @@ class TwoPhonesTest {
         const val UNANSWERED_CALL_MS = 5_000L
         const val RETRIES = 20
         const val LATEST = 50
+        const val GROUP = "Two phones"
+        const val PHOTO_BYTES = 300_000
     }
 }

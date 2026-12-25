@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -72,6 +73,7 @@ import com.aether.feature.groups.common.GroupsTopBar
 import com.aether.feature.groups.common.PrimaryPillButton
 import com.aether.feature.groups.common.SectionHeader
 import com.aether.feature.groups.common.groupsFieldColors
+import kotlinx.collections.immutable.ImmutableList
 
 /** Callbacks of the stateless create-group screen (kept in one object so tests can record them). */
 interface CreateGroupActions {
@@ -187,14 +189,28 @@ fun CreateGroupScreen(
 }
 
 @Composable
-private fun MembersStep(state: CreateGroupUiState, actions: CreateGroupActions, padding: PaddingValues) {
+private fun MembersStep(state: CreateGroupUiState, actions: CreateGroupActions, padding: PaddingValues) =
+    ContactPicker(state.query, state.contacts, state.selected, actions::onQueryChange, actions::onToggle, padding)
+
+/** Contacts with a search field and the chosen ones on top; [lead] goes above all of it. */
+@Composable
+internal fun ContactPicker(
+    query: String,
+    contacts: ImmutableList<ContactUi>,
+    selected: ImmutableList<ContactUi>,
+    onQueryChange: (String) -> Unit,
+    onToggle: (ContactUi) -> Unit,
+    padding: PaddingValues,
+    lead: LazyListScope.() -> Unit = {},
+) {
     val colors = AetherTheme.colors
-    val selectedIds = state.selectedIds
+    val selectedIds = remember(selected) { selected.mapTo(HashSet()) { it.userId } }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {
+        lead()
         item(key = "search") {
             OutlinedTextField(
-                value = state.query,
-                onValueChange = actions::onQueryChange,
+                value = query,
+                onValueChange = onQueryChange,
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                 placeholder = { Text(stringResource(R.string.groups_search_contacts)) },
                 singleLine = true,
@@ -203,22 +219,22 @@ private fun MembersStep(state: CreateGroupUiState, actions: CreateGroupActions, 
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag(CreateGroupTags.SEARCH),
             )
         }
-        if (state.selected.isNotEmpty()) {
+        if (selected.isNotEmpty()) {
             item(key = "selected") {
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.padding(vertical = 8.dp),
                 ) {
-                    items(state.selected, key = { it.userId }) { contact -> SelectedChip(
+                    items(selected, key = { it.userId }) { contact -> SelectedChip(
                         contact,
-                        onRemove = { actions.onToggle(contact) },
+                        onRemove = { onToggle(contact) },
                     ) }
                 }
             }
         }
         item(key = "header") { SectionHeader(stringResource(R.string.groups_contacts)) }
-        if (state.contacts.isEmpty()) {
+        if (contacts.isEmpty()) {
             item(key = "empty") {
                 Text(
                     stringResource(R.string.groups_no_contacts),
@@ -228,8 +244,8 @@ private fun MembersStep(state: CreateGroupUiState, actions: CreateGroupActions, 
                 )
             }
         }
-        items(state.contacts, key = { it.userId }) { contact ->
-            ContactRow(contact, selected = contact.userId in selectedIds, onClick = { actions.onToggle(contact) })
+        items(contacts, key = { it.userId }) { contact ->
+            ContactRow(contact, selected = contact.userId in selectedIds, onClick = { onToggle(contact) })
         }
     }
 }

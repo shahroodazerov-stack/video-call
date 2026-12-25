@@ -20,6 +20,8 @@ data class CommunityDetails(
     val community: CommunityEntity,
     val announcement: GroupEntity?,
     val topics: List<GroupEntity>,
+    /** Everyone in the community now, including this account. */
+    val memberIds: Set<String> = emptySet(),
 ) {
     val id: Ulid get() = community.id
     val isAdmin: Boolean get() = GroupPermissionEngine.isAdmin(community.selfRole)
@@ -98,10 +100,17 @@ class CommunityRepository(
         return id
     }
 
+    /** Leaves the feed and every topic; their chats stay as ones that were left. */
+    suspend fun leaveCommunity(communityId: Ulid) {
+        val loaded = communities.get(communityId) ?: throw GroupException.NotFound()
+        groupsOf(loaded).forEach { repository.leave(it.id) }
+        communities.delete(communityId)
+    }
+
     /** Adds a topic group with every current community member (community admins only). */
     suspend fun addTopic(communityId: Ulid, name: String): Ulid {
         val community = communities.get(communityId) ?: throw GroupException.NotFound()
-        if (!GroupPermissionEngine.isAdmin(community.selfRole)) throw GroupException.PermissionDenied("add topic")
+        if (!GroupPermissionEngine.isAdmin(selfRole(community))) throw GroupException.PermissionDenied("add topic")
         val members = members(community)
         return repository.createGroup(NewGroup(name, null, members, communityId = communityId))
     }
@@ -117,6 +126,12 @@ class CommunityRepository(
         return added.toList()
     }
 
+    /** Our role in the feed, which follows promotions and handed-over ownership; the stored one is from the invitation. */
+    private suspend fun selfRole(community: CommunityEntity): GroupRole {
+        val feed = community.announcementChatId?.let { groups.getByChat(it) } ?: return community.selfRole
+        return groups.member(feed.id, self())?.takeIf { it.status == MemberStatus.ACTIVE }?.role ?: community.selfRole
+    }
+
     private suspend fun members(community: CommunityEntity): List<String> {
         val feed = community.announcementChatId?.let { groups.getByChat(it) }
         val source = feed ?: groupsOf(community).firstOrNull() ?: return emptyList()
@@ -128,10 +143,15 @@ class CommunityRepository(
         return communities.groupsOf(community.id).filter { groups.member(it.id, selfId)?.status == MemberStatus.ACTIVE }
     }
 
-    private fun details(community: CommunityEntity, all: List<GroupEntity>): CommunityDetails {
+    private suspend fun details(community: CommunityEntity, all: List<GroupEntity>): CommunityDetails {
         val announcement = all.firstOrNull { it.isAnnouncement && it.chatId == community.announcementChatId }
             ?: all.firstOrNull { it.isAnnouncement }
-        return CommunityDetails(community, announcement, all.filter { it != announcement }.sortedBy { it.createdAt })
+        return CommunityDetails(
+            community.copy(selfRole = selfRole(community)),
+            announcement,
+            all.filter { it != announcement }.sortedBy { it.createdAt },
+            members(community).toSet(),
+        )
     }
 
     companion object {

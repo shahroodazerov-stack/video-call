@@ -49,6 +49,9 @@ sealed interface AetherDestination {
 
     // --- :feature:groups ---
     @Serializable data object CreateGroup : AetherDestination
+
+    /** Creates a broadcast list, or edits the one behind [chatId]. */
+    @Serializable data class BroadcastList(val chatId: String? = null) : AetherDestination
     @Serializable data class GroupInfo(val groupId: String) : AetherDestination
     @Serializable data class GroupPermissions(val groupId: String) : AetherDestination
     @Serializable data class GroupInvite(val groupId: String) : AetherDestination

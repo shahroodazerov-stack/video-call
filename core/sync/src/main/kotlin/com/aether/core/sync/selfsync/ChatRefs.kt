@@ -31,7 +31,7 @@ class ChatRefs(private val chats: ChatDao, private val groups: GroupDao) {
                 // Inbound group traffic files a group's messages under a chat whose id is the group id.
                 builder.groupId = (groups.getByChat(chat.id)?.id ?: chat.id).toByteString()
             }
-            ChatType.UNKNOWN -> return null
+            ChatType.BROADCAST, ChatType.UNKNOWN -> return null
         }
         return builder.build()
     }

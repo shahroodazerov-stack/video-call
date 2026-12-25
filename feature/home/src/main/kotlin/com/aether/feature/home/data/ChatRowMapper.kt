@@ -50,6 +50,7 @@ class ChatRowMapper(private val zone: ZoneId, private val locale: Locale) {
             ChatType.GROUP, ChatType.COMMUNITY_ANNOUNCEMENTS -> ChatKind.Group
             ChatType.CHANNEL -> ChatKind.Channel
             ChatType.NOTE_TO_SELF -> ChatKind.NoteToSelf
+            ChatType.BROADCAST -> ChatKind.Group
             ChatType.DIRECT, ChatType.UNKNOWN -> ChatKind.Direct
         }
         val title = chat.title?.takeIf { it.isNotBlank() }

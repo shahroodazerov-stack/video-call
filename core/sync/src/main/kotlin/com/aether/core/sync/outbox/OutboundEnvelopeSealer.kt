@@ -76,12 +76,14 @@ class SessionEnvelopeSealer(
     private val compressor: ZstdDictionaryCompressor,
     private val sealedSender: SealedSenderEnvelopes? = null,
     private val ktGossip: KtHeadGossip? = null,
+    /** Devices no session can be made with: they are left out as long as someone else gets the envelope. */
+    private val unreachable: (DeviceAddress) -> Boolean = { false },
 ) : OutboundEnvelopeSealer {
     override suspend fun seal(payload: OutboxPayload.Envelope): SealResult {
         val self = credentials.userId().toString()
         val selfDevice = credentials.deviceId()
         val undiscovered = mutableListOf<DeviceAddress>()
-        val targets = buildList {
+        val wanted = buildList {
             payload.recipients.distinct().filter { it != self }.forEach { user ->
                 val active = devices.activeDevices(user)
                 if (active.isEmpty()) undiscovered += DeviceAddress(user, DeviceAddress.ALL_DEVICES)
@@ -92,8 +94,12 @@ class SessionEnvelopeSealer(
                 devices.activeDevices(self).filter { it.deviceId != selfDevice }.forEach { add(DeviceAddress(self, it.deviceId)) }
             }
         }
-        val missing = undiscovered + targets.filterNot { sessions.hasSession(ProtocolAddress(it.userId, it.deviceId)) }
+        val (ready, unready) = wanted.partition { sessions.hasSession(ProtocolAddress(it.userId, it.deviceId)) }
+        val absent = undiscovered + unready
+        val othersReady = ready.any { it.userId != self } || payload.recipients.all { it == self }
+        val missing = if (othersReady) absent.filterNot(unreachable) else absent.filterNot { it.userId == self && unreachable(it) }
         if (missing.isNotEmpty()) return SealResult.MissingSessions(missing)
+        val targets = trusted(ready, self)
         if (targets.isEmpty()) return if (payload.recipients.isEmpty()) SealResult.Sealed(emptyList()) else SealResult.NoDevices
 
         val plaintext = compressor.encode(withGossip(payload.content, targets.map { it.userId }.filter { it != self }.distinct()))
@@ -126,6 +132,13 @@ class SessionEnvelopeSealer(
             }
         }
         return SealResult.Sealed(envelopes)
+    }
+
+    /** Of several recipients, one whose new identity key awaits approval must not hold up the rest. */
+    private suspend fun trusted(ready: List<DeviceAddress>, self: String): List<DeviceAddress> {
+        if (ready.map { it.userId }.filter { it != self }.distinct().size < 2) return ready
+        val trusted = ready.filter { sessions.isTrusted(ProtocolAddress(it.userId, it.deviceId)) }
+        return if (trusted.any { it.userId != self }) trusted else ready
     }
 
     private suspend fun withGossip(content: ByteArray, peers: List<String>): ByteArray {

@@ -4,11 +4,18 @@ import com.aether.core.common.id.UlidGenerator
 import com.aether.core.database.dao.CallLogDao
 import com.aether.core.database.dao.ChatDao
 import com.aether.core.database.dao.MessageDao
+import com.aether.core.media.transfer.download.ResumableMediaDownloader
+import com.aether.core.media.transfer.upload.MediaUploadScheduler
 import com.aether.core.sync.account.AccountManager
+import com.aether.core.sync.account.DeviceLinkManager
 import com.aether.core.sync.account.HttpAccountApi
+import com.aether.core.sync.chat.BroadcastLists
 import com.aether.core.sync.chat.ChatRepository
 import com.aether.core.sync.chat.MessageRepository
 import com.aether.core.sync.discovery.ContactDirectory
+import com.aether.core.sync.groups.GroupRepository
+import com.aether.core.sync.history.HistoryTransferService
+import com.aether.core.sync.outbox.OutboxProcessor
 import com.aether.core.webrtc.group.GroupCallManager
 import com.aether.core.webrtc.session.CallManager
 import com.aether.feature.settings.backup.BackupCoordinator
@@ -46,4 +53,18 @@ interface TwoPhonesAccess {
     fun backups(): BackupCoordinator
 
     fun ids(): UlidGenerator
+
+    fun groups(): GroupRepository
+
+    fun broadcasts(): BroadcastLists
+
+    fun uploads(): MediaUploadScheduler
+
+    fun downloads(): ResumableMediaDownloader
+
+    fun linking(): DeviceLinkManager
+
+    fun history(): HistoryTransferService
+
+    fun outbox(): OutboxProcessor
 }

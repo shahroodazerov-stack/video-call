@@ -212,8 +212,23 @@ abstract class MessageDao {
      */
     open suspend fun advanceDeliveryStatus(id: Ulid, status: MessageStatus): Int {
         require(status.code in MessageStatus.SENDING.code..MessageStatus.PLAYED.code) { "not a delivery progression status" }
-        return advanceStatusRaw(id, status)
+        return advanceStatusRaw(id, status).also { if (it > 0) advanceBroadcastOf(id) }
     }
+
+    /** A message in a broadcast list has got as far as the slowest of its copies (those that failed do not count). */
+    @Query(
+        """
+        UPDATE messages SET status = MAX(status, (
+            SELECT MIN(copy.status) FROM messages copy WHERE copy.broadcast_id = messages.id AND copy.status BETWEEN 1 AND 6
+        ))
+        WHERE id = (SELECT broadcast_id FROM messages WHERE id = :copy) AND status BETWEEN 1 AND 6
+        """,
+    )
+    protected abstract suspend fun advanceBroadcastOf(copy: Ulid)
+
+    /** The 1:1 copies made of [id], a message in a broadcast list. */
+    @Query("SELECT * FROM messages WHERE broadcast_id = :id")
+    abstract suspend fun broadcastCopies(id: Ulid): List<MessageEntity>
 
     @Query("UPDATE messages SET status = :status WHERE id = :id AND status BETWEEN 1 AND 6 AND status < :status")
     protected abstract suspend fun advanceStatusRaw(id: Ulid, status: MessageStatus): Int
@@ -453,18 +468,18 @@ abstract class MessageDao {
 
     @Query(
         """
-        UPDATE messages SET body = NULL, is_revoked = 1, revoked_at = :at, hlc = MAX(hlc, :hlc)
+        UPDATE messages SET body = NULL, is_revoked = 1, revoked_at = :at, revoked_by_admin = :byAdmin, hlc = MAX(hlc, :hlc)
         WHERE id = :id
         """,
     )
-    protected abstract suspend fun markRevoked(id: Ulid, at: Instant, hlc: Long)
+    protected abstract suspend fun markRevoked(id: Ulid, at: Instant, hlc: Long, byAdmin: Boolean)
 
     /**
      * Delete-for-everyone: the row becomes a content-free tombstone (kept for ordering and the "message deleted"
      * bubble) and every child row is purged. Revocation is terminal, so it wins over any concurrent edit.
      */
     @Transaction
-    open suspend fun revoke(id: Ulid, at: Instant, hlc: Long): PurgeResult {
+    open suspend fun revoke(id: Ulid, at: Instant, hlc: Long, byAdmin: Boolean = false): PurgeResult {
         val current = get(id) ?: return PurgeResult.EMPTY
         if (current.isRevoked) return PurgeResult.EMPTY
         val attachments = attachmentsOf(listOf(id))
@@ -480,7 +495,7 @@ abstract class MessageDao {
         deleteStar(id)
         deleteReminders(id)
         deletePins(id)
-        markRevoked(id, at, hlc)
+        markRevoked(id, at, hlc, byAdmin)
         return PurgeResult.of(0, attachments)
     }
 

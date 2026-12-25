@@ -26,6 +26,7 @@ import com.aether.core.sync.outbox.SchedulerOutboxTransport
 import com.aether.core.sync.outbox.SessionEnvelopeSealer
 import com.aether.core.sync.prekey.HttpPreKeyServerApi
 import com.aether.core.sync.prekey.PreKeyBundleSource
+import com.aether.core.sync.prekey.SessionBootstrapper
 import com.aether.core.sync.sealed.SealedSenderEnvelopes
 import com.aether.core.sync.transparency.KeyTransparencyMonitor
 import dagger.Binds
@@ -33,6 +34,7 @@ import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import java.time.Instant
 import javax.inject.Singleton
 
 /** Network-backed implementations of crypto's server interfaces. */
@@ -68,11 +70,13 @@ object OutboxModule {
         senderKeys: SenderKeyDistributor,
         sealedSender: SealedSenderEnvelopes,
         transparency: KeyTransparencyMonitor,
+        bootstrapper: SessionBootstrapper,
     ): OutboundEnvelopeSealer = SenderKeyFanOutSealer(
-        SessionEnvelopeSealer(sessions, devices, credentials, compressor, sealedSender, transparency),
+        SessionEnvelopeSealer(sessions, devices, credentials, compressor, sealedSender, transparency, bootstrapper::isUnreachable),
         senderKeys,
         credentials,
         compressor,
+        bootstrapper::isUnreachable,
     )
 
     @Provides
@@ -80,6 +84,7 @@ object OutboxModule {
 
     @Provides
     @Singleton
+    @Suppress("LongParameterList")
     fun provideOutboxProcessor(
         transaction: DatabaseTransactionRunner,
         outbox: OutboxDao,
@@ -91,6 +96,8 @@ object OutboxModule {
         dispatchers: AetherDispatchers,
         estimator: NetworkQualityEstimator,
         relay: RelayClient,
+        devices: DeviceDao,
+        bootstrapper: SessionBootstrapper,
     ): OutboxProcessor = OutboxProcessor(
         transaction = transaction,
         outbox = outbox,
@@ -107,5 +114,7 @@ object OutboxModule {
             }
         },
         linkUp = { relay.session.value?.isOpen == true },
+        onDeviceGone = { devices.revoke(it.userId, it.deviceId, Instant.ofEpochMilli(clock.nowMillis())) },
+        discoverDevices = bootstrapper::discover,
     )
 }

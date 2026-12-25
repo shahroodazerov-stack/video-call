@@ -17,6 +17,7 @@ import com.aether.core.database.model.toImmutableBytes
 import com.aether.core.database.relation.MessageBundle
 import com.aether.core.proto.WireIds
 import com.aether.core.proto.WireIds.toByteString
+import com.aether.core.proto.WireIds.toUlidOrNull
 import com.aether.core.proto.wire.AckBatch
 import com.aether.core.proto.wire.ClientFrame
 import com.aether.core.proto.wire.ServerError
@@ -31,6 +32,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
@@ -66,6 +68,9 @@ object OutboxErrors {
     /** A recipient's identity key changed after it had been verified: held until the user accepts the new one. */
     const val UNTRUSTED_IDENTITY = "UNTRUSTED_IDENTITY"
 
+    /** The relay does not know one of the recipient's devices any more: sealed again without it at once. */
+    const val DEVICE_GONE = "DEVICE_GONE"
+
     /** Sealing failed in the crypto layer (for example a damaged session); retried with backoff. */
     const val CRYPTO = "CRYPTO"
 }
@@ -99,6 +104,10 @@ class OutboxProcessor(
      * (sealing advances ratchets and freezes burst composition); the attach (`ReattachCoordinator`) wakes the loop.
      */
     private val linkUp: () -> Boolean = { true },
+    /** The relay does not know this device any more (it was unlinked): the next seal must leave it out. */
+    private val onDeviceGone: (suspend (DeviceAddress) -> Unit)? = null,
+    /** The relay counted this many devices for a recipient: returns those of them we did not know yet. */
+    private val discoverDevices: suspend (userId: String, count: Int) -> List<DeviceAddress> = { _, _ -> emptyList() },
 ) {
     private val wake = Channel<Unit>(Channel.CONFLATED)
     private val drainLock = Mutex()
@@ -276,9 +285,8 @@ class OutboxProcessor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                // A bug in one row's handling must not stop the pipeline: requeue what was claimed and try again later.
+                // A bug in one row's handling must not stop the pipeline: drain() requeued what was claimed, try again later.
                 SafeLogger.e(TAG, e) { "outbox pass failed" }
-                withContext(dispatchers.io) { outbox.resetInFlight(now()) }
                 withTimeoutOrNull(FAILED_PASS_PAUSE_MS) { wake.receive() }
                 continue
             }
@@ -292,10 +300,19 @@ class OutboxProcessor(
     suspend fun drain(): Int = drainLock.withLock {
         if (!linkUp()) return@withLock 0
         var completed = 0
-        var batch = claim()
-        while (batch.isNotEmpty()) {
-            completed += process(batch)
-            batch = claim()
+        try {
+            var batch = claim()
+            while (batch.isNotEmpty()) {
+                completed += process(batch)
+                batch = claim()
+            }
+        } catch (e: Exception) {
+            // What was claimed goes back, or it would wait for the next start of the app. The relay deduplicates what
+            // had already left.
+            withContext(NonCancellable + dispatchers.io) { outbox.resetInFlight(now()) }
+            // WorkManager stops a running flush whenever the queue changes: the processor carries on at once.
+            if (e is CancellationException) wake()
+            throw e
         }
         completed
     }
@@ -306,7 +323,11 @@ class OutboxProcessor(
         /** Outbox rows settled by this unit's outcome (several for a burst). */
         val members: List<OutboxEntity>
 
-        class Frames(override val members: List<OutboxEntity>, val frames: List<ClientFrame>) : Prepared
+        class Frames(
+            override val members: List<OutboxEntity>,
+            val frames: List<ClientFrame>,
+            val envelope: OutboxPayload.Envelope? = null,
+        ) : Prepared
 
         class Failed(override val members: List<OutboxEntity>, val code: String, val permanent: Boolean) : Prepared
     }
@@ -331,6 +352,7 @@ class OutboxProcessor(
         }
         var completed = 0
         prepared.forEachIndexed { index, item ->
+            if (item is Prepared.Frames) item.envelope?.let { sendToNewDevices(it, item.frames, requireNotNull(replies[index])) }
             val outcome = when (item) {
                 is Prepared.Failed -> Outcome.Fail(item.code, item.permanent, retryAfterMillis = null)
                 is Prepared.Frames -> combine(requireNotNull(replies[index]))
@@ -338,6 +360,28 @@ class OutboxProcessor(
             item.members.forEach { if (finish(it, outcome)) completed++ }
         }
         return completed
+    }
+
+    /**
+     * A contact linked a device since we last looked: what was just sent goes to that device as well. Queued before
+     * the original row is settled, so a crash in between repeats the send instead of losing it.
+     */
+    private suspend fun sendToNewDevices(sent: OutboxPayload.Envelope, frames: List<ClientFrame>, outcomes: List<Outcome>) {
+        if (sent.onlyDevice != 0) return
+        val counts = frames.zip(outcomes).mapNotNull { (frame, outcome) ->
+            val count = (outcome as? Outcome.Sent)?.recipientDevices?.takeIf { it > 0 } ?: return@mapNotNull null
+            frame.send.recipient.toUlidOrNull()?.toString()?.takeIf { it in sent.recipients }?.let { it to count }
+        }.toMap()
+        counts.forEach { (user, count) ->
+            withContext(dispatchers.io) { discoverDevices(user, count) }.forEach { device ->
+                val content = if (EnvelopeBurst.isBurst(sent.content)) {
+                    sent.content
+                } else {
+                    EnvelopeBurst.encode(listOf(EnvelopeBurst.Item(sent.envelopeId, sent.content)))
+                }
+                enqueue(newResend(user, device.deviceId, content, sent.groupId, sent.flags))
+            }
+        }
     }
 
     private fun decode(entry: OutboxEntity): OutboxPayload? = try {
@@ -405,7 +449,7 @@ class OutboxProcessor(
         null -> Prepared.Failed(unit.members, OutboxErrors.CORRUPT, permanent = true)
         is OutboxPayload.Receipt -> Prepared.Frames(unit.members, receiptFrames(payload))
         is OutboxPayload.Envelope -> when (val sealed = sealOrDefer(payload)) {
-            is SealResult.Sealed -> Prepared.Frames(unit.members, sealed.envelopes.map { clientFrame { send = it } })
+            is SealResult.Sealed -> Prepared.Frames(unit.members, sealed.envelopes.map { clientFrame { send = it } }, payload)
             is SealResult.MissingSessions -> {
                 _sessionsNeeded.tryEmit(sealed.devices)
                 Prepared.Failed(unit.members, OutboxErrors.NO_SESSION, permanent = false)
@@ -443,22 +487,35 @@ class OutboxProcessor(
         }
 
     private sealed interface Outcome {
-        class Sent(val serverTimestampMillis: Long?) : Outcome
+        class Sent(val serverTimestampMillis: Long?, val recipientDevices: Int = 0) : Outcome
 
         class Fail(val code: String, val permanent: Boolean, val retryAfterMillis: Long?) : Outcome
     }
 
     private suspend fun sendOne(priority: OutboxPriority, frame: ClientFrame): Outcome = try {
         val reply = withTimeoutOrNull(config.sendTimeoutMillis) { transport.send(priority, frame) }
-        if (reply == null) Outcome.Fail(OutboxErrors.TIMEOUT, permanent = false, retryAfterMillis = null) else classify(reply)
+        when (reply) {
+            null -> Outcome.Fail(OutboxErrors.TIMEOUT, permanent = false, retryAfterMillis = null)
+            else -> deviceGone(frame, reply) ?: classify(reply)
+        }
     } catch (e: IOException) {
         SafeLogger.w(TAG, e) { "outbox send failed" }
         Outcome.Fail(OutboxErrors.IO, permanent = false, retryAfterMillis = null)
     }
 
+    /** One device of an account that is no longer linked must not fail the message for the others. */
+    private suspend fun deviceGone(frame: ClientFrame, reply: ServerFrame): Outcome? {
+        val forget = onDeviceGone ?: return null
+        if (!reply.hasError() || reply.error.code != ServerError.Code.UNKNOWN_RECIPIENT) return null
+        if (!frame.hasSend() || frame.send.recipientDevice == DeviceAddress.ALL_DEVICES) return null
+        val user = frame.send.recipient.toUlidOrNull()?.toString() ?: return null
+        withContext(dispatchers.io) { forget(DeviceAddress(user, frame.send.recipientDevice)) }
+        return Outcome.Fail(OutboxErrors.DEVICE_GONE, permanent = false, retryAfterMillis = 0L)
+    }
+
     private fun classify(reply: ServerFrame): Outcome {
         if (!reply.hasError()) {
-            return Outcome.Sent(reply.receipt.serverTs.takeIf { reply.hasReceipt() && it > 0 })
+            return Outcome.Sent(reply.receipt.serverTs.takeIf { reply.hasReceipt() && it > 0 }, reply.receipt.recipientDevices)
         }
         val error = reply.error
         val permanent = when (error.code) {

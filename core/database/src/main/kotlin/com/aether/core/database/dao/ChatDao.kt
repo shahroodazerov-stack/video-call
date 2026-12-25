@@ -7,6 +7,7 @@ import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
 import com.aether.core.common.id.Ulid
+import com.aether.core.database.entity.BroadcastMemberEntity
 import com.aether.core.database.entity.ChatEntity
 import com.aether.core.database.relation.ChatListItem
 import java.time.Instant
@@ -52,6 +53,24 @@ abstract class ChatDao {
             require(it.peerUserId == peerUserId) { "created chat must target $peerUserId" }
             insert(it)
         }
+
+    @Query("SELECT user_id FROM broadcast_members WHERE chat_id = :chatId ORDER BY user_id")
+    abstract suspend fun broadcastMembers(chatId: Ulid): List<String>
+
+    @Query("SELECT COUNT(*) FROM broadcast_members WHERE chat_id = :chatId")
+    abstract fun observeBroadcastSize(chatId: Ulid): Flow<Int>
+
+    @Query("DELETE FROM broadcast_members WHERE chat_id = :chatId")
+    protected abstract suspend fun clearBroadcastMembers(chatId: Ulid)
+
+    @Insert
+    protected abstract suspend fun insertBroadcastMembers(members: List<BroadcastMemberEntity>)
+
+    @Transaction
+    open suspend fun setBroadcastMembers(chatId: Ulid, userIds: Collection<String>) {
+        clearBroadcastMembers(chatId)
+        insertBroadcastMembers(userIds.distinct().map { BroadcastMemberEntity(chatId, it) })
+    }
 
     /**
      * Main chat list (or the Archive when [archived]); vault chats are included only when [includeLocked] (after

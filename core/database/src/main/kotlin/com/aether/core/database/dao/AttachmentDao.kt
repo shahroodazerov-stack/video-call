@@ -95,6 +95,15 @@ abstract class AttachmentDao {
     )
     abstract suspend fun localPathsOf(chatId: Ulid, minSizeBytes: Long): List<String>
 
+    /** Those of [paths] some attachment still shows: a forwarded message shares its files with the original. */
+    @Query(
+        """
+        SELECT local_path FROM attachments WHERE local_path IN (:paths)
+        UNION SELECT micro_preview_path FROM attachments WHERE micro_preview_path IN (:paths)
+        """,
+    )
+    abstract suspend fun pathsInUse(paths: List<String>): List<String>
+
     @Query(
         """
         SELECT m.chat_id AS chat_id, SUM(a.size_bytes) AS bytes, COUNT(*) AS files

@@ -183,6 +183,8 @@ data class MessageUiModel(
     val securityNotice: SecurityNoticeUi? = null,
     /** Stands in for a message that could not be decrypted and was asked for again. */
     val isPendingNotice: Boolean = false,
+    /** Deleted for everyone by a group admin, not by its author. */
+    val isRevokedByAdmin: Boolean = false,
 ) {
     val isForwarded: Boolean get() = forwardCount > 0
     val isFrequentlyForwarded: Boolean get() = forwardCount >= FREQUENT_FORWARD

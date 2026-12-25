@@ -24,6 +24,7 @@ fun NavGraphBuilder.homeGraph(navigator: AetherNavigator) {
                 onArchived = { navigator.navigate(AetherDestination.Archived) },
                 onNewChat = { navigator.navigate(AetherDestination.NewChat) },
                 onNewGroup = { navigator.navigate(AetherDestination.CreateGroup) },
+                onNewBroadcast = { navigator.navigate(AetherDestination.BroadcastList()) },
                 onNewChannel = { navigator.navigate(AetherDestination.CreateChannel) },
                 onNewCommunity = { navigator.navigate(AetherDestination.Communities) },
                 onCalls = { navigator.navigate(AetherDestination.CallHistory) },

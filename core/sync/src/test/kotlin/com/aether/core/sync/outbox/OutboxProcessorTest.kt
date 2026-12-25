@@ -26,10 +26,15 @@ import com.google.protobuf.ByteString
 import java.io.IOException
 import java.time.Instant
 import kotlin.random.Random
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -191,6 +196,31 @@ class OutboxProcessorTest {
     }
 
     @Test
+    fun aDeviceTheRelayNoLongerKnowsIsForgottenAndTheRestGoesOut() = runBlocking {
+        val chat = newChat()
+        val gone = mutableListOf<DeviceAddress>()
+        val accept = respond
+        val processor = OutboxProcessor(
+            transaction = TestTransactions(db),
+            outbox = db.outboxDao(),
+            messages = db.messageDao(),
+            hlc = HybridLogicalClock(clock),
+            sealer = PassThroughSealer(),
+            transport = { _, frame ->
+                if (gone.isEmpty()) serverFrame { error = serverError { code = ServerError.Code.UNKNOWN_RECIPIENT } } else accept(frame)
+            },
+            clock = clock,
+            dispatchers = SingleAetherDispatchers(Dispatchers.Unconfined),
+            onDeviceGone = { gone += it },
+        )
+        val bundle = fx.outgoing(chat.id, "hi")
+        processor.enqueueMessage(bundle, listOf(Fixtures.PEER), "hi".toByteArray())
+        processor.drain()
+        assertEquals(listOf(DeviceAddress(Fixtures.PEER, 1)), gone)
+        assertEquals(MessageStatus.SENT, db.messageDao().get(bundle.message.id)!!.status)
+    }
+
+    @Test
     fun aFullRecipientMailboxDefersOnlyThatMessageForTheServerHint() = runBlocking {
         val chat = newChat()
         val accept = respond
@@ -279,5 +309,81 @@ class OutboxProcessorTest {
         job.cancel()
         assertEquals(1, sent.size)
         assertEquals(OutboxPriority.P1_TEXT_MESSAGES, entry.priority)
+    }
+
+    @Test
+    fun aDeviceTheContactJustLinkedGetsTheMessageToo() = runBlocking {
+        val processor = OutboxProcessor(
+            transaction = TestTransactions(db),
+            outbox = db.outboxDao(),
+            messages = db.messageDao(),
+            hlc = HybridLogicalClock(clock),
+            sealer = { payload ->
+                SealResult.Sealed(
+                    listOf(
+                        encryptedMessage {
+                            id = payload.envelopeId.toByteString()
+                            recipient = Ulid.parse(payload.recipients.single()).toByteString()
+                            recipientDevice = maxOf(1, payload.onlyDevice)
+                            ciphertext = ByteString.copyFrom(payload.content)
+                        },
+                    ),
+                )
+            },
+            transport = { _, frame ->
+                sent += frame
+                serverFrame {
+                    receipt = serverReceipt {
+                        messageId = frame.send.id
+                        recipientDevices = 2
+                    }
+                }
+            },
+            clock = clock,
+            dispatchers = SingleAetherDispatchers(Dispatchers.Unconfined),
+            discoverDevices = { user, count -> if (count > 1) listOf(DeviceAddress(user, 2)) else emptyList() },
+        )
+        val bundle = fx.outgoing(newChat().id, "hello")
+        processor.enqueueMessage(bundle, listOf(Fixtures.PEER), "hello".toByteArray())
+        processor.drain()
+
+        assertEquals(listOf(1, 2), sent.map { it.send.recipientDevice })
+        val item = EnvelopeBurst.decode(sent.last().send.ciphertext.toByteArray()).single()
+        assertEquals(bundle.message.id, item.id)
+        assertEquals("hello", item.content.decodeToString())
+        assertEquals(0, processor.drain())
+    }
+
+    /** Found with two phones: a background flush replaced half way left the reply "sending" until the next app start. */
+    @Test
+    fun aFlushStoppedHalfWayLeavesItsMessageForTheNextPass() = runBlocking {
+        val sending = CompletableDeferred<Unit>()
+        var stuck = true
+        val processor = OutboxProcessor(
+            transaction = TestTransactions(db),
+            outbox = db.outboxDao(),
+            messages = db.messageDao(),
+            hlc = HybridLogicalClock(clock),
+            sealer = PassThroughSealer(),
+            transport = { _, frame ->
+                if (stuck) {
+                    sending.complete(Unit)
+                    awaitCancellation()
+                }
+                respond(frame)
+            },
+            clock = clock,
+            dispatchers = SingleAetherDispatchers(Dispatchers.Unconfined),
+        )
+        val bundle = fx.outgoing(newChat().id, "welcome back")
+        processor.enqueueMessage(bundle, listOf(Fixtures.PEER), "welcome back".toByteArray())
+
+        val flush = launch(Dispatchers.Default) { processor.drain() }
+        withTimeout(5_000) { sending.await() }
+        flush.cancelAndJoin()
+        stuck = false
+
+        assertEquals(1, processor.drain())
+        assertEquals(MessageStatus.SENT, db.messageDao().get(bundle.message.id)!!.status)
     }
 }

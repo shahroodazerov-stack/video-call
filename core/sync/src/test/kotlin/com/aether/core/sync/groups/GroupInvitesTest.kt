@@ -3,6 +3,7 @@ package com.aether.core.sync.groups
 import com.aether.core.common.id.Ulid
 import com.aether.core.database.model.GroupRole
 import com.aether.core.database.model.MemberStatus
+import com.aether.core.database.prefs.AudienceRule
 import com.aether.core.proto.WireIds.toByteString
 import com.aether.core.proto.wire.content
 import com.aether.core.proto.wire.mention
@@ -60,6 +61,37 @@ class GroupInvitesTest {
         net.deliverAll()
         assertNotNull(dave.db.messageDao().get(msg))
         assertEquals(AdminAction.JOIN_APPROVED, alice.groups.observeAdminLog(id).first().first().action)
+    }
+
+    @Test
+    fun `who may add me to groups is respected, and an invite I used always works`() = runBlocking<Unit> {
+        val tablet = net.device("dave-tablet", userId = dave.userId, deviceId = 2)
+        dave.groupAdds = AudienceRule.MyContacts
+        val id = newGroup()
+        suspend fun aliceIsContact(value: Boolean) = dave.db.userDao().run { upsert(get(alice.userId)!!.copy(isContact = value)) }
+        aliceIsContact(false)
+        alice.groups.addMembers(id, listOf(dave.userId))
+        net.deliverAll()
+        listOf(alice, bob, carol, tablet).forEach { assertEquals(MemberStatus.LEFT, it.db.groupDao().member(id, dave.userId)?.status) }
+        assertNull(dave.db.groupDao().get(id))
+
+        tablet.invites.requestToJoin(alice.invites.resetLink(id))
+        net.deliverAll()
+        listOf(alice, bob, dave, tablet).forEach { assertEquals(MemberStatus.ACTIVE, it.db.groupDao().member(id, dave.userId)?.status) }
+
+        aliceIsContact(true)
+        val second = alice.groups.createGroup(NewGroup("Band", null, listOf(dave.userId)))
+        net.deliverAll()
+        assertEquals(MemberStatus.ACTIVE, dave.db.groupDao().member(second, dave.userId)?.status)
+    }
+
+    @Test
+    fun `a group with nobody else in it reaches my other devices`() = runBlocking<Unit> {
+        val tablet = net.device("alice-tablet", userId = alice.userId, deviceId = 2)
+        net.connectAll()
+        val id = alice.groups.createGroup(NewGroup("Notes", null, emptyList()))
+        net.deliverAll()
+        assertEquals(GroupRole.OWNER, tablet.db.groupDao().member(id, alice.userId)?.role)
     }
 
     @Test
