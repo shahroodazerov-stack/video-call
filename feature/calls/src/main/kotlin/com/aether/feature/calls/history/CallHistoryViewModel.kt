@@ -17,8 +17,8 @@ import com.aether.core.database.model.CallType
 import com.aether.core.database.relation.CallLogWithPeer
 import com.aether.core.webrtc.history.CallQualityGrade
 import com.aether.core.webrtc.pip.CallBannerModel
+import com.aether.core.webrtc.pip.OngoingCallBanner
 import com.aether.core.webrtc.session.CallDirectionKind
-import com.aether.core.webrtc.session.CallPhase
 import com.aether.feature.calls.engine.CallHistorySource
 import com.aether.feature.calls.engine.OneToOneCallEngine
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -30,7 +30,6 @@ import java.util.Locale
 import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -40,7 +39,6 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
@@ -83,6 +81,7 @@ class CallHistoryViewModel @Inject constructor(
     private val engine: OneToOneCallEngine,
     private val clock: Clock,
     private val dispatchers: AetherDispatchers,
+    ongoing: OngoingCallBanner,
 ) : ViewModel() {
     private val _filter = MutableStateFlow(HistoryFilter.ALL)
     val filter: StateFlow<HistoryFilter> = _filter.asStateFlow()
@@ -100,19 +99,8 @@ class CallHistoryViewModel @Inject constructor(
         }.flow.map { paging -> paging.map { row(it, clock.nowMillis()) } }
     }.cachedIn(viewModelScope + dispatchers.default) // rows format dates: keep that off the main thread
 
-    val banner: StateFlow<CallBannerModel?> = engine.state.flatMapLatest { call ->
-        if (call == null) {
-            flowOf<CallBannerModel?>(null)
-        } else {
-            flow<CallBannerModel?> {
-                while (true) {
-                    emit(CallBannerModel.of(call, clock.nowMillis()))
-                    if (call.phase != CallPhase.CONNECTED) break
-                    delay(TICK_MS)
-                }
-            }
-        }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), null)
+    val banner: StateFlow<CallBannerModel?> = ongoing.banner
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), null)
 
     init {
         viewModelScope.launch { source.markAllRead() }
@@ -135,7 +123,6 @@ class CallHistoryViewModel @Inject constructor(
     companion object {
         private const val PAGE_SIZE = 40
         private const val STOP_TIMEOUT_MS = 5_000L
-        private const val TICK_MS = 1_000L
         private const val CALL_START_TIMEOUT_MS = 10_000L
 
         fun row(

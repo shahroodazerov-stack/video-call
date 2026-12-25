@@ -70,6 +70,11 @@ class FakePeerSession(val config: PeerSessionConfig) : PeerSession {
         micEnabled = enabled
     }
 
+    var playing = true
+    override fun setPlaybackEnabled(enabled: Boolean) {
+        playing = enabled
+    }
+
     override suspend fun setCameraEnabled(enabled: Boolean): Boolean {
         cameraOn = enabled
         return true

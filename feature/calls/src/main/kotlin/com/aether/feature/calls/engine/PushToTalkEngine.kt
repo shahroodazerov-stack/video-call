@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.StateFlow
 /** Walkie-talkie channel of Phase 158 as the PTT screen sees it; production is [ControllerPushToTalkEngine]. */
 interface PushToTalkEngine {
     val state: StateFlow<PttUiState>
-    fun join(roomId: ByteArray)
+    fun join(room: PushToTalkRoom)
     fun press()
     fun release()
     fun leave()
@@ -17,8 +17,8 @@ interface PushToTalkEngine {
 class ControllerPushToTalkEngine @Inject constructor(private val controller: PushToTalkController) : PushToTalkEngine {
     override val state: StateFlow<PttUiState> = controller.state
 
-    override fun join(roomId: ByteArray) {
-        controller.join(roomId)
+    override fun join(room: PushToTalkRoom) {
+        controller.join(room.id, room.members)
     }
 
     override fun press() {

@@ -2,12 +2,16 @@ package com.aether.core.webrtc.pip
 
 import app.cash.turbine.test
 import com.aether.core.common.time.FakeClock
+import com.aether.core.webrtc.group.GroupCallPhase
+import com.aether.core.webrtc.group.GroupCallState
 import com.aether.core.webrtc.notification.CallIntents
 import com.aether.core.webrtc.session.CallDirectionKind
 import com.aether.core.webrtc.session.CallPeer
 import com.aether.core.webrtc.session.CallPhase
 import com.aether.core.webrtc.session.CallUiState
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -62,6 +66,14 @@ class PipAndBannerTest {
         assertTrue(live.pulsing)
         assertFalse(CallBannerModel.of(state(CallPhase.ON_HOLD), 0)!!.pulsing)
         assertEquals("1:01:01", CallBannerModel.elapsed(3_661_000))
+    }
+
+    @Test
+    fun `banner also leads back to a group call`() = runTest {
+        val group = GroupCallState("aa", GroupCallPhase.CONNECTED, title = "Design crew", connectedAtMillis = 0)
+        val banner = OngoingCallBanner(flowOf(null), FakeClock(startMillis = 5_000), flowOf(group)).banner.first()!!
+        assertEquals(listOf("aa", "Design crew", "0:05"), listOf(banner.callId, banner.peerName, banner.status))
+        assertNull(CallBannerModel.of(group.copy(phase = GroupCallPhase.ENDED), 0))
     }
 
     @Test

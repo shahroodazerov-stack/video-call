@@ -350,12 +350,57 @@ class CallSessionControllerTest {
         runCurrent()
         assertEquals(CallPhase.ON_HOLD, c.state.value.phase)
         assertFalse(factory.last.micEnabled)
+        assertFalse(factory.last.playing)
+        c.toggleMute()
+        c.toggleMute()
+        runCurrent()
+        assertFalse(factory.last.micEnabled, "unmuting must not open the microphone of a held call")
         c.setHeld(false)
         runCurrent()
         assertEquals(CallPhase.CONNECTED, c.state.value.phase)
         assertTrue(factory.last.micEnabled)
+        assertTrue(factory.last.playing)
         c.hangUp()
         runCurrent()
+    }
+
+    @Test
+    fun `a connection lost on hold still ends the call once resumed`() = callTest {
+        val c = connectOutgoing(video = false)
+        c.setHeld(true)
+        runCurrent()
+        factory.last.events.tryEmit(PeerEvent.IceState(IceLinkState.FAILED))
+        runCurrent()
+        assertEquals(CallPhase.ON_HOLD, c.state.value.phase)
+        c.setHeld(false)
+        runCurrent()
+        assertEquals(CallPhase.RECONNECTING, c.state.value.phase)
+        advanceTimeBy(CallTimeouts().reconnectMs + 1)
+        runCurrent()
+        assertEquals(CallEndReason.FAILED, c.state.value.endReason)
+    }
+
+    @Test
+    fun `holding an unanswered call leaves it ringing`() = callTest {
+        val c = controller(CallDirectionKind.OUTGOING, video = false)
+        c.start()
+        c.setHeld(true)
+        runCurrent()
+        assertEquals(CallPhase.CALLING, c.state.value.phase)
+    }
+
+    @Test
+    fun `the peer's hold and camera survive a reconnect`() = callTest {
+        val c = connectOutgoing(video = true)
+        val events = factory.last.events
+        events.tryEmit(PeerEvent.DataReceived(CallControlMessage.Held(true).encode()))
+        events.tryEmit(PeerEvent.DataReceived(CallControlMessage.CameraOn(false).encode()))
+        events.tryEmit(PeerEvent.IceState(IceLinkState.DISCONNECTED))
+        events.tryEmit(PeerEvent.IceState(IceLinkState.CONNECTED))
+        runCurrent()
+        assertEquals(CallPhase.CONNECTED, c.state.value.phase)
+        assertTrue(c.state.value.remoteOnHold)
+        assertFalse(c.state.value.remoteVideoActive, "a camera the peer turned off stays off")
     }
 
     @Test

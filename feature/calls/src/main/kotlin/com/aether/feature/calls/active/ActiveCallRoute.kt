@@ -44,6 +44,8 @@ import dagger.hilt.android.EntryPointAccessors
 fun ActiveCallRoute(
     onFinished: () -> Unit,
     outgoing: OutgoingCall? = null,
+    /** The user already pressed Answer (in the notification): pick up as soon as the call is known. */
+    answer: Boolean = false,
     viewModel: ActiveCallViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
@@ -58,12 +60,22 @@ fun ActiveCallRoute(
     CallScreenVisibility(inPip) { platform.ongoingCallBanner().setCallScreenVisible(it) }
 
     LaunchedEffect(outgoing) {
-        if (outgoing != null) permissions.withPermissions(outgoing.video) { video -> viewModel.startOutgoing(outgoing.peerUserId, video) }
+        if (outgoing != null) {
+            permissions.withPermissions(outgoing.video, bluetooth = true) { video ->
+                viewModel.startOutgoing(outgoing.peerUserId, video)
+            }
+        }
     }
+    val ringing = state.call?.takeIf { it.incoming }
+    LaunchedEffect(answer, ringing?.callId) {
+        if (answer && ringing != null) permissions.withPermissions(ringing.videoCall) { video -> viewModel.answer(video) }
+    }
+    CallWindow(watched = state.call?.watched() == true, atTheEar = state.call?.atTheEar() == true)
     LaunchedEffect(state.finished) { if (state.finished) onFinished() }
 
     var shareDialog by rememberSaveable { mutableStateOf(false) }
     var watchOpen by rememberSaveable { mutableStateOf(false) }
+    var addOpen by rememberSaveable { mutableStateOf(false) }
     val share = rememberScreenShareLauncher(viewModel::startScreenShare)
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) viewModel.openWatchMedia(uri)
@@ -108,6 +120,7 @@ fun ActiveCallRoute(
             onShareScreen = { if (call.screenSharing) viewModel.stopScreenShare() else shareDialog = true },
             onStopSharing = viewModel::stopScreenShare,
             onWatchTogether = { watchOpen = true },
+            onAddPerson = { addOpen = true },
         ),
         watchPanel = if (showWatch) {
             { modifier ->
@@ -127,6 +140,7 @@ fun ActiveCallRoute(
             null
         },
     )
+    if (addOpen) AddPersonDialog(onAdd = viewModel::addPerson, onDismiss = { addOpen = false })
     if (shareDialog) {
         ScreenShareDialog(
             onDismiss = { shareDialog = false },
@@ -144,7 +158,7 @@ class OutgoingCall(val peerUserId: ByteArray, val video: Boolean)
 
 /** The in-app ongoing-call banner hides while this screen is in the foreground and not shrunk into PiP. */
 @Composable
-private fun CallScreenVisibility(inPip: Boolean, report: (Boolean) -> Unit) {
+internal fun CallScreenVisibility(inPip: Boolean, report: (Boolean) -> Unit) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle, inPip) {
         val observer = LifecycleEventObserver { _, _ -> report(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && !inPip) }

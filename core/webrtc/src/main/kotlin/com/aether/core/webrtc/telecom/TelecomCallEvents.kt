@@ -1,7 +1,17 @@
 package com.aether.core.webrtc.telecom
 
+import com.aether.core.webrtc.audio.AudioRoute
+
 /** System audio endpoint reported by Telecom (earpiece, speaker, wired headset, Bluetooth, streaming/watch). */
 enum class TelecomAudioEndpoint { EARPIECE, SPEAKER, WIRED_HEADSET, BLUETOOTH, STREAMING, UNKNOWN }
+
+internal val AudioRoute.endpoint: TelecomAudioEndpoint
+    get() = when (this) {
+        AudioRoute.EARPIECE -> TelecomAudioEndpoint.EARPIECE
+        AudioRoute.SPEAKER -> TelecomAudioEndpoint.SPEAKER
+        AudioRoute.WIRED_HEADSET -> TelecomAudioEndpoint.WIRED_HEADSET
+        AudioRoute.BLUETOOTH -> TelecomAudioEndpoint.BLUETOOTH
+    }
 
 /**
  * User/system actions that reach Aether through Android Telecom: the system in-call UI, Bluetooth/car-kit/headset
