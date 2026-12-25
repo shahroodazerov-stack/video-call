@@ -19,7 +19,7 @@
       "web": "one-time code sent to the number; accounts with a two-step PIN must delete in the app"
     },
     "server_data_deleted": ["account", "devices_and_push_endpoints", "prekeys_and_identity_keys", "undelivered_mailbox", "passkeys", "registration_lock", "username", "discovery_entry", "history_transfer_chunks", "uploaded_media", "backups"],
-    "retained_after_deletion": ["account_deletions: random account id, channel, time"],
+    "retained_after_deletion": ["account_deletions: random account id, channel, time", "user_reports: until the moderation retention period ends"],
     "local_data_wiped": ["keystore_keys", "database", "preferences", "caches", "media_files"],
     "deletable_in_app": ["account", "username", "passkeys", "registration_lock", "push_endpoint", "linked_devices"]
   },
@@ -40,6 +40,19 @@
         "backend/migrations/0002_auth_state.sql",
         "backend/internal/auth/phone.go"
       ]
+    },
+    {
+      "play_category": "messages",
+      "play_type": "other_in_app_messages",
+      "collected": true,
+      "shared": false,
+      "optional": true,
+      "ephemeral": false,
+      "purposes": ["fraud_prevention_security_and_compliance"],
+      "stored_as": "user reports: reason, note, up to 5 message texts the reporter chose to disclose, both account ids; deleted 90 days after closing, child safety reports kept",
+      "plaintext_retained": true,
+      "service_providers": [],
+      "evidence": ["backend/internal/moderation/moderation.go"]
     },
     {
       "play_category": "personal_info",
@@ -73,7 +86,7 @@
     }
   ],
   "not_collected": [
-    {"data": "messages", "reason": "end_to_end_encrypted", "server_form": "opaque envelope, deleted on ack, max 30 days"},
+    {"data": "messages", "reason": "end_to_end_encrypted", "server_form": "opaque envelope, deleted on ack, max 30 days", "note": "except messages a user attaches to a report, declared above"},
     {"data": "photos_videos_files_audio", "reason": "end_to_end_encrypted", "server_form": "opaque blob, 30-day retention"},
     {"data": "call_media", "reason": "end_to_end_encrypted_sframe", "server_form": "forwarded, not stored", "note": "call signalling metadata is not end-to-end encrypted (G15)"},
     {"data": "profile_name_avatar_about", "reason": "client_encrypted_profile", "server_form": "users.encrypted_profile"},

@@ -47,7 +47,8 @@ class DiagnosticsViewModelTest {
         assertEquals(report.id, item.id)
         assertEquals("IllegalStateException", item.exceptionType)
         assertEquals(store.list().single().json, item.json)
-        assertFalse(item.json.contains("555"))
+        // The random id can hold any digits.
+        assertFalse(item.json.replace(item.id, "").contains("555"))
 
         vm.inspect(item.id)
         assertEquals(item, vm.state.value.inspecting)

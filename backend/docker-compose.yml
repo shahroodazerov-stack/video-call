@@ -109,7 +109,7 @@ services:
     ports:
       - "3478:3478/udp"
       - "3478:3478/tcp"
-      - "443:443/tcp"
+      - "${AETHER_TURN_TLS_PORT:-443}:443/tcp"
       - "49160-49200:49160-49200/udp"
     volumes:
       - ./coturn/turnserver.conf:/etc/coturn/turnserver.conf:ro

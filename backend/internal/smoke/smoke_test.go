@@ -1,6 +1,7 @@
 package smoke
 
 import (
+	"cmp"
 	"context"
 	"crypto/ecdh"
 	"crypto/rand"
@@ -30,11 +31,12 @@ func TestSmokeAgainstInProcessGateway(t *testing.T) {
 		t.Fatal("smoke failed")
 	}
 	for _, s := range report.Steps {
-		if s.Status != Pass {
+		// The Go gateway takes no user reports.
+		if want := map[string]Status{"report a user": Skip}[s.Name]; s.Status != cmp.Or(want, Pass) {
 			t.Errorf("%s: %s", s.Name, s.Status)
 		}
 	}
-	if len(report.Steps) != 10 {
+	if len(report.Steps) != 11 {
 		t.Fatalf("%d steps ran", len(report.Steps))
 	}
 }
