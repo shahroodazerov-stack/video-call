@@ -146,7 +146,7 @@ class WebRtcPeerSession(
             if (iceRestart) mandatory.add(MediaConstraints.KeyValuePair("IceRestart", "true"))
         }
         val offer = awaitCreate { pc.createOffer(it, constraints) }
-        val munged = munger.munge(offer.description, opus, SdpMunger.Role.OFFER, videoBandwidthKbps = videoCapKbps())
+        val munged = munger.munge(offer.description, opus, SdpMunger.Role.OFFER)
         awaitSet { pc.setLocalDescription(it, SessionDescription(SessionDescription.Type.OFFER, munged)) }
         return munged
     }
@@ -154,7 +154,7 @@ class WebRtcPeerSession(
     override suspend fun createAnswer(withVideo: Boolean): String {
         ensureVideo(withVideo)
         val answer = awaitCreate { pc.createAnswer(it, MediaConstraints()) }
-        val munged = munger.munge(answer.description, opus, SdpMunger.Role.ANSWER, videoBandwidthKbps = videoCapKbps())
+        val munged = munger.munge(answer.description, opus, SdpMunger.Role.ANSWER)
         awaitSet { pc.setLocalDescription(it, SessionDescription(SessionDescription.Type.ANSWER, munged)) }
         return munged
     }
@@ -380,12 +380,6 @@ class WebRtcPeerSession(
         sender.applyVideoPlan(effective)
     }
 
-    private fun videoCapKbps(): Int? = when (profile) {
-        CallNetworkProfile.CONSTRAINED_3G -> CAP_3G_KBPS
-        CallNetworkProfile.SURVIVAL_2G, CallNetworkProfile.OFFLINE -> CAP_2G_KBPS
-        else -> null
-    }
-
     private fun stopCamera() {
         val capturer = camera ?: return
         try {
@@ -471,8 +465,6 @@ class WebRtcPeerSession(
         const val SCREEN_THREAD = "AetherScreen"
         const val SCREEN_TRACK_ID = "aether-screen"
         const val MICROS = 1_000.0
-        const val CAP_3G_KBPS = 250
-        const val CAP_2G_KBPS = 30
         const val MIN_W = 640
         const val MIN_H = 360
         const val MIN_FPS = 15
