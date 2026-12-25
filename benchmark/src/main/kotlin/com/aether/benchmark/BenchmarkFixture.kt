@@ -116,7 +116,7 @@ fun MacrobenchmarkScope.scrollHome() {
 /**
  * Opens a pinned fixture conversation from Home and waits for its timeline. Pinned chats sit at the top of the list,
  * which [scrollHome]'s flings do not always return to exactly, so the list is flung up until the row is on screen and
- * its centre, where the tap lands, is clear of the top bar drawn over the list.
+ * clear of the top bar: a tap on a covered row lands on the bar.
  */
 fun MacrobenchmarkScope.openChat(chatId: String) {
     val row = "home-row-$chatId"
@@ -131,9 +131,9 @@ fun MacrobenchmarkScope.openChat(chatId: String) {
 }
 
 private fun MacrobenchmarkScope.isTappable(row: String): Boolean {
-    val centre = device.findObject(By.res(row))?.visibleCenter ?: return false
-    val bar = device.findObject(By.res(HOME_TOP_BAR)) ?: return true
-    return centre.y > bar.visibleBounds.bottom
+    val center = device.findObject(By.res(row))?.visibleCenter ?: return false
+    val barBottom = device.findObject(By.res(HOME_TOP_BAR))?.visibleBounds?.bottom ?: 0
+    return center.y > barBottom
 }
 
 /** The timeline is reverse-laid-out (newest at the bottom): flinging UP reveals older messages and pages them in. */

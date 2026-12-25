@@ -26,6 +26,7 @@ import com.aether.core.sync.chat.PreparedAttachment
 import com.aether.core.sync.discovery.AddContactResult
 import com.aether.core.sync.groups.NewGroup
 import com.aether.core.webrtc.group.GroupCallPhase
+import com.aether.core.webrtc.group.TileViewport
 import com.aether.core.webrtc.session.CallPhase
 import com.aether.core.webrtc.session.CallUiState
 import com.aether.feature.settings.backup.BackupOutcome
@@ -63,6 +64,7 @@ import org.junit.runner.RunWith
 class TwoPhonesTest {
     @get:Rule
     val permissions: GrantPermissionRule = GrantPermissionRule.grant(
+        Manifest.permission.CAMERA,
         Manifest.permission.RECORD_AUDIO,
         Manifest.permission.POST_NOTIFICATIONS,
     )
@@ -143,7 +145,7 @@ class TwoPhonesTest {
             // Nobody may leave before the other one has heard them too, so whoever hears raises a hand.
             withTimeout(STEP_MS) {
                 while (!call.state.value.participants.all { it.handRaised }) {
-                    sound = inboundAudio(call.room)
+                    sound = inbound(call.room, "audio")
                     // Audio that came out of the decoder. Packets we have no key for are dropped before it.
                     if ((sound["jitterBufferEmittedCount"] as? Number ?: 0).toLong() > 0) call.interactions.setHandRaised(true)
                     delay(POLL_MS)
@@ -154,13 +156,30 @@ class TwoPhonesTest {
         }
         // Our hand may still be on its way.
         delay(SETTLE_MS)
+
+        // Cameras on. Whoever has decoded the other's picture takes the hand down again.
+        call.setCameraEnabled(true)
+        call.setVisibleTiles(call.state.value.participants.filterNot { it.isLocal }.map { TileViewport(it.id, 320, 240) })
+        var picture = emptyMap<String, Any?>()
+        try {
+            withTimeout(STEP_MS) {
+                while (call.state.value.participants.any { it.handRaised }) {
+                    picture = inbound(call.room, "video")
+                    if ((picture["framesDecoded"] as? Number ?: 0).toLong() > 0) call.interactions.setHandRaised(false)
+                    delay(POLL_MS)
+                }
+            }
+        } catch (e: TimeoutCancellationException) {
+            throw AssertionError("$role: not both saw each other: ${call.state.value.participants}, picture here: $picture", e)
+        }
+        delay(SETTLE_MS)
         app.groupCalls().leave()
     }
 
-    private suspend fun inboundAudio(room: Room): Map<String, Any?> {
+    private suspend fun inbound(room: Room, kind: String): Map<String, Any?> {
         val report = CompletableDeferred<RTCStatsReport>()
         room.getSubscriberRTCStats { report.complete(it) }
-        return report.await().statsMap.values.firstOrNull { it.type == "inbound-rtp" }?.members.orEmpty()
+        return report.await().statsMap.values.firstOrNull { it.type == "inbound-rtp" && it.members["kind"] == kind }?.members.orEmpty()
     }
 
     /** Only one phone's app is running: a message and a call that nobody answers. */

@@ -10,7 +10,6 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/binary"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -18,6 +17,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/aether/backend/internal/webhook"
 )
 
 var (
@@ -79,10 +80,8 @@ func (w WebhookSender) Send(ctx context.Context, e164, code string, ttl time.Dur
 	if err != nil {
 		return err
 	}
-	mac := hmac.New(sha256.New, w.Secret)
-	mac.Write(body)
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("X-Aether-Signature", hex.EncodeToString(mac.Sum(nil)))
+	req.Header.Set(webhook.Header, webhook.Sign(w.Secret, body))
 	client := w.Client
 	if client == nil {
 		client = &http.Client{Timeout: 5 * time.Second}
