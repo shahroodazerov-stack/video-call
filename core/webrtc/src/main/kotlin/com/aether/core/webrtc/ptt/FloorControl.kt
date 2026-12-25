@@ -105,9 +105,16 @@ class FloorControl(
         val current = state
         return when (message) {
             is FloorMessage.Take -> onTake(from, message, current, nowMillis)
-            is FloorMessage.Keepalive -> {
-                if (current.holder == from && message.term == current.term) lastHeardMillis = nowMillis
-                FloorEffect()
+            is FloorMessage.Keepalive -> when {
+                // Someone was talking before we joined, or we lost touch with them and freed the floor too early.
+                message.term > current.term || (message.term == current.term && current.holder == null) -> {
+                    grant(from, message.term, nowMillis, nowMillis)
+                    if (current.heldBy(localId)) FloorEffect(transmit = false) else FloorEffect()
+                }
+                else -> {
+                    if (current.holder == from && message.term == current.term) lastHeardMillis = nowMillis
+                    FloorEffect()
+                }
             }
             is FloorMessage.Release -> {
                 if (current.holder == from && message.term == current.term) {

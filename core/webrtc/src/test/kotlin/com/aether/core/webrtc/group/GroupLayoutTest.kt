@@ -127,5 +127,12 @@ class GroupLayoutTest {
         interactions.setHandRaised(true)
         assertTrue(interactions.handRaised.value)
         assertEquals("me" to true, hands.last())
+        val before = sent.size
+        advanceTimeBy(GroupCallInteractions.HAND_REPEAT_MS + 1)
+        assertEquals(before + 1, sent.size, "whoever joins later learns of the raised hand")
+        interactions.setHandRaised(false)
+        advanceTimeBy(GroupCallInteractions.HAND_REPEAT_MS * 2)
+        assertEquals(before + 2, sent.size)
+        assertEquals(CallInteraction.HandRaise(false), CallInteraction.decode(sent.last()))
     }
 }
