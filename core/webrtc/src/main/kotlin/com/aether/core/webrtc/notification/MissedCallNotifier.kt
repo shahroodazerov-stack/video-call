@@ -1,0 +1,50 @@
+package com.aether.core.webrtc.notification
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import com.aether.core.webrtc.R
+import com.aether.core.webrtc.session.CallDirectionKind
+import com.aether.core.webrtc.session.CallEndReason
+import com.aether.core.webrtc.session.CallLifecycleListener
+import com.aether.core.webrtc.session.EndedCall
+import dagger.hilt.android.qualifiers.ApplicationContext
+import javax.inject.Inject
+
+/** Leaves "Missed call" behind for a call that rang, or should have, and was not taken on any device. */
+class MissedCallNotifier @Inject constructor(@ApplicationContext private val context: Context) : CallLifecycleListener {
+    override fun onCallEnded(call: EndedCall) {
+        if (call.direction != CallDirectionKind.INCOMING || call.reason != CallEndReason.MISSED) return
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        manager.createNotificationChannel(NotificationChannel(CHANNEL, "Missed calls", NotificationManager.IMPORTANCE_DEFAULT))
+        val kind = when {
+            call.group -> "Missed group call"
+            call.video -> "Missed video call"
+            else -> "Missed voice call"
+        }
+        val builder = Notification.Builder(context, CHANNEL)
+            .setSmallIcon(R.drawable.ic_call_aether)
+            .setContentTitle(kind)
+            .setContentText(call.peer.displayName)
+            .setCategory(Notification.CATEGORY_MISSED_CALL)
+            // A lock screen that hides private content shows that a call was missed, not from whom.
+            .setVisibility(Notification.VISIBILITY_PRIVATE)
+            .setPublicVersion(
+                Notification.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_call_aether).setContentTitle(kind).build(),
+            )
+            .setWhen(call.endedAtMillis)
+            .setShowWhen(true)
+            .setAutoCancel(true)
+        context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
+            builder.setContentIntent(PendingIntent.getActivity(context, 0, it, PendingIntent.FLAG_IMMUTABLE))
+        }
+        manager.notify(call.callId, ID, builder.build())
+    }
+
+    companion object {
+        const val CHANNEL = "aether_calls_missed"
+        const val ID = 0xCA12
+    }
+}
