@@ -3,6 +3,7 @@ package com.aether.app.debug
 import com.aether.core.common.id.UlidGenerator
 import com.aether.core.database.dao.CallLogDao
 import com.aether.core.database.dao.ChatDao
+import com.aether.core.database.dao.GroupDao
 import com.aether.core.database.dao.MessageDao
 import com.aether.core.media.transfer.download.ResumableMediaDownloader
 import com.aether.core.media.transfer.upload.MediaUploadScheduler
@@ -37,6 +38,8 @@ interface TwoPhonesAccess {
     fun directory(): ContactDirectory
 
     fun chatDao(): ChatDao
+
+    fun groupDao(): GroupDao
 
     fun messageDao(): MessageDao
 
