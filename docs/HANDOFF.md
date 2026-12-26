@@ -12,7 +12,7 @@
 |---|---|
 | Phases complete & verified | **200 / 200**, tagged `v1.0.0-rc1`. Every phase has a ledger row with its commit hash (`scripts/ledger_backfill.sh`). Release report: [`docs/RELEASE_v1.0.0-rc1.md`](RELEASE_v1.0.0-rc1.md). |
 | Phases remaining | **0**. Follow-up work is the open gaps in §5 and §6. Not ready for release: see *Before launch* in §6. |
-| Last checked | `main` at `c75c1f4` (includes pull requests 16 and 18–22); CI results are those of `a8b0b3d` (pull requests 1–14). Android CI, two phones, release build, security audit, Compose stability and performance passed on that commit. Nothing has been run on a physical phone or against live provider accounts. |
+| Last checked | `main` at `abc4bae` (includes pull requests up to 43). Android CI, two phones and release build passed on `9b4cda1`; security audit, Compose stability and two phones passed on `abc4bae`. **Performance is failing** (last finished run `906e8cd`): the static battery audit rejects a wake lock taken without a timeout in `CallDeviceFeedback.kt`. Nothing has been run on a physical phone or against live provider accounts. |
 | Installable app | Yes. `:app` has the full Hilt graph and one `AetherNavHost` over every `AetherDestination`. `LaunchSmokeTest` (fresh install → onboarding) passes on the CI API 34 emulator. |
 | CI | Ten workflows in `.github/workflows/`. `android.yml` builds, lints and unit-tests every module including `:app`, and runs the device tests on emulators. `two-phones.yml` runs two app installs on two emulators against the Rust gateway (texting, voice and video calls, a weak link, groups, media, backup restore, a linked device). |
 | Production gateway | `backend-rs/`: the pure-Rust gateway, everything a phone talks to. Configuration, limits, metrics, backups and measured costs (container measurements, not the target box): [`backend-rs/README.md`](../backend-rs/README.md). A standby that takes over with a witness box, or that an operator promotes: [`backend-rs/docs/REPLICATION.md`](../backend-rs/docs/REPLICATION.md). |
@@ -21,6 +21,7 @@
 | Since 1.0 (calls) | Hang-up, hold, headsets and lock-screen ringing; group call ringing, late joiners and re-keying; adding a person, call links, raised hands; video and voice recovery after a weak connection (ledger RC01–RC24). |
 | Since 1.0 (messaging) | Broadcast lists, admin delete, communities, channel media, linked-device hand-over, delivery fixes (R201–R211). |
 | Since 1.0 (safety and release) | Reporting a person, moderation and suspension, Android 16 target, release baseline profiles, translations of the five shipped languages (R301–R310, R160–R165, R401–R407). |
+| Since 1.0 (recent) | Call waiting, missed-call notifications, ringing and busy tones; app lock; message info, search in chat, @mentions, private replies, auto-download settings; translated call screens and notifications (not yet reviewed by native speakers). |
 | Branches | Verified work lands on the integration branch through `wave/*` branches, one per work package. The old `handoff/wip-*` snapshots are superseded: everything they contained has been rebuilt, tested and committed as `phase-NNN` work. Do not merge them. |
 
 ### What is done
@@ -150,7 +151,7 @@ Status of every gap raised during the build. Closed gaps name the phase and the 
 
 1. **Privacy policy:** fill in the blanks in `store/PRIVACY_POLICY.md` (a signed release is refused while it has any), publish it and set `aether.privacyPolicyUrl`.
 2. **Operator accounts and settings**, none of them exercised live: a Firebase project (push), Twilio (SMS), a domain with a certificate, a LiveKit server (group calls and call links), a release signing key, certificate pins (G14).
-3. **Real phones, untested:** push to a sleeping phone, ringing on a locked phone (tested on emulators only), battery drain, call quality on a poor network (G16, G17).
+3. **Real phones, untested:** push to a sleeping phone, ringing on a locked phone (tested on emulators only), Bluetooth headsets, call waiting, app lock, battery drain, call quality on a poor network (G16, G17).
 
 The repository is public and has no licence file: the owner decides both.
 
