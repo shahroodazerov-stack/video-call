@@ -145,4 +145,6 @@
     <string name="home_requests_title">Message requests</string>
     <string name="home_requests_explainer">People who aren\'t in your contacts. They can\'t see that you read their messages until you accept.</string>
     <string name="home_requests_empty">No message requests.</string>
+    <string name="home_starred">Starred messages</string>
+    <string name="home_linked_devices">Linked devices</string>
 </resources>

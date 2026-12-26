@@ -147,4 +147,6 @@
     <string name="home_requests_title">Demandes de message</string>
     <string name="home_requests_explainer">Personnes absentes de vos contacts. Elles ne voient pas que vous avez lu leurs messages tant que vous n’avez pas accepté.</string>
     <string name="home_requests_empty">Aucune demande de message.</string>
+    <string name="home_starred">Messages importants</string>
+    <string name="home_linked_devices">Appareils connectés</string>
 </resources>

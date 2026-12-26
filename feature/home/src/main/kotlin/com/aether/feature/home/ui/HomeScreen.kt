@@ -84,6 +84,8 @@ object HomeTestTags {
     const val ALL_STORIES = "home-all-stories"
     const val NEW_GROUP = "home-new-group"
     const val NEW_BROADCAST = "home-new-broadcast"
+    const val STARRED = "home-starred"
+    const val LINKED_DEVICES = "home-linked-devices"
     const val NEW_CHANNEL = "home-new-channel"
     const val NEW_COMMUNITY = "home-new-community"
     const val NEW_CONTACT = "home-new-contact"
@@ -140,6 +142,8 @@ class HomeActions(
     val onNewChat: () -> Unit = {},
     val onNewGroup: () -> Unit = {},
     val onNewBroadcast: () -> Unit = {},
+    val onStarred: () -> Unit = {},
+    val onLinkedDevices: () -> Unit = {},
     val onNewChannel: () -> Unit = {},
     val onNewCommunity: () -> Unit = {},
     val onCalls: () -> Unit = {},
@@ -380,6 +384,8 @@ private fun NewMenu(actions: HomeActions) {
                 Triple(R.string.home_new_channel, HomeTestTags.NEW_CHANNEL, actions.onNewChannel),
                 Triple(R.string.home_new_community, HomeTestTags.NEW_COMMUNITY, actions.onNewCommunity),
                 Triple(R.string.home_add_contact, HomeTestTags.NEW_CONTACT, actions.onAddContact),
+                Triple(R.string.home_starred, HomeTestTags.STARRED, actions.onStarred),
+                Triple(R.string.home_linked_devices, HomeTestTags.LINKED_DEVICES, actions.onLinkedDevices),
             ).forEach { (label, tag, action) ->
                 DropdownMenuItem(
                     text = { Text(stringResource(label)) },

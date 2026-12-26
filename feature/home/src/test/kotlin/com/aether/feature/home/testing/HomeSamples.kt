@@ -171,6 +171,8 @@ object HomeSamples {
         onSearch = { log += "search" },
         onAddContact = { log += "add" },
         onNewGroup = { log += "new-group" },
+        onStarred = { log += "starred" },
+        onLinkedDevices = { log += "linked" },
         onCalls = { log += "calls" },
         onAllStories = { log += "all-stories" },
         onSettings = { log += "settings" },
