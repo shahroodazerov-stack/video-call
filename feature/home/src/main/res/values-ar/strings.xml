@@ -153,4 +153,6 @@
     <string name="home_requests_title">طلبات المراسلة</string>
     <string name="home_requests_explainer">أشخاص ليسوا ضمن جهات اتصالك. لا يمكنهم معرفة أنك قرأت رسائلهم حتى تقبل.</string>
     <string name="home_requests_empty">لا طلبات مراسلة.</string>
+    <string name="home_starred">الرسائل المميزة بنجمة</string>
+    <string name="home_linked_devices">الأجهزة المرتبطة</string>
 </resources>

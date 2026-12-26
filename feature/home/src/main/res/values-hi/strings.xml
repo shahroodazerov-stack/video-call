@@ -145,4 +145,6 @@
     <string name="home_requests_title">संदेश अनुरोध</string>
     <string name="home_requests_explainer">वे लोग जो आपके संपर्कों में नहीं हैं। जब तक आप स्वीकार नहीं करते, उन्हें नहीं दिखता कि आपने उनके संदेश पढ़े।</string>
     <string name="home_requests_empty">कोई संदेश अनुरोध नहीं।</string>
+    <string name="home_starred">तारांकित मैसेज</string>
+    <string name="home_linked_devices">लिंक किए गए डिवाइस</string>
 </resources>
