@@ -289,4 +289,5 @@
         <item quantity="other">%d topics</item>
     </plurals>
     <string name="groups_info_shared_media">Media, links and docs</string>
+    <string name="groups_info_search">Search in chat</string>
 </resources>

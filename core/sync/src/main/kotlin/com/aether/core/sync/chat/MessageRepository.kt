@@ -13,6 +13,7 @@ import com.aether.core.database.dao.MessageDao
 import com.aether.core.database.dao.OutboxDao
 import com.aether.core.database.dao.PollDao
 import com.aether.core.database.dao.ReactionDao
+import com.aether.core.database.dao.ReadReceiptDao
 import com.aether.core.database.dao.StarDao
 import com.aether.core.database.entity.AttachmentEntity
 import com.aether.core.database.entity.ChecklistItemEntity
@@ -24,6 +25,7 @@ import com.aether.core.database.entity.MessageEntity
 import com.aether.core.database.entity.MessageLocationEntity
 import com.aether.core.database.entity.PollEntity
 import com.aether.core.database.entity.ReactionEntity
+import com.aether.core.database.entity.ReadReceiptEntity
 import com.aether.core.database.model.ChatType
 import com.aether.core.database.model.MessageStatus
 import com.aether.core.database.model.MessageType
@@ -65,6 +67,9 @@ interface MessageRepository {
     fun observeEditHistory(id: Ulid): Flow<List<MessageEditEntity>>
 
     fun observeReactions(id: Ulid): Flow<List<ReactionEntity>>
+
+    /** Who received, read and played one of our messages, readers first. */
+    fun observeReceipts(id: Ulid): Flow<List<ReadReceiptEntity>>
 
     /** Thread root id → distinct repliers, most recent first (Phase 106). */
     fun observeThreadParticipants(chatId: Ulid): Flow<Map<Ulid, List<String>>>
@@ -136,6 +141,7 @@ class RoomMessageRepository @Inject constructor(
     private val clock: Clock,
     private val dispatchers: AetherDispatchers,
     private val accountState: AccountStateSync,
+    private val receipts: ReadReceiptDao,
     /** Group permissions and Slow Mode (Phase 111); bound by the groups data module. */
     private val guard: OutgoingGuard = OutgoingGuard.ALLOW_ALL,
     /** Restarts uploads when a media message whose upload failed is retried; bound in `:app`. */
@@ -170,6 +176,8 @@ class RoomMessageRepository @Inject constructor(
     override fun observeEditHistory(id: Ulid): Flow<List<MessageEditEntity>> = messages.observeEditHistory(id)
 
     override fun observeReactions(id: Ulid): Flow<List<ReactionEntity>> = reactions.observeForMessage(id)
+
+    override fun observeReceipts(id: Ulid): Flow<List<ReadReceiptEntity>> = receipts.observeForMessage(id)
 
     override fun observeThreadParticipants(chatId: Ulid): Flow<Map<Ulid, List<String>>> =
         messages.observeThreadParticipants(chatId).map { rows -> rows.groupBy({ it.rootId }, { it.userId }) }

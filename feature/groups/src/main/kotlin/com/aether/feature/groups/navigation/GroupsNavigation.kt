@@ -4,6 +4,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -139,6 +140,12 @@ private fun GroupInfoPowerRows(header: GroupHeaderUi, navigator: AetherNavigator
         icon = Icons.Rounded.PhotoLibrary,
         onClick = { navigator.navigate(AetherDestination.SharedMedia(header.id)) },
         modifier = Modifier.testTag("group-info-shared-media"),
+    )
+    GroupsRow(
+        title = stringResource(R.string.groups_info_search),
+        icon = Icons.Rounded.Search,
+        onClick = { navigator.navigate(AetherDestination.Search(header.id)) },
+        modifier = Modifier.testTag("group-info-search"),
     )
     if (header.isMember) {
         GroupsRow(

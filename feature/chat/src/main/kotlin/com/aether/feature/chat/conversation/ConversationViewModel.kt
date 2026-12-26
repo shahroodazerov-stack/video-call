@@ -564,6 +564,16 @@ class ConversationViewModel @Inject constructor(
             }.toImmutableList()
         }
 
+    /** Who has [messageId] so far: readers first, then those it only reached. */
+    override fun receiptsOf(messageId: String): Flow<ImmutableList<ReceiptUi>> =
+        messages.observeReceipts(Ulid.parse(messageId)).map { list ->
+            list.mapNotNull { receipt ->
+                val at = receipt.readAt ?: receipt.deliveredAt ?: return@mapNotNull null
+                val name = chats.observeUser(receipt.userId).first()?.displayName ?: receipt.userId
+                ReceiptUi(receipt.userId, name, receipt.readAt != null, at.toEpochMilli())
+            }.toImmutableList()
+        }
+
     // endregion
     // region Message actions
 
