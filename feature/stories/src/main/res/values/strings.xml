@@ -80,4 +80,7 @@
     <string name="studio_error_video">Videos can\'t be shared as stories. Choose a photo instead.</string>
     <string name="studio_error_camera">Camera permission is needed to take a photo.</string>
     <string name="studio_preparing">Preparing photo…</string>
+    <string name="stories_mute">Mute status updates</string>
+    <string name="stories_unmute">Unmute status updates</string>
+    <string name="stories_muted">Muted</string>
 </resources>
