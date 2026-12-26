@@ -4,6 +4,7 @@ import com.aether.core.sync.chat.OutgoingContent
 import com.aether.core.sync.chat.ReminderPreset
 import com.aether.feature.chat.conversation.ConversationCommands
 import com.aether.feature.chat.conversation.EditVersionUi
+import com.aether.feature.chat.conversation.MentionUi
 import com.aether.feature.chat.conversation.ReactorUi
 import com.aether.feature.chat.conversation.ReceiptUi
 import com.aether.feature.chat.conversation.VoterUi
@@ -50,6 +51,10 @@ class RecordingCommands : ConversationCommands {
     }
 
     override fun receiptsOf(messageId: String): Flow<ImmutableList<ReceiptUi>> = flowOf(persistentListOf())
+
+    override fun pickMention(mention: MentionUi) {
+        record("pickMention")
+    }
 
     override fun dismissLinkPreview() {
         record("dismissLinkPreview")

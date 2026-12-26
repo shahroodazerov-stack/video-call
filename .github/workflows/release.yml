@@ -122,6 +122,11 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v5
+      - name: Require a filled-in privacy policy
+        run: |
+          if grep -n '\[\[[A-Z_]*\]\]' store/PRIVACY_POLICY.md; then
+            echo "::error::store/PRIVACY_POLICY.md still has blanks"; exit 1
+          fi
       - name: Require the deployment's release endpoints
         run: |
           if [ -z "$AETHER_RELEASE_API_URL" ] || [ -z "$AETHER_RELEASE_RP_ID" ]; then
