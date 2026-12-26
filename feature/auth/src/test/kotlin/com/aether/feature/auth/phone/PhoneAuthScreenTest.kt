@@ -1,5 +1,9 @@
 package com.aether.feature.auth.phone
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -27,6 +31,28 @@ class PhoneAuthScreenTest {
     private val log = mutableListOf<String>()
 
     private fun show(state: PhoneAuthUiState) = rule.setContent { AetherTheme { PhoneAuthScreen(state, AuthSamples.actions(log)) } }
+
+    @Test
+    fun thePrivacyPolicyIsLinkedOnlyOnceItHasAnAddress() {
+        val opened = mutableListOf<String>()
+        val handler = object : UriHandler {
+            override fun openUri(uri: String) {
+                opened += uri
+            }
+        }
+        rule.setContent {
+            CompositionLocalProvider(LocalUriHandler provides handler) {
+                AetherTheme {
+                    Column {
+                        PrivacyPolicyLink("")
+                        PrivacyPolicyLink("https://example.org/privacy")
+                    }
+                }
+            }
+        }
+        rule.onNodeWithText("Privacy policy").performClick()
+        assertEquals(listOf("https://example.org/privacy"), opened)
+    }
 
     @Test
     fun countryPickerSearchesAndPicks() {

@@ -570,4 +570,5 @@
     <string name="settings_privacy_policy_title">Política de privacidad</string>
     <string name="settings_privacy_policy_summary">Se abre en el navegador</string>
     <string name="settings_privacy_policy_unset">La dirección aún no está configurada</string>
+    <string name="settings_version">Versión %1$s</string>
 </resources>

@@ -47,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -227,6 +228,17 @@ private fun PhoneStep(state: PhoneAuthUiState, actions: PhoneAuthActions, onOpen
         enabled = !state.busy,
         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(PhoneAuthTestTags.PASSKEY_RECOVER),
     ) { Text(stringResource(R.string.auth_passkey_recover), color = colors.accent) }
+    PrivacyPolicyLink(stringResource(com.aether.core.designsystem.R.string.aether_privacy_policy_url))
+}
+
+/** The policy one agrees to by signing up; absent until the build is given its address. */
+@Composable
+internal fun PrivacyPolicyLink(url: String) {
+    if (url.isBlank()) return
+    val uriHandler = LocalUriHandler.current
+    TextButton(onClick = { uriHandler.openUri(url) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+        Text(stringResource(R.string.auth_privacy_policy), color = AetherTheme.colors.inkSecondary)
+    }
 }
 
 @Composable

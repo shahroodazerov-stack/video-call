@@ -132,4 +132,5 @@
     <string name="link_failed_rejected">Rien n’a été associé. Recommencez et scannez le code directement sur le nouvel appareil.</string>
     <string name="link_retry">Réessayer</string>
     <string name="link_code_description">Code de vérification %1$s</string>
+    <string name="auth_privacy_policy">Politique de confidentialité</string>
 </resources>
