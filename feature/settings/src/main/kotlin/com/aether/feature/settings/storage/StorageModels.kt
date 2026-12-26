@@ -3,6 +3,7 @@ package com.aether.feature.settings.storage
 import androidx.compose.runtime.Immutable
 import com.aether.core.database.model.BandwidthCategory
 import com.aether.core.database.relation.BandwidthCategoryTotal
+import com.aether.core.media.autodownload.AutoDownloadMatrix
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
@@ -60,6 +61,7 @@ data class CleanupResult(val operation: StorageOperation, val freedBytes: Long, 
 
 @Immutable
 data class StorageUiState(
+    val autoDownload: AutoDownloadMatrix = AutoDownloadMatrix.DEFAULT,
     val loading: Boolean = true,
     val totalMediaBytes: Long = 0,
     val totalFiles: Int = 0,

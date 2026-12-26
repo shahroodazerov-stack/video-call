@@ -563,4 +563,11 @@
     <string name="settings_security_app_lock">Aether को लॉक करें</string>
     <string name="settings_security_app_lock_summary">एक मिनट बाहर रहने के बाद फ़िंगरप्रिंट, चेहरा या स्क्रीन लॉक माँगता है। कॉल का जवाब फिर भी दे सकते हैं।</string>
     <string name="settings_security_app_lock_unavailable">पहले इस फ़ोन पर स्क्रीन लॉक सेट करें।</string>
+    <string name="settings_storage_download_wifi">Wi-Fi पर अपने-आप डाउनलोड</string>
+    <string name="settings_storage_download_mobile">मोबाइल डेटा पर अपने-आप डाउनलोड</string>
+    <string name="settings_storage_download_roaming">रोमिंग या 2G पर अपने-आप डाउनलोड</string>
+    <string name="settings_storage_download_photos">फ़ोटो</string>
+    <string name="settings_storage_download_voice">वॉइस नोट और ऑडियो</string>
+    <string name="settings_storage_download_videos">वीडियो</string>
+    <string name="settings_storage_download_documents">दस्तावेज़</string>
 </resources>

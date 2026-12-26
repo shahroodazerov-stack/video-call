@@ -575,4 +575,11 @@
     <string name="settings_security_app_lock">Bloquear Aether</string>
     <string name="settings_security_app_lock_summary">Pide tu huella, tu cara o el bloqueo de pantalla tras un minuto fuera. Puedes seguir contestando llamadas.</string>
     <string name="settings_security_app_lock_unavailable">Configura primero un bloqueo de pantalla en este teléfono.</string>
+    <string name="settings_storage_download_wifi">Descarga automática con Wi-Fi</string>
+    <string name="settings_storage_download_mobile">Descarga automática con datos móviles</string>
+    <string name="settings_storage_download_roaming">Descarga automática en itinerancia o 2G</string>
+    <string name="settings_storage_download_photos">Fotos</string>
+    <string name="settings_storage_download_voice">Notas de voz y audio</string>
+    <string name="settings_storage_download_videos">Vídeos</string>
+    <string name="settings_storage_download_documents">Documentos</string>
 </resources>

@@ -590,4 +590,11 @@
     <string name="settings_security_app_lock">Lock Aether</string>
     <string name="settings_security_app_lock_summary">Ask for your fingerprint, face or screen lock after a minute away. Calls can still be answered.</string>
     <string name="settings_security_app_lock_unavailable">Set up a screen lock on this phone first.</string>
+    <string name="settings_storage_download_wifi">Auto-download on Wi-Fi</string>
+    <string name="settings_storage_download_mobile">Auto-download on mobile data</string>
+    <string name="settings_storage_download_roaming">Auto-download when roaming or on 2G</string>
+    <string name="settings_storage_download_photos">Photos</string>
+    <string name="settings_storage_download_voice">Voice notes and audio</string>
+    <string name="settings_storage_download_videos">Videos</string>
+    <string name="settings_storage_download_documents">Documents</string>
 </resources>
