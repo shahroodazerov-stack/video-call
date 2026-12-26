@@ -457,6 +457,41 @@ class TwoPhonesTest {
         within("the call to end") { ended() }
     }
 
+    /** Anna's Wi-Fi goes away in a video call: it moves to mobile data, and both pictures and the call go on. */
+    @Test
+    fun s2_switchNetwork() = stage {
+        load()
+        val call = videoCall()
+        val pictures = awaitPicture(call)
+        call.setMuted(true)
+        within("the other side to see us") { call { it.remoteMuted } }
+        if (isAnna) {
+            try {
+                shell("svc wifi disable")
+                within("the call to move to the other network") { call { it.lastHandoverBlipMs != null } }
+                awaitFreshPicture(pictures)
+                assertEquals("the call goes on", CallPhase.CONNECTED, call.state.value.phase)
+                // Said over the new network: this is how the other phone learns that the switch is over.
+                call.setMuted(false)
+                within("the other side to see us again") { call { !it.remoteMuted } }
+            } finally {
+                shell("svc wifi enable")
+            }
+            app.calls().hangUp(call.state.value.callId)
+        } else {
+            within("the other side to have switched", STAGE_MS) { call { !it.remoteMuted } }
+            awaitFreshPicture(pictures)
+            call.setMuted(false)
+        }
+        within("the call to end") { ended() }
+    }
+
+    /** A picture that arrived only after this was called. */
+    private suspend fun awaitFreshPicture(pictures: Pictures) {
+        val since = SystemClock.elapsedRealtime()
+        within("a new picture") { while (SystemClock.elapsedRealtime() - pictures.sinceLastMs <= since) delay(POLL_MS) }
+    }
+
     private suspend fun videoCall(): CallSessionController {
         if (isAnna) {
             app.calls().startCall(peerId().toBytes(), video = true).join()
