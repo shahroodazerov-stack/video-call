@@ -56,6 +56,10 @@ class RecordingCommands : ConversationCommands {
         record("pickMention")
     }
 
+    override fun replyPrivately(message: MessageUiModel) {
+        record("replyPrivately")
+    }
+
     override fun dismissLinkPreview() {
         record("dismissLinkPreview")
     }

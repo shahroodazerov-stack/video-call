@@ -488,6 +488,19 @@ class ConversationViewModel @Inject constructor(
         dismissedLink.value = linkPreview.value?.url
     }
 
+    /** Opens the 1:1 chat with the author, their words quoted in its composer (before anything already drafted there). */
+    override fun replyPrivately(message: MessageUiModel) {
+        val author = message.senderId ?: return
+        val quote = message.copyableText.orEmpty().take(SNIPPET).lines().joinToString("") { "> $it\n" }
+        viewModelScope.launch {
+            val direct = chats.openDirectChat(author)
+            val draft = chats.observeDraft(direct).first()
+            val replyId = draft?.replyToMessageId
+            chats.saveDraft(direct, quote + draft?.text.orEmpty(), replyId)
+            effects.send(ConversationEffect.Navigate(AetherDestination.Chat(direct.toString())))
+        }
+    }
+
     override fun cancelReply() {
         replyTo.value = null
     }

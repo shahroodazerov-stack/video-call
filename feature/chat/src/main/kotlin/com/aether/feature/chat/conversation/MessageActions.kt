@@ -10,6 +10,7 @@ import com.aether.feature.chat.model.MessageUiModel
 enum class MessageActionId(@StringRes val label: Int, val icon: AetherIcon, val destructive: Boolean = false) {
     MORE_REACTIONS(R.string.chat_reactions_more, AetherIcon.More),
     REPLY(R.string.chat_action_reply, AetherIcon.Reply),
+    REPLY_PRIVATELY(R.string.chat_action_reply_privately, AetherIcon.Reply),
     THREAD(R.string.chat_action_thread, AetherIcon.Chats),
     FORWARD(R.string.chat_action_forward, AetherIcon.Forward),
     COPY(R.string.chat_action_copy, AetherIcon.Copy),
@@ -33,11 +34,17 @@ data class SelectionCapabilities(val canCopy: Boolean, val canForward: Boolean, 
 
 /** Pure menu rules, unit-tested. */
 object MessageActions {
-    fun forMessage(message: MessageUiModel, isPinned: Boolean, inThread: Boolean = false): List<MessageActionId> = buildList {
+    fun forMessage(
+        message: MessageUiModel,
+        isPinned: Boolean,
+        inThread: Boolean = false,
+        inGroup: Boolean = false,
+    ): List<MessageActionId> = buildList {
         val live = !message.isRevoked
         val secret = message.isViewOnce
         if (live) add(MessageActionId.MORE_REACTIONS)
         if (live) add(MessageActionId.REPLY)
+        if (canReplyPrivately(message, inGroup)) add(MessageActionId.REPLY_PRIVATELY)
         if (live && !inThread) add(MessageActionId.THREAD)
         if (live && !secret) add(MessageActionId.FORWARD)
         if (live && !secret && message.copyableText != null) add(MessageActionId.COPY)
@@ -52,6 +59,10 @@ object MessageActions {
         if (live && !message.isOutgoing && message.senderId != null) add(MessageActionId.REPORT)
         add(MessageActionId.DELETE)
     }
+
+    private fun canReplyPrivately(message: MessageUiModel, inGroup: Boolean) =
+        inGroup && !message.isRevoked && !message.isViewOnce &&
+            !message.isOutgoing && message.senderId != null && message.copyableText != null
 
     /** "Delete for everyone": your own messages, or anyone's in a group you administer ([canModerate]). */
     fun canRevoke(messages: Collection<MessageUiModel>, canModerate: Boolean = false): Boolean =
