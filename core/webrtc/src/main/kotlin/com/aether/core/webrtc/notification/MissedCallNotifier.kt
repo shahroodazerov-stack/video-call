@@ -37,7 +37,8 @@ class MissedCallNotifier @Inject constructor(@ApplicationContext private val con
             .setWhen(call.endedAtMillis)
             .setShowWhen(true)
             .setAutoCancel(true)
-        context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
+        // To the call history, where the call can be returned with one tap.
+        context.packageManager.getLaunchIntentForPackage(context.packageName)?.setAction(CallIntents.ACTION_SHOW_HISTORY)?.let {
             builder.setContentIntent(PendingIntent.getActivity(context, 0, it, PendingIntent.FLAG_IMMUTABLE))
         }
         manager.notify(call.callId, ID, builder.build())

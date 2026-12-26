@@ -26,6 +26,11 @@ class IntentRoutingTest {
     private val chat = PlatformFixtures.id(1).toString()
 
     @Test
+    fun `tapping a missed call opens the call history`() {
+        assertEquals(AetherDestination.CallHistory, MainActivity.destinationOf(Intent(CallIntents.ACTION_SHOW_HISTORY)))
+    }
+
+    @Test
     fun shareIntentsOpenThePickerWithTheDirectShareChatPreselected() {
         val plain = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "hi")
         assertEquals(AetherDestination.ChatPicker(), MainActivity.destinationOf(plain))
