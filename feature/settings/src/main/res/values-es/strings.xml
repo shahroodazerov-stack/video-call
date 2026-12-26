@@ -567,4 +567,7 @@
     <string name="report_error_too_many">Hoy has enviado muchas denuncias. Inténtalo mañana.</string>
     <string name="report_error_unreachable">No se pudo conectar con Aether. Comprueba tu conexión e inténtalo de nuevo.</string>
     <string name="report_error_refused">No se pudo aceptar la denuncia. Inténtalo más tarde.</string>
+    <string name="settings_privacy_policy_title">Política de privacidad</string>
+    <string name="settings_privacy_policy_summary">Se abre en el navegador</string>
+    <string name="settings_privacy_policy_unset">La dirección aún no está configurada</string>
 </resources>

@@ -555,4 +555,7 @@
     <string name="report_error_too_many">आपने आज बहुत सारी रिपोर्ट भेजी हैं। कल फिर कोशिश करें।</string>
     <string name="report_error_unreachable">Aether से कनेक्ट नहीं हो सका। अपना कनेक्शन जाँचें और फिर कोशिश करें।</string>
     <string name="report_error_refused">रिपोर्ट स्वीकार नहीं हो सकी। बाद में फिर कोशिश करें।</string>
+    <string name="settings_privacy_policy_title">निजता नीति</string>
+    <string name="settings_privacy_policy_summary">आपके ब्राउज़र में खुलती है</string>
+    <string name="settings_privacy_policy_unset">पता अभी सेट नहीं है</string>
 </resources>
