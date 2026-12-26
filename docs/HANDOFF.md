@@ -102,7 +102,7 @@ scripts/ledger_backfill.sh
 
 Every interface the core modules declare is bound in `:app` (`di/AppBindingsModule.kt`, `di/IntegrationModule.kt`, `calls/CallTransportAdapters.kt`, `net/NetworkProfileAdapters.kt`), and every `AetherDestination` is registered in `navigation/AetherNavHost.kt`. Runtime components (relay connection, outbox, prekey replenisher, story runtime, platform surfaces, and through `MessagingRuntime` the session bootstrapper, pending-media releaser, presence, background outbox flush and the scheduled-send, expiration and live-location timers) start from `startup/AppRuntime.kt`.
 
-Endpoint configuration is read from Gradle properties into `BuildConfig`: `aether.apiUrl` (gateway), `aether.rpId` (passkey relying party and App Links host) and `aether.gifProxyUrl` (empty disables GIF search). Release pipelines pass them with `-P`.
+Endpoint configuration is read from Gradle properties into `BuildConfig`: `aether.apiUrl` (gateway), `aether.rpId` (passkey relying party and App Links host) and `aether.gifProxyUrl` (empty disables GIF search). Release pipelines pass them with `-P`. `aether.privacyPolicyUrl` (or `AETHER_PRIVACY_POLICY_URL`) is the privacy policy link in Settings; until it is set the row says "Address not set yet", and it must be set before a Play release.
 
 ---
 
