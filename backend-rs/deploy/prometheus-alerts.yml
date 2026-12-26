@@ -1,0 +1,53 @@
+# Alert rules for the gateway's /metrics (AETHER_METRICS_ADDR). Load with `rule_files:` in Prometheus.
+# Label the scrape jobs `aether` so that AetherDown sees them.
+groups:
+  - name: aether
+    rules:
+      - alert: AetherDown
+        expr: up{job="aether"} == 0
+        for: 2m
+        labels: {severity: page}
+        annotations: {summary: "{{ $labels.instance }} does not answer"}
+      - alert: AetherRestartLoop
+        expr: resets(aether_uptime_seconds[30m]) > 2
+        labels: {severity: page}
+        annotations: {summary: "{{ $labels.instance }} keeps restarting"}
+      - alert: AetherDiskLow
+        expr: aether_store_space_low == 1 or aether_store_poisoned == 1
+        labels: {severity: page}
+        annotations: {summary: "{{ $labels.instance }} is refusing writes: free the disk"}
+      - alert: AetherWritesBackedUp
+        expr: aether_store_queue_depth > 5000
+        for: 5m
+        labels: {severity: page}
+        annotations: {summary: "{{ $labels.instance }} cannot write as fast as messages arrive"}
+      - alert: AetherBackupStale
+        # 2 days, twice the default AETHER_BACKUP_INTERVAL. Also fires if no backup ever succeeded.
+        expr: aether_uptime_seconds > 3600 and time() - aether_backup_last_success_timestamp_seconds > 172800
+        labels: {severity: ticket}
+        annotations: {summary: "{{ $labels.instance }} has had no backup for two days"}
+      - alert: AetherBackupFailing
+        expr: increase(aether_backup_failures_total[1h]) > 0
+        labels: {severity: ticket}
+        annotations: {summary: "{{ $labels.instance }} failed to back up"}
+      - alert: AetherStandbyMissing
+        expr: aether_replication_followers == 0
+        for: 10m
+        labels: {severity: ticket}
+        annotations: {summary: "{{ $labels.instance }} has no standby: a lost box now means restoring a backup"}
+      - alert: AetherStandbyBehind
+        expr: aether_replication_connected == 0 or aether_replication_last_frame_seconds > 60
+        for: 5m
+        labels: {severity: ticket}
+        annotations: {summary: "{{ $labels.instance }} is not following the active gateway"}
+      - alert: AetherMemoryHigh
+        # The unit's MemoryHigh is 3 GiB.
+        expr: process_resident_memory_bytes > 2.5e9
+        for: 10m
+        labels: {severity: ticket}
+        annotations: {summary: "{{ $labels.instance }} is near its memory limit"}
+      - alert: AetherPushFailing
+        expr: rate(aether_push_wakeups_total{outcome=~"failed|dropped"}[10m]) > 1
+        for: 10m
+        labels: {severity: ticket}
+        annotations: {summary: "{{ $labels.instance }} cannot wake phones"}

@@ -35,6 +35,8 @@ pub enum Role {
     Turn,
     /// A live copy of the gateway at `AETHER_REPLICATION_PEER`, ready to be promoted (`docs/REPLICATION.md`).
     Standby,
+    /// The third box of a pair that takes over by itself: it only says which gateway may be active.
+    Witness,
 }
 
 /// A pair of gateways, one active and one standby.
@@ -42,6 +44,8 @@ pub enum Role {
 pub struct Replication {
     /// The other box's own origin.
     pub peer: String,
+    /// The third box that decides automatic takeover (`AETHER_WITNESS`); none means an operator decides.
+    pub witness: Option<String>,
     /// Shared secret, as configured (base64): the bearer token of every replication request.
     pub secret: String,
     /// PEM file of the certificates to trust instead of the public authorities.
@@ -291,7 +295,8 @@ pub fn load_from(get: impl Fn(&str) -> String) -> Result<Config, ConfigError> {
         "gateway" => Role::Gateway,
         "turn" => Role::Turn,
         "standby" => Role::Standby,
-        other => return Err(err("AETHER_ROLE", format!("unknown value {other:?} (gateway|turn|standby)"))),
+        "witness" => Role::Witness,
+        other => return Err(err("AETHER_ROLE", format!("unknown value {other:?} (gateway|turn|standby|witness)"))),
     };
     let db_durability = match or("AETHER_DB_DURABILITY", "immediate").as_str() {
         "immediate" => Durability::Immediate,
@@ -373,22 +378,41 @@ pub fn load_from(get: impl Fn(&str) -> String) -> Result<Config, ConfigError> {
         return Err(ConfigError("AETHER_ROLE=turn needs AETHER_TURN_LISTEN".into()));
     }
 
-    let replication = match (get("AETHER_REPLICATION_PEER"), get("AETHER_REPLICATION_SECRET")) {
-        (peer, secret) if peer.is_empty() && secret.is_empty() => None,
-        (peer, secret) if peer.is_empty() || secret.is_empty() => {
-            return Err(ConfigError(
-                "AETHER_REPLICATION_PEER and AETHER_REPLICATION_SECRET must be set together".into(),
-            ));
-        }
-        (peer, secret) => {
-            secret_bytes(&secret).map_err(|e| err("AETHER_REPLICATION_SECRET", e))?;
-            if !peer.starts_with("https://") {
-                return Err(ConfigError("AETHER_REPLICATION_PEER must be an https URL".into()));
-            }
-            let ca = Some(get("AETHER_REPLICATION_CA")).filter(|s| !s.is_empty()).map(PathBuf::from);
-            Some(Replication { peer: peer.trim_end_matches('/').to_owned(), secret, ca })
+    let https = |name: &str| {
+        let url = get(name);
+        if url.is_empty() || url.starts_with("https://") {
+            Ok(Some(url.trim_end_matches('/').to_owned()).filter(|u| !u.is_empty()))
+        } else {
+            Err(ConfigError(format!("{name} must be an https URL")))
         }
     };
+    let (peer, witness) = (https("AETHER_REPLICATION_PEER")?, https("AETHER_WITNESS")?);
+    let secret = get("AETHER_REPLICATION_SECRET");
+    // The witness talks to nobody; the gateways need their peer.
+    let replication = if role == Role::Witness {
+        Some(secret).filter(|s| !s.is_empty()).map(|s| (String::new(), s))
+    } else {
+        match (peer, secret) {
+            (None, secret) if secret.is_empty() && witness.is_none() => None,
+            (Some(peer), secret) if !secret.is_empty() => Some((peer, secret)),
+            _ => {
+                return Err(ConfigError(
+                    "AETHER_REPLICATION_PEER and AETHER_REPLICATION_SECRET must be set together".into(),
+                ));
+            }
+        }
+    };
+    let replication = match replication {
+        None => None,
+        Some((peer, secret)) => {
+            secret_bytes(&secret).map_err(|e| err("AETHER_REPLICATION_SECRET", e))?;
+            let ca = Some(get("AETHER_REPLICATION_CA")).filter(|s| !s.is_empty()).map(PathBuf::from);
+            Some(Replication { peer, witness, secret, ca })
+        }
+    };
+    if role == Role::Witness && replication.is_none() {
+        return Err(ConfigError("AETHER_ROLE=witness needs AETHER_REPLICATION_SECRET".into()));
+    }
     if role == Role::Standby && replication.is_none() {
         return Err(ConfigError("AETHER_ROLE=standby needs AETHER_REPLICATION_PEER".into()));
     }
