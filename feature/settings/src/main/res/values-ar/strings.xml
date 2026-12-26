@@ -607,4 +607,8 @@
     <string name="settings_privacy_policy_summary">تُفتح في المتصفح</string>
     <string name="settings_privacy_policy_unset">لم يتم تعيين العنوان بعد</string>
     <string name="settings_version">الإصدار %1$s</string>
+    <string name="settings_security_app_lock_section">قفل التطبيق</string>
+    <string name="settings_security_app_lock">قفل Aether</string>
+    <string name="settings_security_app_lock_summary">يطلب بصمة الإصبع أو الوجه أو قفل الشاشة بعد دقيقة من المغادرة. يمكنك الرد على المكالمات.</string>
+    <string name="settings_security_app_lock_unavailable">اضبط قفل شاشة على هذا الهاتف أولاً.</string>
 </resources>

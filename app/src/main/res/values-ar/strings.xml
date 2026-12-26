@@ -88,4 +88,6 @@
     <string name="notification_reply">رد</string>
     <string name="notification_reply_label">رسالة</string>
     <string name="notification_mark_read">وضع علامة كمقروءة</string>
+    <string name="app_lock_title">Aether مقفل</string>
+    <string name="app_lock_unlock">فتح القفل</string>
 </resources>

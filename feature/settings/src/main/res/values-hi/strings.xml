@@ -559,4 +559,8 @@
     <string name="settings_privacy_policy_summary">आपके ब्राउज़र में खुलती है</string>
     <string name="settings_privacy_policy_unset">पता अभी सेट नहीं है</string>
     <string name="settings_version">वर्शन %1$s</string>
+    <string name="settings_security_app_lock_section">ऐप लॉक</string>
+    <string name="settings_security_app_lock">Aether को लॉक करें</string>
+    <string name="settings_security_app_lock_summary">एक मिनट बाहर रहने के बाद फ़िंगरप्रिंट, चेहरा या स्क्रीन लॉक माँगता है। कॉल का जवाब फिर भी दे सकते हैं।</string>
+    <string name="settings_security_app_lock_unavailable">पहले इस फ़ोन पर स्क्रीन लॉक सेट करें।</string>
 </resources>
