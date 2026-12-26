@@ -84,6 +84,8 @@ class CallNotificationAndroidTest {
         assertEquals("Missed video call", shown.extras.getString(Notification.EXTRA_TITLE))
         assertEquals("Ada", shown.extras.getString(Notification.EXTRA_TEXT))
         assertNull(shown.publicVersion.extras.getString(Notification.EXTRA_TEXT))
+        notifier.clearAll()
+        assertEquals(0, manager.size())
     }
 
     @Test
