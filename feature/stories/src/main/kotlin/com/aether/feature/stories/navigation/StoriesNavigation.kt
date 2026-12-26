@@ -27,6 +27,7 @@ fun NavGraphBuilder.storiesGraph(navigator: AetherNavigator) {
         StoryViewerRoute(
             onClose = navigator::back,
             onOpenChat = { navigator.navigate(AetherDestination.Chat(it)) },
+            onReport = { navigator.navigate(AetherDestination.Report(it)) },
         )
     }
 }

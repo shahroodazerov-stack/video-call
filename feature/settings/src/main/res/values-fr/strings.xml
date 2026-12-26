@@ -567,4 +567,7 @@
     <string name="report_error_too_many">Vous avez envoyé beaucoup de signalements aujourd’hui. Réessayez demain.</string>
     <string name="report_error_unreachable">Impossible de joindre Aether. Vérifiez votre connexion et réessayez.</string>
     <string name="report_error_refused">Le signalement n’a pas pu être accepté. Réessayez plus tard.</string>
+    <string name="settings_privacy_policy_title">Politique de confidentialité</string>
+    <string name="settings_privacy_policy_summary">S’ouvre dans le navigateur</string>
+    <string name="settings_privacy_policy_unset">Adresse pas encore définie</string>
 </resources>

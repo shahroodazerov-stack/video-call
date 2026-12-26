@@ -8,6 +8,7 @@
     <string name="stories_react">React with %1$s</string>
     <string name="stories_reaction_sent">Reaction sent</string>
     <string name="stories_delete">Delete story</string>
+    <string name="stories_report">Report</string>
     <string name="stories_loading_hd">Loading HD</string>
     <string name="stories_media_pending">Waiting for the network</string>
     <string name="stories_progress">Story %1$d of %2$d</string>

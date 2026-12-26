@@ -603,4 +603,7 @@
     <string name="report_error_too_many">أرسلت بلاغات كثيرة اليوم. حاول مرة أخرى غدًا.</string>
     <string name="report_error_unreachable">تعذّر الوصول إلى Aether. تحقق من اتصالك وحاول مرة أخرى.</string>
     <string name="report_error_refused">تعذّر قبول البلاغ. حاول مرة أخرى لاحقًا.</string>
+    <string name="settings_privacy_policy_title">سياسة الخصوصية</string>
+    <string name="settings_privacy_policy_summary">تُفتح في المتصفح</string>
+    <string name="settings_privacy_policy_unset">لم يتم تعيين العنوان بعد</string>
 </resources>
