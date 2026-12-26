@@ -115,6 +115,7 @@ jobs:
       EXPECTED_CERT_SHA256: ${{ vars.AETHER_RELEASE_CERT_SHA256 }}
       AETHER_RELEASE_API_URL: ${{ vars.AETHER_RELEASE_API_URL }}
       AETHER_RELEASE_RP_ID: ${{ vars.AETHER_RELEASE_RP_ID }}
+      AETHER_PRIVACY_POLICY_URL: ${{ vars.AETHER_PRIVACY_POLICY_URL }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
@@ -129,8 +130,8 @@ jobs:
           fi
       - name: Require the deployment's release endpoints
         run: |
-          if [ -z "$AETHER_RELEASE_API_URL" ] || [ -z "$AETHER_RELEASE_RP_ID" ]; then
-            echo "::error::Set repository variables AETHER_RELEASE_API_URL and AETHER_RELEASE_RP_ID"; exit 1
+          if [ -z "$AETHER_RELEASE_API_URL" ] || [ -z "$AETHER_RELEASE_RP_ID" ] || [ -z "$AETHER_PRIVACY_POLICY_URL" ]; then
+            echo "::error::Set repository variables AETHER_RELEASE_API_URL, AETHER_RELEASE_RP_ID and AETHER_PRIVACY_POLICY_URL"; exit 1
           fi
       - name: Materialise keystore from secrets
         run: |
