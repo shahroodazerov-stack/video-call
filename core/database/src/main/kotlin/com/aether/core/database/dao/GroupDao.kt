@@ -56,6 +56,17 @@ abstract class GroupDao {
     @Query("SELECT * FROM groups WHERE invite_link_token = :token")
     abstract suspend fun findByInviteToken(token: String): GroupEntity?
 
+    /** Groups that both users are active members of, by name. */
+    @Query(
+        """
+        SELECT g.* FROM groups g
+        JOIN group_members a ON a.group_id = g.id AND a.user_id = :selfId AND a.status = 1
+        JOIN group_members b ON b.group_id = g.id AND b.user_id = :userId AND b.status = 1
+        ORDER BY g.name COLLATE NOCASE
+        """,
+    )
+    abstract fun observeInCommon(selfId: String, userId: String): Flow<List<GroupEntity>>
+
     /** Virtualized member list: owner/admins first, then by join time. */
     @Transaction
     @Query("SELECT * FROM group_members WHERE group_id = :groupId AND status = 1 ORDER BY role ASC, joined_at ASC")

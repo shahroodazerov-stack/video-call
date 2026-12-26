@@ -169,12 +169,20 @@ class CallSessionController(
         }
     }
 
+    /** Rings behind another call: set before [ring], cleared by [takeAudio] once that call has ended. */
+    var waiting = false
+
+    fun takeAudio() = launch {
+        waiting = false
+        deps.audioRouting.start()
+    }
+
     /** Incoming: registers the caller's offer, tells the caller we are ringing and arms the ring timeout. */
     fun ring(offer: CallSignal) = launch {
         check(direction == CallDirectionKind.INCOMING) { "ring() is for incoming calls" }
         remoteDevice = offer.fromDevice
         pendingRemoteOffer = offer.offer.sdp
-        deps.audioRouting.start()
+        if (!waiting) deps.audioRouting.start()
         collectKeys()
         send { setRinging(CallSignal.RingingNotice.getDefaultInstance()) }
         timeoutJob = scope.launch {
@@ -782,7 +790,8 @@ class CallSessionController(
         session?.close()
         session = null
         keyRing.clear()
-        deps.audioRouting.stop()
+        // A waiting call never took the audio; it is still the running call's.
+        if (!waiting) deps.audioRouting.stop()
         _videoTracks.value = CallVideoTracks()
         _state.update { it.copy(phase = CallPhase.ENDED, endReason = reason, incomingVideoRequest = null) }
         SafeLogger.i(TAG) { "call ended: $reason" }
