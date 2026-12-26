@@ -29,7 +29,9 @@ import com.aether.core.sync.chat.OutgoingContent
 import com.aether.core.sync.chat.PreparedAttachment
 import com.aether.core.sync.discovery.AddContactResult
 import com.aether.core.sync.groups.NewGroup
+import com.aether.core.webrtc.group.CallRoom
 import com.aether.core.webrtc.group.GroupCallPhase
+import com.aether.core.webrtc.group.LiveKitGroupCall
 import com.aether.core.webrtc.group.TileViewport
 import com.aether.core.webrtc.session.CallPhase
 import com.aether.core.webrtc.session.CallSessionController
@@ -160,20 +162,7 @@ class TwoPhonesTest {
             app.groupCalls().state.filterNotNull().first { it.phase == GroupCallPhase.CONNECTED && it.participants.size == 2 }
             checkNotNull(app.groupCalls().active.value)
         }
-        var sound = emptyMap<String, Any?>()
-        try {
-            // Nobody may leave before the other one has heard them too, so whoever hears raises a hand.
-            withTimeout(STEP_MS) {
-                while (!call.state.value.participants.all { it.handRaised }) {
-                    sound = inbound(call.room, "audio")
-                    // Audio that came out of the decoder. Packets we have no key for are dropped before it.
-                    if ((sound["jitterBufferEmittedCount"] as? Number ?: 0).toLong() > 0) call.interactions.setHandRaised(true)
-                    delay(POLL_MS)
-                }
-            }
-        } catch (e: TimeoutCancellationException) {
-            throw AssertionError("$role: not both heard each other: ${call.state.value.participants}, sound here: $sound", e)
-        }
+        awaitHearingEachOther(call)
         // Our hand may still be on its way.
         delay(SETTLE_MS)
 
@@ -194,6 +183,23 @@ class TwoPhonesTest {
         }
         delay(SETTLE_MS)
         app.groupCalls().leave()
+    }
+
+    /** Both hear each other. Nobody may leave before the other one has heard them too, so whoever hears raises a hand. */
+    private suspend fun awaitHearingEachOther(call: LiveKitGroupCall) {
+        var sound = emptyMap<String, Any?>()
+        try {
+            withTimeout(STEP_MS) {
+                while (!call.state.value.participants.all { it.handRaised }) {
+                    sound = inbound(call.room, "audio")
+                    // Audio that came out of the decoder. Packets we have no key for are dropped before it.
+                    if ((sound["jitterBufferEmittedCount"] as? Number ?: 0).toLong() > 0) call.interactions.setHandRaised(true)
+                    delay(POLL_MS)
+                }
+            }
+        } catch (e: TimeoutCancellationException) {
+            throw AssertionError("$role: not both heard each other: ${call.state.value.participants}, sound here: $sound", e)
+        }
     }
 
     private suspend fun inbound(room: Room, kind: String): Map<String, Any?> {
@@ -275,6 +281,31 @@ class TwoPhonesTest {
             within("the admin deleting it") { app.messageDao().observe(mine).filterNotNull().first { it.message.revokedByAdmin } }
             readFromPeer("to the whole list")
         }
+    }
+
+    /** Ben turns a group call down, then joins it while it is going on: both still hear each other. */
+    @Test
+    fun s7_joinLater() = stage {
+        load()
+        val group = checkNotNull(app.groupDao().getByChat(theGroup())) { "no group" }
+        val room = CallRoom.Group(group.id.toBytes())
+        if (isAnna) {
+            app.groupCalls().join(room, group.name, role, video = false, micOn = true)
+        } else {
+            val ringing = within("the phone to ring") { call { it.phase == CallPhase.RINGING_LOCAL } }
+            app.calls().decline(ringing.callId)
+            within("the ringing to end") { ended() }
+            // Anna's call is well under way, with a key of its own, before anyone else is in it.
+            delay(SETTLE_MS)
+            app.groupCalls().join(room, group.name, role, video = false, micOn = true)
+        }
+        val call = within("both in the room", STAGE_MS) {
+            app.groupCalls().state.filterNotNull().first { it.phase == GroupCallPhase.CONNECTED && it.participants.size == 2 }
+            checkNotNull(app.groupCalls().active.value)
+        }
+        awaitHearingEachOther(call)
+        delay(SETTLE_MS)
+        app.groupCalls().leave()
     }
 
     /** A photo: uploaded, announced, downloaded and the same bytes. */

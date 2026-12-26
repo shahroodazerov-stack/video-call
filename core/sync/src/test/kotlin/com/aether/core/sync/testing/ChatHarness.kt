@@ -118,6 +118,7 @@ class ChatHarness(
         clock = clock,
         dispatchers = dispatchers,
         accountState = accountState,
+        receipts = db.readReceiptDao(),
         guard = guard(db),
         uploads = { ids -> synchronized(restartedUploads) { restartedUploads += ids } },
     )
