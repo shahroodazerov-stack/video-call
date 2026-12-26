@@ -23,6 +23,7 @@ import com.aether.core.sync.chat.EditResult
 import com.aether.core.sync.chat.MessageReminderRepository
 import com.aether.core.sync.chat.MessageRepository
 import com.aether.core.sync.chat.OutgoingContent
+import com.aether.core.sync.chat.OutgoingLinkPreview
 import com.aether.core.sync.chat.PresenceRepository
 import com.aether.core.sync.chat.ReminderPreset
 import com.aether.core.sync.chat.ReminderTimes
@@ -31,8 +32,10 @@ import com.aether.core.sync.chat.SafetyNumberRepository
 import com.aether.core.sync.chat.SendOptions
 import com.aether.core.sync.push.VisibleChat
 import com.aether.feature.chat.R
+import com.aether.feature.chat.data.LinkPreviewLoader
 import com.aether.feature.chat.data.NetworkStatus
 import com.aether.feature.chat.data.QuickReactionStore
+import com.aether.feature.chat.data.firstUrl
 import com.aether.feature.chat.emoji.EmojiCatalog
 import com.aether.feature.chat.emoji.EmojiRepository
 import com.aether.feature.chat.emoji.QuickReactions
@@ -73,6 +76,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -99,6 +103,7 @@ class ConversationViewModel @Inject constructor(
     private val clock: Clock,
     private val safety: SafetyNumberRepository,
     private val dispatchers: AetherDispatchers,
+    private val linkPreviews: LinkPreviewLoader,
     private val visibleChat: VisibleChat = VisibleChat(),
 ) : ViewModel(), ConversationCommands {
     val chatId: Ulid = Ulid.parse(requireNotNull(savedStateHandle.get<String>(ARG_CHAT_ID)) { "chatId argument missing" })
@@ -141,8 +146,26 @@ class ConversationViewModel @Inject constructor(
             snap?.let { headerOf(it, live, sharing) }
         }
 
-    private val composer = combine(composerText, replyTo, editing, messages.observeScheduled(chatId)) { text, reply, edit, scheduled ->
-        ComposerUi(text, reply, edit, scheduled.size)
+    private val dismissedLink = MutableStateFlow<String?>(null)
+
+    /** The card for the first link typed, fetched once the URL stops changing. */
+    private val linkPreview: StateFlow<OutgoingLinkPreview?> = combine(composerText, editing) { text, edit ->
+        if (edit == null) firstUrl(text) else null
+    }.distinctUntilChanged()
+        .debounce { url -> if (url == null) 0L else LINK_DEBOUNCE_MILLIS }
+        .combine(dismissedLink) { url, dismissed -> url.takeIf { it != dismissed } }
+        .distinctUntilChanged()
+        .mapLatest { url -> url?.let { linkPreviews.load(it) } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    private val composer = combine(
+        composerText,
+        replyTo,
+        editing,
+        messages.observeScheduled(chatId),
+        linkPreview,
+    ) { text, reply, edit, scheduled, link ->
+        ComposerUi(text, reply, edit, scheduled.size, link?.let { ComposerLinkUi(it.url, it.title ?: it.url) })
     }
 
     private val pinned = chats.observePinned(chatId).map { list ->
@@ -416,6 +439,10 @@ class ConversationViewModel @Inject constructor(
         )
     }
 
+    override fun dismissLinkPreview() {
+        dismissedLink.value = linkPreview.value?.url
+    }
+
     override fun cancelReply() {
         replyTo.value = null
     }
@@ -446,10 +473,12 @@ class ConversationViewModel @Inject constructor(
             return
         }
         val reply = replyTo.value
+        val preview = linkPreview.value?.takeIf { it.url == firstUrl(text) }
         composerText.value = ""
         replyTo.value = null
+        dismissedLink.value = null
         viewModelScope.launch {
-            messages.send(chatId, OutgoingContent.Text(text), options(reply, silent, scheduleAt, viewOnce))
+            messages.send(chatId, OutgoingContent.Text(text, preview = preview), options(reply, silent, scheduleAt, viewOnce))
             chats.saveDraft(chatId, "", null)
             effects.send(
                 if (scheduleAt != null) ConversationEffect.ShowMessage(R.string.chat_scheduled_toast) else ConversationEffect.MessageSent,
@@ -740,6 +769,7 @@ class ConversationViewModel @Inject constructor(
         const val ARG_FOCUS = "focusMessageId"
         const val ARG_START_VOICE_NOTE = "startVoiceNote"
         private const val STOP_TIMEOUT_MILLIS = 5_000L
+        private const val LINK_DEBOUNCE_MILLIS = 600L
         private const val DRAFT_DEBOUNCE_MILLIS = 400L
         private const val TYPING_IDLE_MILLIS = 5_000L
         private const val HIGHLIGHT_MILLIS = 1_600L

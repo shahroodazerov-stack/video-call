@@ -22,10 +22,22 @@ data class ChatSnapshot(
 
 enum class ReadOnlyReason { NOT_A_MEMBER, ADMINS_ONLY }
 
+class OutgoingLinkPreview(
+    val url: String,
+    val title: String?,
+    val description: String?,
+    val thumbHash: ByteArray?,
+)
+
 /** What the user composed. Each variant maps to one message type. */
 sealed interface OutgoingContent {
     /** [mentions] use offsets into [text] as typed (see [Mentions.forBody]). */
-    data class Text(val text: String, val mentions: List<OutgoingMention> = emptyList()) : OutgoingContent
+    data class Text(
+        val text: String,
+        val mentions: List<OutgoingMention> = emptyList(),
+        /** Card for a link in [text], fetched by the sender so that recipients never contact the site. */
+        val preview: OutgoingLinkPreview? = null,
+    ) : OutgoingContent
 
     /** Media already prepared (transcoded) on disk; uploads start once the rows exist. */
     data class Media(val attachments: List<PreparedAttachment>, val caption: String? = null) : OutgoingContent {
