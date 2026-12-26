@@ -13,6 +13,7 @@ mod metrics;
 mod net;
 mod peers;
 mod replication;
+mod seal;
 mod secrets;
 mod services;
 mod tls;
@@ -87,7 +88,7 @@ fn main() -> ExitCode {
 /// `aether-server restore [snapshot]`: fills an empty `AETHER_DATA_DIR` from `AETHER_BACKUP_DIR`.
 fn restore(cfg: &config::Config, stamp: Option<&str>) -> ExitCode {
     let Some(dir) = &cfg.backup_dir else { return stopped(&"restore needs AETHER_BACKUP_DIR") };
-    match backup::restore(dir, &cfg.data_dir, stamp) {
+    match backup::restore(dir, &cfg.data_dir, stamp, cfg.backup_key.as_ref()) {
         Ok(r) if r.missing == 0 => {
             tracing::info!(snapshot = r.stamp, blobs = r.blobs, media_chunks = r.chunks, "restore: done");
             ExitCode::SUCCESS
@@ -352,7 +353,7 @@ async fn run(
     // Expired uploads are no longer served; their chunk files go hourly so the disk only holds the last 30 days.
     tokio::spawn(svc.media.clone().reap_periodically(Duration::from_secs(3600)));
     let backup_status = cfg.backup_dir.as_ref().map(|dir| {
-        let plan = backup::Plan { dir: dir.clone(), data_dir: cfg.data_dir.clone(), keep: cfg.backup_keep };
+        let plan = backup::Plan { dir: dir.clone(), data_dir: cfg.data_dir.clone(), keep: cfg.backup_keep, key: cfg.backup_key };
         tracing::info!(dir = %dir.display(), every_s = cfg.backup_interval.as_secs(), keep = cfg.backup_keep, "backups on");
         let status = Arc::new(backup::Status::default());
         tokio::spawn(backup::run_periodically(svc.store.clone(), plan, cfg.backup_interval, status.clone()));
