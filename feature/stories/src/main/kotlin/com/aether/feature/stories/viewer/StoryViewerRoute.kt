@@ -9,10 +9,16 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Composable
-fun StoryViewerRoute(onClose: () -> Unit, onOpenChat: (String) -> Unit, viewModel: StoryViewerViewModel = hiltViewModel()) {
+fun StoryViewerRoute(
+    onClose: () -> Unit,
+    onOpenChat: (String) -> Unit,
+    onReport: (String) -> Unit,
+    viewModel: StoryViewerViewModel = hiltViewModel(),
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val close by rememberUpdatedState(onClose)
     val openChat by rememberUpdatedState(onOpenChat)
+    val report by rememberUpdatedState(onReport)
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {
@@ -21,6 +27,6 @@ fun StoryViewerRoute(onClose: () -> Unit, onOpenChat: (String) -> Unit, viewMode
             }
         }
     }
-    val actions = remember(viewModel) { viewModel.actions() }
+    val actions = remember(viewModel) { viewModel.actions().copy(onReport = { report(viewModel.state.value.authorId) }) }
     StoryViewerScreen(state, actions)
 }

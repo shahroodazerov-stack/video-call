@@ -132,6 +132,10 @@ android {
         // Verified App Links (Phase 179) live on the WebAuthn relying-party domain, which already serves assetlinks.json.
         manifestPlaceholders["appLinkHost"] = providers.gradleProperty("aether.rpId").get()
         buildConfigField("String", "AETHER_GIF_PROXY_URL", "\"${providers.gradleProperty("aether.gifProxyUrl").getOrElse("")}\"")
+        // Set with -Paether.privacyPolicyUrl or AETHER_PRIVACY_POLICY_URL; Google Play requires the link inside the app.
+        releaseSetting("aether.privacyPolicyUrl", "AETHER_PRIVACY_POLICY_URL")
+            .takeIf { it.isNotEmpty() }
+            ?.let { resValue("string", "aether_privacy_policy_url", it) }
         firebaseSettings.forEach { (name, value) -> buildConfigField("String", name, "\"$value\"") }
         if (!abiSplits) ndk { abiFilters += shippedAbis }
     }

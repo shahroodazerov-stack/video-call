@@ -582,4 +582,8 @@
     <string name="report_error_too_many">You have sent many reports today. Try again tomorrow.</string>
     <string name="report_error_unreachable">Could not reach Aether. Check your connection and try again.</string>
     <string name="report_error_refused">The report could not be accepted. Try again later.</string>
+    <string name="aether_privacy_policy_url" translatable="false"></string>
+    <string name="settings_privacy_policy_title">Privacy policy</string>
+    <string name="settings_privacy_policy_summary">Opens in your browser</string>
+    <string name="settings_privacy_policy_unset">Address not set yet</string>
 </resources>

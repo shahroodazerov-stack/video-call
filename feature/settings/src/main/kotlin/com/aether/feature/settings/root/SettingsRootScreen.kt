@@ -24,6 +24,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -135,6 +136,25 @@ fun SettingsRootScreen(state: SettingsRootUiState, onNavigate: (AetherDestinatio
                 }
             }
         }
+        item(key = "privacy-policy") { PrivacyPolicyRow() }
+    }
+}
+
+/** The policy's address is the build's `aether.privacyPolicyUrl`; until one is set the row says so and opens nothing. */
+@Composable
+private fun PrivacyPolicyRow() {
+    val url = stringResource(R.string.aether_privacy_policy_url)
+    val uriHandler = LocalUriHandler.current
+    SettingsSection(title = null) {
+        SettingsNavigationRow(
+            title = stringResource(R.string.settings_privacy_policy_title),
+            summary = stringResource(
+                if (url.isBlank()) R.string.settings_privacy_policy_unset else R.string.settings_privacy_policy_summary,
+            ),
+            icon = Icons.Filled.Info,
+            onClick = { if (url.isNotBlank()) uriHandler.openUri(url) },
+            modifier = Modifier.testTag("settings-privacy-policy"),
+        )
     }
 }
 

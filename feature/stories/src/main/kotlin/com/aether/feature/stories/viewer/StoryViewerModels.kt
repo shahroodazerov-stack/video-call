@@ -68,4 +68,5 @@ data class StoryViewerActions(
     val onReact: (String) -> Unit = {},
     val onShowViewers: (Boolean) -> Unit = {},
     val onDelete: () -> Unit = {},
+    val onReport: () -> Unit = {},
 )

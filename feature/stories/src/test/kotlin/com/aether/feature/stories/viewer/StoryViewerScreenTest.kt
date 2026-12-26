@@ -42,6 +42,7 @@ class StoryViewerScreenTest {
         onReact = { calls += "react:$it" },
         onShowViewers = { calls += "viewers:$it" },
         onDelete = { calls += "delete" },
+        onReport = { calls += "report" },
     )
 
     private fun show(state: StoryViewerUiState, variant: StoriesVariant = StoriesVariant.Dark) {
@@ -89,6 +90,13 @@ class StoryViewerScreenTest {
         rule.onNodeWithTag(StoryViewerTestTags.REPLY_SEND).performClick()
         assertEquals(listOf("send:Save me a nata"), calls)
         rule.onNodeWithTag(StoryViewerTestTags.DELETE).assertDoesNotExist()
+    }
+
+    @Test
+    fun someoneElsesStoryCanBeReported() {
+        show(StorySamples.viewer())
+        rule.onNodeWithTag(StoryViewerTestTags.REPORT).performClick()
+        assertEquals(listOf("report"), calls)
     }
 
     @Test
