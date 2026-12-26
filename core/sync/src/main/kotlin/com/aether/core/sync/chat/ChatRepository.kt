@@ -91,6 +91,9 @@ interface ChatRepository {
     /** The 1:1 chat with [userId], if one exists. */
     suspend fun directChatWith(userId: String): Ulid?
 
+    /** The active members of a group chat who can be `@mentioned`; empty for other chats. */
+    fun observeMentionCandidates(chatId: Ulid): Flow<List<MentionCandidate>>
+
     /** The 1:1 chat with [userId], created on first use. */
     suspend fun openDirectChat(userId: String): Ulid
 
@@ -262,6 +265,19 @@ class RoomChatRepository @Inject constructor(
         val route = addressing.route(chatId)
         operations.setDisappearingTimer(chatId, seconds, route.recipients, route.groupId)
     }
+
+    override fun observeMentionCandidates(chatId: Ulid): Flow<List<MentionCandidate>> =
+        groups.observeByChat(chatId).flatMapLatest { group ->
+            if (group == null) {
+                flowOf(emptyList())
+            } else {
+                groups.observeWithMembers(group.id).map { withMembers ->
+                    withMembers?.members.orEmpty()
+                        .filter { it.member.status == MemberStatus.ACTIVE }
+                        .mapNotNull { row -> row.user?.let { MentionCandidate(it.id, it.displayName, it.username) } }
+                }
+            }
+        }
 
     override suspend fun directChatWith(userId: String): Ulid? = withContext(dispatchers.io) { chats.findDirectChat(userId)?.id }
 
