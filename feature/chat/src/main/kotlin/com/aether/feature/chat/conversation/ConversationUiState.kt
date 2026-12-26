@@ -56,11 +56,15 @@ data class PinnedUi(val messageId: String, val snippet: String, val kind: Messag
 data class EditingUi(val messageId: String, val originalText: String)
 
 @Immutable
+data class ComposerLinkUi(val url: String, val title: String)
+
+@Immutable
 data class ComposerUi(
     val text: String = "",
     val replyTo: ReplyPreviewUi? = null,
     val editing: EditingUi? = null,
     val scheduledCount: Int = 0,
+    val linkPreview: ComposerLinkUi? = null,
 ) {
     val canSend: Boolean get() = text.isNotBlank()
 }

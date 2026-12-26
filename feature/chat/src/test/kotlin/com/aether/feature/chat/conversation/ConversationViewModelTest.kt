@@ -20,6 +20,7 @@ import com.aether.core.sync.chat.EditResult
 import com.aether.core.sync.chat.MessageReminderRepository
 import com.aether.core.sync.chat.MessageRepository
 import com.aether.core.sync.chat.OutgoingContent
+import com.aether.core.sync.chat.OutgoingLinkPreview
 import com.aether.core.sync.chat.PresenceRepository
 import com.aether.core.sync.chat.ResolvedChatPrivacy
 import com.aether.core.sync.chat.SafetyNumberRepository
@@ -131,10 +132,31 @@ class ConversationViewModelTest {
             clock,
             mockk<SafetyNumberRepository>(relaxed = true),
             dispatchers ?: SingleAetherDispatchers(StandardTestDispatcher(testScheduler)),
+            { url -> OutgoingLinkPreview(url, "Example", null, null) },
         )
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect {} }
         runCurrent()
         return vm
+    }
+
+    @Test
+    fun `a typed link gets a card that is sent with it unless removed`() = runTest {
+        val vm = viewModel()
+        vm.onTextChange("see https://example.com/a.")
+        advanceUntilIdle()
+        assertEquals("https://example.com/a", vm.uiState.value.composer.linkPreview?.url)
+        vm.send()
+        advanceUntilIdle()
+        coVerify { messages.send(chatId, match { (it as OutgoingContent.Text).preview?.url == "https://example.com/a" }, any()) }
+
+        vm.onTextChange("https://example.com/b")
+        advanceUntilIdle()
+        vm.dismissLinkPreview()
+        advanceUntilIdle()
+        assertNull(vm.uiState.value.composer.linkPreview)
+        vm.send()
+        advanceUntilIdle()
+        coVerify { messages.send(chatId, match { (it as OutgoingContent.Text).preview == null }, any()) }
     }
 
     @Test

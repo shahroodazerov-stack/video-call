@@ -31,6 +31,8 @@ pub struct Plan {
     pub data_dir: PathBuf,
     /// Snapshots kept.
     pub keep: usize,
+    /// `AETHER_BACKUP_KEY`: seals the database and secrets of each snapshot.
+    pub key: Option<[u8; 32]>,
 }
 
 /// What one run did.
@@ -53,6 +55,7 @@ const SNAPSHOTS: &str = "snapshots";
 const MIRROR: &str = "blobs";
 const TRASH: &str = "trash";
 const DB_FILE: &str = "aether.redb";
+const SEALED: &str = ".sealed";
 /// The first backup runs this long after start-up (or one interval, if shorter), away from the start-up work.
 const FIRST_RUN_AFTER: Duration = Duration::from_secs(300);
 
@@ -110,8 +113,26 @@ pub fn run_once(store: &Store, plan: &Plan, now: i64) -> io::Result<Report> {
     let name = stamp(now);
     let partial = snapshots.join(format!(".{name}.partial"));
     create_private_dir(&partial)?;
-    let stats = store.snapshot_to(&partial.join(DB_FILE)).map_err(io::Error::other)?;
-    copy_secrets(&plan.data_dir.join("secrets"), &partial.join("secrets"))?;
+    // With a key, the plain copy is made next to the live database, so it never touches the backup disk.
+    let plain = match plan.key {
+        Some(_) => plan.data_dir.join(".snapshot.tmp"),
+        None => partial.join(DB_FILE),
+    };
+    if plan.key.is_some() && plain.exists() {
+        std::fs::remove_file(&plain)?;
+    }
+    let stats = store.snapshot_to(&plain).map_err(io::Error::other)?;
+    if let Some(key) = &plan.key {
+        let sealed = partial.join(format!("{DB_FILE}{SEALED}"));
+        let done = crate::seal::seal(key, &format!("{name}/{DB_FILE}"), &plain, &sealed);
+        std::fs::remove_file(&plain)?;
+        done?;
+    }
+    let (from, to) = (plan.data_dir.join("secrets"), partial.join("secrets"));
+    match &plan.key {
+        None => copy_secrets(&from, &to)?,
+        Some(key) => seal_secrets(key, &name, &from, &to)?,
+    }
     let snapshot = snapshots.join(&name);
     if snapshot.exists() {
         std::fs::remove_dir_all(&snapshot)?;
@@ -145,22 +166,32 @@ pub struct Restored {
 /// Rebuilds `data_dir` from the backup in `dir`: the snapshot `stamp` (the newest when `None`), its secrets and the
 /// blobs it needs, then checks that every media chunk the database names is there. Refuses a data directory that
 /// already holds a database. Blocking.
-pub fn restore(dir: &Path, data_dir: &Path, stamp: Option<&str>) -> io::Result<Restored> {
+pub fn restore(dir: &Path, data_dir: &Path, stamp: Option<&str>, key: Option<&[u8; 32]>) -> io::Result<Restored> {
     let snapshots = dir.join(SNAPSHOTS);
     let stamp = match stamp {
         Some(s) => s.to_owned(),
         None => stamps(&snapshots)?.pop().ok_or_else(|| io::Error::other("no snapshot to restore"))?,
     };
     let snapshot = snapshots.join(&stamp);
-    if !is_stamp(&stamp) || !snapshot.join(DB_FILE).is_file() {
+    let sealed = snapshot.join(format!("{DB_FILE}{SEALED}"));
+    if !is_stamp(&stamp) || !(snapshot.join(DB_FILE).is_file() || sealed.is_file()) {
         return Err(io::Error::other(format!("no snapshot {stamp:?} in {}", snapshots.display())));
     }
     let db = data_dir.join(DB_FILE);
     if db.exists() {
         return Err(io::Error::other(format!("{} exists: restore into an empty data directory", db.display())));
     }
+    let key = if sealed.is_file() {
+        Some(key.ok_or_else(|| io::Error::other("this snapshot is sealed: restore needs AETHER_BACKUP_KEY"))?)
+    } else {
+        None
+    };
     create_private_dir(data_dir)?;
-    copy_secrets(&snapshot.join("secrets"), &data_dir.join("secrets"))?;
+    let (from, to) = (snapshot.join("secrets"), data_dir.join("secrets"));
+    match key {
+        None => copy_secrets(&from, &to)?,
+        Some(key) => open_secrets(key, &stamp, &from, &to)?,
+    }
     let blobs = data_dir.join("blobs");
     create_private_dir(&blobs)?;
     // The mirror holds what was live at the last run. What this snapshot had and later runs retired is in their trash.
@@ -175,8 +206,13 @@ pub fn restore(dir: &Path, data_dir: &Path, stamp: Option<&str>) -> io::Result<R
     }
     // The database goes last: until it is there, a restore can simply be run again.
     let partial = data_dir.join(".aether.redb.partial");
-    std::fs::copy(snapshot.join(DB_FILE), &partial)?;
-    std::fs::File::open(&partial)?.sync_all()?;
+    match key {
+        None => {
+            std::fs::copy(snapshot.join(DB_FILE), &partial)?;
+            std::fs::File::open(&partial)?.sync_all()?;
+        }
+        Some(key) => crate::seal::open(key, &format!("{stamp}/{DB_FILE}"), &sealed, &partial)?,
+    }
     std::fs::rename(&partial, &db)?;
     sync_dir(data_dir)?;
 
@@ -280,6 +316,36 @@ fn copy_secrets(from: &Path, to: &Path) -> io::Result<()> {
             let dest = to.join(entry.file_name());
             std::fs::copy(entry.path(), &dest)?;
             std::fs::File::open(&dest)?.sync_all()?;
+        }
+    }
+    sync_dir(to)
+}
+
+fn seal_secrets(key: &[u8; 32], stamp: &str, from: &Path, to: &Path) -> io::Result<()> {
+    if !from.is_dir() {
+        return Ok(());
+    }
+    create_private_dir(to)?;
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if entry.file_type()?.is_file() && !name.contains('.') {
+            let dest = to.join(format!("{name}{SEALED}"));
+            crate::seal::seal(key, &format!("{stamp}/secrets/{name}"), &entry.path(), &dest)?;
+        }
+    }
+    sync_dir(to)
+}
+
+fn open_secrets(key: &[u8; 32], stamp: &str, from: &Path, to: &Path) -> io::Result<()> {
+    if !from.is_dir() {
+        return Ok(());
+    }
+    create_private_dir(to)?;
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        if let Some(name) = entry.file_name().to_string_lossy().strip_suffix(SEALED) {
+            crate::seal::open(key, &format!("{stamp}/secrets/{name}"), &entry.path(), &to.join(name))?;
         }
     }
     sync_dir(to)
@@ -434,7 +500,7 @@ mod tests {
     async fn runs_snapshot_mirror_retire_and_prune() {
         let tmp = tempfile::tempdir().unwrap();
         let data = tmp.path().join("data");
-        let plan = Plan { dir: tmp.path().join("backup"), data_dir: data.clone(), keep: 2 };
+        let plan = Plan { dir: tmp.path().join("backup"), data_dir: data.clone(), keep: 2, key: None };
         std::fs::create_dir_all(&data).unwrap();
         let store = Store::open(&data.join("aether.redb"), Default::default(), Clock::manual(0)).unwrap();
         write(&data.join("secrets/jwt_seed"), b"seed");
@@ -480,7 +546,7 @@ mod tests {
     async fn a_crashed_run_leaves_no_listed_snapshot_and_is_cleaned_up() {
         let tmp = tempfile::tempdir().unwrap();
         let data = tmp.path().join("data");
-        let plan = Plan { dir: tmp.path().join("backup"), data_dir: data.clone(), keep: 3 };
+        let plan = Plan { dir: tmp.path().join("backup"), data_dir: data.clone(), keep: 3, key: None };
         std::fs::create_dir_all(&data).unwrap();
         let store = Store::open(&data.join("aether.redb"), Default::default(), Clock::manual(0)).unwrap();
         write(&plan.dir.join("snapshots/.20261218T000000Z.partial/aether.redb"), b"torn");

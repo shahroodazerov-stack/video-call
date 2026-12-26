@@ -65,6 +65,7 @@ class MessageDispatcher @Inject constructor(
         contactCards = bundle.contactCards,
         poll = poll,
         mentions = bundle.mentions,
+        linkPreview = bundle.linkPreview,
     )
 
     /** Builds the outbox row for an in-memory bundle (immediate sends insert it in the same transaction). */
@@ -170,6 +171,7 @@ class MessageDispatcher @Inject constructor(
             val bundle = MessageBundle(
                 message = message,
                 attachments = attachments,
+                linkPreview = original.linkPreview?.copy(messageId = id),
                 location = original.location?.copy(messageId = id, isLive = false, liveUntil = null, updatedAt = at),
                 contactCards = original.contactCards.map { it.copy(messageId = id) },
             )
