@@ -5,6 +5,7 @@
 //! a whole database first when the standby cannot continue from where it stopped, then every change as it commits.
 
 use crate::config::{Config, Replication, Role};
+use crate::witness::Answer;
 use aether_core::Router;
 use aether_core::http::{ApiError, Request, Response, json, query_param, text};
 use aether_media::blobs::{BlobError, Blobs};
@@ -34,6 +35,16 @@ const SILENCE: Duration = Duration::from_secs(20);
 const RECONNECT: Duration = Duration::from_secs(2);
 /// How often an active gateway checks that its peer has not taken over.
 const FENCE_EVERY: Duration = Duration::from_secs(15);
+// With a witness. The order matters: an active box that has lost contact stops (`ISOLATED`) before its standby is
+// willing to ask (`UNPROBED`) and before the witness lets anyone else in (`witness::TTL`).
+const RENEW: Duration = Duration::from_millis(if cfg!(test) { 200 } else { 3000 });
+const ISOLATED: Duration = Duration::from_millis(if cfg!(test) { 1500 } else { 10_000 });
+const UNPROBED: Duration = Duration::from_millis(if cfg!(test) { 2000 } else { 15_000 });
+/// A standby takes over by itself only if the active box sent something this recently: an older copy waits for an
+/// operator.
+const FRESH: Duration = Duration::from_secs(45);
+/// Longest wait for an answer about who is active.
+const ANSWER: Duration = Duration::from_secs(2);
 /// Largest frame (a batch of up to 256 writes, each at most about 1 MiB).
 const MAX_FRAME: usize = 512 << 20;
 
@@ -101,7 +112,7 @@ pub fn step_down(data_dir: &Path) -> io::Result<()> {
 }
 
 /// Writes a file readable by its owner only, atomically.
-fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
+pub(crate) fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
     use std::io::Write;
     use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
     let dir = path.parent().unwrap_or(Path::new("."));
@@ -145,6 +156,26 @@ impl Peer {
         };
         let client = WebhookClient::with_roots(Duration::from_secs(10), roots).map_err(|e| e.to_string())?;
         Ok(Peer { client, origin: r.peer.clone(), secret: r.secret.clone() })
+    }
+
+    /// The witness, when one is configured: same secret and certificates, another address.
+    pub fn witness(r: &Replication) -> Result<Option<Peer>, String> {
+        let Some(origin) = &r.witness else { return Ok(None) };
+        Ok(Some(Peer { origin: origin.clone(), ..Peer::new(r)? }))
+    }
+
+    async fn lease(&self, who: &str, term: u64, force: bool) -> Result<Answer, String> {
+        let path = format!("/v1/witness/lease?who={who}&term={term}&force={}", u8::from(force));
+        tokio::time::timeout(ANSWER, async {
+            let r = self.get(&path).await?;
+            if r.status() != StatusCode::OK {
+                return Err("AETHER_WITNESS is not a witness".to_owned());
+            }
+            let bytes = r.into_body().collect().await.map_err(|e| e.to_string())?.to_bytes();
+            serde_json::from_slice(&bytes).map_err(|e| e.to_string())
+        })
+        .await
+        .map_err(|_| "the witness did not answer")?
     }
 
     async fn get(&self, path: &str) -> Result<http::Response<hyper::body::Incoming>, String> {
@@ -196,6 +227,80 @@ pub async fn fenced(peer: Peer, term: u64) {
     }
 }
 
+/// This box's name towards the witness, made once. Not a secret, and not copied to the standby.
+pub fn box_id(data_dir: &Path) -> Result<String, String> {
+    let path = data_dir.join("box_id");
+    match std::fs::read_to_string(&path) {
+        Ok(s) => Ok(s.trim().to_owned()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {
+            let id: String = aether_core::rand::bytes::<16>().iter().map(|b| format!("{b:02x}")).collect();
+            write_private(&path, id.as_bytes()).map_err(|e| e.to_string())?;
+            Ok(id)
+        }
+        Err(e) => Err(format!("{}: {e}", path.display())),
+    }
+}
+
+/// Before an active gateway with a witness serves anyone: it needs the lease, or a peer that answers as a standby.
+pub async fn claim_before_start(
+    cfg: &Config,
+    peer: &Peer,
+    witness: &Peer,
+    id: &str,
+    term: u64,
+) -> Result<State, String> {
+    loop {
+        let lease = witness.lease(id, term, false).await;
+        let status = tokio::time::timeout(ANSWER, peer.status()).await.ok().and_then(Result::ok);
+        let replaced = matches!(&status, Some(s) if s.active && s.term > term)
+            || matches!(&lease, Ok(a) if !a.granted && a.term > term);
+        if replaced {
+            tracing::warn!("replication: the peer took over; this box becomes its standby");
+            step_down(&cfg.data_dir).map_err(|e| format!("step down: {e}"))?;
+            return Ok(State::Standby);
+        }
+        if matches!(&lease, Ok(a) if a.granted) || matches!(&status, Some(s) if !s.active) {
+            return Ok(State::Active(term));
+        }
+        tracing::warn!("replication: neither the witness nor a standby lets this box be active yet; waiting");
+        tokio::time::sleep(RENEW).await;
+    }
+}
+
+/// Why an active gateway with a witness must stop.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Lost {
+    /// The other box was promoted.
+    TakenOver,
+    /// Neither the witness nor the standby answers, so the standby may be taking over.
+    Isolated,
+}
+
+/// While active with a witness: renews the lease and resolves once this box must stop.
+pub async fn hold(peer: Peer, witness: Peer, id: String, term: u64) -> Lost {
+    let mut contact = tokio::time::Instant::now();
+    loop {
+        tokio::time::sleep(RENEW).await;
+        let asked = tokio::time::Instant::now();
+        let (lease, status) =
+            tokio::join!(witness.lease(&id, term, false), tokio::time::timeout(ANSWER, peer.status()));
+        let status = status.ok().and_then(Result::ok);
+        if let Err(e) = &lease {
+            tracing::warn!(error = e, "replication: cannot reach the witness; no takeover can happen meanwhile");
+        }
+        match (&lease, &status) {
+            (_, Some(s)) if s.active && s.term > term => return Lost::TakenOver,
+            (Ok(a), _) if !a.granted && a.term > term => return Lost::TakenOver,
+            _ => {}
+        }
+        if matches!(&lease, Ok(a) if a.granted) || matches!(&status, Some(s) if !s.active) {
+            contact = asked;
+        } else if contact.elapsed() >= ISOLATED {
+            return Lost::Isolated;
+        }
+    }
+}
+
 // ---- the active side ----
 
 /// What the active gateway serves to its standby.
@@ -211,7 +316,7 @@ pub struct Source {
     pub followers: AtomicU64,
 }
 
-fn authorized(req: &Request, token: &str) -> Result<(), Response> {
+pub(crate) fn authorized(req: &Request, token: &str) -> Result<(), Response> {
     let given = aether_core::http::bearer_token(req.headers(), req.uri());
     if given.as_bytes().ct_eq(token.as_bytes()).into() {
         Ok(())
@@ -466,6 +571,8 @@ pub struct Progress {
     pub connected: AtomicBool,
     /// Unix seconds of the last frame (0 = none yet).
     pub last_frame: AtomicI64,
+    /// Unix milliseconds when the active gateway last asked for this box's status.
+    pub probed: AtomicI64,
 }
 
 fn unix_now() -> u64 {
@@ -473,13 +580,48 @@ fn unix_now() -> u64 {
 }
 
 /// Registers what a standby answers.
-pub fn standby_routes(r: &mut Router, repl: &Replication) {
-    status_route(r, repl.secret.clone(), Status { active: false, term: 0 });
+pub fn standby_routes(r: &mut Router, repl: &Replication, progress: Arc<Progress>) {
+    let token = repl.secret.clone();
+    r.route("GET /v1/replication/status", move |req, _| {
+        let (token, progress) = (token.clone(), progress.clone());
+        async move {
+            authorized(&req, &token).map_or_else(
+                |refused| refused,
+                |()| {
+                    progress.probed.store(unix_ms(), Ordering::Relaxed);
+                    json(StatusCode::OK, &Status { active: false, term: 0 })
+                },
+            )
+        }
+    });
     r.route("GET /healthz", |_, _| async { text(StatusCode::OK, "standby") });
     r.route("GET /readyz", |_, _| async { text(StatusCode::SERVICE_UNAVAILABLE, "standby") });
 }
 
-/// Follows the active gateway until `aether-server promote` asks this box to take over; returns the new term.
+fn unix_ms() -> i64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
+}
+
+/// Resolves with the new term once the witness lets this standby replace a silent active gateway.
+async fn elected(witness: &Peer, id: &str, db: &Path, progress: &Progress, term_seen: &AtomicU64) -> u64 {
+    loop {
+        tokio::time::sleep(RENEW).await;
+        let fresh = unix_now() as i64 - progress.last_frame.load(Ordering::Relaxed) <= FRESH.as_secs() as i64;
+        let probed = unix_ms() - progress.probed.load(Ordering::Relaxed) < UNPROBED.as_millis() as i64;
+        if progress.connected.load(Ordering::Relaxed) || !fresh || probed || !db.exists() {
+            continue;
+        }
+        let term = unix_now().max(term_seen.load(Ordering::Relaxed) + 1);
+        match witness.lease(id, term, false).await {
+            Ok(a) if a.granted => return term,
+            Ok(_) => tracing::warn!("replication: the witness still hears the active gateway"),
+            Err(e) => tracing::warn!(error = e, "replication: cannot reach the witness"),
+        }
+    }
+}
+
+/// Follows the active gateway until `aether-server promote`, or the witness, lets this box take over; returns the new
+/// term.
 pub async fn follow(cfg: &Config, peer: &Peer, progress: &Progress) -> Result<u64, String> {
     let db = cfg.data_dir.join(DB);
     let at = |e: io::Error| format!("{}: {e}", cfg.data_dir.display());
@@ -492,12 +634,17 @@ pub async fn follow(cfg: &Config, peer: &Peer, progress: &Progress) -> Result<u6
     let asked = cfg.data_dir.join("promote");
     remove(&asked).map_err(at)?;
     set_state(&cfg.data_dir, State::Standby).map_err(at)?;
-    let mut term_seen = 0;
+    let witness = match &cfg.replication {
+        Some(r) => Peer::witness(r)?,
+        None => None,
+    };
+    let id = box_id(&cfg.data_dir)?;
+    let term_seen = AtomicU64::new(0);
     let sessions = async {
         loop {
             match peer.status().await {
                 Ok(s) if s.active => {
-                    term_seen = term_seen.max(s.term);
+                    term_seen.fetch_max(s.term, Ordering::Relaxed);
                     let e = session(cfg, peer, progress).await;
                     progress.connected.store(false, Ordering::Relaxed);
                     tracing::warn!(error = e.err().unwrap_or_default(), "replication: disconnected");
@@ -516,16 +663,28 @@ pub async fn follow(cfg: &Config, peer: &Peer, progress: &Progress) -> Result<u6
             }
             let _ = remove(&asked);
             if db.exists() {
-                return;
+                return unix_now().max(term_seen.load(Ordering::Relaxed) + 1);
             }
             tracing::error!("replication: cannot take over, the first copy has not finished");
         }
     };
-    tokio::select! {
-        () = sessions => {}
-        () = promoted => {}
+    let automatic = async {
+        match &witness {
+            Some(w) => elected(w, &id, &db, progress, &term_seen).await,
+            None => std::future::pending().await,
+        }
+    };
+    let (term, by_operator) = tokio::select! {
+        () = sessions => return Err("replication: stopped following".into()),
+        term = promoted => (term, true),
+        term = automatic => (term, false),
+    };
+    // An operator's word outranks a lease the old box may still hold.
+    if let (true, Some(w)) = (by_operator, &witness)
+        && let Err(e) = w.lease(&id, term, true).await
+    {
+        tracing::warn!(error = e, "replication: cannot tell the witness about this promotion");
     }
-    let term = unix_now().max(term_seen + 1);
     // A write still running on another thread keeps the file open a moment longer.
     for _ in 0..50 {
         match Replica::open(&db) {
@@ -943,5 +1102,100 @@ mod tests {
         own.role = Role::Standby;
         drop((svc, source));
         assert!(follow(&own, &peer, &Progress::default()).await.is_err());
+    }
+
+    /// With a witness, a standby takes over once the active gateway is silent, not before, and the old box stops.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_witness_lets_the_standby_replace_a_dead_gateway() {
+        let _ = rustls_graviola::default_provider().install_default();
+        let tmp = tempfile::tempdir().unwrap();
+        let (a, b) = (tmp.path().join("a"), tmp.path().join("b"));
+        let identity = crate::tls::Identity::load(None, None, &[]).unwrap();
+        let cert_file = tmp.path().join("cert.pem");
+        let der = aether_core::b64::encode(&identity.certs[0]);
+        std::fs::write(&cert_file, format!("-----BEGIN CERTIFICATE-----\n{der}\n-----END CERTIFICATE-----\n")).unwrap();
+        let tls = tokio_rustls::TlsAcceptor::from(crate::tls::server_config(&identity, &[b"http/1.1"]).unwrap());
+        let listen = |router: Router| {
+            let listener = crate::net::bind("127.0.0.1:0".parse().unwrap()).unwrap();
+            let origin = format!("https://{}", listener.local_addr().unwrap());
+            let (stop, stopped) = watch::channel(false);
+            let limits = crate::net::Limits::default();
+            let serve =
+                crate::net::serve(listener, tls.clone(), Arc::new(App(router)), limits, stopped, Duration::ZERO);
+            (origin, stop, tokio::spawn(serve))
+        };
+
+        let secret = aether_core::b64::encode(&[7; 32]);
+        let mut router = Router::new();
+        Arc::new(crate::witness::Witness::open(tmp.path().join("lease")).unwrap()).routes(&mut router, secret.clone());
+        let (witness_url, _w, _) = listen(router);
+        let cfg = |dir: &Path, role: &str, peer: &str| {
+            crate::config::load_from(|k| match k {
+                "AETHER_DATA_DIR" => dir.to_string_lossy().into_owned(),
+                "AETHER_ROLE" => role.into(),
+                "AETHER_REPLICATION_PEER" => peer.into(),
+                "AETHER_REPLICATION_SECRET" => secret.clone(),
+                "AETHER_REPLICATION_CA" => cert_file.to_string_lossy().into_owned(),
+                "AETHER_WITNESS" => witness_url.clone(),
+                "AETHER_DB_MIN_FREE_MIB" => "0".into(),
+                _ => String::new(),
+            })
+            .unwrap()
+        };
+
+        // The standby's address comes first so that the active box can be told it.
+        let progress = Arc::new(Progress::default());
+        let mut cfg_b = cfg(&b, "standby", "https://127.0.0.1:1");
+        let mut router = Router::new();
+        standby_routes(&mut router, cfg_b.replication.as_ref().unwrap(), progress.clone());
+        let (b_url, _b, _) = listen(router);
+        let mut cfg_a = cfg(&a, "gateway", &b_url);
+        crate::secrets::persist_generated(&mut cfg_a).unwrap();
+        let svc = crate::services::build(&cfg_a, Clock::system()).unwrap();
+
+        let (stop, stopped) = watch::channel(false);
+        let repl = cfg_a.replication.as_ref().unwrap();
+        let source = Source::new(svc.store.clone(), svc.blobs.clone(), &cfg_a, repl, 0, stopped.clone());
+        let mut router = Router::new();
+        source.routes(&mut router);
+        let listener = crate::net::bind("127.0.0.1:0".parse().unwrap()).unwrap();
+        cfg_b.replication.as_mut().unwrap().peer = format!("https://{}", listener.local_addr().unwrap());
+        let limits = crate::net::Limits::default();
+        let server = tokio::spawn(crate::net::serve(
+            listener,
+            tls.clone(),
+            Arc::new(App(router)),
+            limits,
+            stopped,
+            Duration::ZERO,
+        ));
+
+        let (peer_a, witness_a) = (Peer::new(repl).unwrap(), Peer::witness(repl).unwrap().unwrap());
+        let id_a = box_id(&a).unwrap();
+        let claimed = claim_before_start(&cfg_a, &peer_a, &witness_a, &id_a, 0).await.unwrap();
+        assert_eq!(claimed, State::Active(0));
+        let holding = tokio::spawn(hold(peer_a.clone(), witness_a.clone(), id_a.clone(), 0));
+
+        let peer_b = Peer::new(cfg_b.replication.as_ref().unwrap()).unwrap();
+        let (cfg_f, p) = (cfg_b.clone(), progress.clone());
+        let follower = tokio::spawn(async move { follow(&cfg_f, &peer_b, &p).await });
+        eventually("the copy", || progress.connected.load(Ordering::Relaxed)).await;
+        tokio::time::sleep(crate::witness::TTL).await;
+        assert!(!follower.is_finished() && !holding.is_finished(), "nothing changes while the active box is well");
+
+        // The active box dies.
+        holding.abort();
+        let died = std::time::Instant::now();
+        let _ = stop.send(true);
+        server.await.unwrap();
+        let term = follower.await.unwrap().unwrap();
+        assert!(died.elapsed() >= crate::witness::TTL - RENEW, "not before its lease ran out");
+        assert_eq!(state(&cfg_b), Ok(State::Active(term)));
+
+        // It comes back, and may not serve: the witness names the other box.
+        let lost = hold(peer_a, witness_a.clone(), id_a.clone(), 0).await;
+        assert_eq!(lost, Lost::TakenOver);
+        let back = claim_before_start(&cfg_a, &Peer::new(repl).unwrap(), &witness_a, &id_a, 0).await.unwrap();
+        assert_eq!(back, State::Standby);
     }
 }
