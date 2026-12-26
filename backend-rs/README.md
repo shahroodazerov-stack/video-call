@@ -223,6 +223,9 @@ Larger runs on the same container (4 shared cores, load generator included; 200 
 A standby attached to the gateway costs little: with 1,000 sessions and 50 senders, 13.9 k msg/s against 14.4 k alone,
 p99 44 ms against 41 ms (standby and load generator on the same container).
 
+Five runs back to back against one process (500,000 messages, 5,000 accounts): throughput stayed at 17.7–19.4 k msg/s,
+resident memory peaked at 39 MiB and the database stopped growing at 8 MiB.
+
 Where the QUIC session's extra 35 KiB goes: not the flow-control windows or stream limits. Halving the stream and
 connection windows, cutting the stream limit to 4, and swapping CUBIC for NewReno each moved the per-session figure
 by under 1 KiB at 2000 sessions; turning MTU discovery off saved 1.7 KiB, which is not worth 17 % more packets on
