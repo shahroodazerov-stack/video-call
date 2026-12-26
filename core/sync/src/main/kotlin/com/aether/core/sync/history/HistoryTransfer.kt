@@ -40,7 +40,8 @@ sealed interface HistoryTransferState {
 
 /** How long each side waits; shortened in tests. */
 class HistoryTiming(
-    val lanGraceMillis: Long = 90_000,
+    /** The companion polls for the manifest every [pollMillis] and then connects, so one on the same Wi-Fi is there well within this. */
+    val lanGraceMillis: Long = 15_000,
     val lanConnectMillis: Int = 1_500,
     val pollMillis: Long = 2_000,
     val manifestTimeoutMillis: Long = 15 * 60_000L,
