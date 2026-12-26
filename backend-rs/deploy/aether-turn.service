@@ -55,6 +55,8 @@ SystemCallFilter=~@privileged @resources
 SystemCallErrorNumber=EPERM
 UMask=0077
 
+# The gateway pings while it is healthy; a hung one is killed and restarted.
+WatchdogSec=30s
 Restart=on-failure
 RestartSec=2s
 TimeoutStopSec=5s

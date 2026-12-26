@@ -173,6 +173,9 @@ atomic loads and two `/proc` reads):
 - backups: time and duration of the last success, failures;
 - replication: standbys attached (active box), connected and seconds since the last frame (standby).
 
+`deploy/prometheus-alerts.yml` holds ready rules; the units also set `WatchdogSec`, so a hung gateway restarts by
+itself.
+
 Worth alerting on:
 - `aether_store_queue_depth` staying above a few thousand (disk too slow; `/readyz` fails at 50 000);
 - `time() - aether_backup_last_success_timestamp_seconds` above twice the interval;

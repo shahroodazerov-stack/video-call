@@ -16,6 +16,7 @@ mod replication;
 mod secrets;
 mod services;
 mod tls;
+mod watchdog;
 mod wellknown;
 mod witness;
 
@@ -66,6 +67,7 @@ fn main() -> ExitCode {
         Ok(rt) => rt,
         Err(e) => return stopped(&e),
     };
+    runtime.spawn(watchdog::run());
     let result = match cfg.role {
         config::Role::Gateway | config::Role::Standby => runtime.block_on(run_pair(cfg)),
         config::Role::Turn => runtime.block_on(run_turn(cfg)),
@@ -240,6 +242,7 @@ async fn run(
 
     let clock = aether_core::Clock::system();
     let svc = services::build(&cfg, clock.clone())?;
+    let _ = watchdog::STORE.set(svc.store.clone());
     match svc.store.kt_backfill().await {
         Ok(0) => {}
         Ok(n) => tracing::info!(identities = n, "key-transparency log: appended identities that predate it"),

@@ -285,6 +285,9 @@ pub async fn hold(peer: Peer, witness: Peer, id: String, term: u64) -> Lost {
         let (lease, status) =
             tokio::join!(witness.lease(&id, term, false), tokio::time::timeout(ANSWER, peer.status()));
         let status = status.ok().and_then(Result::ok);
+        if let Err(e) = &lease {
+            tracing::warn!(error = e, "replication: cannot reach the witness; no takeover can happen meanwhile");
+        }
         match (&lease, &status) {
             (_, Some(s)) if s.active && s.term > term => return Lost::TakenOver,
             (Ok(a), _) if !a.granted && a.term > term => return Lost::TakenOver,
