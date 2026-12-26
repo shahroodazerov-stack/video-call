@@ -2,6 +2,7 @@ package com.aether.core.webrtc.session
 
 import android.telecom.DisconnectCause
 import com.aether.core.webrtc.audio.AudioRoute
+import com.aether.core.webrtc.notification.CallDeviceFeedback
 import com.aether.core.webrtc.notification.CallForegroundController
 import com.aether.core.webrtc.notification.CallNotificationModel
 import com.aether.core.webrtc.notification.CallRinger
@@ -28,6 +29,10 @@ interface CallSystemIntegration {
     fun clearNotification(callId: String)
     fun showCallWaiting(model: CallNotificationModel)
     fun clearCallWaiting(callId: String)
+
+    /** The tone a caller hears while the other phone rings. */
+    fun setRingback(on: Boolean)
+    fun setScreenOffAtEar(on: Boolean)
     fun startRinging()
     fun stopRinging()
 
@@ -63,6 +68,7 @@ class AndroidCallSystemIntegration @Inject constructor(
     private val foreground: CallForegroundController,
     private val ringer: CallRinger,
     private val callWaiting: CallWaitingNotifier,
+    private val feedback: CallDeviceFeedback,
 ) : CallSystemIntegration {
     override fun reportIncoming(info: TelecomCallInfo): Boolean = registrar.ensureRegistered(LABEL) && placer.reportIncoming(info)
 
@@ -100,6 +106,10 @@ class AndroidCallSystemIntegration @Inject constructor(
     override fun showCallWaiting(model: CallNotificationModel) = callWaiting.show(model)
 
     override fun clearCallWaiting(callId: String) = callWaiting.clear(callId)
+
+    override fun setRingback(on: Boolean) = feedback.setRingback(on)
+
+    override fun setScreenOffAtEar(on: Boolean) = feedback.setScreenOffAtEar(on)
 
     override fun startRinging() = ringer.start()
 
