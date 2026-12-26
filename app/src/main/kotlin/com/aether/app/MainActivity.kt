@@ -224,6 +224,7 @@ class MainActivity :
         fun destinationOf(intent: Intent?): AetherDestination? = when (intent?.action) {
             in CALL_ACTIONS -> intent?.getStringExtra(CallIntents.EXTRA_CALL_ID)
                 ?.let { AetherDestination.ActiveCall(it, answer = intent.action == CallIntents.ACTION_ANSWER) }
+            CallIntents.ACTION_SHOW_HISTORY -> AetherDestination.CallHistory
             ACTION_OPEN_CHAT -> intent?.chatIdExtra()?.let { AetherDestination.Chat(it) }
             ACTION_QUICK_VOICE_NOTE -> intent?.chatIdExtra()?.let { AetherDestination.Chat(it, startVoiceNote = true) }
                 ?: AetherDestination.ChatPicker(voiceNote = true)
