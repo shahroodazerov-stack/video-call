@@ -41,6 +41,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
@@ -118,6 +119,10 @@ class CallManager internal constructor(
     private var listenJob: Job? = null
     private var startedAt = 0L
 
+    /** A second caller, ringing quietly behind the running call. */
+    private var waiting: CallSessionController? = null
+    private var waitingJob: Job? = null
+
     /** Calls this device already showed, screened or logged, newest last; a hangup for any other call is a missed one. */
     private val known = LinkedHashSet<String>()
 
@@ -164,6 +169,10 @@ class CallManager internal constructor(
         val active = _activeCall.value
         if (active != null && active.callId.contentEquals(callId)) {
             active.onSignal(signal)
+            return
+        }
+        waiting?.takeIf { it.callId.contentEquals(callId) }?.let {
+            it.onSignal(signal)
             return
         }
         when (signal.payloadCase) {
@@ -214,7 +223,7 @@ class CallManager internal constructor(
         }
         val peer = CallPeer(fromUser, name)
         val busy = _activeCall.value?.state?.value?.isActive == true || groupCall() != null
-        if (busy) {
+        if (busy && !canWait(room)) {
             val video = offer.offer.video
             val rejecter = CallSessionController(callId, CallDirectionKind.INCOMING, peer, video, sessionDeps(), offer.fromDevice, room)
             rejecter.rejectBusy(offer)
@@ -232,11 +241,84 @@ class CallManager internal constructor(
             }
             CallScreening.RING -> Unit
         }
+        if (busy) ringBehind(callId, peer, offer) else ringNow(callId, peer, offer, room)
+    }
+
+    private fun ringNow(callId: ByteArray, peer: CallPeer, offer: CallSignal, room: CallRoom?) {
         val controller = newController(callId, CallDirectionKind.INCOMING, peer, offer.offer.video, offer.fromDevice, offer, room)
-        val info = TelecomCallInfo(controller.callIdHex, fromUser.hex(), peer.displayName, offer.offer.video, true)
-        if (!system.reportIncoming(info)) {
+        announceIncoming(controller)
+    }
+
+    private fun announceIncoming(controller: CallSessionController) {
+        if (!system.reportIncoming(incomingInfo(controller))) {
             // Without Telecom (or when it refused) show our own incoming UI right away.
             onShowIncomingCallUi(controller.callIdHex)
+        }
+    }
+
+    private fun incomingInfo(controller: CallSessionController) = TelecomCallInfo(
+        controller.callIdHex,
+        controller.peer.userId.hex(),
+        controller.peer.displayName,
+        controller.state.value.videoCall,
+        true,
+    )
+
+    // ------------------------------------------------------------------------------------- call waiting
+
+    /** One caller can wait, and only behind a 1:1 call that is talking. */
+    private fun canWait(room: CallRoom?): Boolean {
+        val phase = _activeCall.value?.state?.value?.phase
+        return waiting == null && room == null && groupCall() == null &&
+            (phase == CallPhase.CONNECTED || phase == CallPhase.RECONNECTING || phase == CallPhase.ON_HOLD)
+    }
+
+    private fun ringBehind(callId: ByteArray, peer: CallPeer, offer: CallSignal) {
+        val video = offer.offer.video
+        val next = CallSessionController(callId, CallDirectionKind.INCOMING, peer, video, sessionDeps(), offer.fromDevice)
+        next.waiting = true
+        next.ring(offer)
+        waiting = next
+        system.showCallWaiting(model(next, CallNotificationKind.INCOMING))
+        val rangAt = deps.clock.nowMillis()
+        waitingJob = scope.launch {
+            val ended = next.state.first { it.phase == CallPhase.ENDED }
+            takeWaiting()
+            notifyEnded(next, ended.endReason ?: CallEndReason.FAILED, rangAt)
+        }
+    }
+
+    /** The waiting call, which from now on is no longer waiting. */
+    private fun takeWaiting(): CallSessionController? {
+        val next = waiting ?: return null
+        waiting = null
+        system.clearCallWaiting(next.callIdHex)
+        return next
+    }
+
+    /** Makes the waiting call the current one; its watcher is no longer needed. */
+    private fun promoteWaiting(): CallSessionController? {
+        val next = takeWaiting() ?: return null
+        waitingJob?.cancel()
+        startedAt = deps.clock.nowMillis()
+        _activeCall.value = next
+        observe(next)
+        return next
+    }
+
+    override fun answerWaiting(callId: String) {
+        scope.launch {
+            val running = _activeCall.value
+            if (waiting?.callIdHex != callId) return@launch
+            val next = promoteWaiting() ?: return@launch
+            // Before the other call's notification goes: the service stays up, which the background could not restart.
+            system.showNotification(model(next, CallNotificationKind.ONGOING))
+            running?.hangUp()?.join()
+            if (groupCall() != null) deps.groupCalls.leave()
+            next.takeAudio()
+            if (!system.reportIncoming(incomingInfo(next))) SafeLogger.w(TAG) { "telecom unavailable for the waiting call" }
+            // Voice only: the camera is never turned on from a notification.
+            next.answer(withVideo = false)
         }
     }
 
@@ -317,8 +399,16 @@ class CallManager internal constructor(
             system.markDisconnected(controller.callIdHex, reason)
             system.clearNotification(controller.callIdHex)
             notifyEnded(controller, reason, startedAt)
-            if (_activeCall.value === controller) _activeCall.value = null
+            // Already replaced when the waiting call was answered: its state is the one to keep.
+            if (_activeCall.value !== controller) return
+            _activeCall.value = null
             _callState.value = null
+            // The call ended by itself while another waited: that one now rings like any incoming call.
+            // A call that moved into a room is still going on there, so the other one goes on waiting.
+            if (reason != CallEndReason.MOVED) promoteWaiting()?.let { next ->
+                next.takeAudio()
+                announceIncoming(next)
+            }
         }
     }
 
@@ -356,7 +446,8 @@ class CallManager internal constructor(
         )
     }
 
-    private fun controller(callId: String): CallSessionController? = _activeCall.value?.takeIf { it.callIdHex == callId }
+    private fun controller(callId: String): CallSessionController? =
+        listOfNotNull(_activeCall.value, waiting).firstOrNull { it.callIdHex == callId }
 
     // ------------------------------------------------------------------------------------- UI / actions
 

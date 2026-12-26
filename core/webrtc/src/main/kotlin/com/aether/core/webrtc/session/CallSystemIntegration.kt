@@ -5,6 +5,7 @@ import com.aether.core.webrtc.audio.AudioRoute
 import com.aether.core.webrtc.notification.CallForegroundController
 import com.aether.core.webrtc.notification.CallNotificationModel
 import com.aether.core.webrtc.notification.CallRinger
+import com.aether.core.webrtc.notification.CallWaitingNotifier
 import com.aether.core.webrtc.telecom.PhoneAccountRegistrar
 import com.aether.core.webrtc.telecom.TelecomCallInfo
 import com.aether.core.webrtc.telecom.TelecomCallPlacer
@@ -25,6 +26,8 @@ interface CallSystemIntegration {
     fun markDisconnected(callId: String, reason: CallEndReason)
     fun showNotification(model: CallNotificationModel)
     fun clearNotification(callId: String)
+    fun showCallWaiting(model: CallNotificationModel)
+    fun clearCallWaiting(callId: String)
     fun startRinging()
     fun stopRinging()
 
@@ -59,6 +62,7 @@ class AndroidCallSystemIntegration @Inject constructor(
     private val registrar: PhoneAccountRegistrar,
     private val foreground: CallForegroundController,
     private val ringer: CallRinger,
+    private val callWaiting: CallWaitingNotifier,
 ) : CallSystemIntegration {
     override fun reportIncoming(info: TelecomCallInfo): Boolean = registrar.ensureRegistered(LABEL) && placer.reportIncoming(info)
 
@@ -92,6 +96,10 @@ class AndroidCallSystemIntegration @Inject constructor(
     override fun showNotification(model: CallNotificationModel) = foreground.show(model)
 
     override fun clearNotification(callId: String) = foreground.stop(callId)
+
+    override fun showCallWaiting(model: CallNotificationModel) = callWaiting.show(model)
+
+    override fun clearCallWaiting(callId: String) = callWaiting.clear(callId)
 
     override fun startRinging() = ringer.start()
 
