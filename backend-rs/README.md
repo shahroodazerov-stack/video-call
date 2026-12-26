@@ -85,6 +85,7 @@ Gateway-only knobs:
 | `AETHER_MAX_CONNECTIONS_PER_NETWORK` | 4096 | Connections one network (an IPv4 address or an IPv6 /64) may hold over TCP and QUIC together, so one host cannot take every slot; room for a large carrier NAT. TCP is checked at accept, QUIC once the handshake has proven the source address (a spoofed Initial cannot spend a victim's share). Excess TCP connections are closed at once, QUIC ones with `H3_EXCESSIVE_LOAD`; counted in `aether_connections_refused_network_total`. Loopback is exempt; 0 disables. |
 | `AETHER_HTTP3` | `true` | Serve HTTP/3 on UDP and advertise it with `Alt-Svc`. |
 | `AETHER_BACKUP_DIR` | (off) | Online backups (see *Backups*). |
+| `AETHER_BACKUP_KEY` | (off) | 32 bytes of base64 (`openssl rand -base64 32`): encrypts the database and secrets in each backup. |
 | `AETHER_BACKUP_INTERVAL` | `24h` | Time between backups (Go duration, at least `1m`). |
 | `AETHER_BACKUP_KEEP` | 7 | Snapshots kept. |
 | `AETHER_RELAY_SEND_BURST`, `AETHER_RELAY_SEND_RATE` | 2048, 64/s | Per-device relay send budget (token bucket). A send costs one plus one per fan-out recipient; peer receipts, presence, prekey requests and call signals cost one (server-delivery acks are free). Over budget the frame gets `RATE_LIMITED` with `retry_after_ms` (presence is dropped instead), and reconnecting does not refill it. |
@@ -132,6 +133,10 @@ objects, and moves objects the live store has deleted into `trash/<UTC stamp>/` 
 them. It keeps the newest `AETHER_BACKUP_KEEP` snapshots (default 7). A half-written snapshot is never listed and is
 removed by the next run. Put the directory on a second disk: the unit already provides `/var/lib/aether-backup`, so
 mount the disk at `/var/lib/private/aether-backup` and set `AETHER_BACKUP_DIR=/var/lib/aether-backup`.
+
+Set `AETHER_BACKUP_KEY` when the backups leave the machine. The database and secrets are then sealed
+(XChaCha20-Poly1305) before they reach the backup disk; blobs are already encrypted by the phones. **Keep a copy of the
+key away from the server: without it such a backup cannot be restored.**
 
 To restore, stop the service, move whatever is left of the old data directory away, and run
 

@@ -75,7 +75,7 @@ class MessageUiMapper(private val selfUserId: String, private val now: () -> Ins
             contact = row.contactCards.firstOrNull()?.let {
                 ContactUi(it.displayName, VCard.phoneNumbers(it.vcard).toImmutableList(), it.aetherUserId)
             },
-            linkPreview = row.linkPreview?.let {
+            linkPreview = row.linkPreview?.takeIf { p -> m.body?.contains(p.url) == true }?.let {
                 LinkPreviewUi(
                     it.url,
                     it.title,

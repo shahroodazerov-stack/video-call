@@ -141,6 +141,8 @@ pub struct Config {
     pub kt_log_key: [u8; 32],
     /// Online backups: snapshots, secrets and a blob mirror go here (`AETHER_BACKUP_DIR`; empty disables them).
     pub backup_dir: Option<PathBuf>,
+    /// `AETHER_BACKUP_KEY` (standard base64, 32 bytes): seals the database and secrets in each snapshot.
+    pub backup_key: Option<[u8; 32]>,
     /// Time between backups (`AETHER_BACKUP_INTERVAL`, Go duration, default `24h`, at least `1m`).
     pub backup_interval: Duration,
     /// Snapshots kept (`AETHER_BACKUP_KEEP`, default 7).
@@ -313,6 +315,15 @@ pub fn load_from(get: impl Fn(&str) -> String) -> Result<Config, ConfigError> {
             .map_err(|e| err("AETHER_MAX_CONNECTIONS_PER_NETWORK", e))? as u32;
     let http3 = parse_bool(&or("AETHER_HTTP3", "true")).map_err(|e| err("AETHER_HTTP3", e))?;
     let backup_dir = Some(get("AETHER_BACKUP_DIR")).filter(|d| !d.is_empty()).map(PathBuf::from);
+    let backup_key = match get("AETHER_BACKUP_KEY") {
+        v if v.is_empty() => None,
+        v => Some(
+            b64::decode_std(&v)
+                .ok()
+                .and_then(|k| <[u8; 32]>::try_from(k).ok())
+                .ok_or_else(|| err("AETHER_BACKUP_KEY", "must be 32 bytes of base64".to_owned()))?,
+        ),
+    };
     let backup_interval = duration_or(&get("AETHER_BACKUP_INTERVAL"), Duration::from_secs(24 * 3600))
         .and_then(|d| if d < Duration::from_secs(60) { Err("must be at least 1m".into()) } else { Ok(d) })
         .map_err(|e| err("AETHER_BACKUP_INTERVAL", e))?;
@@ -467,6 +478,7 @@ pub fn load_from(get: impl Fn(&str) -> String) -> Result<Config, ConfigError> {
         turn_relay_ports,
         fcm_credentials: Some(get("AETHER_FCM_CREDENTIALS")).filter(|s| !s.is_empty()).map(PathBuf::from),
         backup_dir,
+        backup_key,
         backup_interval,
         backup_keep,
         metrics_addr,

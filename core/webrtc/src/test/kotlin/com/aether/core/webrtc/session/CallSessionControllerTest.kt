@@ -20,6 +20,7 @@ import com.aether.core.webrtc.testing.FakeNetworkSignals
 import com.aether.core.webrtc.testing.FakePeerSessionFactory
 import com.aether.core.webrtc.testing.FakeSignalingTransport
 import com.google.protobuf.ByteString
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -374,6 +375,19 @@ class CallSessionControllerTest {
         c.onSignal(signal { setIceRestart(CallSignal.IceRestartOffer.newBuilder().setSdp("restart-offer")) })
         runCurrent()
         assertEquals("answer(video=true)", factory.last.log.last { it.startsWith("answer(") })
+        c.hangUp()
+        runCurrent()
+    }
+
+    @Test
+    fun `a headset connected during the call takes the sound off the speaker`() = callTest {
+        val c = connectOutgoing(video = true)
+        assertEquals(AudioRoute.SPEAKER, c.state.value.audioRoute)
+        audio.state.value = audio.state.value.copy(
+            available = persistentListOf(AudioRoute.BLUETOOTH, AudioRoute.EARPIECE, AudioRoute.SPEAKER),
+        )
+        runCurrent()
+        assertEquals(AudioRoute.BLUETOOTH, c.state.value.audioRoute)
         c.hangUp()
         runCurrent()
     }

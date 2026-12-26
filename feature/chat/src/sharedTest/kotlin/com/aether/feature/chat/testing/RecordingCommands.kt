@@ -48,6 +48,10 @@ class RecordingCommands : ConversationCommands {
         record("cancelReply")
     }
 
+    override fun dismissLinkPreview() {
+        record("dismissLinkPreview")
+    }
+
     override fun startEdit(message: MessageUiModel) {
         record("startEdit", message)
     }
