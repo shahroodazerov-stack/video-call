@@ -43,6 +43,11 @@ class MissedCallNotifier @Inject constructor(@ApplicationContext private val con
         manager.notify(call.callId, ID, builder.build())
     }
 
+    fun clearAll() {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        manager.activeNotifications.filter { it.id == ID }.forEach { manager.cancel(it.tag, ID) }
+    }
+
     companion object {
         const val CHANNEL = "aether_calls_missed"
         const val ID = 0xCA12
