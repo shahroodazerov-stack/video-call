@@ -107,6 +107,14 @@ class CallManagerTest {
         override fun clearCallWaiting(callId: String) {
             log += "clearWaiting"
         }
+        var ringbackOn = false
+        var screenOff = false
+        override fun setRingback(on: Boolean) {
+            ringbackOn = on
+        }
+        override fun setScreenOffAtEar(on: Boolean) {
+            screenOff = on
+        }
         override fun startRinging() {
             log += "ring"
         }
@@ -480,6 +488,26 @@ class CallManagerTest {
         runCurrent()
         assertTrue(m.activeCall.value!!.callId.contentEquals(second))
         assertEquals(CallPhase.RINGING_LOCAL, m.callState.value?.phase)
+    }
+
+    @Test
+    fun `the caller hears ringing and the screen goes off at the ear`() = managerTest { m ->
+        m.startCall(peerId, video = false)
+        runCurrent()
+        val call = m.activeCall.value!!
+        assertTrue(!system.ringbackOn, "nothing rings yet")
+        transport.deliver(incoming(call.callId) { setRinging(CallSignal.RingingNotice.getDefaultInstance()) })
+        runCurrent()
+        assertTrue(system.ringbackOn)
+        m.selectAudioRoute(AudioRoute.EARPIECE)
+        runCurrent()
+        assertTrue(system.screenOff)
+        m.selectAudioRoute(AudioRoute.SPEAKER)
+        runCurrent()
+        assertTrue(!system.screenOff)
+        m.hangUp(call.callIdHex)
+        runCurrent()
+        assertTrue(!system.ringbackOn)
     }
 
     @Test
