@@ -51,6 +51,7 @@ import com.aether.core.sync.chat.ReminderPreset
 import com.aether.feature.chat.R
 import com.aether.feature.chat.conversation.EditVersionUi
 import com.aether.feature.chat.conversation.ReactorUi
+import com.aether.feature.chat.conversation.ReceiptUi
 import com.aether.feature.chat.conversation.VoterUi
 import com.aether.feature.chat.model.PollUi
 import com.aether.feature.chat.ui.ChatFormatters
@@ -138,6 +139,40 @@ private fun HistoryEntry(label: String, text: String, labelColor: androidx.compo
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
         Text(label, style = AetherTheme.typography.labelSmall, color = labelColor)
         Text(text, style = AetherTheme.typography.body, color = AetherTheme.colors.ink)
+    }
+}
+
+/** "Message info": who has read one of our messages, and who it has only reached so far. */
+@Composable
+fun MessageInfoContent(receipts: ImmutableList<ReceiptUi>, formatters: ChatFormatters) {
+    val colors = AetherTheme.colors
+    SheetTitle(stringResource(R.string.chat_message_info))
+    if (receipts.isEmpty()) {
+        Text(
+            stringResource(R.string.chat_info_nobody),
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+            style = AetherTheme.typography.body,
+            color = colors.inkSecondary,
+        )
+    }
+    LazyColumn(Modifier.fillMaxWidth().testTag("message-info")) {
+        items(receipts, key = { it.userId }) { receipt ->
+            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                AetherAvatar(AvatarUiModel(id = receipt.userId, displayName = receipt.name), size = 36.dp)
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    Text(receipt.name, style = AetherTheme.typography.body, color = colors.ink)
+                    Text(
+                        stringResource(
+                            if (receipt.read) R.string.chat_info_read else R.string.chat_info_delivered,
+                            formatters.dateTime(receipt.atMillis),
+                        ),
+                        style = AetherTheme.typography.caption,
+                        color = colors.inkSecondary,
+                    )
+                }
+            }
+        }
     }
 }
 

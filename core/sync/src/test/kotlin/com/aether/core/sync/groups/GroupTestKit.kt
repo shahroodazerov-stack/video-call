@@ -372,6 +372,7 @@ class Device(val network: GroupNetwork, val name: String, val userId: String, de
         dispatcher = dispatcher,
         scheduled = scheduled,
         accountState = accountState,
+        receipts = db.readReceiptDao(),
         shredder = SecureFileShredder(db.attachmentDao(), dispatchers),
         clock = clock,
         dispatchers = dispatchers,

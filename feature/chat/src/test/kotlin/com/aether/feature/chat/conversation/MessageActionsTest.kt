@@ -9,6 +9,13 @@ import org.junit.jupiter.api.Test
 
 class MessageActionsTest {
     @Test
+    fun `info is offered for your own messages only`() {
+        val own = message(1).copy(isOutgoing = true)
+        assertTrue(MessageActionId.INFO in MessageActions.forMessage(own, false))
+        assertFalse(MessageActionId.INFO in MessageActions.forMessage(own.copy(isOutgoing = false), false))
+    }
+
+    @Test
     fun `incoming text offers reactions reply thread forward copy star pin remind select report delete`() {
         val actions = MessageActions.forMessage(message(1), isPinned = false)
         assertEquals(
