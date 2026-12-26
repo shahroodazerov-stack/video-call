@@ -18,15 +18,21 @@ class CallWaitingNotifier @Inject constructor(
 
     fun show(model: CallNotificationModel) {
         val manager = manager ?: return
-        manager.createNotificationChannel(NotificationChannel(CHANNEL, "Call waiting", NotificationManager.IMPORTANCE_HIGH))
+        manager.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL,
+                context.getString(R.string.webrtc_channel_waiting),
+                NotificationManager.IMPORTANCE_HIGH,
+            ),
+        )
         val notification = Notification.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_call_aether)
-            .setContentTitle(if (model.video) "Incoming video call" else "Incoming voice call")
+            .setContentTitle(context.getString(if (model.video) R.string.webrtc_incoming_video else R.string.webrtc_incoming_voice))
             .setContentText(model.peerName)
             .setCategory(Notification.CATEGORY_CALL)
             .setOngoing(true)
-            .addAction(action(model, "Decline", CallIntents.ACTION_DECLINE))
-            .addAction(action(model, "End & answer", CallIntents.ACTION_ANSWER_WAITING))
+            .addAction(action(model, context.getString(R.string.webrtc_decline), CallIntents.ACTION_DECLINE))
+            .addAction(action(model, context.getString(R.string.webrtc_end_and_answer), CallIntents.ACTION_ANSWER_WAITING))
             .build()
         manager.notify(model.callId, ID, notification)
     }

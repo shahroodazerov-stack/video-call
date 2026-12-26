@@ -1,6 +1,8 @@
 package com.aether.core.webrtc.pip
 
+import androidx.annotation.StringRes
 import com.aether.core.common.time.Clock
+import com.aether.core.webrtc.R
 import com.aether.core.webrtc.group.GroupCallManager
 import com.aether.core.webrtc.group.GroupCallPhase
 import com.aether.core.webrtc.group.GroupCallState
@@ -24,25 +26,28 @@ import kotlinx.coroutines.flow.flowOf
 data class CallBannerModel(
     val callId: String,
     val peerName: String,
-    /** "Calling…", "Ringing…", "Reconnecting…", "On hold" or the elapsed `m:ss` / `h:mm:ss`. */
+    /** The elapsed `m:ss` / `h:mm:ss` of a connected call; empty while [statusRes] says what the call is doing. */
     val status: String,
     val muted: Boolean,
     val video: Boolean,
     /** The pulse animates while the call is live; it stops (solid bar) while reconnecting or on hold. */
     val pulsing: Boolean,
+    /** "Calling…", "Ringing…", "Reconnecting…" or "On hold". */
+    @StringRes val statusRes: Int? = null,
 ) {
     companion object {
         fun of(state: CallUiState, nowMillis: Long): CallBannerModel? {
-            val status = when (state.phase) {
-                CallPhase.CALLING -> "Calling…"
-                CallPhase.RINGING_REMOTE -> "Ringing…"
-                CallPhase.CONNECTING -> "Connecting…"
-                CallPhase.RECONNECTING -> "Reconnecting…"
-                CallPhase.ON_HOLD -> "On hold"
-                CallPhase.CONNECTED -> elapsed(nowMillis - (state.connectedAtMillis ?: nowMillis))
+            val statusRes = when (state.phase) {
+                CallPhase.CALLING -> R.string.webrtc_status_calling
+                CallPhase.RINGING_REMOTE -> R.string.webrtc_status_ringing
+                CallPhase.CONNECTING -> R.string.webrtc_status_connecting
+                CallPhase.RECONNECTING -> R.string.webrtc_status_reconnecting
+                CallPhase.ON_HOLD -> R.string.webrtc_status_on_hold
+                CallPhase.CONNECTED -> null
                 // Ringing calls use the full-screen incoming UI, not the banner.
                 CallPhase.RINGING_LOCAL, CallPhase.ENDED -> return null
             }
+            val status = if (statusRes == null) elapsed(nowMillis - (state.connectedAtMillis ?: nowMillis)) else ""
             return CallBannerModel(
                 callId = state.callId,
                 peerName = state.peer.displayName,
@@ -50,16 +55,18 @@ data class CallBannerModel(
                 muted = state.micMuted,
                 video = state.videoCall,
                 pulsing = state.phase == CallPhase.CONNECTED,
+                statusRes = statusRes,
             )
         }
 
         fun of(state: GroupCallState, nowMillis: Long): CallBannerModel? {
-            val status = when (state.phase) {
-                GroupCallPhase.CONNECTING -> "Connecting…"
-                GroupCallPhase.RECONNECTING -> "Reconnecting…"
-                GroupCallPhase.CONNECTED -> elapsed(nowMillis - (state.connectedAtMillis ?: nowMillis))
+            val statusRes = when (state.phase) {
+                GroupCallPhase.CONNECTING -> R.string.webrtc_status_connecting
+                GroupCallPhase.RECONNECTING -> R.string.webrtc_status_reconnecting
+                GroupCallPhase.CONNECTED -> null
                 GroupCallPhase.ENDED -> return null
             }
+            val status = if (statusRes == null) elapsed(nowMillis - (state.connectedAtMillis ?: nowMillis)) else ""
             return CallBannerModel(
                 callId = state.roomId,
                 peerName = state.title,
@@ -67,6 +74,7 @@ data class CallBannerModel(
                 muted = state.micMuted,
                 video = state.cameraOn,
                 pulsing = state.phase == GroupCallPhase.CONNECTED,
+                statusRes = statusRes,
             )
         }
 

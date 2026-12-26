@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.util.Rational
 import androidx.test.core.app.ApplicationProvider
+import com.aether.core.webrtc.R
 import com.aether.core.webrtc.notification.CallActivityContract
 import com.aether.core.webrtc.notification.CallIntents
 import com.aether.core.webrtc.notification.CallNotificationFactory
@@ -39,8 +40,8 @@ class CallPipControllerTest {
         aspectNumerator = 9,
         aspectDenominator = 16,
         actions = listOf(
-            PipActionSpec(CallIntents.ACTION_TOGGLE_MUTE, "Mute", PipIcons.DEFAULT.mic),
-            PipActionSpec(CallIntents.ACTION_HANG_UP, "Hang up", PipIcons.DEFAULT.hangUp),
+            PipActionSpec(CallIntents.ACTION_TOGGLE_MUTE, R.string.webrtc_mute, PipIcons.DEFAULT.mic),
+            PipActionSpec(CallIntents.ACTION_HANG_UP, R.string.webrtc_hang_up, PipIcons.DEFAULT.hangUp),
         ),
         autoEnter = true,
     )

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="webrtc_channel_incoming">इनकमिंग कॉल</string>
+    <string name="webrtc_channel_incoming_description">बज रही Aether वॉइस और वीडियो कॉल</string>
+    <string name="webrtc_channel_ongoing">जारी कॉल</string>
+    <string name="webrtc_channel_ongoing_description">सक्रिय Aether कॉल</string>
+    <string name="webrtc_channel_missed">मिस्ड कॉल</string>
+    <string name="webrtc_channel_waiting">कॉल वेटिंग</string>
+    <string name="webrtc_missed_group">मिस्ड ग्रुप कॉल</string>
+    <string name="webrtc_missed_video">मिस्ड वीडियो कॉल</string>
+    <string name="webrtc_missed_voice">मिस्ड वॉइस कॉल</string>
+    <string name="webrtc_incoming_video">इनकमिंग वीडियो कॉल</string>
+    <string name="webrtc_incoming_voice">इनकमिंग वॉइस कॉल</string>
+    <string name="webrtc_decline">अस्वीकार करें</string>
+    <string name="webrtc_end_and_answer">खत्म करें और जवाब दें</string>
+    <string name="webrtc_mute">म्यूट</string>
+    <string name="webrtc_unmute">अनम्यूट</string>
+    <string name="webrtc_hang_up">कॉल काटें</string>
+    <string name="webrtc_status_calling">कॉल हो रही है…</string>
+    <string name="webrtc_status_ringing">घंटी बज रही है…</string>
+    <string name="webrtc_status_connecting">कनेक्ट हो रहा है…</string>
+    <string name="webrtc_status_reconnecting">फिर से कनेक्ट हो रहा है…</string>
+    <string name="webrtc_status_on_hold">होल्ड पर</string>
+</resources>

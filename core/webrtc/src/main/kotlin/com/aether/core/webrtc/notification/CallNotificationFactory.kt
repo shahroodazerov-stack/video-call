@@ -30,8 +30,12 @@ class CallNotificationFactory @Inject constructor(
 ) {
     fun ensureChannels() {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
-        val incoming = NotificationChannel(CHANNEL_INCOMING, "Incoming calls", NotificationManager.IMPORTANCE_HIGH).apply {
-            description = "Ringing Aether voice and video calls"
+        val incoming = NotificationChannel(
+            CHANNEL_INCOMING,
+            context.getString(R.string.webrtc_channel_incoming),
+            NotificationManager.IMPORTANCE_HIGH,
+        ).apply {
+            description = context.getString(R.string.webrtc_channel_incoming_description)
             // The ringtone and heartbeat vibration are played by CallRinger, so the channel itself stays silent.
             setSound(null, null)
             enableVibration(false)
@@ -39,8 +43,12 @@ class CallNotificationFactory @Inject constructor(
             // Calls from starred / repeat callers may ring through Do Not Disturb when the user allows it.
             setBypassDnd(true)
         }
-        val ongoing = NotificationChannel(CHANNEL_ONGOING, "Ongoing calls", NotificationManager.IMPORTANCE_LOW).apply {
-            description = "Active Aether calls"
+        val ongoing = NotificationChannel(
+            CHANNEL_ONGOING,
+            context.getString(R.string.webrtc_channel_ongoing),
+            NotificationManager.IMPORTANCE_LOW,
+        ).apply {
+            description = context.getString(R.string.webrtc_channel_ongoing_description)
             setSound(null, null as AudioAttributes?)
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
@@ -139,7 +147,8 @@ class CallNotificationFactory @Inject constructor(
     private fun muteIcon(model: CallNotificationModel) = Icon.createWithResource(context, muteIconRes(model))
 
     private fun muteIconRes(model: CallNotificationModel) = if (model.muted) R.drawable.ic_call_mic_off else R.drawable.ic_call_mic
-    private fun muteLabel(model: CallNotificationModel) = if (model.muted) "Unmute" else "Mute"
+    private fun muteLabel(model: CallNotificationModel) =
+        context.getString(if (model.muted) R.string.webrtc_unmute else R.string.webrtc_mute)
     private fun requestCode(model: CallNotificationModel, action: String) = (model.callId + action).hashCode()
 
     companion object {

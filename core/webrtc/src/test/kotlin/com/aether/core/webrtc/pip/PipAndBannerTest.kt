@@ -2,6 +2,7 @@ package com.aether.core.webrtc.pip
 
 import app.cash.turbine.test
 import com.aether.core.common.time.FakeClock
+import com.aether.core.webrtc.R
 import com.aether.core.webrtc.group.GroupCallPhase
 import com.aether.core.webrtc.group.GroupCallState
 import com.aether.core.webrtc.notification.CallIntents
@@ -39,10 +40,10 @@ class PipAndBannerTest {
     fun `pip offers mute and hang up for live video calls only`() {
         val spec = CallPipSpec.of(state(CallPhase.CONNECTED), 1280, 720, icons)!!
         assertEquals(listOf(CallIntents.ACTION_TOGGLE_MUTE, CallIntents.ACTION_HANG_UP), spec.actions.map { it.action })
-        assertEquals("Mute", spec.actions[0].title)
+        assertEquals(R.string.webrtc_mute, spec.actions[0].title)
         assertEquals(1280 to 720, spec.aspectNumerator to spec.aspectDenominator)
         assertTrue(spec.autoEnter)
-        assertEquals("Unmute", CallPipSpec.of(state(CallPhase.CONNECTED, muted = true), icons = icons)!!.actions[0].title)
+        assertEquals(R.string.webrtc_unmute, CallPipSpec.of(state(CallPhase.CONNECTED, muted = true), icons = icons)!!.actions[0].title)
         assertFalse(CallPipSpec.of(state(CallPhase.RECONNECTING), icons = icons)!!.autoEnter)
         assertNull(CallPipSpec.of(state(CallPhase.CONNECTED, video = false), icons = icons))
         assertNull(CallPipSpec.of(state(CallPhase.RINGING_LOCAL), icons = icons))
@@ -59,7 +60,7 @@ class PipAndBannerTest {
 
     @Test
     fun `banner shows status text and elapsed time`() {
-        assertEquals("Ringing…", CallBannerModel.of(state(CallPhase.RINGING_REMOTE), 0)!!.status)
+        assertEquals(R.string.webrtc_status_ringing, CallBannerModel.of(state(CallPhase.RINGING_REMOTE), 0)!!.statusRes)
         assertNull(CallBannerModel.of(state(CallPhase.RINGING_LOCAL), 0))
         val live = CallBannerModel.of(state(CallPhase.CONNECTED, connectedAt = 1_000), 1_000 + 65_000)!!
         assertEquals("1:05", live.status)

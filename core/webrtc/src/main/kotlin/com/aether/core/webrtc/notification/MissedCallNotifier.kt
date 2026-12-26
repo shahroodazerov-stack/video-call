@@ -18,12 +18,20 @@ class MissedCallNotifier @Inject constructor(@ApplicationContext private val con
     override fun onCallEnded(call: EndedCall) {
         if (call.direction != CallDirectionKind.INCOMING || call.reason != CallEndReason.MISSED) return
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
-        manager.createNotificationChannel(NotificationChannel(CHANNEL, "Missed calls", NotificationManager.IMPORTANCE_DEFAULT))
-        val kind = when {
-            call.group -> "Missed group call"
-            call.video -> "Missed video call"
-            else -> "Missed voice call"
-        }
+        manager.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL,
+                context.getString(R.string.webrtc_channel_missed),
+                NotificationManager.IMPORTANCE_DEFAULT,
+            ),
+        )
+        val kind = context.getString(
+            when {
+                call.group -> R.string.webrtc_missed_group
+                call.video -> R.string.webrtc_missed_video
+                else -> R.string.webrtc_missed_voice
+            },
+        )
         val builder = Notification.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_call_aether)
             .setContentTitle(kind)
