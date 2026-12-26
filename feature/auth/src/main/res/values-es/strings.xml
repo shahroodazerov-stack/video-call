@@ -132,4 +132,5 @@
     <string name="link_failed_rejected">No se vinculó nada. Empieza de nuevo y escanea el código directamente desde el dispositivo nuevo.</string>
     <string name="link_retry">Intentar de nuevo</string>
     <string name="link_code_description">Código de verificación %1$s</string>
+    <string name="auth_privacy_policy">Política de privacidad</string>
 </resources>

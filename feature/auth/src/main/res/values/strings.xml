@@ -133,4 +133,5 @@
     <string name="link_failed_rejected">Nothing was linked. Start again and scan the code directly from the new device.</string>
     <string name="link_retry">Try again</string>
     <string name="link_code_description">Verification code %1$s</string>
+    <string name="auth_privacy_policy">Privacy policy</string>
 </resources>
