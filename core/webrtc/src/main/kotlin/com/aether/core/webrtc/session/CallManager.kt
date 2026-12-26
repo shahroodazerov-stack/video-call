@@ -128,7 +128,16 @@ class CallManager internal constructor(
 
     init {
         registry?.events = this
+        // From the current call's state alone, so a call taking over from another cannot be undone by the old one.
+        scope.launch {
+            _callState.map { it?.phase == CallPhase.RINGING_REMOTE }.distinctUntilChanged().collect { system.setRingback(it) }
+        }
+        scope.launch { _callState.map(::isAtEar).distinctUntilChanged().collect { system.setScreenOffAtEar(it) } }
     }
+
+    /** A voice call on the earpiece, from dialling to the end: that is a phone held to the ear. */
+    private fun isAtEar(state: CallUiState?): Boolean = state != null && state.isActive && !state.videoCall &&
+        state.phase != CallPhase.RINGING_LOCAL && state.audioRoute == AudioRoute.EARPIECE
 
     /** Starts listening for call signals; call once from `Application.onCreate` after login. */
     fun start() {

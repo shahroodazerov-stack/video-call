@@ -36,6 +36,10 @@ internal class GuardedCallSystem(private val delegate: CallSystemIntegration) : 
 
     override fun clearCallWaiting(callId: String) = guarded("clearCallWaiting", Unit) { delegate.clearCallWaiting(callId) }
 
+    override fun setRingback(on: Boolean) = guarded("setRingback", Unit) { delegate.setRingback(on) }
+
+    override fun setScreenOffAtEar(on: Boolean) = guarded("setScreenOffAtEar", Unit) { delegate.setScreenOffAtEar(on) }
+
     override fun startRinging() = guarded("startRinging", Unit) { delegate.startRinging() }
 
     override fun stopRinging() = guarded("stopRinging", Unit) { delegate.stopRinging() }
