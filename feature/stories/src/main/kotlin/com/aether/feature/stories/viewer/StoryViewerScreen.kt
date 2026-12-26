@@ -31,6 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -81,6 +82,7 @@ object StoryViewerTestTags {
     const val VIEWERS = "story-viewers"
     const val VIEWERS_SHEET = "story-viewers-sheet"
     const val DELETE = "story-delete"
+    const val REPORT = "story-report"
     const val CLOSE = "story-close"
     const val PREVIEW_BADGE = "story-preview-badge"
     fun progress(index: Int) = "story-progress-$index"
@@ -245,6 +247,10 @@ private fun Header(state: StoryViewerUiState, actions: StoryViewerActions) {
         if (state.isOwn) {
             IconButton(actions.onDelete, Modifier.testTag(StoryViewerTestTags.DELETE)) {
                 Icon(Icons.Rounded.DeleteOutline, stringResource(R.string.stories_delete), tint = Color.White)
+            }
+        } else {
+            IconButton(actions.onReport, Modifier.testTag(StoryViewerTestTags.REPORT)) {
+                Icon(Icons.Rounded.Flag, stringResource(R.string.stories_report), tint = Color.White)
             }
         }
         IconButton(actions.onClose, Modifier.testTag(StoryViewerTestTags.CLOSE)) {
