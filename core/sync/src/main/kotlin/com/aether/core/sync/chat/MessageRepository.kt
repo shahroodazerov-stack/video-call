@@ -17,6 +17,7 @@ import com.aether.core.database.dao.StarDao
 import com.aether.core.database.entity.AttachmentEntity
 import com.aether.core.database.entity.ChecklistItemEntity
 import com.aether.core.database.entity.ContactCardEntity
+import com.aether.core.database.entity.LinkPreviewEntity
 import com.aether.core.database.entity.MentionEntity
 import com.aether.core.database.entity.MessageEditEntity
 import com.aether.core.database.entity.MessageEntity
@@ -242,7 +243,11 @@ class RoomMessageRepository @Inject constructor(
     private fun compose(base: MessageEntity, content: OutgoingContent, self: String, at: Instant): Composed = when (content) {
         is OutgoingContent.Text -> {
             val mentions = Mentions.forBody(content.text, content.mentions).map { MentionEntity(base.id, it.userId, it.start, it.length) }
-            Composed(MessageBundle(base.copy(type = MessageType.TEXT, body = content.text.trim()), mentions = mentions))
+            val preview = content.preview?.takeIf { it.url in content.text }?.let {
+                LinkPreviewEntity(base.id, it.url, it.title, it.description, thumbHash = it.thumbHash?.toImmutableBytes(), fetchedAt = at)
+            }
+            val message = base.copy(type = MessageType.TEXT, body = content.text.trim())
+            Composed(MessageBundle(message, mentions = mentions, linkPreview = preview))
         }
         is OutgoingContent.Media -> {
             val attachments = content.attachments.mapIndexed { index, prepared -> prepared.toEntity(base.id, index, at) }

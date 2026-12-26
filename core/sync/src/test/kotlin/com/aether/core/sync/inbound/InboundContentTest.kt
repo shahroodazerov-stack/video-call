@@ -12,6 +12,7 @@ import com.aether.core.proto.wire.MediaAttachment
 import com.aether.core.proto.wire.calendarInvite
 import com.aether.core.proto.wire.contactCard
 import com.aether.core.proto.wire.content
+import com.aether.core.proto.wire.linkPreview
 import com.aether.core.proto.wire.mediaAttachment
 import com.google.protobuf.ByteString
 import java.time.Instant
@@ -38,6 +39,20 @@ class InboundContentTest {
         status = MessageStatus.RECEIVED,
         timestamp = at,
     )
+
+    @Test
+    fun `a link card is kept only for a web link in the text`() {
+        fun card(link: String) = content {
+            linkPreview = linkPreview {
+                url = link
+                title = "Title"
+            }
+        }
+        val kept = InboundContent.bundle(message("see https://example.com"), card("https://example.com"), at)
+        assertEquals("Title", kept.linkPreview?.title)
+        assertNull(InboundContent.bundle(message("see https://example.com"), card("https://evil.example"), at).linkPreview)
+        assertNull(InboundContent.bundle(message("javascript:alert(1)"), card("javascript:alert(1)"), at).linkPreview)
+    }
 
     @Test
     fun `attachments keep their wire metadata and get stable derived ids`() {

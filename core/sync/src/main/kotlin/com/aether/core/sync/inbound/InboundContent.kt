@@ -4,6 +4,7 @@ import com.aether.core.common.id.Ulid
 import com.aether.core.database.dao.PollDao
 import com.aether.core.database.entity.AttachmentEntity
 import com.aether.core.database.entity.ContactCardEntity
+import com.aether.core.database.entity.LinkPreviewEntity
 import com.aether.core.database.entity.MentionEntity
 import com.aether.core.database.entity.MessageEntity
 import com.aether.core.database.entity.MessageLocationEntity
@@ -30,6 +31,9 @@ internal object InboundContent {
     const val FREQUENT_FORWARD_COUNT = 5
     private const val E7 = 10_000_000.0
     private const val ID_SUFFIX_BYTES = 4
+    private const val MAX_PREVIEW_TITLE = 300
+    private const val MAX_PREVIEW_DESCRIPTION = 1_000
+    private const val MAX_THUMB_HASH = 64
 
     fun bundle(message: MessageEntity, content: Content, receivedAt: Instant): MessageBundle {
         val id = message.id
@@ -83,8 +87,25 @@ internal object InboundContent {
             message.copy(body = body),
             attachments = attachments,
             mentions = mentions,
+            linkPreview = linkPreview(id, content, body, receivedAt),
             location = location,
             contactCards = cards,
+        )
+    }
+
+    /** The sender's card, kept only for a web link that is really in the text, so it cannot point somewhere else. */
+    private fun linkPreview(id: Ulid, content: Content, body: String?, at: Instant): LinkPreviewEntity? {
+        if (!content.hasLinkPreview() || body == null) return null
+        val wire = content.linkPreview
+        val isWeb = wire.url.startsWith("https://", ignoreCase = true) || wire.url.startsWith("http://", ignoreCase = true)
+        if (!isWeb || wire.url !in body) return null
+        return LinkPreviewEntity(
+            messageId = id,
+            url = wire.url,
+            title = wire.title.take(MAX_PREVIEW_TITLE).takeIf { it.isNotBlank() },
+            description = wire.description.take(MAX_PREVIEW_DESCRIPTION).takeIf { it.isNotBlank() },
+            thumbHash = wire.thumbHash.takeIf { it.size() <= MAX_THUMB_HASH }?.bytesOrNull(),
+            fetchedAt = at,
         )
     }
 
