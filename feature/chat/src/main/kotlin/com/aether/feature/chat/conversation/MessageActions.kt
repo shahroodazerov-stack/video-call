@@ -14,6 +14,7 @@ enum class MessageActionId(@StringRes val label: Int, val icon: AetherIcon, val 
     FORWARD(R.string.chat_action_forward, AetherIcon.Forward),
     COPY(R.string.chat_action_copy, AetherIcon.Copy),
     EDIT(R.string.chat_action_edit, AetherIcon.Draw),
+    INFO(R.string.chat_action_info, AetherIcon.TickSent),
     HISTORY(R.string.chat_action_history, AetherIcon.Undo),
     STAR(R.string.chat_action_star, AetherIcon.Star),
     UNSTAR(R.string.chat_action_unstar, AetherIcon.Star),
@@ -41,6 +42,7 @@ object MessageActions {
         if (live && !secret) add(MessageActionId.FORWARD)
         if (live && !secret && message.copyableText != null) add(MessageActionId.COPY)
         if (message.canEdit) add(MessageActionId.EDIT)
+        if (live && message.isOutgoing && !inThread) add(MessageActionId.INFO)
         if (message.isEdited && live) add(MessageActionId.HISTORY)
         if (live) add(if (message.isStarred) MessageActionId.UNSTAR else MessageActionId.STAR)
         if (live && !inThread) add(if (isPinned) MessageActionId.UNPIN else MessageActionId.PIN)

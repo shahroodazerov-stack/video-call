@@ -117,6 +117,7 @@ import com.aether.feature.chat.sheets.DateTimePicker
 import com.aether.feature.chat.sheets.DeleteContent
 import com.aether.feature.chat.sheets.EditHistoryContent
 import com.aether.feature.chat.sheets.EmojiPicker
+import com.aether.feature.chat.sheets.MessageInfoContent
 import com.aether.feature.chat.sheets.PollComposerContent
 import com.aether.feature.chat.sheets.ReactorsContent
 import com.aether.feature.chat.sheets.ReminderContent
@@ -146,6 +147,8 @@ sealed interface ConversationSheet {
     data class Reactors(val message: MessageUiModel) : ConversationSheet
 
     data class EditHistory(val message: MessageUiModel) : ConversationSheet
+
+    data class Info(val message: MessageUiModel) : ConversationSheet
 
     data class Voters(val message: MessageUiModel) : ConversationSheet
 
@@ -193,6 +196,8 @@ interface ConversationCommands {
     fun setQuickReaction(emoji: String)
     fun insertEmoji(glyph: String)
     fun loadEmojiCatalog()
+    fun receiptsOf(messageId: String): Flow<ImmutableList<ReceiptUi>>
+
     fun reactorsOf(messageId: String): Flow<ImmutableList<ReactorUi>>
     fun votersOf(messageId: String): Flow<ImmutableList<VoterUi>>
     fun editHistory(messageId: String): Flow<ImmutableList<EditVersionUi>>
@@ -860,6 +865,7 @@ private fun Overlays(
                         vm.copySelected(listOf(target))
                     }
                     MessageActionId.EDIT -> vm.startEdit(target)
+                    MessageActionId.INFO -> onSheet(ConversationSheet.Info(target))
                     MessageActionId.HISTORY -> onSheet(ConversationSheet.EditHistory(target))
                     MessageActionId.STAR -> vm.setStarred(listOf(target.id), true)
                     MessageActionId.UNSTAR -> vm.setStarred(listOf(target.id), false)
@@ -904,6 +910,10 @@ private fun Overlays(
                     vm.toggleReaction(sheet.message, emoji)
                     close()
                 }
+            }
+            is ConversationSheet.Info -> {
+                val receipts by remember(sheet) { vm.receiptsOf(sheet.message.id) }.collectAsState(persistentListOf())
+                MessageInfoContent(receipts, formatters)
             }
             is ConversationSheet.EditHistory -> {
                 val versions by remember(sheet) { vm.editHistory(sheet.message.id) }.collectAsState(persistentListOf())

@@ -5,6 +5,7 @@ import com.aether.core.sync.chat.ReminderPreset
 import com.aether.feature.chat.conversation.ConversationCommands
 import com.aether.feature.chat.conversation.EditVersionUi
 import com.aether.feature.chat.conversation.ReactorUi
+import com.aether.feature.chat.conversation.ReceiptUi
 import com.aether.feature.chat.conversation.VoterUi
 import com.aether.feature.chat.model.MessageUiModel
 import java.time.Instant
@@ -47,6 +48,8 @@ class RecordingCommands : ConversationCommands {
     override fun cancelReply() {
         record("cancelReply")
     }
+
+    override fun receiptsOf(messageId: String): Flow<ImmutableList<ReceiptUi>> = flowOf(persistentListOf())
 
     override fun dismissLinkPreview() {
         record("dismissLinkPreview")

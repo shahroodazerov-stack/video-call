@@ -73,6 +73,10 @@ data class ComposerUi(
 @Immutable
 data class ReactorUi(val userId: String, val name: String, val emoji: String, val isSelf: Boolean)
 
+/** One recipient in the message info sheet; [atMillis] is when they reached that state. */
+@Immutable
+data class ReceiptUi(val userId: String, val name: String, val read: Boolean, val atMillis: Long)
+
 /** One voter in the poll breakdown sheet (Phase 107). */
 @Immutable
 data class VoterUi(val userId: String, val name: String, val optionIndex: Int)

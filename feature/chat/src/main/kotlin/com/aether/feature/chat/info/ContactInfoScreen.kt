@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Timer
@@ -421,6 +422,12 @@ private fun SettingsCards(
             }
             val chatId = state.chatId
             if (chatId != null) {
+                SheetRow(
+                    Icons.Rounded.Search,
+                    stringResource(R.string.chat_info_search),
+                    { onNavigate(AetherDestination.Search(chatId)) },
+                    tag = "info-search",
+                )
                 SheetRow(
                     Icons.Rounded.Palette,
                     stringResource(R.string.chat_info_appearance),

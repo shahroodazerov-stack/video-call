@@ -145,6 +145,7 @@ jobs:
         if: steps.detect.outputs.present == 'true'
         working-directory: backend
         run: |
+          test -z "$(gofmt -l .)" || { gofmt -d .; exit 1; }
           go vet ./...
           go test -race -count=1 ./...
       - name: Validate compose file
