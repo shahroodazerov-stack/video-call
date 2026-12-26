@@ -5,7 +5,7 @@ All 200 phases of [`docs/MASTER_PROMPT.md`](MASTER_PROMPT.md) are implemented, v
 open are listed at the end of this report, each with its status. None are hidden.
 
 > **Later work.** This report describes `v1.0.0-rc1`; its sizes, test counts and benchmark figures were measured then.
-> [`docs/HANDOFF.md`](HANDOFF.md) has the current state (`main` at `a8b0b3d`), which is **not ready for release**.
+> [`docs/HANDOFF.md`](HANDOFF.md) has the current state (`main` at `ca87eca`), which is **not ready for release**.
 > §6 below is brought up to date.
 
 ## 1. Build outputs
@@ -97,7 +97,7 @@ Details and next steps are in [`docs/HANDOFF.md` §5](HANDOFF.md#5-known-gaps--r
 | G14 | Certificate pins need the operator's real keys. |
 | G16 / G17 | Device performance budgets and on-air Opus bitrate are untested on physical devices. |
 | G20 / G23 | The speech libraries are 4 KB aligned while the app targets API 36: Google Play is expected to refuse the release. |
-| G25 – G27 | No report entry in stories; crash reports stay on the phone; failover is manual and untested on real servers. |
+| G25 – G27 | No report entry in stories; crash reports stay on the phone; failover is untested on separate machines. |
 
 Closed since rc1: G11 (sealed sender), G12 (push sender, Rust gateway), G13 (key transparency, Rust gateway), G15
 (sealed call signalling), G19 (store screenshots).
