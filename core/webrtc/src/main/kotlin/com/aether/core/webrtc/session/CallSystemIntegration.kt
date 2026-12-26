@@ -33,6 +33,7 @@ interface CallSystemIntegration {
     /** The tone a caller hears while the other phone rings. */
     fun setRingback(on: Boolean)
     fun setScreenOffAtEar(on: Boolean)
+    fun playBusyTone()
     fun startRinging()
     fun stopRinging()
 
@@ -110,6 +111,8 @@ class AndroidCallSystemIntegration @Inject constructor(
     override fun setRingback(on: Boolean) = feedback.setRingback(on)
 
     override fun setScreenOffAtEar(on: Boolean) = feedback.setScreenOffAtEar(on)
+
+    override fun playBusyTone() = feedback.playBusy()
 
     override fun startRinging() = ringer.start()
 

@@ -40,6 +40,8 @@ internal class GuardedCallSystem(private val delegate: CallSystemIntegration) : 
 
     override fun setScreenOffAtEar(on: Boolean) = guarded("setScreenOffAtEar", Unit) { delegate.setScreenOffAtEar(on) }
 
+    override fun playBusyTone() = guarded("playBusyTone", Unit) { delegate.playBusyTone() }
+
     override fun startRinging() = guarded("startRinging", Unit) { delegate.startRinging() }
 
     override fun stopRinging() = guarded("stopRinging", Unit) { delegate.stopRinging() }
