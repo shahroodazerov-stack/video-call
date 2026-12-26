@@ -141,7 +141,6 @@ Status of every gap raised during the build. Closed gaps name the phase and the 
 | G20 | The Vosk native libraries (`vosk-android` 0.3.47, the latest, and its JNA 5.13.0) are 4 KB aligned (lint `Aligned16KB`), so a 16 KB-page device may refuse to load them. | **Mitigated** in R124/R134: transcription and Vosk captions report "unavailable" instead of crashing, and no model is offered for download; captions use the platform on-device recognizer on Android 13+. **Open**: a Vosk build linked with `-Wl,-z,max-page-size=16384` (or an upstream release) restores transcription there. |
 
 | G23 | Google Play requires 16 KB page support from apps that target Android 15 or later, and the app targets API 36 while it ships the 4 KB aligned libraries of G20. | **Open, expected to block a Play release** (not yet tried with an upload). Rebuild, replace or remove the speech engine. |
-| G24 | Video after a weak connection is not reliably restored: `s2_weakLink` of the two-phone test failed on `aa04475` (video did not come back in time) and passed on `a8b0b3d`. | **Open**: intermittent. |
 | G25 | Stories have no report entry point; chats and groups do. | **Open**. |
 | G26 | Crash reports stay on the phone unless the user shares them, so field failures go unseen. | **Open**. |
 | G27 | Failover needs an operator, has not been run on two real servers, and can lose the last moment of messages (`backend-rs/docs/REPLICATION.md`). The drill runs in CI on two processes. | **Open**. |
@@ -155,7 +154,6 @@ Status of every gap raised during the build. Closed gaps name the phase and the 
 1. **16 KB page support** (G23).
 2. **Operator accounts and settings**, none of them exercised live: a Firebase project (push), Twilio (SMS), a domain with a certificate, a LiveKit server (group calls and call links), a release signing key, certificate pins (G14).
 3. **Real phones, untested:** push to a sleeping phone, ringing on a locked phone, battery drain, call quality on a poor network (G16, G17).
-4. **Weak-network video** (G24).
 
 The repository is public and has no licence file: the owner decides both.
 

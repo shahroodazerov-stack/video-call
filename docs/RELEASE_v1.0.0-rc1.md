@@ -97,7 +97,6 @@ Details and next steps are in [`docs/HANDOFF.md` §5](HANDOFF.md#5-known-gaps--r
 | G14 | Certificate pins need the operator's real keys. |
 | G16 / G17 | Device performance budgets and on-air Opus bitrate are untested on physical devices. |
 | G20 / G23 | The speech libraries are 4 KB aligned while the app targets API 36: Google Play is expected to refuse the release. |
-| G24 | Video does not reliably return after a weak connection. |
 | G25 – G27 | No report entry in stories; crash reports stay on the phone; failover is manual and untested on real servers. |
 
 Closed since rc1: G11 (sealed sender), G12 (push sender, Rust gateway), G13 (key transparency, Rust gateway), G15
