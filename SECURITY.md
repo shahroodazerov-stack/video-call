@@ -109,6 +109,7 @@ safety form, with retention.
 - **Call links.** The media key derives from the part of the link after `#`, which the app never sends to the gateway.
   Anyone who holds the whole link can join and decrypt.
 - **Standby.** `AETHER_REPLICATION_SECRET` opens the whole database to whoever holds it.
+- **Server backups.** The database and secrets in a gateway backup are encrypted only when `AETHER_BACKUP_KEY` is set.
 - **SMS provider.** With `cmd/sms`, Twilio receives each phone number and one-time code.
 
 - **Account deletion:** Settings › Security › Delete account, or the web page at `/account/delete`. A bearer token

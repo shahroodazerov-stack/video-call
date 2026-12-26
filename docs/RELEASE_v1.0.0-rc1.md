@@ -5,7 +5,7 @@ All 200 phases of [`docs/MASTER_PROMPT.md`](MASTER_PROMPT.md) are implemented, v
 open are listed at the end of this report, each with its status. None are hidden.
 
 > **Later work.** This report describes `v1.0.0-rc1`; its sizes, test counts and benchmark figures were measured then.
-> [`docs/HANDOFF.md`](HANDOFF.md) has the current state (`main` at `ca87eca`), which is **not ready for release**.
+> [`docs/HANDOFF.md`](HANDOFF.md) has the current state (`main` at `64c3d80`), which is **not ready for release**.
 > §6 below is brought up to date.
 
 ## 1. Build outputs
