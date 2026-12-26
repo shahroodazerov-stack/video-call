@@ -75,4 +75,6 @@
     <string name="notification_reply">Reply</string>
     <string name="notification_reply_label">Message</string>
     <string name="notification_mark_read">Mark as read</string>
+    <string name="app_lock_title">Aether is locked</string>
+    <string name="app_lock_unlock">Unlock</string>
 </resources>

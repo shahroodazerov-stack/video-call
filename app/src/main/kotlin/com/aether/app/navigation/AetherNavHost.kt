@@ -40,6 +40,8 @@ fun AetherNavHost(
     start: AetherDestination,
     deepLink: DeepLinkRequest?,
     modifier: Modifier = Modifier,
+    /** The link is consumed: the graph may leave and re-enter composition (app lock) and must not open it twice. */
+    onDeepLinkOpened: () -> Unit = {},
     /** Drawn with the graph; told whether the chat list is the current screen. */
     overlay: @Composable (onHome: Boolean) -> Unit = {},
 ) {
@@ -67,6 +69,7 @@ fun AetherNavHost(
         // Until sign-up reaches the chat list there is nothing to open the target on.
         controller.currentBackStackEntryFlow.first { controller.hasHome() }
         navigator.navigate(deepLink.destination)
+        onDeepLinkOpened()
     }
 }
 

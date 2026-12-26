@@ -243,6 +243,10 @@ class SecurityViewModel @Inject constructor(
         viewModelScope.launch { securityPreferences.setIncognitoKeyboard(enabled) }
     }
 
+    fun setAppLock(enabled: Boolean) {
+        viewModelScope.launch { securityPreferences.setAppLock(enabled) }
+    }
+
     /** Fetches a server challenge; the screen then runs the platform UI with [SecurityUiState.pendingPasskeyRequestJson]. */
     fun startPasskeyCreation() {
         viewModelScope.launch {

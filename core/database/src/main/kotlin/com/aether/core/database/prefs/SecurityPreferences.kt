@@ -16,6 +16,8 @@ data class SecurityPreferences(
     val twoStepPinReminders: Boolean = true,
     /** Ask keyboards not to learn from (or sync) anything typed in the app (`IME_FLAG_NO_PERSONALIZED_LEARNING`). */
     val incognitoKeyboard: Boolean = false,
+    /** Ask for the phone's fingerprint, face or screen lock before showing the app. */
+    val appLock: Boolean = false,
 )
 
 class SecurityPreferencesRepository(private val store: JsonPreferencesStore<SecurityPreferences>) {
@@ -32,6 +34,8 @@ class SecurityPreferencesRepository(private val store: JsonPreferencesStore<Secu
     suspend fun setTwoStepPinReminders(enabled: Boolean) = store.update { it.copy(twoStepPinReminders = enabled) }
 
     suspend fun setIncognitoKeyboard(enabled: Boolean) = store.update { it.copy(incognitoKeyboard = enabled) }
+
+    suspend fun setAppLock(enabled: Boolean) = store.update { it.copy(appLock = enabled) }
 
     companion object {
         const val FILE_NAME = "aether_security_preferences.json"

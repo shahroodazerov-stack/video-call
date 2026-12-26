@@ -4,12 +4,16 @@ import android.app.Application
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import com.aether.app.di.ApplicationScope
+import com.aether.app.platform.AppLock
 import com.aether.app.startup.DeferredInitializer
 import com.aether.app.startup.PushSetup
 import com.aether.app.startup.StartupTrace
+import com.aether.core.crypto.applock.AppLockLifecycleObserver
+import com.aether.core.database.prefs.SecurityPreferencesRepository
 import dagger.hilt.android.HiltAndroidApp
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.map
 
 @HiltAndroidApp
 class AetherApplication : Application(), Configuration.Provider {
@@ -24,10 +28,18 @@ class AetherApplication : Application(), Configuration.Provider {
     @ApplicationScope
     lateinit var applicationScope: CoroutineScope
 
+    @Inject
+    lateinit var securityPreferences: SecurityPreferencesRepository
+
+    @Inject
+    lateinit var appLock: AppLock
+
     override fun onCreate() {
         StartupTrace.measureOnCreate {
             super.onCreate()
             PushSetup.initialize(this)
+            appLock.start(securityPreferences.preferences.map { it.appLock }, applicationScope)
+            AppLockLifecycleObserver(appLock.engine).install()
             deferredInitializer.start(applicationScope)
         }
     }

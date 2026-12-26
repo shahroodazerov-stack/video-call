@@ -586,4 +586,8 @@
     <string name="settings_privacy_policy_summary">Opens in your browser</string>
     <string name="settings_privacy_policy_unset">Address not set yet</string>
     <string name="settings_version">Version %1$s</string>
+    <string name="settings_security_app_lock_section">App lock</string>
+    <string name="settings_security_app_lock">Lock Aether</string>
+    <string name="settings_security_app_lock_summary">Ask for your fingerprint, face or screen lock after a minute away. Calls can still be answered.</string>
+    <string name="settings_security_app_lock_unavailable">Set up a screen lock on this phone first.</string>
 </resources>

@@ -27,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -99,6 +100,7 @@ fun SecurityCenterRoute(
             onSafetyAlerts = viewModel::setSafetyNumberAlerts,
             onBlockOnVerifiedChange = viewModel::setBlockSendOnVerifiedChange,
             onIncognitoKeyboard = viewModel::setIncognitoKeyboard,
+            onAppLock = viewModel::setAppLock,
             onManageDevices = onManageDevices,
             onVerifyAudit = viewModel::refreshAudit,
             onMessageShown = viewModel::consumeMessage,
@@ -126,6 +128,7 @@ class SecurityActions(
     val onMessageShown: () -> Unit,
     val onDeleteAccount: () -> Unit,
     val onIncognitoKeyboard: (Boolean) -> Unit = {},
+    val onAppLock: (Boolean) -> Unit = {},
 )
 
 private enum class PinDialogMode { Create, Change, Disable }
@@ -194,6 +197,7 @@ fun SecurityCenterScreen(state: SecurityUiState, onBack: () -> Unit, actions: Se
                 )
             }
         }
+        item(key = "app_lock") { AppLockSection(state.preferences.appLock, actions.onAppLock) }
         item(key = "keyboard") {
             SettingsSection(title = stringResource(R.string.settings_security_keyboard_section)) {
                 SettingsSwitchRow(
@@ -230,6 +234,24 @@ fun SecurityCenterScreen(state: SecurityUiState, onBack: () -> Unit, actions: Se
                 }
                 pinDialog = null
             },
+        )
+    }
+}
+
+@Composable
+private fun AppLockSection(checked: Boolean, onChange: (Boolean) -> Unit) {
+    val context = LocalContext.current
+    val available = remember { canUseAppLock(context) }
+    SettingsSection(title = stringResource(R.string.settings_security_app_lock_section)) {
+        SettingsSwitchRow(
+            title = stringResource(R.string.settings_security_app_lock),
+            summary = stringResource(
+                if (available) R.string.settings_security_app_lock_summary else R.string.settings_security_app_lock_unavailable,
+            ),
+            checked = checked,
+            onCheckedChange = onChange,
+            enabled = available || checked,
+            modifier = Modifier.testTag(SecurityTestTags.APP_LOCK),
         )
     }
 }
@@ -514,4 +536,5 @@ object SecurityTestTags {
     const val PIN_SAVE = "security-pin-save"
     const val INCOGNITO_KEYBOARD = "security-incognito-keyboard"
     const val MESSAGE = "security-message"
+    const val APP_LOCK = "security-app-lock"
 }
