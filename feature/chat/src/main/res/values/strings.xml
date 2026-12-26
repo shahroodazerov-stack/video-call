@@ -400,4 +400,5 @@
     <string name="chat_info_nobody">Not delivered to anyone yet</string>
     <string name="chat_info_search">Search in chat</string>
     <string name="chat_info_common_groups">Groups in common (%1$d)</string>
+    <string name="chat_action_reply_privately">Reply privately</string>
 </resources>

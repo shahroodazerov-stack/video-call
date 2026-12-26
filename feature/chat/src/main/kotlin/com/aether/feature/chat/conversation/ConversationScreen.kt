@@ -190,6 +190,8 @@ interface ConversationCommands {
     fun dismissLinkPreview()
 
     fun pickMention(mention: MentionUi)
+
+    fun replyPrivately(message: MessageUiModel)
     fun startEdit(message: MessageUiModel)
     fun cancelEdit()
     fun onRecording(active: Boolean, video: Boolean)
@@ -842,7 +844,7 @@ private fun Overlays(
     val vm = actions.vm
     val target = overlay?.first
     val isPinned = target != null && state.pinned.any { it.messageId == target.id }
-    val menu = target?.let { MessageActions.forMessage(it, isPinned) }.orEmpty()
+    val menu = target?.let { MessageActions.forMessage(it, isPinned, inGroup = state.header.isMemberChat()) }.orEmpty()
     val menuActions = menu.map { MessageAction(it.name, stringResource(it.label), it.icon, it.destructive) }.toImmutableList()
     val dismiss = { onOverlay(null) }
     AetherMessageActionOverlay(
@@ -861,6 +863,7 @@ private fun Overlays(
                         onSheet(ConversationSheet.ReactionPicker(target))
                     }
                     MessageActionId.REPLY -> vm.startReply(target)
+                    MessageActionId.REPLY_PRIVATELY -> vm.replyPrivately(target)
                     MessageActionId.THREAD -> vm.openThread(target)
                     MessageActionId.FORWARD -> vm.forward(listOf(target.id))
                     MessageActionId.COPY -> {
@@ -1006,6 +1009,9 @@ private fun Overlays(
         }
     }
 }
+
+/** A chat whose authors are people you can also write to one to one (a channel's are not). */
+private fun ConversationHeaderUi?.isMemberChat() = this != null && isGroup && !isChannel
 
 private fun ConversationSheet.detent(): SheetDetent = when (this) {
     is ConversationSheet.ReactionPicker,
