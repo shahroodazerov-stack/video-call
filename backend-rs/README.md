@@ -65,7 +65,8 @@ production:
 | `AETHER_REPORT_WEBHOOK_URL`, `AETHER_REPORT_WEBHOOK_SECRET` | The moderation service that receives user reports, and the secret (standard base64, ≥ 32 bytes) both sides sign with; the same secret lets that service suspend and reinstate accounts ([contract 09](docs/contract/09-reports-call-links-moderation.md)). Without the URL, reports stay queued in the database and a warning is logged at start. |
 | `AETHER_FCM_CREDENTIALS` | Service-account JSON for FCM wake-ups (UnifiedPush works without it). |
 | `AETHER_TURN_LISTEN`, `AETHER_TURN_SECRET`, `AETHER_TURN_EXTERNAL_IP`, `AETHER_TURN_URIS` | Built-in TURN. `AETHER_TURN_URIS` may name several hosts (see [Scaling out](#scaling-out)); each user is handed the URIs of two of them. |
-| `AETHER_ROLE` | `gateway` (default) or `turn`: a TURN-only node for extra call-media capacity (see [Scaling out](#scaling-out)); or `standby`: a live copy of another gateway, ready to take over ([docs/REPLICATION.md](docs/REPLICATION.md)). |
+| `AETHER_ROLE` | `gateway` (default) or `turn`: a TURN-only node for extra call-media capacity (see [Scaling out](#scaling-out)); or `standby`: a live copy of another gateway, ready to take over; or `witness`: the tie-breaker for automatic takeover ([docs/REPLICATION.md](docs/REPLICATION.md)). |
+| `AETHER_WITNESS` | The witness box of a pair that takes over by itself (on both gateways). |
 | `AETHER_REPLICATION_PEER`, `AETHER_REPLICATION_SECRET`, `AETHER_REPLICATION_CA` | The other box of an active/standby pair, the secret both share (standard base64, ≥ 32 bytes; it opens the whole database) and, optionally, the certificate to trust. Set on both boxes. |
 | `AETHER_LIVEKIT_URL`, `AETHER_LIVEKIT_API_KEY`, `AETHER_LIVEKIT_API_SECRET` | Group calls and call links through a LiveKit SFU. |
 | `AETHER_ANDROID_PACKAGES`, `AETHER_ANDROID_CERT_SHA256` | Digital Asset Links for passkeys. |
@@ -153,7 +154,8 @@ media, download links, queued messages, call links and suspensions.
 ## Standby
 
 A backup loses what came after it; a standby normally loses less than a second. A second box with `AETHER_ROLE=standby`
-follows every commit and blob of the first, and `aether-server promote` makes it the active gateway. The box it replaced
+follows every commit and blob of the first, and `aether-server promote` makes it the active gateway (or, with a
+third witness box, it takes over by itself). The box it replaced
 steps down by itself when it returns. Set-up, limits and the takeover steps: [docs/REPLICATION.md](docs/REPLICATION.md).
 
 ## Metrics
