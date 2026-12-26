@@ -5,6 +5,7 @@ import com.aether.core.webrtc.audio.AudioSwitchRouting
 import com.aether.core.webrtc.history.CallHistoryRepository
 import com.aether.core.webrtc.media.WebRtcPeerSessionFactory
 import com.aether.core.webrtc.notification.CallActionHandler
+import com.aether.core.webrtc.notification.MissedCallNotifier
 import com.aether.core.webrtc.session.AndroidCallSystemIntegration
 import com.aether.core.webrtc.session.CallLifecycleListener
 import com.aether.core.webrtc.session.CallManager
@@ -46,4 +47,8 @@ abstract class CallSessionModule {
     @Binds
     @IntoSet
     abstract fun callHistoryListener(impl: CallHistoryRepository): CallLifecycleListener
+
+    @Binds
+    @IntoSet
+    abstract fun missedCallListener(impl: MissedCallNotifier): CallLifecycleListener
 }
