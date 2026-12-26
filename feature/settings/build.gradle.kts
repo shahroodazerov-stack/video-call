@@ -9,6 +9,7 @@ android {
 
 dependencies {
     implementation(projects.core.database)
+    implementation(projects.core.media)
     implementation(projects.core.crypto)
     implementation(projects.core.sync)
     implementation(projects.core.network)

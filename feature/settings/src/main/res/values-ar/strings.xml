@@ -611,4 +611,11 @@
     <string name="settings_security_app_lock">قفل Aether</string>
     <string name="settings_security_app_lock_summary">يطلب بصمة الإصبع أو الوجه أو قفل الشاشة بعد دقيقة من المغادرة. يمكنك الرد على المكالمات.</string>
     <string name="settings_security_app_lock_unavailable">اضبط قفل شاشة على هذا الهاتف أولاً.</string>
+    <string name="settings_storage_download_wifi">التنزيل التلقائي عبر Wi-Fi</string>
+    <string name="settings_storage_download_mobile">التنزيل التلقائي عبر بيانات الجوال</string>
+    <string name="settings_storage_download_roaming">التنزيل التلقائي أثناء التجوال أو على 2G</string>
+    <string name="settings_storage_download_photos">الصور</string>
+    <string name="settings_storage_download_voice">الرسائل الصوتية والصوت</string>
+    <string name="settings_storage_download_videos">الفيديو</string>
+    <string name="settings_storage_download_documents">المستندات</string>
 </resources>

@@ -1,10 +1,15 @@
 package com.aether.feature.settings.storage
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import com.aether.core.designsystem.theme.AetherTheme
+import com.aether.core.media.autodownload.AutoDownloadCategory
+import com.aether.core.media.autodownload.AutoDownloadNetwork
 import kotlinx.collections.immutable.persistentListOf
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -48,5 +53,23 @@ class StorageDashboardUiTest {
         assertEquals(0, cleaned)
         rule.onNodeWithTag(StorageTestTags.CONFIRM).performClick()
         assertEquals(1, cleaned)
+    }
+
+    @Test
+    fun switchingOffWifiPhotosReportsThatCell() {
+        var change: Triple<AutoDownloadNetwork, AutoDownloadCategory, Boolean>? = null
+        rule.setContent {
+            AetherTheme {
+                StorageDashboardScreen(
+                    state = StorageUiState(loading = false),
+                    onBack = {},
+                    actions = StorageActions({}, {}, {}, {}, {}, { network, category, on -> change = Triple(network, category, on) }),
+                )
+            }
+        }
+        val tag = StorageTestTags.autoDownload(AutoDownloadNetwork.WIFI, AutoDownloadCategory.PHOTOS)
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag(tag))
+        rule.onNodeWithTag(tag).performClick()
+        assertEquals(Triple(AutoDownloadNetwork.WIFI, AutoDownloadCategory.PHOTOS, false), change)
     }
 }

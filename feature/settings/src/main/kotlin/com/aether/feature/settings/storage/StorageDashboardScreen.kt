@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
@@ -30,6 +31,9 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aether.core.designsystem.theme.AetherTheme
+import com.aether.core.media.autodownload.AutoDownloadCategory
+import com.aether.core.media.autodownload.AutoDownloadMatrix
+import com.aether.core.media.autodownload.AutoDownloadNetwork
 import com.aether.feature.settings.R
 import com.aether.feature.settings.ui.SettingsNavigationRow
 import com.aether.feature.settings.ui.SettingsPrimaryButton
@@ -37,6 +41,7 @@ import com.aether.feature.settings.ui.SettingsRadioRow
 import com.aether.feature.settings.ui.SettingsScreenScaffold
 import com.aether.feature.settings.ui.SettingsSecondaryButton
 import com.aether.feature.settings.ui.SettingsSection
+import com.aether.feature.settings.ui.SettingsSwitchRow
 
 @Composable
 fun StorageDashboardRoute(onBack: () -> Unit, viewModel: StorageViewModel = hiltViewModel()) {
@@ -50,6 +55,7 @@ fun StorageDashboardRoute(onBack: () -> Unit, viewModel: StorageViewModel = hilt
             onClearChat = viewModel::clearChat,
             onPeriod = viewModel::setPeriod,
             onDismissResult = viewModel::dismissResult,
+            onAutoDownload = viewModel::setAutoDownload,
         ),
     )
 }
@@ -61,6 +67,7 @@ class StorageActions(
     val onClearChat: (String) -> Unit,
     val onPeriod: (SavingsPeriod) -> Unit,
     val onDismissResult: () -> Unit,
+    val onAutoDownload: (AutoDownloadNetwork, AutoDownloadCategory, Boolean) -> Unit = { _, _, _ -> },
 )
 
 /** Which confirmation is open: a [StorageOperation] name, or `chat:<id>` for a single chat. */
@@ -91,6 +98,9 @@ fun StorageDashboardScreen(state: StorageUiState, onBack: () -> Unit, actions: S
                 onClearCache = { confirming = StorageOperation.ClearMediaCache.name },
                 onDismissResult = actions.onDismissResult,
             )
+        }
+        items(AutoDownloadNetwork.entries.reversed(), key = { "auto-download-$it" }) { network ->
+            AutoDownloadSection(network, state.autoDownload, actions.onAutoDownload)
         }
         item { SavingsSection(state, actions.onPeriod) }
         item { ChatsSection(state) { chatId -> confirming = CONFIRM_CHAT_PREFIX + chatId } }
@@ -197,6 +207,37 @@ private fun CleanupResultLine(result: CleanupResult, onDismiss: () -> Unit) {
         )
         SettingsSecondaryButton(text = stringResource(R.string.settings_action_dismiss), onClick = onDismiss)
     }
+}
+
+@Composable
+private fun AutoDownloadSection(
+    network: AutoDownloadNetwork,
+    matrix: AutoDownloadMatrix,
+    onChange: (AutoDownloadNetwork, AutoDownloadCategory, Boolean) -> Unit,
+) {
+    SettingsSection(title = stringResource(network.labelRes())) {
+        AutoDownloadCategory.entries.forEach { category ->
+            SettingsSwitchRow(
+                title = stringResource(category.labelRes()),
+                checked = matrix.isEnabled(network, category),
+                onCheckedChange = { onChange(network, category, it) },
+                modifier = Modifier.testTag(StorageTestTags.autoDownload(network, category)),
+            )
+        }
+    }
+}
+
+private fun AutoDownloadNetwork.labelRes() = when (this) {
+    AutoDownloadNetwork.WIFI -> R.string.settings_storage_download_wifi
+    AutoDownloadNetwork.CELLULAR -> R.string.settings_storage_download_mobile
+    AutoDownloadNetwork.ROAMING_2G -> R.string.settings_storage_download_roaming
+}
+
+private fun AutoDownloadCategory.labelRes() = when (this) {
+    AutoDownloadCategory.PHOTOS -> R.string.settings_storage_download_photos
+    AutoDownloadCategory.VOICE_NOTES -> R.string.settings_storage_download_voice
+    AutoDownloadCategory.VIDEOS -> R.string.settings_storage_download_videos
+    AutoDownloadCategory.DOCUMENTS -> R.string.settings_storage_download_documents
 }
 
 @Composable
@@ -322,4 +363,5 @@ object StorageTestTags {
     const val CONFIRM = "storage-confirm"
     const val RESULT = "storage-result"
     fun chat(chatId: String) = "storage-chat-$chatId"
+    fun autoDownload(network: AutoDownloadNetwork, category: AutoDownloadCategory) = "storage-download-$network-$category"
 }
