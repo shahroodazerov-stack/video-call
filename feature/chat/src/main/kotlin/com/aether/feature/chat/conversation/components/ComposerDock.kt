@@ -86,6 +86,7 @@ class ComposerCallbacks(
     val onToggleRecordMode: () -> Unit,
     val onOpenScheduled: () -> Unit,
     val onToggleDrawer: () -> Unit,
+    val onDismissLink: () -> Unit = {},
 )
 
 /**
@@ -112,6 +113,7 @@ fun ComposerDock(
         AetherGlassSurface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(26.dp)) {
             Column {
                 ContextBar(state, replyAuthor, callbacks)
+                state.linkPreview?.let { LinkDraftBar(it.title, callbacks.onDismissLink) }
                 InputRow(state, recordMode, drawer, callbacks, showAttach, showRecorder)
             }
         }
@@ -198,6 +200,28 @@ private fun ContextBar(state: ComposerUi, replyAuthor: String?, callbacks: Compo
                     tint = colors.inkSecondary,
                 )
             }
+        }
+    }
+}
+
+/** The link card that will travel with the message; the sender can drop it. */
+@Composable
+private fun LinkDraftBar(title: String, onDismiss: () -> Unit) {
+    val colors = AetherTheme.colors
+    Row(
+        Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp).testTag("composer-link"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            title,
+            modifier = Modifier.weight(1f),
+            style = AetherTheme.typography.bodySmall,
+            color = colors.inkSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        IconButton(onClick = onDismiss) {
+            Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.chat_remove_link_preview), tint = colors.inkSecondary)
         }
     }
 }

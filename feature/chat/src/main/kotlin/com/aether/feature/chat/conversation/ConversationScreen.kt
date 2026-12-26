@@ -183,6 +183,8 @@ interface ConversationCommands {
     fun sendContent(content: OutgoingContent, silent: Boolean = false, scheduleAt: Instant? = null)
     fun startReply(message: MessageUiModel)
     fun cancelReply()
+
+    fun dismissLinkPreview()
     fun startEdit(message: MessageUiModel)
     fun cancelEdit()
     fun onRecording(active: Boolean, video: Boolean)
@@ -549,6 +551,7 @@ fun ConversationScreen(
                         onSend = { vm.send() },
                         onSendOptions = { sheet = ConversationSheet.SendOptions },
                         onCancelReply = vm::cancelReply,
+                        onDismissLink = vm::dismissLinkPreview,
                         onCancelEdit = vm::cancelEdit,
                         onAttach = { sheet = ConversationSheet.Attach },
                         onRecord = { mode ->

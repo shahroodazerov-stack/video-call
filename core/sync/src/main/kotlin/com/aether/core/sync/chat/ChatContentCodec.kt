@@ -3,6 +3,7 @@ package com.aether.core.sync.chat
 import com.aether.core.common.id.Ulid
 import com.aether.core.database.entity.AttachmentEntity
 import com.aether.core.database.entity.ContactCardEntity
+import com.aether.core.database.entity.LinkPreviewEntity
 import com.aether.core.database.entity.MentionEntity
 import com.aether.core.database.entity.MessageEntity
 import com.aether.core.database.entity.MessageLocationEntity
@@ -16,6 +17,7 @@ import com.aether.core.proto.wire.calendarInvite
 import com.aether.core.proto.wire.checklistOp
 import com.aether.core.proto.wire.contactCard
 import com.aether.core.proto.wire.content
+import com.aether.core.proto.wire.linkPreview as wireLinkPreview
 import com.aether.core.proto.wire.location
 import com.aether.core.proto.wire.mediaAttachment
 import com.aether.core.proto.wire.mention
@@ -46,6 +48,7 @@ object ChatContentCodec {
         contactCards: List<ContactCardEntity> = emptyList(),
         poll: OutgoingPoll? = null,
         mentions: List<MentionEntity> = emptyList(),
+        linkPreview: LinkPreviewEntity? = null,
     ): ByteArray = content {
         val body = message.body
         if (message.type == MessageType.CALENDAR_EVENT && body != null) calendar = invite(body) else body?.let { text = it }
@@ -65,6 +68,7 @@ object ChatContentCodec {
             }
         }
         attachments.sortedBy { it.position }.forEach { this.attachments += it.toWire(if (attachments.size == 1) message.body else null) }
+        previewFor(linkPreview, body)?.let { this.linkPreview = it }
         location?.let { this.location = it.toWire() }
         contactCards.firstOrNull()?.let { card ->
             contact = contactCard {
@@ -101,6 +105,16 @@ object ChatContentCodec {
         sentAt = message.timestamp.toEpochMilli()
         message.scheduledAt?.let { scheduledFor = it.toEpochMilli() }
     }.toByteArray()
+
+    /** An edit may have removed the link; then the card does not travel any more. */
+    private fun previewFor(preview: LinkPreviewEntity?, body: String?) = preview?.takeIf { body != null && it.url in body }?.let { p ->
+        wireLinkPreview {
+            url = p.url
+            p.title?.let { title = it }
+            p.description?.let { description = it }
+            p.thumbHash?.let { thumbHash = ByteString.copyFrom(it.toByteArray()) }
+        }
+    }
 
     /** Content-level flag bits (`Content.Flag`). */
     fun flagsOf(message: MessageEntity): Int {
