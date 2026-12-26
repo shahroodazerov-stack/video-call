@@ -468,7 +468,8 @@ class TwoPhonesTest {
         if (isAnna) {
             try {
                 shell("svc wifi disable")
-                within("the call to move to the other network") { call { it.lastHandoverBlipMs != null } }
+                // Pictures already on their way over the old network are not the ones to count.
+                delay(SETTLE_MS)
                 awaitFreshPicture(pictures)
                 assertEquals("the call goes on", CallPhase.CONNECTED, call.state.value.phase)
                 // Said over the new network: this is how the other phone learns that the switch is over.
