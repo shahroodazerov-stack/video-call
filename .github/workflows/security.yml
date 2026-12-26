@@ -36,6 +36,7 @@ jobs:
       - name: Store listing meets Google Play's limits and matches the app
         run: |
           python3 scripts/test_check_store_listing.py
+          python3 scripts/test_check_apk_size.py
           python3 scripts/check_store_listing.py
       - name: Merge release manifest and lint :app
         env:
