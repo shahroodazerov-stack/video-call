@@ -115,6 +115,9 @@ class CallManagerTest {
         override fun setScreenOffAtEar(on: Boolean) {
             screenOff = on
         }
+        override fun playBusyTone() {
+            log += "busyTone"
+        }
         override fun startRinging() {
             log += "ring"
         }
@@ -508,6 +511,16 @@ class CallManagerTest {
         m.hangUp(call.callIdHex)
         runCurrent()
         assertTrue(!system.ringbackOn)
+    }
+
+    @Test
+    fun `a caller who is turned down hears the busy tone`() = managerTest { m ->
+        m.startCall(peerId, video = false)
+        runCurrent()
+        val declined = CallSignal.HangupDetail.newBuilder().setReason(CallSignal.HangupDetail.Reason.DECLINED)
+        transport.deliver(incoming(m.activeCall.value!!.callId) { setHangup(declined) })
+        runCurrent()
+        assertTrue("busyTone" in system.log)
     }
 
     @Test

@@ -407,6 +407,8 @@ class CallManager internal constructor(
             system.stopRinging()
             system.markDisconnected(controller.callIdHex, reason)
             system.clearNotification(controller.callIdHex)
+            val refused = reason == CallEndReason.BUSY || reason == CallEndReason.DECLINED
+            if (refused && controller.direction == CallDirectionKind.OUTGOING) system.playBusyTone()
             notifyEnded(controller, reason, startedAt)
             // Already replaced when the waiting call was answered: its state is the one to keep.
             if (_activeCall.value !== controller) return

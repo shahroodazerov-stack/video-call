@@ -3,6 +3,8 @@ package com.aether.core.webrtc.notification
 import android.content.Context
 import android.media.AudioManager
 import android.media.ToneGenerator
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -30,6 +32,13 @@ class CallDeviceFeedback @Inject constructor(@ApplicationContext private val con
         }
     }
 
+    /** A couple of seconds of busy signal: the other side cannot or will not take the call. */
+    fun playBusy() {
+        val busy = ToneGenerator(AudioManager.STREAM_VOICE_CALL, VOLUME)
+        busy.startTone(ToneGenerator.TONE_SUP_BUSY, BUSY_MS)
+        Handler(Looper.getMainLooper()).postDelayed(busy::release, BUSY_MS.toLong())
+    }
+
     @Suppress("WakelockTimeout") // Held exactly as long as the call is at the ear; a call has no set length.
     fun setScreenOffAtEar(on: Boolean) {
         val lock = proximityLock ?: return
@@ -43,5 +52,6 @@ class CallDeviceFeedback @Inject constructor(@ApplicationContext private val con
 
     private companion object {
         const val VOLUME = 80
+        const val BUSY_MS = 2_000
     }
 }
