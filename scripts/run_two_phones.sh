@@ -139,6 +139,8 @@ once together s2_weakLink s2_weakLink || failed=1
 for device in wlan0 eth0; do adb -s "$anna" shell tc qdisc del dev "$device" root 2>/dev/null || true; done
 once together s2_switchNetwork s2_switchNetwork || failed=1
 adb -s "$anna" shell svc wifi enable
+once together s2_lockedRing s2_lockedRing || failed=1
+adb -s "$ben" shell 'input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard'
 once together s2_addPerson s2_addPerson || failed=1
 adb -s "$ben" shell am force-stop "$app"
 once stage s3_whileAway anna
