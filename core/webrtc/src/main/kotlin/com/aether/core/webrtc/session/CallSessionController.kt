@@ -671,6 +671,10 @@ class CallSessionController(
         }
         if (before.availableAudioRoutes.isEmpty() && routes.available.isNotEmpty()) {
             deps.audioRouting.preferredRoute(before.videoCall, routes.available)?.let(deps.audioRouting::select)
+        } else {
+            // A headset connected during the call takes the sound, also from a speaker chosen earlier.
+            val added = routes.available - before.availableAudioRoutes.toSet()
+            added.firstOrNull { it == AudioRoute.BLUETOOTH || it == AudioRoute.WIRED_HEADSET }?.let(deps.audioRouting::select)
         }
     }
 
