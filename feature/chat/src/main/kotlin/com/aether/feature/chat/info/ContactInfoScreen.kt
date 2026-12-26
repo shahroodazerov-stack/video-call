@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Palette
@@ -99,6 +100,9 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.File
 import java.time.Instant
 import javax.inject.Inject
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -136,7 +140,11 @@ data class ContactInfoUiState(
     val tab: SharedTab = SharedTab.MEDIA,
     val isBlocked: Boolean = false,
     val isScreenSecure: Boolean = false,
+    val groupsInCommon: ImmutableList<CommonGroupUi> = persistentListOf(),
 )
+
+@Immutable
+data class CommonGroupUi(val chatId: String, val name: String)
 
 /** Phase 098 — contact profile with safety-number card, per-chat overrides, disappearing timer and shared media. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -167,7 +175,8 @@ class ContactInfoViewModel @Inject constructor(
         chats.observeUser(userId),
         chatId.flatMapLatest { id -> id?.let(chats::observeChat) ?: flowOf(null) },
         tab,
-    ) { user, snap, t ->
+        chats.observeGroupsInCommon(userId),
+    ) { user, snap, t, common ->
         ContactInfoUiState(
             userId = userId,
             name = user?.displayName ?: userId,
@@ -180,6 +189,7 @@ class ContactInfoViewModel @Inject constructor(
             tab = t,
             isBlocked = user?.isBlocked == true,
             isScreenSecure = snap?.chat?.isScreenSecure == true,
+            groupsInCommon = common.map { CommonGroupUi(it.chatId.toString(), it.name) }.toImmutableList(),
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MILLIS), ContactInfoUiState(userId = userId))
 
@@ -318,8 +328,26 @@ fun ContactInfoScreen(
                     onReport = { onNavigate(AetherDestination.Report(state.userId, state.chatId)) },
                 ) { blockSheet = true }
             }
+            if (state.groupsInCommon.isNotEmpty()) {
+                item(key = "common-groups") { GroupsInCommon(state.groupsInCommon, onNavigate) }
+            }
             item(key = "tabs") { SharedTabs(state.tab, onTab) }
             sharedItems(state.chatId, state.tab, shared, formatters, onNavigate)
+        }
+    }
+}
+
+@Composable
+private fun GroupsInCommon(groups: ImmutableList<CommonGroupUi>, onNavigate: (AetherDestination) -> Unit) {
+    Column(Modifier.fillMaxWidth().testTag("info-common-groups")) {
+        Text(
+            stringResource(R.string.chat_info_common_groups, groups.size),
+            style = AetherTheme.typography.labelSmall,
+            color = AetherTheme.colors.accent,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+        )
+        groups.forEach { group ->
+            SheetRow(Icons.Rounded.Group, group.name, { onNavigate(AetherDestination.Chat(group.chatId)) })
         }
     }
 }

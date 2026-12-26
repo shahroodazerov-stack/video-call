@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
@@ -90,6 +91,9 @@ interface ChatRepository {
 
     /** The 1:1 chat with [userId], if one exists. */
     suspend fun directChatWith(userId: String): Ulid?
+
+    /** Groups that we and [userId] are both in. */
+    fun observeGroupsInCommon(userId: String): Flow<List<GroupEntity>>
 
     /** The active members of a group chat who can be `@mentioned`; empty for other chats. */
     fun observeMentionCandidates(chatId: Ulid): Flow<List<MentionCandidate>>
@@ -278,6 +282,9 @@ class RoomChatRepository @Inject constructor(
                 }
             }
         }
+
+    override fun observeGroupsInCommon(userId: String): Flow<List<GroupEntity>> =
+        flow { emit(selfUserId()) }.flatMapLatest { groups.observeInCommon(it, userId) }
 
     override suspend fun directChatWith(userId: String): Ulid? = withContext(dispatchers.io) { chats.findDirectChat(userId)?.id }
 
