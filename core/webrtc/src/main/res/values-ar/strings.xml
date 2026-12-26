@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="webrtc_channel_incoming">المكالمات الواردة</string>
+    <string name="webrtc_channel_incoming_description">مكالمات Aether الصوتية والمرئية الواردة</string>
+    <string name="webrtc_channel_ongoing">المكالمات الجارية</string>
+    <string name="webrtc_channel_ongoing_description">مكالمات Aether النشطة</string>
+    <string name="webrtc_channel_missed">المكالمات الفائتة</string>
+    <string name="webrtc_channel_waiting">انتظار المكالمات</string>
+    <string name="webrtc_missed_group">مكالمة جماعية فائتة</string>
+    <string name="webrtc_missed_video">مكالمة فيديو فائتة</string>
+    <string name="webrtc_missed_voice">مكالمة صوتية فائتة</string>
+    <string name="webrtc_incoming_video">مكالمة فيديو واردة</string>
+    <string name="webrtc_incoming_voice">مكالمة صوتية واردة</string>
+    <string name="webrtc_decline">رفض</string>
+    <string name="webrtc_end_and_answer">إنهاء والرد</string>
+    <string name="webrtc_mute">كتم</string>
+    <string name="webrtc_unmute">إلغاء الكتم</string>
+    <string name="webrtc_hang_up">إنهاء المكالمة</string>
+    <string name="webrtc_status_calling">جارٍ الاتصال…</string>
+    <string name="webrtc_status_ringing">يرن…</string>
+    <string name="webrtc_status_connecting">جارٍ التوصيل…</string>
+    <string name="webrtc_status_reconnecting">جارٍ إعادة الاتصال…</string>
+    <string name="webrtc_status_on_hold">قيد الانتظار</string>
+</resources>

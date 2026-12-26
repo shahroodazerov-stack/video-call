@@ -1,12 +1,13 @@
 package com.aether.core.webrtc.pip
 
+import androidx.annotation.StringRes
 import com.aether.core.webrtc.R
 import com.aether.core.webrtc.notification.CallIntents
 import com.aether.core.webrtc.session.CallPhase
 import com.aether.core.webrtc.session.CallUiState
 
 /** One PiP `RemoteAction`, platform-free so the policy is unit-testable. */
-data class PipActionSpec(val action: String, val title: String, val iconRes: Int)
+data class PipActionSpec(val action: String, @StringRes val title: Int, val iconRes: Int)
 
 /**
  * What the system PiP window of a call should show (Phase 152). `null` from [of] means PiP is not offered (no video,
@@ -38,11 +39,11 @@ data class CallPipSpec(
             if (!live) return null
             val (w, h) = clampRatio(remoteWidth, remoteHeight)
             val mute = if (state.micMuted) {
-                PipActionSpec(CallIntents.ACTION_TOGGLE_MUTE, "Unmute", icons.micOff)
+                PipActionSpec(CallIntents.ACTION_TOGGLE_MUTE, R.string.webrtc_unmute, icons.micOff)
             } else {
-                PipActionSpec(CallIntents.ACTION_TOGGLE_MUTE, "Mute", icons.mic)
+                PipActionSpec(CallIntents.ACTION_TOGGLE_MUTE, R.string.webrtc_mute, icons.mic)
             }
-            val hangUp = PipActionSpec(CallIntents.ACTION_HANG_UP, "Hang up", icons.hangUp)
+            val hangUp = PipActionSpec(CallIntents.ACTION_HANG_UP, R.string.webrtc_hang_up, icons.hangUp)
             return CallPipSpec(state.callId, w, h, listOf(mute, hangUp), autoEnter = state.phase == CallPhase.CONNECTED)
         }
 
