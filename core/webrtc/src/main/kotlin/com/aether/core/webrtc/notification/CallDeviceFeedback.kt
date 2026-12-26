@@ -39,11 +39,11 @@ class CallDeviceFeedback @Inject constructor(@ApplicationContext private val con
         Handler(Looper.getMainLooper()).postDelayed(busy::release, BUSY_MS.toLong())
     }
 
-    @Suppress("WakelockTimeout") // Held exactly as long as the call is at the ear; a call has no set length.
+    /** Released when the call leaves the ear; the timeout only frees a lock whose release never came. */
     fun setScreenOffAtEar(on: Boolean) {
         val lock = proximityLock ?: return
         if (on) {
-            lock.acquire()
+            lock.acquire(MAX_AT_EAR_MS)
         } else if (lock.isHeld) {
             // Not before the phone is away from the ear, or the screen lights up against the cheek.
             lock.release(PowerManager.RELEASE_FLAG_WAIT_FOR_NO_PROXIMITY)
@@ -53,5 +53,6 @@ class CallDeviceFeedback @Inject constructor(@ApplicationContext private val con
     private companion object {
         const val VOLUME = 80
         const val BUSY_MS = 2_000
+        const val MAX_AT_EAR_MS = 8 * 60 * 60 * 1_000L
     }
 }
