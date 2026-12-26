@@ -12,7 +12,7 @@
 |---|---|
 | Phases complete & verified | **200 / 200**, tagged `v1.0.0-rc1`. Every phase has a ledger row with its commit hash (`scripts/ledger_backfill.sh`). Release report: [`docs/RELEASE_v1.0.0-rc1.md`](RELEASE_v1.0.0-rc1.md). |
 | Phases remaining | **0**. Follow-up work is the open gaps in §5 and §6. Not ready for release: see *Before launch* in §6. |
-| Last checked | `main` at `64c3d80` (includes pull requests 16, 18, 20 and 21); CI results are those of `a8b0b3d` (pull requests 1–14). Android CI, two phones, release build, security audit, Compose stability and performance passed on that commit. Nothing has been run on a physical phone or against live provider accounts. |
+| Last checked | `main` at `c75c1f4` (includes pull requests 16 and 18–22); CI results are those of `a8b0b3d` (pull requests 1–14). Android CI, two phones, release build, security audit, Compose stability and performance passed on that commit. Nothing has been run on a physical phone or against live provider accounts. |
 | Installable app | Yes. `:app` has the full Hilt graph and one `AetherNavHost` over every `AetherDestination`. `LaunchSmokeTest` (fresh install → onboarding) passes on the CI API 34 emulator. |
 | CI | Ten workflows in `.github/workflows/`. `android.yml` builds, lints and unit-tests every module including `:app`, and runs the device tests on emulators. `two-phones.yml` runs two app installs on two emulators against the Rust gateway (texting, voice and video calls, a weak link, groups, media, backup restore, a linked device). |
 | Production gateway | `backend-rs/`: the pure-Rust gateway, everything a phone talks to. Configuration, limits, metrics, backups and measured costs (container measurements, not the target box): [`backend-rs/README.md`](../backend-rs/README.md). A standby that takes over with a witness box, or that an operator promotes: [`backend-rs/docs/REPLICATION.md`](../backend-rs/docs/REPLICATION.md). |
@@ -138,10 +138,7 @@ Status of every gap raised during the build. Closed gaps name the phase and the 
 | G17 | The on-air Opus bitrate and "zero call drop" under 32 kbps / 25 % loss / 800 ms RTT are not measured; only the negotiated SDP and the FSM are (`Epoch8GateTest`). | **Open**: needs a two-device call through a network shaper. |
 | G18 | No account-deletion path: the backend has no route that deletes a `users` row (or backup objects), so only devices, username, passkeys, registration lock and push endpoint can be removed. Google Play requires in-app and web account deletion. | **Closed.** `DELETE /v1/account` (device-signed single-use challenge plus the registration-lock token when set), web page `/account/delete` (OTP bound to the deletion purpose), media and backup purge, relay session revoke, `account_deletions` tombstone (migration 0009); app: Settings › Security › Delete account with local wipe (`AndroidLocalDataWiper`). See `backend/internal/auth/deletion.go` and `store/DATA_SAFETY.md`. |
 | G19 | Store screenshots (phase 197). | **Closed.** `store-screenshots.yml` runs `scripts/capture_store_screenshots.sh` on the CI API 34 emulator; all seven captures (01 onboarding, 02 home, 03 voice call, 04 group call, 05 story, 06 settings, 07 conversation) are committed under `fastlane/metadata/android/en-US/images/phoneScreenshots/`. 01 and 07 come from the passing run of 6f3b5ee (R011). Each capture waits for a drawn window, is retried while the screen is blank, and fails instead of writing a blank image. |
-**Closed** in R312: `vosk-android` 0.3.75 (with JNA 5.18.1) is 16 KB aligned on arm64-v8a and x86_64. |
-
-| G23 | Google Play requires 16 KB page support from apps that target Android 15 or later, and the app targets API 36 while it ships the 4 KB aligned libraries of G20. | **Open, expected to block a Play release** (not yet tried with an upload). Rebuild, replace or remove the speech engine. |
-| G25 | Stories have no report entry point; chats and groups do. | **Open**. |
+| G20 | The Vosk native libraries were 4 KB aligned, so a 16 KB-page device might refuse to load them. | **Closed** in R312: `vosk-android` 0.3.75 (with JNA 5.18.1) is 16 KB aligned on arm64-v8a and x86_64. Speech recognition not yet run on a device. |
 | G26 | Crash reports stay on the phone unless the user shares them, so field failures go unseen. | **Open**. |
 | G27 | Failover has not been run on separate machines and can lose the last moment of messages. Automatic takeover needs a third witness box; without one an operator promotes the standby (`backend-rs/docs/REPLICATION.md`). The drill runs in CI on one machine. | **Open**. |
 
@@ -151,9 +148,9 @@ Status of every gap raised during the build. Closed gaps name the phase and the 
 
 ### Before launch
 
-1. **16 KB page support** (G23).
+1. **Privacy policy address:** publish the policy and set `aether.privacyPolicyUrl`.
 2. **Operator accounts and settings**, none of them exercised live: a Firebase project (push), Twilio (SMS), a domain with a certificate, a LiveKit server (group calls and call links), a release signing key, certificate pins (G14).
-3. **Real phones, untested:** push to a sleeping phone, ringing on a locked phone, battery drain, call quality on a poor network (G16, G17).
+3. **Real phones, untested:** push to a sleeping phone, ringing on a locked phone (tested on emulators only), battery drain, call quality on a poor network (G16, G17).
 
 The repository is public and has no licence file: the owner decides both.
 
