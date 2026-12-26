@@ -520,7 +520,7 @@ mod tests {
 
         // Two backups: a photo deleted between them is only in the second run's trash, and the first needs it.
         let dir = tmp.path().join("backup");
-        let plan = backup::Plan { dir: dir.clone(), data_dir: live.clone(), keep: 7 };
+        let plan = backup::Plan { dir: dir.clone(), data_dir: live.clone(), keep: 7, key: Some([9; 32]) };
         backup::run_once(&svc.store, &plan, 1_798_394_101).unwrap();
         let gone = Ulid::parse(&media_id(&deleted_later)).unwrap();
         svc.store.delete_media(gone).await.unwrap();
@@ -530,9 +530,10 @@ mod tests {
         drop((svc, router));
         std::fs::remove_dir_all(&live).unwrap();
 
-        let r = backup::restore(&dir, &fresh, Some("20261227T175501Z")).unwrap();
+        assert!(backup::restore(&dir, &fresh, None, None).is_err(), "a sealed snapshot needs its key");
+        let r = backup::restore(&dir, &fresh, Some("20261227T175501Z"), Some(&[9; 32])).unwrap();
         assert_eq!((r.blobs, r.chunks, r.missing), (5, 4, 0));
-        assert!(backup::restore(&dir, &fresh, None).is_err(), "never over an existing database");
+        assert!(backup::restore(&dir, &fresh, None, Some(&[9; 32])).is_err(), "never over an existing database");
         let (_, svc, router) = start(&fresh);
         for path in [&kept, &deleted_later] {
             let (s, _, got) = call(&router, "GET", path, &token, b"", &[]).await;
@@ -546,7 +547,7 @@ mod tests {
 
         // The newest snapshot no longer knows the deleted photo; a chunk lost from the backup is reported.
         std::fs::remove_file(dir.join("blobs").join(format!("media/{}/1", media_id(&kept)))).unwrap();
-        let r = backup::restore(&dir, &tmp.path().join("third"), None).unwrap();
+        let r = backup::restore(&dir, &tmp.path().join("third"), None, Some(&[9; 32])).unwrap();
         assert_eq!((r.stamp.as_str(), r.chunks, r.missing), ("20261228T175501Z", 2, 1));
     }
 }
