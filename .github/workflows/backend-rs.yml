@@ -96,6 +96,9 @@ jobs:
       - name: SMS sender and moderation service
         working-directory: .
         run: scripts/run_go_services.sh
+      - name: Kill the active gateway of a pair and let the standby take over
+        working-directory: .
+        run: backend-rs/scripts/failover-drill.sh
       - name: Resident memory after the smoke
         if: always()
         run: |
