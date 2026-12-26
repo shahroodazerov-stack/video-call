@@ -148,7 +148,7 @@ Status of every gap raised during the build. Closed gaps name the phase and the 
 
 ### Before launch
 
-1. **Privacy policy address:** publish the policy and set `aether.privacyPolicyUrl`.
+1. **Privacy policy:** fill in the blanks in `store/PRIVACY_POLICY.md` (a signed release is refused while it has any), publish it and set `aether.privacyPolicyUrl`.
 2. **Operator accounts and settings**, none of them exercised live: a Firebase project (push), Twilio (SMS), a domain with a certificate, a LiveKit server (group calls and call links), a release signing key, certificate pins (G14).
 3. **Real phones, untested:** push to a sleeping phone, ringing on a locked phone (tested on emulators only), battery drain, call quality on a poor network (G16, G17).
 
