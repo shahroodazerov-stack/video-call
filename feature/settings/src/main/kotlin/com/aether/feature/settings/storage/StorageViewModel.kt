@@ -8,6 +8,9 @@ import com.aether.core.common.time.Clock
 import com.aether.core.database.dao.AttachmentDao
 import com.aether.core.database.dao.BandwidthDao
 import com.aether.core.database.dao.ChatDao
+import com.aether.core.media.autodownload.AutoDownloadCategory
+import com.aether.core.media.autodownload.AutoDownloadNetwork
+import com.aether.core.media.autodownload.MediaSettingsRepository
 import com.aether.feature.settings.ui.displayTitle
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -38,6 +41,7 @@ private data class StorageLocalState(
 class StorageViewModel @Inject constructor(
     private val cleaner: MediaStorageCleaner,
     private val clock: Clock,
+    private val mediaSettings: MediaSettingsRepository,
     attachmentDao: AttachmentDao,
     bandwidthDao: BandwidthDao,
     chatDao: ChatDao,
@@ -57,8 +61,9 @@ class StorageViewModel @Inject constructor(
         bandwidthDao.observeTotalsByCategory(StorageMath.fromDay(clock.nowMillis(), period)).map(StorageMath::savings)
     }
 
-    val state: StateFlow<StorageUiState> = combine(chats, savings, local) { chats, savings, local ->
+    val state: StateFlow<StorageUiState> = combine(chats, savings, local, mediaSettings.settings) { chats, savings, local, media ->
         StorageUiState(
+            autoDownload = media.matrix,
             loading = false,
             totalMediaBytes = chats.sumOf { it.bytes },
             totalFiles = chats.sumOf { it.files },
@@ -77,6 +82,10 @@ class StorageViewModel @Inject constructor(
     }
 
     fun setPeriod(period: SavingsPeriod) = local.update { it.copy(period = period) }
+
+    fun setAutoDownload(network: AutoDownloadNetwork, category: AutoDownloadCategory, enabled: Boolean) {
+        viewModelScope.launch { mediaSettings.setAutoDownload(network, category, enabled) }
+    }
 
     fun dismissResult() = local.update { it.copy(lastResult = null) }
 

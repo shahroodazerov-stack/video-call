@@ -2,7 +2,6 @@ package com.aether.app
 
 import android.content.Intent
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
@@ -18,6 +17,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -26,20 +26,27 @@ import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.rememberNavController
 import com.aether.app.navigation.AetherNavHost
 import com.aether.app.navigation.DeepLinkRequest
+import com.aether.app.platform.AppLock
 import com.aether.app.platform.SavedMessages
 import com.aether.app.platform.share.PendingShareStore
 import com.aether.app.platform.share.SharedContent
 import com.aether.app.ui.AppAccessibility
+import com.aether.app.ui.AppLockScreen
 import com.aether.app.ui.NotificationPermissionPrompt
 import com.aether.core.common.id.Ulid
 import com.aether.core.common.navigation.AetherDestination
 import com.aether.core.common.navigation.AetherLinks
+import com.aether.core.common.navigation.AetherNavigator
+import com.aether.core.crypto.applock.AppLockState
 import com.aether.core.crypto.secure.SecureWindowController
 import com.aether.core.crypto.secure.SecureWindowHost
 import com.aether.core.database.prefs.AccessibilityPreferencesRepository
@@ -51,6 +58,7 @@ import com.aether.core.designsystem.theme.prefs.ThemePreferences
 import com.aether.core.designsystem.theme.prefs.ThemePreferencesRepository
 import com.aether.core.webrtc.notification.CallIntents
 import com.aether.core.webrtc.notification.LockScreenCallWindow
+import com.aether.feature.calls.navigation.callsGraph
 import com.aether.feature.settings.security.PinReminderHost
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
@@ -59,7 +67,7 @@ import kotlinx.coroutines.launch
 
 @AndroidEntryPoint
 class MainActivity :
-    ComponentActivity(),
+    FragmentActivity(),
     SecureWindowHost {
     /** Sole owner of this window's FLAG_SECURE (per-chat, view-once, recovery key, Recents privacy). */
     @Inject
@@ -83,6 +91,9 @@ class MainActivity :
     @Inject
     lateinit var savedMessages: SavedMessages
 
+    @Inject
+    lateinit var appLock: AppLock
+
     /**
      * The person's own theme, null until it is read; the splash stays until then, so the default palette never flashes.
      * The splash must wait for this value and not for a composition: while it holds the first draw the main thread is
@@ -97,11 +108,13 @@ class MainActivity :
         val splash = installSplashScreen()
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        splash.setKeepOnScreenCondition { startup.route.value == StartRoute.Pending || theme.value == null }
+        splash.setKeepOnScreenCondition { startup.route.value == StartRoute.Pending || theme.value == null || appLock.state.value == null }
         if (savedInstanceState == null) handle(intent)
-        // Recents-thumbnail privacy belongs to the app lock (Phase 053), which no settings screen enables yet; without
-        // it, the legacy FLAG_SECURE fallback would block every screenshot on API < 33.
-        secureWindow.setHideInRecents(false)
+        // Recents-thumbnail privacy belongs to the app lock; without it, the legacy FLAG_SECURE fallback would block
+        // every screenshot on API < 33.
+        lifecycleScope.launch {
+            securityPreferences.preferences.collect { secureWindow.setHideInRecents(it.appLock) }
+        }
         secureWindow.apply(this)
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.CREATED) {
@@ -113,10 +126,39 @@ class MainActivity :
             val current by theme.collectAsState()
             current?.let { preferences ->
                 AetherTheme(preferences) {
-                    AppAccessibility(accessibilityPreferences) { AppContent() }
+                    AppAccessibility(accessibilityPreferences) { LockedContent() }
                 }
             }
         }
+    }
+
+    /** The app, or the lock screen over it; the navigation state is kept while locked. */
+    @Composable
+    private fun LockedContent() {
+        val lock by appLock.state.collectAsStateWithLifecycle()
+        val link by deepLink.collectAsStateWithLifecycle()
+        val saved = rememberSaveableStateHolder()
+        val call = link?.destination as? AetherDestination.ActiveCall
+        when {
+            lock == null -> Unit
+            lock != AppLockState.Locked -> saved.SaveableStateProvider("app") { AppContent() }
+            // A call can be answered without unlocking; only the call screen is reachable.
+            call != null -> LockedCall(call)
+            else -> AppLockScreen(this, onUnlocked = appLock.engine::onAuthenticated)
+        }
+    }
+
+    @Composable
+    private fun LockedCall(call: AetherDestination.ActiveCall) {
+        // Leaving the call returns to the lock screen; nothing else can be opened from here.
+        val onlyBack = object : AetherNavigator {
+            override fun navigate(destination: AetherDestination, popUpToHome: Boolean) = Unit
+
+            override fun back() {
+                deepLink.value = null
+            }
+        }
+        NavHost(rememberNavController(), startDestination = call) { callsGraph(onlyBack) }
     }
 
     @Composable
@@ -131,7 +173,7 @@ class MainActivity :
                     StartRoute.Pending -> Unit
                     StartRoute.SecureStorageUnavailable -> SecureStorageUnavailable(onRetry = startup::retry)
                     is StartRoute.Graph -> {
-                        AetherNavHost(start = current.start, deepLink = link) { onHome ->
+                        AetherNavHost(current.start, link, onDeepLinkOpened = { deepLink.value = null }) { onHome ->
                             NotificationPermissionPrompt(onHome, notificationPreferences)
                         }
                         // The weekly two-step PIN check only makes sense once registered.
@@ -182,6 +224,7 @@ class MainActivity :
         fun destinationOf(intent: Intent?): AetherDestination? = when (intent?.action) {
             in CALL_ACTIONS -> intent?.getStringExtra(CallIntents.EXTRA_CALL_ID)
                 ?.let { AetherDestination.ActiveCall(it, answer = intent.action == CallIntents.ACTION_ANSWER) }
+            CallIntents.ACTION_SHOW_HISTORY -> AetherDestination.CallHistory
             ACTION_OPEN_CHAT -> intent?.chatIdExtra()?.let { AetherDestination.Chat(it) }
             ACTION_QUICK_VOICE_NOTE -> intent?.chatIdExtra()?.let { AetherDestination.Chat(it, startVoiceNote = true) }
                 ?: AetherDestination.ChatPicker(voiceNote = true)

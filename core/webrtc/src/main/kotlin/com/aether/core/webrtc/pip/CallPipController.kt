@@ -32,7 +32,8 @@ class CallPipController @Inject constructor(
     fun params(spec: CallPipSpec): PictureInPictureParams {
         val actions = spec.actions.map { action ->
             val icon = Icon.createWithResource(context, action.iconRes)
-            RemoteAction(icon, action.title, action.title, notifications.broadcast(spec.callId, action.action))
+            val title = context.getString(action.title)
+            RemoteAction(icon, title, title, notifications.broadcast(spec.callId, action.action))
         }
         val builder = PictureInPictureParams.Builder()
             .setAspectRatio(Rational(spec.aspectNumerator, spec.aspectDenominator))

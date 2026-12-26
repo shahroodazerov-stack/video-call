@@ -2,9 +2,11 @@ package com.aether.core.webrtc.session
 
 import android.telecom.DisconnectCause
 import com.aether.core.webrtc.audio.AudioRoute
+import com.aether.core.webrtc.notification.CallDeviceFeedback
 import com.aether.core.webrtc.notification.CallForegroundController
 import com.aether.core.webrtc.notification.CallNotificationModel
 import com.aether.core.webrtc.notification.CallRinger
+import com.aether.core.webrtc.notification.CallWaitingNotifier
 import com.aether.core.webrtc.telecom.PhoneAccountRegistrar
 import com.aether.core.webrtc.telecom.TelecomCallInfo
 import com.aether.core.webrtc.telecom.TelecomCallPlacer
@@ -25,6 +27,13 @@ interface CallSystemIntegration {
     fun markDisconnected(callId: String, reason: CallEndReason)
     fun showNotification(model: CallNotificationModel)
     fun clearNotification(callId: String)
+    fun showCallWaiting(model: CallNotificationModel)
+    fun clearCallWaiting(callId: String)
+
+    /** The tone a caller hears while the other phone rings. */
+    fun setRingback(on: Boolean)
+    fun setScreenOffAtEar(on: Boolean)
+    fun playBusyTone()
     fun startRinging()
     fun stopRinging()
 
@@ -59,6 +68,8 @@ class AndroidCallSystemIntegration @Inject constructor(
     private val registrar: PhoneAccountRegistrar,
     private val foreground: CallForegroundController,
     private val ringer: CallRinger,
+    private val callWaiting: CallWaitingNotifier,
+    private val feedback: CallDeviceFeedback,
 ) : CallSystemIntegration {
     override fun reportIncoming(info: TelecomCallInfo): Boolean = registrar.ensureRegistered(LABEL) && placer.reportIncoming(info)
 
@@ -92,6 +103,16 @@ class AndroidCallSystemIntegration @Inject constructor(
     override fun showNotification(model: CallNotificationModel) = foreground.show(model)
 
     override fun clearNotification(callId: String) = foreground.stop(callId)
+
+    override fun showCallWaiting(model: CallNotificationModel) = callWaiting.show(model)
+
+    override fun clearCallWaiting(callId: String) = callWaiting.clear(callId)
+
+    override fun setRingback(on: Boolean) = feedback.setRingback(on)
+
+    override fun setScreenOffAtEar(on: Boolean) = feedback.setScreenOffAtEar(on)
+
+    override fun playBusyTone() = feedback.playBusy()
 
     override fun startRinging() = ringer.start()
 

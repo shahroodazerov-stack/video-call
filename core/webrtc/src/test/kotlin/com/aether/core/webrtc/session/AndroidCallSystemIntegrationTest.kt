@@ -29,7 +29,8 @@ class AndroidCallSystemIntegrationTest {
     private val registrar = mockk<PhoneAccountRegistrar>()
     private val foreground = mockk<CallForegroundController>(relaxed = true)
     private val ringer = mockk<CallRinger>(relaxed = true)
-    private val integration = AndroidCallSystemIntegration(placer, registry, registrar, foreground, ringer)
+    private val integration =
+        AndroidCallSystemIntegration(placer, registry, registrar, foreground, ringer, mockk(relaxed = true), mockk(relaxed = true))
     private val info = TelecomCallInfo("c1", "peer", "Ada", video = true, incoming = true)
 
     @Test

@@ -131,4 +131,5 @@
     <string name="link_failed_rejected">कुछ भी लिंक नहीं हुआ। फिर से शुरू करें और कोड सीधे नए डिवाइस से स्कैन करें।</string>
     <string name="link_retry">फिर कोशिश करें</string>
     <string name="link_code_description">सत्यापन कोड %1$s</string>
+    <string name="auth_privacy_policy">निजता नीति</string>
 </resources>

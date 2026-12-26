@@ -20,10 +20,13 @@ import com.aether.core.sync.chat.ChatPrivacySettings
 import com.aether.core.sync.chat.ChatRepository
 import com.aether.core.sync.chat.ChatSnapshot
 import com.aether.core.sync.chat.EditResult
+import com.aether.core.sync.chat.MentionCandidate
+import com.aether.core.sync.chat.Mentions
 import com.aether.core.sync.chat.MessageReminderRepository
 import com.aether.core.sync.chat.MessageRepository
 import com.aether.core.sync.chat.OutgoingContent
 import com.aether.core.sync.chat.OutgoingLinkPreview
+import com.aether.core.sync.chat.OutgoingMention
 import com.aether.core.sync.chat.PresenceRepository
 import com.aether.core.sync.chat.ReminderPreset
 import com.aether.core.sync.chat.ReminderTimes
@@ -75,6 +78,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -158,7 +162,28 @@ class ConversationViewModel @Inject constructor(
         .mapLatest { url -> url?.let { linkPreviews.load(it) } }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    private val composer = combine(
+    private val pickedMentions = mutableListOf<MentionCandidate>()
+    private val mentionsInserted = MutableStateFlow(0)
+
+    /** Suggestions for an `@query` at the end of the text, in groups only. */
+    private val mentionSuggestions: Flow<ImmutableList<MentionUi>> =
+        snapshot.map { snap -> snap?.takeIf { it.chat.type == ChatType.GROUP }?.canModerate }
+            .distinctUntilChanged()
+            .flatMapLatest { canModerate ->
+                if (canModerate == null) {
+                    flowOf(persistentListOf())
+                } else {
+                    combine(composerText, chats.observeMentionCandidates(chatId), selfId) { text, members, self ->
+                        // ponytail: looks only at the end of the text; track the cursor to mention inside a sentence.
+                        val query = Mentions.queryAt(text, text.length)
+                        query?.let { Mentions.suggestions(it, members, self, canModerate) }.orEmpty()
+                            .map { MentionUi(it.userId, it.displayName) }
+                            .toImmutableList()
+                    }
+                }
+            }
+
+    private val composerBase = combine(
         composerText,
         replyTo,
         editing,
@@ -166,6 +191,10 @@ class ConversationViewModel @Inject constructor(
         linkPreview,
     ) { text, reply, edit, scheduled, link ->
         ComposerUi(text, reply, edit, scheduled.size, link?.let { ComposerLinkUi(it.url, it.title ?: it.url) })
+    }
+
+    private val composer = combine(composerBase, mentionSuggestions, mentionsInserted) { base, suggestions, inserted ->
+        base.copy(mentions = suggestions, mentionsInserted = inserted)
     }
 
     private val pinned = chats.observePinned(chatId).map { list ->
@@ -439,8 +468,37 @@ class ConversationViewModel @Inject constructor(
         )
     }
 
+    override fun pickMention(mention: MentionUi) {
+        val text = composerText.value
+        val query = Mentions.queryAt(text, text.length) ?: return
+        val candidate = MentionCandidate(mention.userId, mention.name, null)
+        pickedMentions += candidate
+        onTextChange(Mentions.insert(text, query, text.length, candidate).text)
+        mentionsInserted.value++
+    }
+
+    /** Where the picked names still stand in [text]; longest first so that "@Ann Lee" wins over "@Ann". */
+    private fun mentionsIn(text: String): List<OutgoingMention> =
+        pickedMentions.sortedByDescending { it.displayName.length }.flatMap { candidate ->
+            val label = "@" + candidate.displayName
+            Regex(Regex.escape(label)).findAll(text).map { OutgoingMention(it.range.first, label.length, candidate.userId) }.toList()
+        }
+
     override fun dismissLinkPreview() {
         dismissedLink.value = linkPreview.value?.url
+    }
+
+    /** Opens the 1:1 chat with the author, their words quoted in its composer (before anything already drafted there). */
+    override fun replyPrivately(message: MessageUiModel) {
+        val author = message.senderId ?: return
+        val quote = message.copyableText.orEmpty().take(SNIPPET).lines().joinToString("") { "> $it\n" }
+        viewModelScope.launch {
+            val direct = chats.openDirectChat(author)
+            val draft = chats.observeDraft(direct).first()
+            val replyId = draft?.replyToMessageId
+            chats.saveDraft(direct, quote + draft?.text.orEmpty(), replyId)
+            effects.send(ConversationEffect.Navigate(AetherDestination.Chat(direct.toString())))
+        }
     }
 
     override fun cancelReply() {
@@ -477,8 +535,10 @@ class ConversationViewModel @Inject constructor(
         composerText.value = ""
         replyTo.value = null
         dismissedLink.value = null
+        val mentions = mentionsIn(text)
+        pickedMentions.clear()
         viewModelScope.launch {
-            messages.send(chatId, OutgoingContent.Text(text, preview = preview), options(reply, silent, scheduleAt, viewOnce))
+            messages.send(chatId, OutgoingContent.Text(text, mentions, preview), options(reply, silent, scheduleAt, viewOnce))
             chats.saveDraft(chatId, "", null)
             effects.send(
                 if (scheduleAt != null) ConversationEffect.ShowMessage(R.string.chat_scheduled_toast) else ConversationEffect.MessageSent,

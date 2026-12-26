@@ -9,6 +9,14 @@ import org.junit.jupiter.api.Test
 
 class MessageActionsTest {
     @Test
+    fun `reply privately is offered for another member's message in a group only`() {
+        val theirs = message(1).copy(isOutgoing = false, senderId = "bob")
+        assertTrue(MessageActionId.REPLY_PRIVATELY in MessageActions.forMessage(theirs, false, inGroup = true))
+        assertFalse(MessageActionId.REPLY_PRIVATELY in MessageActions.forMessage(theirs, false))
+        assertFalse(MessageActionId.REPLY_PRIVATELY in MessageActions.forMessage(theirs.copy(isOutgoing = true), false, inGroup = true))
+    }
+
+    @Test
     fun `info is offered for your own messages only`() {
         val own = message(1).copy(isOutgoing = true)
         assertTrue(MessageActionId.INFO in MessageActions.forMessage(own, false))

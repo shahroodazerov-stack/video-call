@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="webrtc_channel_incoming">Llamadas entrantes</string>
+    <string name="webrtc_channel_incoming_description">Llamadas de voz y video de Aether que están sonando</string>
+    <string name="webrtc_channel_ongoing">Llamadas en curso</string>
+    <string name="webrtc_channel_ongoing_description">Llamadas activas de Aether</string>
+    <string name="webrtc_channel_missed">Llamadas perdidas</string>
+    <string name="webrtc_channel_waiting">Llamada en espera</string>
+    <string name="webrtc_missed_group">Llamada grupal perdida</string>
+    <string name="webrtc_missed_video">Videollamada perdida</string>
+    <string name="webrtc_missed_voice">Llamada de voz perdida</string>
+    <string name="webrtc_incoming_video">Videollamada entrante</string>
+    <string name="webrtc_incoming_voice">Llamada de voz entrante</string>
+    <string name="webrtc_decline">Rechazar</string>
+    <string name="webrtc_end_and_answer">Colgar y contestar</string>
+    <string name="webrtc_mute">Silenciar</string>
+    <string name="webrtc_unmute">Activar micrófono</string>
+    <string name="webrtc_hang_up">Colgar</string>
+    <string name="webrtc_status_calling">Llamando…</string>
+    <string name="webrtc_status_ringing">Sonando…</string>
+    <string name="webrtc_status_connecting">Conectando…</string>
+    <string name="webrtc_status_reconnecting">Reconectando…</string>
+    <string name="webrtc_status_on_hold">En espera</string>
+</resources>

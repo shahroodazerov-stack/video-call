@@ -49,6 +49,11 @@ class StoriesHubTest {
         assertEquals(5L, state.others[0].latestMinutesAgo)
         assertEquals(0L, state.others[1].latestMinutesAgo)
         assertNull(StoriesHubMapper.map(authors.drop(1), people, self, now).mine)
+
+        val muted = StoriesHubMapper.map(authors, people, self, now, muted = setOf(amara.id))
+        assertEquals(listOf(StorySamples.userId(1)), muted.others.map { it.authorId })
+        assertEquals(listOf(amara.id), muted.muted.map { it.authorId })
+        assertEquals(StoryRingState.Seen, muted.muted.single().avatar.story)
     }
 
     @Test

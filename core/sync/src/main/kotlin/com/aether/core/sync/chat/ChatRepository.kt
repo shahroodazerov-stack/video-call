@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
@@ -90,6 +91,12 @@ interface ChatRepository {
 
     /** The 1:1 chat with [userId], if one exists. */
     suspend fun directChatWith(userId: String): Ulid?
+
+    /** Groups that we and [userId] are both in. */
+    fun observeGroupsInCommon(userId: String): Flow<List<GroupEntity>>
+
+    /** The active members of a group chat who can be `@mentioned`; empty for other chats. */
+    fun observeMentionCandidates(chatId: Ulid): Flow<List<MentionCandidate>>
 
     /** The 1:1 chat with [userId], created on first use. */
     suspend fun openDirectChat(userId: String): Ulid
@@ -262,6 +269,22 @@ class RoomChatRepository @Inject constructor(
         val route = addressing.route(chatId)
         operations.setDisappearingTimer(chatId, seconds, route.recipients, route.groupId)
     }
+
+    override fun observeMentionCandidates(chatId: Ulid): Flow<List<MentionCandidate>> =
+        groups.observeByChat(chatId).flatMapLatest { group ->
+            if (group == null) {
+                flowOf(emptyList())
+            } else {
+                groups.observeWithMembers(group.id).map { withMembers ->
+                    withMembers?.members.orEmpty()
+                        .filter { it.member.status == MemberStatus.ACTIVE }
+                        .mapNotNull { row -> row.user?.let { MentionCandidate(it.id, it.displayName, it.username) } }
+                }
+            }
+        }
+
+    override fun observeGroupsInCommon(userId: String): Flow<List<GroupEntity>> =
+        flow { emit(selfUserId()) }.flatMapLatest { groups.observeInCommon(it, userId) }
 
     override suspend fun directChatWith(userId: String): Ulid? = withContext(dispatchers.io) { chats.findDirectChat(userId)?.id }
 

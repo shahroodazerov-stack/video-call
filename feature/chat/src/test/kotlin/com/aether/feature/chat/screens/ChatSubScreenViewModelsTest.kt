@@ -83,7 +83,9 @@ import org.junit.jupiter.api.extension.ExtendWith
 class ChatSubScreenViewModelsTest {
     private fun TestScope.testLanes() = SingleAetherDispatchers(StandardTestDispatcher(testScheduler))
 
-    private val chats = mockk<ChatRepository>(relaxed = true) { coEvery { selfUserId() } returns "me" }
+    private val chats = mockk<ChatRepository>(relaxed = true) { coEvery { selfUserId() } returns "me"
+        every { observeGroupsInCommon(any()) } returns flowOf(emptyList())
+    }
     private val messages = mockk<MessageRepository>(relaxed = true)
     private val eraser = mockk<ChatHistoryEraser>(relaxed = true)
     private val clock = FakeClock(1_780_000_000_000L)

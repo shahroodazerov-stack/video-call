@@ -22,14 +22,17 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -137,13 +140,14 @@ fun SettingsRootScreen(state: SettingsRootUiState, onNavigate: (AetherDestinatio
             }
         }
         item(key = "privacy-policy") { PrivacyPolicyRow() }
+        item(key = "version") { AppVersion() }
     }
 }
 
 /** The policy's address is the build's `aether.privacyPolicyUrl`; until one is set the row says so and opens nothing. */
 @Composable
 private fun PrivacyPolicyRow() {
-    val url = stringResource(R.string.aether_privacy_policy_url)
+    val url = stringResource(com.aether.core.designsystem.R.string.aether_privacy_policy_url)
     val uriHandler = LocalUriHandler.current
     SettingsSection(title = null) {
         SettingsNavigationRow(
@@ -156,6 +160,20 @@ private fun PrivacyPolicyRow() {
             modifier = Modifier.testTag("settings-privacy-policy"),
         )
     }
+}
+
+/** What to quote when reporting a problem. */
+@Composable
+private fun AppVersion() {
+    val context = LocalContext.current
+    val version = remember(context) { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.orEmpty()
+    Text(
+        stringResource(R.string.settings_version, version),
+        style = AetherTheme.typography.caption,
+        color = AetherTheme.colors.inkTertiary,
+        modifier = Modifier.fillMaxWidth().padding(16.dp),
+        textAlign = TextAlign.Center,
+    )
 }
 
 @Composable

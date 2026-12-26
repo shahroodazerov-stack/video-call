@@ -11,6 +11,11 @@ import android.graphics.Bitmap
 import android.media.AudioManager
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
+import com.aether.core.webrtc.session.CallDirectionKind
+import com.aether.core.webrtc.session.CallEndReason
+import com.aether.core.webrtc.session.CallPeer
+import com.aether.core.webrtc.session.CallQualitySummary
+import com.aether.core.webrtc.session.EndedCall
 import dagger.hilt.android.EntryPointAccessors
 import io.mockk.every
 import io.mockk.mockk
@@ -55,6 +60,33 @@ class CallNotificationAndroidTest {
 
     @After
     fun tearDown() = unmockkAll()
+
+    @Test
+    fun onlyAMissedIncomingCallLeavesANotification() {
+        val notifier = MissedCallNotifier(context)
+        val manager = shadowOf(context.getSystemService(NotificationManager::class.java))
+        val missed = EndedCall(
+            callId = "call-2",
+            peer = CallPeer(byteArrayOf(1), "Ada"),
+            direction = CallDirectionKind.INCOMING,
+            video = true,
+            reason = CallEndReason.MISSED,
+            startedAtMillis = 1_000,
+            connectedAtMillis = null,
+            endedAtMillis = 2_000,
+            quality = CallQualitySummary(null, null, null, null, null, bytesSent = 0, bytesReceived = 0, relayed = false),
+        )
+        notifier.onCallEnded(missed.copy(callId = "call-3", reason = CallEndReason.ANSWERED_ELSEWHERE))
+        notifier.onCallEnded(missed.copy(callId = "call-4", direction = CallDirectionKind.OUTGOING))
+        assertEquals(0, manager.size())
+        notifier.onCallEnded(missed)
+        val shown = manager.getNotification("call-2", MissedCallNotifier.ID)
+        assertEquals("Missed video call", shown.extras.getString(Notification.EXTRA_TITLE))
+        assertEquals("Ada", shown.extras.getString(Notification.EXTRA_TEXT))
+        assertNull(shown.publicVersion.extras.getString(Notification.EXTRA_TEXT))
+        notifier.clearAll()
+        assertEquals(0, manager.size())
+    }
 
     @Test
     fun channelsAreCreatedSilentWithTheRightImportance() {

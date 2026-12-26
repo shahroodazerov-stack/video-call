@@ -666,7 +666,8 @@ class TwoPhonesTest {
             log = app.callLogDao().findByCallId(callId)
         }
         assertEquals(CallOutcome.ANSWERED, log.outcome)
-        assertTrue("no sound arrived", log.bytesReceived > 0)
+        // Says whether nothing was sent either, or the link never carried media, when this fails.
+        assertTrue("no sound arrived: $log", log.bytesReceived > 0)
     }
 
     private fun current(): CallUiState? = app.calls().activeCall.value?.state?.value?.takeIf { it.phase != CallPhase.ENDED }

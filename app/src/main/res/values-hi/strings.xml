@@ -72,4 +72,6 @@
     <string name="notification_reply">जवाब दें</string>
     <string name="notification_reply_label">संदेश</string>
     <string name="notification_mark_read">पढ़ा हुआ चिह्नित करें</string>
+    <string name="app_lock_title">Aether लॉक है</string>
+    <string name="app_lock_unlock">अनलॉक करें</string>
 </resources>

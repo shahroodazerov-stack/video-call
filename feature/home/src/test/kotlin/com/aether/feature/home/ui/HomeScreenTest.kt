@@ -69,6 +69,16 @@ class HomeScreenTest {
     }
 
     @Test
+    fun theNewMenuOpensStarredMessagesAndLinkedDevices() {
+        show(HomeSamples.populated)
+        rule.onNodeWithTag(HomeTestTags.ADD_CONTACT).performClick()
+        rule.onNodeWithTag(HomeTestTags.STARRED).performClick()
+        rule.onNodeWithTag(HomeTestTags.ADD_CONTACT).performClick()
+        rule.onNodeWithTag(HomeTestTags.LINKED_DEVICES).performClick()
+        assertEquals(listOf("starred", "linked"), log)
+    }
+
+    @Test
     fun topBarActionsAndStoriesNavigate() {
         show(HomeSamples.populated)
         rule.onNodeWithTag(HomeTestTags.SEARCH).performClick()

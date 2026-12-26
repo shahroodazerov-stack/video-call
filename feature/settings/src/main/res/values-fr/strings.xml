@@ -570,4 +570,16 @@
     <string name="settings_privacy_policy_title">Politique de confidentialité</string>
     <string name="settings_privacy_policy_summary">S’ouvre dans le navigateur</string>
     <string name="settings_privacy_policy_unset">Adresse pas encore définie</string>
+    <string name="settings_version">Version %1$s</string>
+    <string name="settings_security_app_lock_section">Verrouillage de l’appli</string>
+    <string name="settings_security_app_lock">Verrouiller Aether</string>
+    <string name="settings_security_app_lock_summary">Demande votre empreinte, votre visage ou le verrouillage d’écran après une minute d’absence. Vous pouvez toujours répondre aux appels.</string>
+    <string name="settings_security_app_lock_unavailable">Configurez d’abord un verrouillage d’écran sur ce téléphone.</string>
+    <string name="settings_storage_download_wifi">Téléchargement auto en Wi-Fi</string>
+    <string name="settings_storage_download_mobile">Téléchargement auto en données mobiles</string>
+    <string name="settings_storage_download_roaming">Téléchargement auto en itinérance ou 2G</string>
+    <string name="settings_storage_download_photos">Photos</string>
+    <string name="settings_storage_download_voice">Messages vocaux et audio</string>
+    <string name="settings_storage_download_videos">Vidéos</string>
+    <string name="settings_storage_download_documents">Documents</string>
 </resources>

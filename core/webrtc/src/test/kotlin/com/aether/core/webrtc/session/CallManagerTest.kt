@@ -101,6 +101,23 @@ class CallManagerTest {
         override fun clearNotification(callId: String) {
             log += "clearNotification"
         }
+        override fun showCallWaiting(model: CallNotificationModel) {
+            log += "waiting:${model.peerName}"
+        }
+        override fun clearCallWaiting(callId: String) {
+            log += "clearWaiting"
+        }
+        var ringbackOn = false
+        var screenOff = false
+        override fun setRingback(on: Boolean) {
+            ringbackOn = on
+        }
+        override fun setScreenOffAtEar(on: Boolean) {
+            screenOff = on
+        }
+        override fun playBusyTone() {
+            log += "busyTone"
+        }
         override fun startRinging() {
             log += "ring"
         }
@@ -112,6 +129,9 @@ class CallManagerTest {
     }
 
     private val group = byteArrayOf(1, 2, 3)
+    private val audio = FakeAudioRouting()
+
+    private fun hex(callId: ByteArray) = callId.joinToString("") { "%02x".format(it) }
     private val link = CallLink("AbCdEfGhIjKlMnOpQrStUv", CallLink.newKey())
     private val groupCalls = object : GroupCalls {
         override val state = MutableStateFlow<GroupCallState?>(null)
@@ -142,7 +162,7 @@ class CallManagerTest {
             turn = TurnCredentialProvider(transport, clock),
             network = FakeNetworkSignals(),
             keyDistributor = FakeKeyDistributor(),
-            audioRouting = FakeAudioRouting(),
+            audioRouting = audio,
             identity = FakeIdentity(),
             peerResolver = object : CallPeerResolver {
                 override suspend fun displayName(userId: ByteArray) = "Alex"
@@ -413,6 +433,94 @@ class CallManagerTest {
         assertTrue(ended.isEmpty())
         assertTrue(transport.sent.isEmpty())
         assertTrue(system.log.isEmpty() && system.notifications.isEmpty())
+    }
+
+    private suspend fun TestScope.talking(m: CallManager, callId: ByteArray) {
+        transport.deliver(offer(callId))
+        runCurrent()
+        m.answer(m.activeCall.value!!.callIdHex, withVideo = false)
+        runCurrent()
+        factory.last.events.tryEmit(PeerEvent.IceState(IceLinkState.CONNECTED))
+        runCurrent()
+        assertEquals(CallPhase.CONNECTED, m.callState.value?.phase)
+    }
+
+    @Test
+    fun `a caller during a call waits, and answering ends the first call`() = managerTest { m ->
+        val first = ByteArray(16) { 7 }
+        val second = ByteArray(16) { 9 }
+        talking(m, first)
+        transport.deliver(offer(second))
+        runCurrent()
+        assertTrue("waiting:Alex" in system.log)
+        assertTrue(transport.sent.none { it.hasHangup() }, "not turned away")
+        assertTrue(m.activeCall.value!!.callId.contentEquals(first))
+
+        m.answerWaiting(hex(second))
+        runCurrent()
+        assertTrue(m.activeCall.value!!.callId.contentEquals(second))
+        assertEquals(CallPhase.CONNECTING, m.callState.value?.phase)
+        assertTrue(transport.sent.any { it.hasHangup() && it.callId.toByteArray().contentEquals(first) })
+        assertTrue(transport.sent.any { it.hasAnswer() && it.callId.toByteArray().contentEquals(second) })
+        assertEquals("start", audio.log.last { it != "activate" && !it.startsWith("select") }, "audio is on again")
+    }
+
+    @Test
+    fun `declining the waiting caller leaves the call alone`() = managerTest { m ->
+        val first = ByteArray(16) { 7 }
+        val second = ByteArray(16) { 9 }
+        talking(m, first)
+        transport.deliver(offer(second))
+        runCurrent()
+        m.decline(hex(second))
+        runCurrent()
+        assertEquals(CallSignal.HangupDetail.Reason.DECLINED, transport.sent.last().hangup.reason)
+        assertTrue("stop" !in audio.log, "the running call keeps its audio")
+        assertEquals(CallPhase.CONNECTED, m.callState.value?.phase)
+        assertTrue("clearWaiting" in system.log)
+    }
+
+    @Test
+    fun `the waiting caller rings when the call ends by itself`() = managerTest { m ->
+        val first = ByteArray(16) { 7 }
+        val second = ByteArray(16) { 9 }
+        talking(m, first)
+        transport.deliver(offer(second))
+        runCurrent()
+        m.hangUp(m.activeCall.value!!.callIdHex)
+        runCurrent()
+        assertTrue(m.activeCall.value!!.callId.contentEquals(second))
+        assertEquals(CallPhase.RINGING_LOCAL, m.callState.value?.phase)
+    }
+
+    @Test
+    fun `the caller hears ringing and the screen goes off at the ear`() = managerTest { m ->
+        m.startCall(peerId, video = false)
+        runCurrent()
+        val call = m.activeCall.value!!
+        assertTrue(!system.ringbackOn, "nothing rings yet")
+        transport.deliver(incoming(call.callId) { setRinging(CallSignal.RingingNotice.getDefaultInstance()) })
+        runCurrent()
+        assertTrue(system.ringbackOn)
+        m.selectAudioRoute(AudioRoute.EARPIECE)
+        runCurrent()
+        assertTrue(system.screenOff)
+        m.selectAudioRoute(AudioRoute.SPEAKER)
+        runCurrent()
+        assertTrue(!system.screenOff)
+        m.hangUp(call.callIdHex)
+        runCurrent()
+        assertTrue(!system.ringbackOn)
+    }
+
+    @Test
+    fun `a caller who is turned down hears the busy tone`() = managerTest { m ->
+        m.startCall(peerId, video = false)
+        runCurrent()
+        val declined = CallSignal.HangupDetail.newBuilder().setReason(CallSignal.HangupDetail.Reason.DECLINED)
+        transport.deliver(incoming(m.activeCall.value!!.callId) { setHangup(declined) })
+        runCurrent()
+        assertTrue("busyTone" in system.log)
     }
 
     @Test

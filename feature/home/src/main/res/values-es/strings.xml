@@ -147,4 +147,6 @@
     <string name="home_requests_title">Solicitudes de mensaje</string>
     <string name="home_requests_explainer">Personas que no están en tus contactos. No pueden ver que leíste sus mensajes hasta que aceptes.</string>
     <string name="home_requests_empty">No hay solicitudes de mensaje.</string>
+    <string name="home_starred">Mensajes destacados</string>
+    <string name="home_linked_devices">Dispositivos vinculados</string>
 </resources>

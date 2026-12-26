@@ -56,7 +56,8 @@ fun OngoingCallBar(model: CallBannerModel, onClick: () -> Unit, modifier: Modifi
     } else {
         1f
     }
-    val description = stringResource(R.string.call_banner_description, model.peerName, model.status)
+    val status = model.statusRes?.let { stringResource(it) } ?: model.status
+    val description = stringResource(R.string.call_banner_description, model.peerName, status)
     Row(
         modifier
             .fillMaxWidth()
@@ -85,7 +86,7 @@ fun OngoingCallBar(model: CallBannerModel, onClick: () -> Unit, modifier: Modifi
             )
         }
         if (model.muted) CallGlyphIcon(CallGlyph.Aether(AetherIcon.MicOff), tint = Color.White, size = 18.dp)
-        Text(model.status, style = AetherTheme.typography.telemetry, color = Color.White)
+        Text(status, style = AetherTheme.typography.telemetry, color = Color.White)
     }
 }
 

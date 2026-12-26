@@ -135,4 +135,5 @@
     <string name="link_failed_rejected">لم يُربط أي شيء. ابدأ من جديد وامسح الرمز مباشرة من الجهاز الجديد.</string>
     <string name="link_retry">إعادة المحاولة</string>
     <string name="link_code_description">رمز التحقق %1$s</string>
+    <string name="auth_privacy_policy">سياسة الخصوصية</string>
 </resources>

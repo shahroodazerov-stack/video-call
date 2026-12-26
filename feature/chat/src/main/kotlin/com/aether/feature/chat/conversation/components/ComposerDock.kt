@@ -11,6 +11,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,9 +23,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Reply
 import androidx.compose.material.icons.automirrored.rounded.Send
@@ -43,6 +46,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -59,6 +63,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -67,6 +73,8 @@ import com.aether.core.designsystem.scaffold.LocalImeAnimationState
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.chat.R
 import com.aether.feature.chat.conversation.ComposerUi
+import com.aether.feature.chat.conversation.MentionUi
+import kotlinx.collections.immutable.ImmutableList
 
 /** What the trailing button records when the field is empty (tap the button long to switch, like mainstream apps). */
 enum class RecordMode { VOICE, VIDEO_CIRCLE }
@@ -87,6 +95,7 @@ class ComposerCallbacks(
     val onOpenScheduled: () -> Unit,
     val onToggleDrawer: () -> Unit,
     val onDismissLink: () -> Unit = {},
+    val onMention: (MentionUi) -> Unit = {},
 )
 
 /**
@@ -112,6 +121,7 @@ fun ComposerDock(
         if (state.scheduledCount > 0 && state.editing == null) ScheduledChip(state.scheduledCount, callbacks.onOpenScheduled)
         AetherGlassSurface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(26.dp)) {
             Column {
+                MentionSuggestions(state.mentions, callbacks.onMention)
                 ContextBar(state, replyAuthor, callbacks)
                 state.linkPreview?.let { LinkDraftBar(it.title, callbacks.onDismissLink) }
                 InputRow(state, recordMode, drawer, callbacks, showAttach, showRecorder)
@@ -227,6 +237,26 @@ private fun LinkDraftBar(title: String, onDismiss: () -> Unit) {
 }
 
 @Composable
+private fun MentionSuggestions(mentions: ImmutableList<MentionUi>, onPick: (MentionUi) -> Unit) {
+    if (mentions.isEmpty()) return
+    Column(Modifier.fillMaxWidth().heightIn(max = 192.dp).verticalScroll(rememberScrollState()).testTag("composer-mentions")) {
+        mentions.forEach { mention ->
+            Text(
+                "@" + mention.name,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(role = Role.Button) { onPick(mention) }
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                style = AetherTheme.typography.body,
+                color = AetherTheme.colors.ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
 private fun InputRow(
     state: ComposerUi,
     recordMode: RecordMode,
@@ -256,9 +286,16 @@ private fun InputRow(
             if (state.text.isEmpty()) {
                 Text(stringResource(R.string.chat_composer_hint), style = AetherTheme.typography.body, color = colors.inkTertiary)
             }
+            var field by remember { mutableStateOf(TextFieldValue()) }
+            LaunchedEffect(state.mentionsInserted) {
+                if (state.mentionsInserted > 0) field = TextFieldValue(state.text, TextRange(state.text.length))
+            }
             BasicTextField(
-                value = state.text,
-                onValueChange = callbacks.onTextChange,
+                value = field.copy(text = state.text),
+                onValueChange = {
+                    field = it
+                    if (it.text != state.text) callbacks.onTextChange(it.text)
+                },
                 textStyle = AetherTheme.typography.body.copy(color = colors.ink),
                 cursorBrush = SolidColor(colors.accent),
                 maxLines = MAX_LINES,

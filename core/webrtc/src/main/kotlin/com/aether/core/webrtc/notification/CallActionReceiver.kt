@@ -14,6 +14,9 @@ interface CallActionHandler {
     fun decline(callId: String)
     fun hangUp(callId: String)
     fun toggleMute(callId: String)
+
+    /** Ends the running call and takes the one that waits. */
+    fun answerWaiting(callId: String) = Unit
 }
 
 /** Receives Decline / Hang up / Mute from call notifications and Picture-in-Picture controls. */
@@ -31,6 +34,7 @@ class CallActionReceiver : BroadcastReceiver() {
         // Each ignores the ids of the other's calls.
         listOf(calls.callActionHandler(), calls.groupCalls()).forEach { handler ->
             when (intent.action) {
+                CallIntents.ACTION_ANSWER_WAITING -> handler.answerWaiting(callId)
                 CallIntents.ACTION_DECLINE -> handler.decline(callId)
                 CallIntents.ACTION_HANG_UP -> handler.hangUp(callId)
                 CallIntents.ACTION_TOGGLE_MUTE -> handler.toggleMute(callId)

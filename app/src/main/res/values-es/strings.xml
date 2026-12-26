@@ -76,4 +76,6 @@
     <string name="notification_reply">Responder</string>
     <string name="notification_reply_label">Mensaje</string>
     <string name="notification_mark_read">Marcar como leído</string>
+    <string name="app_lock_title">Aether está bloqueado</string>
+    <string name="app_lock_unlock">Desbloquear</string>
 </resources>

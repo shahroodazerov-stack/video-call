@@ -59,12 +59,18 @@ data class EditingUi(val messageId: String, val originalText: String)
 data class ComposerLinkUi(val url: String, val title: String)
 
 @Immutable
+data class MentionUi(val userId: String, val name: String)
+
+@Immutable
 data class ComposerUi(
     val text: String = "",
     val replyTo: ReplyPreviewUi? = null,
     val editing: EditingUi? = null,
     val scheduledCount: Int = 0,
     val linkPreview: ComposerLinkUi? = null,
+    val mentions: ImmutableList<MentionUi> = persistentListOf(),
+    /** Changes when a mention was inserted, so the field moves the cursor behind it. */
+    val mentionsInserted: Int = 0,
 ) {
     val canSend: Boolean get() = text.isNotBlank()
 }

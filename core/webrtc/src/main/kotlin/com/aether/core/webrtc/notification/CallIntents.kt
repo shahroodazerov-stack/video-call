@@ -11,6 +11,8 @@ object CallIntents {
     const val ACTION_SHOW_INCOMING = "com.aether.call.action.SHOW_INCOMING"
     const val ACTION_ANSWER = "com.aether.call.action.ANSWER"
     const val ACTION_SHOW_ONGOING = "com.aether.call.action.SHOW_ONGOING"
+    const val ACTION_ANSWER_WAITING = "com.aether.call.action.ANSWER_WAITING"
+    const val ACTION_SHOW_HISTORY = "com.aether.call.action.SHOW_HISTORY"
     const val ACTION_DECLINE = "com.aether.call.action.DECLINE"
     const val ACTION_HANG_UP = "com.aether.call.action.HANG_UP"
     const val ACTION_TOGGLE_MUTE = "com.aether.call.action.TOGGLE_MUTE"

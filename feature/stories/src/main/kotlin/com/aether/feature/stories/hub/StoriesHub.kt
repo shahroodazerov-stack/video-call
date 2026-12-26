@@ -1,7 +1,8 @@
 package com.aether.feature.stories.hub
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,6 +51,7 @@ import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.sync.stories.StoryRepository
 import com.aether.feature.stories.R
 import com.aether.feature.stories.common.ageLabel
+import com.aether.feature.stories.data.MutedStories
 import com.aether.feature.stories.viewer.StoryPlayback
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Duration
@@ -63,6 +65,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 @Immutable
 data class StoryAuthorUi(
@@ -79,6 +82,7 @@ data class StoriesHubUiState(
     val loading: Boolean = true,
     val mine: StoryAuthorUi? = null,
     val others: ImmutableList<StoryAuthorUi> = persistentListOf(),
+    val muted: ImmutableList<StoryAuthorUi> = persistentListOf(),
 )
 
 object StoriesHubTestTags {
@@ -90,7 +94,13 @@ object StoriesHubTestTags {
 
 /** Maps the Room author summaries (own first, then unseen, newest) to hub rows; pure and unit-tested. */
 object StoriesHubMapper {
-    fun map(authors: List<StoryAuthorSummary>, people: Map<String, UserEntity>, selfId: String?, now: Instant): StoriesHubUiState {
+    fun map(
+        authors: List<StoryAuthorSummary>,
+        people: Map<String, UserEntity>,
+        selfId: String?,
+        now: Instant,
+        muted: Set<String> = emptySet(),
+    ): StoriesHubUiState {
         val rows = authors.map { author ->
             val base = StoryPlayback.avatarOf(author.authorUserId, people[author.authorUserId])
             StoryAuthorUi(
@@ -103,7 +113,13 @@ object StoriesHubMapper {
             )
         }
         val (mine, others) = rows.partition { it.isSelf }
-        return StoriesHubUiState(loading = false, mine = mine.firstOrNull(), others = others.toImmutableList())
+        val (quiet, shown) = others.partition { it.authorId in muted }
+        return StoriesHubUiState(
+            loading = false,
+            mine = mine.firstOrNull(),
+            others = shown.toImmutableList(),
+            muted = quiet.map { it.copy(avatar = it.avatar.copy(story = StoryRingState.Seen)) }.toImmutableList(),
+        )
     }
 }
 
@@ -113,13 +129,22 @@ class StoriesHubViewModel @Inject constructor(
     private val users: UserDao,
     private val clock: Clock,
     dispatchers: AetherDispatchers,
+    private val mutedStories: MutedStories,
 ) : ViewModel() {
-    val state: StateFlow<StoriesHubUiState> = combine(repository.observeAuthors(), users.observeSelf()) { authors, self ->
+    val state: StateFlow<StoriesHubUiState> = combine(
+        repository.observeAuthors(),
+        users.observeSelf(),
+        mutedStories.authors,
+    ) { authors, self, muted ->
         val people = users.getAll(authors.map { it.authorUserId }).associateBy { it.id }
-        StoriesHubMapper.map(authors, people, self?.id, Instant.ofEpochMilli(clock.nowMillis()))
+        StoriesHubMapper.map(authors, people, self?.id, Instant.ofEpochMilli(clock.nowMillis()), muted)
     }
         .flowOn(dispatchers.default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), StoriesHubUiState())
+
+    fun toggleMute(authorId: String) {
+        viewModelScope.launch { mutedStories.toggle(authorId) }
+    }
 
     private companion object {
         const val STOP_TIMEOUT_MS = 5_000L
@@ -129,7 +154,7 @@ class StoriesHubViewModel @Inject constructor(
 @Composable
 fun StoriesHubRoute(onOpen: (String) -> Unit, onCreate: () -> Unit, onBack: () -> Unit, viewModel: StoriesHubViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    StoriesHubScreen(state, onOpen, onCreate, onBack)
+    StoriesHubScreen(state, onOpen, onCreate, onBack, onToggleMute = viewModel::toggleMute)
 }
 
 /** The Stories tab: your story first, then contacts with unseen stories, then the ones already seen. */
@@ -140,6 +165,7 @@ fun StoriesHubScreen(
     onCreate: () -> Unit,
     onBack: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    onToggleMute: (String) -> Unit = {},
 ) {
     val colors = AetherTheme.colors
     Column(modifier.fillMaxSize().background(colors.canvas).statusBarsPadding()) {
@@ -168,7 +194,7 @@ fun StoriesHubScreen(
                     onClick = { if (mine != null) onOpen(mine.authorId) else onCreate() },
                 )
             }
-            if (!state.loading && state.others.isEmpty()) {
+            if (!state.loading && state.others.isEmpty() && state.muted.isEmpty()) {
                 item(key = "empty") {
                     Text(
                         stringResource(R.string.stories_empty),
@@ -190,20 +216,58 @@ fun StoriesHubScreen(
                     subtitle = "$status · ${ageLabel(author.latestMinutesAgo)}",
                     modifier = Modifier.testTag(StoriesHubTestTags.author(author.authorId)),
                     onClick = { onOpen(author.authorId) },
+                    longClickLabel = stringResource(R.string.stories_mute),
+                    onLongClick = { onToggleMute(author.authorId) },
+                )
+            }
+            if (state.muted.isNotEmpty()) {
+                item(key = "muted-header") {
+                    Text(
+                        stringResource(R.string.stories_muted),
+                        Modifier.padding(horizontal = 16.dp, vertical = 8.dp).semantics { heading() },
+                        style = AetherTheme.typography.labelSmall,
+                        color = colors.inkSecondary,
+                    )
+                }
+            }
+            items(state.muted, key = { it.authorId }) { author ->
+                AuthorRow(
+                    avatar = author.avatar,
+                    title = author.name,
+                    subtitle = ageLabel(author.latestMinutesAgo),
+                    modifier = Modifier.testTag(StoriesHubTestTags.author(author.authorId)),
+                    onClick = { onOpen(author.authorId) },
+                    longClickLabel = stringResource(R.string.stories_unmute),
+                    onLongClick = { onToggleMute(author.authorId) },
                 )
             }
         }
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun AuthorRow(avatar: AvatarUiModel, title: String, subtitle: String, modifier: Modifier, onClick: () -> Unit) {
+private fun AuthorRow(
+    avatar: AvatarUiModel,
+    title: String,
+    subtitle: String,
+    modifier: Modifier,
+    onClick: () -> Unit,
+    longClickLabel: String? = null,
+    onLongClick: (() -> Unit)? = null,
+) {
     val colors = AetherTheme.colors
     Row(
         modifier
             .fillMaxWidth()
             .heightIn(min = 72.dp)
-            .clickable(role = Role.Button, onClickLabel = title, onClick = onClick)
+            .combinedClickable(
+                role = Role.Button,
+                onClickLabel = title,
+                onLongClickLabel = longClickLabel,
+                onLongClick = onLongClick,
+                onClick = onClick,
+            )
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Start,

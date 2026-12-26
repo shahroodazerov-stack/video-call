@@ -17,10 +17,12 @@ import com.aether.core.sync.chat.ChatPrivacySettings
 import com.aether.core.sync.chat.ChatRepository
 import com.aether.core.sync.chat.ChatSnapshot
 import com.aether.core.sync.chat.EditResult
+import com.aether.core.sync.chat.MentionCandidate
 import com.aether.core.sync.chat.MessageReminderRepository
 import com.aether.core.sync.chat.MessageRepository
 import com.aether.core.sync.chat.OutgoingContent
 import com.aether.core.sync.chat.OutgoingLinkPreview
+import com.aether.core.sync.chat.OutgoingMention
 import com.aether.core.sync.chat.PresenceRepository
 import com.aether.core.sync.chat.ResolvedChatPrivacy
 import com.aether.core.sync.chat.SafetyNumberRepository
@@ -137,6 +139,23 @@ class ConversationViewModelTest {
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect {} }
         runCurrent()
         return vm
+    }
+
+    @Test
+    fun `picking a suggested member sends a mention`() = runTest {
+        every { chats.observeChat(chatId) } returns flowOf(ChatSnapshot(chatEntity.copy(type = ChatType.GROUP), null, null, 3))
+        every { chats.observeMentionCandidates(chatId) } returns flowOf(listOf(MentionCandidate("bob", "Bob Stone", null)))
+        val vm = viewModel()
+        vm.onTextChange("hi @bo")
+        advanceUntilIdle()
+        vm.pickMention(vm.uiState.value.composer.mentions.single())
+        advanceUntilIdle()
+        assertEquals("hi @Bob Stone ", vm.uiState.value.composer.text)
+        vm.send()
+        advanceUntilIdle()
+        coVerify {
+            messages.send(chatId, match { (it as OutgoingContent.Text).mentions == listOf(OutgoingMention(3, 10, "bob")) }, any())
+        }
     }
 
     @Test

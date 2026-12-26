@@ -28,4 +28,6 @@
     <string name="aether_list_detail_empty">Select a conversation</string>
     <string name="aether_lightbox_close">Close media viewer</string>
     <string name="aether_open_settings">Open settings</string>
+    <!-- Set by the app build from aether.privacyPolicyUrl; empty until the operator publishes a policy. -->
+    <string name="aether_privacy_policy_url" translatable="false"></string>
 </resources>
