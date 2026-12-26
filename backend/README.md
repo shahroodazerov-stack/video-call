@@ -3,6 +3,9 @@
 `backend-rs` is the production gateway: everything a phone talks to. This module holds the services beside it, the
 reference gateway (`cmd/gateway`, used by the Docker stack) and the test tools (`cmd/smoke`, `cmd/chaos`, `cmd/loadgen`).
 
+**The Go gateway is not supported for real users.** It has no wake-up push, sealed-sender certificates, key
+transparency, user reports or call links. Run `backend-rs` for anything a person relies on.
+
 | Service | Receives | Does |
 |---|---|---|
 | `cmd/sms` | `POST /otp` from the gateway's one-time-code webhook | sends the code through Twilio |
