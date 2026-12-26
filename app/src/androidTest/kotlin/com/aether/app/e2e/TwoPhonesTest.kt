@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
+import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Base64
 import androidx.test.core.app.ActivityScenario
@@ -491,6 +492,44 @@ class TwoPhonesTest {
     private suspend fun awaitFreshPicture(pictures: Pictures) {
         val since = SystemClock.elapsedRealtime()
         within("a new picture") { while (SystemClock.elapsedRealtime() - pictures.sinceLastMs <= since) delay(POLL_MS) }
+    }
+
+    /** Ben's phone is locked, its screen off and the app in the background: a call lights it up and is shown. */
+    @Test
+    fun s2_lockedRing() = stage {
+        load()
+        val chat = chatWithPeer()
+        val locked = "locked $run"
+        if (isAnna) {
+            awaitText(chat, locked)
+            app.calls().startCall(peerId().toBytes(), video = false).join()
+            talk()
+            app.calls().hangUp(checkNotNull(current()).callId)
+        } else {
+            val power = ApplicationProvider.getApplicationContext<Context>().getSystemService(PowerManager::class.java)
+            try {
+                shell("input keyevent KEYCODE_HOME")
+                shell("input keyevent KEYCODE_SLEEP")
+                within("the screen to go off") { while (power.isInteractive) delay(POLL_MS) }
+                send(chat, locked)
+                val ringing = within("the phone to ring") { call { it.phase == CallPhase.RINGING_LOCAL } }
+                within("the screen to light up") { while (!power.isInteractive) delay(POLL_MS) }
+                within("the call to be shown over the lock screen") {
+                    while (!showsOurActivity()) delay(POLL_MS)
+                }
+                app.calls().answer(ringing.callId, withVideo = false)
+                talk()
+            } finally {
+                shell("input keyevent KEYCODE_WAKEUP")
+                shell("wm dismiss-keyguard")
+            }
+        }
+        within("the call to end") { ended() }
+    }
+
+    private fun showsOurActivity(): Boolean {
+        val top = shell("dumpsys activity activities").lineSequence().firstOrNull { "topResumedActivity" in it }
+        return top != null && MainActivity::class.java.name in top
     }
 
     private suspend fun videoCall(): CallSessionController {
