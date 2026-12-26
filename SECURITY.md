@@ -35,7 +35,7 @@ accounts and devices the researcher controls, and gives us reasonable time to fi
 
 ### Scope
 
-In scope: the Android app (`app/`, `core/`, `feature/`), the companion backend (`backend/`), the wire protocol
+In scope: the Android app (`app/`, `core/`, `feature/`), the Rust gateway (`backend-rs/`), the Go services (`backend/`), the wire protocol
 (`proto/aether_wire.proto`), and the build and release scripts (`scripts/`, `.github/workflows/`).
 
 Out of scope: third-party services and libraries themselves (report those upstream; tell us if Aether's use of them
@@ -62,8 +62,8 @@ Only the latest release and the default branch receive security fixes.
 
 | Adversary | Claim | Mechanism |
 |---|---|---|
-| **Network attacker** (passive or active, including a hostile Wi-Fi or mobile operator) | Can not read or modify any traffic. Sees that the device talks to the gateway, TURN and the SFU, and traffic sizes and timing. | TLS 1.3 minimum on the gateway (`backend/internal/server/tls.go`); cleartext disabled and system trust anchors only (`app/src/main/res/xml/network_security_config.xml`); E2EE inside TLS for all content; SFrame over DTLS-SRTP for call media. |
-| **Compromised or curious server operator** | Can not read message, media, story, profile, backup or history-transfer content, and can not forge messages from a user. Can see the metadata listed below. | PQXDH + Double Ratchet (header encryption) for pairwise traffic; Sender Keys with Ed25519-signed messages for groups and stories; per-chunk AES-256-GCM media; Argon2id-derived backup keys; safety numbers to detect key substitution. The schema stores only ciphertext for content (`backend/migrations/0001_core_schema.sql`). |
+| **Network attacker** (passive or active, including a hostile Wi-Fi or mobile operator) | Can not read or modify any traffic. Sees that the device talks to the gateway, TURN and the SFU, and traffic sizes and timing. | TLS 1.3 only on the gateway (`backend-rs/crates/server/src/tls.rs`); cleartext disabled and system trust anchors only (`app/src/main/res/xml/network_security_config.xml`); E2EE inside TLS for all content; SFrame over DTLS-SRTP for call media. |
+| **Compromised or curious server operator** | Can not read message, media, story, profile, backup or history-transfer content (except what a user chooses to report, below), and can not forge messages from a user. Can see the metadata listed below. | PQXDH + Double Ratchet (header encryption) for pairwise traffic; Sender Keys with Ed25519-signed messages for groups and stories; per-chunk AES-256-GCM media; Argon2id-derived backup keys; safety numbers to detect key substitution. The schema stores only ciphertext for content (`backend/migrations/0001_core_schema.sql`). |
 | **Malicious contact or group member** | Can only read what was sent while they were a member; can not keep reading after removal; can not impersonate another member. | Sender-Key rotation on removal and on audience shrink (`SenderKeyFanOutTest`); per-sender chains keyed by (device, distribution); signatures verified before decryption. |
 | **Future quantum adversary recording traffic today** | Initial key agreement resists "harvest now, decrypt later". | PQXDH combines X25519 with ML-KEM-768 (`core/crypto/.../pqxdh/Pqxdh.kt`). The Double Ratchet's ongoing DH steps are classical X25519. |
 | **Thief with a locked device** | Can not read the local database or keys. | SQLCipher 4 with a 256-bit passphrase wrapped by a Keystore AES-GCM key (StrongBox when present); keys in the hardware-sealed blob store; app lock with biometric or PIN; `allowBackup=false`, and Auto Backup and device transfer exclude all app data (`data_extraction_rules.xml`, `backup_rules.xml`). |
@@ -95,8 +95,21 @@ The relay must route envelopes, so it necessarily handles some metadata. Being e
 - **Link previews:** when previews are enabled, the URL is sent to the gateway's preview proxy so the linked site
   never sees the user's IP address. The proxy keeps an in-memory cache for up to one hour.
 
-The stored fields are defined in [backend/migrations/](backend/migrations). [`store/DATA_SAFETY.md`](store/DATA_SAFETY.md)
-maps every table to the Play Data safety form, with retention.
+The Rust gateway's stored fields are defined in `backend-rs/crates/store`, the Go reference gateway's in
+[backend/migrations/](backend/migrations). [`store/DATA_SAFETY.md`](store/DATA_SAFETY.md) maps them to the Play Data
+safety form, with retention.
+
+- **User reports leave end-to-end encryption by choice.** A report carries up to five messages in plaintext that the
+  reporter chose to share, plus an optional note. The gateway queues it, hands it to the moderation service with an
+  HMAC signature and deletes its copy. The moderation service keeps it on disk until a moderator decides, then for
+  the retention period (90 days by default; child safety reports are never deleted automatically). Whoever can read
+  that directory can read those messages. The message texts are the reporter's claim, not proof. The same shared
+  secret lets the moderation service suspend and reinstate accounts
+  ([contract 09](backend-rs/docs/contract/09-reports-call-links-moderation.md)).
+- **Call links.** The media key derives from the part of the link after `#`, which the app never sends to the gateway.
+  Anyone who holds the whole link can join and decrypt.
+- **Standby.** `AETHER_REPLICATION_SECRET` opens the whole database to whoever holds it.
+- **SMS provider.** With `cmd/sms`, Twilio receives each phone number and one-time code.
 
 - **Account deletion:** Settings › Security › Delete account, or the web page at `/account/delete`. A bearer token
   alone never deletes an account. In the app, the primary device signs a single-use, two-minute server challenge
@@ -110,7 +123,7 @@ maps every table to the Play Data safety form, with retention.
   sessions on every replica are closed. An `account_deletions` row (random account id, channel, time) makes retries
   idempotent, and the audit log line carries only a hashed account reference, never the number. The phone number
   can register again as a new account. The app then deletes its Keystore keys and all app storage and restarts into
-  onboarding. See `backend/internal/auth/deletion.go`.
+  onboarding. See `backend-rs/crates/auth` and `backend/internal/auth/deletion.go`.
 
 ### Out of scope for the threat model
 

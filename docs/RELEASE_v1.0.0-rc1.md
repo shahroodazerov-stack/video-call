@@ -4,6 +4,10 @@ All 200 phases of [`docs/MASTER_PROMPT.md`](MASTER_PROMPT.md) are implemented, v
 [`PHASE_LEDGER.md`](../PHASE_LEDGER.md), one row per phase with its verification command and result. Gaps that are still
 open are listed at the end of this report, each with its status. None are hidden.
 
+> **Later work.** This report describes `v1.0.0-rc1`; its sizes, test counts and benchmark figures were measured then.
+> [`docs/HANDOFF.md`](HANDOFF.md) has the current state (`main` at `a8b0b3d`), which is **not ready for release**.
+> §6 below is brought up to date.
+
 ## 1. Build outputs
 
 Produced by the phase-198 regression run (`clean … assembleRelease bundleRelease`):
@@ -89,11 +93,12 @@ Details and next steps are in [`docs/HANDOFF.md` §5](HANDOFF.md#5-known-gaps--r
 
 | Gap | Summary |
 |---|---|
-| G8 | An isolated 100-character message is 186–217 B on the wire (target < 140 B). Bursts meet the target. Accepted deviation. |
-| G11 | The default outbox does not use sealed sender yet, so the relay sees the sender. |
-| G12 | No wake-up push sender in the backend. |
-| G13 | No server-side key-transparency log. Safety numbers are the defence. |
+| G8 | An isolated 100-character message is 160–190 B on the wire (target < 140 B). Bursts meet the target. Accepted deviation. |
 | G14 | Certificate pins need the operator's real keys. |
-| G15 | Call signalling is TLS-only. Call media is end-to-end encrypted. |
-| G16 / G17 | Device performance budgets and on-air Opus bitrate need a physical device / two-device run. |
-| G19 | Store screenshots 02–06 are captured on the CI emulator and committed. The onboarding capture comes out black and is not committed. |
+| G16 / G17 | Device performance budgets and on-air Opus bitrate are untested on physical devices. |
+| G20 / G23 | The speech libraries are 4 KB aligned while the app targets API 36: Google Play is expected to refuse the release. |
+| G24 | Video does not reliably return after a weak connection. |
+| G25 – G27 | No report entry in stories; crash reports stay on the phone; failover is manual and untested on real servers. |
+
+Closed since rc1: G11 (sealed sender), G12 (push sender, Rust gateway), G13 (key transparency, Rust gateway), G15
+(sealed call signalling), G19 (store screenshots).

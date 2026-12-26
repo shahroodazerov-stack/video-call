@@ -11,11 +11,16 @@
 | Item | Value |
 |---|---|
 | Phases complete & verified | **200 / 200**, tagged `v1.0.0-rc1`. Every phase has a ledger row with its commit hash (`scripts/ledger_backfill.sh`). Release report: [`docs/RELEASE_v1.0.0-rc1.md`](RELEASE_v1.0.0-rc1.md). |
-| Phases remaining | **0**. Follow-up work is the open gaps in §5 (see §6). |
+| Phases remaining | **0**. Follow-up work is the open gaps in §5 and §6. Not ready for release: see *Before launch* in §6. |
+| Last checked | `main` at `a8b0b3d` (pull requests 1–14). Android CI, two phones, release build, security audit, Compose stability and performance passed on that commit. Nothing has been run on a physical phone or against live provider accounts. |
 | Installable app | Yes. `:app` has the full Hilt graph and one `AetherNavHost` over every `AetherDestination`. `LaunchSmokeTest` (fresh install → onboarding) passes on the CI API 34 emulator. |
-| CI | Seven workflows (see the README). `android.yml` builds, lints and unit-tests every module including `:app`, and runs `connectedDebugAndroidTest` for every module on an API 34 emulator. |
-| Production gateway | `backend-rs/`: the pure-Rust gateway, wire-compatible with the Go one in `backend/` (which stays as the reference and for the docker-compose stack). It runs on one small box (target: an HP EliteDesk 705 G4, Ryzen 5 PRO 2400G, 16 GB): 15 KiB per idle WebSocket session, 49 KiB per QUIC session, about 50 µs of CPU per relayed message. Configuration, limits, quotas, metrics, backups and measured costs: [`backend-rs/README.md`](../backend-rs/README.md). |
+| CI | Ten workflows in `.github/workflows/`. `android.yml` builds, lints and unit-tests every module including `:app`, and runs the device tests on emulators. `two-phones.yml` runs two app installs on two emulators against the Rust gateway (texting, voice and video calls, a weak link, groups, media, backup restore, a linked device). |
+| Production gateway | `backend-rs/`: the pure-Rust gateway, everything a phone talks to. Configuration, limits, metrics, backups and measured costs (container measurements, not the target box): [`backend-rs/README.md`](../backend-rs/README.md). A standby that an operator promotes: [`backend-rs/docs/REPLICATION.md`](../backend-rs/docs/REPLICATION.md). |
+| Go services | `backend/`: the SMS sender (`cmd/sms`), the moderation service (`cmd/moderation`), the test tools, and the reference gateway used by the Docker stack. See [`backend/README.md`](../backend/README.md). The reference gateway has no push wake-ups, sealed-sender certificates, key-transparency log, user reports or call links. |
 | Post-1.0 rework | The "Quality rework" table at the end of `PHASE_LEDGER.md` (R001…): each row is one commit `rework-NNN` with its verification. It covers gateway hardening (send budgets, mailbox, media and backup quotas, disk-full handling, SMS and pre-key fetch budgets, per-network connection caps), sealed sender, key transparency, backup pruning, and CI repairs. Later rows (R090 on) wire features that existed below the UI into it: clear/delete chat with file shredding, the hidden-vault picker and content-free vault notifications, per-chat screen security, on-device voice-note transcription, live-location stop controls and map previews, QR safety-number scanning, own online/offline presence with expiry, per-chat themes on the chat screens, and call history linked to contacts (plus recent calls on the profile). R104–R116 add profile editing from Settings and end-to-end encrypted profile sharing (name, about and photo as a `ProfileCard` to 1:1 contacts and fellow group members, honouring the Privacy Center photo and about audiences, with the photo re-uploaded before the 30-day media expiry), media retention end to end (both gateways delete expired uploads hourly; the app marks media the server dropped as expired instead of retrying, and forwards or dedup never hand on an upload within 5 days of expiry), coroutine-cancellation-safe error capture, the suspend clipboard API, and a cached Robolectric runtime in CI (Maven Central 429s had failed test classes). R117–R134: adding a contact replaces a sender's placeholder name; the group test harness waits for background sender-key work and fails fast instead of hanging; CI resolves Maven Central through Google's mirror first and retries Gradle only on dependency-download failures; workflows use the Node 24 action majors; the Doze audit and macrobenchmarks answer the emulator's "isn't responding" dialog; speech features (voice-note transcription, Vosk captions) degrade to "unavailable" where the native engine cannot load — its libraries are 4 KB aligned, so 16 KB-page devices may refuse them, and no model is offered for download there; plurals for counted strings; layout-phase nav indicator offset; unboxed primitive Compose state; and allocation-free hex and integer headers in the Rust gateway's media paths. R135–R140: the Rust gateway's dependencies are audited against RustSec on every push and weekly (`time` updated past RUSTSEC-2026-0009; MSRV 1.90); a group fan-out, a delivery/read receipt and a multi-device prekey fetch each cost one store commit instead of one per recipient or device (200-member fan-out with immediate durability: 63.9 ms → 5.1 ms), with O(n log n) recipient dedup; and CI's Robolectric runtime comes from Google's Central mirror. R142–R147: Android 8.x no longer reads every cellular network as roaming (NET_CAPABILITY_NOT_ROAMING is API 28; below it the probe reads NetworkInfo); unlimited 5G plans (TEMPORARILY_NOT_METERED) count as unmetered; a call cancelled before its foreground service started no longer crashes the app (the service enters the foreground once, then stops itself); and the conversation, thread, starred and shared-media pagers map messages (Markdown parsing included) on the default dispatcher — `cachedIn(viewModelScope)` had run that work on the main thread for every page loaded while scrolling. |
+| Since 1.0 (calls) | Hang-up, hold, headsets and lock-screen ringing; group call ringing, late joiners and re-keying; adding a person, call links, raised hands; video and voice recovery after a weak connection (ledger RC01–RC24). |
+| Since 1.0 (messaging) | Broadcast lists, admin delete, communities, channel media, linked-device hand-over, delivery fixes (R201–R211). |
+| Since 1.0 (safety and release) | Reporting a person, moderation and suspension, Android 16 target, release baseline profiles, translations of the five shipped languages (R301–R310, R160–R165, R401–R407). |
 | Branches | Verified work lands on the integration branch through `wave/*` branches, one per work package. The old `handoff/wip-*` snapshots are superseded: everything they contained has been rebuilt, tested and committed as `phase-NNN` work. Do not merge them. |
 
 ### What is done
@@ -47,7 +52,7 @@ echo "sdk.dir=$ANDROID_HOME" > local.properties   # gitignored; every worktree n
 
 Gotchas found in the cloud sandbox:
 - **Maven Central rate limiting (HTTP 429).** Add a Gradle init script, `~/.gradle/init.d/mirror.gradle.kts`, that puts `https://maven-central.storage-download.googleapis.com/maven2/` ahead of `mavenCentral()`. Also keep `gradlePluginPortal()` in the plugin repositories. This lives only on the developer machine; never commit it.
-- **Memory.** `gradle.properties` sets `-Xmx2560m`, `kotlin.compiler.execution.strategy=in-process`, and `org.gradle.workers.max=2`. Running more than about two Gradle builds at once in parallel worktrees runs out of memory on 16 GB machines.
+- **Memory.** `gradle.properties` sets `-Xmx5g`, `kotlin.compiler.execution.strategy=in-process`, and `org.gradle.workers.max=2`. Do not run parallel Gradle builds on a 16 GB machine.
 - **LiveKit** needs the jitpack repository, for `com.github.davidliu:audioswitch`. `settings.gradle.kts` restricts jitpack to that one group. Keep it that way.
 - **Protobuf** is pinned to **3.25.5** because LiveKit links against the 3.x lite runtime. Do not upgrade it to 4.x.
 - **zstd-jni** is consumed as `@aar` in Android code and as the plain jar in JVM tests (see `core/network/build.gradle.kts`).
@@ -135,11 +140,26 @@ Status of every gap raised during the build. Closed gaps name the phase and the 
 | G19 | Store screenshots (phase 197). | **Closed.** `store-screenshots.yml` runs `scripts/capture_store_screenshots.sh` on the CI API 34 emulator; all seven captures (01 onboarding, 02 home, 03 voice call, 04 group call, 05 story, 06 settings, 07 conversation) are committed under `fastlane/metadata/android/en-US/images/phoneScreenshots/`. 01 and 07 come from the passing run of 6f3b5ee (R011). Each capture waits for a drawn window, is retried while the screen is blank, and fails instead of writing a blank image. |
 | G20 | The Vosk native libraries (`vosk-android` 0.3.47, the latest, and its JNA 5.13.0) are 4 KB aligned (lint `Aligned16KB`), so a 16 KB-page device may refuse to load them. | **Mitigated** in R124/R134: transcription and Vosk captions report "unavailable" instead of crashing, and no model is offered for download; captions use the platform on-device recognizer on Android 13+. **Open**: a Vosk build linked with `-Wl,-z,max-page-size=16384` (or an upstream release) restores transcription there. |
 
+| G23 | Google Play requires 16 KB page support from apps that target Android 15 or later, and the app targets API 36 while it ships the 4 KB aligned libraries of G20. | **Open, expected to block a Play release** (not yet tried with an upload). Rebuild, replace or remove the speech engine. |
+| G24 | Video after a weak connection is not reliably restored: `s2_weakLink` of the two-phone test failed on `aa04475` (video did not come back in time) and passed on `a8b0b3d`. | **Open**: intermittent. |
+| G25 | Stories have no report entry point; chats and groups do. | **Open**. |
+| G26 | Crash reports stay on the phone unless the user shares them, so field failures go unseen. | **Open**. |
+| G27 | Failover needs an operator, has not been run on two real servers, and can lose the last moment of messages (`backend-rs/docs/REPLICATION.md`). The drill runs in CI on two processes. | **Open**. |
+
 ---
 
 ## 6. Follow-up work
 
-All 200 phases are done. Work after `v1.0.0-rc1`, in priority order:
+### Before launch
+
+1. **16 KB page support** (G23).
+2. **Operator accounts and settings**, none of them exercised live: a Firebase project (push), Twilio (SMS), a domain with a certificate, a LiveKit server (group calls and call links), a release signing key, certificate pins (G14).
+3. **Real phones, untested:** push to a sleeping phone, ringing on a locked phone, battery drain, call quality on a poor network (G16, G17).
+4. **Weak-network video** (G24).
+
+The repository is public and has no licence file: the owner decides both.
+
+### Other work
 
 | Item | What | Notes |
 |---|---|---|
