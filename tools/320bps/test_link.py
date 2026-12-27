@@ -160,3 +160,17 @@ class Independent(unittest.TestCase):
             save(root/'observations.jsonl',rows[:-1])
             with self.assertRaisesRegex(ValueError,'missing observations'):
                 score(root,'a'*40)
+
+
+class Incomplete(unittest.TestCase):
+    def test_timeout(self):
+        import tempfile
+        from pathlib import Path
+        from attempt import record
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            report = record(root,32,'failure')
+            self.assertEqual(report['status'],'failed')
+            self.assertEqual(len(report['missing']),32)
+            self.assertIsNone(report['missing'][0]['latency_ms'])
+            self.assertEqual(report['incomplete_latency'],'infinite')

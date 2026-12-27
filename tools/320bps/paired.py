@@ -58,7 +58,7 @@ def workload(rotation):
 
 
 @contextlib.contextmanager
-def bottleneck(phone, seed, output, calibration=False):
+def bottleneck(phone, seed, output, calibration=False, duration=None):
     exe = '/data/local/tmp/s320-queue'
     adb(phone, 'push', str(ROOT / 'queue-android'), exe)
     adb(phone, 'shell', 'chmod', '700', exe)
@@ -122,8 +122,11 @@ def bottleneck(phone, seed, output, calibration=False):
                                 links[q].offer(time.monotonic_ns()-start, size, (q, uid), emit)
                         for link in links.values():
                             link.advance(time.monotonic_ns()-start, emit)
+                    end = time.monotonic_ns()-start
                     for link in links.values():
-                        link.cancel(time.monotonic_ns()-start, emit)
+                        link.cancel(end, emit)
+                    if duration is not None:
+                        print(end, file=duration)
                 except Exception as exc:
                     errors.append(exc)
                     stop.set()
@@ -175,7 +178,12 @@ def run(out, role, seed, rotation, count):
         deadline = time.monotonic_ns() + 180*NS
         for phone in PHONES:
             wait_for(phone, 'ready', deadline)
-    with (out/'ip.jsonl').open('x') as trace, bottleneck(PHONES[role],seed,trace) as (start, stop):
+    with (out/'duration.ns').open('x') as duration, (out/'ip.jsonl').open('x') as trace, bottleneck(PHONES[role],seed,trace,duration=duration) as (start, stop):
+        def checkpoint(**fields):
+            with (out/'progress.jsonl').open('a') as log:
+                print(json.dumps(fields),file=log)
+        checkpoint(event='armed',seed=seed,role=role,rotation=rotation,count=count,cold=cold,
+                   candidate=os.environ['GITHUB_SHA'],utc=datetime.datetime.now(datetime.timezone.utc).isoformat())
         def elapsed():
             return (time.monotonic_ns()-start)//1000000
         if cold:
@@ -192,15 +200,18 @@ def run(out, role, seed, rotation, count):
             source, target = PHONES[sender], PHONES[1-sender]
             data = base64.b64encode(text.encode()).decode()
             sent = elapsed()
+            checkpoint(event='submit',index=i,sender=sender,language=lang,length=len(text),at_ms=sent)
             path = f'/data/data/{APP}/files/s320-send{i}'
             adb(source, 'shell', f"run-as {APP} sh -c 'echo {data} > {path}.part && mv {path}.part {path}'")
             limit = start+1200*NS if cold else start+(sent+600000)*1000000
             actual = wait_for(target, 'commit'+str(i), limit, stop)
             expected = hashlib.sha256(text.encode()).hexdigest()
             commit = elapsed()
+            checkpoint(event='commit',index=i,at_ms=commit,matching=actual==expected)
             shown = wait_for(target, 'shown'+str(i), limit, stop)
             if actual != expected or shown != expected:
                 raise ValueError('content mismatch')
+            checkpoint(event='shown',index=i,at_ms=elapsed())
             print(json.dumps(dict(index=i, sender=sender, language=lang, length=len(text),
                                   send_ms=sent, observed_commit_ms=commit, shown_ms=elapsed(), digest=expected)), flush=True)
             confirmations.append((i,source,sent))
@@ -209,10 +220,11 @@ def run(out, role, seed, rotation, count):
             latency = int(wait_for(source, 'ack'+str(i), limit, stop))
             if (not cold and latency > 900000) or (cold and elapsed()>1500000):
                 raise ValueError('late receipt')
+            checkpoint(event='confirmed',index=i,latency_ms=latency)
             print(json.dumps(dict(index=i, receipt_ms=latency)), flush=True)
 
     (out/'summary.json').write_text(json.dumps(dict(
-        role=role, seed=seed, rotation=rotation, count=count, cold=cold, duration_ns=time.monotonic_ns()-start,
+        role=role, seed=seed, rotation=rotation, count=count, cold=cold, duration_ns=int((out/'duration.ns').read_text()),
         candidate=os.environ['GITHUB_SHA'], contract=hashlib.sha256((ROOT/'contract.json').read_bytes()).hexdigest())))
     for phone in PHONES:
         adb(phone, 'shell', 'run-as', APP, 'touch', 'files/s320-finish')

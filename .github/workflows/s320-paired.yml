@@ -73,12 +73,24 @@ jobs:
       - name: Compile emulator adapter
         run: |
           "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android26-clang" -O2 -Wall -Werror tools/320bps/queue.c -o tools/320bps/queue-android
+      - name: Checksum candidate
+        run: |
+          mkdir -p "$RUNNER_TEMP/two-phones"
+          sha256sum app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk backend-rs/target/release/aether-server | tee "$RUNNER_TEMP/two-phones/builds.sha256"
       - name: Run
         env:
           S320_DISPOSABLE: "yes"
           TWO_PHONES_LOGS: ${{ runner.temp }}/two-phones
           LIVEKIT_SERVER: ${{ runner.temp }}/livekit-server
         run: bash scripts/verify_320.sh paired
+      - name: Audit pilot
+        run: bash scripts/verify_320.sh score "$RUNNER_TEMP/two-phones"
+      - name: Record attempt
+        if: always()
+        env:
+          EXPECTED: "2"
+          OUTCOME: ${{ job.status }}
+        run: python3 tools/320bps/attempt.py "$RUNNER_TEMP/two-phones" "$EXPECTED" "$OUTCOME"
       - name: Upload logs
         if: always()
         uses: actions/upload-artifact@v6
@@ -86,6 +98,8 @@ jobs:
           name: s320-diagnostic
           path: |
             ${{ runner.temp }}/two-phones/s320/*.jsonl
-            ${{ runner.temp }}/two-phones/s320/summary.json
+            ${{ runner.temp }}/two-phones/s320/*.json
+            ${{ runner.temp }}/two-phones/s320/duration.ns
             ${{ runner.temp }}/two-phones/observations.jsonl
-          if-no-files-found: ignore
+            ${{ runner.temp }}/two-phones/builds.sha256
+          if-no-files-found: error

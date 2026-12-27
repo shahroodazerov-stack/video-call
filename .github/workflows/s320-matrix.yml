@@ -149,6 +149,12 @@ jobs:
         run: |
           set -o pipefail
           python3 tools/320bps/score.py "$RUNNER_TEMP/two-phones" "$GITHUB_SHA" | tee "$RUNNER_TEMP/two-phones/score.json"
+      - name: Record attempt
+        if: always()
+        env:
+          EXPECTED: ${{ matrix.kind == 'cold' && '2' || '32' }}
+          OUTCOME: ${{ job.status }}
+        run: python3 tools/320bps/attempt.py "$RUNNER_TEMP/two-phones" "$EXPECTED" "$OUTCOME"
       - name: Upload logs
         if: always()
         uses: actions/upload-artifact@v6
@@ -156,7 +162,8 @@ jobs:
           name: s320-${{ matrix.kind || 'warm' }}-${{ matrix.rotation }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/two-phones/s320/*.jsonl
-            ${{ runner.temp }}/two-phones/s320/summary.json
+            ${{ runner.temp }}/two-phones/s320/*.json
+            ${{ runner.temp }}/two-phones/s320/duration.ns
             ${{ runner.temp }}/two-phones/observations.jsonl
             ${{ runner.temp }}/two-phones/builds.sha256
             ${{ runner.temp }}/two-phones/score.json
