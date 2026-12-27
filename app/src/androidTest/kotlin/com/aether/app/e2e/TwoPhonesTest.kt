@@ -267,6 +267,85 @@ class TwoPhonesTest {
             checkNotNull(match)
         }
 
+    /** Offline companion. Only the sender constructs the fixture. The controller compares digests. */
+    @Test
+    fun softwareQueue() = stage {
+        load()
+        val chat = Ulid.parse(markerFile("chat").readText())
+        val ids = mutableListOf<Ulid>()
+        val expected = (1..20).map { i ->
+            val words = if (i % 2 == 0) "Please meet Sara at gate" else "لطفاً به مینا خبر بده، در"
+            "$words $i #${java.util.UUID.randomUUID()}"
+        }
+        expected.forEach { ids.add(send(chat, it)) }
+        val data = ByteArray(PHOTO_BYTES).also { java.security.SecureRandom().nextBytes(it) }
+        val file = markerFile("fixture").apply { writeBytes(data) }
+        val photo = PreparedAttachment(AttachmentKind.IMAGE, "image/jpeg", file.path, file.length(), width = 640, height = 480)
+        val bulk = app.messages().send(chat, OutgoingContent.Media(listOf(photo), caption = "fixture-$run"))
+        bulk.pendingUploads.forEach { app.uploads().enqueue(it) }
+        ids.add(bulk.messageId)
+        val urgent = "Please reply. (${java.time.Instant.now()})"
+        ids.add(app.messages().checkIn(chat, urgent).messageId)
+        marker("ids", ids.joinToString(","))
+        marker("expected", (expected + urgent).joinToString(",") { fingerprint(it) })
+        marker("bulk", fileDigest(data))
+        checkPending()
+        marker("queued", "1")
+        while (!markerFile("finish").exists()) {
+            delay(500)
+            checkPending()
+        }
+    }
+
+    private fun fileDigest(bytes: ByteArray): String =
+        java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
+    private suspend fun checkPending() {
+        val ids = markerFile("ids").readText().split(",").map { Ulid.parse(it) }
+        check(ids.distinct().size == 22)
+        ids.forEach { id ->
+            val row = app.messageDao().observe(id).filterNotNull().first().message
+            check(row.isOutgoing && row.status != MessageStatus.DELIVERED && row.status != MessageStatus.READ && row.status != MessageStatus.FAILED)
+        }
+    }
+
+    @Test
+    fun softwareDrain() {
+        ActivityScenario.launch(MainActivity::class.java).use {
+            runBlocking {
+                withTimeout(3_000_000L) {
+                    load()
+                    val chat = Ulid.parse(markerFile("chat").readText())
+                    val peer = checkNotNull(app.chatDao().get(chat)?.peerUserId)
+                    if (isAnna) {
+                        checkPending()
+                        marker("restarted", "1")
+                        while (!markerFile("restoring").exists()) {
+                            checkPending()
+                            marker("pending", SystemClock.elapsedRealtime().toString())
+                            delay(500)
+                        }
+                    } else {
+                        val messages = app.messageDao().observeLatest(chat, LATEST)
+                        val initial = messages.first().map { it.message.id }.toSet()
+                        marker("watching", "1")
+                        messages.first { rows ->
+                            val incoming = rows.map { it.message }.filter { it.id !in initial && it.senderUserId == peer }
+                            val hashes = incoming.mapNotNull { row -> row.body?.let { fingerprint(it) } }
+                            if (hashes.isNotEmpty()) marker("incoming", hashes.joinToString(","))
+                            incoming.size >= 22
+                        }
+                        val photo = messages.first().single { it.message.body == "fixture-$run" }
+                        app.chats().markRead(chat, photo.message.id, mapOf(peer to listOf(photo.message.id)))
+                        val item = checkNotNull(app.messageDao().getWithRelations(photo.message.id)).attachments.single()
+                        marker("downloaded", fileDigest(app.downloads().download(item.id).readBytes()))
+                    }
+                    while (!markerFile("finish").exists()) delay(250)
+                }
+            }
+        }
+    }
+
     /** New instrumentation process. No expected text supplied to the receiver. */
     @Test
     fun softwareHistory() = stage {

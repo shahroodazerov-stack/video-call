@@ -67,6 +67,7 @@ jobs:
           - {role: 1, rotation: 7, seed: 0}
           - {role: 0, rotation: 0, seed: 32001, kind: cold}
           - {role: 1, rotation: 4, seed: 32001, kind: cold}
+          - {role: 0, rotation: 0, seed: 32001, kind: backlog}
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
@@ -138,6 +139,7 @@ jobs:
       - name: Run
         env:
           S320_DISPOSABLE: "yes"
+          S320_BACKLOG: ${{ matrix.kind == 'backlog' && '1' || '0' }}
           S320_COUNT: ${{ matrix.kind == 'cold' && '2' || '32' }}
           S320_COLD: ${{ matrix.kind == 'cold' && '1' || '0' }}
           S320_ROLE: ${{ matrix.role }}
@@ -146,11 +148,12 @@ jobs:
           LIVEKIT_SERVER: ${{ runner.temp }}/livekit-server
         run: bash scripts/verify_320.sh paired
       - name: Audit complete denominator
+        if: matrix.kind != 'backlog'
         run: |
           set -o pipefail
           python3 tools/320bps/score.py "$RUNNER_TEMP/two-phones" "$GITHUB_SHA" | tee "$RUNNER_TEMP/two-phones/score.json"
       - name: Record attempt
-        if: always()
+        if: always() && matrix.kind != 'backlog'
         env:
           EXPECTED: ${{ matrix.kind == 'cold' && '2' || '32' }}
           OUTCOME: ${{ job.status }}
