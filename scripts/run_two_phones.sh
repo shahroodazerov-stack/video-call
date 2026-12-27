@@ -140,6 +140,8 @@ if [[ "${S320_DISPOSABLE:-}" == yes ]]; then
   python3 -u tools/320bps/paired.py "$logs/s320" "${S320_ROLE:-0}" "${S320_SEED:-32001}" "${S320_ROTATION:-0}" "$count" | tee "$logs/observations.jsonl"
   wait "$first"
   wait "$second"
+  together softwareHistory softwareHistory
+  python3 tools/320bps/paired.py history "$logs/s320"
   exit 0
 fi
 # The later stages need the texts of the first one, but no answered call: a calling bug must not hide what they find.

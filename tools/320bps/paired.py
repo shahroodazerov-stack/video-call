@@ -167,10 +167,12 @@ def run(out, role, seed, rotation, count):
             adb(source, 'shell', f"run-as {APP} sh -c 'echo {data} > {path}.part && mv {path}.part {path}'")
             actual = wait_for(target, 'commit'+str(i), start+(sent+600000)*1000000, stop)
             expected = hashlib.sha256(text.encode()).hexdigest()
-            if actual != expected:
+            commit = elapsed()
+            shown = wait_for(target, 'shown'+str(i), start+(sent+600000)*1000000, stop)
+            if actual != expected or shown != expected:
                 raise ValueError('content mismatch')
             print(json.dumps(dict(index=i, sender=sender, language=lang, length=len(text),
-                                  send_ms=sent, observed_commit_ms=elapsed(), digest=expected)), flush=True)
+                                  send_ms=sent, observed_commit_ms=commit, shown_ms=elapsed(), digest=expected)), flush=True)
             confirmations.append((i,source,sent))
         for i, source, sent in confirmations:
             latency = int(wait_for(source, 'ack'+str(i), start+(sent+900000)*1000000, stop))
@@ -178,9 +180,30 @@ def run(out, role, seed, rotation, count):
                 raise ValueError('late receipt')
             print(json.dumps(dict(index=i, receipt_ms=latency)), flush=True)
 
+    (out/'summary.json').write_text(json.dumps(dict(
+        role=role, seed=seed, rotation=rotation, count=count, duration_ns=time.monotonic_ns()-start,
+        candidate=os.environ['GITHUB_SHA'], contract=hashlib.sha256((ROOT/'contract.json').read_bytes()).hexdigest())))
     for phone in PHONES:
         adb(phone, 'shell', 'run-as', APP, 'touch', 'files/s320-finish')
 
 
+def history(out):
+    validate()
+    observations = [json.loads(x) for x in (out.parent/'observations.jsonl').read_text().splitlines()]
+    summary = json.loads((out/'summary.json').read_bytes())
+    hashes = [row['digest'] for row in observations if 'digest' in row]
+    if len(set(hashes)) != summary['count']:
+        raise ValueError('repeated fixture or incomplete observations')
+    for phone in PHONES:
+        stored = read(phone, 'history').split(',')
+        if any(stored.count(h) != 1 for h in hashes):
+            raise ValueError('reopened history missing or duplicated')
+    summary['reopened_both'] = True
+    (out/'summary.json').write_text(json.dumps(summary))
+
+
 if __name__ == '__main__':
-    run(Path(sys.argv[1]), *map(int, sys.argv[2:]))
+    if sys.argv[1] == 'history':
+        history(Path(sys.argv[2]))
+    else:
+        run(Path(sys.argv[1]), *map(int, sys.argv[2:]))

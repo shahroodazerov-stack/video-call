@@ -3,11 +3,13 @@ package com.aether.app.e2e
 import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Base64
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -139,7 +141,7 @@ class TwoPhonesTest {
     fun softwareLink() {
         val count = checkNotNull(args.getString("s320Count")).toInt()
         require(count == 2 || count == 32)
-        ActivityScenario.launch(MainActivity::class.java).use {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             runBlocking {
                 withTimeout((count * 700L + 1_200L) * 1_000) {
                     load()
@@ -147,6 +149,15 @@ class TwoPhonesTest {
                     val peer = checkNotNull(app.chatDao().get(chat)?.peerUserId)
                     val messages = app.messageDao().observeLatest(chat, LATEST)
                     val seen = messages.first().map { it.message.id }.toMutableSet()
+                    scenario.onActivity { activity ->
+                        activity.startActivity(
+                            Intent(activity, MainActivity::class.java)
+                                .setAction(Intent.ACTION_VIEW)
+                                .setData(Uri.parse("aether://chat/$chat"))
+                                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                        )
+                    }
+                    surface { it.isEditable }
                     marker("ready", "1")
                     repeat(count) { i ->
                         if (isAnna == (i % 2 == 0)) {
@@ -154,7 +165,11 @@ class TwoPhonesTest {
                             while (!input.exists()) delay(100)
                             val text = String(Base64.decode(input.readText(), Base64.DEFAULT), Charsets.UTF_8)
                             val start = SystemClock.elapsedRealtime()
-                            val id = send(chat, text)
+                            enterText(text)
+                            val id = messages.first { rows ->
+                                rows.any { it.message.isOutgoing && it.message.body == text && it.message.id !in seen }
+                            }.map { it.message }.single { it.isOutgoing && it.body == text && it.id !in seen }.id
+                            seen.add(id)
                             launch {
                                 within("recipient receipt", 900_000L) {
                                     app.messageDao().observe(id).filterNotNull().first {
@@ -172,13 +187,59 @@ class TwoPhonesTest {
                             val bytes = checkNotNull(received.body).toByteArray(Charsets.UTF_8)
                             val digest = java.security.MessageDigest.getInstance("SHA-256").digest(bytes)
                             marker("commit$i", digest.joinToString("") { "%02x".format(it) })
-                            app.chats().markRead(chat, received.id, mapOf(peer to listOf(received.id)))
+                            val visible = surface { it.text?.toString() == received.body && it.isVisibleToUser }
+                            marker("shown$i", fingerprint(checkNotNull(visible.text).toString()))
                         }
                     }
                     while (!markerFile("finish").exists()) delay(100)
                 }
             }
         }
+    }
+
+    private fun fingerprint(value: String): String = java.security.MessageDigest.getInstance("SHA-256")
+        .digest(value.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+
+    private suspend fun enterText(text: String) {
+        val input = surface { it.isEditable && it.isVisibleToUser }
+        val parameters = Bundle().apply {
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
+        }
+        check(input.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, parameters))
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val label = context.getString(com.aether.feature.chat.R.string.chat_send)
+        val send = surface { it.isClickable && it.isVisibleToUser && it.contentDescription?.toString() == label }
+        check(send.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+    }
+
+    private suspend fun surface(predicate: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo =
+        within("conversation accessibility surface") {
+            val ui = InstrumentationRegistry.getInstrumentation().uiAutomation
+            var match: AccessibilityNodeInfo? = null
+            while (match == null) {
+                val nodes = ArrayDeque<AccessibilityNodeInfo>()
+                ui.rootInActiveWindow?.let { nodes.add(it) }
+                while (nodes.isNotEmpty()) {
+                    val node = nodes.removeFirst()
+                    if (predicate(node)) {
+                        match = node
+                        break
+                    }
+                    repeat(node.childCount) { index -> node.getChild(index)?.let { nodes.add(it) } }
+                }
+                if (match == null) delay(100)
+            }
+            checkNotNull(match)
+        }
+
+    /** New instrumentation process. No expected text supplied to the receiver. */
+    @Test
+    fun softwareHistory() = stage {
+        load()
+        val chat = chatWithPeer()
+        val rows = app.messageDao().observeLatest(chat, LATEST).first()
+        val items = rows.mapNotNull { row -> row.message.body?.let { fingerprint(it) } }
+        marker("history", items.joinToString(","))
     }
 
     private fun markerFile(name: String) = File(ApplicationProvider.getApplicationContext<Context>().filesDir, "s320-$name")

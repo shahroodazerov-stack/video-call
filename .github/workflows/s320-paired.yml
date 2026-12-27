@@ -86,5 +86,6 @@ jobs:
           name: s320-diagnostic
           path: |
             ${{ runner.temp }}/two-phones/s320/*.jsonl
+            ${{ runner.temp }}/two-phones/s320/summary.json
             ${{ runner.temp }}/two-phones/observations.jsonl
           if-no-files-found: ignore
