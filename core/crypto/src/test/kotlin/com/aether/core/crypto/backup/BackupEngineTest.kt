@@ -1,12 +1,15 @@
 package com.aether.core.crypto.backup
 
 import com.aether.core.common.dispatchers.SingleAetherDispatchers
+import com.aether.core.common.hexToBytes
 import com.aether.core.common.time.FakeClock
 import com.aether.core.crypto.InvalidKeyException
 import com.aether.core.crypto.MalformedDataException
 import com.aether.core.crypto.primitives.Argon2Params
 import com.aether.core.crypto.testing.FakeSnapshotSource
 import com.aether.core.crypto.testing.InMemoryBackupBlobStore
+import com.aether.core.crypto.testing.RecordingRestoreSink
+import com.github.luben.zstd.Zstd
 import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
@@ -16,6 +19,8 @@ import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+
+private const val OTHER_LEVEL = 19
 
 class BackupEngineTest {
     private val fastArgon = Argon2Params(iterations = 1, memoryKiB = 256, parallelism = 1)
@@ -78,6 +83,48 @@ class BackupEngineTest {
         assertFalse(everything.contains("PLAINTEXT-MESSAGE"))
         assertFalse(everything.contains("theme=obsidian"))
         assertTrue(store.objects.keys.all { it.startsWith("chunk/") || it.startsWith("manifest/") || it == "latest" })
+    }
+
+    @Test
+    fun `a reused chunk is named by what is stored, not by what compressing it again would give`() = runTest {
+        val store = InMemoryBackupBlobStore()
+        val source = FakeSnapshotSource(mapOf("db" to compressible()))
+        val dispatchers = SingleAetherDispatchers(Dispatchers.Unconfined)
+        val engine = BackupEngine(store, source, FakeClock(), dispatchers, chunker)
+        val keys = BackupKeys.derive(
+            BackupCredential.PasskeyPrf(ByteArray(32) { 3 }),
+            BackupKeys.newDescriptor(KdfDescriptor.Type.PASSKEY_PRF, fastArgon),
+        )
+        engine.createBackup(keys, sequence = 1)
+        // As if an earlier zstd had compressed the same chunks into other (equally valid) bytes.
+        val before = store.objects.filterKeys { it.startsWith("chunk/") }.mapValues { it.value.copyOf() }
+        rewriteWithOtherCompression(store, keys)
+        assertTrue(before.entries.any { !it.value.contentEquals(store.objects.getValue(it.key)) })
+        store.objects.keys.filter { it.startsWith("manifest/") || it == "latest" }.forEach(store.objects::remove)
+
+        // First run finds the chunks with no manifest naming them, the second finds them in the previous one.
+        engine.createBackup(keys, sequence = 2)
+        val second = engine.createBackup(keys, sequence = 3)
+        assertEquals(0, second.uploadedChunks)
+        val sink = RecordingRestoreSink()
+        BackupRestorer(store, dispatchers).restore(BackupCredential.PasskeyPrf(ByteArray(32) { 3 }), sink)
+        assertTrue(sink.didCommit)
+    }
+
+    private fun compressible(): ByteArray {
+        val random = Random(7)
+        val words = listOf("hello ", "there ", "backup ", "chat ", "message ", "photo ")
+        return buildString { repeat(8_000) { append(words[random.nextInt(words.size)]) } }.toByteArray()
+    }
+
+    private fun rewriteWithOtherCompression(store: InMemoryBackupBlobStore, keys: BackupKeys) {
+        store.objects.keys.filter { it.startsWith("chunk/") }.forEach { name ->
+            val id = name.removePrefix("chunk/").hexToBytes()
+            val compressed = BackupFormat.decryptChunk(keys, id, store.objects.getValue(name))
+            val plain = Zstd.decompress(compressed, Zstd.getFrameContentSize(compressed).toInt())
+            val other = Zstd.compress(plain, OTHER_LEVEL)
+            store.objects[name] = BackupFormat.encryptChunk(keys, id, other)
+        }
     }
 
     @Test

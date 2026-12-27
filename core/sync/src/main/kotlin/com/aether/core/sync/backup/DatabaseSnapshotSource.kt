@@ -6,9 +6,6 @@ import com.aether.core.crypto.backup.BackupSnapshotSource
 import com.aether.core.crypto.backup.MediaManifestEntry
 import com.aether.core.crypto.backup.SnapshotStream
 import com.aether.core.database.AetherDatabase
-import com.aether.core.proto.wire.MediaAttachment
-import com.aether.core.proto.wire.mediaAttachment
-import com.google.protobuf.ByteString
 import java.io.BufferedOutputStream
 import java.io.DataOutputStream
 import java.io.File
@@ -24,8 +21,8 @@ import kotlinx.coroutines.withContext
  * is deleted when the stream closes. Transient tables (outbox, FTS shadow tables, Room metadata) are skipped:
  * a restore rebuilds them.
  *
- * The media manifest lists every uploaded attachment with its key and digest, so restored chats can re-download
- * media from the server instead of including it in the backup.
+ * Media is not part of the backup: the attachment rows keep each upload's key and digest, so restored chats can
+ * re-download it while the server still has it.
  */
 class DatabaseSnapshotSource(
     private val database: AetherDatabase,
@@ -36,27 +33,12 @@ class DatabaseSnapshotSource(
         tables().map { table -> SnapshotStream("table/$table") { withContext(dispatchers.io) { dump(table) } } }
     }
 
-    override suspend fun mediaManifest(): List<MediaManifestEntry> = withContext(dispatchers.io) {
-        val sql = """
-            SELECT remote_id, size_bytes, sha256, media_key, mime_type, kind FROM attachments
-            WHERE remote_id IS NOT NULL AND sha256 IS NOT NULL AND media_key IS NOT NULL ORDER BY id
-        """.trimIndent()
-        database.openHelper.readableDatabase.query(sql).use { c ->
-            buildList {
-                while (c.moveToNext()) {
-                    val pointer = mediaAttachment {
-                        mediaId = ByteString.copyFromUtf8(c.getString(0))
-                        size = c.getLong(1)
-                        sha256 = ByteString.copyFrom(c.getBlob(2))
-                        mediaKey = ByteString.copyFrom(c.getBlob(3))
-                        mime = c.getString(4)
-                        kind = MediaAttachment.Kind.forNumber(c.getInt(5)) ?: MediaAttachment.Kind.KIND_UNSPECIFIED
-                    }
-                    add(MediaManifestEntry(c.getString(0), c.getLong(1), c.getBlob(2), pointer.toByteArray()))
-                }
-            }
-        }
-    }
+    /**
+     * Empty: the `attachments` rows already carry every media id, key and digest, and restore reads them from there.
+     * Listing them again grew the manifest past the server's 5 MiB object limit for large histories, after which no
+     * backup could be written.
+     */
+    override suspend fun mediaManifest(): List<MediaManifestEntry> = emptyList()
 
     internal fun tables(): List<String> = database.openHelper.readableDatabase
         .query("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
