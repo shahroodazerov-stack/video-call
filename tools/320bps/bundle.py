@@ -25,7 +25,7 @@ def assemble(source, dest, candidate):
     freeze = load(source/'freeze.json')
     require(freeze['candidate']==candidate and freeze['contract']==DIGEST and freeze['base']==C['base'], 'freeze')
     dest.mkdir(parents=True,exist_ok=False)
-    binaries = {name:add(source/name,dest) for name in ('apk','gateway','harness')}
+    binaries = {name:add(source/name,dest) for name in ('apk','gateway','harness','adapter')}
     require(freeze['binaries']==binaries, 'freeze hashes')
     result = dict(candidate=candidate,contract=DIGEST,base=C['base'],freeze_ms=freeze['freeze_ms'],runs=[],**binaries)
     for i in range(8):

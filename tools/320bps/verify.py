@@ -157,10 +157,10 @@ def qualify(data, candidate, directory):
     for run in data['runs']:
         for item in run['items']:
             require(item['send_ms']<=item['gateway_ms']<=item['commit_ms'], 'gateway timeline')
-    for name in ('apk', 'gateway', 'harness'):
+    for name in ('apk', 'gateway', 'harness', 'adapter'):
         evidence(directory, data[name])
     for i, run in enumerate(data['runs']):
-        for name in ('apk', 'gateway', 'harness'):
+        for name in ('apk', 'gateway', 'harness', 'adapter'):
             require(run[name] == data[name], 'binary drift')
         events = [json.loads(line) for line in evidence(directory, run['trace']).splitlines()]
         require(len(events) == run['packet_count'], 'truncated trace')

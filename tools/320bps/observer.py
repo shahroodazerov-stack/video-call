@@ -81,5 +81,12 @@ def correlate(folder, observations, histories, count):
         reports['recipient'].append(dict(id=uid,recipient='BA'[i%2],commit_ms=commit['at_ms'],
                                          shown_ms=shown['at_ms'],visible=shown['visible'],copies=histories[1-i%2].count(digest)))
         reports['reopened_log'].append(dict(id=uid,reopened=histories[1-i%2][histories[1-i%2].index(digest)]))
+    provenance = folder.parent/'provenance.json'
+    if provenance.is_file():
+        from provenance import identity
+        require(json.loads(provenance.read_bytes())['id']==identity(), 'matrix identity')
+        run_id = identity()
+    else:
+        run_id = 'diagnostic-'+os.environ.get('GITHUB_RUN_ID','local')
     for name,items in reports.items():
-        (folder.parent/(name+'.json')).write_text(json.dumps(dict(items=items)))
+        (folder.parent/(name+'.json')).write_text(json.dumps(dict(candidate=os.environ.get('GITHUB_SHA'),run_id=run_id,items=items)))

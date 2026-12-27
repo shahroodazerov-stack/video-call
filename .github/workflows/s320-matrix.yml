@@ -42,7 +42,8 @@ jobs:
           set -euo pipefail
           files=(app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk backend-rs/target/release/aether-server tools/320bps/queue-android)
           sha256sum "${files[@]}" | tee binary.sha256
-          tar -cf candidate.tar binary.sha256 "${files[@]}"
+          python3 tools/320bps/provenance.py freeze
+          tar -cf candidate.tar freeze.json binary.sha256 "${files[@]}"
       - uses: actions/upload-artifact@v6
         with:
           name: candidate-${{ github.sha }}
@@ -123,6 +124,8 @@ jobs:
           done
       - name: Freeze revision and assign seed
         env:
+          S320_KIND: ${{ matrix.kind || 'warm' }}
+          S320_ROTATION: ${{ matrix.rotation }}
           FIXED: ${{ matrix.seed }}
         run: |
           set -euo pipefail
@@ -130,15 +133,15 @@ jobs:
           if [[ -f tools/320bps/qualification-request.json ]]; then
             python3 -c 'import json,subprocess; assert json.load(open("tools/320bps/qualification-request.json"))["parent"] == subprocess.check_output(["git","rev-parse","HEAD^"],text=True).strip()'
           fi
-          seed="$FIXED"
-          if [[ "$seed" == 0 ]]; then seed="$(python3 -c 'import secrets;print(100000+secrets.randbits(48))')"; fi
+          mkdir -p "$RUNNER_TEMP/two-phones"
+          seed="$(python3 tools/320bps/provenance.py assign "$RUNNER_TEMP/two-phones")"
           echo "S320_SEED=$seed" >> "$GITHUB_ENV"
           echo "revision=$GITHUB_SHA assigned=$seed"
-          mkdir -p "$RUNNER_TEMP/two-phones"
-          sha256sum app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk backend-rs/target/release/aether-server > "$RUNNER_TEMP/two-phones/builds.sha256"
+          cp binary.sha256 "$RUNNER_TEMP/two-phones/builds.sha256"
       - name: Run
         env:
           S320_DISPOSABLE: "yes"
+          S320_KIND: ${{ matrix.kind || 'warm' }}
           S320_BACKLOG: ${{ matrix.kind == 'backlog' && '1' || '0' }}
           S320_COUNT: ${{ matrix.kind == 'cold' && '2' || '32' }}
           S320_COLD: ${{ matrix.kind == 'cold' && '1' || '0' }}
