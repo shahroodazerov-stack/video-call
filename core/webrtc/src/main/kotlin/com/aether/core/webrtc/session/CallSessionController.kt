@@ -113,6 +113,12 @@ class CallSessionController(
 
     /** An offer of ours is out and unanswered. */
     private var offerPending = false
+
+    /** Sends our ICE restart or re-offer again while it stays unanswered. */
+    private var resendJob: Job? = null
+
+    /** The network changed before anyone answered: restart ICE once someone does. */
+    private var restartDeferred = false
     private var timeoutJob: Job? = null
     private var reconnectJob: Job? = null
     private val qualityAccumulator = CallQualityAccumulator()
@@ -143,6 +149,7 @@ class CallSessionController(
 
     private suspend fun makeOffer(s: PeerSession, withVideo: Boolean, iceRestart: Boolean = false): String {
         makingOffer = true
+        resendJob?.cancel()
         describedProfile = profile
         try {
             return s.createOffer(withVideo = withVideo, iceRestart = iceRestart).also { offerPending = true }
@@ -477,6 +484,10 @@ class CallSessionController(
                 timeoutJob?.cancel()
                 _state.update { it.copy(phase = CallPhase.CONNECTING) }
                 deps.audioRouting.activate()
+                if (restartDeferred) {
+                    restartDeferred = false
+                    scope.launch { restartIce() }
+                }
             }
             current.outgoingVideoRequestPending -> {
                 val accepted = s.remoteOffersVideo(signal.answer.sdp)
@@ -649,6 +660,13 @@ class CallSessionController(
         if (phase == CallPhase.CONNECTED) _state.update { it.copy(phase = CallPhase.RECONNECTING) }
         if (reconnectJob?.isActive == true) return
         reconnectJob = scope.launch {
+            // One restart is not enough on a bad network: the next network change or a lost answer can undo it.
+            launch {
+                while (true) {
+                    delay(RESTART_AGAIN_MS)
+                    if (!offerPending && !makingOffer) restartIce()
+                }
+            }
             delay(deps.timeouts.reconnectMs)
             end(CallEndReason.FAILED, CallSignal.HangupDetail.Reason.FAILED)
         }
@@ -711,14 +729,30 @@ class CallSessionController(
         }
     }
 
-    private suspend fun restartIce() = sendReoffer(iceRestart = true)
+    private suspend fun restartIce() {
+        // The callee still has our first offer; a new one now would not match the answer to it.
+        if (isUnanswered()) restartDeferred = true else sendReoffer(iceRestart = true)
+    }
 
     /** An offer the peer answers without asking its user anything, unlike [renegotiate]. */
     private suspend fun sendReoffer(iceRestart: Boolean) {
         val s = session ?: return
         if (state.value.phase == CallPhase.ENDED) return
         val sdp = makeOffer(s, withVideo = state.value.videoCall, iceRestart = iceRestart)
-        send { setIceRestart(CallSignal.IceRestartOffer.newBuilder().setSdp(sdp)) }
+        val offer: CallSignal.Builder.() -> Unit = { setIceRestart(CallSignal.IceRestartOffer.newBuilder().setSdp(sdp)) }
+        // Started before the send, which waits while we are offline. A signal written to a dying connection is lost
+        // without an error, and an offer left unanswered would also make the caller ignore every offer of the callee.
+        // The same offer again is harmless: the peer just answers it again.
+        resendJob = scope.launch {
+            var wait = RESEND_OFFER_MS
+            while (true) {
+                delay(wait)
+                if (!offerPending) break
+                send(payload = offer)
+                wait = (wait * 2).coerceAtMost(RESEND_OFFER_MAX_MS)
+            }
+        }
+        send(payload = offer)
     }
 
     private suspend fun distributeKey() {
@@ -804,6 +838,9 @@ class CallSessionController(
         private const val TAG = "CallSession"
         private const val APP_DATA_BUFFER = 32
         private const val DESCRIBE_DELAY_MS = 2_000L
+        private const val RESEND_OFFER_MS = 4_000L
+        private const val RESEND_OFFER_MAX_MS = 16_000L
+        private const val RESTART_AGAIN_MS = 8_000L
         private const val MOVE_TIMEOUT_MS = 3_000L
         private const val HANGUP_SEND_MS = 30_000L
 
