@@ -21,6 +21,7 @@ struct Env {
     router: Router,
     clock: Clock,
     svc: Arc<AuthService>,
+    store: Store,
 }
 
 fn env() -> Env {
@@ -30,7 +31,7 @@ fn env() -> Env {
     let keys: Arc<dyn DeviceAuthKeys> = Arc::new(store.clone());
     let auth = Authenticator::new(tokens, keys);
     let svc = AuthService::new(
-        store,
+        store.clone(),
         auth,
         clock.clone(),
         AuthConfig {
@@ -41,7 +42,7 @@ fn env() -> Env {
     );
     let mut router = Router::new();
     aether_auth::routes(&svc, &mut router);
-    Env { router, clock, svc }
+    Env { router, clock, svc, store }
 }
 
 struct Reply {
@@ -665,4 +666,23 @@ async fn replacing_or_removing_a_device_ends_its_live_sessions() {
     let b = register(&e, "+14155550177", 9).await;
     assert_eq!(b.user, a.user);
     assert_eq!(*log.0.lock().expect("lock"), vec![(id, vec![1, 2, 3, 4, 5, 6])]);
+}
+
+#[tokio::test]
+async fn phone_reregistration_without_a_lock_drops_added_passkeys() {
+    let e = env();
+    let a = register(&e, "+14155550199", 1).await;
+    let id = Ulid::parse(&a.user).expect("ulid");
+    let passkey = aether_store::AccountPasskey {
+        user_id: id,
+        credential_id: vec![1; 16],
+        public_key: vec![2; 91],
+        sign_count: 0,
+        created_at: 0,
+        last_used_at: 0,
+    };
+    e.store.add_passkey(passkey).await.expect("add");
+    e.clock.advance(Duration::from_secs(31));
+    register(&e, "+14155550199", 7).await;
+    assert!(e.store.list_passkeys(id).expect("list").is_empty());
 }

@@ -464,10 +464,17 @@ impl AuthService {
         let v = self.check_code(id, &b.code, &[]).await?;
         match self.store.user_by_phone_hash(&v.phone_hash) {
             Ok(u) => {
-                if let Some(lock) = u.registration_lock.filter(|l| !l.is_empty())
+                if let Some(lock) = u.registration_lock.clone().filter(|l| !l.is_empty())
                     && (b.registration_lock.len() != 32 || !ct_eq(&sha256(&[&b.registration_lock]), &lock))
                 {
                     return Err(Error::RegistrationLocked);
+                }
+                // Without a lock the SMS code proves only that the caller holds the number, which may have been
+                // recycled: passkeys added by whoever held the account before must not recover it later.
+                if u.registration_lock.is_none_or(|l| l.is_empty()) {
+                    for p in self.store.list_passkeys(u.id)? {
+                        self.store.remove_passkey(u.id, &p.credential_id).await?;
+                    }
                 }
             }
             Err(StoreError::NotFound) => {}
