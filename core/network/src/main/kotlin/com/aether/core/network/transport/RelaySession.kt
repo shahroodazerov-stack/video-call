@@ -7,6 +7,7 @@ import com.aether.core.proto.wire.ServerError
 import com.aether.core.proto.wire.ServerFrame
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -92,7 +93,10 @@ class RelaySession(
     @Volatile
     private var closeCause: Throwable? = null
 
-    private class Pending(val reply: CompletableDeferred<ServerFrame>, val sentAtNanos: Long)
+    private class Pending(val reply: CompletableDeferred<ServerFrame>, val sentAtNanos: Long, val frameBytes: Int)
+
+    /** Attached before the reader starts. Count each successful sequence only once. */
+    internal var onAcknowledged: (Int, Long) -> Unit = { _, _ -> }
 
     val streams = RelayStreams()
 
@@ -140,7 +144,9 @@ class RelaySession(
         var answered = false
         for (ackSeq in frame.ackSeqList) {
             val waiter = pending.remove(ackSeq) ?: continue
-            onRoundTrip((clock.monotonicNanos() - waiter.sentAtNanos) / NANOS_PER_MILLI)
+            val elapsed = (clock.monotonicNanos() - waiter.sentAtNanos) / NANOS_PER_MILLI
+            onRoundTrip(elapsed)
+            if (!frame.hasError()) onAcknowledged(waiter.frameBytes, elapsed)
             waiter.reply.complete(frame)
             answered = true
         }
@@ -152,7 +158,14 @@ class RelaySession(
     }
 
     /** Sends [frame] and suspends until the relay's acknowledging reply (which may be a `ServerError`). */
-    suspend fun request(frame: ClientFrame): ServerFrame = dispatch(frame).await()
+    suspend fun request(frame: ClientFrame): ServerFrame {
+        val reply = dispatch(frame)
+        return try {
+            reply.await()
+        } finally {
+            reply.cancel()
+        }
+    }
 
     /**
      * Sends [frame] now and returns the pending acknowledging reply. The deferred fails with [ConnectionLostException]
@@ -160,12 +173,16 @@ class RelaySession(
      */
     suspend fun dispatch(frame: ClientFrame): Deferred<ServerFrame> {
         val number = nextSeq()
-        val waiter = Pending(CompletableDeferred(), clock.monotonicNanos())
+        val encoded = codec.encodeClient(frame.toBuilder().setSeq(number).build())
+        val waiter = Pending(CompletableDeferred(), clock.monotonicNanos(), encoded.size)
         pending[number] = waiter
         waiter.reply.invokeOnCompletion { pending.remove(number) }
         try {
             if (_closed.isCompleted) throw ConnectionLostException(closeCause)
-            connection.send(codec.encodeClient(frame.toBuilder().setSeq(number).build()))
+            connection.send(encoded)
+        } catch (e: CancellationException) {
+            waiter.reply.cancel(e)
+            throw e
         } catch (e: java.io.IOException) {
             val lost = e as? ConnectionLostException ?: ConnectionLostException(e)
             waiter.reply.completeExceptionally(lost)

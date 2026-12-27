@@ -169,8 +169,6 @@ class RelayClient(
     override suspend fun dispatch(frame: ClientFrame): ReplyHandle {
         while (true) {
             val live = _session.filterNotNull().first { it.isOpen }
-            val network = currentLink.networkId
-            val submitted = clock.monotonicNanos()
             val pending = try {
                 live.dispatch(frame)
             } catch (e: ConnectionLostException) {
@@ -180,10 +178,6 @@ class RelayClient(
             return ReplyHandle {
                 try {
                     val reply = pending.await()
-                    if (!reply.hasError()) {
-                        val elapsed = (clock.monotonicNanos() - submitted) / NANOS_PER_MS
-                        estimator.acknowledged(network, frame.serializedSize, elapsed)
-                    }
                     if (reply.hasError() && reply.error.code == ServerError.Code.RATE_LIMITED) {
                         breaker.trip(reply.error.retryAfterMs.toLong())
                     }
@@ -193,6 +187,8 @@ class RelayClient(
                     estimator.recordOutcome(lost = true)
                     SafeLogger.w(TAG, e) { "dispatched frame unacknowledged; resending on the next connection" }
                     request(frame)
+                } finally {
+                    pending.cancel()
                 }
             }
         }
@@ -225,7 +221,8 @@ class RelayClient(
     suspend fun revive() {
         val live = _session.value
         if (live != null && live.isOpen) {
-            if (answers(live, PROBE_MS)) return
+            val budget = if (estimator.scarce(currentLink.networkId)) MIN_SCARCE_PONG_MS else PROBE_MS
+            if (answers(live, budget)) return
             SafeLogger.i(TAG) { "connection did not survive sleep; re-attaching" }
         }
         // Before the close: the loop may reach its pause at once.
@@ -403,6 +400,7 @@ class RelayClient(
             clock = clock,
             onDead = { session.close("heartbeat timeout") },
         )
+        session.onAcknowledged = { bytes, elapsed -> estimator.acknowledged(link.networkId, bytes, elapsed) }
         val reader = session.start(this)
         val pumps = listOf(
             launch {
@@ -472,7 +470,6 @@ class RelayClient(
         const val MIN_BREAKER_POLL_MS = 1_000L
         const val MIGRATION_PROBE_MS = 5_000L
         const val PROBE_MS = 3_000L
-        const val NANOS_PER_MS = 1_000_000L
         const val MIN_SCARCE_PONG_MS = 45_000L
         const val MAX_SCARCE_PONG_MS = 120_000L
         const val STABLE_SESSION_NANOS = 30_000_000_000L
