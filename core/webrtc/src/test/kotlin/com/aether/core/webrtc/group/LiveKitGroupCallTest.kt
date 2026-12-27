@@ -215,4 +215,18 @@ class LiveKitGroupCallTest {
         call.leave()
         testScheduler.runCurrent()
     }
+
+    @Test
+    fun removingTheOnlyOtherMemberSendsThemNothingMore() = runTest {
+        val members = mutableSetOf("ben:1")
+        val call = call { it in members }
+        join("ben:1")
+        call.connect(video = false)
+        testScheduler.advanceTimeBy(6_000)
+        members -= "ben:1"
+        testScheduler.advanceTimeBy(11_000)
+        assertEquals(1, keys.sent.size)
+        call.leave()
+        testScheduler.runCurrent()
+    }
 }

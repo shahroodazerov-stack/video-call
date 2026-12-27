@@ -500,6 +500,8 @@ class LiveKitGroupCall(
         val key = keyRing.rotateLocal()
         val recipients = keyRecipients()
         if (recipients.isEmpty()) {
+            // Nobody to send it to: use it at once, so that whoever held the previous key cannot follow on.
+            sendKeyIndex = key.keyIndex
             sendKeyHolders = emptySet()
             return
         }
