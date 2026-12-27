@@ -163,8 +163,11 @@ async fn connection<H: Handler>(
     if stopping {
         let _ = Box::pin(h3.shutdown(0)).await;
     }
+    // A peer that opens no request is closed, however diligently it keeps the connection alive.
+    let mut requested = false;
     loop {
         let resolver = tokio::select! {
+            () = tokio::time::sleep(limits.header_timeout), if !requested => return,
             r = Box::pin(h3.accept()) => match r {
                 Ok(Some(r)) => r,
                 // Closed by the peer, idle timeout, GOAWAY completed, or a protocol error.
@@ -176,6 +179,7 @@ async fn connection<H: Handler>(
                 continue;
             }
         };
+        requested = true;
         let handler = handler.clone();
         let header_timeout = limits.header_timeout;
         tokio::spawn(async move {

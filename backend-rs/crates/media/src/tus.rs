@@ -7,7 +7,6 @@ use aether_core::{Params, Ulid};
 use aether_store::{MediaChunk, MediaObject, StoreError};
 use http::header::{CACHE_CONTROL, CONTENT_TYPE, HeaderValue, LOCATION};
 use http::{HeaderMap, StatusCode};
-use http_body_util::BodyExt;
 use sha2::{Digest, Sha256};
 use std::sync::Arc;
 
@@ -296,7 +295,7 @@ impl MediaService {
 /// Reads a request body, stopping once more than `limit` bytes arrived (the caller then sees a size mismatch).
 pub(crate) async fn read_limited(mut body: aether_core::http::Body, limit: usize) -> Result<Vec<u8>, ()> {
     let mut out = Vec::new();
-    while let Some(frame) = body.frame().await {
+    while let Some(frame) = aether_core::http::next_frame(&mut body).await {
         let frame = frame.map_err(|_| ())?;
         if let Ok(data) = frame.into_data() {
             let room = limit.saturating_sub(out.len());

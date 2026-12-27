@@ -224,7 +224,7 @@ pub(crate) async fn run(relay: &Relay, p: Principal, mut live: Subscription, mut
             Event::Live(None) => Err(End::Transport(None, false)),
             Event::Silent => s.silent(),
             Event::In(Inbound::Frame(raw)) => Box::pin(s.on_frame(&mut conn, &raw)).await.map_err(End::from),
-            Event::In(Inbound::Ping(p)) => Box::pin(conn.pong(&p)).await.map_err(End::from),
+            Event::In(Inbound::Ping(p)) => Box::pin(s.pong(&mut conn, &p)).await.map_err(End::from),
             Event::In(Inbound::End(reply)) => {
                 let peer = reply.as_ref().is_some_and(|(_, r)| r.is_empty());
                 Err(End::Transport(reply, peer))
@@ -283,6 +283,11 @@ impl Session<'_> {
             self.scratch = Vec::new();
         }
         r
+    }
+
+    /// Answers a ping within the write limit: a peer that pings but never reads must not park the session.
+    async fn pong(&mut self, conn: &mut Conn, payload: &[u8]) -> Result<(), Closed> {
+        tokio::time::timeout(self.relay.liveness().write, conn.pong(payload)).await.unwrap_or(Err(Closed))
     }
 
     /// Shutdown: tells the device the gateway is restarting and how long to spread its reconnect over, then closes

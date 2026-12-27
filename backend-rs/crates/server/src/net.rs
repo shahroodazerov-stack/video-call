@@ -21,6 +21,7 @@ use std::convert::Infallible;
 use std::future::Future;
 use std::net::SocketAddr;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{Semaphore, watch};
@@ -163,7 +164,13 @@ pub async fn serve<H: Handler>(
                 limits.gauge.handshake_failed();
                 return;
             };
+            // hyper's header timeout covers HTTP/1.1 only: an HTTP/2 peer that sends its preface and then nothing but
+            // PING replies would hold its slot for ever.
+            let first_deadline = limits.header_timeout;
+            let requested = Arc::new(AtomicBool::new(false));
+            let seen = requested.clone();
             let service = service_fn(move |req: hyper::Request<Incoming>| {
+                seen.store(true, Ordering::Relaxed);
                 let handler = handler.clone();
                 let limits = limits.clone();
                 async move {
@@ -177,7 +184,15 @@ pub async fn serve<H: Handler>(
                 }
             });
             let conn = builder.serve_connection_with_upgrades(TokioIo::new(tls), service);
-            let _ = watcher.watch(conn.into_owned()).await;
+            let conn = watcher.watch(conn.into_owned());
+            tokio::pin!(conn);
+            tokio::select! {
+                _ = &mut conn => return,
+                () = tokio::time::sleep(first_deadline) => {}
+            }
+            if requested.load(Ordering::Relaxed) {
+                let _ = conn.await;
+            }
         });
     }
     drop(listener);
@@ -262,5 +277,45 @@ mod tests {
         });
         let (mut tcp, _) = listener.accept().await.unwrap();
         assert!(starts_with_tls(&mut tcp).await);
+    }
+
+    struct Ok200;
+
+    impl Handler for Ok200 {
+        async fn handle(&self, _req: Request) -> Response {
+            aether_core::http::status(http::StatusCode::OK)
+        }
+    }
+
+    /// A client that finishes the handshake and never completes a request must not keep its slot: neither silent,
+    /// nor after only the HTTP/2 preface.
+    #[tokio::test]
+    async fn a_connection_without_a_request_is_closed() {
+        let id = crate::tls::Identity::load(None, None, &[]).unwrap();
+        let tls = crate::tls::server_config(&id, &[b"h2", b"http/1.1"]).unwrap();
+        let listener = bind("127.0.0.1:0".parse().unwrap()).unwrap();
+        let addr = listener.local_addr().unwrap();
+        let limits = Limits { header_timeout: Duration::from_millis(300), ..Limits::default() };
+        let (_stop_tx, stop_rx) = watch::channel(false);
+        tokio::spawn(serve(listener, TlsAcceptor::from(tls), Arc::new(Ok200), limits, stop_rx, Duration::ZERO));
+        let mut roots = rustls::RootCertStore::empty();
+        roots.add(id.certs[0].clone()).unwrap();
+        let client = rustls::ClientConfig::builder_with_provider(Arc::new(rustls_graviola::default_provider()))
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .with_root_certificates(roots)
+            .with_no_client_auth();
+        let connector = tokio_rustls::TlsConnector::from(Arc::new(client));
+        // An empty SETTINGS frame follows the 24-byte preface.
+        let preface: &[u8] = b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n\0\0\0\x04\0\0\0\0\0";
+        for sent in [&b""[..], preface] {
+            let tcp = TcpStream::connect(addr).await.unwrap();
+            let name = rustls::pki_types::ServerName::try_from("localhost").unwrap();
+            let mut c = connector.connect(name, tcp).await.unwrap();
+            c.write_all(sent).await.unwrap();
+            let mut out = Vec::new();
+            let closed = tokio::time::timeout(Duration::from_secs(5), c.read_to_end(&mut out)).await;
+            assert!(closed.is_ok(), "still open after sending {} bytes", sent.len());
+        }
     }
 }

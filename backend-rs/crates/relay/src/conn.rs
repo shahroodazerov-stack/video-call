@@ -131,7 +131,12 @@ impl Conn {
         match self {
             Conn::Ws { mut reader, mut writer } => {
                 let (code, reason) = reply.unwrap_or((ws::CLOSE_NORMAL, "session closed".into()));
-                if writer.write_all(&ws::close_frame(code, &reason)).await.is_ok() && writer.flush().await.is_ok() {
+                // Bounded: a peer that stopped reading would otherwise hold the closing session for ever.
+                let sent = tokio::time::timeout(Duration::from_secs(30), async {
+                    writer.write_all(&ws::close_frame(code, &reason)).await?;
+                    writer.flush().await
+                });
+                if matches!(sent.await, Ok(Ok(()))) {
                     if !peer_closed {
                         let _ = tokio::time::timeout(Duration::from_secs(5), async {
                             while let Ok(ev) = reader.next().await {
@@ -142,7 +147,7 @@ impl Conn {
                         })
                         .await;
                     }
-                    let _ = writer.shutdown().await;
+                    let _ = tokio::time::timeout(Duration::from_secs(5), writer.shutdown()).await;
                 }
             }
             Conn::Stream { .. } => {}
