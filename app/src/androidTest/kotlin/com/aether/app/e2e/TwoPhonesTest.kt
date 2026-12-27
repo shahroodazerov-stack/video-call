@@ -144,7 +144,7 @@ class TwoPhonesTest {
                 withTimeout((count * 700L + 1_200L) * 1_000) {
                     load()
                     val chat = chatWithPeer()
-                    val peer = Ulid.parse(checkNotNull(app.chatDao().get(chat)?.peerUserId))
+                    val peer = checkNotNull(app.chatDao().get(chat)?.peerUserId)
                     val messages = app.messageDao().observeLatest(chat, LATEST)
                     val seen = messages.first().map { it.message.id }.toMutableSet()
                     marker("ready", "1")

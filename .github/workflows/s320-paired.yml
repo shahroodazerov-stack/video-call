@@ -2,7 +2,7 @@ name: S320 paired emulator diagnostic
 on:
   push:
     branches: [feature/aether-320bps]
-    paths: ['.github/workflows/s320-paired.yml', 'tools/320bps/paired.py', 'tools/320bps/queue.c']
+    paths: ['.github/workflows/s320-paired.yml', 'tools/320bps/paired.py', 'tools/320bps/queue.c', 'app/src/androidTest/kotlin/com/aether/app/e2e/TwoPhonesTest.kt']
   workflow_dispatch:
 permissions:
   contents: read
