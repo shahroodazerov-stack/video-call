@@ -5,7 +5,7 @@ sha256sum -c tools/320bps/contract.sha256
 case "${1:-}" in
   doctor) for tool in java adb emulator cargo go python3; do command -v "$tool" || echo "missing $tool"; done ;;
   quick) python3 -m unittest discover -s tools/320bps -v ;;
-  calibrate) python3 tools/320bps/link.py ;;
+  calibrate) python3 tools/320bps/calibrate.py ;;
   voice) python3 tools/320bps/voice.py ;;
   score) python3 tools/320bps/score.py "${2:?artifact directory}" "${3:-$(git rev-parse HEAD)}" ;;
   paired)

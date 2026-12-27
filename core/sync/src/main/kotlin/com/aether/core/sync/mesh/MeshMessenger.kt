@@ -72,24 +72,27 @@ class MeshMessenger(
 
     val peers: StateFlow<Map<String, MeshPeer>> = _peers.asStateFlow()
 
-    fun start(scope: CoroutineScope): Job = scope.launch {
-        transport.events.collect { event ->
-            // Every event comes from a nearby device: one that cannot be handled (a full disk while storing a voice
-            // note, a database error) is logged and dropped, never allowed to end listening for the rest.
-            try {
-                handle(event)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                SafeLogger.w(TAG, e) { "mesh event dropped" }
+    fun start(scope: CoroutineScope, intendedPeer: String? = null): Job = scope.launch {
+        try {
+            transport.events.collect { event ->
+                try {
+                    handle(event, intendedPeer)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    SafeLogger.w(TAG, e) { "mesh event dropped" }
+                }
             }
+        } finally {
+            _peers.value = emptyMap()
+            synchronized(transfers) { transfers.clear() }
         }
     }
 
-    private suspend fun handle(event: MeshEvent) = when (event) {
+    private suspend fun handle(event: MeshEvent, intendedPeer: String?) = when (event) {
         is MeshEvent.Connected -> hello(event.endpointId)
         is MeshEvent.Disconnected -> forget(event.endpointId)
-        is MeshEvent.Received -> receive(event.endpointId, event.bytes)
+        is MeshEvent.Received -> receive(event.endpointId, event.bytes, intendedPeer)
     }
 
     suspend fun send(envelope: OutboxPayload.Envelope, voiceNote: MeshBlob? = null): MeshSendResult {
@@ -143,11 +146,15 @@ class MeshMessenger(
         synchronized(transfers) { transfers.keys.removeAll { it.first == endpointId } }
     }
 
-    private suspend fun receive(endpointId: String, bytes: ByteArray) {
+    private suspend fun receive(endpointId: String, bytes: ByteArray, intendedPeer: String?) {
         when (val frame = MeshFrame.decode(bytes)) {
             is MeshFrame.Hello -> {
                 val peer = MeshPeer(endpointId, frame.user, frame.device)
-                if (allowed(peer)) _peers.update { it + (endpointId to peer) } else forget(endpointId)
+                if ((intendedPeer == null || peer.user.toString() == intendedPeer) && allowed(peer)) {
+                    _peers.update { it + (endpointId to peer) }
+                } else {
+                    forget(endpointId)
+                }
             }
             is MeshFrame.Envelope -> deliver(endpointId, frame)
             is MeshFrame.BlobChunk -> chunk(endpointId, frame)

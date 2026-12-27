@@ -2,7 +2,6 @@
 import collections
 import json
 import random
-import time
 from pathlib import Path
 
 NS = 10**9
@@ -75,28 +74,3 @@ class Link:
             while queue:
                 self.finish(queue.popleft(), 'cancelled', emit)
         self.used = 0
-
-
-def calibrate():
-    """Wall-clock timer calibration only. No socket, app or route claims."""
-    start = time.monotonic_ns()
-    links = [Link(32001, d, 'Clean320') for d in ('up', 'down')]
-    samples = []
-
-    def observe(e, cause, now):
-        if cause != 'delivered' or now < e['due'] or now - e['due'] > NS // 5:
-            raise ValueError('calibration failed')
-        samples.append([e['token'], e['size'], e['due'], now])
-
-    for link, d in zip(links, ('up', 'down')):
-        for size in (400, 1200):
-            link.offer(time.monotonic_ns() - start, size, d, observe)
-    while len(samples) < 4:
-        for link in links:
-            link.advance(time.monotonic_ns() - start, observe)
-        time.sleep(.005)
-    print(json.dumps(samples))
-
-
-if __name__ == '__main__':
-    calibrate()

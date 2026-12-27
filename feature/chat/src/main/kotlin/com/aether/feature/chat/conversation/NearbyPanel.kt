@@ -46,8 +46,8 @@ class NearbyViewModel @Inject constructor(
 ) : ViewModel() {
     val radio = transport as NearbyMeshTransport
 
-    suspend fun listen() = coroutineScope {
-        val listener = mesh.start(this)
+    suspend fun listen(peer: String) = coroutineScope {
+        val listener = mesh.start(this, peer)
         try {
             radio.start()
             delay(120_000)
@@ -87,7 +87,7 @@ internal fun NearbyPanel(chat: String, peer: String, title: String, vm: NearbyVi
     LaunchedEffect(active, chat) {
         if (active) {
             try {
-                vm.listen()
+                vm.listen(peer)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {

@@ -45,6 +45,9 @@ class NearbyMeshTransport(context: Context) : MeshTransport {
     private val random = SecureRandom()
     private var localName = ""
 
+    @Volatile
+    private var listening = false
+
     override val events: SharedFlow<MeshEvent> = _events.asSharedFlow()
 
     private val requests = MutableStateFlow<Map<String, String>>(emptyMap())
@@ -54,7 +57,7 @@ class NearbyMeshTransport(context: Context) : MeshTransport {
     /** Only call after the user compares the code on both screens. A stale decision cannot approve a new request. */
     fun decide(endpoint: String, code: String, matches: Boolean) {
         val current = requests.value
-        if (current[endpoint] != code || !requests.compareAndSet(current, current - endpoint)) return
+        if (!listening || current[endpoint] != code || !requests.compareAndSet(current, current - endpoint)) return
         if (matches) {
             approved.add(endpoint)
             client.acceptConnection(endpoint, payloads).addOnFailureListener { approved.remove(endpoint) }
@@ -65,6 +68,7 @@ class NearbyMeshTransport(context: Context) : MeshTransport {
 
     private val payloads = object : PayloadCallback() {
         override fun onPayloadReceived(endpointId: String, payload: Payload) {
+            if (!listening || endpointId !in connected) return
             val bytes = payload.asBytes() ?: return
             if (!_events.tryEmit(MeshEvent.Received(endpointId, bytes))) SafeLogger.w(TAG) { "mesh inbound buffer full; payload dropped" }
         }
@@ -75,7 +79,7 @@ class NearbyMeshTransport(context: Context) : MeshTransport {
     private val lifecycle = object : ConnectionLifecycleCallback() {
         override fun onConnectionInitiated(endpointId: String, info: ConnectionInfo) {
             val code = info.authenticationDigits.orEmpty()
-            if (code.isBlank() || requests.value.size >= MAX_REQUESTS || endpointId in connected) {
+            if (!listening || code.isBlank() || requests.value.size >= MAX_REQUESTS || endpointId in connected) {
                 client.rejectConnection(endpointId)
             } else {
                 requests.update { it + (endpointId to code) }
@@ -86,7 +90,7 @@ class NearbyMeshTransport(context: Context) : MeshTransport {
             pending.remove(endpointId)
             requests.update { it - endpointId }
             val confirmed = approved.remove(endpointId)
-            if (confirmed && resolution.status.statusCode == ConnectionsStatusCodes.STATUS_OK) {
+            if (listening && confirmed && resolution.status.statusCode == ConnectionsStatusCodes.STATUS_OK) {
                 connected += endpointId
                 _events.tryEmit(MeshEvent.Connected(endpointId))
             }
@@ -101,7 +105,7 @@ class NearbyMeshTransport(context: Context) : MeshTransport {
 
     private val discovery = object : EndpointDiscoveryCallback() {
         override fun onEndpointFound(endpointId: String, info: DiscoveredEndpointInfo) {
-            if (info.serviceId != SERVICE_ID || endpointId in connected || !pending.add(endpointId)) return
+            if (!listening || info.serviceId != SERVICE_ID || endpointId in connected || !pending.add(endpointId)) return
             // Both sides discover each other; the lexically smaller name dials so only one connection forms.
             if (localName > info.endpointName) {
                 pending.remove(endpointId)
@@ -119,6 +123,7 @@ class NearbyMeshTransport(context: Context) : MeshTransport {
     }
 
     override suspend fun start() {
+        listening = true
         localName = ByteArray(NAME_BYTES).also(random::nextBytes).joinToString("") { "%02x".format(it) }
         val strategy = Strategy.P2P_CLUSTER
         client.startAdvertising(localName, SERVICE_ID, lifecycle, AdvertisingOptions.Builder().setStrategy(strategy).build()).await()
@@ -127,6 +132,7 @@ class NearbyMeshTransport(context: Context) : MeshTransport {
     }
 
     override suspend fun stop() {
+        listening = false
         requests.value = emptyMap()
         approved.clear()
         client.stopDiscovery()
