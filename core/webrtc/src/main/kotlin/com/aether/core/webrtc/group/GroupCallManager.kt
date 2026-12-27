@@ -37,6 +37,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -111,62 +112,130 @@ class GroupCallManager @Inject constructor(
         session?.cancel()
     }
 
+    /** What one call keeps across the rooms it has to join: more than one when the network lets go of the first. */
+    private class Attendance(var last: GroupCallState) {
+        var grant: GroupCallGrant? = null
+        // Set on connecting: whoever finds the room empty starts the call.
+        var startedHere: Boolean? = null
+        var ringing: Job? = null
+        var met = false
+        var rejoining = false
+
+        /** Whether the latest try got into the room. */
+        var reached = false
+
+        /** A lost room, or a failed try to get back into it, does not end the call. */
+        fun isLost(now: GroupCallState): Boolean =
+            !now.isActive && (last.connectedAtMillis != null || now.connectedAtMillis != null) &&
+                (now.dropped || rejoining && now.error != null)
+    }
+
     private suspend fun run(room: CallRoom, joining: GroupCallState, displayName: String, video: Boolean) {
         // Again: the call before this one, if it was in the same room, has just taken it away.
         showNotification(joining)
-        var last = joining
-        var grant: GroupCallGrant? = null
-        var ringing: Job? = null
-        var met = false
-        // Set on connecting: whoever finds the room empty starts the call.
-        var startedHere: Boolean? = null
+        val call = Attendance(joining)
         val startedAt = clock.nowMillis()
+        // Empty until the room is lost; then the pauses left before the call is given up.
+        var retries = ArrayDeque<Long>()
         try {
-            grant = tokens.grant(room, video)
-            val call = session(room, grant, displayName)
-            _active.value = call
-            call.connect(video, micEnabled = !joining.micMuted)
-            call.state.onEach { now ->
-                val connectedAt = last.connectedAtMillis ?: clock.nowMillis().takeIf { now.phase == GroupCallPhase.CONNECTED }
-                val next = now.copy(
-                    title = joining.title,
-                    room = room,
-                    connectedAtMillis = connectedAt,
-                    participants = now.participants.map { named(it) }.toImmutableList(),
-                )
-                if (next.isActive && next.notification() != last.notification()) showNotification(next)
-                last = next
-                // The SFU knows who is in the room. The broker's seat count does not: it keeps the seat of a device that
-                // crashed or lost its network while leaving for hours, and nobody would be rung for that long.
-                if (startedHere == null && next.phase == GroupCallPhase.CONNECTED) {
-                    startedHere = next.participants.all { it.isLocal }
-                    if (startedHere == true && room is CallRoom.Group) {
-                        ringing = scope.launch { ringMembers(room.groupId, video) }
-                    }
+            while (attend(call, room, joining, displayName, video)) {
+                // Back in the room since the last loss: the full time again.
+                if (call.reached || !call.rejoining) retries = ArrayDeque(REJOIN_PAUSES_MS)
+                call.rejoining = true
+                val pause = retries.removeFirstOrNull()
+                if (pause == null) {
+                    call.last = call.last.copy(error = "Connection lost")
+                    break
                 }
-                met = met || next.participants.any { !it.isLocal }
-                // leave() may already have ended it.
-                _state.update { if (it?.isActive == true) next else it }
-            }.first { !it.isActive }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            SafeLogger.e(TAG, e) { "group call admission failed" }
-            last = last.copy(error = "Couldn't join the call")
+                leaveRoom(call)
+                delay(pause)
+            }
         } finally {
             _active.value?.leave()
             _active.value = null
             foreground.stop(joining.roomId)
-            ringing?.cancel()
+            call.ringing?.cancel()
+            val last = call.last
             val alone = last.connectedAtMillis == null || last.participants.none { !it.isLocal }
             withContext(NonCancellable) {
-                grant?.let { release(it) }
+                call.grant?.let { release(it) }
                 if (alone) withTimeoutOrNull(RELEASE_TIMEOUT_MS) { ringer.cancel(rung) }
                 rung.clear()
-                log(last, startedAt, startedHere == true, met)
+                log(last, startedAt, call.startedHere == true, call.met)
             }
         }
-        _state.value = last.copy(phase = GroupCallPhase.ENDED)
+        _state.value = call.last.copy(phase = GroupCallPhase.ENDED)
+    }
+
+    /** Gives up the lost room and shows the call as reconnecting. */
+    private suspend fun leaveRoom(call: Attendance) {
+        val waiting = call.last.copy(phase = GroupCallPhase.RECONNECTING, dropped = false, error = null)
+        call.last = waiting
+        _state.update { if (it?.isActive == true) waiting else it }
+        _active.value?.leave()
+        _active.value = null
+        call.grant?.let { release(it) }
+        call.grant = null
+    }
+
+    /** Stays in the room until the call in it ends; true when the room was lost and should be joined again. */
+    private suspend fun attend(
+        call: Attendance,
+        room: CallRoom,
+        joining: GroupCallState,
+        displayName: String,
+        video: Boolean,
+    ): Boolean {
+        call.reached = false
+        try {
+            val admitted = tokens.grant(room, video)
+            call.grant = admitted
+            val live = session(room, admitted, displayName)
+            _active.value = live
+            val camera = if (call.rejoining) call.last.cameraOn else video
+            val muted = if (call.rejoining) call.last.micMuted else joining.micMuted
+            live.connect(camera, micEnabled = !muted)
+            live.state.onEach { follow(call, it, room, joining.title, video) }.first { !it.isActive }
+            return call.isLost(live.state.value)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            SafeLogger.e(TAG, e) { "group call admission failed" }
+            if (!call.rejoining) call.last = call.last.copy(error = "Couldn't join the call")
+            return call.rejoining
+        }
+    }
+
+    private suspend fun follow(
+        call: Attendance,
+        now: GroupCallState,
+        room: CallRoom,
+        title: String,
+        video: Boolean,
+    ) {
+        call.reached = call.reached || now.phase == GroupCallPhase.CONNECTED
+        if (call.isLost(now)) return
+        val connectedAt = call.last.connectedAtMillis ?: clock.nowMillis().takeIf { now.phase == GroupCallPhase.CONNECTED }
+        call.rejoining = call.rejoining && now.phase != GroupCallPhase.CONNECTED
+        val next = now.copy(
+            phase = if (call.rejoining && now.isActive) GroupCallPhase.RECONNECTING else now.phase,
+            title = title,
+            room = room,
+            connectedAtMillis = connectedAt,
+            participants = now.participants.map { named(it) }.toImmutableList(),
+        )
+        if (next.isActive && next.notification() != call.last.notification()) showNotification(next)
+        call.last = next
+        // The SFU knows who is in the room. The broker's seat count does not: it keeps the seat of a device that
+        // crashed or lost its network while leaving for hours, and nobody would be rung for that long.
+        if (call.startedHere == null && next.phase == GroupCallPhase.CONNECTED) {
+            val first = next.participants.all { it.isLocal }
+            call.startedHere = first
+            if (first && room is CallRoom.Group) call.ringing = scope.launch { ringMembers(room.groupId, video) }
+        }
+        call.met = call.met || next.participants.any { !it.isLocal }
+        // leave() may already have ended it.
+        _state.update { if (it?.isActive == true) next else it }
     }
 
     /** One history entry for the whole call; what rang for it is not logged once it was answered. */
@@ -270,5 +339,6 @@ class GroupCallManager @Inject constructor(
         const val TAG = "GroupCallManager"
         const val MAX_RUNG = 32
         const val RELEASE_TIMEOUT_MS = 5_000L
+        val REJOIN_PAUSES_MS = listOf(1_000L, 2_000L, 4_000L, 8_000L, 15_000L, 15_000L, 15_000L)
     }
 }

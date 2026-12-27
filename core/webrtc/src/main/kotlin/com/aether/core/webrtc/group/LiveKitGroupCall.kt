@@ -37,6 +37,7 @@ import io.livekit.android.audio.AudioProcessorOptions
 import io.livekit.android.audio.AudioSwitchHandler
 import io.livekit.android.audio.ScreenAudioCapturer
 import io.livekit.android.e2ee.E2EEOptions
+import io.livekit.android.events.DisconnectReason
 import io.livekit.android.events.RoomEvent
 import io.livekit.android.room.Room
 import io.livekit.android.room.participant.AudioTrackPublishDefaults
@@ -426,7 +427,7 @@ class LiveKitGroupCall(
                 applySubscriptions()
             }
             is RoomEvent.Disconnected -> {
-                _state.update { it.copy(phase = GroupCallPhase.ENDED) }
+                _state.update { it.copy(phase = GroupCallPhase.ENDED, dropped = event.reason !in MEANT_TO_END) }
                 release()
                 return
             }
@@ -587,6 +588,12 @@ class LiveKitGroupCall(
     }
 
     private companion object {
+        val MEANT_TO_END = setOf(
+            DisconnectReason.CLIENT_INITIATED,
+            DisconnectReason.DUPLICATE_IDENTITY,
+            DisconnectReason.PARTICIPANT_REMOVED,
+            DisconnectReason.ROOM_DELETED,
+        )
         const val TAG = "GroupCall"
         const val DATA_BUFFER = 64
         const val LEVEL_REFRESH_MS = 250L

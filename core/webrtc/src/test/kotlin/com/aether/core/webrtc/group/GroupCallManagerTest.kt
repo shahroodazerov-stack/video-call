@@ -33,6 +33,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import livekit.org.webrtc.FrameCryptorFactory
@@ -252,5 +253,46 @@ class GroupCallManagerTest {
         assertEquals("Couldn't join the call", calls.state.value?.error)
         assertEquals(CallEndReason.FAILED, ended.single().reason)
         assertEquals(listOf(id), stopped)
+    }
+
+    @Test
+    fun aLostRoomIsJoinedAgainUntilItWorks() = runTest {
+        val calls = manager()
+        calls.join(CallRoom.Group(group), "Design crew", "Me", video = false)
+        runCurrent()
+        roomState.value = roomState.value.copy(phase = GroupCallPhase.CONNECTED)
+        runCurrent()
+        tokens.full = true
+        roomState.value = roomState.value.copy(phase = GroupCallPhase.ENDED, dropped = true)
+        runCurrent()
+        assertEquals(GroupCallPhase.RECONNECTING, calls.state.value?.phase)
+        advanceTimeBy(1_100)
+        assertEquals(GroupCallPhase.RECONNECTING, calls.state.value?.phase)
+        tokens.full = false
+        roomState.value = GroupCallState(id, GroupCallPhase.CONNECTED)
+        advanceTimeBy(2_000)
+        runCurrent()
+        assertEquals(GroupCallPhase.CONNECTED, calls.state.value?.phase)
+        assertEquals(listOf("join", "release", "join", "join"), tokens.log)
+        assertTrue(ended.isEmpty())
+        calls.leave()
+        runCurrent()
+        assertEquals(1, ended.size)
+    }
+
+    @Test
+    fun aRoomThatStaysUnreachableEndsTheCall() = runTest {
+        val calls = manager()
+        calls.join(CallRoom.Group(group), "Design crew", "Me", video = false)
+        runCurrent()
+        roomState.value = roomState.value.copy(phase = GroupCallPhase.CONNECTED)
+        runCurrent()
+        tokens.full = true
+        roomState.value = roomState.value.copy(phase = GroupCallPhase.ENDED, dropped = true)
+        advanceTimeBy(61_000)
+        runCurrent()
+        assertEquals(GroupCallPhase.ENDED, calls.state.value?.phase)
+        assertEquals("Connection lost", calls.state.value?.error)
+        assertEquals(1, ended.size)
     }
 }
