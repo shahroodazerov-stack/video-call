@@ -55,6 +55,10 @@ On c09ea52b66c4382ed023ed3aa8ce239c8527c4d1 the 32-code-point English probe was 
 
 [Replay 52161625278](https://github.com/shahroodazerov-stack/video-call/actions/runs/52161625278) checked the artifact hashes, packet durations and seeded decisions. The 109 upstream and 111 downstream events were all gateway TCP. The shaper released 5485 and 4796 bytes respectively. A 1189-byte packet needs 29.725 seconds of uninterrupted serialization. Several such attempts ended at blackout. These are IP observations and cannot establish which encrypted records reached the application. The timed-out item has infinite latency for acceptance.
 
+### Relay state observation
+
+[Attempt 52161836697](https://github.com/shahroodazerov-stack/video-call/actions/runs/52161836697) had one exact display in 28.339 seconds, then a missing reverse commit after 600 seconds. Two local rows were stored. The impaired app reported Connecting 44.116 seconds after its monitor started. Its peer remained connected. The monitor starts before shaping, so 44.116 seconds is not an impairment-clock offset. No cause follows solely from that transition. The [same revision's module tests](https://github.com/shahroodazerov-stack/video-call/actions/runs/52161836702) passed.
+
 ## Open
 
 The diagnostic must establish that the production app delivers visible messages under impairment. Complete the eight warm runs, two cold runs, companion cases and release checks before claiming software qualification.

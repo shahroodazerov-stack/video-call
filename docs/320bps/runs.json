@@ -574,8 +574,84 @@
     {
       "run_id": 52161836697,
       "sha": "4d491f76edf00c7d80ef65292eb6e05c1f71e7c1",
-      "result": "running",
-      "scope": "adaptive heartbeat and relay timestamps"
+      "result": "first displayed in 28339 ms, second recipient timed out",
+      "scope": "adaptive heartbeat and relay timestamps",
+      "artifact": 17997442319,
+      "archive": "sha256:44eac52f220c86ff0604f2dce149a30782cb1811ee790839ecf526aa428259a2",
+      "observations": {
+        "artifacts": {
+          "builds.sha256": "6e4c1788fe0439ae9ef42039f2d73149eb0338245e57cb5b1141013defdf9c8e",
+          "observations.jsonl": "9d2717c6d2a6ac22549d2855c7aa9905cb38f16203cd7b71e9eebf6dcb40c66c",
+          "s320/duration.ns": "6c902d65ca7b23148d667efb47c8cc6978e3875260b38f098b5c063a4d192e45",
+          "s320/ip.jsonl": "f70ac927a4feb1ccf017ba2767f6d518f5063e579d9a24963899077b66d310f4",
+          "s320/progress.jsonl": "6bbc23c2b0c8a1920692f40efe672b4aa8bdae5f8124b12b23d4e4654962fd3a"
+        },
+        "assignment": {
+          "candidate": "4d491f76edf00c7d80ef65292eb6e05c1f71e7c1",
+          "cold": false,
+          "count": 2,
+          "event": "armed",
+          "numeric_diagnostic": false,
+          "role": 0,
+          "rotation": 0,
+          "seed": 32001,
+          "utc": "2026-12-27T19:56:51.008534+00:00"
+        },
+        "attempt": "1",
+        "candidate": "4d491f76edf00c7d80ef65292eb6e05c1f71e7c1",
+        "counts": {
+          "armed": 1,
+          "clicked": 2,
+          "commit": 1,
+          "prepared": 2,
+          "relay": 4,
+          "sender_status": 2,
+          "shown": 1,
+          "stored": 2,
+          "submit": 2,
+          "warmup": 1
+        },
+        "endpoint_types": [
+          "emulator",
+          "emulator"
+        ],
+        "expected": 2,
+        "incomplete_latency": "infinite",
+        "ip_bytes_by_verdict": {
+          "down": {
+            "blackout": 17450,
+            "delivered": 5656,
+            "random": 3260
+          },
+          "up": {
+            "blackout": 12676,
+            "delivered": 6972,
+            "random": 3195
+          }
+        },
+        "missing": [
+          {
+            "index": 1,
+            "latency_ms": null
+          }
+        ],
+        "run_id": "52161836697",
+        "status": "failed",
+        "step_outcome": "failure"
+      },
+      "module_tests": 52161836702,
+      "relay_states": [
+        "Relay state 0 ['1 Connected']",
+        "Relay state 1 ['0 Connected']",
+        "Relay state 0 ['1 Connected', '44116 Connecting', '125370 WaitingToRetry', '126398 Connecting', '247188 WaitingToRetry', '248936 Connecting', '331362 WaitingToRetry', '332037 Connecting', '422122 WaitingToRetry', '423310 Connecting', '637254 WaitingToRetry', '637993 CircuitOpen']",
+        "Relay state 1 ['0 Connected']"
+      ]
+    },
+    {
+      "run_id": 52164726867,
+      "sha": "b8743530ec3f19f8e6cbeaed7503d225f44ff8c6",
+      "scope": "wake probe coalescing and fixed close categories",
+      "result": "running"
     }
   ],
   "speech": [
@@ -731,7 +807,7 @@
     },
     "android": "ktlint and detekt failures, Robolectric Maven HTTP 429"
   },
-  "working_head": "4d491f76edf00c7d80ef65292eb6e05c1f71e7c1",
+  "working_head": "b8743530ec3f19f8e6cbeaed7503d225f44ff8c6",
   "regression_retry": {
     "run_id": 52149718016,
     "sha": "253242c439056c27eeefa348b7f2e2c510ed4a76",

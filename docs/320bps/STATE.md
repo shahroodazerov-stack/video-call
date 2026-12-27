@@ -20,6 +20,8 @@
 
 [The first matched UI delivery](RESULTS.md) took 97.295 seconds. The reverse probe failed. The warm pilot on 45742279daff319421027580e0cf77e6ae2719a8 measures setup in the same process so the real in-memory sender certificates are present. Run 52158287333 displayed one item in 28.660 seconds and missed the reverse deadline. Run 52161836697 on 4d491f76edf00c7d80ef65292eb6e05c1f71e7c1 adds relay state events and adjusts idle probing on constrained routes.
 
+The heartbeat pilot displayed the first item in 28.339 seconds and failed the reverse deadline. The next probe on b8743530ec3f19f8e6cbeaed7503d225f44ff8c6 records fixed close categories. Inspect Actions 52164726711 and 52164726867.
+
 ## Resume
 
 Run `bash scripts/verify_320.sh quick`, then inspect the latest run IDs in runs.json with GitHub Actions. Fix the first failing stage and retain the failure summary. The paired workflow uses disposable CI emulators only. Keep diagnostic and qualification artifacts separate. Roll back by switching to the recorded main in a separate checkout. No deployment, merge, server configuration, schema or wire tag changes.
