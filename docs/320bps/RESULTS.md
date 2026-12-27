@@ -78,6 +78,23 @@ Times to insert, commit and display use the pre-click controller signal. Receipt
 
 [Run 52175657864](https://github.com/shahroodazerov-stack/video-call/actions/runs/52175657864) recorded three pending outbox rows through repeated retry cycles. [Run 52180003024](https://github.com/shahroodazerov-stack/video-call/actions/runs/52180003024) added a bound of one independently claimable receipt on constrained links. Both messages displayed in 28.307 and 92.715 seconds. The first confirmation took 38.749 seconds. The second did not arrive within 900 seconds. Three items remained pending. The [database test](https://github.com/shahroodazerov-stack/video-call/actions/runs/52180003090) demonstrated parallel receipt progress under a held text transaction. It did not establish remote delivery under loss. The following matrix is a diagnostic comparison on plain Android API 34, with the original qualification thresholds.
 
+## Frozen software matrix on 70f0c10
+
+[Actions 52183261911](https://github.com/shahroodazerov-stack/video-call/actions/runs/52183261911) failed all eight warm assignments. The two emulators used normal message entry, a live relay session and the same compiled binaries. Of 256 assigned items, 17 reached Send and 10 matched the intended display. Seven submissions lacked a recipient commit by 600 seconds. One run stopped before submitting a check-in because the accessibility surface timed out. The controller stopped at the first error, leaving 239 slots unsubmitted. The 246 missing displays count as infinite latency for acceptance. Every warm p95 is infinite. No complete history or confirmation audit was possible. The 10 observed displays were free texts.
+
+| Impaired | Seed | Shown / 32 | Display delays in seconds | First failure (one-based) |
+|---|---:|---:|---|---|
+| A | 32001 | 2 | 21.523, 96.876 | Await commit 3 |
+| A | 32002 | 0 | — | Await commit 1 |
+| A | 32003 | 2 | 116.591, 178.101 | Await commit 3 |
+| A | 94573067159867 | 0 | — | Await commit 1 |
+| B | 32001 | 3 | 23.361, 90.703, 146.869 | Prepare check-in 4 |
+| B | 32002 | 3 | 25.340, 135.075, 112.165 | Await commit 4 |
+| B | 32003 | 0 | — | Await commit 1 |
+| B | 198623409943303 | 0 | — | Await commit 1 |
+
+Replaying the eight trace artifacts checked 1,899 IP packet events against the FIFO, timing, loss and blackout rules. The [ledger](matrix-70f0c10.json) includes artifact digests, per-direction byte totals and assigned outcomes by sender and language. These checks do not prove full route isolation. The original controller collected confirmations only after all sends, so zero confirmation records cannot establish how many receipts reached the app. Later diagnostics preserve sender markers on failure.
+
 ## Open
 
-The diagnostic must establish that the production app delivers visible messages under impairment. Complete the eight warm runs, two cold runs, companion cases and release checks before claiming software qualification.
+No candidate meets the software gate. Re-run the entire matrix with new holdouts after transport recovery, verify both reopened histories, and retain all cold, backlog, privacy, companion and release evidence.

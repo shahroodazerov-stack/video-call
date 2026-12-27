@@ -1,6 +1,6 @@
 # S320 software run
 
-**In progress.** The operator changed scope to software only. No physical device gate. Use two separate Android emulators and the real Rust gateway. No scored runs completed. Never count a shorter diagnostic as a scored run.
+**In progress.** The operator changed scope to software only. No physical device gate. Use two separate Android emulators and the real Rust gateway. Zero qualifying runs. The first frozen software matrix failed. Never count a shorter diagnostic as a scored run.
 
 - [Baseline](BASELINE.md) on f44409cc0233ac4a90f25edcc29d91a4929e07ea. The GitHub push event filter subsequently found successful Aether CI 52103951204. Pinned paired control workflow run 52143858368 builds that exact base.
 - Frozen contract SHA-256 834095651d62ae2ceffaedcbc403836bd2ecc6a22a4b4ac5fd403be6bb00ed97. Source brief SHA-256 2214515bdab8a2af9b24e7d17492df55911601bec7e9d37ad25e017487559044. Private path and run index stay outside Git.
@@ -18,14 +18,16 @@
 | 7 | Explicit Nearby code confirmation, peer checks and durable outbox retry | Revocation, offline handoff, reconciliation and backlog suite |
 | 8 | Workload generator, independent observation and negative audit tests | Rendered and reopened message evidence, full trace audit and all eight runs plus companion checks |
 
-[The first matched UI delivery](RESULTS.md) took 97.295 seconds. The reverse probe failed. The warm pilot on 45742279daff319421027580e0cf77e6ae2719a8 measures setup in the same process so the real in-memory sender certificates are present. Run 52158287333 displayed one item in 28.660 seconds and missed the reverse deadline. Run 52161836697 on 4d491f76edf00c7d80ef65292eb6e05c1f71e7c1 adds relay state events and adjusts idle probing on constrained routes.
+## Current experiment
 
-The heartbeat pilot displayed the first item in 28.339 seconds and failed the reverse deadline. The next probe on b8743530ec3f19f8e6cbeaed7503d225f44ff8c6 records fixed close categories. Inspect Actions 52164726711 and 52164726867.
+[Matrix 52183261911](https://github.com/shahroodazerov-stack/video-call/actions/runs/52183261911) used the same debug APK, test APK, queue adapter and release-mode Rust binary across two API 34 AOSP emulators. All eight warm assignments failed. See [the recorded attempts](matrix-70f0c10.json) and [results](RESULTS.md). Preserve the failures when evaluating later revisions.
 
-The sender diagnostic identified a heartbeat close. [The revised pilot](RESULTS.md) displayed both English and Persian but lacked the return confirmation. Test the bounded progress extension on 0a3e8bbee3b611e1b94eee7ec61c63ce652d8f61 in 52171997692.
+- [Receipt diagnostics](https://github.com/shahroodazerov-stack/video-call/actions/runs/52187197179) retain the sender's observed receipt markers on abort without awarding credit.
+- [Bilingual check-in pilot](https://github.com/shahroodazerov-stack/video-call/actions/runs/52187481616) targets the attachment menu, review and send controls. The two-item pilot is excluded from the regular workload.
+- [TCP comparison](https://github.com/shahroodazerov-stack/video-call/actions/runs/52187606049) requests Linux thin-stream linear timeouts on constrained relay sockets. Check retransmission costs before retaining this option.
+- [Independent relay observation](https://github.com/shahroodazerov-stack/video-call/actions/runs/52187846715) enables the optional software-observer Cargo feature on an isolated Linux runner. The Rust gateway sends only a mailbox envelope identifier to a private local Unix datagram socket after direct mailbox storage. The observer timestamps and hashes that identifier. A gateway observation cannot stand in for a recipient confirmation.
+- [Google APIs comparison](https://github.com/shahroodazerov-stack/video-call/actions/runs/52188297507) records the negotiated protocol, including fallback from Cronet. A connector name alone is insufficient to establish HTTP/3.
 
-The progress window kept the session open longer, but the second receipt was still missing. The next diagnostic records outbox depths and suppresses transient presence on measured constrained links. See Actions 52175657889 and 52175657864 for bc16eea933d3d9e0b48c1d6775d94e12f0fa88e9.
+## Reproduce
 
-## Resume
-
-Run `bash scripts/verify_320.sh quick`, then inspect the latest run IDs in runs.json with GitHub Actions. Fix the first failing stage and retain the failure summary. The paired workflow uses disposable CI emulators only. Keep diagnostic and qualification artifacts separate. Roll back by switching to the recorded main in a separate checkout. No deployment, merge, server configuration, schema or wire tag changes.
+Use `bash scripts/verify_320.sh quick` for host checks. For a new matrix, set the parent in `tools/320bps/qualification-request.json` to the exact current branch tip and commit that request on the candidate. Each worker checks the build hashes before drawing seeds. Never combine assignments from different revisions. The software workflow requires disposable emulators and a private test gateway. No deployment or merge is part of these tests.
