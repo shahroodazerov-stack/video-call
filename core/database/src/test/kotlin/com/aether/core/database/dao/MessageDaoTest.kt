@@ -75,6 +75,22 @@ class MessageDaoTest {
     }
 
     @Test
+    fun deletingTheLastMessagePreviewsTheOneBeforeItAndKeepsTheChatsPlace() = runTest {
+        seedChat()
+        val first = receive("first")
+        val second = receive("second")
+        receive("reply", threadRoot = first)
+        val lastAt = chats.get(chatId)!!.lastMessageAt
+
+        messages.deleteForMe(listOf(second))
+        assertEquals(first, chats.get(chatId)!!.lastMessageId)
+        assertEquals(lastAt, chats.get(chatId)!!.lastMessageAt)
+
+        messages.deleteForMe(listOf(first))
+        assertNull(chats.get(chatId)!!.lastMessageId)
+    }
+
+    @Test
     fun timelinePagesNewestFirstWithAllRelationsResolved() = runTest {
         seedChat()
         val first = receive("first")
