@@ -10,6 +10,7 @@ import com.aether.feature.auth.testing.FakeAuthRepository
 import com.aether.feature.auth.testing.InstantCeremony
 import io.michaelrocks.libphonenumber.android.PhoneNumberUtil
 import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -81,6 +82,21 @@ class PhoneAuthViewModelTest {
         assertEquals("DE", vm.state.value.country?.regionCode)
         assertEquals("30901820", vm.state.value.number)
         assertEquals("+4930901820", vm.state.value.e164)
+    }
+
+    @Test
+    fun goingBackDropsACodeRequestStillInFlight() = test {
+        val vm = viewModel()
+        vm.enterValidNumber()
+        advanceTimeBy(61_000)
+        val gate = CompletableDeferred<Unit>()
+        repository.requestGate = gate
+        vm.resendCode()
+        assertTrue(vm.state.value.busy)
+        vm.editNumber()
+        gate.complete(Unit)
+        assertEquals(AuthStep.Phone, vm.state.value.step)
+        assertFalse(vm.state.value.busy)
     }
 
     @Test
