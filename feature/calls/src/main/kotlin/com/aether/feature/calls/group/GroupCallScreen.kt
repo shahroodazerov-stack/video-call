@@ -180,9 +180,10 @@ fun GroupCallScreen(
     actions: GroupCallActions,
     modifier: Modifier = Modifier,
     tileVideo: (@Composable (GroupTileUi, Modifier) -> Unit)? = null,
+    inPip: Boolean = false,
 ) {
     DarkStudio {
-        GroupCallContent(model = model, actions = actions, modifier = modifier, tileVideo = tileVideo)
+        GroupCallContent(model = model, actions = actions, modifier = modifier, tileVideo = tileVideo, inPip = inPip)
     }
 }
 
@@ -192,7 +193,13 @@ private fun GroupCallContent(
     actions: GroupCallActions,
     modifier: Modifier,
     tileVideo: (@Composable (GroupTileUi, Modifier) -> Unit)?,
+    inPip: Boolean,
 ) {
+    // The floating window is too small for anything but the people.
+    if (inPip) {
+        CallSurface(model, actions, tileVideo, modifier.fillMaxSize().background(Color.Black))
+        return
+    }
     var reactionsOpen by rememberSaveable { mutableStateOf(false) }
     var toolsOpen by rememberSaveable { mutableStateOf(false) }
     var chromeVisible by rememberSaveable { mutableStateOf(true) }

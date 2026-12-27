@@ -14,6 +14,7 @@ import com.aether.core.webrtc.group.layout.GroupLayout
 import com.aether.core.webrtc.group.layout.GroupLayoutMode
 import com.aether.core.webrtc.group.layout.GroupLayoutPlanner
 import com.aether.core.webrtc.group.layout.SpeakerRanker
+import com.aether.core.webrtc.pip.CallPipSpec
 import com.aether.core.webrtc.screenshare.ScreenShareRequest
 import com.aether.feature.calls.active.CaptionsUiModel
 import com.aether.feature.calls.engine.CallAudioFeatures
@@ -127,6 +128,18 @@ class GroupCallViewModel @Inject constructor(
     ) { call, layout, (reactions, hand, spatialOk), (name, saverOn, captions) ->
         build(call, layout, reactions, hand, spatialOk, name, saverOn, captions)
     }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), GroupCallUiModel())
+
+    /** System PiP parameters while the group call has video, `null` when PiP is not offered. */
+    val pipSpec: StateFlow<CallPipSpec?> = engine.state.map { call ->
+        call?.let {
+            CallPipSpec.ofGroup(
+                roomId = it.roomId,
+                connected = it.phase == GroupCallPhase.CONNECTED || it.phase == GroupCallPhase.RECONNECTING,
+                video = it.cameraOn || it.participants.any { p -> p.cameraOn || p.screenSharing },
+                micMuted = it.micMuted,
+            )
+        }
+    }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), null)
 
     /** The room ended (or was never admitted) after we asked to join: leave the screen. */
     val finished: StateFlow<Boolean> = joined.flatMapLatest { asked ->

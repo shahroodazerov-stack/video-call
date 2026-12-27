@@ -19,6 +19,7 @@ import com.aether.feature.calls.active.ScreenShareDialog
 import com.aether.feature.calls.active.rememberCallPermissionGate
 import com.aether.feature.calls.di.CallsPlatformEntryPoint
 import com.aether.feature.calls.engine.CallTarget
+import com.aether.feature.calls.pip.rememberCallPip
 import com.aether.feature.calls.screenshare.rememberScreenShareLauncher
 import com.aether.feature.calls.ui.CallVideo
 import dagger.hilt.android.EntryPointAccessors
@@ -41,7 +42,9 @@ fun GroupCallRoute(
     val permissions = rememberCallPermissionGate()
     LaunchedEffect(target) { permissions.withPermissions(video, bluetooth = true) { allowed -> viewModel.join(target, allowed) } }
     LaunchedEffect(finished) { if (finished) onFinished() }
-    CallScreenVisibility(inPip = false) { platform.ongoingCallBanner().setCallScreenVisible(it) }
+    val pipSpec by viewModel.pipSpec.collectAsStateWithLifecycle()
+    val inPip = rememberCallPip(pipSpec, platform.pipController())
+    CallScreenVisibility(inPip) { platform.ongoingCallBanner().setCallScreenVisible(it) }
     val watched = model.cameraOn ||
         model.tiles.any { it.cameraOn || it.screenShare }
     // A voice-only call held to the ear goes dark like a 1:1 call.
@@ -52,6 +55,7 @@ fun GroupCallRoute(
     val share = rememberScreenShareLauncher(viewModel::startScreenShare)
     GroupCallScreen(
         model = model,
+        inPip = inPip,
         actions = GroupCallActions(
             onToggleMic = viewModel::toggleMic,
             onToggleCamera = { permissions.withPermissions(video = true) { if (it) viewModel.toggleCamera() } },
