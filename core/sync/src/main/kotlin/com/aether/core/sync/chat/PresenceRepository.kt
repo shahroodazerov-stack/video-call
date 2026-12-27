@@ -28,12 +28,12 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
@@ -60,20 +60,32 @@ class ResolvedChatPrivacy @Inject constructor(private val preferences: PrivacyPr
 
     suspend fun allowsReadReceiptTo(userId: String, isContact: Boolean): Boolean =
         AudiencePolicy.allows(preferences.preferences.first(), PrivacySetting.ReadReceipts, userId, isContact)
+
+    suspend fun presenceVisibility(userId: String, isContact: Boolean): PresenceVisibility =
+        ChatPrivacyRules.visibilityOf(preferences.preferences.first(), userId, isContact)
 }
+
+/** What one person may see of our presence (and, by reciprocity, what we see of theirs). */
+data class PresenceVisibility(val online: Boolean = true, val lastSeen: Boolean = true)
 
 /** Pure mapping from the privacy dashboard to the chat sharing switches (unit-tested). */
 object ChatPrivacyRules {
     fun settingsOf(preferences: PrivacyPreferences): ChatPrivacySettings {
         val lastSeen = preferences.audience(PrivacySetting.LastSeen).rule
         val online = preferences.audience(PrivacySetting.OnlineStatus).rule
+        // Off only when nobody at all may see it; who does is decided per person with [visibilityOf].
         return ChatPrivacySettings(
             shareTyping = true,
-            shareOnlineStatus = online == AudienceRule.Everyone && lastSeen == AudienceRule.Everyone,
-            shareLastSeen = lastSeen == AudienceRule.Everyone,
+            shareOnlineStatus = online != AudienceRule.Nobody && lastSeen != AudienceRule.Nobody,
+            shareLastSeen = lastSeen != AudienceRule.Nobody,
             sendReadReceipts = preferences.audience(PrivacySetting.ReadReceipts).rule != AudienceRule.Nobody,
         )
     }
+
+    fun visibilityOf(preferences: PrivacyPreferences, userId: String, isContact: Boolean) = PresenceVisibility(
+        online = AudiencePolicy.allowsOnlineStatus(preferences, userId, isContact),
+        lastSeen = AudiencePolicy.allows(preferences, PrivacySetting.LastSeen, userId, isContact),
+    )
 }
 
 /**
@@ -120,6 +132,8 @@ class PresenceRepository(
     private val audience: suspend () -> List<String> = { emptyList() },
     /** A group scope's member user ids (empty for a 1:1 scope): the relay keeps no membership, so typing names them. */
     private val groupMembers: suspend (String) -> List<String> = { emptyList() },
+    /** The per-person audience rules, applied to what we send each peer and to what we show of them. */
+    private val visibility: suspend (userId: String, isContact: Boolean) -> PresenceVisibility = { _, _ -> PresenceVisibility() },
 ) {
     private data class Entry(val activity: ChatActivity, val expiresAtMillis: Long)
 
@@ -165,7 +179,7 @@ class PresenceRepository(
             .collectLatest { (visible, share) ->
                 when {
                     visible == null -> Unit
-                    !share -> if (announcedOnline && guarded { send(online = false, lastSeenAt = 0L) }) announcedOnline = false
+                    !share -> if (announcedOnline && guarded { send(online = false) { 0L } }) announcedOnline = false
                     !visible -> {
                         guarded { setOnline(false) }
                         announcedOnline = false
@@ -219,9 +233,15 @@ class PresenceRepository(
     fun observe(scopeKey: String, peerUserId: String?): Flow<ChatPresence> = combine(
         activity.map { it[scopeKey].orEmpty() }.distinctUntilChanged(),
         online.map { peerUserId != null && peerUserId in it }.distinctUntilChanged(),
-        peerUserId?.let { users.observe(it).map { user -> user?.lastSeenAt } } ?: MutableStateFlow<Instant?>(null).asStateFlow(),
-    ) { entries, isOnline, lastSeen ->
-        ChatPresence(online = isOnline, lastSeenAt = lastSeen, activities = entries.mapValues { it.value.activity })
+        peerUserId?.let { peer ->
+            combine(users.observe(peer), privacy) { user, _ -> user?.lastSeenAt to visibility(peer, user?.isContact == true) }
+        } ?: flowOf<Pair<Instant?, PresenceVisibility>>(null to PresenceVisibility()),
+    ) { entries, isOnline, (lastSeen, visible) ->
+        ChatPresence(
+            online = isOnline && visible.online,
+            lastSeenAt = lastSeen.takeIf { visible.lastSeen },
+            activities = entries.mapValues { it.value.activity },
+        )
     }
 
     /**
@@ -273,14 +293,25 @@ class PresenceRepository(
     suspend fun setOnline(isOnline: Boolean): Boolean {
         val settings = privacy.first()
         if (!settings.shareOnlineStatus) return false
-        return send(isOnline, if (!isOnline && settings.shareLastSeen) clock.nowMillis() else 0L)
+        val now = clock.nowMillis()
+        return send(isOnline) { peer ->
+            val visible = visibility(peer, users.get(peer)?.isContact == true)
+            val lastSeen = !isOnline && settings.shareLastSeen && visible.lastSeen
+            when {
+                lastSeen -> now
+                visible.online -> 0L
+                else -> null
+            }
+        }
     }
 
-    private suspend fun send(online: Boolean, lastSeenAt: Long): Boolean {
+    /** [lastSeenFor] gives each peer's last-seen time (0 = none), or null to tell that peer nothing. */
+    private suspend fun send(online: Boolean, lastSeenFor: suspend (peer: String) -> Long?): Boolean {
         val self = Ulid.parseOrNull(addressing.selfUserId()) ?: return false
         var sent = false
         for (peer in audience()) {
             val scope = Ulid.parseOrNull(peer) ?: continue
+            val lastSeenAt = lastSeenFor(peer) ?: continue
             val offered = sink.offer(
                 presenceUpdate {
                     userId = self.toByteString()
