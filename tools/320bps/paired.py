@@ -1,6 +1,7 @@
 """Dedicated disposable GitHub Actions emulators only. Does not change host networking."""
 import base64
 import contextlib
+import datetime
 import hashlib
 import json
 import os
@@ -49,7 +50,11 @@ def workload(rotation):
     for j in range(16):
         for sender in range(2):
             lang, prefix, n = rows[(j + sender + 4 * rotation) % 16]
-            yield sender, lang, prefix + secrets.token_hex(n)[:n-len(prefix)] if n else prefix
+            if n:
+                yield sender, lang, prefix + secrets.token_hex(n)[:n-len(prefix)]
+            else:
+                stamp = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='microseconds')
+                yield sender, lang, f'{prefix} ({stamp})'
 
 
 @contextlib.contextmanager

@@ -121,3 +121,42 @@ class Independent(unittest.TestCase):
                     sizes = [len(t) for d,l,t in rows if l == lang and d == sender]
                     self.assertEqual(sorted(sizes),[32,32,64,64,100,100])
                 self.assertEqual(len(set(t for d,l,t in rows if l=='checkin' and d==sender)),4)
+
+    def test_score_keeps_synthetic_trace_diagnostic(self):
+        from paired import workload
+        from score import score
+        from pathlib import Path
+        import tempfile
+        import json
+        import hashlib
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root/'s320').mkdir()
+            rows = []
+            for i,(sender,lang,text) in enumerate(workload(0)):
+                t = (i*60+C['offset_s'][i//2%4])*1000
+                rows.append(dict(index=i,sender=sender,language=lang,length=len(text),
+                                 digest=hashlib.sha256(text.encode()).hexdigest(),
+                                 send_ms=t,observed_commit_ms=t+100,shown_ms=t+101))
+            rows.extend(dict(index=i,receipt_ms=103) for i in range(32))
+            def save(path, data):
+                path.write_text(''.join(json.dumps(row)+'\n' for row in data))
+            save(root/'observations.jsonl', rows)
+            meta = dict(seed=32001,role=0,count=32,rotation=0,contract=DIGEST,
+                        candidate='a'*40,reopened_both=True,duration_ns=1920*NS)
+            (root/'s320/summary.json').write_text(json.dumps(meta))
+            events = []
+            for q,direction in [(320,'up'),(321,'down')]:
+                link = Link(32001,direction)
+                def emit(e,cause,now):
+                    events.append(dict(e,cause=cause,verdict=now))
+                for i in range(32):
+                    link.offer(i*60*NS,400,(q,i),emit)
+                    link.advance(i*60*NS+12500000000,emit)
+            save(root/'s320/ip.jsonl',events)
+            result = score(root,'a'*40)
+            self.assertEqual(result['by_group']['text']['n'],24)
+            self.assertEqual(result['status'],'diagnostic')
+            save(root/'observations.jsonl',rows[:-1])
+            with self.assertRaisesRegex(ValueError,'missing observations'):
+                score(root,'a'*40)

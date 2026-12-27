@@ -13,7 +13,7 @@ case "${1:-}" in
     for phone in emulator-5554 emulator-5556; do
       [[ "$(adb -s "$phone" shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]] || exit 2
     done
-    scripts/run_two_phones.sh emulator-5554 emulator-5556 ;;
+    bash scripts/run_two_phones.sh emulator-5554 emulator-5556 ;;
   verify) python3 tools/320bps/verify.py "$2" "$(git rev-parse HEAD)" ;;
   *) echo "usage: bash scripts/verify_320.sh doctor|quick|calibrate|voice|paired|score|verify [manifest.json]" >&2; exit 2 ;;
 esac
