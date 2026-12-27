@@ -46,11 +46,17 @@ static void packet(void) {
     int n = recv(fd, buf, sizeof(buf), 0);
     if (n <= 0) fail("receive");
     for (struct nlmsghdr *h=(void *)buf; NLMSG_OK(h,n); h=NLMSG_NEXT(h,n)) {
+        if (h->nlmsg_type == NLMSG_ERROR && h->nlmsg_len >= NLMSG_LENGTH(sizeof(struct nlmsgerr))) {
+            const struct nlmsgerr *err=NLMSG_DATA(h);
+            if (!err->error) continue;
+            errno = -err->error;
+            fail("kernel rejected queue verdict");
+        }
         if (h->nlmsg_type != ((NFNL_SUBSYS_QUEUE << 8) | NFQNL_MSG_PACKET)) fail("unexpected event");
         struct nfgenmsg *g = NLMSG_DATA(h);
         int left = (int)h->nlmsg_len - NLMSG_LENGTH(sizeof(*g));
         unsigned int id=0, len=0;
-        int found=0;
+        int found=0, category=0;
         for (unsigned char *p=(void *)(g+1); left >= (int)sizeof(struct nlattr);) {
             struct nlattr *a=(void *)p;
             if (a->nla_len < sizeof(*a) || a->nla_len > left) fail("bad attribute");
@@ -59,14 +65,22 @@ static void packet(void) {
             if (a->nla_type==NFQA_PACKET_HDR && size>=4) {
                 memcpy(&id,v,4); found=1;
             } else if (a->nla_type==NFQA_PAYLOAD && size>=20) {
-                if (v[0]>>4==4) len=v[2]*256+v[3];
+                if (v[0]>>4==4) {
+                    len=v[2]*256+v[3];
+                    int off=(v[0]&15)*4;
+                    if (off>=20 && off+4<=size && (v[9]==6 || v[9]==17)) {
+                        int src=v[off]*256+v[off+1], dst=v[off+2]*256+v[off+3];
+                        if (src==53 || dst==53) category=1;
+                        else if (src==8443 || dst==8443) category=v[9]==6 ? 2 : 3;
+                    }
+                }
                 if (v[0]>>4==6 && size>=40) len=40+v[4]*256+v[5];
             }
             left-=NLA_ALIGN(a->nla_len);
             p+=NLA_ALIGN(a->nla_len);
         }
         if (!found || len<20 || len>1500) fail("invalid IP length or offload");
-        printf("%u %u %u\n",ntohs(g->res_id),ntohl(id),len);
+        printf("%u %u %u %d\n",ntohs(g->res_id),ntohl(id),len,category);
     }
 }
 

@@ -80,6 +80,7 @@ jobs:
       - name: Run
         env:
           S320_DISPOSABLE: "yes"
+          S320_NUMERIC_DIAGNOSTIC: "1"
           TWO_PHONES_LOGS: ${{ runner.temp }}/two-phones
           LIVEKIT_SERVER: ${{ runner.temp }}/livekit-server
         run: bash scripts/verify_320.sh paired

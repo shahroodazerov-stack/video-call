@@ -84,6 +84,14 @@ def bottleneck(phone, seed, output, calibration=False, duration=None):
             # belonging to this app on output. No public payload destinations in the test.
             for tool in ('iptables','ip6tables'):
                 queue(tool,'OUTPUT',['!', '-o','lo','-m','owner','--uid-owner',uid],320)
+                if os.environ.get('S320_NUMERIC_DIAGNOSTIC')=='1':
+                    # Numeric gateway only. A diagnostic with system resolver replies
+                    # disabled must never be admitted as a scored WAN run.
+                    for proto in ('tcp','udp'):
+                        rule = ['INPUT','-p',proto,'--sport','53','-j','DROP']
+                        adb(phone,'shell',tool,'-I',*rule)
+                        rules.append((tool,rule))
+                    continue
                 for protocol in ('tcp','udp'):
                     queue(tool,'INPUT',['-p',protocol,'--sport','53'],321)
                     queue(tool,'OUTPUT',['-p',protocol,'--dport','53'],320)
@@ -93,11 +101,12 @@ def bottleneck(phone, seed, output, calibration=False, duration=None):
         profile = 'Clean320' if calibration else 'S320'
         links = {320: Link(seed, 'up', profile), 321: Link(seed, 'down', profile)}
 
+        classes = {}
         def emit(e, cause, now):
             q, uid = e['token']
             proc.stdin.write(f"{q} {uid} {int(cause=='delivered')}\n")
             proc.stdin.flush()
-            print(json.dumps(dict(e, cause=cause, verdict=now)), file=output, flush=True)
+            print(json.dumps(dict(e, cause=cause, verdict=now,traffic=classes.pop((q,uid)))), file=output, flush=True)
 
         # A separate thread keeps ADB observation latency out of packet scheduling.
         import threading
@@ -118,7 +127,8 @@ def bottleneck(phone, seed, output, calibration=False, duration=None):
                             buf += chunk
                             while b'\n' in buf:
                                 line, buf = buf.split(b'\n', 1)
-                                q, uid, size = map(int, line.split())
+                                q, uid, size, category = map(int, line.split())
+                                classes[q,uid] = ('other','dns','gateway_tcp','gateway_udp')[category]
                                 links[q].offer(time.monotonic_ns()-start, size, (q, uid), emit)
                         for link in links.values():
                             link.advance(time.monotonic_ns()-start, emit)
@@ -182,7 +192,7 @@ def run(out, role, seed, rotation, count):
         def checkpoint(**fields):
             with (out/'progress.jsonl').open('a') as log:
                 print(json.dumps(fields),file=log)
-        checkpoint(event='armed',seed=seed,role=role,rotation=rotation,count=count,cold=cold,
+        checkpoint(event='armed',numeric_diagnostic=os.getenv('S320_NUMERIC_DIAGNOSTIC')=='1',seed=seed,role=role,rotation=rotation,count=count,cold=cold,
                    candidate=os.environ['GITHUB_SHA'],utc=datetime.datetime.now(datetime.timezone.utc).isoformat())
         def elapsed():
             return (time.monotonic_ns()-start)//1000000
@@ -238,7 +248,7 @@ def run(out, role, seed, rotation, count):
             print(json.dumps(dict(index=i, receipt_ms=latency)), flush=True)
 
     (out/'summary.json').write_text(json.dumps(dict(
-        role=role, seed=seed, rotation=rotation, count=count, cold=cold, duration_ns=int((out/'duration.ns').read_text()),
+        role=role, seed=seed, rotation=rotation, count=count, cold=cold, numeric_diagnostic=os.getenv('S320_NUMERIC_DIAGNOSTIC')=='1', duration_ns=int((out/'duration.ns').read_text()),
         candidate=os.environ['GITHUB_SHA'], contract=hashlib.sha256((ROOT/'contract.json').read_bytes()).hexdigest())))
     for phone in PHONES:
         adb(phone, 'shell', 'run-as', APP, 'touch', 'files/s320-finish')

@@ -30,8 +30,10 @@ class RelaySessionTest {
         val job = session.start(this)
         val first = async { session.request(pingFrame(1)) }
         val second = async { session.request(pingFrame(2)) }
-        val a = RawTestCodec.decodeClient(pipe.server.incoming.receive())
-        val b = RawTestCodec.decodeClient(pipe.server.incoming.receive())
+        val firstWire = pipe.server.incoming.receive()
+        val secondWire = pipe.server.incoming.receive()
+        val a = RawTestCodec.decodeClient(firstWire)
+        val b = RawTestCodec.decodeClient(secondWire)
         assertEquals(listOf(1, 2), listOf(a.seq, b.seq))
 
         // Interleave: a live delivery and a presence update arrive between the replies; replies arrive out of order.
@@ -45,7 +47,7 @@ class RelaySessionTest {
         assertEquals(5, session.streams.deliveries.receive().deliver.serverTs)
         assertEquals(9, session.streams.presence.receive().presence.lastSeen)
         assertEquals(2, rtts.size)
-        assertEquals(listOf(b.serializedSize, a.serializedSize), sizes)
+        assertEquals(listOf(secondWire.size, firstWire.size), sizes)
         session.close("done")
         job.join()
     }
