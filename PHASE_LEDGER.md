@@ -472,4 +472,5 @@ contain its own hash).
 | B01 | Close connections that never send a request | DONE | backend-rs/crates/server/src/net.rs, h3.rs | `cargo test -p aether-server` → 34 passed; clippy clean (new test failed before the fix) | pending |
 | B02 | A request body that stops arriving is dropped | DONE | backend-rs/crates/core/src/http.rs, media/src/tus.rs, backup.rs | `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings` → pass | pending |
 | B03 | A peer that stops reading cannot park a session on a pong or close | DONE | backend-rs/crates/relay/src/session.rs, conn.rs | `cargo test --workspace`, clippy → pass | pending |
+| S01 | An exported-activity Answer intent only picks up the call it names | DONE | ActiveCallRoute, OngoingCall, CallsNavigation, AnswerRequestTest | Android CI on the pull request (no SDK in the authoring container) | pending |
 | RT01 | 180 | CI fetches the build plugins’ own dependencies from the Maven Central mirror, not from rate-limited Central | DONE | `build-logic/settings.gradle.kts` | `./gradlew help` → pass | pending |
