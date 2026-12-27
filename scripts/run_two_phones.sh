@@ -28,6 +28,13 @@ livekit_pid=""
 proxy_pid=""
 finish() {
   local code=$?
+  if [[ $code -ne 0 && "${S320_DISPOSABLE:-}" == yes ]]; then
+    for phone in "$anna" "$ben"; do
+      adb -s "$phone" shell dumpsys window windows | grep -E 'mCurrentFocus|mFocusedApp' | cut -c1-160 || true
+      adb -s "$phone" shell cat "/data/data/$app/files/s320-window" 2>/dev/null | tr -cd 'a-zA-Z0-9._' || true
+      echo
+    done
+  fi
   for pid in "$gateway_pid" "$livekit_pid" "$proxy_pid"; do [[ -n "$pid" ]] && kill "$pid" 2>/dev/null || true; done
   for phone in "$anna" "$ben"; do "$root/scripts/collect_device_logs.sh" "$phone" "$logs"; done
   if [[ $code -eq 0 ]]; then echo "RESULT: PASS"; else echo "RESULT: FAIL (logs in $logs)"; fi
@@ -135,6 +142,9 @@ once() {
 once together s1_text s1_text
 if [[ "${S320_DISPOSABLE:-}" == yes ]]; then
   [[ "$anna" == emulator-5554 && "$ben" == emulator-5556 && "${GITHUB_ACTIONS:-}" == true ]]
+  for phone in "$anna" "$ben"; do
+    adb -s "$phone" shell 'input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; svc power stayon true'
+  done
   count="${S320_COUNT:-2}"
   if [[ "${S320_COLD:-0}" == 1 ]]; then
     [[ "$count" == 2 ]]

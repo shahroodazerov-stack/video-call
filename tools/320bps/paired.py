@@ -195,14 +195,28 @@ def run(out, role, seed, rotation, count):
             if i >= count:
                 break
             offset = CONTRACT['offset_s'][(i//2+rotation)%4]*1000
+            source, target = PHONES[sender], PHONES[1-sender]
+            words = text.rsplit(' (',1)[0] if lang=='checkin' else text
+            data = base64.b64encode(words.encode()).decode()
+            preparing = elapsed()
+            path = f'/data/data/{APP}/files/s320-draft{i}'
+            adb(source, 'shell', f"run-as {APP} sh -c 'echo {lang} {data} > {path}.part && mv {path}.part {path}'")
+            ready = wait_for(source,'prepared'+str(i),time.monotonic_ns()+90*NS,stop)
+            actual_draft = base64.b64decode(ready,validate=True).decode()
+            if lang=='checkin':
+                if not actual_draft.startswith(words+' (') or not actual_draft.endswith('Z)'):
+                    raise ValueError('wrong check-in')
+                stamp = actual_draft[len(words)+2:-2]
+                datetime.datetime.fromisoformat(stamp)
+                text = actual_draft
+            if text!=actual_draft:
+                raise ValueError('composer changed test input')
+            checkpoint(event='prepared',index=i,elapsed_ms=elapsed()-preparing)
             if not cold:
                 time.sleep(((offset-elapsed())%60000)/1000)
-            source, target = PHONES[sender], PHONES[1-sender]
-            data = base64.b64encode(text.encode()).decode()
             sent = elapsed()
             checkpoint(event='submit',index=i,sender=sender,language=lang,length=len(text),at_ms=sent)
-            path = f'/data/data/{APP}/files/s320-send{i}'
-            adb(source, 'shell', f"run-as {APP} sh -c 'echo {data} > {path}.part && mv {path}.part {path}'")
+            adb(source,'shell','run-as',APP,'touch',f'files/s320-send{i}')
             limit = start+1200*NS if cold else start+(sent+600000)*1000000
             actual = wait_for(target, 'commit'+str(i), limit, stop)
             expected = hashlib.sha256(text.encode()).hexdigest()

@@ -3,7 +3,6 @@ package com.aether.app.e2e
 import android.Manifest
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import android.os.PowerManager
@@ -143,32 +142,34 @@ class TwoPhonesTest {
         val count = checkNotNull(args.getString("s320Count")).toInt()
         require(count == 2 || count == 32)
         val cold = args.getString("s320Cold") == "1"
-        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+        val chat = Ulid.parse(markerFile("chat").readText())
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val open = Intent(context, MainActivity::class.java)
+            .setAction(MainActivity.ACTION_OPEN_CHAT)
+            .putExtra(MainActivity.EXTRA_CHAT_ID, chat.toString())
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        check(MainActivity.destinationOf(open) != null)
+        ActivityScenario.launch<MainActivity>(open).use {
             runBlocking {
                 withTimeout((count * 700L + 1_200L) * 1_000) {
                     load()
-                    val chat = Ulid.parse(markerFile("chat").readText())
                     val peer = checkNotNull(app.chatDao().get(chat)?.peerUserId)
                     val messages = app.messageDao().observeLatest(chat, LATEST)
                     val seen = messages.first().map { it.message.id }.toMutableSet()
-                    scenario.onActivity { activity ->
-                        activity.startActivity(
-                            Intent(activity, MainActivity::class.java)
-                                .setAction(Intent.ACTION_VIEW)
-                                .setData(Uri.parse("aether://chat/$chat"))
-                                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
-                        )
-                    }
                     surface { it.isEditable }
                     if (!cold) app.relay().session.first { it?.isOpen == true }
                     marker("ready", "1")
                     repeat(count) { i ->
                         if (isAnna == (i % 2 == 0)) {
-                            val input = markerFile("send$i")
+                            val input = markerFile("draft$i")
                             while (!input.exists()) delay(100)
-                            val text = String(Base64.decode(input.readText(), Base64.DEFAULT), Charsets.UTF_8)
+                            val command = input.readText().trim()
+                            val words = String(Base64.decode(command.substringAfter(' '), Base64.DEFAULT), Charsets.UTF_8)
+                            val text = if (command.startsWith("checkin ")) selectPhrase(words) else typeDraft(words)
+                            marker("prepared$i", Base64.encodeToString(text.toByteArray(), Base64.NO_WRAP))
+                            while (!markerFile("send$i").exists()) delay(50)
                             val start = SystemClock.elapsedRealtime()
-                            enterText(text)
+                            sendDraft()
                             val id = messages.first { rows ->
                                 rows.any { it.message.isOutgoing && it.message.body == text && it.message.id !in seen }
                             }.map { it.message }.single { it.isOutgoing && it.body == text && it.id !in seen }.id
@@ -203,12 +204,35 @@ class TwoPhonesTest {
     private fun fingerprint(value: String): String = java.security.MessageDigest.getInstance("SHA-256")
         .digest(value.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
 
-    private suspend fun enterText(text: String) {
+    private suspend fun selectPhrase(words: String): String {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val attach = context.getString(com.aether.feature.chat.R.string.chat_attach)
+        val catalog = context.getString(com.aether.feature.chat.R.string.check_in)
+        val open = surface { it.isClickable && it.isVisibleToUser && it.contentDescription?.toString() == attach }
+        check(open.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+        val choose = surface { it.isClickable && it.isVisibleToUser && it.text?.toString() == catalog }
+        check(choose.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+        val phrase = surface { it.isClickable && it.text?.toString() == words }
+        if (!phrase.isVisibleToUser) {
+            phrase.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN.id)
+        }
+        val visible = surface { it.isClickable && it.isVisibleToUser && it.text?.toString() == words }
+        check(visible.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+        val draft = surface { it.isEditable && it.isVisibleToUser && it.text?.toString()?.startsWith("$words (") == true }
+        return checkNotNull(draft.text).toString()
+    }
+
+    private suspend fun typeDraft(text: String): String {
         val input = surface { it.isEditable && it.isVisibleToUser }
         val parameters = Bundle().apply {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
         }
         check(input.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, parameters))
+        surface { it.isEditable && it.isVisibleToUser && it.text?.toString() == text }
+        return text
+    }
+
+    private suspend fun sendDraft() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val label = context.getString(com.aether.feature.chat.R.string.chat_send)
         val send = surface { it.isClickable && it.isVisibleToUser && it.contentDescription?.toString() == label }
@@ -219,9 +243,17 @@ class TwoPhonesTest {
         within("conversation accessibility surface") {
             val ui = InstrumentationRegistry.getInstrumentation().uiAutomation
             var match: AccessibilityNodeInfo? = null
+            var window: String? = null
             while (match == null) {
                 val nodes = ArrayDeque<AccessibilityNodeInfo>()
-                ui.rootInActiveWindow?.let { nodes.add(it) }
+                ui.rootInActiveWindow?.let { root ->
+                    val owner = root.packageName?.toString()
+                    if (owner != window) {
+                        window = owner
+                        marker("window", owner ?: "unknown")
+                    }
+                    nodes.add(root)
+                }
                 while (nodes.isNotEmpty()) {
                     val node = nodes.removeFirst()
                     if (predicate(node)) {
