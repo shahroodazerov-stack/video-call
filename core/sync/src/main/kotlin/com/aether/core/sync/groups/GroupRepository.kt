@@ -366,7 +366,7 @@ class GroupRepository(
                     val stamp = hlc.now()
                     groups.setRole(groupId, successor.userId, GroupRole.OWNER, stamp)
                     events.send(groupId, others.map { it.userId }, roleEvent(groupId, selfId, successor.userId, GroupRole.OWNER, at))
-                    handOverAdminLogKey(groupId, selfId, successor.userId, at)
+                    handOverAdminSecrets(groupId, selfId, successor.userId, at)
                 }
             }
             val me = requireNotNull(groups.member(groupId, selfId))
@@ -395,7 +395,7 @@ class GroupRepository(
             if (role == GroupRole.OWNER) groups.setRole(groupId, selfId, GroupRole.ADMIN, hlc.now())
             notice(groupId, selfId, at, SystemEvent.ROLE_CHANGED, value = role.code.toLong(), args = userId)
             events.broadcast(groupId, recipients(groupId), roleEvent(groupId, selfId, userId, role, at))
-            if (GroupPermissionEngine.isAdmin(role)) handOverAdminLogKey(groupId, selfId, userId, at)
+            if (GroupPermissionEngine.isAdmin(role)) handOverAdminSecrets(groupId, selfId, userId, at)
         }
         logAdminAction(groupId, AdminAction.ROLE_CHANGED, listOf(userId), role.name)
     }
@@ -448,7 +448,27 @@ class GroupRepository(
             ts = at.toEpochMilli()
         }
 
-    /** Gives a newly promoted admin the Admin Action Log key (pairwise only). Call inside a transaction. */
+    /**
+     * Gives a newly promoted admin what only admins hold (pairwise only): the current invite link, so sharing it does not
+     * mean resetting it for everyone, and the Admin Action Log key. Call inside a transaction.
+     */
+    private suspend fun handOverAdminSecrets(groupId: Ulid, actor: String, userId: String, at: Instant) {
+        groups.get(groupId)?.inviteLinkToken?.let { token ->
+            events.send(
+                groupId,
+                listOf(userId),
+                groupEvent {
+                    this.groupId = groupId.toByteString()
+                    type = GroupEvent.Type.INVITE_LINK_RESET
+                    Ulid.parseOrNull(actor)?.let { this.actor = it.toByteString() }
+                    inviteToken = token
+                    ts = at.toEpochMilli()
+                },
+            )
+        }
+        handOverAdminLogKey(groupId, actor, userId, at)
+    }
+
     private suspend fun handOverAdminLogKey(groupId: Ulid, actor: String, userId: String, at: Instant) {
         val key = adminLog.exportKey(groupId) ?: return
         try {
