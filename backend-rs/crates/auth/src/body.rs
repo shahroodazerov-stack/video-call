@@ -79,6 +79,17 @@ pub struct Phone {
 
 #[derive(Deserialize, Default)]
 #[serde(deny_unknown_fields, default)]
+pub struct PhoneChange {
+    pub session_id: String,
+    pub code: String,
+    /// Lock token for the current number; required when the account has a registration lock.
+    pub registration_lock: B64,
+    /// Lock token for the new number; required with `registration_lock`.
+    pub new_registration_lock: B64,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields, default)]
 pub struct DeviceRef {
     pub user_id: String,
     pub device_id: u8,

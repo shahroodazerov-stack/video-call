@@ -434,6 +434,40 @@ impl Store {
         self.write(move |w| register_op(w, r)).await
     }
 
+    /// Moves `user_id` to another phone hash, replacing the registration-lock hash when `lock_hash` is given.
+    /// `NotFound` for unknown users; `Conflict` when another account has the number.
+    pub async fn change_phone(
+        &self,
+        user_id: Ulid,
+        phone_hash: Vec<u8>,
+        lock_hash: Option<Vec<u8>>,
+    ) -> Result<(), StoreError> {
+        self.room()?;
+        self.write(move |w| {
+            let Some(mut u) = w.get_with(T::Users, &user_id.0, |v| dec_user(user_id, v))? else {
+                return fail(StoreError::NotFound);
+            };
+            if let Some(holder) = w.get_with(T::UsersByPhone, &phone_hash, |v| ulid_at(v, 0))?
+                && holder != user_id
+            {
+                return fail(StoreError::Conflict);
+            }
+            if let Some(old) = &u.phone_hash {
+                w.del(T::UsersByPhone, old)?;
+            }
+            w.put(T::UsersByPhone, &phone_hash, &user_id.0)?;
+            crate::moderation::carry_to_user(w, &phone_hash, &user_id)?;
+            u.phone_hash = Some(phone_hash);
+            if lock_hash.is_some() {
+                u.registration_lock = lock_hash;
+            }
+            check_user_row(&u)?;
+            w.put(T::Users, &user_id.0, &enc_user(&u))?;
+            Ok(())
+        })
+        .await
+    }
+
     /// The account with this phone hash (with its registration lock).
     pub fn user_by_phone_hash(&self, phone_hash: &[u8]) -> Result<User, StoreError> {
         self.user_by_index(T::UsersByPhone, phone_hash)

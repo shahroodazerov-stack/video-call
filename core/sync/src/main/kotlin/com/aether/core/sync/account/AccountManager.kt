@@ -93,6 +93,22 @@ class AccountManager(
     /** The E.164 number this account was registered with (phone accounts on their primary device), else null. */
     suspend fun phoneNumber(): String? = withContext(dispatchers.io) { store.current()?.phoneE164 }
 
+    /** Sends a code to the number this account is moving to. */
+    suspend fun requestPhoneChange(phoneE164: String): PhoneVerification = withContext(dispatchers.io) { api.startPhoneChange(phoneE164) }
+
+    /**
+     * Moves the account to the verified number. [currentLock] and [newLock] are the Two-Step Verification tokens of
+     * the old and new number, needed when the account has a registration lock (`ApiException(423)` otherwise).
+     */
+    suspend fun changePhone(verification: PhoneVerification, code: String, currentLock: ByteArray?, newLock: ByteArray?) {
+        withContext(dispatchers.io) {
+            mutex.withLock {
+                api.verifyPhoneChange(verification.sessionId, code.trim(), currentLock, newLock)
+                store.update { it.copy(phoneE164 = verification.phoneE164) }
+            }
+        }
+    }
+
     /**
      * Passkey enrollment for passwordless re-authentication on an already registered primary (`/v1/account/passkeys`):
      * returns creation options; pass the authenticator's attestation to [completePasskeyEnrollment].

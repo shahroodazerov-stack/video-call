@@ -44,8 +44,11 @@ class AccountRecord(
         require(authPrivateKey.size == Ed25519.PRIVATE_KEY_BYTES) { "device auth key must be 32 bytes" }
     }
 
-    fun copy(displayName: String? = this.displayName, preKeysPublished: Boolean = this.preKeysPublished) =
-        AccountRecord(userId, deviceId, isPrimary, displayName, authPrivateKey, registeredAtMillis, preKeysPublished, phoneE164)
+    fun copy(
+        displayName: String? = this.displayName,
+        preKeysPublished: Boolean = this.preKeysPublished,
+        phoneE164: String? = this.phoneE164,
+    ) = AccountRecord(userId, deviceId, isPrimary, displayName, authPrivateKey, registeredAtMillis, preKeysPublished, phoneE164)
 
     fun toState() = AccountState.Registered(userId, deviceId, isPrimary, displayName, preKeysPublished)
 
