@@ -27,7 +27,7 @@ fun NavGraphBuilder.callsGraph(navigator: AetherNavigator) {
     }
     composable<AetherDestination.ActiveCall> { entry ->
         val route = entry.toRoute<AetherDestination.ActiveCall>()
-        OngoingCallRoute(onFinished = navigator::back, answer = route.answer)
+        OngoingCallRoute(onFinished = navigator::back, answerCallId = route.callId.takeIf { route.answer })
     }
     composable<AetherDestination.StartCall> { entry ->
         val route = entry.toRoute<AetherDestination.StartCall>()
