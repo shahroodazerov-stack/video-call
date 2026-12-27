@@ -24,7 +24,7 @@ import kotlinx.coroutines.flow.take
  * as a group call: when ringing for one is answered, or when someone is added.
  */
 @Composable
-internal fun OngoingCallRoute(onFinished: () -> Unit, answer: Boolean = false, outgoing: OutgoingCall? = null) {
+internal fun OngoingCallRoute(onFinished: () -> Unit, answerCallId: String? = null, outgoing: OutgoingCall? = null) {
     val groupCalls = rememberCallsPlatform().groupCalls()
     // Stays on screen after its end, to say so.
     val running = remember { groupCalls.state.filter { it?.isActive == true }.take(1) }
@@ -32,7 +32,7 @@ internal fun OngoingCallRoute(onFinished: () -> Unit, answer: Boolean = false, o
     val group by running.collectAsStateWithLifecycle(atStart)
     val shown = group
     if (shown == null) {
-        ActiveCallRoute(onFinished = { if (groupCalls.state.value?.isActive != true) onFinished() }, outgoing = outgoing, answer = answer)
+        ActiveCallRoute(onFinished = { if (groupCalls.state.value?.isActive != true) onFinished() }, outgoing = outgoing, answerCallId = answerCallId)
     } else {
         // Already joined under this device's name.
         val target = remember(shown) { shown.room?.let { CallTarget.Group(it, shown.title, selfName = "") } } ?: return
