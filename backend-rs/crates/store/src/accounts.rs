@@ -220,6 +220,28 @@ pub(crate) fn dec_expiring<'a>(b: &'a [u8], what: &'static str) -> Result<(i64, 
     Ok((exp, d.rest()))
 }
 
+/// The history bytes an account holds (`history_usage`).
+fn history_usage(w: &mut W<'_>, user: &[u8]) -> Result<u64, OpErr> {
+    let held = w.get_with(T::HistoryUsage, user, |v| arr_at::<8>(v, 0).map(u64::from_be_bytes))?;
+    Ok(held.unwrap_or(0))
+}
+
+fn set_history_usage(w: &mut W<'_>, user: &[u8], bytes: u64) -> Result<(), OpErr> {
+    if bytes == 0 {
+        w.del(T::HistoryUsage, user)?;
+        Ok(())
+    } else {
+        w.put(T::HistoryUsage, user, &bytes.to_be_bytes())
+    }
+}
+
+/// Subtracts a removed chunk from its account's usage. Saturates: chunks written before the table existed were
+/// never counted.
+pub(crate) fn release_history(w: &mut W<'_>, hk: &[u8; 36], len: u64) -> Result<(), OpErr> {
+    let held = history_usage(w, &hk[..16])?;
+    set_history_usage(w, &hk[..16], held.saturating_sub(len))
+}
+
 pub(crate) fn provisioning_expiry_key(expires_at: i64, id: &[u8; 16]) -> [u8; 24] {
     key(&[&ts(expires_at), id])
 }
@@ -304,10 +326,12 @@ fn delete_all_devices(w: &mut W<'_>, user: &Ulid) -> Result<(), OpErr> {
 fn delete_history_rows(w: &mut W<'_>, prefix: &[u8]) -> Result<(), OpErr> {
     let rows = w.scan_prefix(T::History, prefix, |k, v| {
         let hk: [u8; 36] = arr_at(k, 0)?;
-        Ok(Some((hk, dec_expiring(v, "history")?.0)))
+        let (exp, data) = dec_expiring(v, "history")?;
+        Ok(Some((hk, exp, data.len() as u64)))
     })?;
-    for (hk, exp) in &rows {
+    for (hk, exp, len) in &rows {
         w.del(T::HistoryExpiry, &history_expiry_key(*exp, hk))?;
+        release_history(w, hk, *len)?;
     }
     w.purge_prefix(T::History, prefix)
 }
@@ -771,7 +795,8 @@ impl Store {
 
     /// Stores (or replaces, extending the expiry) one history-transfer chunk; index -1 is the manifest.
     /// `InvalidInput` for a transfer id that is not 16 bytes, an index outside -1..=4095, data over 1 MiB or an
-    /// unknown user.
+    /// unknown user; `QuotaExceeded` when the account would hold more than
+    /// [`crate::StoreOptions::history_quota_bytes`].
     pub async fn put_history_chunk(
         &self,
         user_id: Ulid,
@@ -781,6 +806,7 @@ impl Store {
         expires_at: i64,
     ) -> Result<(), StoreError> {
         self.room()?;
+        let quota = self.inner.history_quota;
         self.write(move |w| {
             let Ok(transfer) = <[u8; 16]>::try_from(transfer.as_slice()) else {
                 return fail(StoreError::invalid("transfer id must be 16 bytes"));
@@ -791,11 +817,18 @@ impl Store {
                 return fail(StoreError::invalid("history chunk for an unknown user"));
             }
             let hk = history_key(&user_id, &transfer, index);
-            if let Some(old) = w.get_with(T::History, &hk, |v| dec_expiring(v, "history").map(|e| e.0))? {
-                w.del(T::HistoryExpiry, &history_expiry_key(old, &hk))?;
-            }
             let (now, mut budget) = (w.now, crate::sweep::OPPORTUNISTIC);
             crate::sweep::sweep_history(w, now, &mut budget)?;
+            let old = w.get_with(T::History, &hk, |v| dec_expiring(v, "history").map(|(e, d)| (e, d.len() as u64)))?;
+            let replaced = old.map_or(0, |(_, len)| len);
+            let held = history_usage(w, &user_id.0)?.saturating_sub(replaced).saturating_add(data.len() as u64);
+            if quota > 0 && held > quota {
+                return fail(StoreError::QuotaExceeded);
+            }
+            if let Some((exp, _)) = old {
+                w.del(T::HistoryExpiry, &history_expiry_key(exp, &hk))?;
+            }
+            set_history_usage(w, &user_id.0, held)?;
             w.put(T::History, &hk, &enc_expiring(expires_at, &data))?;
             w.put(T::HistoryExpiry, &history_expiry_key(expires_at, &hk), &[])?;
             Ok(())
