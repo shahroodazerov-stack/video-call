@@ -47,15 +47,9 @@ interface UserDao {
     @Query("SELECT * FROM users WHERE is_contact = 1 AND is_blocked = 0 ORDER BY display_name COLLATE NOCASE")
     fun observeContacts(): Flow<List<UserEntity>>
 
-    /** Contact picker / @mention autocomplete: prefix match on name or @username. */
-    @Query(
-        """
-        SELECT * FROM users
-        WHERE is_blocked = 0 AND (display_name LIKE :prefix || '%' ESCAPE '\' OR username LIKE :prefix || '%' ESCAPE '\')
-        ORDER BY is_contact DESC, display_name COLLATE NOCASE LIMIT :limit
-        """,
-    )
-    suspend fun searchByPrefix(prefix: String, limit: Int): List<UserEntity>
+    /** Everyone global search can offer by name, contacts first. */
+    @Query("SELECT * FROM users WHERE is_blocked = 0 ORDER BY is_contact DESC, display_name COLLATE NOCASE")
+    suspend fun searchable(): List<UserEntity>
 
     @Query("SELECT * FROM users WHERE username = :username")
     suspend fun findByUsername(username: String): UserEntity?

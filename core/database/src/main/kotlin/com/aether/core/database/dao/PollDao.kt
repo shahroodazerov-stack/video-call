@@ -31,6 +31,14 @@ abstract class PollDao {
         insertOptions(options.mapIndexed { i, text -> PollOptionEntity(poll.id, i, text) })
     }
 
+    /** Puts back a poll another device of this account exported, votes included (Phase 165). */
+    @Transaction
+    open suspend fun restore(poll: PollEntity, options: List<PollOptionEntity>, votes: List<PollVoteEntity>) {
+        insertPoll(poll)
+        insertOptions(options)
+        insertVotes(votes)
+    }
+
     @Query("SELECT * FROM polls WHERE id = :id")
     abstract suspend fun get(id: Ulid): PollEntity?
 

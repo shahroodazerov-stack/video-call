@@ -208,6 +208,47 @@ class StoryFanOutTest {
     }
 
     @Test
+    fun `a story deleted while its media uploads is neither restored nor sent`() = runBlocking<Unit> {
+        val main = Files.createTempFile("story", ".webp").toFile().apply { writeBytes(ByteArray(100) { 1 }) }
+        net.media.online = false
+        val id = alice.stories.post(StoryDraft(StoryAudience.ALL_CONTACTS, media = StoryDraftMedia(main, null, "image/webp", 10, 10, null)))
+        net.media.online = true
+        net.media.beforeUpload = { alice.stories.delete(id) }
+
+        alice.stories.publish(id)
+        net.deliverAll()
+
+        assertNull(alice.db.storyDao().get(id))
+        assertNull(bob.db.storyDao().get(id))
+    }
+
+    @Test
+    fun `blocking an author hides the stories already received and unblocking brings them back`() = runBlocking<Unit> {
+        alice.postText("before the block")
+        net.deliverAll()
+        assertEquals(1, bob.stories.observeAuthors().first().size)
+
+        bob.db.userDao().setBlocked(alice.userId, true, net.now())
+        assertTrue(bob.stories.observeAuthors().first().isEmpty())
+        assertTrue(bob.stories.observeStories(alice.userId).first().isEmpty())
+
+        bob.db.userDao().setBlocked(alice.userId, false, net.now())
+        assertEquals(1, bob.stories.observeStories(alice.userId).first().size)
+    }
+
+    @Test
+    fun `a reaction reaches the author even when view receipts are off`() = runBlocking<Unit> {
+        val id = alice.postText("react to me")
+        net.deliverAll()
+        carol.storyViewReceipts = false
+        carol.stories.markViewed(id)
+        carol.stories.markViewed(id, reaction = "👏")
+        net.deliverAll()
+
+        assertEquals("👏", alice.stories.observeViews(id).first().single { it.viewerUserId == carol.userId }.reactionEmoji)
+    }
+
+    @Test
     fun `stories expire after 24 hours and late deliveries of expired stories are dropped`() = runBlocking<Unit> {
         val main = Files.createTempFile("story", ".webp").toFile().apply { writeBytes(ByteArray(64) { 2 }) }
         val live = alice.stories.post(StoryDraft(StoryAudience.ALL_CONTACTS, media = StoryDraftMedia(main, null, "image/webp", 8, 8, null)))

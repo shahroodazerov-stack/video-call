@@ -170,6 +170,23 @@ class DatabaseRestoreTest {
     }
 
     @Test
+    fun aMessageStillToBeSentIsNotTheChatsPreview(): Unit = runBlocking {
+        val chat = fx.seedChat(old)
+        val sent = fx.outgoing(chat.id, "sent")
+        old.say(sent)
+        clock.advanceBy(1_000)
+        val later = fx.outgoing(chat.id, "for later")
+        old.say(later)
+        old.openHelper.writableDatabase.execSQL(
+            "UPDATE messages SET scheduled_at = ?, status = ? WHERE id = ?",
+            arrayOf<Any>(clock.nowMillis() + 3_600_000, MessageStatus.SCHEDULED.code, later.message.id.toString()),
+        )
+        backUp()
+        restore()
+        assertEquals(sent.message.id, new.chatDao().get(chat.id)!!.lastMessageId)
+    }
+
+    @Test
     fun rowsWithoutTheirParentAreLeftOut(): Unit = runBlocking {
         val chat = fx.seedChat(old)
         val message = fx.outgoing(chat.id, "of a chat that is not in the dump")

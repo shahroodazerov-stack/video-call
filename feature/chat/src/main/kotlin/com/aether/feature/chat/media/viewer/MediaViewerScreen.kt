@@ -39,6 +39,7 @@ fun MediaViewerRoute(onBack: () -> Unit, viewModel: MediaViewerViewModel = hiltV
     val state by viewModel.state.collectAsStateWithLifecycle()
     MediaViewerScreen(
         state = state,
+        initialIndex = viewModel.initialIndex,
         thumbnails = viewModel.thumbnails,
         documentPreview = { file, info -> DocumentPreview(file, info, viewModel.dispatchers, Modifier.fillMaxSize()) },
         onPlayVideo = { index ->
@@ -58,12 +59,13 @@ fun MediaViewerScreen(
     onPlayVideo: (Int) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    initialIndex: Int = 0,
 ) {
     when (state) {
         MediaViewerState.Loading -> Box(modifier.fillMaxSize().background(Color.Black))
         is MediaViewerState.Visual -> AlbumLightbox(
             items = state.items,
-            initialIndex = 0,
+            initialIndex = initialIndex,
             thumbnails = thumbnails,
             onPlayVideo = onPlayVideo,
             onDismiss = onBack,

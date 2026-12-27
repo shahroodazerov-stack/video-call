@@ -261,14 +261,17 @@ class DatabaseRestoreSink(
         // Summaries of chats both phones had; the others came with theirs.
         db.execSQL(
             "UPDATE chats SET last_message_id = " +
-                "(SELECT id FROM messages WHERE chat_id = chats.id ORDER BY timestamp DESC, id DESC LIMIT 1), " +
-                "last_message_at = (SELECT MAX(timestamp) FROM messages WHERE chat_id = chats.id) " +
-                "WHERE EXISTS (SELECT 1 FROM messages WHERE chat_id = chats.id)",
+                "(SELECT id FROM messages WHERE chat_id = chats.id AND $IN_TIMELINE ORDER BY timestamp DESC, id DESC LIMIT 1), " +
+                "last_message_at = (SELECT MAX(timestamp) FROM messages WHERE chat_id = chats.id AND $IN_TIMELINE) " +
+                "WHERE EXISTS (SELECT 1 FROM messages WHERE chat_id = chats.id AND $IN_TIMELINE)",
         )
     }
 
     private companion object {
         const val TAG = "Restore"
+
+        /** Thread replies and messages still waiting to be sent never stand for a chat in the list. */
+        const val IN_TIMELINE = "thread_root_id IS NULL AND scheduled_at IS NULL"
         const val STREAM_PREFIX = "table/"
         const val CHATS = "chats"
         const val USERS = "users"

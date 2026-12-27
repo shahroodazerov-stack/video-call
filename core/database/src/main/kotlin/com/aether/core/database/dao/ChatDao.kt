@@ -101,18 +101,15 @@ abstract class ChatDao {
     )
     abstract fun observeVaultOf(folderId: Ulid): Flow<List<ChatListItem>>
 
-    /** Global search (Phase 088): groups, communities and channels whose title has a word starting with [prefix]. */
-    @Transaction
+    /** Global search (Phase 088): the groups, communities and channels it can offer by title, newest first. */
     @Query(
         """
         SELECT * FROM chats
         WHERE is_locked = 0 AND type IN (2, 3, 4) AND title IS NOT NULL
-          AND (title LIKE :prefix || '%' ESCAPE '\' OR title LIKE '% ' || :prefix || '%' ESCAPE '\')
         ORDER BY COALESCE(last_message_at, created_at) DESC
-        LIMIT :limit
         """,
     )
-    abstract suspend fun searchByTitle(prefix: String, limit: Int): List<ChatListItem>
+    abstract suspend fun searchableByTitle(): List<ChatEntity>
 
     /** Vault chat ids, so global results never reveal hidden chats. */
     @Query("SELECT id FROM chats WHERE is_locked = 1")
@@ -232,13 +229,14 @@ abstract class ChatDao {
     /**
      * A read position from another of the user's devices (Phase 166): moves the read marker forward only, and keeps
      * as unread the incoming messages this device holds past it (they may not have reached the other device yet).
+     * The unary `+` counts them through the id index instead of reading the chat's whole history.
      */
     @Query(
         """
         UPDATE chats SET
-            unread_count = (SELECT COUNT(*) FROM messages m WHERE m.chat_id = :id AND m.is_outgoing = 0 AND m.id > :lastReadMessageId),
+            unread_count = (SELECT COUNT(*) FROM messages m WHERE +m.chat_id = :id AND m.is_outgoing = 0 AND m.id > :lastReadMessageId),
             unread_mention_count = CASE
-                WHEN EXISTS(SELECT 1 FROM messages m WHERE m.chat_id = :id AND m.is_outgoing = 0 AND m.id > :lastReadMessageId)
+                WHEN EXISTS(SELECT 1 FROM messages m WHERE +m.chat_id = :id AND m.is_outgoing = 0 AND m.id > :lastReadMessageId)
                 THEN unread_mention_count ELSE 0 END,
             is_marked_unread = 0, last_read_message_id = :lastReadMessageId, last_read_at = :at, updated_at = :at,
             hlc = MAX(hlc, :hlc)

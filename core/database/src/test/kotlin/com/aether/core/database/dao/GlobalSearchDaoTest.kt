@@ -85,7 +85,7 @@ class GlobalSearchDaoTest {
     }
 
     @Test
-    fun groupsAndChannelsAreFoundByAnyWordOfTheirTitle() = runTest {
+    fun titleSearchOffersGroupsAndChannelsOutsideTheVault() = runTest {
         val team = data.chat(type = ChatType.GROUP).copy(title = "Rust Study Group").also { chats.insert(it) }
         val news = data.chat(type = ChatType.CHANNEL).copy(title = "Studio news").also { chats.insert(it) }
         val hidden = data.chat(type = ChatType.GROUP).copy(title = "Study vault").also { chats.insert(it) }
@@ -93,8 +93,7 @@ class GlobalSearchDaoTest {
         db.userDao().upsert(data.user("x"))
         chats.insert(data.chat(peer = "x").copy(title = "Study direct"))
 
-        assertEquals(setOf(team.id, news.id), chats.searchByTitle("stud", 10).map { it.chat.id }.toSet())
-        assertEquals(listOf(team.id), chats.searchByTitle("gro", 10).map { it.chat.id })
+        assertEquals(setOf(team.id, news.id), chats.searchableByTitle().map { it.id }.toSet())
         assertEquals(listOf(hidden.id), chats.lockedIds())
     }
 }

@@ -31,6 +31,7 @@ abstract class StoryDao {
         SELECT author_user_id, MAX(created_at) AS latest_at, COUNT(*) AS story_count,
                SUM(CASE WHEN seen_at IS NULL AND is_outgoing = 0 THEN 1 ELSE 0 END) AS unseen_count
         FROM stories WHERE expires_at > :now
+          AND author_user_id NOT IN (SELECT id FROM users WHERE is_blocked = 1)
         GROUP BY author_user_id
         ORDER BY MAX(is_outgoing) DESC, (unseen_count = 0), latest_at DESC, author_user_id ASC
         """,
@@ -39,7 +40,13 @@ abstract class StoryDao {
 
     /** One author's active stories in playback order. */
     @Transaction
-    @Query("SELECT * FROM stories WHERE author_user_id = :authorUserId AND expires_at > :now ORDER BY created_at ASC")
+    @Query(
+        """
+        SELECT * FROM stories WHERE author_user_id = :authorUserId AND expires_at > :now
+          AND author_user_id NOT IN (SELECT id FROM users WHERE is_blocked = 1)
+        ORDER BY created_at ASC
+        """,
+    )
     abstract fun observeByAuthor(authorUserId: String, now: Instant): Flow<List<StoryWithViews>>
 
     /** Low-bandwidth prefetch queue: unseen received stories whose media is still remote (`transfer_state` 4 = REMOTE). */
@@ -47,6 +54,7 @@ abstract class StoryDao {
         """
         SELECT * FROM stories WHERE expires_at > :now AND seen_at IS NULL AND is_outgoing = 0
           AND transfer_state = 4
+          AND author_user_id NOT IN (SELECT id FROM users WHERE is_blocked = 1)
         ORDER BY created_at ASC LIMIT :limit
         """,
     )
@@ -110,6 +118,10 @@ abstract class StoryDao {
         """,
     )
     abstract suspend fun unpublished(now: Instant): List<StoryEntity>
+
+    /** How many own stories still wait to be published; wakes the retry loop when a new one appears. */
+    @Query("SELECT COUNT(*) FROM stories WHERE is_outgoing = 1 AND expires_at > :now AND transfer_state IN (1, 2, 7)")
+    abstract fun observeUnpublishedCount(now: Instant): Flow<Int>
 
     @Query("UPDATE stories SET transfer_state = :state WHERE id = :id")
     abstract suspend fun setTransferState(id: Ulid, state: TransferState): Int

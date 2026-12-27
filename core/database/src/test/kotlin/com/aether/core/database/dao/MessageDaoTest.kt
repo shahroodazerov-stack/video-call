@@ -75,6 +75,58 @@ class MessageDaoTest {
     }
 
     @Test
+    fun deletingTheLastMessageFallsBackToThePreviousOneAndLowersUnread() = runTest {
+        seedChat()
+        val first = receive("first")
+        val second = receive("@me second", mentionsSelf = true)
+
+        messages.deleteForMe(listOf(second))
+
+        val chat = chats.get(chatId)!!
+        assertEquals(first, chat.lastMessageId)
+        assertEquals(messages.get(first)!!.timestamp, chat.lastMessageAt)
+        assertEquals(1, chat.unreadCount)
+        assertEquals(1, chat.unreadMentionCount)
+
+        messages.deleteForMe(listOf(first))
+
+        val emptied = chats.get(chatId)!!
+        assertNull(emptied.lastMessageId)
+        assertNotNull(emptied.lastMessageAt)
+        assertEquals(0, emptied.unreadCount)
+        assertEquals(0, emptied.unreadMentionCount)
+    }
+
+    @Test
+    fun deletingAReadMessageLeavesUnreadAndPreviewAlone() = runTest {
+        seedChat()
+        val read = receive("read")
+        chats.markRead(chatId, read, data.now(), 1)
+        val unread = receive("unread")
+
+        messages.deleteForMe(listOf(read))
+
+        val chat = chats.get(chatId)!!
+        assertEquals(unread, chat.lastMessageId)
+        assertEquals(1, chat.unreadCount)
+    }
+
+    @Test
+    fun expiryOfTheLastMessageRepairsTheChatSummary() = runTest {
+        seedChat()
+        val stays = receive("stays")
+        data.clock.advanceBy(1_000)
+        val gone = data.message(chatId, "gone").copy(expiresAt = data.now())
+        messages.insertIncoming(MessageBundle(gone), countAsUnread = true, mentionsSelf = false)
+
+        assertEquals(1, messages.purgeExpired(data.now().plusSeconds(1)).deletedMessages)
+
+        val chat = chats.get(chatId)!!
+        assertEquals(stays, chat.lastMessageId)
+        assertEquals(1, chat.unreadCount)
+    }
+
+    @Test
     fun timelinePagesNewestFirstWithAllRelationsResolved() = runTest {
         seedChat()
         val first = receive("first")

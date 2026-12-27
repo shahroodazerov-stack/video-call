@@ -33,6 +33,7 @@ import com.aether.core.media.trim.VideoTrimmer
 import com.aether.core.media.video.VideoPreset
 import com.aether.core.media.voice.RecordedVoiceNote
 import com.aether.core.media.voice.VoiceNoteRecorderController
+import com.aether.core.media.voice.VoiceRecordingPhase
 import com.aether.core.sync.chat.MessageRepository
 import com.aether.core.sync.chat.OutgoingContent
 import com.aether.core.sync.chat.PreparedAttachment
@@ -111,6 +112,15 @@ class ChatMediaViewModel @Inject constructor(
     /** Installed packs, recents and favourites for the composer's sticker drawer. */
     val stickerState: StateFlow<StickerLibraryState> =
         stickerLibrary.state.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), StickerLibraryState())
+
+    init {
+        // A voice note or video still playing would be picked up by the microphone.
+        viewModelScope.launch {
+            recorder.state.collect {
+                if (it.phase != VoiceRecordingPhase.Idle && playback.state.value.isPlaying) playback.togglePlayPause()
+            }
+        }
+    }
 
     override fun playVoice(message: MessageUiModel, run: List<MessageUiModel>) {
         val tracks = run.mapNotNull { m ->
@@ -224,7 +234,7 @@ class ChatMediaViewModel @Inject constructor(
             if (single != null && clips.isVideo(single)) {
                 _trimming.value = TrimRequest(single, if (hd) VideoPreset.HD else VideoPreset.STANDARD, selection.caption)
             } else {
-                files.sendGallery(chatId, selection.uris, hd, selection.caption)
+                if (!files.sendGallery(chatId, selection.uris, hd, selection.caption)) notifySendFailed()
             }
         }
     }
@@ -249,7 +259,11 @@ class ChatMediaViewModel @Inject constructor(
     /** Sends picked files as documents, one message each. */
     fun sendDocuments(uris: List<Uri>) {
         if (uris.isEmpty()) return
-        viewModelScope.launch { files.sendDocuments(chatId, uris) }
+        viewModelScope.launch { if (!files.sendDocuments(chatId, uris)) notifySendFailed() }
+    }
+
+    private fun notifySendFailed() {
+        _notices.tryEmit(R.string.chat_attachment_failed)
     }
 
     override fun onCleared() {
