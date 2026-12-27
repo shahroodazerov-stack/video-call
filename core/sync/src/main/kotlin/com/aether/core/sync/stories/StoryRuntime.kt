@@ -2,12 +2,18 @@ package com.aether.core.sync.stories
 
 import com.aether.core.common.log.SafeLogger
 import com.aether.core.common.time.Clock
+import com.aether.core.network.nqe.NetworkProfile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Background duties of stories while the account is registered: resume interrupted publications, sweep expired
@@ -31,8 +37,16 @@ class StoryRuntime(
                 SafeLogger.w(TAG, e) { "story maintenance failed" }
                 1
             }
-            delay(nextWakeMillis(repository.nextExpiry()?.toEpochMilli(), clock.nowMillis(), waiting > 0))
+            val wait = nextWakeMillis(repository.nextExpiry()?.toEpochMilli(), clock.nowMillis(), waiting > 0)
+            withTimeoutOrNull(wait) { retryNow(waiting) }
         }
+    }
+
+    /** Returns early when a story newly waits for publication, or the network comes back while one does. */
+    private suspend fun retryNow(waiting: Int) {
+        val added = repository.observeUnpublishedCount().filter { it > waiting }.map { }
+        val online = prefetcher?.profile?.drop(1)?.filter { waiting > 0 && it != NetworkProfile.OFFLINE }?.map { }
+        (if (online == null) added else merge(added, online)).first()
     }
 
     companion object {
