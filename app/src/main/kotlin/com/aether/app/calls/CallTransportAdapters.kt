@@ -144,7 +144,7 @@ class GatewayGroupCallTokens @Inject constructor(
             is CallRoom.Group -> rooms.join(room.groupId)
             is CallRoom.Link -> links.join(room.link.token)
         }
-        return GroupCallGrant(url = grant.url, token = grant.token, callId = grant.room.toBytes(), first = grant.participants == 1)
+        return GroupCallGrant(url = grant.url, token = grant.token, callId = grant.room.toBytes())
     }
 
     override suspend fun release(grant: GroupCallGrant) = rooms.leave(Ulid.fromBytes(grant.callId))
