@@ -86,6 +86,16 @@ class GroupInvitesTest {
     }
 
     @Test
+    fun `someone blocked cannot add me to a group`() = runBlocking<Unit> {
+        newGroup() // dave now has a row for alice
+        dave.db.userDao().setBlocked(alice.userId, true, dave.db.userDao().get(alice.userId)!!.updatedAt)
+        val second = alice.groups.createGroup(NewGroup("Again", null, listOf(dave.userId)))
+        net.deliverAll()
+        assertNull(dave.db.groupDao().get(second))
+        assertEquals(MemberStatus.LEFT, alice.db.groupDao().member(second, dave.userId)?.status)
+    }
+
+    @Test
     fun `a group with nobody else in it reaches my other devices`() = runBlocking<Unit> {
         val tablet = net.device("alice-tablet", userId = alice.userId, deviceId = 2)
         net.connectAll()

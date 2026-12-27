@@ -31,6 +31,7 @@ class SelfSyncApplier(
     private val drafts: DraftDao,
     private val folders: FolderDao,
     private val hlc: HybridLogicalClock,
+    private val blocks: SyncedBlockList? = null,
     private val purgeFiles: suspend (List<String>) -> Unit = {},
 ) {
     /** Returns true if [op] changed local state. [operationId] is the envelope id, whose HLC backs up a missing stamp. */
@@ -46,6 +47,7 @@ class SelfSyncApplier(
                 SelfSync.OpCase.DELETE_FOR_ME -> deleteForMe(op.deleteForMe)
                 SelfSync.OpCase.DRAFT -> draft(op.draft, at, stamp)
                 SelfSync.OpCase.FOLDER -> folder(op.folder, at, stamp)
+                SelfSync.OpCase.BLOCK -> block(op.block, stamp)
                 SelfSync.OpCase.OP_NOT_SET, null -> false
             }
         }.getOrElse { error ->
@@ -57,6 +59,11 @@ class SelfSyncApplier(
                 throw error
             }
         }
+    }
+
+    private suspend fun block(block: SelfSync.Block, stamp: Long): Boolean {
+        val userId = block.userId.toUlidOrNull()?.toString() ?: return false
+        return blocks?.applyRemote(userId, block.blocked, stamp) ?: false
     }
 
     private suspend fun read(read: SelfSync.ReadUpTo, stamp: Long): Boolean {

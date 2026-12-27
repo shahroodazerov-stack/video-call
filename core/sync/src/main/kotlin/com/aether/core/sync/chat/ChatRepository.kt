@@ -28,6 +28,7 @@ import com.aether.core.sync.groups.GroupPosting
 import com.aether.core.sync.groups.PostKind
 import com.aether.core.sync.outbox.OutboxProcessor
 import com.aether.core.sync.selfsync.AccountStateSync
+import com.aether.core.sync.selfsync.BlockList
 import java.time.Instant
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -64,8 +65,9 @@ interface ChatRepository {
     fun observeBlocked(): Flow<List<UserEntity>>
 
     /**
-     * Blocks or unblocks [userId]. Blocking is local and silent: the peer is not told, their 1:1 traffic is dropped on
-     * arrival, their calls are rejected and their stories are hidden. Returns false when the user is unknown.
+     * Blocks or unblocks [userId], on every device of this account. Blocking is silent: the peer is not told, their 1:1
+     * traffic is dropped on arrival, their calls are rejected, their stories are hidden, they get no read receipts and
+     * they cannot add this account to a group. Returns false when the user is unknown.
      */
     suspend fun setBlocked(userId: String, blocked: Boolean): Boolean
 
@@ -158,6 +160,7 @@ class RoomChatRepository @Inject constructor(
     private val accountState: AccountStateSync,
     private val operations: LocalOperations,
     private val ulids: UlidGenerator,
+    private val blocks: BlockList,
 ) : ChatRepository {
     private fun now(): Instant = Instant.ofEpochMilli(clock.nowMillis())
 
@@ -212,7 +215,7 @@ class RoomChatRepository @Inject constructor(
     }
 
     override suspend fun setBlocked(userId: String, blocked: Boolean): Boolean =
-        withContext(dispatchers.io) { users.setBlocked(userId, blocked, now()) > 0 }
+        withContext(dispatchers.io) { blocks.setBlocked(userId, blocked) }
 
     override suspend fun setScreenSecure(chatId: Ulid, secure: Boolean): Boolean =
         withContext(dispatchers.io) { chats.setScreenSecure(chatId, secure, now()) > 0 }
@@ -255,8 +258,9 @@ class RoomChatRepository @Inject constructor(
         (incoming.keys + read.keys).forEach { sender ->
             val ids = (incoming[sender].orEmpty() + read[sender].orEmpty()).distinct()
             val senderUlid = Ulid.parseOrNull(sender) ?: return@forEach
-            val isContact = withContext(dispatchers.io) { users.get(sender)?.isContact == true }
-            if (ids.isNotEmpty() && privacy.allowsReadReceiptTo(sender, isContact)) {
+            val user = withContext(dispatchers.io) { users.get(sender) }
+            // Blocking is silent: someone blocked learns nothing, not even that older messages were read.
+            if (ids.isNotEmpty() && user?.isBlocked != true && privacy.allowsReadReceiptTo(sender, user?.isContact == true)) {
                 outbox.enqueueReceipt(AckBatch.Kind.READ, chatId, senderUlid, ids)
             }
         }

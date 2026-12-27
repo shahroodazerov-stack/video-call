@@ -7,7 +7,6 @@ import androidx.lifecycle.viewModelScope
 import com.aether.core.common.id.Ulid
 import com.aether.core.common.id.UlidGenerator
 import com.aether.core.common.log.SafeLogger
-import com.aether.core.common.time.Clock
 import com.aether.core.database.dao.ChatDao
 import com.aether.core.database.dao.GroupDao
 import com.aether.core.database.dao.MessageDao
@@ -21,9 +20,9 @@ import com.aether.core.network.report.ReportContext
 import com.aether.core.network.report.ReportReason
 import com.aether.core.network.report.ReportedMessage
 import com.aether.core.network.report.UserReport
+import com.aether.core.sync.selfsync.BlockList
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
-import java.time.Instant
 import javax.inject.Inject
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
@@ -70,7 +69,7 @@ class ReportViewModel @Inject constructor(
     private val groups: GroupDao,
     private val messages: MessageDao,
     ids: UlidGenerator,
-    private val clock: Clock,
+    private val blocks: BlockList,
 ) : ViewModel() {
     private val userId: String = requireNotNull(savedState["userId"])
     private val chatId = savedState.get<String>("chatId")?.let(Ulid::parseOrNull)
@@ -110,7 +109,7 @@ class ReportViewModel @Inject constructor(
         if (!current.canSend) return
         _state.update { it.copy(sending = true, error = null) }
         viewModelScope.launch {
-            if (current.block) users.setBlocked(userId, true, Instant.ofEpochMilli(clock.nowMillis()))
+            if (current.block) blocks.setBlocked(userId, true)
             val error = try {
                 val (context, groupId) = where()
                 client.send(

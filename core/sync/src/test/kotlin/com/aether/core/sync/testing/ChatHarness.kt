@@ -25,6 +25,7 @@ import com.aether.core.sync.outbox.OutboxProcessor
 import com.aether.core.sync.outbox.PassThroughSealer
 import com.aether.core.sync.selfsync.AccountStateSync
 import com.aether.core.sync.selfsync.ChatRefs
+import com.aether.core.sync.selfsync.SyncedBlockList
 import java.io.File
 import java.nio.file.Files
 import kotlinx.coroutines.CoroutineScope
@@ -96,6 +97,8 @@ class ChatHarness(
         db.folderDao(),
     )
 
+    val blocks = SyncedBlockList(transactions, hlc, outbox, db.userDao(), db.dbMetaDao())
+
     /** Attachment ids whose upload a retry restarted (in order). */
     val restartedUploads = mutableListOf<Ulid>()
 
@@ -139,6 +142,7 @@ class ChatHarness(
         accountState = accountState,
         operations = operations,
         ulids = fx.ulids,
+        blocks = blocks,
     )
 
     override fun close() {
