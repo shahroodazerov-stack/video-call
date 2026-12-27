@@ -59,6 +59,7 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v5
+      - run: bash scripts/verify_320.sh quick
       - run: scripts/gradle_retry.sh ktlintCheck detekt --continue
       - run: scripts/gradle_retry.sh testDebugUnitTest :core:common:test :core:proto:test --continue
         if: always()
