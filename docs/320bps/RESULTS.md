@@ -103,6 +103,20 @@ The first cold run timed out on the initial item at the 1,200-second pair deadli
 
 [Run 52187606049](https://github.com/shahroodazerov-stack/video-call/actions/runs/52187606049) displayed the English text in 28.803 seconds and the Persian reply in 98.307 seconds. Sender status changed to delivered or read in 38.423 and 270.007 seconds as measured by instrumentation. Both histories contained exactly one copy of each item after reopening. The independent replay covered 195 packet events. This pilot used the earlier Android receipt stopwatch. Subsequent builds add controller uncertainty to receipt timing. The sparse TCP option was present, but the pilot alone cannot establish causality. See [pilot data](pilot-0f22d3c.json).
 
+### Follow-up diagnostics
+
+Each row below is a separate two-emulator debug build on seed 32001. All durations are milliseconds. A dash denotes a missing observation. The [individual records](diagnostics-after-70f0c10.json) include artifact hashes and IP service totals where available.
+
+| Actions | Change | Displays | Sender confirmations | Reopened | Outcome |
+|---|---|---|---|---|---|
+| [52187197179](https://github.com/shahroodazerov-stack/video-call/actions/runs/52187197179) | Abort snapshots | 29038 / 101679 | 38819 / — | Unverified | Second confirmation timeout |
+| [52187481616](https://github.com/shahroodazerov-stack/video-call/actions/runs/52187481616) | Bilingual check-ins | 30002 / 94095 | 39601 / — | Unverified | Second confirmation timeout |
+| [52187606049](https://github.com/shahroodazerov-stack/video-call/actions/runs/52187606049) | Thin TCP retry hint | 28803 / 98307 | 38423 / 270007 | Both | Diagnostic pass |
+| [52187846715](https://github.com/shahroodazerov-stack/video-call/actions/runs/52187846715) | Rust observer | 29662 / 90161 | 39518 / 192703 | Both | Diagnostic pass |
+| [52188297507](https://github.com/shahroodazerov-stack/video-call/actions/runs/52188297507) | Google APIs (h2) | 31609 / — | — / — | Unverified | Invalid packet trace |
+
+The independent Rust observer matched both IDs in 52187846715. Mailbox acceptance came 28,584 ms and 700 ms after the respective Send actions. The second message then took another 89,461 ms to display. In 52188297507 both clients negotiated HTTP/2. The kernel rejected a queue verdict before completion, so the recorded packet prefix cannot establish rate compliance. No HTTP/3 claim follows from this run.
+
 ## Open
 
 No candidate meets the software gate. Re-run the entire matrix with new holdouts after transport recovery, verify both reopened histories, and retain all cold, backlog, privacy, companion and release evidence.

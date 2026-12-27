@@ -28,6 +28,14 @@
 - [Independent relay observation](https://github.com/shahroodazerov-stack/video-call/actions/runs/52187846715) enables the optional software-observer Cargo feature on an isolated Linux runner. The Rust gateway sends only a mailbox envelope identifier to a private local Unix datagram socket after direct mailbox storage. The observer timestamps and hashes that identifier. A gateway observation cannot stand in for a recipient confirmation.
 - [Google APIs comparison](https://github.com/shahroodazerov-stack/video-call/actions/runs/52188297507) records the negotiated protocol, including fallback from Cronet. A connector name alone is insufficient to establish HTTP/3.
 
+## Later runs
+
+Two warm pilots passed on seed 32001, including a two-message pilot with independent gateway correlation. See [results](RESULTS.md) for the failed check-in confirmation and invalid HTTP/2 attempt.
+
+The gateway regression job [52190042536](https://github.com/shahroodazerov-stack/video-call/actions/runs/52190042536) passed the bounded TLS tests. The first request still has its original deadline. Only a complete, delayed ClientHello can use an additional final-flight window. At most eight sockets per listener can use it, and each still holds its normal connection and network admission permits.
+
+The [second full matrix](https://github.com/shahroodazerov-stack/video-call/actions/runs/52190434479) is pinned to e3274f2b5fa1592e9f8ac8e322d6ac8a021c9b7e. The [isolated backlog diagnostic](https://github.com/shahroodazerov-stack/video-call/actions/runs/52189765139) uses a different revision. Later tus offset validation, due receipt lookup and measured reply budgets require a new candidate before qualification.
+
 ## Reproduce
 
 Use `bash scripts/verify_320.sh quick` for host checks. For a new matrix, set the parent in `tools/320bps/qualification-request.json` to the exact current branch tip and commit that request on the candidate. Each worker checks the build hashes before drawing seeds. Never combine assignments from different revisions. The software workflow requires disposable emulators and a private test gateway. No deployment or merge is part of these tests.
