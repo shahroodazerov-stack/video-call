@@ -96,6 +96,10 @@ class PhoneAuthViewModel @Inject constructor(
     private var verification: PhoneVerification? = null
     private var lockToken: ByteArray? = null
     private var countdown: Job? = null
+
+    /** The code request or PIN step in flight; leaving the step cancels it. A verification is never cancelled. */
+    private var request: Job? = null
+    private var verifying = false
     private var formatting: Job? = null
 
     init {
@@ -165,13 +169,21 @@ class PhoneAuthViewModel @Inject constructor(
         requestCode(phone)
     }
 
-    /** Back to the number step ("Wrong number?"); any entered PIN is forgotten. */
+    /**
+     * Back to the number step ("Wrong number?"); any entered PIN is forgotten, and a request still in flight is
+     * dropped so it cannot move the screen on afterwards. Ignored while a code is being verified: the gateway may
+     * already have registered this phone.
+     */
     fun editNumber() {
+        if (verifying) return
+        request?.cancel()
         clearLock()
         verification = null
         saved.remove<String>(KEY_STEP)
         countdown?.cancel()
-        _state.update { it.copy(step = AuthStep.Phone, code = "", pin = "", pinAccepted = false, error = null, resendInSeconds = 0) }
+        _state.update {
+            it.copy(step = AuthStep.Phone, code = "", pin = "", pinAccepted = false, busy = false, error = null, resendInSeconds = 0)
+        }
     }
 
     fun onCodeChanged(input: String) {
@@ -229,7 +241,7 @@ class PhoneAuthViewModel @Inject constructor(
     private fun requestCode(phone: String) {
         if (_state.value.busy) return
         _state.update { it.copy(busy = true, error = null) }
-        viewModelScope.launch {
+        request = viewModelScope.launch {
             try {
                 awaitCode(repository.requestCode(phone))
                 _state.update { it.copy(step = AuthStep.Code, code = "", busy = false) }
@@ -258,6 +270,7 @@ class PhoneAuthViewModel @Inject constructor(
         val pending = verification ?: return run { _state.update { it.copy(error = AuthError.CodeExpired) } }
         if (_state.value.busy) return
         _state.update { it.copy(busy = true) }
+        verifying = true
         viewModelScope.launch {
             try {
                 repository.verifyCode(pending, code, lockToken)
@@ -270,6 +283,8 @@ class PhoneAuthViewModel @Inject constructor(
                 throw e
             } catch (e: Exception) {
                 onVerifyFailed(e)
+            } finally {
+                verifying = false
             }
         }
     }
@@ -309,7 +324,7 @@ class PhoneAuthViewModel @Inject constructor(
         val phone = _state.value.e164 ?: return
         if (_state.value.busy) return
         _state.update { it.copy(busy = true) }
-        viewModelScope.launch {
+        request = viewModelScope.launch {
             val chars = pin.toCharArray()
             try {
                 clearLock()
