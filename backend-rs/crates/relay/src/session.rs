@@ -366,8 +366,8 @@ impl Session<'_> {
         };
         let seq = cf.seq;
         // Frames that make the gateway store, fan out or hand out something are charged to the device's budget:
-        // sends, peer receipts (stored in the sender's and this account's mailboxes), presence (a device-list read and
-        // a live fan-out), prekey requests and call signals. Server-delivery acks only delete this device's own rows.
+        // sends, peer receipts (stored in the sender's and this account's mailboxes), presence (a live fan-out),
+        // prekey requests and call signals. Server-delivery acks only delete this device's own rows.
         let cost = match &cf.body {
             Some(client_frame::Body::Send(m)) => 1 + (m.fanout_recipients.len() / 16).min(MAX_FANOUT) as u32,
             Some(client_frame::Body::Ack(a)) if a.kind != ACK_SERVER_DELIVERY => 1,
@@ -568,9 +568,13 @@ impl Session<'_> {
             fanout_recipients: Bytes::new(),
         };
         let d = Delivery { message_id: Ulid([0; 16]), frame: Bytes::from(frame(server_frame::Body::Presence(out))) };
+        // Live only, so the bus is asked directly: no device-list read per member of a large group.
         for user in users {
-            let devices = self.relay.devices_of(user, 0, Some(self.p))?;
-            self.relay.publish(user, &devices, &d);
+            for device in 1..=MAX_DEVICE as u8 {
+                if user != self.p.user_id || device != self.p.device_id {
+                    self.relay.bus.publish_live(user, device, &d);
+                }
+            }
         }
         Ok(vec![Vec::new()])
     }
@@ -651,11 +655,6 @@ impl Relay {
             .filter(|&d| only == 0 || d == only)
             .filter(|&d| exclude.is_none_or(|x| x.user_id != user || x.device_id != d))
             .collect())
-    }
-
-    /// Publishes to each device; returns how many publishes the bus accepted.
-    pub(crate) fn publish(&self, user: Ulid, devices: &[u8], d: &Delivery) -> u32 {
-        devices.iter().filter(|&&dev| self.bus.publish(user, dev, d)).count() as u32
     }
 
     /// §6.2: persist (non-zero id) then publish, or schedule the publish for `deliver_at`. Returns (published,
