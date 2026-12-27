@@ -13,7 +13,7 @@ env:
 
 jobs:
   two-phones:
-    name: AOSP warm text pilot with DNS accounting
+    name: AOSP text pilot including DNS and reconnects
     runs-on: ubuntu-latest
     timeout-minutes: 100
     steps:

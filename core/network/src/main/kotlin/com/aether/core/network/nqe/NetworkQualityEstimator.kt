@@ -56,6 +56,7 @@ class NetworkQualityEstimator(
     private var observations = 0
     private var lastAckAt: Long? = null
     private var measuredAt: Long? = null
+    private var stalledAt: Long? = null
     private var goodput: Double? = null
 
     /** Relay payload goodput, including time waiting for the reply. Never a raw IP rate. */
@@ -71,11 +72,17 @@ class NetworkQualityEstimator(
         manual.value = enabled
     }
 
+    /** Temporary scheduling hint only. Failed setup is evidence of a stall, not a rate measurement. */
+    fun recordStall(networkId: Long) = synchronized(lock) {
+        if (link.usable && link.networkId == networkId) stalledAt = now()
+    }
+
     fun scarce(networkId: Long = metrics.value.link.networkId): Boolean = synchronized(lock) {
         val time = now()
         val slow = (relayBitsPerSecond() ?: Double.MAX_VALUE) < SCARCE_BPS
         val delayed = fresh(lastRttAt, time, config.rttStaleMillis) && (rtt.value ?: 0.0) >= LONG_RTT_MS
-        link.usable && link.networkId == networkId && (manual.value || slow || delayed)
+        val stalled = fresh(stalledAt, time, config.throughputStaleMillis)
+        link.usable && link.networkId == networkId && (manual.value || slow || delayed || stalled)
     }
 
     /** Count only non-overlapping samples. Idle gaps between submissions never enter the denominator. */
@@ -120,6 +127,7 @@ class NetworkQualityEstimator(
     fun onLinkChanged(snapshot: LinkSnapshot) = synchronized(lock) {
         if (snapshot.networkId != link.networkId || !snapshot.usable) {
             resetAcknowledgements()
+            stalledAt = null
             rtt.reset()
             throughput.reset()
             loss.reset()

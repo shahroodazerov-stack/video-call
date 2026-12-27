@@ -38,6 +38,19 @@ class NetworkQualityEstimatorTest {
         assertFalse(nqe.scarce(1))
     }
 
+    @Test
+    fun stalledSetupIsTemporaryAndBoundToOneRoute() {
+        nqe.onLinkChanged(link())
+        nqe.recordStall(1)
+        assertTrue(nqe.scarce())
+        assertNull(nqe.relayBitsPerSecond())
+        clock.advanceBy(120_001)
+        assertFalse(nqe.scarce())
+        nqe.recordStall(1)
+        nqe.onLinkChanged(link(2))
+        assertFalse(nqe.scarce())
+    }
+
     @ParameterizedTest(name = "kbps={0} rtt={1} loss={2} unmetered={3} -> {4}")
     @CsvSource(
         "32, 800, 0.25, false, SURVIVAL_2G",

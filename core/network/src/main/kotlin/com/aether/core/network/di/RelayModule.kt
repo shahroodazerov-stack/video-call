@@ -34,6 +34,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import java.util.Optional
 import java.util.concurrent.Executor
+import java.util.concurrent.TimeUnit
 import javax.inject.Singleton
 
 /**
@@ -74,9 +75,17 @@ object RelayModule {
         decorator: Optional<FrameConnectorDecorator>,
     ): AetherTransportSocket {
         val wrap = { c: FrameConnector -> decorator.map { it.decorate(c) }.orElse(c) }
+        // Clone the verified client, preserving its certificate policy and route settings.
+        val slow = stack.okHttp.newBuilder()
+            .connectTimeout(SLOW_CONNECT_SECONDS, TimeUnit.SECONDS)
+            .readTimeout(SLOW_READ_SECONDS, TimeUnit.SECONDS)
+            .writeTimeout(SLOW_CONNECT_SECONDS, TimeUnit.SECONDS)
+            .callTimeout(SLOW_SETUP_SECONDS, TimeUnit.SECONDS)
+            .build()
         return AetherTransportSocket(
             primary = wrap(CronetStreamConnector({ stack.cronetEngine() }, config.apiBaseUrl, executor)),
             fallback = wrap(OkHttpWebSocketConnector(stack.okHttp, config.apiBaseUrl)),
+            slowFallback = wrap(OkHttpWebSocketConnector(slow, config.apiBaseUrl)),
             clock = clock,
         )
     }
@@ -131,3 +140,7 @@ object RelayModule {
     @Singleton
     fun provideReportClient(http: AuthenticatedHttp): ReportClient = ReportClient(http)
 }
+
+private const val SLOW_CONNECT_SECONDS = 90L
+private const val SLOW_READ_SECONDS = 180L
+private const val SLOW_SETUP_SECONDS = 240L

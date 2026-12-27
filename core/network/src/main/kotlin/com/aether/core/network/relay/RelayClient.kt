@@ -311,13 +311,17 @@ class RelayClient(
                 continue
             }
             _state.value = ConnectionState.Connecting(backoff.attempts + 1)
+            var started: Long? = null
             val connection = try {
-                socket.connect(tokens.token(forceRefresh), link.networkId, estimator.scarce(link.networkId))
+                val token = tokens.token(forceRefresh)
+                started = clock.monotonicNanos()
+                socket.connect(token, link.networkId, estimator.scarce(link.networkId))
             } catch (e: TransportUnauthorizedException) {
                 forceRefresh = true
                 failed(e)
                 continue
             } catch (e: IOException) {
+                if (started != null && clock.monotonicNanos() - started >= STALLED_SETUP_NANOS) estimator.recordStall(link.networkId)
                 failed(e)
                 continue
             }
@@ -398,7 +402,10 @@ class RelayClient(
             },
             prober = prober,
             clock = clock,
-            onDead = { session.close("heartbeat timeout") },
+            onDead = {
+                estimator.recordStall(link.networkId)
+                session.close("heartbeat timeout")
+            },
         )
         session.onAcknowledged = { bytes, elapsed -> estimator.acknowledged(link.networkId, bytes, elapsed) }
         val reader = session.start(this)
@@ -472,6 +479,7 @@ class RelayClient(
         const val PROBE_MS = 3_000L
         const val MIN_SCARCE_PONG_MS = 45_000L
         const val MAX_SCARCE_PONG_MS = 120_000L
+        const val STALLED_SETUP_NANOS = 8_000_000_000L
         const val STABLE_SESSION_NANOS = 30_000_000_000L
         const val MAX_RESTART_SPREAD_MS = 600_000L
         const val FOREGROUND_RESTART_SPREAD_MS = 3_000L

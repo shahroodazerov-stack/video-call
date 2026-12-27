@@ -39,6 +39,18 @@ class AetherTransportSocketTest {
     private suspend fun TestScope.connect(socket: AetherTransportSocket) = socket.connect("token", networkId = 1)
 
     @Test
+    fun extendedSetupIsOnlyForConstrainedPaths() = runTest {
+        val normal = FakeConnector(TransportKind.WEBSOCKET, 10)
+        val slow = FakeConnector(TransportKind.WEBSOCKET, 60_000)
+        val socket = AetherTransportSocket(null, normal, clock, slowFallback = slow)
+        socket.connect("token", scarce = true)
+        assertEquals(0, normal.attempts)
+        assertEquals(1, slow.attempts)
+        socket.connect("token")
+        assertEquals(1, normal.attempts)
+    }
+
+    @Test
     fun `fast quic wins without starting the websocket`() = runTest {
         val quic = FakeConnector(TransportKind.HTTP3_STREAM, 300)
         val ws = FakeConnector(TransportKind.WEBSOCKET, 100)
