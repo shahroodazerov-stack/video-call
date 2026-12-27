@@ -90,14 +90,18 @@ class TranscriptionModelManager internal constructor(
         set(model, ModelInstallState.NotInstalled)
     }
 
-    private suspend fun download(model: TranscriptionModel, target: File) {
+    private fun requireDownloadAllowed() {
         if (!downloadAllowed()) throw IOException("speech pack needs a faster connection")
+    }
+
+    private suspend fun download(model: TranscriptionModel, target: File) {
+        requireDownloadAllowed()
         val request = Request.Builder().url(model.url).get().build()
         client().newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw IOException("model download HTTP ${response.code}")
             val body = response.body
             val total = body.contentLength().takeIf { it > 0 } ?: model.archiveBytes
-            if (total > model.archiveBytes) throw IOException("model archive larger than pinned size")
+            checkArchiveSize(model, total)
             val digest = MessageDigest.getInstance("SHA-256")
             var written = 0L
             set(model, ModelInstallState.Downloading(0, total))
@@ -106,11 +110,11 @@ class TranscriptionModelManager internal constructor(
                     val buf = ByteArray(BUFFER)
                     while (true) {
                         coroutineContext.ensureActive()
-                        if (!downloadAllowed()) throw IOException("connection changed during model download")
+                        requireDownloadAllowed()
                         val n = input.read(buf)
                         if (n < 0) break
                         written += n
-                        if (written > model.archiveBytes) throw IOException("model archive exceeds pinned size")
+                        checkArchiveSize(model, written)
                         digest.update(buf, 0, n)
                         out.write(buf, 0, n)
                         set(model, ModelInstallState.Downloading(written, total))
@@ -123,6 +127,10 @@ class TranscriptionModelManager internal constructor(
                 throw IOException("model checksum mismatch")
             }
         }
+    }
+
+    private fun checkArchiveSize(model: TranscriptionModel, bytes: Long) {
+        if (bytes > model.archiveBytes) throw IOException("model archive exceeds pinned size")
     }
 
     private fun unpack(model: TranscriptionModel, archive: File) {

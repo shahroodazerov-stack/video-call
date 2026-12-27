@@ -111,6 +111,10 @@ class MeshMessenger(
             is SealResult.MissingSessions -> return MeshSendResult.MissingSessions(result.devices)
             SealResult.NoDevices, is SealResult.Deferred -> return MeshSendResult.NoReachablePeer
         }
+        return route(destinations, sealed, voiceNote)
+    }
+
+    private suspend fun route(destinations: List<MeshPeer>, sealed: List<EncryptedMessage>, voiceNote: MeshBlob?): MeshSendResult {
         val byDevice = destinations.associateBy { it.user to it.device }
         val routes = sealed.mapNotNull { msg ->
             val user = Ulid.fromBytes(msg.recipient.toByteArray())
@@ -189,8 +193,8 @@ class MeshMessenger(
             val key = endpointId to frame.transferId
             if (key !in transfers && transfers.keys.count { it.first == endpointId } >= PER_PEER) return
             val transfer = transfers.getOrPut(key) { Transfer(frame.mediaId, frame.count) }
-            if (transfer.count != frame.count || !transfer.mediaId.contentEquals(frame.mediaId)) return
-            if (frame.index in transfer.chunks) return
+            val matches = transfer.count == frame.count && transfer.mediaId.contentEquals(frame.mediaId)
+            if (!matches || frame.index in transfer.chunks) return
             transfer.chunks[frame.index] = frame.data
             transfer.bytes += frame.data.size
             if (transfer.bytes > MAX_BLOB_BYTES || transfers.size > MAX_TRANSFERS) {

@@ -46,6 +46,8 @@ jobs:
       - run: AETHER_CHAOS_FULL=1 go test -v -count=1 -run TwoGProfile ./internal/chaos/
         if: always()
   android:
+    env:
+      JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://repo.maven.apache.org/maven2
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
