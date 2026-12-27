@@ -17,11 +17,13 @@ import com.aether.core.database.dao.MessageDao
 import com.aether.core.database.entity.ChatEntity
 import com.aether.core.database.entity.MessageEntity
 import com.aether.core.database.model.ChatType
+import com.aether.core.database.model.MessageStatus
 import com.aether.core.database.relation.MessageWithRelations
 import com.aether.core.sync.chat.ChatRepository
 import com.aether.core.sync.chat.MessageRepository
 import com.aether.core.sync.chat.OutgoingContent
 import com.aether.core.sync.chat.SendResult
+import com.aether.core.sync.push.MessageNotifier
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -48,6 +50,7 @@ class NotificationActionsTest {
     private val messageDao = mockk<MessageDao>()
     private val chatRepository = mockk<ChatRepository>(relaxed = true)
     private val messageRepository = mockk<MessageRepository>()
+    private val notifier = mockk<MessageNotifier>(relaxed = true)
 
     private fun dispatchers(dispatcher: CoroutineDispatcher): AetherDispatchers = SingleAetherDispatchers(dispatcher)
 
@@ -87,7 +90,7 @@ class NotificationActionsTest {
         every { messageDao.observeLatest(chatA, 2) } returns flowOf(listOf(incoming(8, "bob"), incoming(9, "bob")))
         post(chatA)
         val actions = NotificationActions(
-            context, chats, messageDao, chatRepository, messageRepository, dispatchers(StandardTestDispatcher(testScheduler)),
+            context, chats, messageDao, chatRepository, messageRepository, dispatchers(StandardTestDispatcher(testScheduler)), notifier,
         )
 
         actions.markRead(chatA)
@@ -100,14 +103,34 @@ class NotificationActionsTest {
     fun anInlineReplyIsSentThroughTheOutboxThenTheChatIsRead() = runTest {
         coEvery { chats.get(chatA) } returns chat(chatA, unread = 0)
         coEvery { messageRepository.send(chatA, any(), any()) } returns SendResult(PlatformFixtures.id(10))
+        coEvery { messageDao.get(PlatformFixtures.id(10)) } returns null
         val actions = NotificationActions(
-            context, chats, messageDao, chatRepository, messageRepository, dispatchers(StandardTestDispatcher(testScheduler)),
+            context, chats, messageDao, chatRepository, messageRepository, dispatchers(StandardTestDispatcher(testScheduler)), notifier,
         )
 
         actions.reply(chatA, "  on my way  ")
 
         coVerify { messageRepository.send(chatA, OutgoingContent.Text("on my way"), any()) }
         coVerify { chatRepository.markRead(chatA, null, emptyMap()) }
+    }
+
+    @Test
+    fun aRefusedReplyKeepsTheNotification() = runTest {
+        val refused = PlatformFixtures.id(10)
+        val message = mockk<MessageEntity> { every { status } returns MessageStatus.FAILED }
+        coEvery { messageRepository.send(chatA, any(), any()) } returns SendResult(refused)
+        coEvery { messageDao.get(refused) } returns message
+        post(chatA)
+        val actions = NotificationActions(
+            context, chats, messageDao, chatRepository, messageRepository,
+            dispatchers(StandardTestDispatcher(testScheduler)), notifier,
+        )
+
+        actions.reply(chatA, "hello")
+
+        coVerify { notifier.onMessagesChanged(listOf(refused)) }
+        coVerify(exactly = 0) { chatRepository.markRead(any(), any(), any()) }
+        assertEquals(1, manager.activeNotifications.size)
     }
 
     @Test
