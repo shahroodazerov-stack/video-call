@@ -480,6 +480,10 @@ var nonPublic = []netip.Prefix{
 	netip.MustParsePrefix("240.0.0.0/4"),
 	netip.MustParsePrefix("64:ff9b::/96"), // NAT64 can map to private IPv4
 	netip.MustParsePrefix("2001:db8::/32"),
+	// These carry an IPv4 address inside them, which a translator or tunnel may forward to a private host.
+	netip.MustParsePrefix("64:ff9b:1::/48"), // local-use NAT64
+	netip.MustParsePrefix("2002::/16"),      // 6to4
+	netip.MustParsePrefix("::/96"),          // deprecated IPv4-compatible
 }
 
 // IsPublic reports whether addr is a globally routable unicast address.

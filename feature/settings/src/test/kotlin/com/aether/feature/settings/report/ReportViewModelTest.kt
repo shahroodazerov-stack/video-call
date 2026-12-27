@@ -70,7 +70,9 @@ class ReportViewModelTest {
         every { messages.observeLatest(chat, any()) } returns
             flowOf(newestFirst.map { mockk { every { message } returns it } })
         val args = SavedStateHandle(mapOf("userId" to "mallory", "chatId" to chatId?.toString()))
-        return ReportViewModel(args, client, users, chats, mockk<GroupDao>(), messages, ids, clock)
+        return ReportViewModel(args, client, users, chats, mockk<GroupDao>(), messages, ids) { id, blocked ->
+            users.setBlocked(id, blocked, Instant.ofEpochMilli(clock.nowMillis())) > 0
+        }
     }
 
     @Test

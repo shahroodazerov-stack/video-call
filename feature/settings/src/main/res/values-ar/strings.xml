@@ -618,4 +618,6 @@
     <string name="settings_storage_download_voice">الرسائل الصوتية والصوت</string>
     <string name="settings_storage_download_videos">الفيديو</string>
     <string name="settings_storage_download_documents">المستندات</string>
+    <string name="settings_root_change_number">تغيير الرقم</string>
+    <string name="settings_root_change_number_summary">انقل حسابك إلى رقم هاتف جديد</string>
 </resources>

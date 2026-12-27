@@ -365,6 +365,10 @@ message SelfSync {
     uint32 exclude_rules = 6;
     bool deleted = 7;
   }
+  message Block {
+    bytes user_id = 1;
+    bool blocked = 2;
+  }
   uint64 hlc = 1;
   oneof op {
     ReadUpTo read = 2;
@@ -373,6 +377,7 @@ message SelfSync {
     DeleteForMe delete_for_me = 5;
     Draft draft = 6;
     Folder folder = 7;
+    Block block = 8;
   }
 }
 
@@ -741,6 +746,9 @@ message PresenceUpdate {
   // Typing/recording scope (user or group id).
   bytes chat_id = 3;
   uint64 last_seen = 4;
+  // Client to server only: the users (concatenated 16-byte ids, at most 1024) a group's typing or recording state
+  // goes to, since the server keeps no group membership. chat_id stays the group id. The server strips this list.
+  bytes fanout_recipients = 5;
 }
 
 message StoryFrame {

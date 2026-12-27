@@ -6,6 +6,7 @@ import com.aether.core.crypto.session.SessionManager
 import com.aether.core.database.DatabaseTransactionRunner
 import com.aether.core.database.dao.ChatDao
 import com.aether.core.database.dao.ChecklistDao
+import com.aether.core.database.dao.DbMetaDao
 import com.aether.core.database.dao.DeviceDao
 import com.aether.core.database.dao.DraftDao
 import com.aether.core.database.dao.FolderDao
@@ -57,8 +58,10 @@ import com.aether.core.sync.recovery.MessageResender
 import com.aether.core.sync.recovery.MissingMessages
 import com.aether.core.sync.sealed.SealedSenderEnvelopes
 import com.aether.core.sync.selfsync.AccountStateSync
+import com.aether.core.sync.selfsync.BlockList
 import com.aether.core.sync.selfsync.ChatRefs
 import com.aether.core.sync.selfsync.SelfSyncApplier
+import com.aether.core.sync.selfsync.SyncedBlockList
 import com.aether.core.sync.transparency.KeyTransparencyMonitor
 import dagger.Module
 import dagger.Provides
@@ -116,7 +119,21 @@ object InboundModule {
         folders: FolderDao,
         hlc: HybridLogicalClock,
         shredder: SecureFileShredder,
-    ): SelfSyncApplier = SelfSyncApplier(chats, refs, messages, stars, drafts, folders, hlc) { shredder.shred(it) }
+        blocks: SyncedBlockList,
+    ): SelfSyncApplier = SelfSyncApplier(chats, refs, messages, stars, drafts, folders, hlc, blocks) { shredder.shred(it) }
+
+    @Provides
+    @Singleton
+    fun provideSyncedBlockList(
+        transaction: DatabaseTransactionRunner,
+        hlc: HybridLogicalClock,
+        outbox: OutboxProcessor,
+        users: UserDao,
+        meta: DbMetaDao,
+    ): SyncedBlockList = SyncedBlockList(transaction, hlc, outbox, users, meta)
+
+    @Provides
+    fun provideBlockList(blocks: SyncedBlockList): BlockList = blocks
 
     @Provides
     @Singleton

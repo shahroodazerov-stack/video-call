@@ -25,14 +25,17 @@ class PendingMediaReleaser(
     private val dispatcher: MessageDispatcher,
     private val dispatchers: AetherDispatchers,
 ) {
-    private val released = HashSet<Ulid>()
-
     fun start(scope: CoroutineScope): Job = scope.launch {
         launch {
+            // By attachment, not by message: an album's last upload changes no message id, yet it is the one
+            // that makes the message ready.
+            var seen = emptySet<Ulid>()
             attachments.observeWithStates(listOf(TransferState.UPLOADED))
-                .map { rows -> rows.map { it.messageId }.toSet() }
-                .distinctUntilChanged()
-                .collect { ids -> releaseReady(ids - released) }
+                .collect { rows ->
+                    val fresh = rows.filterNot { it.id in seen }
+                    seen = rows.mapTo(HashSet()) { it.id }
+                    releaseReady(fresh.mapTo(HashSet()) { it.messageId })
+                }
         }
         launch {
             attachments.observeWithStates(listOf(TransferState.FAILED))
@@ -67,7 +70,6 @@ class PendingMediaReleaser(
             }
         }
         ready.forEach { dispatcher.dispatch(it) }
-        released += ready
         return ready.toSet()
     }
 }

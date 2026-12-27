@@ -3,6 +3,7 @@ package com.aether.feature.auth.testing
 import com.aether.core.sync.account.PhoneVerification
 import com.aether.feature.auth.data.AuthRepository
 import com.aether.feature.auth.passkey.PasskeyCeremony
+import kotlinx.coroutines.CompletableDeferred
 
 /** Records every call; each operation's outcome is scripted through the `next*` queues (default: success). */
 class FakeAuthRepository : AuthRepository {
@@ -15,8 +16,12 @@ class FakeAuthRepository : AuthRepository {
     var passkeyFailure: Exception? = null
     private var sessions = 0
 
+    /** While set, a code request stays in flight until it is completed. */
+    var requestGate: CompletableDeferred<Unit>? = null
+
     override suspend fun requestCode(phoneE164: String): PhoneVerification {
         requested += phoneE164
+        requestGate?.await()
         requestFailures.removeFirstOrNull()?.let { throw it }
         return PhoneVerification("session-${++sessions}", 600, phoneE164)
     }

@@ -7,6 +7,7 @@ import com.aether.core.common.navigation.AetherDestination
 import com.aether.core.common.navigation.AetherNavigator
 import com.aether.feature.auth.contacts.AddContactRoute
 import com.aether.feature.auth.link.LinkDeviceRoute
+import com.aether.feature.auth.number.ChangeNumberRoute
 import com.aether.feature.auth.onboarding.OnboardingScreen
 import com.aether.feature.auth.phone.AuthExit
 import com.aether.feature.auth.phone.PhoneAuthRoute
@@ -29,6 +30,9 @@ fun NavGraphBuilder.authGraph(navigator: AetherNavigator) {
                 AuthExit.ProfileSetup -> navigator.navigate(AetherDestination.RestoreBackup)
             }
         })
+    }
+    composable<AetherDestination.ChangeNumber> {
+        ChangeNumberRoute(onBack = navigator::back)
     }
     composable<AetherDestination.AddContact> {
         AddContactRoute(onOpenContact = { navigator.navigate(AetherDestination.ContactInfo(it)) }, onBack = navigator::back)

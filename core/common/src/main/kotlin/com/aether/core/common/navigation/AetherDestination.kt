@@ -99,6 +99,9 @@ sealed interface AetherDestination {
     @Serializable data object Settings : AetherDestination
     @Serializable data object PrivacyDashboard : AetherDestination
     @Serializable data object SecurityCenter : AetherDestination
+
+    /** Moves the account to another phone number (registered by `:feature:auth`). */
+    @Serializable data object ChangeNumber : AetherDestination
     @Serializable data object ThemeStudio : AetherDestination
     @Serializable data class ChatAppearance(val chatId: String) : AetherDestination
     @Serializable data object Notifications : AetherDestination

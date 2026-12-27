@@ -194,9 +194,16 @@ fn push_waker(cfg: &Config, store: &Store, clock: &Clock) -> Result<Arc<PushWake
             }
         });
     });
-    let pusher = aether_push::Pusher::new(aether_push::PusherConfig::default(), transports, on_gone, clock.clone())
+    let pusher = aether_push::Pusher::new(push_config(), transports, on_gone, clock.clone())
         .map_err(|e| format!("push: {e}"))?;
     Ok(Arc::new(PushWaker(pusher)))
+}
+
+/// One group message wakes every offline member at once. The library's 4096-entry queue drops the oldest wake-ups
+/// after a few large groups, so every trackable device gets a queue slot and each worker multiplexes more sends.
+fn push_config() -> aether_push::PusherConfig {
+    let defaults = aether_push::PusherConfig::default();
+    aether_push::PusherConfig { queue_capacity: defaults.max_tracked, sends_per_worker: 64, ..defaults }
 }
 
 /// Adapts the push scheduler to the relay's waker hook.

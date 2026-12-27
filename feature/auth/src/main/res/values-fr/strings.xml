@@ -133,4 +133,13 @@
     <string name="link_retry">Réessayer</string>
     <string name="link_code_description">Code de vérification %1$s</string>
     <string name="auth_privacy_policy">Politique de confidentialité</string>
+    <string name="auth_change_title">Changer de numéro</string>
+    <string name="auth_change_body">Saisissez votre nouveau numéro avec l’indicatif du pays, par exemple +33 6 12 34 56 78. Nous lui enverrons un code. Vos discussions, groupes et contacts restent sur votre compte.</string>
+    <string name="auth_change_number_label">Nouveau numéro de téléphone</string>
+    <string name="auth_change_pin_body">Saisissez votre code PIN de vérification en deux étapes. Il reste le même pour votre nouveau numéro.</string>
+    <string name="auth_change_confirm">Changer de numéro</string>
+    <string name="auth_change_done">Votre numéro a été modifié.</string>
+    <string name="auth_change_back">Retour</string>
+    <string name="auth_change_error_taken">Un autre compte utilise déjà ce numéro.</string>
+    <string name="auth_change_error_primary">Changez de numéro depuis votre téléphone principal.</string>
 </resources>

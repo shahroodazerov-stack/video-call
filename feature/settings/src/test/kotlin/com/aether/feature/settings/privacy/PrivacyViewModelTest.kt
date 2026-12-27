@@ -35,7 +35,7 @@ class PrivacyViewModelTest {
         val repo = PrivacyPreferencesRepository(
             TestStores.store(backgroundScope, PrivacyPreferences.serializer(), PrivacyPreferences(), PrivacyPreferences::sanitized),
         )
-        val vm = PrivacyViewModel(repo, dao, mockk(relaxed = true))
+        val vm = PrivacyViewModel(repo, dao) { id, blocked -> dao.setBlocked(id, blocked, Instant.EPOCH) > 0 }
         vm.state.test {
             var state = awaitItem()
             while (state.loading) state = awaitItem()

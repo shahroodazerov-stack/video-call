@@ -90,6 +90,12 @@ internal enum class SettingsEntry(val section: Int, val titleRes: Int, val summa
     Privacy(0, R.string.settings_privacy_title, R.string.settings_root_privacy_summary, AetherDestination.PrivacyDashboard),
     Security(0, R.string.settings_security_title, R.string.settings_root_security_summary, AetherDestination.SecurityCenter),
     LinkedDevices(0, R.string.settings_root_linked_devices, R.string.settings_root_linked_devices_summary, AetherDestination.LinkedDevices),
+    ChangeNumber(
+        0,
+        R.string.settings_root_change_number,
+        R.string.settings_root_change_number_summary,
+        AetherDestination.ChangeNumber,
+    ),
     Theme(1, R.string.settings_theme_title, R.string.settings_root_theme_summary, AetherDestination.ThemeStudio),
     Notifications(1, R.string.settings_notifications_title, R.string.settings_root_notifications_summary, AetherDestination.Notifications),
     Language(1, R.string.settings_language_title, R.string.settings_root_language_summary, AetherDestination.Language),
@@ -110,6 +116,7 @@ private fun SettingsEntry.icon() = when (this) {
     SettingsEntry.Privacy -> Icons.Filled.Lock
     SettingsEntry.Security -> Icons.Filled.Warning
     SettingsEntry.LinkedDevices -> Icons.Filled.Phone
+    SettingsEntry.ChangeNumber -> Icons.Filled.Refresh
     SettingsEntry.Theme -> Icons.Filled.Star
     SettingsEntry.Notifications -> Icons.Filled.Notifications
     SettingsEntry.Language -> Icons.Filled.Info

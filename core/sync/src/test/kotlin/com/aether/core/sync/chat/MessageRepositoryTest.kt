@@ -21,6 +21,8 @@ import com.aether.core.sync.outbox.OutboxPayload
 import com.aether.core.sync.testing.ChatHarness
 import com.aether.core.sync.testing.Fixtures
 import com.aether.core.sync.testing.attachmentFor
+import io.mockk.coEvery
+import io.mockk.mockk
 import java.io.File
 import java.nio.file.Files
 import java.time.Duration
@@ -31,6 +33,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -156,6 +159,20 @@ class MessageRepositoryTest {
         assertNull(released.scheduledAt)
         assertEquals("later, edited", contentOf(rows().single()).text)
         assertTrue(repo.observeScheduled(chat.id).first().isEmpty())
+    }
+
+    /** A release that stops before the outbox row is written must leave the message scheduled, to be tried again. */
+    @Test
+    fun aReleaseThatCannotQueueLeavesTheMessageScheduled(): Unit = runBlocking {
+        seed()
+        val at = h.fx.now().plus(Duration.ofHours(2))
+        val sent = repo.send(chat.id, OutgoingContent.Text("later"), SendOptions(scheduleAt = at))
+        val broken = mockk<MessageDispatcher> { coEvery { dispatch(any()) } throws IllegalStateException("stopped") }
+        val scheduler = ScheduledSendScheduler(h.db.messageDao(), broken, h.timer, h.clock, h.dispatchers, h.transactions)
+
+        assertThrows(IllegalStateException::class.java) { runBlocking { scheduler.release(sent.messageId) } }
+
+        assertEquals(MessageStatus.SCHEDULED, h.db.messageDao().get(sent.messageId)?.status)
     }
 
     @Test

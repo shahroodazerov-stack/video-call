@@ -3,9 +3,12 @@ package com.aether.core.sync.chat.di
 import android.content.Context
 import androidx.work.WorkManager
 import com.aether.core.common.dispatchers.AetherDispatchers
+import com.aether.core.common.id.Ulid
 import com.aether.core.common.time.Clock
+import com.aether.core.database.DatabaseTransactionRunner
 import com.aether.core.database.dao.AttachmentDao
 import com.aether.core.database.dao.ChatDao
+import com.aether.core.database.dao.GroupDao
 import com.aether.core.database.dao.MessageDao
 import com.aether.core.database.dao.StarDao
 import com.aether.core.database.dao.UserDao
@@ -72,7 +75,8 @@ abstract class ChatDataModule {
             timer: WorkTimer,
             clock: Clock,
             dispatchers: AetherDispatchers,
-        ): ScheduledSendScheduler = ScheduledSendScheduler(messages, dispatcher, timer, clock, dispatchers)
+            transaction: DatabaseTransactionRunner,
+        ): ScheduledSendScheduler = ScheduledSendScheduler(messages, dispatcher, timer, clock, dispatchers, transaction)
 
         @Provides
         @Singleton
@@ -115,6 +119,7 @@ abstract class ChatDataModule {
             clock: Clock,
             visibility: AppVisibility,
             chats: ChatDao,
+            groups: GroupDao,
         ): PresenceRepository = PresenceRepository(
             relay.presence,
             scheduler::presence,
@@ -127,6 +132,9 @@ abstract class ChatDataModule {
                 foreground.takeIf { state is ConnectionState.Connected }
             },
             audience = { chats.recentDirectPeers(PresenceRepository.ONLINE_AUDIENCE) },
+            groupMembers = { scope ->
+                Ulid.parseOrNull(scope)?.let { id -> groups.activeMembers(id).map { it.userId.toString() } }.orEmpty()
+            },
         )
     }
 }

@@ -570,4 +570,6 @@
     <string name="settings_storage_download_voice">वॉइस नोट और ऑडियो</string>
     <string name="settings_storage_download_videos">वीडियो</string>
     <string name="settings_storage_download_documents">दस्तावेज़</string>
+    <string name="settings_root_change_number">नंबर बदलें</string>
+    <string name="settings_root_change_number_summary">अपना खाता नए फ़ोन नंबर पर ले जाएँ</string>
 </resources>

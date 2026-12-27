@@ -41,6 +41,7 @@ internal class HistoryUser(
     val about: String? = null,
     val isContact: Boolean = false,
     val createdAt: Long,
+    val isBlocked: Boolean = false,
 ) {
     fun toEntity(now: Instant) = UserEntity(
         id = id,
@@ -48,12 +49,13 @@ internal class HistoryUser(
         username = username,
         about = about,
         isContact = isContact,
+        isBlocked = isBlocked,
         createdAt = Instant.ofEpochMilli(createdAt),
         updatedAt = now,
     )
 
     companion object {
-        fun of(u: UserEntity) = HistoryUser(u.id, u.displayName, u.username, u.about, u.isContact, u.createdAt.toEpochMilli())
+        fun of(u: UserEntity) = HistoryUser(u.id, u.displayName, u.username, u.about, u.isContact, u.createdAt.toEpochMilli(), u.isBlocked)
     }
 }
 

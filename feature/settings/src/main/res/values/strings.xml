@@ -597,4 +597,6 @@
     <string name="settings_storage_download_voice">Voice notes and audio</string>
     <string name="settings_storage_download_videos">Videos</string>
     <string name="settings_storage_download_documents">Documents</string>
+    <string name="settings_root_change_number">Change number</string>
+    <string name="settings_root_change_number_summary">Move your account to a new phone number</string>
 </resources>

@@ -409,6 +409,7 @@ async fn typing_is_live_only() {
         state: 2,
         chat_id: Bytes::copy_from_slice(&bob.0),
         last_seen: 0,
+        ..Default::default()
     }))
     .await;
     let f = b.recv().await.unwrap();
@@ -423,6 +424,7 @@ async fn typing_is_live_only() {
         state: 1,
         chat_id: Bytes::copy_from_slice(&bob.0),
         last_seen: 1,
+        ..Default::default()
     }))
     .await;
     let f = b.recv().await.unwrap();
@@ -713,6 +715,7 @@ async fn stored_messages_wake_offline_devices_with_a_push_endpoint() {
         state: 2,
         chat_id: Bytes::copy_from_slice(&bob.0),
         last_seen: 0,
+        ..Default::default()
     }))
     .await;
     a.all().await;
@@ -772,6 +775,45 @@ async fn sends_past_the_device_budget_are_rate_limited_across_reconnects() {
     let (mut b, _) = connect(&e, p(bob, 1)).await;
     let (_, r) = b.request(client_frame::Body::Send(msg(alice, 0, b"reply"))).await;
     assert!(limited(&r).is_none());
+}
+
+#[tokio::test]
+async fn group_typing_reaches_the_named_members_only() {
+    let e = env();
+    let alice = user(&e, 1, 2).await;
+    let bob = user(&e, 2, 1).await;
+    let carol = user(&e, 3, 1).await;
+    let dave = user(&e, 4, 1).await;
+    let (mut a, _) = connect(&e, p(alice, 1)).await;
+    let (mut a2, _) = connect(&e, p(alice, 2)).await;
+    let (mut b, _) = connect(&e, p(bob, 1)).await;
+    let (mut c, _) = connect(&e, p(carol, 1)).await;
+    let (mut d, _) = connect(&e, p(dave, 1)).await;
+    let group = Ulid::new();
+    // A member named twice hears it once; alice's own entry reaches only her other device.
+    let members: Vec<u8> = [alice, bob, carol, bob].iter().flat_map(|u| u.0).collect();
+    let typing = |list: Vec<u8>| {
+        client_frame::Body::Presence(wire::PresenceUpdate {
+            state: 3,
+            chat_id: Bytes::copy_from_slice(&group.0),
+            fanout_recipients: Bytes::from(list),
+            ..Default::default()
+        })
+    };
+    let (early, _) = a.request(typing(members)).await;
+    assert!(early.is_empty());
+    for member in [&mut a2, &mut b, &mut c] {
+        let got = member.all().await;
+        let [wire::ServerFrame { body: Some(server_frame::Body::Presence(u)), .. }] = &got[..] else {
+            panic!("expected one presence frame: {got:?}")
+        };
+        assert_eq!((&u.user_id[..], &u.chat_id[..], u.state), (&alice.0[..], &group.0[..], 3));
+        assert!(u.fanout_recipients.is_empty(), "the member list is not forwarded");
+    }
+    assert!(d.all().await.is_empty());
+    // A list that is not whole ids reaches nobody.
+    a.request(typing(vec![0; 17])).await;
+    assert!(b.all().await.is_empty());
 }
 
 #[tokio::test]
