@@ -425,12 +425,11 @@ class OutboxProcessor(
         sending.await() + completed
     }
 
-    private fun isReceipt(row: OutboxEntity): Boolean =
-        row.kind == OutboxKind.DELIVERY_RECEIPT || row.kind == OutboxKind.READ_RECEIPT
+    private fun isReceipt(row: OutboxEntity): Boolean = row.kind in RECEIPT_KINDS
 
     private suspend fun claimReceipt(): OutboxEntity? = withContext(dispatchers.io) {
         val time = now()
-        val row = outbox.ready(time, config.batchSize).firstOrNull(::isReceipt) ?: return@withContext null
+        val row = outbox.firstDueOfKinds(time, RECEIPT_KINDS) ?: return@withContext null
         if (outbox.reserveLocal(row.id, row.payload, time) == 0) return@withContext null
         outbox.get(row.id)
     }
@@ -670,6 +669,7 @@ class OutboxProcessor(
     }
 
     private companion object {
+        val RECEIPT_KINDS = listOf(OutboxKind.DELIVERY_RECEIPT, OutboxKind.READ_RECEIPT)
         val SERVER_PACED = setOf(ServerError.Code.RATE_LIMITED, ServerError.Code.MAILBOX_FULL)
         const val TAG = "Outbox"
         const val MAX_IDS_PER_ACK = 1_000

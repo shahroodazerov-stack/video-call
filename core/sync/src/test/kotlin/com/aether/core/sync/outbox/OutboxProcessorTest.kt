@@ -378,6 +378,7 @@ class OutboxProcessorTest {
             },
             clock = clock,
             dispatchers = SingleAetherDispatchers(Dispatchers.Unconfined),
+            config = OutboxConfig(batchSize = 1),
             scarce = { true },
         )
         val chat = newChat()
@@ -385,11 +386,14 @@ class OutboxProcessorTest {
         queue.enqueueMessage(message, listOf(Fixtures.PEER), "outgoing".toByteArray())
         val flush = async(Dispatchers.Default) { queue.drain() }
         withTimeout(5_000) { sending.await() }
+        // Fully occupy the next page of normal claims before a receipt becomes ready.
+        val next = fx.outgoing(chat.id, "another")
+        queue.enqueueMessage(next, listOf(Fixtures.PEER), "another".toByteArray())
         queue.enqueueReceipt(AckBatch.Kind.READ, chat.id, Ulid.parse(Fixtures.PEER), listOf(fx.ulids.next()))
         withTimeout(5_000) { acknowledged.await() }
         assertTrue(!flush.isCompleted)
         release.complete(Unit)
-        assertEquals(2, flush.await())
+        assertEquals(3, flush.await())
         assertEquals(0, db.outboxDao().observePendingCount().first())
     }
 

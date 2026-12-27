@@ -43,6 +43,15 @@ abstract class OutboxDao {
     )
     abstract suspend fun ready(now: Instant, limit: Int): List<OutboxEntity>
 
+    /** A full page of older texts must not hide a due receipt from the independent sender. */
+    @Query(
+        """
+        SELECT * FROM outbox WHERE state IN (1, 4) AND next_attempt_at <= :now
+        AND kind IN (:kinds) ORDER BY priority ASC, id ASC LIMIT 1
+        """,
+    )
+    abstract suspend fun firstDueOfKinds(now: Instant, kinds: List<OutboxKind>): OutboxEntity?
+
     /** One bounded hint. Older check-ins remain queued in FIFO order. Never change the relay identity. */
     @Query("INSERT OR REPLACE INTO db_meta (`key`, value, updated_at) VALUES ('outbox.urgent', :operation, :at)")
     abstract suspend fun preferCheckIn(operation: String, at: Instant)
