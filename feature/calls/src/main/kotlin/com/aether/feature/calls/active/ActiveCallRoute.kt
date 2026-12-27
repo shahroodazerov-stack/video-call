@@ -44,8 +44,8 @@ import dagger.hilt.android.EntryPointAccessors
 fun ActiveCallRoute(
     onFinished: () -> Unit,
     outgoing: OutgoingCall? = null,
-    /** The user already pressed Answer (in the notification): pick up as soon as the call is known. */
-    answer: Boolean = false,
+    /** The call whose Answer the user already pressed (in the notification): picked up as soon as it is known. */
+    answerCallId: String? = null,
     viewModel: ActiveCallViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
@@ -67,8 +67,10 @@ fun ActiveCallRoute(
         }
     }
     val ringing = state.call?.takeIf { it.incoming }
-    LaunchedEffect(answer, ringing?.callId) {
-        if (answer && ringing != null) permissions.withPermissions(ringing.videoCall) { video -> viewModel.answer(video) }
+    LaunchedEffect(answerCallId, ringing?.callId) {
+        if (ringing != null && answersRinging(answerCallId, ringing.callId)) {
+            permissions.withPermissions(ringing.videoCall) { video -> viewModel.answer(video) }
+        }
     }
     CallWindow(watched = state.call?.watched() == true, atTheEar = state.call?.atTheEar() == true)
     LaunchedEffect(state.finished) { if (state.finished) onFinished() }
@@ -193,3 +195,9 @@ internal fun ScreenShareDialog(
 
 internal const val SCREEN_SHARE_DIALOG_TAG = "call-share-dialog"
 private const val VIDEO_MIME = "video/*"
+
+/**
+ * The launching activity is exported, so an Answer request can come from any app: it only picks up the call it names,
+ * whose random id other apps cannot know.
+ */
+internal fun answersRinging(requestedCallId: String?, ringingCallId: String): Boolean = requestedCallId == ringingCallId
