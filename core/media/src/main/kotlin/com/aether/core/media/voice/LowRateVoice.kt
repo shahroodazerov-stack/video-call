@@ -6,12 +6,14 @@ import java.nio.ByteBuffer
 
 /** Experimental local codec. Only pass authenticated objects to decode. Never infer capability from file size. */
 object LowRateVoice {
+    const val MIME = "application/x-aether-codec2"
+    const val EXTENSION = "ac2"
     private const val VERSION = 1
     private const val HEADER = 6
     private const val RATE = 8_000
     private const val LIMIT = RATE * 60
-    private const val MAX_BYTES = HEADER + LIMIT / 320 * 7
-    private val available by lazy {
+    const val MAX_BYTES = HEADER + LIMIT / 320 * 7
+    val available by lazy {
         try {
             System.loadLibrary("aether_note")
             true

@@ -338,6 +338,10 @@ fun ConversationRoute(
                     if (recording.phase == com.aether.core.media.voice.VoiceRecordingPhase.Review &&
                         state.composer.text.isEmpty() && state.composer.editing == null
                     ) {
+                        ExperimentalNote(media, state.composer.replyTo?.messageId) {
+                            viewModel.takeReplyForSend()
+                            onClose()
+                        }
                         DictationDraft(media) { words ->
                             val draft = viewModel.uiState.value.composer
                             if (draft.text.isEmpty() && draft.editing == null) {

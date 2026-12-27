@@ -459,6 +459,10 @@ private fun VideoCircle(message: MessageUiModel, attachment: AttachmentUi, actio
 
 @Composable
 private fun DocumentContent(message: MessageUiModel, attachment: AttachmentUi, actions: MessageContentActions) {
+    if (attachment.mimeType == com.aether.core.media.voice.LowRateVoice.MIME) {
+        com.aether.feature.chat.conversation.NoteDocument(attachment)
+        return
+    }
     val name = attachment.fileName ?: stringResource(R.string.chat_document)
     val model = remember(attachment) {
         DocumentBubbleModel(
