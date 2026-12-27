@@ -193,6 +193,27 @@ class RelayClientTest {
     }
 
     @Test
+    fun activeForegroundWakeUsesRecentInboundProgressOnly() = runTest {
+        val gateway = ScriptedGateway(backgroundScope)
+        val visible = MutableStateFlow(true)
+        val relay = client(gateway, FakeConnectivity(), foreground = visible)
+        relay.start(backgroundScope)
+        val first = relay.session.first { it != null }
+        relay.revive()
+        val sent = gateway.received.size
+        assertTrue(sent > 0)
+        gateway.swallow = true
+        relay.revive()
+        assertEquals(sent, gateway.received.size)
+        assertEquals(first, relay.session.value)
+        visible.value = false
+        relay.revive()
+        runCurrent()
+        assertEquals(2, gateway.pipes.size)
+        assertEquals("wake", relay.previousCloseCategory)
+    }
+
+    @Test
     fun `a woken phone does not sit out the backoff`() = runTest {
         val gateway = ScriptedGateway(backgroundScope)
         repeat(6) { gateway.failures += TransportException("refused") }

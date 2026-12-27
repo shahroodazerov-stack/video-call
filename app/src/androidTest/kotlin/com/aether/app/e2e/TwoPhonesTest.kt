@@ -175,7 +175,8 @@ class TwoPhonesTest {
                         app.relay().state.collect { state ->
                             val elapsed = SystemClock.elapsedRealtime() - origin
                             val events = markerFile("connections")
-                            if (events.length() < 16_384) events.appendText("$elapsed ${state.javaClass.simpleName}\n")
+                            val previous = app.relay().previousCloseCategory
+                            if (events.length() < 16_384) events.appendText("$elapsed ${state.javaClass.simpleName} $previous\n")
                         }
                     }
                     marker("ready", "1")

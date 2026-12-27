@@ -98,6 +98,11 @@ class RelayClient(
     private val _state = MutableStateFlow<ConnectionState>(ConnectionState.Offline)
     private val _session = MutableStateFlow<RelaySession?>(null)
 
+    /** Fixed categories only, never the close message or exception text. */
+    @Volatile
+    var previousCloseCategory: String = "none"
+        private set
+
     @Volatile
     private var currentLink: LinkSnapshot = LinkSnapshot.NONE
 
@@ -221,8 +226,11 @@ class RelayClient(
     suspend fun revive() {
         val live = _session.value
         if (live != null && live.isOpen) {
+            // A worker can wake concurrently with an active foreground conversation. Only a
+            // successfully decoded inbound frame is evidence that the remote path was alive.
+            if (foreground.value && live.recentlyReceived(FOREGROUND_ACTIVITY_MS)) return
             val budget = if (estimator.scarce(currentLink.networkId)) MIN_SCARCE_PONG_MS else PROBE_MS
-            if (answers(live, budget)) return
+            if (answers(live, budget) || (foreground.value && live.recentlyReceived(budget))) return
             SafeLogger.i(TAG) { "connection did not survive sleep; re-attaching" }
         }
         // Before the close: the loop may reach its pause at once.
@@ -450,6 +458,7 @@ class RelayClient(
         _state.value = ConnectionState.Connected(connection.kind)
         SafeLogger.i(TAG) { "connected over ${connection.kind}" }
         val cause = session.closed.await()
+        previousCloseCategory = if (cause == null) session.closeCategory else "transport"
         _session.value = null
         beat.cancel()
         val sameNetwork = connectivity.link.value.let { it.usable && it.networkId == link.networkId }
@@ -481,6 +490,7 @@ class RelayClient(
         const val SIGNAL_BUFFER = 64
         const val MIN_BREAKER_POLL_MS = 1_000L
         const val MIGRATION_PROBE_MS = 5_000L
+        const val FOREGROUND_ACTIVITY_MS = 30_000L
         const val PROBE_MS = 3_000L
         const val MIN_SCARCE_PONG_MS = 45_000L
         const val MAX_SCARCE_PONG_MS = 120_000L

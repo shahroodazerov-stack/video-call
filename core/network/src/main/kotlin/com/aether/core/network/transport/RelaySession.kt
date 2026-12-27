@@ -117,6 +117,18 @@ class RelaySession(
     @Volatile
     private var reader: Job? = null
 
+    @Volatile
+    private var lastDecodedNanos: Long? = null
+
+    internal fun recentlyReceived(windowMillis: Long): Boolean {
+        val at = lastDecodedNanos ?: return false
+        return (clock.monotonicNanos() - at) / NANOS_PER_MILLI in 0 until windowMillis
+    }
+
+    @Volatile
+    internal var closeCategory: String = "remote"
+        private set
+
     /** Starts the read loop in [scope]. */
     fun start(scope: CoroutineScope): Job = scope.launch {
         var failure: Throwable? = null
@@ -129,6 +141,7 @@ class RelaySession(
                     SafeLogger.w(TAG) { "dropping undecodable server frame: ${e.javaClass.simpleName}" }
                     continue
                 }
+                lastDecodedNanos = clock.monotonicNanos()
                 dispatch(frame)
             }
         } catch (e: java.io.IOException) {
@@ -202,6 +215,13 @@ class RelaySession(
     }
 
     fun close(reason: String) {
+        closeCategory = when (reason) {
+            "heartbeat timeout" -> "heartbeat"
+            "no answer after wake-up" -> "wake"
+            "network lost", "default network changed", "migration failed" -> "network"
+            "client stopped" -> "stopped"
+            else -> "local"
+        }
         connection.close(reason)
         shutdown(null)
         // Closing a stream does not wake a read loop suspended on a full one (its frame counts as already sent), so
