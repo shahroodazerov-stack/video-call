@@ -57,6 +57,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -675,10 +677,15 @@ internal fun LazyListScope.sharedItems(
 @Composable
 private fun MediaTile(message: MessageUiModel, onClick: () -> Unit) {
     val attachment = message.attachments.firstOrNull()
-    Box(Modifier.fillMaxSize().clip(RoundedCornerShape(6.dp)).background(AetherTheme.colors.surfaceElevated).clickable(
-        role = Role.Image,
-        onClick = onClick,
-    ).testTag("media-${message.id}")) {
+    val isVideo = attachment?.mimeType?.startsWith("video/") == true
+    val label = stringResource(if (isVideo) R.string.chat_video else R.string.chat_photo)
+    val tile = Modifier.fillMaxSize()
+        .semantics { contentDescription = label }
+        .clip(RoundedCornerShape(6.dp))
+        .background(AetherTheme.colors.surfaceElevated)
+        .clickable(role = Role.Image, onClick = onClick)
+        .testTag("media-${message.id}")
+    Box(tile) {
         attachment?.thumbHash?.let { ThumbHashImage(it, Modifier.fillMaxSize()) }
         attachment?.localPath?.let { AsyncImage(
             File(it),

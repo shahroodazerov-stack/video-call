@@ -4,6 +4,7 @@
     <string name="secure_storage_unavailable_title">Le stockage sécurisé est indisponible</string>
     <string name="secure_storage_unavailable_body">Aether n’a pas pu déverrouiller ses clés protégées par le matériel. Votre compte et vos messages sont toujours sur cet appareil. Déverrouillez votre téléphone et réessayez.</string>
     <string name="secure_storage_retry">Réessayer</string>
+    <string name="open_link_no_app">Aucune application de ce téléphone ne peut ouvrir ceci</string>
     <string name="notification_you">Vous</string>
     <string name="notification_unknown_sender">Utilisateur Aether</string>
     <string name="notification_new_message">Nouveau message</string>

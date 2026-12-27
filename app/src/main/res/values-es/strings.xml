@@ -4,6 +4,7 @@
     <string name="secure_storage_unavailable_title">El almacenamiento seguro no está disponible</string>
     <string name="secure_storage_unavailable_body">Aether no pudo desbloquear sus claves protegidas por hardware. Tu cuenta y tus mensajes siguen en este dispositivo. Desbloquea el teléfono e inténtalo de nuevo.</string>
     <string name="secure_storage_retry">Intentar de nuevo</string>
+    <string name="open_link_no_app">Ninguna aplicación de este teléfono puede abrirlo</string>
     <string name="notification_you">Tú</string>
     <string name="notification_unknown_sender">Usuario de Aether</string>
     <string name="notification_new_message">Mensaje nuevo</string>

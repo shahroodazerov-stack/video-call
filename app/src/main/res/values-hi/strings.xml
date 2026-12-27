@@ -4,6 +4,7 @@
     <string name="secure_storage_unavailable_title">सुरक्षित स्टोरेज उपलब्ध नहीं है</string>
     <string name="secure_storage_unavailable_body">Aether अपनी हार्डवेयर से सुरक्षित कुंजियाँ नहीं खोल सका। आपका खाता और संदेश अब भी इसी डिवाइस पर हैं। फ़ोन अनलॉक करें और फिर कोशिश करें।</string>
     <string name="secure_storage_retry">फिर कोशिश करें</string>
+    <string name="open_link_no_app">इस फ़ोन का कोई ऐप इसे नहीं खोल सकता</string>
     <string name="notification_you">आप</string>
     <string name="notification_unknown_sender">Aether उपयोगकर्ता</string>
     <string name="notification_new_message">नया संदेश</string>

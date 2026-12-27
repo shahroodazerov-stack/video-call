@@ -447,8 +447,11 @@ private fun VideoCircle(message: MessageUiModel, attachment: AttachmentUi, actio
             )
         } else {
             attachment.thumbHash?.let { ThumbHashImage(it, Modifier.fillMaxSize()) }
-            Box(Modifier.fillMaxSize().clickable { actions.onOpenMedia(message, 0) }, contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color.White)
+            Box(
+                Modifier.fillMaxSize().clickable(role = Role.Button) { actions.onOpenMedia(message, 0) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Rounded.PlayArrow, contentDescription = description, tint = Color.White)
             }
         }
     }
