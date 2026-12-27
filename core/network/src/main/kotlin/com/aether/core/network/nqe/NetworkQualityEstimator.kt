@@ -63,11 +63,19 @@ class NetworkQualityEstimator(
         goodput?.takeIf { fresh(measuredAt, now(), config.throughputStaleMillis) }
     }
 
+    private val manual = MutableStateFlow(false)
+    val preferText: StateFlow<Boolean> = manual.asStateFlow()
+
+    /** Session preference only. Never inject a synthetic sample or mark an offline link usable. */
+    fun preferText(enabled: Boolean) {
+        manual.value = enabled
+    }
+
     fun scarce(networkId: Long = metrics.value.link.networkId): Boolean = synchronized(lock) {
         val time = now()
         val slow = (relayBitsPerSecond() ?: Double.MAX_VALUE) < SCARCE_BPS
         val delayed = fresh(lastRttAt, time, config.rttStaleMillis) && (rtt.value ?: 0.0) >= LONG_RTT_MS
-        link.usable && link.networkId == networkId && (slow || delayed)
+        link.usable && link.networkId == networkId && (manual.value || slow || delayed)
     }
 
     /** Count only non-overlapping samples. Idle gaps between submissions never enter the denominator. */

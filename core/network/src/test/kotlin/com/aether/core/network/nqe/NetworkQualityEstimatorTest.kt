@@ -26,6 +26,18 @@ class NetworkQualityEstimatorTest {
     private fun metrics(kbps: Double?, rtt: Double?, loss: Double?, unmetered: Boolean = false) =
         NetworkMetrics(link(unmetered = unmetered), kbps, rtt, loss)
 
+    @Test
+    fun manualPreferenceDoesNotInventSamplesOrReachability() {
+        nqe.preferText(true)
+        assertFalse(nqe.scarce())
+        nqe.onLinkChanged(link())
+        assertTrue(nqe.scarce(1))
+        assertFalse(nqe.scarce(2))
+        assertNull(nqe.relayBitsPerSecond())
+        nqe.preferText(false)
+        assertFalse(nqe.scarce(1))
+    }
+
     @ParameterizedTest(name = "kbps={0} rtt={1} loss={2} unmetered={3} -> {4}")
     @CsvSource(
         "32, 800, 0.25, false, SURVIVAL_2G",

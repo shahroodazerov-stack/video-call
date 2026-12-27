@@ -1,5 +1,7 @@
 <resources>
-    <string name="speech_packs">Offline speech packs</string>
+    <string name="speech_packs">Data use and offline speech packs</string>
+    <string name="prefer_text">Prioritize text in all chats for this session</string>
+    <string name="automatic_data">Text priority is on · Return to automatic</string>
     <string name="pack_instructions">Download on a fast connection. Lock a voice recording and stop to review it. Choose the language, check names and numbers, then edit before sending.</string>
     <string name="pack_add">Download %1$s (%2$s)</string>
     <string name="pack_remove">Remove %1$s (%2$s)</string>
