@@ -1,0 +1,156 @@
+{
+  "version": 1,
+  "layer": "emulator",
+  "base": "f44409cc0233ac4a90f25edcc29d91a4929e07ea",
+  "brief_sha256": "2214515bdab8a2af9b24e7d17492df55911601bec7e9d37ad25e017487559044",
+  "profiles": {
+    "Healthy": {
+      "bps": null,
+      "rtt_ms": null,
+      "loss": 0,
+      "online_s": null,
+      "offline_s": 0,
+      "legs": 1
+    },
+    "Original2G": {
+      "bps": 32000,
+      "rtt_ms": 800,
+      "loss": 0.25,
+      "online_s": 45,
+      "offline_s": 15,
+      "legs": 1
+    },
+    "Severe": {
+      "bps": 8000,
+      "rtt_ms": 1500,
+      "loss": 0.3,
+      "online_s": null,
+      "offline_s": 0,
+      "legs": 1
+    },
+    "Extreme": {
+      "bps": 2000,
+      "rtt_ms": 3000,
+      "loss": 0.35,
+      "online_s": null,
+      "offline_s": 0,
+      "legs": 1
+    },
+    "Clean320": {
+      "bps": 320,
+      "rtt_ms": 5000,
+      "loss": 0,
+      "online_s": null,
+      "offline_s": 0,
+      "legs": 1
+    },
+    "S320": {
+      "bps": 320,
+      "rtt_ms": 5000,
+      "loss": 0.25,
+      "online_s": 45,
+      "offline_s": 15,
+      "legs": 1
+    },
+    "TwoWeak": {
+      "bps": 320,
+      "rtt_ms": 5000,
+      "loss": 0.25,
+      "online_s": 45,
+      "offline_s": 15,
+      "legs": 2
+    },
+    "Short": {
+      "bps": 320,
+      "rtt_ms": 5000,
+      "loss": 0.25,
+      "online_s": 15,
+      "offline_s": 300,
+      "legs": 1
+    },
+    "Experimental": {
+      "bps": 32,
+      "rtt_ms": 10000,
+      "loss": 0.1,
+      "online_s": null,
+      "offline_s": 0,
+      "legs": 1
+    },
+    "Disconnected": {
+      "bps": 0,
+      "rtt_ms": null,
+      "loss": 1,
+      "online_s": 0,
+      "offline_s": 300,
+      "legs": 1
+    }
+  },
+  "queue_ip_bytes": 4096,
+  "loss": "independent per packet each direction after serialization",
+  "blackout": "flush service, queue and propagation",
+  "roles": [
+    "A",
+    "B"
+  ],
+  "fixed_seeds": [
+    32001,
+    32002,
+    32003
+  ],
+  "holdouts_per_role": 1,
+  "offset_s": [
+    3,
+    18,
+    35,
+    50
+  ],
+  "each_direction": {
+    "en": [
+      32,
+      32,
+      64,
+      64,
+      100,
+      100
+    ],
+    "fa": [
+      32,
+      32,
+      64,
+      64,
+      100,
+      100
+    ],
+    "checkin": 4
+  },
+  "limits_ms": {
+    "delivery": 600000,
+    "text_p95": 240000,
+    "checkin_p95": 180000,
+    "receipt": 900000,
+    "cold_pair": 1200000,
+    "cold_receipts_extra": 300000,
+    "urgent": 240000,
+    "backlog20": 1800000,
+    "outage": 300000
+  },
+  "gates": [
+    "calibration",
+    "route_isolation",
+    "warm",
+    "cold",
+    "backlog",
+    "restart",
+    "offline",
+    "healthy",
+    "legacy",
+    "privacy",
+    "media",
+    "transcript",
+    "nearby_off_wan",
+    "nearby_reconcile",
+    "calls",
+    "control",
+    "release"
+  ]
+}
