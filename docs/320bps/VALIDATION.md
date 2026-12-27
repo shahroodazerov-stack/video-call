@@ -39,3 +39,11 @@ The speech controls workflow checks Android catalog hashes before unpacking the 
 ## Test limits
 
 The independent verifier expects SHA-256-addressed artifacts beside the manifest. The diagnostic job alone does not generate all required logs. See tools/320bps/verify.py for the required observation arrays, companion reports, timestamps in milliseconds and IP verdicts in nanoseconds. Host voice tests use FFmpeg with flite, libcodec2 and libopus. Durations include process startup. The file host-clock.json contains the standalone calibration and no app traffic.
+
+## Independent bundle
+
+Run `bash scripts/verify_320.sh bundle INPUT EMPTY_NEW_DIRECTORY`, then `bash scripts/verify_320.sh verify EMPTY_NEW_DIRECTORY/manifest.json`. Keep the directory restricted to the operator because the binary evidence is included. The assembler only publishes a manifest after verification. A failed attempt may leave a partial digest directory.
+
+INPUT contains apk, gateway and harness files and freeze.json with base, candidate, contract, freeze_ms and binaries. Each binary entry is an object with sha256. Subdirectories 0 through 7 each contain the unmodified warm controller artifacts, provenance.json with candidate, contract, binaries, id, profile, seed, draw_ms and endpoints, independent sender.json, recipient.json, gateway_log.json and reopened_log.json, and reports/GATE.json for each gate in contract.json. Each observation log has candidate, run_id and 32 ordered items using LOG_FIELDS in verify.py. Use a common elapsed clock in milliseconds. Controller receipt times are durations while sender log receipt times are absolute offsets on that clock. Do not copy controller values to fabricate independent logs.
+
+The numeric gateway diagnostic suppresses system resolver replies and cannot qualify. The regular matrix retains DNS and does not use the diagnostic setting. The separate backlog job includes a five-minute outage, 20 ordinary messages, an attachment, a check-in, process death and recovery. The matrix by itself still lacks independent gateway observations, full route proofs and all companion reports.

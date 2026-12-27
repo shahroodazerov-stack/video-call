@@ -14,6 +14,7 @@ case "${1:-}" in
       [[ "$(adb -s "$phone" shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]] || exit 2
     done
     bash scripts/run_two_phones.sh emulator-5554 emulator-5556 ;;
+  bundle) python3 tools/320bps/bundle.py "$2" "$3" "$(git rev-parse HEAD)" ;;
   verify) python3 tools/320bps/verify.py "$2" "$(git rev-parse HEAD)" ;;
-  *) echo "usage: bash scripts/verify_320.sh doctor|quick|calibrate|voice|paired|score|verify [manifest.json]" >&2; exit 2 ;;
+  *) echo "usage: bash scripts/verify_320.sh doctor|quick|calibrate|voice|paired|score|bundle|verify [manifest.json]" >&2; exit 2 ;;
 esac

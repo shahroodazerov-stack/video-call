@@ -56,26 +56,84 @@
     },
     {
       "run_id": 52148505835,
-      "result": "running",
-      "scope": "scoped queue"
+      "result": "timeout first commit",
+      "scope": "scoped queue",
+      "sha": "2587dc26a1af3259f7b9013e81f7a0dbdadd999d",
+      "limit_ms": 600000,
+      "latency_ms": null,
+      "artifact": 17992896891,
+      "archive": "sha256:3763b7a8c4a421d7872a1437e504b69a71f581e2f83c27355d80dcf05a34d4c2",
+      "ip_trace": "3560e1c6f9e5bc5088dd0dae005683ac99ac0e7145ed571fc14dc18c1107a043",
+      "offered": {
+        "up": 46736,
+        "down": 40677
+      },
+      "delivered_ip": {
+        "up": 11605,
+        "down": 8234
+      },
+      "packets": 935
     },
     {
       "run_id": 52149446403,
       "sha": "db5d226028a0863e0edaf56b148fa8f023219ff9",
-      "result": "running",
-      "scope": "warm live transport required"
+      "result": "kernel queue unexpected event",
+      "scope": "warm live transport required",
+      "artifact": 17992479292,
+      "archive": "sha256:0dbd831751ddcda21075e34cb98b9912fa8abb1c40232950711b6074adc59475",
+      "packets": 469,
+      "ip_trace": "9e08121960f71dc24ff196d4e4968656770d7bc52e215b0ffcb7ab5cfb1e7d61"
     },
     {
       "run_id": 52149899312,
       "sha": "0a2a200361f7924fbcdd7e99d16a5c8acaa70106",
-      "result": "running",
-      "scope": "attempt recording"
+      "result": "timeout first commit",
+      "scope": "attempt recording",
+      "limit_ms": 600000,
+      "latency_ms": null,
+      "artifact": 17993476972,
+      "archive": "sha256:7ecc446911ad320e4e5684885e4e9092140c947f297c0e1584fa723fac9ce605",
+      "packets": 1498,
+      "ip_trace": "0f08b7379c53766f64bfb20adf504f38d491021a6eafd377c831c3fa13ffbcc8",
+      "offline_replay": "pass",
+      "binaries_sha256": [
+        "beee8be9c5c8bc4f59ec61f618f6f8b5d3c137ff5f067192a88a09c4407aadf0  app/build/outputs/apk/debug/app-debug.apk",
+        "2704f1ca021051fcc8bb641f05a7bdf39e9ae9064caa1e3fd5eb675949f7274d  app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk",
+        "88189ae2b2ee1c7df1cefcf2f39baba7e2386190e0fb3b7a9223d89056d6a8f5  backend-rs/target/release/aether-server"
+      ],
+      "bytes": {
+        "up": {
+          "delivered": 11800,
+          "random": 3702,
+          "blackout": 62376,
+          "overflow": 12371,
+          "cancelled": 696
+        },
+        "down": {
+          "delivered": 9706,
+          "random": 4166,
+          "blackout": 26034,
+          "overflow": 3854
+        }
+      }
     },
     {
       "run_id": 52150745841,
       "sha": "013c4622471b7a4c74d2027fb599496893a769fb",
       "result": "running",
       "scope": "direct chat launch and prepared composer"
+    },
+    {
+      "run_id": 52151476846,
+      "sha": "caadeb67a9b86afa9bca7471bbff3c82d7790561",
+      "result": "running",
+      "scope": "paired after adding separate outage suite"
+    },
+    {
+      "run_id": 52151928931,
+      "sha": "45e05c800b7e926b34edcead929e2e392ba1d675",
+      "result": "running",
+      "scope": "numeric only, nonqualifying"
     }
   ],
   "speech": [
@@ -209,7 +267,7 @@
         42501783761
       ]
     ],
-    "quick_tests": 10
+    "quick_tests": 11
   },
   "qualified_runs": 0,
   "scored_count": 0,
@@ -231,7 +289,7 @@
     },
     "android": "ktlint and detekt failures, Robolectric Maven HTTP 429"
   },
-  "working_head": "013c4622471b7a4c74d2027fb599496893a769fb",
+  "working_head": "45e05c800b7e926b34edcead929e2e392ba1d675",
   "regression_retry": {
     "run_id": 52149718016,
     "sha": "253242c439056c27eeefa348b7f2e2c510ed4a76",

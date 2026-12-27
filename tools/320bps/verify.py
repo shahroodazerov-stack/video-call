@@ -151,6 +151,12 @@ def evidence(directory, entry):
 
 def qualify(data, candidate, directory):
     scores = audit(data, candidate)
+    require(len({r['id'] for r in data['runs']})==8, 'duplicate run')
+    require(len({r['seed'] for r in data['runs'][3::4]})==2, 'reused holdout')
+    require(len({item['expected'] for r in data['runs'] for item in r['items']})==256, 'reused fixture')
+    for run in data['runs']:
+        for item in run['items']:
+            require(item['send_ms']<=item['gateway_ms']<=item['commit_ms'], 'gateway timeline')
     for name in ('apk', 'gateway', 'harness'):
         evidence(directory, data[name])
     for i, run in enumerate(data['runs']):

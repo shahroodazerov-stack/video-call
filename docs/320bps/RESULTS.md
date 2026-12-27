@@ -20,6 +20,22 @@ Wall timer calibration emitted both 400-byte packets after 12.5 seconds and both
 
 [Regressions](https://github.com/shahroodazerov-stack/video-call/actions/runs/52147205373) recorded 357 Rust passes, three ignored, successful clippy and formatting, Go vet and race tests, and a 193.92-second Go 2G smoke test. Android static checks failed and Robolectric downloads returned HTTP 429. [Retry](https://github.com/shahroodazerov-stack/video-call/actions/runs/52149718016) ran after decomposing mesh routing and pack guards and selecting the canonical Maven Central endpoint.
 
+## Impaired diagnostics
+
+[Attempt 52148505835](https://github.com/shahroodazerov-stack/video-call/actions/runs/52148505835) timed out waiting 600 seconds for item zero. It recorded 935 packet events. [Attempt 52149446403](https://github.com/shahroodazerov-stack/video-call/actions/runs/52149446403) aborted on an unexpected kernel event. Neither contributes a successful observation.
+
+[Attempt 52149899312](https://github.com/shahroodazerov-stack/video-call/actions/runs/52149899312) required a live relay and timed out on the first recipient commit. The independent trace replay accepted 1,498 events. The sender was given the first 32-character English draft at 3,000 ms. No item qualified. The counts below include system resolver traffic. They cannot be attributed solely to the app.
+
+| IP bytes by verdict | Up | Down |
+|---|---:|---:|
+| Delivered by shaper | 11800 | 9706 |
+| Random loss | 3702 | 4166 |
+| Blackout | 62376 | 26034 |
+| Overflow | 12371 | 3854 |
+| Local cancellation | 696 | 0 |
+
+See runs.json for binary and evidence digests. Artifact 17993476972 contains the redacted trace. A successful trace replay only checks the impairment. No message delivery follows from it.
+
 ## Open
 
 The diagnostic must establish that the production app delivers visible messages under impairment. Complete the eight warm runs, two cold runs, companion cases and release checks before claiming software qualification.

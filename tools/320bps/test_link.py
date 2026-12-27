@@ -174,3 +174,16 @@ class Incomplete(unittest.TestCase):
             self.assertEqual(len(report['missing']),32)
             self.assertIsNone(report['missing'][0]['latency_ms'])
             self.assertEqual(report['incomplete_latency'],'infinite')
+
+    def test_bundle_does_not_publish_partial_input(self):
+        from bundle import assemble
+        import tempfile
+        from pathlib import Path
+        import json
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            dest = root/'new'
+            (root/'freeze.json').write_text(json.dumps(dict(candidate='a'*40,base=C['base'],contract=DIGEST)))
+            with self.assertRaises(FileNotFoundError):
+                assemble(root,dest,'a'*40)
+            self.assertFalse((dest/'manifest.json').exists())
