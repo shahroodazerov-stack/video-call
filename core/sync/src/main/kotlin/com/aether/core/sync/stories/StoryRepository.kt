@@ -8,6 +8,7 @@ import com.aether.core.common.time.Clock
 import com.aether.core.database.DatabaseTransactionRunner
 import com.aether.core.database.dao.StoryDao
 import com.aether.core.database.dao.UserDao
+import com.aether.core.database.entity.OutboxEntity
 import com.aether.core.database.entity.StoryEntity
 import com.aether.core.database.entity.StoryViewEntity
 import com.aether.core.database.model.AudienceListType
@@ -176,11 +177,13 @@ class StoryRepository(
         )
         withContext(dispatchers.io) {
             transaction {
+                // The author may have deleted the story while its media was uploading: never bring it back.
+                if (stories.get(id) == null) return@transaction false
                 stories.upsert(uploaded.copy(transferState = TransferState.UPLOADED))
                 outbox.enqueue(entry)
+                true
             }
         }
-        true
     }
 
     /**
@@ -196,32 +199,37 @@ class StoryRepository(
     suspend fun delete(id: Ulid) {
         val story = withContext(dispatchers.io) { stories.get(id) } ?: return
         require(story.isOutgoing) { "only the author deletes a story" }
-        val selfId = self()
-        val wasSent = story.transferState == TransferState.UPLOADED
+        val deletion = if (story.expiresAt.isAfter(now())) deletionOf(story) else null
+        // Read the state and delete in one transaction, so a publication finishing right now cannot slip between.
         withContext(dispatchers.io) {
-            stories.delete(id)
+            transaction {
+                val wasSent = stories.get(id)?.transferState == TransferState.UPLOADED
+                stories.delete(id)
+                if (wasSent && deletion != null) outbox.enqueue(deletion)
+            }
             deleteFiles(story)
         }
-        if (!wasSent || !story.expiresAt.isAfter(now())) return
+    }
+
+    private suspend fun deletionOf(story: StoryEntity): OutboxEntity {
+        val selfId = self()
         val content = content {
             this.story = storyFrame {
-                storyId = id.toByteString()
+                storyId = story.id.toByteString()
                 author = Ulid.parse(selfId).toByteString()
                 createdAt = story.createdAt.toEpochMilli()
                 deleted = true
             }
             sentAt = clock.nowMillis()
         }
-        outbox.enqueue(
-            outbox.newOperation(
-                kind = OutboxKind.STORY,
-                chatId = null,
-                targetMessageId = null,
-                recipients = audiences.recipients(story.audience, selfId),
-                content = content.toByteArray(),
-                senderKeyDistribution = distributions.distribution(story.audience),
-                expiresAt = story.expiresAt,
-            ),
+        return outbox.newOperation(
+            kind = OutboxKind.STORY,
+            chatId = null,
+            targetMessageId = null,
+            recipients = audiences.recipients(story.audience, selfId),
+            content = content.toByteArray(),
+            senderKeyDistribution = distributions.distribution(story.audience),
+            expiresAt = story.expiresAt,
         )
     }
 
@@ -285,7 +293,7 @@ class StoryRepository(
 
     /**
      * Marks a received story seen (first time only) and, if our read-receipt privacy rule allows it, sends the author a
-     * view receipt with an optional [reaction]. Our other devices learn it through the self-sync copy.
+     * view receipt. A [reaction] is always sent. Our other devices learn it through the self-sync copy.
      */
     suspend fun markViewed(id: Ulid, reaction: String? = null): Boolean {
         val story = withContext(dispatchers.io) { stories.get(id) } ?: return false
@@ -295,7 +303,8 @@ class StoryRepository(
         if (!first && reaction == null) return false
         val author = Ulid.parseOrNull(story.authorUserId) ?: return first
         val isContact = withContext(dispatchers.io) { users.get(story.authorUserId)?.isContact == true }
-        val receipt = privacy.allowsViewReceiptTo(story.authorUserId, isContact)
+        // A reaction is something the viewer chose to send, so it reaches the author even with view receipts off.
+        val receipt = reaction != null || privacy.allowsViewReceiptTo(story.authorUserId, isContact)
         val content = content {
             storyView = storyView {
                 storyId = id.toByteString()
@@ -319,6 +328,9 @@ class StoryRepository(
         )
         return first
     }
+
+    /** How many own stories still wait to be published. */
+    fun observeUnpublishedCount(): Flow<Int> = stories.observeUnpublishedCount(now())
 
     /** Who viewed one of our stories (newest first). */
     fun observeViews(id: Ulid): Flow<List<StoryViewEntity>> = stories.observeViews(id)
