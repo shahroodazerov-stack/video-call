@@ -125,6 +125,7 @@ class ConversationViewModel @Inject constructor(
     private val emojiCatalog = MutableStateFlow<EmojiCatalog?>(null)
     private val effects = Channel<ConversationEffect>(Channel.BUFFERED)
     private var typingJob: Job? = null
+    private var draftBeforeEdit: Pair<String, ReplyPreviewUi?>? = null
     private var highlightJob: Job? = null
 
     val effect: Flow<ConversationEffect> = effects.receiveAsFlow()
@@ -458,7 +459,7 @@ class ConversationViewModel @Inject constructor(
 
     override fun startReply(message: MessageUiModel) {
         if (message.isRevoked) return
-        editing.value = null
+        if (editing.value != null) leaveEdit()
         replyTo.value = ReplyPreviewUi(
             messageId = message.id,
             authorId = message.senderId,
@@ -510,14 +511,21 @@ class ConversationViewModel @Inject constructor(
             effects.trySend(ConversationEffect.ShowMessage(R.string.chat_edit_window_expired))
             return
         }
+        if (editing.value == null) draftBeforeEdit = composerText.value to replyTo.value
         replyTo.value = null
         editing.value = EditingUi(message.id, message.body.orEmpty())
         composerText.value = message.body.orEmpty()
     }
 
-    override fun cancelEdit() {
+    override fun cancelEdit() = leaveEdit()
+
+    /** Puts back what was being written before [startEdit] took over the composer. */
+    private fun leaveEdit() {
+        val (text, reply) = draftBeforeEdit ?: ("" to null)
+        draftBeforeEdit = null
         editing.value = null
-        composerText.value = ""
+        composerText.value = text
+        replyTo.value = reply
     }
 
     /** Send (or save the edit) of the composer text; [scheduleAt]/[silent]/[viewOnce] come from the long-press Send menu. */
@@ -553,8 +561,7 @@ class ConversationViewModel @Inject constructor(
                 val error = if (result == EditResult.WINDOW_EXPIRED) R.string.chat_edit_window_expired else R.string.chat_edit_failed
                 effects.send(ConversationEffect.ShowMessage(error))
             }
-            editing.value = null
-            composerText.value = ""
+            leaveEdit()
         }
     }
 

@@ -251,6 +251,18 @@ class ConversationViewModelTest {
     }
 
     @Test
+    fun `editing gives back what was being written`() = runTest {
+        val vm = viewModel()
+        vm.startReply(message(3))
+        vm.onTextChange("half a thought")
+        vm.startEdit(message(1, outgoing = true, canEdit = true, body = "old"))
+        vm.cancelEdit()
+        advanceUntilIdle()
+        assertEquals("half a thought", vm.uiState.value.composer.text)
+        assertEquals(ulid(3).toString(), vm.uiState.value.composer.replyTo?.messageId)
+    }
+
+    @Test
     fun `a message request holds sends and is accepted, or blocked and closed`() = runTest {
         snapshot.value = ChatSnapshot(chatEntity.copy(isRequest = true), alice.copy(isContact = false), null, 2)
         val vm = viewModel()

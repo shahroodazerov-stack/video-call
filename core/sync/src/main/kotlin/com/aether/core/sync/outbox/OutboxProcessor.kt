@@ -20,6 +20,7 @@ import com.aether.core.proto.WireIds.toByteString
 import com.aether.core.proto.WireIds.toUlidOrNull
 import com.aether.core.proto.wire.AckBatch
 import com.aether.core.proto.wire.ClientFrame
+import com.aether.core.proto.wire.Content
 import com.aether.core.proto.wire.ServerError
 import com.aether.core.proto.wire.ServerFrame
 import com.aether.core.proto.wire.ackBatch
@@ -207,6 +208,39 @@ class OutboxProcessor(
         val inserted = withContext(dispatchers.io) { outbox.enqueueIfAbsent(entry) }
         if (inserted) wake()
         return inserted
+    }
+
+    /**
+     * Takes back a message that is being deleted for everyone: its queued send is dropped, so it is not retried after
+     * the delete. Returns `true` if it never left this device, when there is nothing to tell the recipients. Call it
+     * inside the transaction that deletes the message.
+     */
+    suspend fun withdraw(messageId: Ulid): Boolean {
+        val unsent = neverSent(messageId)
+        outbox.cancel(messageId, OutboxKind.MESSAGE)
+        return unsent
+    }
+
+    /**
+     * Puts an edit into the message's queued send, so a send or retry still to come carries the new text even if it
+     * arrives after the edit operation. Returns `true` if the message never left this device. Call it inside the
+     * transaction that applies the edit.
+     */
+    suspend fun amend(messageId: Ulid, text: String): Boolean {
+        val unsent = neverSent(messageId)
+        outbox.forMessage(messageId, OutboxKind.MESSAGE).forEach { row ->
+            val envelope = decode(row) as? OutboxPayload.Envelope ?: return@forEach
+            val content = Content.parseFrom(envelope.content).toBuilder().setText(text).build().toByteArray()
+            outbox.setPayload(row.id, OutboxPayload.encode(envelope.withContent(content)).toImmutableBytes(), now())
+        }
+        return unsent
+    }
+
+    private suspend fun neverSent(messageId: Ulid): Boolean {
+        val message = messages.get(messageId) ?: return false
+        return message.isOutgoing &&
+            (message.status == MessageStatus.QUEUED || message.status == MessageStatus.FAILED) &&
+            outbox.forMessage(messageId, OutboxKind.MESSAGE).all { it.attempts == 0 }
     }
 
     /** Queues end-to-end receipts; they wait out the current P2 batching window so a burst merges into one frame. */

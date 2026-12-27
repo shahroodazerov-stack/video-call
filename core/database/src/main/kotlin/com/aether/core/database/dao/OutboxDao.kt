@@ -7,6 +7,7 @@ import androidx.room.Query
 import androidx.room.Transaction
 import com.aether.core.common.id.Ulid
 import com.aether.core.database.entity.OutboxEntity
+import com.aether.core.database.model.ImmutableBytes
 import com.aether.core.database.model.OutboxKind
 import com.aether.core.database.model.OutboxState
 import java.time.Instant
@@ -82,6 +83,13 @@ abstract class OutboxDao {
 
     @Query("SELECT * FROM outbox WHERE chat_id = :chatId ORDER BY id ASC")
     abstract fun observeForChat(chatId: Ulid): Flow<List<OutboxEntity>>
+
+    /** The queued operations of one [kind] that carry or act on [messageId]. */
+    @Query("SELECT * FROM outbox WHERE target_message_id = :messageId AND kind = :kind")
+    abstract suspend fun forMessage(messageId: Ulid, kind: OutboxKind): List<OutboxEntity>
+
+    @Query("UPDATE outbox SET payload = :payload, updated_at = :at WHERE id = :id")
+    abstract suspend fun setPayload(id: Ulid, payload: ImmutableBytes, at: Instant): Int
 
     /** Cancels queued operations for a message (e.g. a scheduled send deleted from the tray). */
     @Query("DELETE FROM outbox WHERE target_message_id = :messageId AND kind = :kind AND state != 2")

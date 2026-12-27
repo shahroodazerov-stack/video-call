@@ -8,6 +8,7 @@ import com.aether.core.database.dao.PinDao
 import com.aether.core.database.dao.ReactionDao
 import com.aether.core.database.entity.PinnedMessageEntity
 import com.aether.core.database.entity.ReactionEntity
+import com.aether.core.database.model.MessageStatus
 import com.aether.core.database.model.OutboxKind
 import com.aether.core.proto.WireIds.toByteString
 import com.aether.core.proto.wire.content
@@ -77,7 +78,9 @@ class LocalOperations(
         }
         return transaction {
             val applied = messages.applyEdit(messageId, newText, at(stamp), stamp)
-            if (applied) queue(OutboxKind.EDIT, chatId, messageId, recipients, body.toByteArray(), id, groupId)
+            if (applied && !outbox.amend(messageId, newText)) {
+                queue(OutboxKind.EDIT, chatId, messageId, recipients, body.toByteArray(), id, groupId)
+            }
             applied
         }.also { outbox.wake() }
     }
@@ -94,8 +97,11 @@ class LocalOperations(
                     byAdmin = !current.isOutgoing
                 }
             }
+            val unsent = outbox.withdraw(messageId)
             messages.revoke(messageId, at(stamp), stamp, byAdmin = !current.isOutgoing)
-            queue(OutboxKind.REVOKE, chatId, messageId, recipients, body.toByteArray(), id, groupId)
+            val stuckTick = current.isOutgoing && current.status in UNSENT_LOOKING
+            if (stuckTick) messages.setStatus(messageId, MessageStatus.SENT)
+            if (!unsent) queue(OutboxKind.REVOKE, chatId, messageId, recipients, body.toByteArray(), id, groupId)
             true
         }.also { outbox.wake() }
     }
@@ -165,6 +171,11 @@ class LocalOperations(
         groupId: Ulid?,
     ) {
         outbox.enqueue(outbox.newOperation(kind, chatId, target, recipients, body, groupId = groupId, operationId = id))
+    }
+
+    private companion object {
+        /** A deleted bubble must not keep a queued clock or a failed mark: there is nothing left to send or retry. */
+        val UNSENT_LOOKING = setOf(MessageStatus.QUEUED, MessageStatus.SENDING, MessageStatus.FAILED)
     }
 
     private fun at(stamp: Long): Instant = Instant.ofEpochMilli(HybridLogicalClock.physicalMillis(stamp))

@@ -100,6 +100,35 @@ class MessageRepositoryTest {
     }
 
     @Test
+    fun deletingAMessageThatNeverLeftSendsNothing(): Unit = runBlocking {
+        seed()
+        val sent = repo.send(chat.id, OutgoingContent.Text("wrong chat"))
+        assertTrue(repo.revoke(chat.id, sent.messageId))
+        assertTrue(rows().isEmpty())
+        val stored = h.db.messageDao().get(sent.messageId)!!
+        assertTrue(stored.isRevoked)
+        assertEquals(MessageStatus.SENT, stored.status)
+    }
+
+    @Test
+    fun deletingAMessageWaitingToRetrySendsOnlyTheDelete(): Unit = runBlocking {
+        seed()
+        val sent = repo.send(chat.id, OutgoingContent.Text("oops"))
+        h.db.outboxDao().claim(h.fx.now(), 10)
+        h.db.outboxDao().scheduleRetry(sent.messageId, h.fx.now(), "IO", h.fx.now())
+        assertTrue(repo.revoke(chat.id, sent.messageId))
+        assertEquals(listOf(OutboxKind.REVOKE), rows().map { it.kind })
+    }
+
+    @Test
+    fun editingAMessageThatNeverLeftChangesWhatIsSent(): Unit = runBlocking {
+        seed()
+        val sent = repo.send(chat.id, OutgoingContent.Text("helo"))
+        assertEquals(EditResult.APPLIED, repo.edit(chat.id, sent.messageId, "hello"))
+        assertEquals("hello", contentOf(rows().single()).text)
+    }
+
+    @Test
     fun silentSendFlagsBothEnvelopeAndContent(): Unit = runBlocking {
         seed()
         repo.send(chat.id, OutgoingContent.Text("shh"), SendOptions(silent = true))
@@ -133,6 +162,7 @@ class MessageRepositoryTest {
     fun editWithinTheWindowKeepsALocalAuditTrailAndQueuesAnEdit(): Unit = runBlocking {
         seed()
         val id = repo.send(chat.id, OutgoingContent.Text("first")).messageId
+        h.db.messageDao().advanceDeliveryStatus(id, MessageStatus.SENT)
         assertEquals(EditResult.APPLIED, repo.edit(chat.id, id, "second"))
         assertEquals(EditResult.UNCHANGED, repo.edit(chat.id, id, "second"))
         assertEquals("second", h.db.messageDao().get(id)!!.body)
@@ -153,6 +183,7 @@ class MessageRepositoryTest {
         val file = File(dir, "photo.webp").apply { writeBytes(ByteArray(4096) { 7 }) }
         val id = repo.send(chat.id, OutgoingContent.Text("oops")).messageId
         h.db.messageDao().upsertAttachments(listOf(h.attachmentFor(id, file.path)))
+        h.db.messageDao().advanceDeliveryStatus(id, MessageStatus.SENT)
 
         assertTrue(repo.revoke(chat.id, id))
         val tombstone = h.db.messageDao().getWithRelations(id)!!
