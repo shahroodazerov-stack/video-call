@@ -356,6 +356,44 @@ class OutboxProcessorTest {
 
     /** Found with two phones: a background flush replaced half way left the reply "sending" until the next app start. */
     @Test
+    fun receiptCanLeaveWhileScarceTextWaitsForItsAck() = runBlocking {
+        val sending = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val acknowledged = CompletableDeferred<Unit>()
+        val queue = OutboxProcessor(
+            transaction = TestTransactions(db),
+            outbox = db.outboxDao(),
+            messages = db.messageDao(),
+            hlc = HybridLogicalClock(clock),
+            sealer = PassThroughSealer(),
+            transport = { _, frame ->
+                if (frame.hasAck()) {
+                    acknowledged.complete(Unit)
+                    serverFrame { }
+                } else {
+                    sending.complete(Unit)
+                    release.await()
+                    respond(frame)
+                }
+            },
+            clock = clock,
+            dispatchers = SingleAetherDispatchers(Dispatchers.Unconfined),
+            scarce = { true },
+        )
+        val chat = newChat()
+        val message = fx.outgoing(chat.id, "outgoing")
+        queue.enqueueMessage(message, listOf(Fixtures.PEER), "outgoing".toByteArray())
+        val flush = async(Dispatchers.Default) { queue.drain() }
+        withTimeout(5_000) { sending.await() }
+        queue.enqueueReceipt(AckBatch.Kind.READ, chat.id, Ulid.parse(Fixtures.PEER), listOf(fx.ulids.next()))
+        withTimeout(5_000) { acknowledged.await() }
+        assertTrue(!flush.isCompleted)
+        release.complete(Unit)
+        assertEquals(2, flush.await())
+        assertEquals(0, db.outboxDao().observePendingCount().first())
+    }
+
+    @Test
     fun aFlushStoppedHalfWayLeavesItsMessageForTheNextPass() = runBlocking {
         val sending = CompletableDeferred<Unit>()
         var stuck = true

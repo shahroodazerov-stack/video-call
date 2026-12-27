@@ -13,7 +13,7 @@ env:
 
 jobs:
   two-phones:
-    name: AOSP text pilot with pending-reply heartbeat budget
+    name: AOSP text pilot with one independent receipt
     runs-on: ubuntu-latest
     timeout-minutes: 100
     steps:

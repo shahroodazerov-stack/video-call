@@ -14,7 +14,8 @@ fun interface OutboxTransport {
 class SchedulerOutboxTransport(private val scheduler: PriorityFrameScheduler) : OutboxTransport {
     override suspend fun send(priority: OutboxPriority, frame: ClientFrame): ServerFrame = when (priority) {
         OutboxPriority.P0_CALL_SIGNALING -> scheduler.signal(frame)
-        OutboxPriority.P1_TEXT_MESSAGES, OutboxPriority.P2_RECEIPTS_AND_PRESENCE -> scheduler.send(frame)
+        OutboxPriority.P1_TEXT_MESSAGES -> scheduler.send(frame)
+        OutboxPriority.P2_RECEIPTS_AND_PRESENCE -> scheduler.sendReceipt(frame)
         OutboxPriority.P3_MEDIA_AND_BACKUP -> scheduler.sendBulk(frame)
     }
 }

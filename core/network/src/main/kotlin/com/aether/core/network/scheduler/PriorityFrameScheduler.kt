@@ -129,6 +129,10 @@ class PriorityFrameScheduler(
         }
     }
 
+    /** A durable receipt already has a bounded outbox owner. It must not wait behind an unacknowledged text. */
+    suspend fun sendReceipt(frame: ClientFrame): ServerFrame =
+        if (scarce() && frame.hasAck()) sink.request(frame) else send(frame)
+
     /** P2: records receipts for [messageIds] (16-byte ULIDs); duplicates within a batch collapse. */
     fun receipt(kind: AckBatch.Kind, chatId: ByteString, senderUser: ByteString, messageIds: Collection<ByteString>) {
         if (messageIds.isEmpty()) return

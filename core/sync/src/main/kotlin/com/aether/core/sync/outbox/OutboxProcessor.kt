@@ -44,6 +44,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -113,6 +114,7 @@ class OutboxProcessor(
     private val discoverDevices: suspend (userId: String, count: Int) -> List<DeviceAddress> = { _, _ -> emptyList() },
 ) {
     private val wake = Channel<Unit>(Channel.CONFLATED)
+    private val receiptWake = Channel<Unit>(Channel.CONFLATED)
     private val drainLock = Mutex()
     private val _sessionsNeeded =
         MutableSharedFlow<List<DeviceAddress>>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
@@ -260,7 +262,7 @@ class OutboxProcessor(
             target = sorted.first(),
             payload = OutboxPayload.Receipt(kind.number, chatId, senderUser, sorted),
             idempotencyKey = "rcpt:${kind.number}:$chatId:${sorted.first()}:${sorted.last()}:${sorted.size}",
-            notBefore = Instant.ofEpochMilli(clock.nowMillis() + receiptDelayMillis()),
+            notBefore = Instant.ofEpochMilli(clock.nowMillis() + if (scarce()) 0L else receiptDelayMillis()),
         )
         return enqueue(entry)
     }
@@ -297,6 +299,7 @@ class OutboxProcessor(
     /** Signals that rows may be ready (new row, link regained, session established). */
     fun wake() {
         wake.trySend(Unit)
+        receiptWake.trySend(Unit)
     }
 
     /** Link regained: retry everything now rather than waiting out backoff. */
@@ -339,7 +342,7 @@ class OutboxProcessor(
         try {
             var batch = claim()
             while (batch.isNotEmpty()) {
-                completed += process(batch)
+                completed += processWithReceipt(batch)
                 batch = claim()
             }
         } catch (e: Exception) {
@@ -402,6 +405,35 @@ class OutboxProcessor(
 
     /** One sealing unit: a single row, or a run of rows merged into a burst envelope. `null` payload = corrupt row. */
     private class SealUnit(val members: List<OutboxEntity>, val payload: OutboxPayload?)
+
+    /** One extra durable receipt, never a second text. Both children finish before drain releases its lock. */
+    private suspend fun processWithReceipt(batch: List<OutboxEntity>): Int = coroutineScope {
+        if (batch.size != 1 || !scarce() || isReceipt(batch.single())) return@coroutineScope process(batch)
+        val sending = async(start = CoroutineStart.UNDISPATCHED) { process(batch) }
+        var completed = 0
+        while (!sending.isCompleted && linkUp()) {
+            val receipt = claimReceipt()
+            if (receipt != null) {
+                completed = process(listOf(receipt))
+                break
+            }
+            select<Unit> {
+                sending.onAwait { }
+                receiptWake.onReceive { }
+            }
+        }
+        sending.await() + completed
+    }
+
+    private fun isReceipt(row: OutboxEntity): Boolean =
+        row.kind == OutboxKind.DELIVERY_RECEIPT || row.kind == OutboxKind.READ_RECEIPT
+
+    private suspend fun claimReceipt(): OutboxEntity? = withContext(dispatchers.io) {
+        val time = now()
+        val row = outbox.ready(time, config.batchSize).firstOrNull(::isReceipt) ?: return@withContext null
+        if (outbox.reserveLocal(row.id, row.payload, time) == 0) return@withContext null
+        outbox.get(row.id)
+    }
 
     private suspend fun process(batch: List<OutboxEntity>): Int {
         val prepared = units(batch).map { prepare(it) }
