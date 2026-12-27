@@ -1,0 +1,149 @@
+{
+  "scope": "software-only",
+  "status": "in_progress",
+  "base": "f44409cc0233ac4a90f25edcc29d91a4929e07ea",
+  "contract_sha256": "834095651d62ae2ceffaedcbc403836bd2ecc6a22a4b4ac5fd403be6bb00ed97",
+  "control": {
+    "trigger": "cbf699075a116fba210ef67f0e2185797b22a123",
+    "run_id": 52143858368,
+    "job": 161238823207,
+    "result": "pass",
+    "layer": "existing debug emulator suite",
+    "gateway": "aether-server release locked",
+    "isolated_frame_bytes": {
+      "min": 160,
+      "median": 174,
+      "max": 190
+    },
+    "burst5_bytes": 407
+  },
+  "candidate_attempts": [
+    {
+      "sha": "2760cfed54534873f6bfdb5d5906a3e18513dec8",
+      "run_id": 52145197600,
+      "result": "build_failure",
+      "reason": "androidTest compared String to Ulid"
+    },
+    {
+      "sha": "8ba2a0ba35f1e1f3ef986a43ee3ef1da2c194205",
+      "run_id": 52145494940,
+      "rust_core_passed": 23,
+      "project_edges": 79,
+      "result": "build_failure",
+      "reason": "same androidTest type error"
+    },
+    {
+      "sha": "1ea4c3710cbf1d1b9803fc5777b36228d79cdcfc",
+      "run_id": 52146554200,
+      "result": "started"
+    },
+    {
+      "sha": "92c793b7aa4f69e764e98980e3b6f70509be5d0d",
+      "run_id": 52146715316,
+      "result": "started"
+    }
+  ],
+  "speech": [
+    {
+      "sha": "adbdc06a7ac712605be27ee857239654eee16c41",
+      "run_id": 52146136768,
+      "result": "host_source_package_layout_failure"
+    },
+    {
+      "sha": "0f14878f537051959f02c7fabb2886446ace66f7",
+      "run_id": 52146322191,
+      "result": "pass",
+      "upstream_codec2": "06d4c11e699b0351765f10398abb4f663a984f36",
+      "targets": [
+        "x86_64",
+        "arm64-v8a",
+        "armeabi-v7a"
+      ],
+      "host_jni": "pass",
+      "voice_models": [
+        "vosk-model-small-fa-0.42",
+        "vosk-model-small-en-us-0.15"
+      ]
+    }
+  ],
+  "host": {
+    "toolchain": "FFmpeg 7.1.5, libcodec2 1.2.0-3, Linux x86_64",
+    "synthetic_english": [
+      {
+        "mode": "700C",
+        "bytes": 1000,
+        "samples": 80000,
+        "encode_ms": 245.074828,
+        "decode_ms": 166.302317,
+        "ideal_seconds": 25,
+        "checkpoints": {
+          "256": 4,
+          "512": 2,
+          "1024": 1,
+          "4096": 1,
+          "65536": 1
+        }
+      },
+      {
+        "mode": "1300",
+        "bytes": 1750,
+        "samples": 80000,
+        "encode_ms": 191.856497,
+        "decode_ms": 175.962783,
+        "ideal_seconds": 43.75,
+        "checkpoints": {
+          "256": 7,
+          "512": 4,
+          "1024": 2,
+          "4096": 1,
+          "65536": 1
+        }
+      },
+      {
+        "mode": "opus",
+        "bytes": 6736,
+        "samples": 80000,
+        "encode_ms": 312.22606,
+        "decode_ms": 194.880653,
+        "ideal_seconds": 168.4,
+        "checkpoints": {
+          "256": 27,
+          "512": 14,
+          "1024": 7,
+          "4096": 2,
+          "65536": 1
+        }
+      }
+    ],
+    "clock_calibration_ns": [
+      [
+        "up",
+        400,
+        12500203505,
+        12503896878
+      ],
+      [
+        "down",
+        400,
+        12500290475,
+        12503981019
+      ],
+      [
+        "up",
+        1200,
+        42500203505,
+        42501734946
+      ],
+      [
+        "down",
+        1200,
+        42500290475,
+        42501783761
+      ]
+    ],
+    "quick_tests": 8
+  },
+  "qualified_runs": 0,
+  "scored_count": 0,
+  "required_count": 256
+}
