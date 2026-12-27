@@ -387,7 +387,12 @@ class RelayClient(
         )
         heartbeat = HeartbeatController(
             env = object : HeartbeatEnvironment {
-                override fun baseInterval() = HeartbeatPolicy.baseInterval(estimator.profile.value, link.transport, doze.dozing.value)
+                override fun baseInterval(): Long {
+                    val base = HeartbeatPolicy.baseInterval(estimator.profile.value, link.transport, doze.dozing.value)
+                    val rtt = estimator.metrics.value.rttMillis?.toLong() ?: 0L
+                    return HeartbeatPolicy.relayInterval(base, estimator.scarce(link.networkId), rtt)
+                }
+
                 override fun pongBudget(interval: Long): Long = if (estimator.scarce(link.networkId)) {
                     val rtt = estimator.metrics.value.rttMillis ?: 0.0
                     (interval + rtt.toLong()).coerceIn(MIN_SCARCE_PONG_MS, MAX_SCARCE_PONG_MS)

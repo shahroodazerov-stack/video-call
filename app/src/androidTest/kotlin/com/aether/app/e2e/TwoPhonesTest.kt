@@ -170,6 +170,14 @@ class TwoPhonesTest {
                         check(authenticated.isOpen && app.relay().session.value === authenticated)
                     }
                     val seen = messages.first().map { it.message.id }.toMutableSet()
+                    val origin = SystemClock.elapsedRealtime()
+                    val monitor = launch {
+                        app.relay().state.collect { state ->
+                            val elapsed = SystemClock.elapsedRealtime() - origin
+                            val events = markerFile("connections")
+                            if (events.length() < 16_384) events.appendText("$elapsed ${state.javaClass.simpleName}\n")
+                        }
+                    }
                     marker("ready", "1")
                     repeat(count) { i ->
                         if (isAnna == (i % 2 == 0)) {
@@ -211,6 +219,7 @@ class TwoPhonesTest {
                         }
                     }
                     while (!markerFile("finish").exists()) delay(100)
+                    monitor.cancel()
                 }
             }
         }

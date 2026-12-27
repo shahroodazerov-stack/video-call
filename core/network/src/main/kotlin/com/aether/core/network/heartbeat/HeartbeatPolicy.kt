@@ -23,6 +23,15 @@ object HeartbeatPolicy {
         else -> CELLULAR_MILLIS
     }
 
+    /** A measured constrained path should not be probed while a large response can still be in flight. */
+    fun relayInterval(base: Long, scarce: Boolean, rttMillis: Long): Long {
+        if (!scarce) return base
+        val budget = rttMillis.coerceIn(0L, SURVIVAL_OR_DOZE_MILLIS) * SETTLE_ROUND_TRIPS
+        return maxOf(base, budget.coerceIn(CELLULAR_MILLIS, SURVIVAL_OR_DOZE_MILLIS))
+    }
+
+    private const val SETTLE_ROUND_TRIPS = 4L
+
     /** How long to wait for a pong before declaring the connection dead. */
     fun pongTimeout(interval: Long): Long = (interval / 3).coerceIn(PONG_TIMEOUT_MIN, PONG_TIMEOUT_MAX)
 

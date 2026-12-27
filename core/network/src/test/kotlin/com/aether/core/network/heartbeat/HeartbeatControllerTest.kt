@@ -23,6 +23,14 @@ class HeartbeatControllerTest {
         assertEquals(110_000, HeartbeatPolicy.baseInterval(NetworkProfile.UNLIMITED_WIFI, LinkTransport.WIFI, dozing = true))
     }
 
+    @Test
+    fun keepAliveUsesMeasuredDelayOnlyOnScarcePaths() {
+        assertEquals(25_000L, HeartbeatPolicy.relayInterval(25_000L, false, 30_000L))
+        assertEquals(80_000L, HeartbeatPolicy.relayInterval(25_000L, true, 20_000L))
+        assertEquals(110_000L, HeartbeatPolicy.relayInterval(25_000L, true, Long.MAX_VALUE))
+        assertEquals(110_000L, HeartbeatPolicy.relayInterval(110_000L, true, 0L))
+    }
+
     private class Env(var base: Long, var pongDelay: Long = 100, var answers: Boolean = true) : HeartbeatEnvironment {
         val pings = mutableListOf<Long>()
         var now: () -> Long = { 0 }

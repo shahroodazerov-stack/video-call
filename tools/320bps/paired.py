@@ -237,6 +237,10 @@ def run(out, role, seed, rotation, count):
                 actual = wait_for(target, 'commit'+str(i), limit, stop)
             finally:
                 checkpoint(event='sender_status',index=i,at_ms=elapsed(),code=read(source,'status'+str(i)))
+                for endpoint,phone in enumerate(PHONES):
+                    transitions = read(phone,'connections').splitlines()
+                    checkpoint(event='relay',index=i,endpoint=endpoint,transitions=transitions)
+                    print('Relay state',endpoint,transitions[-16:],file=sys.stderr,flush=True)
             expected = hashlib.sha256(text.encode()).hexdigest()
             commit = elapsed()
             checkpoint(event='commit',index=i,at_ms=commit,matching=actual==expected)
