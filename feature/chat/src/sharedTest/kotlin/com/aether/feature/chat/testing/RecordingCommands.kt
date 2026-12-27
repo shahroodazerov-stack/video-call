@@ -238,7 +238,7 @@ class RecordingCommands : ConversationCommands {
         record("openThread", message)
     }
 
-    override fun openMedia(message: MessageUiModel) {
+    override fun openMedia(message: MessageUiModel, index: Int) {
         record("openMedia", message)
     }
 }

@@ -67,6 +67,9 @@ class MediaViewerViewModel @Inject constructor(
     private val messageId: Ulid = Ulid.parse(requireNotNull(savedStateHandle.get<String>(ARG_MESSAGE_ID)) { "messageId argument missing" })
     private var visual: List<AttachmentEntity> = emptyList()
 
+    /** The album item the user tapped. */
+    val initialIndex: Int = savedStateHandle.get<Int>(ARG_INDEX) ?: 0
+
     val state: StateFlow<MediaViewerState> = attachments.observeForMessage(messageId)
         .mapLatest(::stateOf)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), MediaViewerState.Loading)
@@ -121,6 +124,7 @@ class MediaViewerViewModel @Inject constructor(
     companion object {
         const val ARG_CHAT_ID = "chatId"
         const val ARG_MESSAGE_ID = "messageId"
+        const val ARG_INDEX = "index"
         private const val STOP_TIMEOUT_MS = 5_000L
         private val VISUAL = setOf(
             AttachmentKind.IMAGE,

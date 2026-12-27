@@ -44,7 +44,8 @@ sealed interface AetherDestination {
     @Serializable data object StarredMessages : AetherDestination
     @Serializable data class ScheduledMessages(val chatId: String) : AetherDestination
     @Serializable data class Forward(val messageIds: List<String>) : AetherDestination
-    @Serializable data class MediaViewer(val chatId: String, val messageId: String) : AetherDestination
+    /** [index] is the album item to open first. */
+    @Serializable data class MediaViewer(val chatId: String, val messageId: String, val index: Int = 0) : AetherDestination
     @Serializable data class Camera(val chatId: String? = null, val videoCircle: Boolean = false) : AetherDestination
 
     // --- :feature:groups ---
