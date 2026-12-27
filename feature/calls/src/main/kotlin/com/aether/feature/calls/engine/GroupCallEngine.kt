@@ -1,5 +1,6 @@
 package com.aether.feature.calls.engine
 
+import com.aether.core.webrtc.audio.AudioRoute
 import com.aether.core.webrtc.group.CallRoom
 import com.aether.core.webrtc.group.FloatingReaction
 import com.aether.core.webrtc.group.GroupCallManager
@@ -36,6 +37,8 @@ interface GroupCallEngine {
     fun setCameraEnabled(enabled: Boolean)
     fun setAudioOnlySaver(enabled: Boolean)
     fun setVisibleTiles(tiles: List<TileViewport>)
+    fun selectAudioRoute(route: AudioRoute)
+    fun switchCamera()
     fun setSpatialAudio(enabled: Boolean)
     fun react(emoji: String)
     fun setHandRaised(raised: Boolean)
@@ -81,6 +84,14 @@ class LiveKitGroupCallEngine @Inject constructor(
 
     override fun setVisibleTiles(tiles: List<TileViewport>) {
         manager.active.value?.setVisibleTiles(tiles)
+    }
+
+    override fun selectAudioRoute(route: AudioRoute) {
+        manager.active.value?.selectAudioRoute(route)
+    }
+
+    override fun switchCamera() {
+        manager.active.value?.switchCamera()
     }
 
     override fun setSpatialAudio(enabled: Boolean) {

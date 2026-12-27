@@ -2,10 +2,12 @@ package com.aether.feature.calls.group
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.aether.core.designsystem.theme.AetherTheme
+import com.aether.core.webrtc.audio.AudioRoute
 import com.aether.core.webrtc.group.GroupCallPhase
 import com.aether.core.webrtc.group.layout.GroupLayoutMode
 import com.aether.feature.calls.testing.reduceMotion
@@ -98,5 +100,19 @@ class GroupCallScreenUiTest {
         val connecting = GroupCallUiModel(phase = GroupCallPhase.CONNECTING, tiles = persistentListOf())
         rule.setContent { AetherTheme { GroupCallScreen(connecting, actions) } }
         rule.onNodeWithText("Connecting…").assertIsDisplayed()
+    }
+
+    @Test
+    fun speakerAndCameraFlipAreOffered() {
+        val model = SampleGroupModels.grid().copy(
+            cameraOn = true,
+            audioRoute = AudioRoute.SPEAKER,
+            audioRoutes = persistentListOf(AudioRoute.SPEAKER, AudioRoute.EARPIECE),
+        )
+        val devices = actions.copy(onSelectRoute = { events += "route:$it" }, onFlipCamera = { events += "flip" })
+        rule.setContent { AetherTheme { GroupCallScreen(model, devices) } }
+        rule.onNodeWithContentDescription("Speaker").performClick()
+        rule.onNodeWithContentDescription("Flip").performClick()
+        assertEquals(listOf("route:EARPIECE", "flip"), events.filterNot { it.startsWith("size") })
     }
 }

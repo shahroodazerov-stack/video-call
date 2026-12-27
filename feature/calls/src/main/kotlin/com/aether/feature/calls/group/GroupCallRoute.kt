@@ -10,6 +10,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.aether.core.webrtc.audio.AudioRoute
+import com.aether.core.webrtc.group.GroupCallPhase
 import com.aether.feature.calls.active.AddPersonDialog
 import com.aether.feature.calls.active.CallScreenVisibility
 import com.aether.feature.calls.active.CallWindow
@@ -40,7 +42,11 @@ fun GroupCallRoute(
     LaunchedEffect(target) { permissions.withPermissions(video, bluetooth = true) { allowed -> viewModel.join(target, allowed) } }
     LaunchedEffect(finished) { if (finished) onFinished() }
     CallScreenVisibility(inPip = false) { platform.ongoingCallBanner().setCallScreenVisible(it) }
-    CallWindow(watched = model.cameraOn || model.tiles.any { it.cameraOn || it.screenShare }, atTheEar = false)
+    val watched = model.cameraOn ||
+        model.tiles.any { it.cameraOn || it.screenShare }
+    // A voice-only call held to the ear goes dark like a 1:1 call.
+    val atTheEar = !watched && model.audioRoute == AudioRoute.EARPIECE && model.phase == GroupCallPhase.CONNECTED
+    CallWindow(watched = watched, atTheEar = atTheEar)
     var shareDialog by rememberSaveable { mutableStateOf(false) }
     var addOpen by rememberSaveable { mutableStateOf(false) }
     val share = rememberScreenShareLauncher(viewModel::startScreenShare)
@@ -55,6 +61,8 @@ fun GroupCallRoute(
                 viewModel.leave()
                 onFinished()
             },
+            onSelectRoute = viewModel::selectRoute,
+            onFlipCamera = viewModel::flipCamera,
             onMode = viewModel::setMode,
             onTogglePin = viewModel::togglePin,
             onPage = viewModel::showPage,
@@ -70,7 +78,8 @@ fun GroupCallRoute(
         tileVideo = { tile, modifier ->
             val source = viewModel.videoSource(tile.id, tile.screenShare)
             if (source != null) {
-                CallVideo(source, renderContext, modifier, mirror = tile.isLocal && !tile.screenShare, fill = !tile.screenShare)
+                val mirror = tile.isLocal && !tile.screenShare && model.frontCamera
+                CallVideo(source, renderContext, modifier, mirror = mirror, fill = !tile.screenShare)
             }
         },
     )

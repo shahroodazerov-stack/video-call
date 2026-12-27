@@ -7,7 +7,9 @@ import android.os.Build
 import androidx.core.content.ContextCompat
 import com.aether.core.common.log.SafeLogger
 import com.aether.core.common.time.Clock
+import com.aether.core.webrtc.audio.AudioRoute
 import com.aether.core.webrtc.audio.ns.NoiseSuppressionController
+import com.aether.core.webrtc.audio.route
 import com.aether.core.webrtc.audio.spatial.SpatialAudioOutput
 import com.aether.core.webrtc.audio.spatial.SpatialMixer
 import com.aether.core.webrtc.e2ee.AetherFrameKeyProvider
@@ -32,12 +34,14 @@ import io.livekit.android.LiveKit
 import io.livekit.android.LiveKitOverrides
 import io.livekit.android.RoomOptions
 import io.livekit.android.audio.AudioProcessorOptions
+import io.livekit.android.audio.AudioSwitchHandler
 import io.livekit.android.audio.ScreenAudioCapturer
 import io.livekit.android.e2ee.E2EEOptions
 import io.livekit.android.events.RoomEvent
 import io.livekit.android.room.Room
 import io.livekit.android.room.participant.AudioTrackPublishDefaults
 import io.livekit.android.room.participant.Participant
+import io.livekit.android.room.track.CameraPosition
 import io.livekit.android.room.track.DataPublishReliability
 import io.livekit.android.room.track.LocalAudioTrack
 import io.livekit.android.room.track.LocalVideoTrack
@@ -154,6 +158,29 @@ class LiveKitGroupCall(
         // This telemetry for the LiveKit server reads the camera track while leaving disposes it, which crashes the app.
         @Suppress("VisibleForTests") // The only switch LiveKit has for it.
         enableMetrics = false
+    }
+
+    private val audioSwitch = room.audioHandler as? AudioSwitchHandler
+
+    init {
+        // Set before connecting: the handler starts with the room and reports the devices it finds then.
+        audioSwitch?.audioDeviceChangeListener = { devices, selected ->
+            _state.update {
+                it.copy(audioRoute = selected?.route, audioRoutes = devices.map { d -> d.route }.distinct().toImmutableList())
+            }
+        }
+    }
+
+    fun selectAudioRoute(route: AudioRoute) = scope.launch {
+        val handler = audioSwitch ?: return@launch
+        handler.availableAudioDevices.firstOrNull { it.route == route }?.let(handler::selectDevice)
+    }
+
+    fun switchCamera() = scope.launch {
+        val track = room.localParticipant.getTrackPublication(Track.Source.CAMERA)?.track as? LocalVideoTrack ?: return@launch
+        val front = !_state.value.frontCamera
+        track.switchCamera(position = if (front) CameraPosition.FRONT else CameraPosition.BACK)
+        _state.update { it.copy(frontCamera = front) }
     }
 
     fun connect(video: Boolean, micEnabled: Boolean = true) = scope.launch {

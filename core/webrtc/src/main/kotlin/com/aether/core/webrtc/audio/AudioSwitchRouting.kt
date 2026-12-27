@@ -29,8 +29,8 @@ class AudioSwitchRouting @Inject constructor(@ApplicationContext private val con
         val switch = AudioSwitch(context, false)
         switch.start { devices, selected ->
             _state.value = AudioRouteState(
-                selected = selected?.let(::routeOf),
-                available = devices.map(::routeOf).distinct().toImmutableList(),
+                selected = selected?.let({ it.route }),
+                available = devices.map({ it.route }).distinct().toImmutableList(),
                 selectedName = selected?.name,
             )
         }
@@ -41,7 +41,7 @@ class AudioSwitchRouting @Inject constructor(@ApplicationContext private val con
 
     override fun select(route: AudioRoute) = onMain {
         val switch = audioSwitch ?: return@onMain
-        switch.availableAudioDevices.firstOrNull { routeOf(it) == route }?.let(switch::selectDevice)
+        switch.availableAudioDevices.firstOrNull { it.route == route }?.let(switch::selectDevice)
     }
 
     override fun stop() = onMain {
@@ -53,11 +53,13 @@ class AudioSwitchRouting @Inject constructor(@ApplicationContext private val con
     private fun onMain(block: () -> Unit) {
         if (Looper.myLooper() == Looper.getMainLooper()) block() else main.post(block)
     }
+}
 
-    private fun routeOf(device: AudioDevice): AudioRoute = when (device) {
+/** The kind of output an AudioSwitch device is; group calls use the same switch through LiveKit. */
+internal val AudioDevice.route: AudioRoute
+    get() = when (this) {
         is AudioDevice.BluetoothHeadset -> AudioRoute.BLUETOOTH
         is AudioDevice.WiredHeadset -> AudioRoute.WIRED_HEADSET
         is AudioDevice.Speakerphone -> AudioRoute.SPEAKER
         is AudioDevice.Earpiece -> AudioRoute.EARPIECE
     }
-}
