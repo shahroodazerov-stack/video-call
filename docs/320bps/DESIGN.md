@@ -11,3 +11,7 @@ Nearby discovery is user-started. Both ends compare the displayed code. The devi
 Speech packs are installed explicitly using pinned archive sizes and SHA-256. Draft recognition reads a local review file. Text-only selection discards the recording and opens the ordinary editor. Codec 2 remains debug-only. Normal voice capture and WebRTC stay available. A low-rate note uses a protected document with version byte 1, a mode byte, a big-endian PCM sample count and whole aligned frames. An old client sees a document and needs an ordinary voice note or text instead. Do not send experimental audio unless the peer supports it.
 
 Rollback requires no protocol or database migration. Use the original branch and omit the native build property. Existing experimental documents require a compatible decoder. Do not redistribute native binaries before completing LGPL 2.1 source, attribution and relinking requirements.
+
+## Stalled connection setup
+
+A heartbeat timeout or an unsuccessful setup lasting at least eight seconds signals a possible stall. The hint expires after the throughput staleness window and is cleared on a route change. The preferred TLS connector for constrained paths clones the existing OkHttp stack. Its configured connect, read, write and call budgets are 90, 180, 90 and 240 seconds respectively. WebSocket upgrade behavior may supersede the call timeout. No gateway liveness timer was relaxed. The session preference is explicit, does not survive exit and cannot supply measured throughput.

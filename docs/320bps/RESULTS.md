@@ -36,6 +36,19 @@ Wall timer calibration emitted both 400-byte packets after 12.5 seconds and both
 
 See runs.json for binary and evidence digests. Artifact 17993476972 contains the redacted trace. A successful trace replay only checks the impairment. No message delivery follows from it.
 
+## Paired AOSP diagnostics
+
+Both API 34 debug runs used the Rust release gateway, full DNS accounting, the same workload, seed 32001 and impaired sender A. Neither qualifies. The independent FIFO replay accepted both sets of recorded IP verdicts. The IP byte totals cover the whole partial attempt and include unrelated resolver packets where present.
+
+| Run | Submitted | Exact commit and display | Last failure | Up / down IP bytes released |
+|---|---:|---:|---|---:|
+| [52154988132](https://github.com/shahroodazerov-stack/video-call/actions/runs/52154988132) | 1 | 0 | First commit timed out | 3212 / 3761 |
+| [52155138887](https://github.com/shahroodazerov-stack/video-call/actions/runs/52155138887) | 2 | 1 | Second commit timed out | 9322 / 7438 |
+
+On c09ea52b66c4382ed023ed3aa8ce239c8527c4d1 the 32-code-point English probe was released to the UI at 3000 ms. A local row appeared at 3343 ms. The recipient digest matched at 99696 ms and display at 100295 ms, 97.295 seconds after the send signal. The 32-code-point Persian reply was released at 123000 ms and stored locally by 123353 ms. It missed the 600-second recipient deadline. Both receipt observations and the history check are incomplete. The two runs differ in background traffic and TCP timing. They cannot attribute the observed improvement to a single change. No language-specific cause has been established.
+
+[The full regression workflow](https://github.com/shahroodazerov-stack/video-call/actions/runs/52155432048) passed Android static checks, unit tests, lint and core coverage, Rust and Go on fde1fb8d948447f5ace8a77796723ad50da97f7b. [The module job](https://github.com/shahroodazerov-stack/video-call/actions/runs/52155432011) passed on that revision. The SDK preload verifies the two Android jars and their POMs using SHA-512 before test workers start. The corrected frame-size assertion compares observed transport bytes, including framing.
+
 ## Open
 
 The diagnostic must establish that the production app delivers visible messages under impairment. Complete the eight warm runs, two cold runs, companion cases and release checks before claiming software qualification.

@@ -18,6 +18,8 @@
 | 7 | Explicit Nearby code confirmation, peer checks and durable outbox retry | Revocation, offline handoff, reconciliation and backlog suite |
 | 8 | Workload generator, independent observation and negative audit tests | Rendered and reopened message evidence, full trace audit and all eight runs plus companion checks |
 
+[The first matched UI delivery](RESULTS.md) took 97.295 seconds. The reverse probe failed. The warm pilot on 45742279daff319421027580e0cf77e6ae2719a8 measures setup in the same process so the real in-memory sender certificates are present. Its paired workflow is 52158287333.
+
 ## Resume
 
 Run `bash scripts/verify_320.sh quick`, then inspect the latest run IDs in runs.json with GitHub Actions. Fix the first failing stage and retain the failure summary. The paired workflow uses disposable CI emulators only. Keep diagnostic and qualification artifacts separate. Roll back by switching to the recorded main in a separate checkout. No deployment, merge, server configuration, schema or wire tag changes.

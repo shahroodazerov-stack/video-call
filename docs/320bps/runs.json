@@ -120,20 +120,349 @@
     {
       "run_id": 52150745841,
       "sha": "013c4622471b7a4c74d2027fb599496893a769fb",
-      "result": "running",
-      "scope": "direct chat launch and prepared composer"
+      "result": "unexpected kernel event before first commit",
+      "scope": "direct chat launch and prepared composer",
+      "artifact": 17993815374,
+      "archive": "sha256:baf7304472762c9e2b8bc86b68657d1fe4722167eb5e770a386449f9acb8edf0",
+      "counts": {
+        "armed": 1,
+        "prepared": 1,
+        "submit": 1
+      },
+      "packets": 284,
+      "classes": {
+        "null": 284
+      },
+      "bytes": {
+        "down": {
+          "blackout": 14854,
+          "delivered": 4619,
+          "overflow": 4229,
+          "random": 1175
+        },
+        "up": {
+          "blackout": 5439,
+          "delivered": 4251,
+          "random": 1353
+        }
+      },
+      "binaries_sha256": [
+        "afdbd3cd2bf016dd6674f86a736cc2cb0f0d836ab6f2f8493d6644f02f67e7bb  app/build/outputs/apk/debug/app-debug.apk",
+        "9bbcad3027a0417ecad6ecb37e93b86d287baff64146e768c055e2a07e847bdc  app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk",
+        "88189ae2b2ee1c7df1cefcf2f39baba7e2386190e0fb3b7a9223d89056d6a8f5  backend-rs/target/release/aether-server"
+      ],
+      "artifacts": {
+        "builds.sha256": "dfdcce30351e97f9cac1dea378f45a7a3adcbb99c8c4fcd8246e8cf95a738055",
+        "observations.jsonl": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "s320/duration.ns": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "s320/ip.jsonl": "1f343123467fc0b748bb8bea8c562a528240ac4e11fd879f8614fa12c2e04e84",
+        "s320/progress.jsonl": "f1df6de482aa28ce4ada0c755518dd34e3aa9235f69fd7c5aa7ba37ac7d1d785"
+      }
     },
     {
       "run_id": 52151476846,
       "sha": "caadeb67a9b86afa9bca7471bbff3c82d7790561",
-      "result": "running",
-      "scope": "paired after adding separate outage suite"
+      "result": "system windows blocked editor readiness before impairment",
+      "scope": "paired after adding separate outage suite",
+      "artifact": 17994015661,
+      "archive": "sha256:cccc6d3329c4a8e5d0687243ef0bc602ccbf2ab3f02e72e8ba906a92749711fc",
+      "counts": {},
+      "packets": 0,
+      "classes": {},
+      "bytes": {
+        "down": {},
+        "up": {}
+      },
+      "binaries_sha256": [
+        "39c3055d24e5786ce519c741d56b01ac554c7328c3e6358f5aaaafe86d146b6d  app/build/outputs/apk/debug/app-debug.apk",
+        "74151720588197c7666c6275dbd85304e977238fabf93dcd40ab9f80e24408a6  app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk",
+        "88189ae2b2ee1c7df1cefcf2f39baba7e2386190e0fb3b7a9223d89056d6a8f5  backend-rs/target/release/aether-server"
+      ],
+      "artifacts": {
+        "builds.sha256": "11c55f1450e7be2ed5be3a9eae1086e743a9255102927bcb0f07a7303e81648e",
+        "observations.jsonl": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
     },
     {
       "run_id": 52151928931,
       "sha": "45e05c800b7e926b34edcead929e2e392ba1d675",
+      "result": "numeric diagnostic timeout at first commit",
+      "scope": "numeric only, nonqualifying",
+      "artifact": 17994237153,
+      "archive": "sha256:c093db0efe35b59ca065a62948914b5fbaf0ad9b2356c45fe893f825737fcdab",
+      "counts": {
+        "armed": 1,
+        "prepared": 1,
+        "submit": 1
+      },
+      "packets": 171,
+      "classes": {
+        "other": 45,
+        "gateway_tcp": 126
+      },
+      "bytes": {
+        "down": {
+          "blackout": 3723,
+          "delivered": 2578,
+          "random": 919
+        },
+        "up": {
+          "blackout": 4779,
+          "delivered": 1984,
+          "random": 917
+        }
+      },
+      "binaries_sha256": [
+        "9a2dce8b8b7a24275b6d661e3fcd90ed213f4abbd12c5492ee5e8d15fd37d390  app/build/outputs/apk/debug/app-debug.apk",
+        "1bb8f127d40d97fd61236ce768b54f8ead524c16c50099caa5072743f172d373  app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk",
+        "88189ae2b2ee1c7df1cefcf2f39baba7e2386190e0fb3b7a9223d89056d6a8f5  backend-rs/target/release/aether-server"
+      ],
+      "artifacts": {
+        "builds.sha256": "f9ce41dd6fa649b394db4e5557a4e85bfa15b585aa52e69488a68cff3571f0ab",
+        "observations.jsonl": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "s320/duration.ns": "d261d4af8b53a18a30600e1d8c6a5901689c1c53e00dd863bad68ef86cb87fe2",
+        "s320/ip.jsonl": "011723ba5f1299b5dc51ae2c476ec5c97baa44392491fdb95c48fcd46454ac77",
+        "s320/progress.jsonl": "a74af0ef490cde01b6d65d5eb3f093dd4a7e95f5cdbefbce96dd835791b52fd3"
+      }
+    },
+    {
+      "run_id": 52154988132,
+      "sha": "f16321f1cebf205841f4f8d7d22b2f60b4f11b34",
+      "result": "first commit timeout",
+      "scope": "AOSP full DNS",
+      "artifact": 17994592968,
+      "archive": "sha256:75157204f70556b667ebcd4d9659bed490853f7ab1cecec06f7d1a2b922f008c",
+      "counts": {
+        "armed": 1,
+        "clicked": 1,
+        "prepared": 1,
+        "sender_status": 1,
+        "stored": 1,
+        "submit": 1
+      },
+      "packets": 174,
+      "classes": {
+        "gateway_tcp": 174
+      },
+      "replay": {
+        "up": {
+          "service_ns": 190514844044,
+          "bytes": {
+            "delivered": 3212,
+            "blackout": 8648,
+            "random": 3001
+          },
+          "packets": 89
+        },
+        "down": {
+          "service_ns": 130719876603,
+          "bytes": {
+            "delivered": 3761,
+            "blackout": 2793,
+            "random": 1098,
+            "cancelled": 44
+          },
+          "packets": 85
+        }
+      },
+      "progress": [
+        {
+          "event": "armed",
+          "numeric_diagnostic": false,
+          "seed": 32001,
+          "role": 0,
+          "rotation": 0,
+          "count": 2,
+          "cold": false,
+          "candidate": "f16321f1cebf205841f4f8d7d22b2f60b4f11b34",
+          "utc": "2026-12-27T19:02:48.632200+00:00"
+        },
+        {
+          "event": "prepared",
+          "index": 0,
+          "elapsed_ms": 590
+        },
+        {
+          "event": "submit",
+          "index": 0,
+          "sender": 0,
+          "language": "en",
+          "length": 32,
+          "at_ms": 3000
+        },
+        {
+          "event": "clicked",
+          "index": 0,
+          "at_ms": 3342
+        },
+        {
+          "event": "stored",
+          "index": 0,
+          "at_ms": 3406
+        },
+        {
+          "event": "sender_status",
+          "index": 0,
+          "at_ms": 603037,
+          "code": "2"
+        }
+      ],
+      "binaries_sha256": [
+        "5789ab05248962be61a7352f2a060146303a5741622799be939c6c2e9cbf58b6  app/build/outputs/apk/debug/app-debug.apk",
+        "676a0f6626c890cd946bf25c57f6fe9a16163a46a622f59ddacff4bedc3e871e  app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk",
+        "88189ae2b2ee1c7df1cefcf2f39baba7e2386190e0fb3b7a9223d89056d6a8f5  backend-rs/target/release/aether-server"
+      ],
+      "artifacts": {
+        "builds.sha256": "dbc592c8ed88b730e727f57f39a24aab2a7de63d31519aa659347182bcba3232",
+        "observations.jsonl": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "s320/duration.ns": "258449aaf559233ed2fa887753e3f5c0b2acc6053766a1341df08c318c504786",
+        "s320/ip.jsonl": "7ac01ac2ddca8046bdcf7553967f4789ea6aace17374ff8766e93c0060ef9630",
+        "s320/progress.jsonl": "fd61b99b77f4936472a7a85de748cfccab1df9ce37f13adaa0b3e1fa25948f5f"
+      }
+    },
+    {
+      "run_id": 52155138887,
+      "sha": "c09ea52b66c4382ed023ed3aa8ce239c8527c4d1",
+      "result": "English commit and display matched, Persian reply timed out",
+      "scope": "AOSP full DNS plus bounded reconnects",
+      "artifact": 17995760720,
+      "archive": "sha256:37125689f86d4a033146eaba8bd7ba5123e1379c9ebb2d4802f9484cdc1c30c7",
+      "counts": {
+        "armed": 1,
+        "clicked": 2,
+        "commit": 1,
+        "prepared": 2,
+        "sender_status": 2,
+        "shown": 1,
+        "stored": 2,
+        "submit": 2
+      },
+      "packets": 509,
+      "classes": {
+        "gateway_tcp": 148,
+        "dns": 361
+      },
+      "replay": {
+        "up": {
+          "service_ns": 362311815900,
+          "bytes": {
+            "delivered": 9322,
+            "random": 4028,
+            "blackout": 14068,
+            "cancelled": 130
+          },
+          "packets": 352
+        },
+        "down": {
+          "service_ns": 335636991046,
+          "bytes": {
+            "delivered": 7438,
+            "random": 3967,
+            "blackout": 12671
+          },
+          "packets": 157
+        }
+      },
+      "progress": [
+        {
+          "event": "armed",
+          "numeric_diagnostic": false,
+          "seed": 32001,
+          "role": 0,
+          "rotation": 0,
+          "count": 2,
+          "cold": false,
+          "candidate": "c09ea52b66c4382ed023ed3aa8ce239c8527c4d1",
+          "utc": "2026-12-27T19:02:14.999781+00:00"
+        },
+        {
+          "event": "prepared",
+          "index": 0,
+          "elapsed_ms": 576
+        },
+        {
+          "event": "submit",
+          "index": 0,
+          "sender": 0,
+          "language": "en",
+          "length": 32,
+          "at_ms": 3000
+        },
+        {
+          "event": "clicked",
+          "index": 0,
+          "at_ms": 3318
+        },
+        {
+          "event": "stored",
+          "index": 0,
+          "at_ms": 3343
+        },
+        {
+          "event": "sender_status",
+          "index": 0,
+          "at_ms": 99659,
+          "code": "2"
+        },
+        {
+          "event": "commit",
+          "index": 0,
+          "at_ms": 99696,
+          "matching": true
+        },
+        {
+          "event": "shown",
+          "index": 0,
+          "at_ms": 100295
+        },
+        {
+          "event": "prepared",
+          "index": 1,
+          "elapsed_ms": 312
+        },
+        {
+          "event": "submit",
+          "index": 1,
+          "sender": 1,
+          "language": "fa",
+          "length": 32,
+          "at_ms": 123000
+        },
+        {
+          "event": "clicked",
+          "index": 1,
+          "at_ms": 123316
+        },
+        {
+          "event": "stored",
+          "index": 1,
+          "at_ms": 123353
+        },
+        {
+          "event": "sender_status",
+          "index": 1,
+          "at_ms": 723126,
+          "code": "3"
+        }
+      ],
+      "binaries_sha256": [
+        "4f7546addf04819cd7c69a415b39a7d36e2b2ae599e3daab764275f48be03c6f  app/build/outputs/apk/debug/app-debug.apk",
+        "fcaf19e6a658a15f1ab4f7ff897541afb05c8da4551222ef9ceec32d5ff1a1ad  app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk",
+        "88189ae2b2ee1c7df1cefcf2f39baba7e2386190e0fb3b7a9223d89056d6a8f5  backend-rs/target/release/aether-server"
+      ],
+      "artifacts": {
+        "builds.sha256": "20481160b49b7b665392ab7ce1194c3b51894738acff1c4e2cf8a1b5198f4195",
+        "observations.jsonl": "cf9188e5a10008b3304d8713ed2087adda58e7338d1b47bcca19572203035749",
+        "s320/duration.ns": "80308d7e56570f999c0d41d5ae39881c88e0f0c9dbfc20a6a3d481aa4b17377b",
+        "s320/ip.jsonl": "d47b45a9548973fdd358c8d4a7147fe955b93bf28a1799be34dc149131d50d9c",
+        "s320/progress.jsonl": "d10d2cc1e3ef1ccef8ef86c8198eceb3fa1834dbe2bb27d226bd5deaabcbc082"
+      }
+    },
+    {
+      "run_id": 52158287333,
+      "sha": "45742279daff319421027580e0cf77e6ae2719a8",
       "result": "running",
-      "scope": "numeric only, nonqualifying"
+      "scope": "same-process warm E2EE setup"
     }
   ],
   "speech": [
@@ -289,13 +618,13 @@
     },
     "android": "ktlint and detekt failures, Robolectric Maven HTTP 429"
   },
-  "working_head": "45e05c800b7e926b34edcead929e2e392ba1d675",
+  "working_head": "45742279daff319421027580e0cf77e6ae2719a8",
   "regression_retry": {
     "run_id": 52149718016,
     "sha": "253242c439056c27eeefa348b7f2e2c510ed4a76",
     "static": "pass",
     "rust": "pass",
-    "android": "running",
+    "android": "framed byte assertion failed, corrected to compare observed wire lengths",
     "go": "pass"
   },
   "calibration": [
@@ -309,5 +638,25 @@
       "scope": "kernel UDP loopback, clean",
       "max_late_ms": 4.405
     }
-  ]
+  ],
+  "regression_attempts": [
+    {
+      "run_id": 52153277461,
+      "sha": "673460d0a788837e54633c88c0138777c0eb10c5",
+      "rust": "pass",
+      "go": "pass",
+      "android": "Robolectric SDK fetch HTTP 429"
+    },
+    {
+      "run_id": 52155432048,
+      "sha": "fde1fb8d948447f5ace8a77796723ad50da97f7b",
+      "rust": "pass",
+      "android": "pass full tests, static, lint, core coverage",
+      "go": "pass"
+    }
+  ],
+  "module_pass": {
+    "sha": "fde1fb8d948447f5ace8a77796723ad50da97f7b",
+    "run_id": 52155432011
+  }
 }
