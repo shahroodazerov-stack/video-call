@@ -35,10 +35,17 @@ abstract class OutboxDao {
     @Query(
         """
         SELECT * FROM outbox WHERE state IN (1, 4) AND next_attempt_at <= :now
-        ORDER BY priority ASC, id ASC LIMIT :limit
+        ORDER BY priority ASC,
+            CASE WHEN attempts = 0 AND idempotency_key =
+                (SELECT value FROM db_meta WHERE `key` = 'outbox.urgent')
+            THEN 0 ELSE 1 END, id ASC LIMIT :limit
         """,
     )
     abstract suspend fun ready(now: Instant, limit: Int): List<OutboxEntity>
+
+    /** One bounded hint. Older check-ins remain queued in FIFO order. Never change the relay identity. */
+    @Query("INSERT OR REPLACE INTO db_meta (`key`, value, updated_at) VALUES ('outbox.urgent', :operation, :at)")
+    abstract suspend fun preferCheckIn(operation: String, at: Instant)
 
     @Query("UPDATE outbox SET state = 2, attempts = attempts + 1, updated_at = :at WHERE id IN (:ids) AND state IN (1, 4)")
     protected abstract suspend fun markInFlight(ids: List<Ulid>, at: Instant): Int

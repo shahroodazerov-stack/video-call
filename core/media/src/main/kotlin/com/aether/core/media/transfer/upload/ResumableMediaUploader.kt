@@ -15,6 +15,7 @@ import com.aether.core.database.model.toImmutableBytes
 import com.aether.core.media.transfer.MediaChunking
 import com.aether.core.media.transfer.tus.TusClient
 import com.aether.core.media.transfer.tus.TusException
+import com.aether.core.network.nqe.NetworkQualityEstimator
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
@@ -78,6 +79,15 @@ class ResumableMediaUploader @Inject constructor(
 ) {
     private val cipher = MediaChunking.cipher()
 
+    @Inject
+    lateinit var estimator: NetworkQualityEstimator
+
+    private fun yieldBulk(bytes: Long) {
+        if (bytes > INTERACTIVE_LIMIT && ::estimator.isInitialized && estimator.scarce()) {
+            throw MediaUploadException("waiting for sufficient bandwidth", permanent = false)
+        }
+    }
+
     suspend fun upload(attachmentId: Ulid, onProgress: (sentBytes: Long, totalBytes: Long) -> Unit = { _, _ -> }): UploadedMedia =
         withContext(dispatchers.io) {
             try {
@@ -99,6 +109,7 @@ class ResumableMediaUploader @Inject constructor(
         val length = file.length()
         if (length > MediaChunking.MAX_PLAINTEXT_BYTES) throw MediaUploadException("file exceeds 2 GiB", permanent = true)
 
+        yieldBulk(length)
         if (entity.mediaKey == null || entity.sha256 == null) {
             val sha = sha256(file)
             dedupCandidate(entity, sha, length)?.let { return adoptDuplicate(entity, it, sha) }
@@ -183,6 +194,7 @@ class ResumableMediaUploader @Inject constructor(
         onProgress: (Long, Long) -> Unit,
     ): Step {
         for (index in indices) {
+            yieldBulk(length)
             val chunk = encrypt(raf, key, index.toLong(), length, totalChunks)
             dao.markChunk(id, index, ChunkState.IN_FLIGHT, null, now())
             try {
@@ -324,6 +336,7 @@ class ResumableMediaUploader @Inject constructor(
 
     private companion object {
         const val TAG = "MediaUploader"
+        const val INTERACTIVE_LIMIT = 1_024L
         const val BATCH = 32
         const val MAX_CHUNK_ATTEMPTS = 5
         const val HASH_BUFFER = 256 * 1024

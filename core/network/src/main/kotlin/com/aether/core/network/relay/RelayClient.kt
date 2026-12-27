@@ -387,6 +387,13 @@ class RelayClient(
         heartbeat = HeartbeatController(
             env = object : HeartbeatEnvironment {
                 override fun baseInterval() = HeartbeatPolicy.baseInterval(estimator.profile.value, link.transport, doze.dozing.value)
+                override fun pongBudget(interval: Long): Long = if (estimator.scarce(link.networkId)) {
+                    val rtt = estimator.metrics.value.rttMillis ?: 0.0
+                    (interval + rtt.toLong()).coerceIn(MIN_SCARCE_PONG_MS, MAX_SCARCE_PONG_MS)
+                } else {
+                    HeartbeatPolicy.pongTimeout(interval)
+                }
+
                 override val networkId = link.networkId
                 override suspend fun ping(): Boolean = session.request(
                     ClientFrame.newBuilder().setPing(Ping.newBuilder().setClientTs(clock.nowMillis())).build(),
@@ -466,6 +473,8 @@ class RelayClient(
         const val MIGRATION_PROBE_MS = 5_000L
         const val PROBE_MS = 3_000L
         const val NANOS_PER_MS = 1_000_000L
+        const val MIN_SCARCE_PONG_MS = 45_000L
+        const val MAX_SCARCE_PONG_MS = 120_000L
         const val STABLE_SESSION_NANOS = 30_000_000_000L
         const val MAX_RESTART_SPREAD_MS = 600_000L
         const val FOREGROUND_RESTART_SPREAD_MS = 3_000L

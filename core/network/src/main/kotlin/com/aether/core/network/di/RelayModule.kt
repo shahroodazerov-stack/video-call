@@ -115,7 +115,7 @@ object RelayModule {
         estimator: NetworkQualityEstimator,
         calls: CallActivity,
         clock: Clock,
-    ): PriorityFrameScheduler = PriorityFrameScheduler(relay, estimator.profile, calls.active, clock)
+    ): PriorityFrameScheduler = PriorityFrameScheduler(relay, estimator.profile, calls.active, clock, scarce = { estimator.scarce() })
 
     @Provides
     @Singleton

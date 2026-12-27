@@ -16,6 +16,8 @@ interface HeartbeatEnvironment {
     /** Current base interval (profile, transport, Doze) — see [HeartbeatPolicy.baseInterval]. */
     fun baseInterval(): Long
 
+    fun pongBudget(interval: Long): Long = HeartbeatPolicy.pongTimeout(interval)
+
     val networkId: Long
 
     /** Sends a Ping and suspends until its Pong; returns false (or throws) when the connection failed. */
@@ -66,8 +68,9 @@ class HeartbeatController(
             }
             val idleBefore = idleMillis()
             val started = nowMillis()
+            val timeout = env.pongBudget(interval)
             val ok = try {
-                withTimeoutOrNull(HeartbeatPolicy.pongTimeout(interval)) { env.ping() } ?: false
+                withTimeoutOrNull(timeout) { env.ping() } ?: false
             } catch (e: CancellationException) {
                 throw e
             } catch (e: java.io.IOException) {
@@ -75,7 +78,7 @@ class HeartbeatController(
                 false
             }
             if (!ok) {
-                SafeLogger.i(TAG) { "no pong within ${HeartbeatPolicy.pongTimeout(interval)}ms; connection is dead" }
+                SafeLogger.i(TAG) { "no pong within ${timeout}ms; connection is dead" }
                 onDead()
                 return@launch
             }

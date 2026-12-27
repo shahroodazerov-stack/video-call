@@ -13,7 +13,7 @@ permissions:
   contents: read
 concurrency:
   group: s320-checks-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   test:
     runs-on: ubuntu-latest

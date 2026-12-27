@@ -88,3 +88,36 @@ class Evidence(unittest.TestCase):
             mutate(data['runs'][0])
             with self.assertRaises(ValueError):
                 audit(data, 'b'*40)
+
+
+class Independent(unittest.TestCase):
+    def test_ip_replay(self):
+        from verify import trace
+        events = []
+        for q, direction in [(320,'up'), (321,'down')]:
+            link = Link(32001, direction)
+
+            def collect(e, cause, when):
+                events.append(dict(e,cause=cause,verdict=when))
+
+            for i in range(10):
+                start = i*60*NS
+                link.offer(start,400,(q,i),collect)
+                link.advance(start+12500000000,collect)
+        stats = trace(events,32001,600*NS)
+        self.assertEqual(stats['up']['service_ns'],100*NS)
+        packet = next(e for e in events if e['cause']=='delivered')
+        packet['verdict'] -= 1
+        with self.assertRaisesRegex(ValueError,'early packet'):
+            trace(events,32001,600*NS)
+
+    def test_workload(self):
+        from paired import workload
+        for rotation in range(8):
+            rows = list(workload(rotation))
+            self.assertEqual(len(rows),32)
+            for sender in (0,1):
+                for lang in ('en','fa'):
+                    sizes = [len(t) for d,l,t in rows if l == lang and d == sender]
+                    self.assertEqual(sorted(sizes),[32,32,64,64,100,100])
+                self.assertEqual(len(set(t for d,l,t in rows if l=='checkin' and d==sender)),4)

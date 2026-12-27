@@ -184,6 +184,7 @@ class ConversationActions(
 /** View-model surface used by the screen (the real [ConversationViewModel] implements it). */
 interface ConversationCommands {
     fun onTextChange(text: String)
+    fun draftCheckIn(text: String) = onTextChange(text)
     fun send(silent: Boolean = false, scheduleAt: Instant? = null, viewOnce: Boolean = false)
     fun sendContent(content: OutgoingContent, silent: Boolean = false, scheduleAt: Instant? = null)
     fun startReply(message: MessageUiModel)
@@ -989,7 +990,7 @@ private fun Overlays(
                 chat.peerUserId?.let { peer -> NearbyPanel(chat.chatId, peer, chat.title) }
             }
             ConversationSheet.CheckIn -> CheckInChoices(state.header?.title.orEmpty()) { text ->
-                if (state.composer.text.isEmpty() && state.composer.editing == null) vm.onTextChange(text)
+                if (state.composer.text.isEmpty() && state.composer.editing == null) vm.draftCheckIn(text)
                 close()
             }
             ConversationSheet.Attach -> {

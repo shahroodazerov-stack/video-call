@@ -36,12 +36,14 @@ class PriorityFrameSchedulerTest {
 
         /** Replies to the next this-many receipt batches with `RATE_LIMITED`. */
         var refuseReceipts = 0
+        var replyDelay = 0L
 
         override suspend fun dispatch(frame: ClientFrame): ReplyHandle {
             written += now() to frame
             val refused = frame.hasAck() && refuseReceipts > 0
             if (refused) refuseReceipts--
             return ReplyHandle {
+                kotlinx.coroutines.delay(replyDelay)
                 serverFrame {
                     ackSeq += written.size
                     if (refused) error = serverError { code = ServerError.Code.RATE_LIMITED; retryAfterMs = 1_500 }
@@ -223,5 +225,25 @@ class PriorityFrameSchedulerTest {
         advanceTimeBy(1_100)
         assertTrue(scheduler.bulkAllowed.value)
         backgroundScope.coroutineContext.cancelChildren()
+    }
+
+    @Test
+    fun `scarce text permits one outstanding send and skips cancelled waiting work`() = runTest {
+        profile.value = NetworkProfile.SURVIVAL_2G
+        val sink = RecordingSink { currentTime }
+        sink.replyDelay = 5_000
+        val scheduler = PriorityFrameScheduler(sink, profile, call, SchedulerClock(testScheduler), scarce = { true })
+        scheduler.start(backgroundScope)
+        val first = async { scheduler.send(text(1)) }
+        val cancelled = async { scheduler.send(text(2)) }
+        val third = async { scheduler.send(text(3)) }
+        runCurrent()
+        assertEquals(listOf(text(1)), sink.written.map { it.second })
+        cancelled.cancel()
+        advanceTimeBy(5_000)
+        runCurrent()
+        assertEquals(listOf(text(1), text(3)), sink.written.map { it.second })
+        first.await()
+        third.await()
     }
 }

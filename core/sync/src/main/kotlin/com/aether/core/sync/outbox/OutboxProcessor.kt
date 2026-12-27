@@ -11,6 +11,7 @@ import com.aether.core.database.dao.MessageDao
 import com.aether.core.database.dao.OutboxDao
 import com.aether.core.database.entity.OutboxEntity
 import com.aether.core.database.model.MessageStatus
+import com.aether.core.database.model.MessageType
 import com.aether.core.database.model.OutboxKind
 import com.aether.core.database.model.OutboxPriority
 import com.aether.core.database.model.toImmutableBytes
@@ -367,6 +368,10 @@ class OutboxProcessor(
             return@withLock false
         }
         val message = messages.get(envelope.envelopeId) ?: return@withLock false
+        if (message.type != MessageType.TEXT || message.isRevoked || message.isViewOnce || message.replyToMessageId != null) {
+            return@withLock false
+        }
+        if (message.expiresAt?.isAfter(now()) == false || message.chatId != chat) return@withLock false
         if (message.body.isNullOrBlank() || !message.isOutgoing || message.status != MessageStatus.QUEUED) return@withLock false
         if (outbox.reserveLocal(row.id, row.payload, now()) != 1) return@withLock false
         try {
