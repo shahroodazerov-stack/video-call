@@ -232,13 +232,14 @@ abstract class ChatDao {
     /**
      * A read position from another of the user's devices (Phase 166): moves the read marker forward only, and keeps
      * as unread the incoming messages this device holds past it (they may not have reached the other device yet).
+     * The unary `+` counts them through the id index instead of reading the chat's whole history.
      */
     @Query(
         """
         UPDATE chats SET
-            unread_count = (SELECT COUNT(*) FROM messages m WHERE m.chat_id = :id AND m.is_outgoing = 0 AND m.id > :lastReadMessageId),
+            unread_count = (SELECT COUNT(*) FROM messages m WHERE +m.chat_id = :id AND m.is_outgoing = 0 AND m.id > :lastReadMessageId),
             unread_mention_count = CASE
-                WHEN EXISTS(SELECT 1 FROM messages m WHERE m.chat_id = :id AND m.is_outgoing = 0 AND m.id > :lastReadMessageId)
+                WHEN EXISTS(SELECT 1 FROM messages m WHERE +m.chat_id = :id AND m.is_outgoing = 0 AND m.id > :lastReadMessageId)
                 THEN unread_mention_count ELSE 0 END,
             is_marked_unread = 0, last_read_message_id = :lastReadMessageId, last_read_at = :at, updated_at = :at,
             hlc = MAX(hlc, :hlc)
