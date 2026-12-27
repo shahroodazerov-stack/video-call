@@ -4,6 +4,7 @@
     <string name="secure_storage_unavailable_title">Secure storage is unavailable</string>
     <string name="secure_storage_unavailable_body">Aether could not unlock its hardware-protected keys. Your account and messages are still on this device. Unlock your phone and try again.</string>
     <string name="secure_storage_retry">Try again</string>
+    <string name="open_link_no_app">No app on this phone can open this</string>
     <string name="notification_you">You</string>
     <string name="notification_unknown_sender">Aether user</string>
     <string name="notification_new_message">New message</string>

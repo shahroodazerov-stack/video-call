@@ -4,6 +4,7 @@
     <string name="secure_storage_unavailable_title">التخزين الآمن غير متاح</string>
     <string name="secure_storage_unavailable_body">تعذّر على Aether فتح مفاتيحه المحمية بالجهاز. حسابك ورسائلك ما زالت على هذا الجهاز. افتح قفل هاتفك وحاول مجددًا.</string>
     <string name="secure_storage_retry">إعادة المحاولة</string>
+    <string name="open_link_no_app">لا يوجد تطبيق على هذا الهاتف يمكنه فتح هذا</string>
     <string name="notification_you">أنت</string>
     <string name="notification_unknown_sender">مستخدم Aether</string>
     <string name="notification_new_message">رسالة جديدة</string>
