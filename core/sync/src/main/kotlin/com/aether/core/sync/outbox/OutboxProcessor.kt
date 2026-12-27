@@ -107,6 +107,7 @@ class OutboxProcessor(
     private val linkUp: () -> Boolean = { true },
     /** The relay does not know this device any more (it was unlinked): the next seal must leave it out. */
     private val onDeviceGone: (suspend (DeviceAddress) -> Unit)? = null,
+    private val scarce: () -> Boolean = { false },
     /** The relay counted this many devices for a recipient: returns those of them we did not know yet. */
     private val discoverDevices: suspend (userId: String, count: Int) -> List<DeviceAddress> = { _, _ -> emptyList() },
 ) {
@@ -351,7 +352,10 @@ class OutboxProcessor(
         completed
     }
 
-    private suspend fun claim(): List<OutboxEntity> = withContext(dispatchers.io) { outbox.claim(now(), config.batchSize) }
+    private suspend fun claim(): List<OutboxEntity> = withContext(dispatchers.io) {
+        // Bound new sealing work without splitting previously persisted ciphertext on retries.
+        outbox.claim(now(), if (scarce()) 1 else config.batchSize)
+    }
 
     private sealed interface Prepared {
         /** Outbox rows settled by this unit's outcome (several for a burst). */

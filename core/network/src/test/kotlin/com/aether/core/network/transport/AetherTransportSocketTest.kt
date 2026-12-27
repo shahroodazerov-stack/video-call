@@ -101,4 +101,13 @@ class AetherTransportSocketTest {
         val connection = connect(AetherTransportSocket(null, only, clock))
         assertFalse(connection.kind == TransportKind.HTTP3_STREAM)
     }
+
+    @Test
+    fun `scarce link starts one TLS connection even after the race delay`() = runTest {
+        val quic = FakeConnector(TransportKind.HTTP3_STREAM, 10)
+        val ws = FakeConnector(TransportKind.WEBSOCKET, 30_000)
+        AetherTransportSocket(quic, ws, clock).connect("token", 1, scarce = true)
+        assertEquals(0, quic.attempts)
+        assertEquals(1, ws.attempts)
+    }
 }

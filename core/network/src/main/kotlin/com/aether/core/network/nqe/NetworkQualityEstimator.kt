@@ -51,6 +51,52 @@ class NetworkQualityEstimator(
     private var link = LinkSnapshot.NONE
     private var lastRttAt: Long? = null
     private var lastThroughputAt: Long? = null
+    private var acknowledgedBits = 0.0
+    private var activeMillis = 0L
+    private var observations = 0
+    private var lastAckAt: Long? = null
+    private var measuredAt: Long? = null
+    private var goodput: Double? = null
+
+    /** Relay payload goodput, including time waiting for the reply. Never a raw IP rate. */
+    fun relayBitsPerSecond(): Double? = synchronized(lock) {
+        goodput?.takeIf { fresh(measuredAt, now(), config.throughputStaleMillis) }
+    }
+
+    fun scarce(networkId: Long = metrics.value.link.networkId): Boolean = synchronized(lock) {
+        val time = now()
+        val slow = (relayBitsPerSecond() ?: Double.MAX_VALUE) < SCARCE_BPS
+        val delayed = fresh(lastRttAt, time, config.rttStaleMillis) && (rtt.value ?: 0.0) >= LONG_RTT_MS
+        link.usable && link.networkId == networkId && (slow || delayed)
+    }
+
+    /** Count only non-overlapping samples. Idle gaps between submissions never enter the denominator. */
+    fun acknowledged(networkId: Long, bytes: Int, elapsedMillis: Long) = synchronized(lock) {
+        val time = now()
+        if (!link.usable || networkId != link.networkId || bytes <= 0 || elapsedMillis <= 0) return@synchronized
+        if (!fresh(lastAckAt, time, config.throughputStaleMillis)) resetAcknowledgements()
+        if (time - elapsedMillis < (lastAckAt ?: Long.MIN_VALUE)) return@synchronized
+        lastAckAt = time
+        acknowledgedBits += bytes * BITS_PER_BYTE
+        activeMillis += elapsedMillis
+        observations++
+        if (observations >= MIN_OBSERVATIONS && acknowledgedBits >= MIN_BITS) {
+            measuredAt = time
+            goodput = acknowledgedBits * MILLIS_PER_SECOND / activeMillis
+            observations = 0
+            acknowledgedBits = 0.0
+            activeMillis = 0L
+        }
+    }
+
+    private fun resetAcknowledgements() {
+        lastAckAt = null
+        goodput = null
+        observations = 0
+        acknowledgedBits = 0.0
+        activeMillis = 0L
+    }
+
     private var candidate = NetworkProfile.OFFLINE
     private var candidateSince = 0L
 
@@ -65,6 +111,7 @@ class NetworkQualityEstimator(
 
     fun onLinkChanged(snapshot: LinkSnapshot) = synchronized(lock) {
         if (snapshot.networkId != link.networkId || !snapshot.usable) {
+            resetAcknowledgements()
             rtt.reset()
             throughput.reset()
             loss.reset()
@@ -168,6 +215,11 @@ class NetworkQualityEstimator(
     private fun now(): Long = clock.monotonicNanos() / NANOS_PER_MILLI
 
     private companion object {
+        const val SCARCE_BPS = 1_000.0
+        const val LONG_RTT_MS = 4_000.0
+        const val MIN_OBSERVATIONS = 3
+        const val MIN_BITS = 2_048
+        const val MILLIS_PER_SECOND = 1_000.0
         const val TAG = "Nqe"
         const val BITS_PER_BYTE = 8.0
         const val NANOS_PER_MILLI = 1_000_000L

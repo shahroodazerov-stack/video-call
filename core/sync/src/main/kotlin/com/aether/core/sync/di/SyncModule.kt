@@ -113,6 +113,7 @@ object OutboxModule {
                 ReceiptMode.Immediate, ReceiptMode.Deferred -> 0L
             }
         },
+        scarce = { estimator.scarce() },
         linkUp = { relay.session.value?.isOpen == true },
         onDeviceGone = { devices.revoke(it.userId, it.deviceId, Instant.ofEpochMilli(clock.nowMillis())) },
         discoverDevices = bootstrapper::discover,

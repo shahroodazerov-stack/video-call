@@ -169,6 +169,8 @@ class RelayClient(
     override suspend fun dispatch(frame: ClientFrame): ReplyHandle {
         while (true) {
             val live = _session.filterNotNull().first { it.isOpen }
+            val network = currentLink.networkId
+            val submitted = clock.monotonicNanos()
             val pending = try {
                 live.dispatch(frame)
             } catch (e: ConnectionLostException) {
@@ -178,6 +180,10 @@ class RelayClient(
             return ReplyHandle {
                 try {
                     val reply = pending.await()
+                    if (!reply.hasError()) {
+                        val elapsed = (clock.monotonicNanos() - submitted) / NANOS_PER_MS
+                        estimator.acknowledged(network, frame.serializedSize, elapsed)
+                    }
                     if (reply.hasError() && reply.error.code == ServerError.Code.RATE_LIMITED) {
                         breaker.trip(reply.error.retryAfterMs.toLong())
                     }
@@ -309,7 +315,7 @@ class RelayClient(
             }
             _state.value = ConnectionState.Connecting(backoff.attempts + 1)
             val connection = try {
-                socket.connect(tokens.token(forceRefresh), link.networkId)
+                socket.connect(tokens.token(forceRefresh), link.networkId, estimator.scarce(link.networkId))
             } catch (e: TransportUnauthorizedException) {
                 forceRefresh = true
                 failed(e)
@@ -459,6 +465,7 @@ class RelayClient(
         const val MIN_BREAKER_POLL_MS = 1_000L
         const val MIGRATION_PROBE_MS = 5_000L
         const val PROBE_MS = 3_000L
+        const val NANOS_PER_MS = 1_000_000L
         const val STABLE_SESSION_NANOS = 30_000_000_000L
         const val MAX_RESTART_SPREAD_MS = 600_000L
         const val FOREGROUND_RESTART_SPREAD_MS = 3_000L

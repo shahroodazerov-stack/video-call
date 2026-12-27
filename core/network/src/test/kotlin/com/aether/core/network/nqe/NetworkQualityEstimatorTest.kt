@@ -153,4 +153,21 @@ class NetworkQualityEstimatorTest {
         nqe.evaluate()
         assertNull(nqe.metrics.value.rttMillis)
     }
+
+    @Test
+    fun `small relay replies preserve fractional kilobits and expire on handover and idle`() {
+        nqe.onLinkChanged(link())
+        repeat(3) {
+            clock.advanceBy(10_000)
+            nqe.acknowledged(1, 400, 10_000)
+        }
+        assertEquals(320.0, nqe.relayBitsPerSecond())
+        assertTrue(nqe.scarce())
+        clock.advanceBy(121_000)
+        assertNull(nqe.relayBitsPerSecond())
+        nqe.recordRtt(5_000)
+        assertTrue(nqe.scarce())
+        nqe.onLinkChanged(link(id = 2))
+        assertFalse(nqe.scarce())
+    }
 }

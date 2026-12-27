@@ -29,9 +29,18 @@ class AetherTransportSocket(
     private val lock = Any()
     private val primaryBrokenUntil = HashMap<Long, Long>()
 
-    suspend fun connect(bearerToken: String, networkId: Long = 0): FrameConnection = supervisorScope {
+    suspend fun connect(bearerToken: String, networkId: Long = 0, scarce: Boolean = false): FrameConnection = supervisorScope {
         val quic = primary
         if (quic == null || primaryPenalized(networkId)) return@supervisorScope fallback.connect(bearerToken)
+        // Avoid a competing Initial on paths where even a single handshake is expensive.
+        if (scarce) {
+            try {
+                return@supervisorScope fallback.connect(bearerToken)
+            } catch (error: TransportException) {
+                if (error is TransportUnauthorizedException) throw error
+                return@supervisorScope quic.connect(bearerToken)
+            }
+        }
         val first = async { quic.connect(bearerToken) }
         withTimeoutOrNull(fallbackDelayMillis) { first.join() }
         if (first.isCompleted) {
