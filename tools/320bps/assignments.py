@@ -1,0 +1,22 @@
+"""A full qualification request always gets all eleven assignments."""
+import json
+from pathlib import Path
+from link import CONTRACT
+
+
+def assignments(mode):
+    fixed = CONTRACT['fixed_seeds']
+    warm = [dict(role=r,rotation=4*r+i,seed=seed)
+            for r in range(2) for i,seed in enumerate([*fixed,0])]
+    cold = [dict(role=r,rotation=4*r,seed=fixed[0],kind='cold') for r in range(2)]
+    backlog = [dict(role=0,rotation=0,seed=fixed[0],kind='backlog')]
+    if mode == 'backlog-diagnostic':
+        return backlog
+    if mode != 'full':
+        raise ValueError('unknown matrix mode')
+    return warm+cold+backlog
+
+
+if __name__=='__main__':
+    request = json.loads(Path(__file__).with_name('qualification-request.json').read_bytes())
+    print('assignments='+json.dumps(assignments(request.get('mode','full'))))

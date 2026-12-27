@@ -15,11 +15,18 @@ def offline(phone):
         raise RuntimeError('UID unavailable')
     rules = []
     try:
-        for tool in ('iptables','ip6tables'):
-            for chain, match in [('OUTPUT',['-m','owner','--uid-owner',uid]),('INPUT',['!','-i','lo'])]:
-                rule = [chain,*match,'-j','DROP']
-                adb(phone,'shell',tool,'-I',*rule)
-                rules.append((tool,rule))
+        # The disposable fixture has a single numeric private gateway. Stop every app
+        # socket plus both directions for that gateway (including ownerless TCP).
+        # Other processes must retain Android network validation during the outage.
+        for tool,chain,match in [
+            ('iptables','OUTPUT',['-m','owner','--uid-owner',uid]),
+            ('ip6tables','OUTPUT',['-m','owner','--uid-owner',uid]),
+            ('iptables','OUTPUT',['-d','10.0.2.2']),
+            ('iptables','INPUT',['-s','10.0.2.2']),
+        ]:
+            rule = [chain,*match,'-j','DROP']
+            adb(phone,'shell',tool,'-I',*rule)
+            rules.append((tool,rule))
         yield
     finally:
         for tool,rule in reversed(rules):

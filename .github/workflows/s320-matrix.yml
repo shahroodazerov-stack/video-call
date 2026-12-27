@@ -13,6 +13,8 @@ env:
 
 jobs:
   build:
+    outputs:
+      assignments: ${{ steps.plan.outputs.assignments }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -20,6 +22,10 @@ jobs:
         with:
           fetch-depth: 2
           persist-credentials: false
+      - name: Select assignments
+        id: plan
+        run: |
+          python3 tools/320bps/assignments.py >> "$GITHUB_OUTPUT"
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -57,18 +63,7 @@ jobs:
       fail-fast: false
       max-parallel: 4
       matrix:
-        include:
-          - {role: 0, rotation: 0, seed: 32001}
-          - {role: 0, rotation: 1, seed: 32002}
-          - {role: 0, rotation: 2, seed: 32003}
-          - {role: 0, rotation: 3, seed: 0}
-          - {role: 1, rotation: 4, seed: 32001}
-          - {role: 1, rotation: 5, seed: 32002}
-          - {role: 1, rotation: 6, seed: 32003}
-          - {role: 1, rotation: 7, seed: 0}
-          - {role: 0, rotation: 0, seed: 32001, kind: cold}
-          - {role: 1, rotation: 4, seed: 32001, kind: cold}
-          - {role: 0, rotation: 0, seed: 32001, kind: backlog}
+        include: ${{ fromJSON(needs.build.outputs.assignments) }}
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:

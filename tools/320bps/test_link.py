@@ -279,3 +279,26 @@ class Incomplete(unittest.TestCase):
             self.assertGreater(report['urgent_ms'],240000)
             self.assertEqual(len([i for i in report['ordinary_ms'] if i is not None]),20)
             self.assertTrue(report['media_digest_ok'])
+
+    def test_backlog_diagnostic_does_not_replace_full_matrix(self):
+        from assignments import assignments
+        full = assignments('full')
+        self.assertEqual([x['rotation'] for x in full if 'kind' not in x], list(range(8)))
+        self.assertEqual([x['role'] for x in full if x.get('kind')=='cold'], [0,1])
+        self.assertEqual(assignments('backlog-diagnostic'), [full[-1]])
+        self.assertEqual(full[-1]['kind'],'backlog')
+        with self.assertRaises(ValueError):
+            assignments('partial')
+
+    def test_offline_rules_release_on_abort(self):
+        import backlog
+        from unittest.mock import patch
+        with patch('backlog.adb',return_value='10011') as command:
+            with self.assertRaises(TimeoutError):
+                with backlog.offline('a'):
+                    raise TimeoutError()
+        calls = [call.args for call in command.call_args_list][1:]
+        installed = [cmd for cmd in calls if cmd[3]=='-I']
+        self.assertEqual(len(installed),4)
+        self.assertEqual([cmd[5:7] for cmd in installed if cmd[4]=='INPUT'],[('-s','10.0.2.2')])
+        self.assertEqual([cmd[4:] for cmd in calls if cmd[3]=='-D'],[cmd[4:] for cmd in reversed(installed)])
