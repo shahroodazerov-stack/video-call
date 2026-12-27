@@ -225,7 +225,7 @@ fun ThreadRoute(
             viewModel,
             onBack,
             emojiCatalog = catalog,
-            onOpenMedia = { onNavigate(AetherDestination.MediaViewer(viewModel.chatId.toString(), it.id)) },
+            onOpenMedia = { message, index -> onNavigate(AetherDestination.MediaViewer(viewModel.chatId.toString(), message.id, index)) },
         )
     }
 }
@@ -237,7 +237,7 @@ fun ThreadScreen(
     vm: ThreadViewModel,
     onBack: () -> Unit,
     emojiCatalog: EmojiCatalog? = null,
-    onOpenMedia: (MessageUiModel) -> Unit = {},
+    onOpenMedia: (MessageUiModel, Int) -> Unit = { _, _ -> },
 ) {
     val formatters = rememberChatFormatters()
     val uriHandler = LocalUriHandler.current
@@ -348,7 +348,7 @@ private fun ThreadList(
 private fun threadCallbacks(
     vm: ThreadViewModel,
     openUri: (String) -> Unit,
-    openMedia: (MessageUiModel) -> Unit,
+    openMedia: (MessageUiModel, Int) -> Unit,
     playVoice: (MessageUiModel) -> Unit,
 ) = MessageRowCallbacks(
     onTap = {},
@@ -368,7 +368,7 @@ private fun threadCallbacks(
         onChecklistToggle = vm::toggleChecklistItem,
         onChecklistAdd = vm::addChecklistItem,
         onChecklistRemove = vm::removeChecklistItem,
-        onOpenMedia = { message, _ -> openMedia(message) },
+        onOpenMedia = openMedia,
         onOpenViewOnce = {},
         onOpenLocation = { openUri("geo:${it.latitude},${it.longitude}") },
         onOpenContact = {},

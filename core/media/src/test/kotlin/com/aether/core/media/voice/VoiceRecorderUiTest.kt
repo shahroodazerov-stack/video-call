@@ -109,6 +109,16 @@ class VoiceRecorderUiTest {
     }
 
     @Test
+    fun releasingMidRecordingLeavesTheNextComposerUsable() {
+        attach()
+        controller.dispatch(VoiceRecordingEvent.Press)
+        controller.dispatch(VoiceRecordingEvent.Drag(0f, -150f))
+        controller.release()
+        assertEquals(VoiceRecordingPhase.Idle, controller.state.value.phase)
+        assertFalse(recorder.isRecording)
+    }
+
+    @Test
     fun holdThenReleaseSendsLongNotesAndDiscardsShortOnes() {
         attach()
         controller.dispatch(VoiceRecordingEvent.Press)
