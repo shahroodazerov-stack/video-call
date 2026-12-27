@@ -6,6 +6,7 @@ import com.aether.core.database.dao.MessageDao
 import com.aether.core.database.entity.ChatEntity
 import com.aether.core.database.entity.MessageEntity
 import com.aether.core.database.entity.OutboxEntity
+import com.aether.core.database.model.MessageStatus
 import com.aether.core.database.model.MessageType
 import com.aether.core.database.model.OutboxKind
 import com.aether.core.database.model.SystemEvent
@@ -91,6 +92,8 @@ class ChatSyncTest {
         rows.forEach { row ->
             TestTransactions(receiver).invoke { applier.apply(opened(row), Instant.ofEpochMilli(sender.clock.nowMillis())) }
             delivered += row.id
+            // What the relay's receipt does: the sender now knows the message has left.
+            if (row.kind == OutboxKind.MESSAGE) sender.db.messageDao().advanceDeliveryStatus(row.id, MessageStatus.SENT)
         }
         return rows
     }

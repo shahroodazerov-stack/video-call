@@ -89,7 +89,8 @@ class MessageDispatcher @Inject constructor(
     suspend fun dispatch(messageId: Ulid): Boolean {
         val stored = withContext(dispatchers.io) { messages.getWithRelations(messageId) } ?: return false
         val message = stored.message
-        if (!message.isOutgoing || message.status != MessageStatus.QUEUED || message.scheduledAt != null) return false
+        if (!message.isOutgoing || message.isRevoked || message.status != MessageStatus.QUEUED) return false
+        if (message.scheduledAt != null) return false
         if (stored.attachments.any { it.remoteId == null }) return false
         if (withContext(dispatchers.io) { chats.get(message.chatId) }?.type == ChatType.BROADCAST) return broadcast(stored)
         val entry = entryFor(stored.toBundle(), stored.replyTo, stored.outgoingPoll())

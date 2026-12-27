@@ -2,6 +2,7 @@ package com.aether.core.sync.crdt
 
 import com.aether.core.common.dispatchers.SingleAetherDispatchers
 import com.aether.core.common.time.FakeClock
+import com.aether.core.database.model.MessageStatus
 import com.aether.core.database.model.OutboxKind
 import com.aether.core.sync.outbox.OutboxPayload
 import com.aether.core.sync.outbox.OutboxProcessor
@@ -41,8 +42,9 @@ class LocalOperationsTest {
     fun localOperationsApplyImmediatelyAndQueueWithTheSameStamp(): Unit = runBlocking {
         val chat = fx.seedChat(db)
         val message = fx.outgoing(chat.id, "hello")
-        outbox.enqueueMessage(message, listOf(Fixtures.PEER), byteArrayOf(1))
+        outbox.enqueueMessage(message, listOf(Fixtures.PEER), ByteArray(0))
         val id = message.message.id
+        db.messageDao().advanceDeliveryStatus(id, MessageStatus.SENT)
 
         assertTrue(local.react(chat.id, id, "👍", listOf(Fixtures.PEER)))
         assertTrue(local.edit(chat.id, id, "hello!", listOf(Fixtures.PEER)))
