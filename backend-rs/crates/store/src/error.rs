@@ -30,7 +30,7 @@ pub enum StoreError {
     /// refused (deletions, acknowledgements and small bookkeeping writes still run) until space is freed.
     #[error("store: storage full")]
     Full,
-    /// The account's media quota ([`crate::StoreOptions::media_quota_bytes`]) would be exceeded.
+    /// A per-account quota (media uploads, history transfer, call links) would be exceeded.
     #[error("store: quota exceeded")]
     QuotaExceeded,
     /// An I/O, corruption or engine failure. Opaque to callers.

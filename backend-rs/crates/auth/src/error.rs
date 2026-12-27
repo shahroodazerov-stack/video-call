@@ -97,6 +97,9 @@ impl Error {
                 ApiError::new(S::CONFLICT, "device_limit", "at most 5 companion devices")
             }
             Error::Store(StoreError::Full) => ApiError::storage_full(),
+            Error::Store(StoreError::QuotaExceeded) => {
+                ApiError::new(S::PAYLOAD_TOO_LARGE, "quota_exceeded", "the account's storage quota is used up")
+            }
             Error::Store(e) => {
                 tracing::error!(error = %e, "auth: store failure");
                 ApiError::internal()

@@ -8,7 +8,7 @@
 
 use crate::accounts::{
     challenge_expiry_key, challenge_user_key, dec_expiring, history_expiry_key, provisioning_expiry_key,
-    verification_expiry_key,
+    release_history, verification_expiry_key,
 };
 use crate::codec::{arr_at, ts, ulid_at};
 use crate::error::{Corrupt, OpErr};
@@ -96,8 +96,10 @@ pub(crate) fn sweep_history(w: &mut W<'_>, now: i64, budget: &mut usize) -> Resu
         let hk: [u8; 36] = arr_at(k, 8)?;
         // A re-put moves the row's expiry: only delete the row when it still carries this one.
         let exp = exp_of(k)?;
-        if w.get_with(T::History, &hk, |v| dec_expiring(v, "history").map(|e| e.0))? == Some(exp) {
+        let row = w.get_with(T::History, &hk, |v| dec_expiring(v, "history").map(|(e, d)| (e, d.len() as u64)))?;
+        if let Some((_, len)) = row.filter(|r| r.0 == exp) {
             w.del(T::History, &hk)?;
+            release_history(w, &hk, len)?;
         }
         w.del(T::HistoryExpiry, &history_expiry_key(exp, &hk))?;
     }

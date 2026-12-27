@@ -52,6 +52,10 @@ pub struct StoreOptions {
     /// Upload bytes one account may hold at a time (declared sizes of its unexpired uploads, complete or not);
     /// [`Store::create_media`] fails with [`StoreError::QuotaExceeded`] past it. Default 4 GiB; 0 disables it.
     pub media_quota_bytes: u64,
+    /// History-transfer bytes one account may hold at a time, over all its transfers (chunks live in the database
+    /// for up to a day); [`Store::put_history_chunk`] fails with [`StoreError::QuotaExceeded`] past it. Default
+    /// 1 GiB; 0 disables it.
+    pub history_quota_bytes: u64,
     /// Compact the file when it is opened if at least this many bytes of it are free pages (and they are at least
     /// a quarter of the file): redb reuses freed pages but never returns them to the file system, so after a burst
     /// of queued messages drains the file would otherwise stay at its high-water mark. Default 64 MiB; 0 never
@@ -72,6 +76,7 @@ impl Default for StoreOptions {
             mailbox_max_bytes: 64 << 20,
             min_free_bytes: 256 << 20,
             media_quota_bytes: 4 << 30,
+            history_quota_bytes: 1 << 30,
             compact_min_free_bytes: 64 << 20,
         }
     }
@@ -117,6 +122,8 @@ pub(crate) struct Inner {
     pub(crate) quota: crate::mailbox::Quota,
     /// [`StoreOptions::media_quota_bytes`] (0 = none).
     pub(crate) media_quota: u64,
+    /// [`StoreOptions::history_quota_bytes`] (0 = none).
+    pub(crate) history_quota: u64,
     /// Envelopes refused by [`Inner::quota`].
     pub(crate) mailbox_full: AtomicU64,
     /// The free-space reserve, if any, and whether the disk was below it at the last check (taken at most once a
@@ -229,6 +236,7 @@ impl Store {
                 },
                 mailbox_full: AtomicU64::new(0),
                 media_quota: opts.media_quota_bytes,
+                history_quota: opts.history_quota_bytes,
                 space,
                 space_low,
                 space_checked_ms: AtomicU64::new(0),

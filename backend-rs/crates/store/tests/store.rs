@@ -694,3 +694,26 @@ async fn a_replica_follows_every_change() {
     assert!(feed.after(pos).is_err());
     assert!(feed.after(Position { epoch: pos.epoch ^ 1, seq: 0 }).is_err());
 }
+
+#[tokio::test]
+async fn history_transfer_is_bounded_per_account_and_frees_room() {
+    let clock = Clock::manual(1_000_000);
+    let opts = StoreOptions { history_quota_bytes: 100, ..StoreOptions::default() };
+    let s = Store::open_temporary_with(opts, clock.clone()).unwrap();
+    let u = s.register(registration(1)).await.unwrap().id;
+    let (a, b) = (vec![1u8; 16], vec![2u8; 16]);
+    let exp = clock.now_ms() + 1000;
+    let put = |t: &Vec<u8>, i, n| s.put_history_chunk(u, t.clone(), i, vec![0; n], exp);
+    put(&a, 0, 60).await.unwrap();
+    assert_eq!(put(&b, 0, 41).await, Err(StoreError::QuotaExceeded));
+    // Replacing a chunk counts only the difference.
+    put(&a, 0, 100).await.unwrap();
+    put(&a, 0, 60).await.unwrap();
+    put(&b, 0, 40).await.unwrap();
+    // Deleting a transfer and expiry both give the room back.
+    s.delete_history(u, &a).await.unwrap();
+    put(&b, 1, 60).await.unwrap();
+    assert_eq!(put(&b, 2, 1).await, Err(StoreError::QuotaExceeded));
+    assert_eq!(s.sweep(exp, 100).await.history, 2);
+    s.put_history_chunk(u, a, 0, vec![0; 100], exp + 1000).await.unwrap();
+}
