@@ -178,6 +178,22 @@ def wait_for(phone, name, until, stopped=None):
     raise TimeoutError(name)
 
 
+@contextlib.contextmanager
+def preserve_receipts(pending, checkpoint):
+    """Recover app timestamps on abort without extending the run or awarding credit."""
+    try:
+        yield
+    except Exception:
+        for index, phone in pending.items():
+            try:
+                value = read(phone, 'ack'+str(index))
+                checkpoint(event='abort_receipt', index=index,
+                           latency_ms=int(value) if value else None)
+            except (ValueError, OSError, subprocess.SubprocessError) as error:
+                print('Receipt snapshot unavailable', index, type(error).__name__, file=sys.stderr)
+        raise
+
+
 def run(out, role, seed, rotation, count):
     validate()
     if not (role in (0,1) and 0 <= rotation < 8 and count in (2,32)):
@@ -188,10 +204,11 @@ def run(out, role, seed, rotation, count):
         deadline = time.monotonic_ns() + 180*NS
         for phone in PHONES:
             wait_for(phone, 'ready', deadline)
-    with (out/'duration.ns').open('x') as duration, (out/'ip.jsonl').open('x') as trace, bottleneck(PHONES[role],seed,trace,duration=duration) as (start, stop):
-        def checkpoint(**fields):
-            with (out/'progress.jsonl').open('a') as log:
-                print(json.dumps(fields),file=log)
+    def checkpoint(**fields):
+        with (out/'progress.jsonl').open('a') as log:
+            print(json.dumps(fields),file=log)
+    pending = {}
+    with (out/'duration.ns').open('x') as duration, (out/'ip.jsonl').open('x') as trace, bottleneck(PHONES[role],seed,trace,duration=duration) as (start, stop), preserve_receipts(pending, checkpoint):
         checkpoint(event='armed',numeric_diagnostic=os.getenv('S320_NUMERIC_DIAGNOSTIC')=='1',seed=seed,role=role,rotation=rotation,count=count,cold=cold,
                    candidate=os.environ['GITHUB_SHA'],utc=datetime.datetime.now(datetime.timezone.utc).isoformat())
         if not cold:
@@ -228,6 +245,7 @@ def run(out, role, seed, rotation, count):
                 time.sleep(((offset-elapsed())%60000)/1000)
             sent = elapsed()
             checkpoint(event='submit',index=i,sender=sender,language=lang,length=len(text),at_ms=sent)
+            pending[i] = source
             adb(source,'shell','run-as',APP,'touch',f'files/s320-send{i}')
             limit = start+1200*NS if cold else start+(sent+600000)*1000000
             for stage in ('clicked','stored'):
@@ -235,6 +253,7 @@ def run(out, role, seed, rotation, count):
                 checkpoint(event=stage,index=i,at_ms=elapsed())
             try:
                 actual = wait_for(target, 'commit'+str(i), limit, stop)
+                commit = elapsed()
             finally:
                 checkpoint(event='sender_status',index=i,at_ms=elapsed(),code=read(source,'status'+str(i)))
                 for endpoint,phone in enumerate(PHONES):
@@ -242,7 +261,6 @@ def run(out, role, seed, rotation, count):
                     checkpoint(event='relay',index=i,endpoint=endpoint,transitions=transitions)
                     print('Relay state',endpoint,transitions[-16:],file=sys.stderr,flush=True)
             expected = hashlib.sha256(text.encode()).hexdigest()
-            commit = elapsed()
             checkpoint(event='commit',index=i,at_ms=commit,matching=actual==expected)
             shown = wait_for(target, 'shown'+str(i), limit, stop)
             if actual != expected or shown != expected:
@@ -266,6 +284,7 @@ def run(out, role, seed, rotation, count):
             if (not cold and latency > 900000) or (cold and elapsed()>1500000):
                 raise ValueError('late receipt')
             checkpoint(event='confirmed',index=i,latency_ms=latency)
+            del pending[i]
             print(json.dumps(dict(index=i, receipt_ms=latency)), flush=True)
 
     (out/'summary.json').write_text(json.dumps(dict(

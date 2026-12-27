@@ -20,6 +20,7 @@ def record(root, expected, outcome):
     meta = events[0] if events else {}
     counts = Counter(e['event'] for e in events)
     delivered = {e['index'] for e in events if e['event']=='shown'}
+    confirmed = {e['index'] for e in events if e['event']=='confirmed'}
     trace = lines(folder/'ip.jsonl')
     totals = {}
     for q, direction in ((320,'up'),(321,'down')):
@@ -31,11 +32,12 @@ def record(root, expected, outcome):
     paths = [folder/name for name in ['ip.jsonl','progress.jsonl','summary.json','duration.ns']]
     paths.extend([root/'observations.jsonl',root/'builds.sha256'])
     missing = sorted(set(range(expected))-delivered)
-    failed = outcome!='success' or missing or counts['confirmed']!=expected or not (folder/'summary.json').exists()
+    failed = outcome!='success' or missing or confirmed!=set(range(expected)) or counts['confirmed']!=expected or not (folder/'summary.json').exists()
     report = dict(run_id=os.getenv('GITHUB_RUN_ID'), attempt=os.getenv('GITHUB_RUN_ATTEMPT'),
                   candidate=os.getenv('GITHUB_SHA'), assignment=meta, expected=expected, counts=dict(counts),
                   endpoint_types=['emulator']*2, status='failed' if failed else 'diagnostic',
                   step_outcome=outcome, missing=[dict(index=i,latency_ms=None) for i in missing],
+                  unconfirmed=sorted(set(range(expected))-confirmed),
                   incomplete_latency='infinite' if missing else None, ip_bytes_by_verdict=totals,
                   artifacts={str(p.relative_to(root)):hashlib.sha256(p.read_bytes()).hexdigest()
                              for p in paths if p.is_file()})

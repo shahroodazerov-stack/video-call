@@ -187,3 +187,14 @@ class Incomplete(unittest.TestCase):
             with self.assertRaises(FileNotFoundError):
                 assemble(root,dest,'a'*40)
             self.assertFalse((dest/'manifest.json').exists())
+
+    def test_aborted_receipts_are_diagnostic_only(self):
+        from unittest.mock import patch
+        from paired import preserve_receipts
+        rows = []
+        with patch('paired.read', side_effect=['54321', '', 'bad']):
+            with self.assertRaisesRegex(TimeoutError, 'commit2'):
+                with preserve_receipts({0:'a', 1:'b', 2:'a'}, lambda **row: rows.append(row)):
+                    raise TimeoutError('commit2')
+        self.assertEqual(rows, [dict(event='abort_receipt', index=0, latency_ms=54321),
+                                dict(event='abort_receipt', index=1, latency_ms=None)])
