@@ -32,7 +32,11 @@ internal fun OngoingCallRoute(onFinished: () -> Unit, answerCallId: String? = nu
     val group by running.collectAsStateWithLifecycle(atStart)
     val shown = group
     if (shown == null) {
-        ActiveCallRoute(onFinished = { if (groupCalls.state.value?.isActive != true) onFinished() }, outgoing = outgoing, answerCallId = answerCallId)
+        ActiveCallRoute(
+            onFinished = { if (groupCalls.state.value?.isActive != true) onFinished() },
+            outgoing = outgoing,
+            answerCallId = answerCallId,
+        )
     } else {
         // Already joined under this device's name.
         val target = remember(shown) { shown.room?.let { CallTarget.Group(it, shown.title, selfName = "") } } ?: return

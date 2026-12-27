@@ -68,7 +68,9 @@ fun ActiveCallRoute(
     }
     val ringing = state.call?.takeIf { it.incoming }
     LaunchedEffect(answerCallId, ringing?.callId) {
-        if (ringing != null && answersRinging(answerCallId, ringing.callId)) permissions.withPermissions(ringing.videoCall) { video -> viewModel.answer(video) }
+        if (ringing != null && answersRinging(answerCallId, ringing.callId)) {
+            permissions.withPermissions(ringing.videoCall) { video -> viewModel.answer(video) }
+        }
     }
     CallWindow(watched = state.call?.watched() == true, atTheEar = state.call?.atTheEar() == true)
     LaunchedEffect(state.finished) { if (state.finished) onFinished() }
