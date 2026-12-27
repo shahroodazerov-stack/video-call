@@ -1,0 +1,98 @@
+/* Metadata-only adapter for a disposable rooted Android emulator. Two dedicated
+ * NFQUEUEs, no packet injection, inspection of application bytes or rewriting. */
+#include <arpa/inet.h>
+#include <errno.h>
+#include <linux/netfilter.h>
+#include <linux/netfilter/nfnetlink.h>
+#include <linux/netfilter/nfnetlink_queue.h>
+#include <linux/netlink.h>
+#include <poll.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+static int fd;
+static void fail(const char *s) { perror(s); exit(2); }
+
+static void message(int q, int type, int attr, const void *value, int size) {
+    struct {
+        struct nlmsghdr header;
+        struct nfgenmsg gen;
+        struct nlattr a;
+        unsigned char data[32];
+    } req = {0};
+    int ack = type == NFQNL_MSG_CONFIG;
+    req.header.nlmsg_len = NLMSG_ALIGN(sizeof(req.header)+sizeof(req.gen)+sizeof(req.a)+size);
+    req.header.nlmsg_type = (NFNL_SUBSYS_QUEUE << 8) | type;
+    req.header.nlmsg_flags = NLM_F_REQUEST | (ack ? NLM_F_ACK : 0);
+    req.gen.nfgen_family = AF_UNSPEC;
+    req.gen.res_id = htons(q);
+    req.a.nla_type = attr;
+    req.a.nla_len = sizeof(req.a)+size;
+    memcpy(req.data, value, size);
+    struct sockaddr_nl dest = {.nl_family=AF_NETLINK};
+    if (sendto(fd, &req, req.header.nlmsg_len, 0, (void *)&dest, sizeof(dest)) < 0) fail("netlink");
+    if (ack) {
+        struct { struct nlmsghdr h; struct nlmsgerr err; char extra[256]; } res;
+        if (recv(fd, &res, sizeof(res), 0) < (int)(sizeof(res.h)+sizeof(res.err)) ||
+            res.h.nlmsg_type != NLMSG_ERROR) fail("config reply");
+        if (res.err.error) { errno = -res.err.error; fail("queue configuration"); }
+    }
+}
+
+static void packet(void) {
+    static unsigned char buf[8192];
+    int n = recv(fd, buf, sizeof(buf), 0);
+    if (n <= 0) fail("receive");
+    for (struct nlmsghdr *h=(void *)buf; NLMSG_OK(h,n); h=NLMSG_NEXT(h,n)) {
+        if (h->nlmsg_type != ((NFNL_SUBSYS_QUEUE << 8) | NFQNL_MSG_PACKET)) fail("unexpected event");
+        struct nfgenmsg *g = NLMSG_DATA(h);
+        int left = (int)h->nlmsg_len - NLMSG_LENGTH(sizeof(*g));
+        unsigned int id=0, len=0;
+        int found=0;
+        for (unsigned char *p=(void *)(g+1); left >= (int)sizeof(struct nlattr);) {
+            struct nlattr *a=(void *)p;
+            if (a->nla_len < sizeof(*a) || a->nla_len > left) fail("bad attribute");
+            unsigned char *v=(void *)(a+1);
+            int size=a->nla_len-sizeof(*a);
+            if (a->nla_type==NFQA_PACKET_HDR && size>=4) {
+                memcpy(&id,v,4); found=1;
+            } else if (a->nla_type==NFQA_PAYLOAD && size>=20) {
+                if (v[0]>>4==4) len=v[2]*256+v[3];
+                if (v[0]>>4==6 && size>=40) len=40+v[4]*256+v[5];
+            }
+            left-=NLA_ALIGN(a->nla_len);
+            p+=NLA_ALIGN(a->nla_len);
+        }
+        if (!found || len<20 || len>1500) fail("invalid IP length or offload");
+        printf("%u %u %u\n",ntohs(g->res_id),ntohl(id),len);
+    }
+}
+
+int main(void) {
+    setbuf(stdout,NULL);
+    setbuf(stdin,NULL);
+    fd=socket(AF_NETLINK,SOCK_RAW,NETLINK_NETFILTER);
+    if (fd<0) fail("NFQUEUE unavailable");
+    for (int q=320; q<=321; ++q) {
+        struct nfqnl_msg_config_cmd cmd={.command=NFQNL_CFG_CMD_BIND};
+        message(q,NFQNL_MSG_CONFIG,NFQA_CFG_CMD,&cmd,sizeof(cmd));
+        struct nfqnl_msg_config_params params={.copy_range=htonl(40),.copy_mode=NFQNL_COPY_PACKET};
+        message(q,NFQNL_MSG_CONFIG,NFQA_CFG_PARAMS,&params,sizeof(params));
+    }
+    puts("READY");
+    struct pollfd fds[]={{fd,POLLIN,0},{0,POLLIN,0}};
+    while (poll(fds,2,-1)>0) {
+        if (fds[1].revents) {
+            unsigned int q,id,accept;
+            char line[80];
+            if (!fgets(line,sizeof(line),stdin)) return 0;
+            if (sscanf(line,"%u %u %u",&q,&id,&accept)!=3 || q<320 || q>321 || accept>1) return 2;
+            struct nfqnl_msg_verdict_hdr v={.verdict=htonl(accept ? NF_ACCEPT : NF_DROP),.id=htonl(id)};
+            message(q,NFQNL_MSG_VERDICT,NFQA_VERDICT_HDR,&v,sizeof(v));
+        }
+        if (fds[0].revents) packet();
+    }
+    return 2;
+}

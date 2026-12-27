@@ -1,0 +1,186 @@
+"""Dedicated disposable GitHub Actions emulators only. Does not change host networking."""
+import base64
+import contextlib
+import hashlib
+import json
+import os
+from pathlib import Path
+import secrets
+import selectors
+import subprocess
+import sys
+import time
+from link import Link, NS, ROOT, CONTRACT
+
+APP = 'com.aether.messenger.debug'
+PHONES = ['emulator-5554', 'emulator-5556']
+
+
+def adb(phone, *args, **kw):
+    return subprocess.check_output(['adb', '-s', phone, *args], timeout=20, **kw).decode().strip()
+
+
+def validate():
+    if os.environ.get('GITHUB_ACTIONS') != 'true' or os.environ.get('S320_DISPOSABLE') != 'yes':
+        raise RuntimeError('requires disposable CI emulators')
+    for phone in PHONES:
+        if adb(phone, 'shell', 'getprop', 'ro.kernel.qemu') != '1' or adb(phone, 'shell', 'id', '-u') != '0':
+            raise RuntimeError('wrong endpoint class or unprepared emulator')
+
+
+def workload(rotation):
+    en = ['Mina, wait at gate 4.', 'Ali, do not call now.', 'The 5 pm train is late. Please tell Sara.',
+          'Do not take bus 7. Meet me by the library.', 'Please ask Sara to meet me near the old station at 6. Do not bring the blue bag.',
+          'I am not at gate 3. Call Mina after 8 pm and tell her the new bus number is 71.']
+    fa = ['مینا، ساعت ۵ بیا.', 'علی، الان زنگ نزن.', 'قطار ساعت ۵ دیر می‌رسد. به سارا بگو.',
+          'از در ۴ نیا. من کنار کتابخانه هستم.', 'لطفاً به مینا بگو ساعت ۷ کنار ایستگاه قدیمی منتظر من بماند. با خط ۳ نیا.',
+          'من در ورودی ۲ نیستم. ساعت ۸ به علی زنگ بزن. شماره اتوبوس جدید 71 است.']
+    phrases = ['I’m safe.', 'Please reply.', 'الان نمی‌توانم صحبت کنم.', 'به کمک نیاز دارم.']
+    rows = []
+    for i in range(6):
+        for lang, texts in [('en', en), ('fa', fa)]:
+            n = CONTRACT['each_direction'][lang][i]
+            prefix = texts[i] + ' #'
+            if len(prefix) + 8 > n:
+                raise ValueError('insufficient suffix')
+            rows.append((lang, prefix, n))
+        if i in (0, 2, 3, 5):
+            rows.append(('checkin', phrases.pop(0), 0))
+    for j in range(16):
+        for sender in range(2):
+            lang, prefix, n = rows[(j + sender + 4 * rotation) % 16]
+            yield sender, lang, prefix + secrets.token_hex(n)[:n-len(prefix)] if n else prefix
+
+
+@contextlib.contextmanager
+def bottleneck(phone, seed, output):
+    exe = '/data/local/tmp/s320-queue'
+    adb(phone, 'push', str(ROOT / 'queue-android'), exe)
+    adb(phone, 'shell', 'chmod', '700', exe)
+    proc = subprocess.Popen(['adb', '-s', phone, 'shell', '-T', exe],
+                            stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
+    rules = []
+    try:
+        if proc.stdout.readline().strip() != 'READY':
+            raise RuntimeError('NFQUEUE unavailable, refusing unshaped run')
+        for tool in ('iptables', 'ip6tables'):
+            for chain, flag, q in [('INPUT', '-i', 321), ('OUTPUT', '-o', 320)]:
+                rule = [chain, '!', flag, 'lo', '-j', 'NFQUEUE', '--queue-num', str(q)]
+                adb(phone, 'shell', tool, '-I', *rule)
+                rules.append((tool, rule))
+        start = time.monotonic_ns()
+        links = {320: Link(seed, 'up'), 321: Link(seed, 'down')}
+
+        def emit(e, cause, now):
+            q, uid = e['token']
+            proc.stdin.write(f"{q} {uid} {int(cause=='delivered')}\n")
+            proc.stdin.flush()
+            print(json.dumps(dict(e, cause=cause, verdict=now)), file=output, flush=True)
+
+        # A separate thread keeps ADB observation latency out of packet scheduling.
+        import threading
+        stop = threading.Event()
+        errors = []
+
+        def pump():
+            import os
+            with selectors.DefaultSelector() as sel:
+                sel.register(proc.stdout, selectors.EVENT_READ)
+                buf = b''
+                try:
+                    while not stop.is_set():
+                        if sel.select(.005):
+                            chunk = os.read(proc.stdout.fileno(), 4096)
+                            if not chunk:
+                                raise RuntimeError('queue closed')
+                            buf += chunk
+                            while b'\n' in buf:
+                                line, buf = buf.split(b'\n', 1)
+                                q, uid, size = map(int, line.split())
+                                links[q].offer(time.monotonic_ns()-start, size, (q, uid), emit)
+                        for link in links.values():
+                            link.advance(time.monotonic_ns()-start, emit)
+                    for link in links.values():
+                        link.cancel(time.monotonic_ns()-start, emit)
+                except Exception as exc:
+                    errors.append(exc)
+                    stop.set()
+
+        worker = threading.Thread(target=pump, daemon=True)
+        worker.start()
+        try:
+            yield start, stop
+        finally:
+            stop.set()
+            worker.join(5)
+            if errors or worker.is_alive():
+                raise RuntimeError('packet pump failed', errors)
+    finally:
+        for tool, rule in reversed(rules):
+            try:
+                adb(phone, 'shell', tool, '-D', *rule)
+            except subprocess.SubprocessError:
+                print('rule cleanup failed, discard emulator', file=sys.stderr)
+        proc.stdin.close()
+        try:
+            proc.wait(5)
+        except subprocess.TimeoutExpired:
+            proc.terminate()
+
+
+def read(phone, name):
+    return adb(phone, 'shell', f'cat /data/data/{APP}/files/s320-{name} 2>/dev/null || true')
+
+
+def wait_for(phone, name, until, stopped=None):
+    while time.monotonic_ns() < until:
+        if stopped and stopped.is_set():
+            raise RuntimeError('shaper stopped')
+        value = read(phone, name)
+        if value:
+            return value
+        time.sleep(.25)
+    raise TimeoutError(name)
+
+
+def run(out, role, seed, rotation, count):
+    validate()
+    if not (role in (0,1) and 0 <= rotation < 8 and count in (2,32)):
+        raise ValueError('invalid assignment')
+    out.mkdir(parents=True, exist_ok=False)
+    deadline = time.monotonic_ns() + 180*NS
+    for phone in PHONES:
+        wait_for(phone, 'ready', deadline)
+    with (out/'ip.jsonl').open('x') as trace, bottleneck(PHONES[role],seed,trace) as (start, stop):
+        def elapsed():
+            return (time.monotonic_ns()-start)//1000000
+        confirmations = []
+        for i, (sender, lang, text) in enumerate(workload(rotation)):
+            if i >= count:
+                break
+            offset = CONTRACT['offset_s'][(i//2+rotation)%4]*1000
+            time.sleep(((offset-elapsed())%60000)/1000)
+            source, target = PHONES[sender], PHONES[1-sender]
+            data = base64.b64encode(text.encode()).decode()
+            sent = elapsed()
+            path = f'/data/data/{APP}/files/s320-send{i}'
+            adb(source, 'shell', f"run-as {APP} sh -c 'echo {data} > {path}.part && mv {path}.part {path}'")
+            actual = wait_for(target, 'commit'+str(i), start+(sent+600000)*1000000, stop)
+            expected = hashlib.sha256(text.encode()).hexdigest()
+            if actual != expected:
+                raise ValueError('content mismatch')
+            print(json.dumps(dict(index=i, sender=sender, language=lang, length=len(text),
+                                  send_ms=sent, observed_commit_ms=elapsed(), digest=expected)), flush=True)
+            confirmations.append((i,source,sent))
+        for i, source, sent in confirmations:
+            latency = int(wait_for(source, 'ack'+str(i), start+(sent+900000)*1000000, stop))
+            if latency > 900000:
+                raise ValueError('late receipt')
+            print(json.dumps(dict(index=i, receipt_ms=latency)), flush=True)
+
+    for phone in PHONES:
+        adb(phone, 'shell', 'run-as', APP, 'touch', 'files/s320-finish')
+
+
+if __name__ == '__main__':
+    run(Path(sys.argv[1]), *map(int, sys.argv[2:]))

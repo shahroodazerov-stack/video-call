@@ -51,6 +51,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import livekit.org.webrtc.RTCStatsReport
@@ -131,6 +132,61 @@ class TwoPhonesTest {
             readFromPeer("hello from anna")
             awaitStatus(send(chat, "hello from ben"), MessageStatus.READ)
         }
+    }
+
+    /** Database and receipt probe. The controller supplies only this device's outgoing text. */
+    @Test
+    fun softwareLink() {
+        val count = checkNotNull(args.getString("s320Count")).toInt()
+        require(count == 2 || count == 32)
+        ActivityScenario.launch(MainActivity::class.java).use {
+            runBlocking {
+                withTimeout((count * 700L + 1_200L) * 1_000) {
+                    load()
+                    val chat = chatWithPeer()
+                    val peer = Ulid.parse(checkNotNull(app.chatDao().get(chat)?.peerUserId))
+                    val messages = app.messageDao().observeLatest(chat, LATEST)
+                    val seen = messages.first().map { it.message.id }.toMutableSet()
+                    marker("ready", "1")
+                    repeat(count) { i ->
+                        if (isAnna == (i % 2 == 0)) {
+                            val input = markerFile("send$i")
+                            while (!input.exists()) delay(100)
+                            val text = String(Base64.decode(input.readText(), Base64.DEFAULT), Charsets.UTF_8)
+                            val start = SystemClock.elapsedRealtime()
+                            val id = send(chat, text)
+                            launch {
+                                within("recipient receipt", 900_000L) {
+                                    app.messageDao().observe(id).filterNotNull().first {
+                                        it.message.status == MessageStatus.DELIVERED || it.message.status == MessageStatus.READ
+                                    }
+                                }
+                                marker("ack$i", (SystemClock.elapsedRealtime() - start).toString())
+                            }
+                        } else {
+                            val items = messages.first { rows ->
+                                rows.any { it.message.senderUserId == peer && it.message.id !in seen }
+                            }
+                            val received = items.map { it.message }.single { it.senderUserId == peer && it.id !in seen }
+                            seen.add(received.id)
+                            val bytes = checkNotNull(received.body).toByteArray(Charsets.UTF_8)
+                            val digest = java.security.MessageDigest.getInstance("SHA-256").digest(bytes)
+                            marker("commit$i", digest.joinToString("") { "%02x".format(it) })
+                            app.chats().markRead(chat, received.id, mapOf(peer to listOf(received.id)))
+                        }
+                    }
+                    while (!markerFile("finish").exists()) delay(100)
+                }
+            }
+        }
+    }
+
+    private fun markerFile(name: String) = File(ApplicationProvider.getApplicationContext<Context>().filesDir, "s320-$name")
+
+    private fun marker(name: String, value: String) {
+        val temp = markerFile("$name.part")
+        temp.writeText(value)
+        check(temp.renameTo(markerFile(name)))
     }
 
     /** A voice call each way, connected and with sound arriving on both sides. */
