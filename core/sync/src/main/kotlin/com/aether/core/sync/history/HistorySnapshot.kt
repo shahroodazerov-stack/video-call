@@ -53,7 +53,12 @@ internal class HistoryStore(
             groups = groupRows,
             channels = chatRows.filter { it.type == ChatType.CHANNEL }.mapNotNull { channels.get(it.id) }.map(HistoryChannel::of),
         )
-        return listOf(head) + messageBatches.map { page -> HistoryBatch(messages = page.map(HistoryMessage::of)) }
+        return listOf(head) + messageBatches.map { page -> HistoryBatch(messages = withContent(page)) }
+    }
+
+    private suspend fun withContent(page: List<MessageEntity>): List<HistoryMessage> {
+        val rows = page.map { it.id }.chunked(QUERY_IDS).flatMap { messages.getWithRelations(it) }.associateBy { it.message.id }
+        return page.map { HistoryMessage.of(it, rows[it.id]?.let(HistoryContent::of) ?: HistoryContent()) }
     }
 
     /**
@@ -66,12 +71,26 @@ internal class HistoryStore(
         importChats(batch, chatIds)
         importGroups(batch)
         val entities = batch.messages.map(HistoryMessage::toEntity).map { it.copy(chatId = chatIds[it.chatId] ?: it.chatId) }
-        val inserted = messages.insertAll(entities).count { it != -1L }
+        val added = messages.insertAll(entities).map { it != -1L }
+        batch.messages.forEachIndexed { i, message -> if (added[i]) importContent(message.content, entities[i].id) }
+        val inserted = added.count { it }
         entities.groupBy { it.chatId }.forEach { (chat, rows) ->
             val latest = rows.maxBy { it.timestamp }
             messages.updateChatSummary(chat, latest.id, latest.timestamp)
         }
         inserted
+    }
+
+    private suspend fun importContent(content: HistoryContent, id: Ulid) {
+        if (content.attachments.isNotEmpty()) messages.upsertAttachments(content.attachments.map { it.toEntity(id) })
+        if (content.mentions.isNotEmpty()) messages.insertMentions(content.mentions.map { it.toEntity(id) })
+        content.linkPreview?.let { messages.upsertLinkPreview(it.toEntity(id)) }
+        content.location?.let { messages.upsertLocation(it.toEntity(id)) }
+        if (content.contacts.isNotEmpty()) messages.upsertContactCards(content.contacts.map { it.toEntity(id) })
+        content.reactions.forEach { database.reactionDao().upsert(it.toEntity(id)) }
+        content.poll?.let { database.pollDao().restore(it.toEntity(id), it.optionEntities(), it.voteEntities()) }
+        if (content.checklist.isNotEmpty()) database.checklistDao().merge(content.checklist.map { it.toEntity(id) })
+        content.star?.let { database.starDao().star(it.toEntity(id)) }
     }
 
     private suspend fun importChats(batch: HistoryBatch, chatIds: MutableMap<Ulid, Ulid>) {

@@ -60,7 +60,7 @@ class HttpHistoryRelay(private val http: AuthenticatedHttp) : HistoryRelay {
  */
 internal class LanHistoryServer(private val transferId: ByteArray, private val chunks: List<ByteArray>) : AutoCloseable {
     private val socket = ServerSocket(0)
-    private val served = BooleanArray(chunks.size)
+    private val sent = BooleanArray(chunks.size)
     private val closed = AtomicBoolean(false)
 
     @Volatile
@@ -68,7 +68,10 @@ internal class LanHistoryServer(private val transferId: ByteArray, private val c
         private set
 
     val port: Int get() = socket.localPort
-    val complete: Boolean get() = synchronized(served) { served.all { it } }
+    val complete: Boolean get() = synchronized(sent) { sent.all { it } }
+
+    /** How many different chunks have gone out. */
+    val served: Int get() = synchronized(sent) { sent.count { it } }
 
     fun start() {
         thread(name = "history-lan", isDaemon = true) {
@@ -85,7 +88,6 @@ internal class LanHistoryServer(private val transferId: ByteArray, private val c
     }
 
     private fun serve(client: Socket) = client.use {
-        connected = true
         it.soTimeout = READ_TIMEOUT_MS
         val input = DataInputStream(it.getInputStream().buffered())
         val output = DataOutputStream(it.getOutputStream().buffered())
@@ -93,13 +95,16 @@ internal class LanHistoryServer(private val transferId: ByteArray, private val c
             while (true) {
                 val id = ByteArray(transferId.size).also(input::readFully)
                 val index = input.readInt()
-                val chunk = chunks.getOrNull(index)?.takeIf { id.contentEquals(transferId) }
+                // Only the companion knows the transfer id; anything else on the network does not count.
+                val ours = id.contentEquals(transferId)
+                if (ours) connected = true
+                val chunk = chunks.getOrNull(index)?.takeIf { ours }
                 if (chunk == null) {
                     output.writeInt(-1)
                 } else {
                     output.writeInt(chunk.size)
                     output.write(chunk)
-                    synchronized(served) { served[index] = true }
+                    synchronized(sent) { sent[index] = true }
                 }
                 output.flush()
             }
@@ -137,7 +142,15 @@ internal class LanHistoryClient private constructor(private val socket: Socket, 
     private val input = DataInputStream(socket.getInputStream().buffered())
     private val output = DataOutputStream(socket.getOutputStream().buffered())
 
-    fun fetch(index: Int): ByteArray? {
+    /** Null when the primary can no longer be reached this way. */
+    fun fetchOrNull(index: Int): ByteArray? = try {
+        fetch(index)
+    } catch (e: IOException) {
+        SafeLogger.w("HistoryLan", e) { "LAN transfer dropped; using the relay" }
+        null
+    }
+
+    private fun fetch(index: Int): ByteArray? {
         output.write(transferId)
         output.writeInt(index)
         output.flush()

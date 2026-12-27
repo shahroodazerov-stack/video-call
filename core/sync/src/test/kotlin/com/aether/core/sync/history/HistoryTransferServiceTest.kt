@@ -7,15 +7,24 @@ import com.aether.core.crypto.CryptoException
 import com.aether.core.crypto.identity.IdentityKeyPair
 import com.aether.core.crypto.identity.PersistentIdentityStore
 import com.aether.core.database.AetherDatabase
+import com.aether.core.database.entity.AttachmentEntity
 import com.aether.core.database.entity.ChatEntity
 import com.aether.core.database.entity.GroupEntity
 import com.aether.core.database.entity.GroupMemberEntity
 import com.aether.core.database.entity.MessageEntity
+import com.aether.core.database.entity.PollEntity
+import com.aether.core.database.entity.PollOptionEntity
+import com.aether.core.database.entity.PollVoteEntity
+import com.aether.core.database.entity.ReactionEntity
+import com.aether.core.database.entity.StarredMessageEntity
 import com.aether.core.database.entity.UserEntity
+import com.aether.core.database.model.AttachmentKind
 import com.aether.core.database.model.ChatType
 import com.aether.core.database.model.GroupRole
 import com.aether.core.database.model.MessageStatus
 import com.aether.core.database.model.MessageType
+import com.aether.core.database.model.TransferState
+import com.aether.core.database.model.toImmutableBytes
 import com.aether.core.sync.groups.GroupAvatarStore
 import com.aether.core.sync.testing.TestTransactions
 import com.aether.core.sync.testing.inMemoryDatabase
@@ -25,9 +34,11 @@ import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
@@ -51,6 +62,7 @@ class HistoryTransferServiceTest {
         lanGraceMillis = 3_000,
         lanConnectMillis = 500,
         pollMillis = 10,
+        lanStallMillis = 500,
         manifestTimeoutMillis = 5_000,
         chunkTimeoutMillis = 5_000,
     )
@@ -194,6 +206,65 @@ class HistoryTransferServiceTest {
         relay.chunks[0] = relay.chunks.getValue(1)
         val companion = service(companionDb, lan = false)
         assertThrows(CryptoException::class.java, ThrowingRunnable { runBlocking { companion.receive(transferId) } })
+    }
+
+    @Test
+    fun whatHangsOffAMessageArrivesToo(): Unit = runBlocking {
+        seed(1)
+        val message = primaryDb.messageDao().observeLatest(ada, 10).first().single { it.message.body == "message 1" }.message.id
+        primaryDb.messageDao().upsertAttachments(
+            listOf(attachment(message, 1, remoteId = "media-1"), attachment(message, 2, remoteId = null)),
+        )
+        primaryDb.reactionDao().upsert(ReactionEntity(message, "ada", "👍", now))
+        primaryDb.starDao().star(StarredMessageEntity(message, now))
+        val poll = Ulid.parse("01HZY3J5X0T3V9G6M2Q8R4C7KM")
+        primaryDb.pollDao().restore(
+            PollEntity(poll, message, "Tea?", createdAt = now),
+            listOf(PollOptionEntity(poll, 0, "yes"), PollOptionEntity(poll, 1, "no")),
+            listOf(PollVoteEntity(poll, 1, "ada", now)),
+        )
+
+        transfer(lan = false)
+
+        val copy = companionDb.messageDao().getWithRelations(message)!!
+        val photo = copy.attachments.single()
+        assertEquals("media-1", photo.remoteId)
+        assertEquals(TransferState.REMOTE, photo.transferState)
+        assertNull("the file itself is fetched again", photo.localPath)
+        assertArrayEquals(ByteArray(32) { 7 }, photo.mediaKey!!.toByteArray())
+        assertEquals("👍", copy.reactions.single().emoji)
+        assertTrue(copy.isStarred)
+        assertEquals(mapOf(0 to 0, 1 to 1), copy.poll!!.tally)
+    }
+
+    private fun attachment(message: Ulid, n: Int, remoteId: String?) = AttachmentEntity(
+        id = Ulid.fromBytes(ByteArray(16) { n.toByte() }),
+        messageId = message,
+        position = n,
+        kind = AttachmentKind.IMAGE,
+        mimeType = "image/jpeg",
+        sizeBytes = 10,
+        remoteId = remoteId,
+        mediaKey = ByteArray(32) { 7 }.toImmutableBytes(),
+        localPath = "/primary/only.jpg",
+        transferState = TransferState.DOWNLOADED,
+        createdAt = now,
+        updatedAt = now,
+    )
+
+    @Test
+    fun aCompanionThatLeavesTheLanHalfWayIsServedByTheRelay(): Unit = runBlocking {
+        seed(1_200)
+        val primary = service(primaryDb, lan = true)
+        kotlinx.coroutines.coroutineScope {
+            val sending = async { primary.send(transferId) }
+            while (relay.chunks[HistoryCodec.MANIFEST] == null) delay(10)
+            val codec = HistoryCodec(identity, transferId, random)
+            val manifest = codec.open(HistoryCodec.MANIFEST, relay.chunks.getValue(HistoryCodec.MANIFEST), HistoryManifest.serializer())
+            LanHistoryClient.connect(manifest.lanEndpoints, transferId, 500)!!.use { it.fetchOrNull(0) }
+            sending.await()
+        }
+        assertEquals((0 until 4).toSet() + HistoryCodec.MANIFEST, relay.chunks.keys)
     }
 
     @Test

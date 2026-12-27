@@ -63,6 +63,10 @@ abstract class MessageDao {
     abstract suspend fun getWithRelations(id: Ulid): MessageWithRelations?
 
     @Transaction
+    @Query("SELECT * FROM messages WHERE id IN (:ids)")
+    abstract suspend fun getWithRelations(ids: List<Ulid>): List<MessageWithRelations>
+
+    @Transaction
     @Query("SELECT * FROM messages WHERE id = :id")
     abstract fun observe(id: Ulid): Flow<MessageWithRelations?>
 
