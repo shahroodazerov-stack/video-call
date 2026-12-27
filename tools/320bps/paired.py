@@ -228,7 +228,13 @@ def run(out, role, seed, rotation, count):
             checkpoint(event='submit',index=i,sender=sender,language=lang,length=len(text),at_ms=sent)
             adb(source,'shell','run-as',APP,'touch',f'files/s320-send{i}')
             limit = start+1200*NS if cold else start+(sent+600000)*1000000
-            actual = wait_for(target, 'commit'+str(i), limit, stop)
+            for stage in ('clicked','stored'):
+                wait_for(source,stage+str(i),min(limit,time.monotonic_ns()+60*NS),stop)
+                checkpoint(event=stage,index=i,at_ms=elapsed())
+            try:
+                actual = wait_for(target, 'commit'+str(i), limit, stop)
+            finally:
+                checkpoint(event='sender_status',index=i,at_ms=elapsed(),code=read(source,'status'+str(i)))
             expected = hashlib.sha256(text.encode()).hexdigest()
             commit = elapsed()
             checkpoint(event='commit',index=i,at_ms=commit,matching=actual==expected)

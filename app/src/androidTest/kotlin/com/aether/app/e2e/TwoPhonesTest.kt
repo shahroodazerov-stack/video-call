@@ -157,7 +157,13 @@ class TwoPhonesTest {
                     val messages = app.messageDao().observeLatest(chat, LATEST)
                     val seen = messages.first().map { it.message.id }.toMutableSet()
                     surface { it.isEditable }
-                    if (!cold) app.relay().session.first { it?.isOpen == true }
+                    if (!cold) {
+                        // Keep waiting for setup traffic outside the measured interval.
+                        val authenticated = app.relay().session.filterNotNull().first { it.isOpen }
+                        app.outbox().pendingCount.first { it == 0 }
+                        delay(35_000)
+                        check(authenticated.isOpen && app.relay().session.value === authenticated)
+                    }
                     marker("ready", "1")
                     repeat(count) { i ->
                         if (isAnna == (i % 2 == 0)) {
@@ -170,13 +176,16 @@ class TwoPhonesTest {
                             while (!markerFile("send$i").exists()) delay(50)
                             val start = SystemClock.elapsedRealtime()
                             sendDraft()
+                            marker("clicked$i", "1")
                             val id = messages.first { rows ->
                                 rows.any { it.message.isOutgoing && it.message.body == text && it.message.id !in seen }
                             }.map { it.message }.single { it.isOutgoing && it.body == text && it.id !in seen }.id
                             seen.add(id)
+                            marker("stored$i", "1")
                             launch {
                                 within("recipient receipt", if (cold) 1_500_000L else 900_000L) {
                                     app.messageDao().observe(id).filterNotNull().first {
+                                        marker("status$i", it.message.status.code.toString())
                                         it.message.status == MessageStatus.DELIVERED || it.message.status == MessageStatus.READ
                                     }
                                 }

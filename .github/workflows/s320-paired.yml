@@ -9,11 +9,11 @@ permissions:
 
 env:
   GRADLE_OPTS: -Dorg.gradle.daemon=false
-  SYSTEM_IMAGE: system-images;android-34;google_apis;x86_64
+  SYSTEM_IMAGE: system-images;android-34;default;x86_64
 
 jobs:
   two-phones:
-    name: Text, call, come back, change phones
+    name: AOSP warm text pilot with DNS accounting
     runs-on: ubuntu-latest
     timeout-minutes: 100
     steps:
@@ -80,7 +80,6 @@ jobs:
       - name: Run
         env:
           S320_DISPOSABLE: "yes"
-          S320_NUMERIC_DIAGNOSTIC: "1"
           TWO_PHONES_LOGS: ${{ runner.temp }}/two-phones
           LIVEKIT_SERVER: ${{ runner.temp }}/livekit-server
         run: bash scripts/verify_320.sh paired
