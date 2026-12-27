@@ -5,6 +5,7 @@ import androidx.work.WorkManager
 import com.aether.core.common.dispatchers.AetherDispatchers
 import com.aether.core.common.id.Ulid
 import com.aether.core.common.time.Clock
+import com.aether.core.database.DatabaseTransactionRunner
 import com.aether.core.database.dao.AttachmentDao
 import com.aether.core.database.dao.ChatDao
 import com.aether.core.database.dao.GroupDao
@@ -74,7 +75,8 @@ abstract class ChatDataModule {
             timer: WorkTimer,
             clock: Clock,
             dispatchers: AetherDispatchers,
-        ): ScheduledSendScheduler = ScheduledSendScheduler(messages, dispatcher, timer, clock, dispatchers)
+            transaction: DatabaseTransactionRunner,
+        ): ScheduledSendScheduler = ScheduledSendScheduler(messages, dispatcher, timer, clock, dispatchers, transaction)
 
         @Provides
         @Singleton

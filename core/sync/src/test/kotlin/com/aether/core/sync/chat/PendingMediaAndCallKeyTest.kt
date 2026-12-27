@@ -1,6 +1,7 @@
 package com.aether.core.sync.chat
 
 import com.aether.core.common.id.Ulid
+import com.aether.core.database.entity.AttachmentEntity
 import com.aether.core.database.entity.ChatEntity
 import com.aether.core.database.model.AttachmentKind
 import com.aether.core.database.model.MessageStatus
@@ -91,6 +92,30 @@ class PendingMediaAndCallKeyTest {
         }
         job.cancel()
         assertEquals(listOf(id), outbox().map { it.id })
+    }
+
+    /** Several photos in one message finish uploading one at a time: the last one must release it. */
+    @Test
+    fun aMessageWithSeveralUploadsLeavesWhenTheLastOneCompletes(): Unit = runBlocking {
+        seed()
+        val album = listOf("/tmp/x.webp", "/tmp/y.webp").map { PreparedAttachment(AttachmentKind.IMAGE, "image/webp", it, 10) }
+        val id = h.messages.send(chat.id, OutgoingContent.Media(album)).messageId
+        val (first, second) = h.db.messageDao().getWithRelations(id)!!.orderedAttachments
+        suspend fun upload(a: AttachmentEntity) =
+            h.db.attachmentDao().upsert(a.copy(remoteId = h.fx.ulids.next().toString(), transferState = TransferState.UPLOADED))
+        val other = sendImage()
+        val job = releaser.start(CoroutineScope(coroutineContext + Dispatchers.Default))
+        upload(first)
+        // The watcher has seen the first upload once it has released a later one.
+        markUploaded(other)
+        withTimeout(10_000) {
+            while (outbox().none { it.id == other }) delay(20)
+        }
+        upload(second)
+        withTimeout(10_000) {
+            while (outbox().none { it.id == id }) delay(20)
+        }
+        job.cancel()
     }
 
     @Test
