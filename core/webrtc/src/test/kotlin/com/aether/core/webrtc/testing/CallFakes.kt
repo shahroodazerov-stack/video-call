@@ -137,6 +137,10 @@ class FakeNetworkSignals(initial: CallNetworkProfile = CallNetworkProfile.STANDA
     override fun onCallRtt(millis: Long) {
         callRtts += millis
     }
+    var linkLost = 0
+    override fun onCallLinkLost() {
+        linkLost++
+    }
 }
 
 class FakeKeyDistributor : CallKeyDistributor {

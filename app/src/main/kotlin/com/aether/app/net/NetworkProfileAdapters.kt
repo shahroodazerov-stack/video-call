@@ -15,6 +15,7 @@ import com.aether.core.network.nqe.LinkSnapshot
 import com.aether.core.network.nqe.LinkTransport
 import com.aether.core.network.nqe.NetworkProfile
 import com.aether.core.network.nqe.NetworkQualityEstimator
+import com.aether.core.network.relay.RelayClient
 import com.aether.core.webrtc.net.CallNetworkProfile
 import com.aether.core.webrtc.net.CallNetworkSignals
 import com.aether.core.webrtc.net.NetworkHandover
@@ -30,6 +31,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.runningFold
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 internal fun NetworkProfile.toMedia(): MediaNetworkProfile = when (this) {
     NetworkProfile.OFFLINE -> MediaNetworkProfile.OFFLINE
@@ -103,7 +105,8 @@ class EstimatorCallNetworkSignals @Inject constructor(
     private val estimator: NetworkQualityEstimator,
     connectivity: ConnectivityMonitor,
     private val clock: Clock,
-    @ApplicationScope scope: CoroutineScope,
+    private val relay: RelayClient,
+    @ApplicationScope private val scope: CoroutineScope,
 ) : CallNetworkSignals {
     override val profile: StateFlow<CallNetworkProfile> = estimator.profile
         .map { it.toCall() }
@@ -112,6 +115,10 @@ class EstimatorCallNetworkSignals @Inject constructor(
     override val handovers: Flow<NetworkHandover> = handoversOf(connectivity.link) { clock.monotonicNanos() / NANOS_PER_MILLI }
 
     override fun onCallRtt(millis: Long) = estimator.recordRttUpperBound(millis)
+
+    override fun onCallLinkLost() {
+        scope.launch { relay.revive() }
+    }
 
     companion object {
         private const val NANOS_PER_MILLI = 1_000_000L

@@ -659,11 +659,13 @@ class CallSessionController(
         if (phase != CallPhase.CONNECTED && phase != CallPhase.CONNECTING) return
         if (phase == CallPhase.CONNECTED) _state.update { it.copy(phase = CallPhase.RECONNECTING) }
         if (reconnectJob?.isActive == true) return
+        deps.network.onCallLinkLost()
         reconnectJob = scope.launch {
             // One restart is not enough on a bad network: the next network change or a lost answer can undo it.
             launch {
                 while (true) {
                     delay(RESTART_AGAIN_MS)
+                    deps.network.onCallLinkLost()
                     if (!offerPending && !makingOffer) restartIce()
                 }
             }
