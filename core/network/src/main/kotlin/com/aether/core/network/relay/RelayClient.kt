@@ -401,7 +401,12 @@ class RelayClient(
                     return HeartbeatPolicy.relayInterval(base, estimator.scarce(link.networkId), rtt)
                 }
 
-                override fun pongBudget(interval: Long): Long = if (estimator.scarce(link.networkId)) {
+                override fun pongBudget(interval: Long): Long = if (session.awaitingReplyFor(PENDING_STALL_MS)) {
+                    // The ping will sit behind a real request on this ordered stream. An old
+                    // healthy RTT sample cannot provide an upper bound for that queue.
+                    estimator.recordStall(link.networkId)
+                    MAX_SCARCE_PONG_MS
+                } else if (estimator.scarce(link.networkId)) {
                     val rtt = estimator.metrics.value.rttMillis ?: 0.0
                     (interval + rtt.toLong()).coerceIn(MIN_SCARCE_PONG_MS, MAX_SCARCE_PONG_MS)
                 } else {
@@ -492,6 +497,7 @@ class RelayClient(
         const val MIGRATION_PROBE_MS = 5_000L
         const val FOREGROUND_ACTIVITY_MS = 30_000L
         const val PROBE_MS = 3_000L
+        const val PENDING_STALL_MS = 8_000L
         const val MIN_SCARCE_PONG_MS = 45_000L
         const val MAX_SCARCE_PONG_MS = 120_000L
         const val STALLED_SETUP_NANOS = 8_000_000_000L

@@ -72,6 +72,26 @@ class HeartbeatControllerTest {
     }
 
     @Test
+    fun constrainedProbeRemainsBoundedWithoutProgress() = runTest {
+        var dead = false
+        val env = object : HeartbeatEnvironment {
+            override val networkId = 1L
+            override fun baseInterval() = 25_000L
+            override fun pongBudget(interval: Long) = 120_000L
+            override suspend fun ping(): Boolean {
+                delay(200_000)
+                return true
+            }
+        }
+        val hb = HeartbeatController(env, NatTimeoutProber(), SchedulerClock(testScheduler), onDead = { dead = true })
+        hb.start(this)
+        advanceTimeBy(144_999)
+        assertFalse(dead)
+        advanceTimeBy(2)
+        assertTrue(dead)
+    }
+
+    @Test
     fun `missing pong declares the connection dead`() = runTest {
         val env = Env(base = 55_000, pongDelay = 60_000)
         var dead = false

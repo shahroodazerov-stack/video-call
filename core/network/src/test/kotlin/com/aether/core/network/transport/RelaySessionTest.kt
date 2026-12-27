@@ -19,9 +19,22 @@ import org.junit.jupiter.api.assertThrows
 class RelaySessionTest {
     private val pipe = LocalFramePipe()
     private val rtts = mutableListOf<Long>()
-    private val session = RelaySession(pipe.client, RawTestCodec, FakeClock(), onRoundTrip = { rtts += it })
+    private val clock = FakeClock()
+    private val session = RelaySession(pipe.client, RawTestCodec, clock, onRoundTrip = { rtts += it })
 
     private fun pingFrame(ts: Long) = ClientFrame.newBuilder().setPing(ping { clientTs = ts }).build()
+
+    @Test
+    fun onlyOutstandingRequestsCanExtendAProbe() = runTest {
+        val reply = session.dispatch(pingFrame(10))
+        clock.advanceBy(7_999)
+        assertEquals(false, session.awaitingReplyFor(8_000))
+        clock.advanceBy(1)
+        assertTrue(session.awaitingReplyFor(8_000))
+        reply.cancel()
+        assertEquals(false, session.awaitingReplyFor(8_000))
+        session.close("done")
+    }
 
     @Test
     fun `requests are matched by ack_seq while unsolicited frames go to their logical stream`() = runTest {

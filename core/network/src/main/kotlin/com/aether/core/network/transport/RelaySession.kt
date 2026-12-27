@@ -120,6 +120,12 @@ class RelaySession(
     @Volatile
     private var lastDecodedNanos: Long? = null
 
+    /** Sample before dispatching a keepalive so a probe cannot validate its own wait. */
+    internal fun awaitingReplyFor(millis: Long): Boolean {
+        val now = clock.monotonicNanos()
+        return pending.values.any { (now - it.sentAtNanos) / NANOS_PER_MILLI >= millis }
+    }
+
     internal fun recentlyReceived(windowMillis: Long): Boolean {
         val at = lastDecodedNanos ?: return false
         return (clock.monotonicNanos() - at) / NANOS_PER_MILLI in 0 until windowMillis
