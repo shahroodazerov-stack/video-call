@@ -471,3 +471,4 @@ contain its own hash).
 | RC38 | 186 | The screen-off-at-the-ear wake lock has an eight-hour timeout, so the battery audit passes | DONE | `CallDeviceFeedback.kt` | `scripts/battery_audit.py`, `:core:webrtc` tests, detekt, ktlint → pass | pending |
 | B01 | Close connections that never send a request | DONE | backend-rs/crates/server/src/net.rs, h3.rs | `cargo test -p aether-server` → 34 passed; clippy clean (new test failed before the fix) | pending |
 | B02 | A request body that stops arriving is dropped | DONE | backend-rs/crates/core/src/http.rs, media/src/tus.rs, backup.rs | `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings` → pass | pending |
+| B03 | A peer that stops reading cannot park a session on a pong or close | DONE | backend-rs/crates/relay/src/session.rs, conn.rs | `cargo test --workspace`, clippy → pass | pending |
