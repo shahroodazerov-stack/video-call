@@ -69,7 +69,7 @@ class LiveKitGroupCallTest {
     private val roomEvents = MutableSharedFlow<RoomEvent>(extraBufferCapacity = 8)
     private val keys = FakeKeyDistributor()
 
-    private fun TestScope.call() = LiveKitGroupCall(
+    private fun TestScope.call(admits: suspend (String) -> Boolean = { true }) = LiveKitGroupCall(
         context = ApplicationProvider.getApplicationContext(),
         roomId = "01",
         grant = GroupCallGrant("wss://sfu", "token", ByteArray(8)),
@@ -81,6 +81,7 @@ class LiveKitGroupCallTest {
         clock = FakeClock(),
         audioTaps = CallAudioTaps(),
         dispatcher = StandardTestDispatcher(testScheduler),
+        admits = admits,
     )
 
     @Test
@@ -193,6 +194,24 @@ class LiveKitGroupCallTest {
         call.setCameraEnabled(true)
         testScheduler.runCurrent()
         assertFalse("a device without a camera", call.state.value.cameraOn)
+        call.leave()
+        testScheduler.runCurrent()
+    }
+
+    @Test
+    fun aMemberRemovedFromTheGroupDuringTheCallGetsNoFurtherKey() = runTest {
+        val members = mutableSetOf("ann:1", "ben:1")
+        val call = call { it in members }
+        join("ann:1")
+        join("ben:1")
+        call.connect(video = false)
+        testScheduler.advanceTimeBy(11_000)
+        assertEquals("nothing changed, so one key", 1, keys.sent.size)
+
+        members -= "ben:1"
+        testScheduler.advanceTimeBy(5_000)
+        assertEquals(listOf("ann:1"), keys.sent.last().first)
+        assertEquals(2, keys.sent.size)
         call.leave()
         testScheduler.runCurrent()
     }

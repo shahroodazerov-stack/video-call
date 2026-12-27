@@ -221,6 +221,12 @@ class LiveKitGroupCall(
                     reportRoundTrip()
                 }
             }
+            scope.launch {
+                while (true) {
+                    delay(MEMBER_CHECK_MS)
+                    checkKeyHolders()
+                }
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -478,9 +484,21 @@ class LiveKitGroupCall(
         }
     }
 
+    /**
+     * The group can change while the room does not: whoever was removed from it must not be able to follow the call any
+     * further, and a key that could not be sent is tried again.
+     */
+    private suspend fun checkKeyHolders() {
+        if (rekeying.isLocked) return
+        if (keyRecipients().toSet() != sendKeyHolders) rekey()
+    }
+
+    private suspend fun keyRecipients(): List<String> =
+        room.remoteParticipants.values.mapNotNull { it.identity?.value }.filter { admits(it) }
+
     private suspend fun sendNewKey() {
         val key = keyRing.rotateLocal()
-        val recipients = room.remoteParticipants.values.mapNotNull { it.identity?.value }.filter { admits(it) }
+        val recipients = keyRecipients()
         if (recipients.isEmpty()) {
             sendKeyHolders = emptySet()
             return
@@ -598,6 +616,7 @@ class LiveKitGroupCall(
         const val DATA_BUFFER = 64
         const val LEVEL_REFRESH_MS = 250L
         const val RTT_REFRESH_MS = 1_000L
+        const val MEMBER_CHECK_MS = 5_000L
 
         /** A key took 1.2 s to arrive on two slow emulators. */
         const val KEY_TRAVEL_MS = 2_000L
