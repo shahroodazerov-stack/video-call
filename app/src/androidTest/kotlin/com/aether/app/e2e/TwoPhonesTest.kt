@@ -166,6 +166,7 @@ class TwoPhonesTest {
                         awaitStatus(setup, MessageStatus.READ)
                         app.outbox().pendingCount.first { it == 0 }
                         delay(10_000)
+                        marker("protocol", authenticated.connection.negotiatedProtocol)
                         marker("warmup", (SystemClock.elapsedRealtime() - began).toString())
                         check(authenticated.isOpen && app.relay().session.value === authenticated)
                     }

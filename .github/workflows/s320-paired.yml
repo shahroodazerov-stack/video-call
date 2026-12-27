@@ -9,11 +9,11 @@ permissions:
 
 env:
   GRADLE_OPTS: -Dorg.gradle.daemon=false
-  SYSTEM_IMAGE: system-images;android-34;default;x86_64
+  SYSTEM_IMAGE: system-images;android-34;google_apis;x86_64
 
 jobs:
   two-phones:
-    name: AOSP sparse TCP text diagnostic
+    name: Play Services relay negotiation diagnostic
     runs-on: ubuntu-latest
     timeout-minutes: 100
     steps:

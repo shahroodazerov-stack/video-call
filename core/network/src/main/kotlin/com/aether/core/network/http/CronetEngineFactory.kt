@@ -4,6 +4,7 @@ import android.content.Context
 import com.aether.core.common.log.SafeLogger
 import com.google.android.gms.net.CronetProviderInstaller
 import java.io.File
+import java.net.URI
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeoutOrNull
 import org.chromium.net.ConnectionMigrationOptions
@@ -74,6 +75,11 @@ class CronetEngineFactory(
             .setConnectionMigrationOptions(migration)
             .enableNetworkQualityEstimator(true)
         hosts.forEach { builder.addQuicHint(it, config.quicPort, config.quicPort) }
+        // An explicitly ported origin is separate from the default HTTPS origin.
+        val originPort = URI(config.apiBaseUrl).port
+        if (originPort > 0 && originPort != config.quicPort) {
+            builder.addQuicHint(config.apiHost, originPort, originPort)
+        }
         pinning.applyTo(builder)
         return builder.build().also { SafeLogger.i(TAG) { "Cronet ${it.versionString} ready (QUIC hosts=${hosts.size})" } }
     }

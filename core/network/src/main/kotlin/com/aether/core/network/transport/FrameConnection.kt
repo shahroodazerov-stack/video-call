@@ -23,6 +23,9 @@ enum class TransportKind {
 interface FrameConnection {
     val kind: TransportKind
 
+    /** The stream connector may fall back to HTTP/2. Do not infer QUIC from the connector alone. */
+    val negotiatedProtocol: String get() = kind.name
+
     /** Frames from the server. Closes normally on orderly shutdown, or with the failure as its cause. */
     val incoming: ReceiveChannel<ByteArray>
 

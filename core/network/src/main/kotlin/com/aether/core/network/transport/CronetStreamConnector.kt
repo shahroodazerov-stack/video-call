@@ -56,6 +56,11 @@ internal class CronetStreamConnection(
     private var connecting: CancellableContinuation<FrameConnection>?,
 ) : FrameConnection {
     override val kind = TransportKind.HTTP3_STREAM
+
+    @Volatile
+    override var negotiatedProtocol: String = "unknown"
+        private set
+
     private val frames = Channel<ByteArray>(Channel.UNLIMITED)
     private val decoder = LengthPrefixedReader(RelayProtocol.MAX_FRAME_SIZE)
     private val open = AtomicBoolean(false)
@@ -97,6 +102,7 @@ internal class CronetStreamConnection(
             when (info.httpStatusCode) {
                 HTTP_OK -> {
                     open.set(true)
+                    negotiatedProtocol = info.negotiatedProtocol.orEmpty().ifBlank { "unknown" }
                     SafeLogger.i(TAG) { "relay stream open over ${info.negotiatedProtocol}" }
                     cont.resume(this@CronetStreamConnection)
                     stream.read(ByteBuffer.allocateDirect(READ_BUFFER))

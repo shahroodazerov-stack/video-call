@@ -96,6 +96,8 @@ def bottleneck(phone, seed, output, calibration=False, duration=None):
                 for protocol in ('tcp','udp'):
                     queue(tool,'INPUT',['-p',protocol,'--sport','53'],321)
                     queue(tool,'OUTPUT',['-p',protocol,'--dport','53'],320)
+            # Include kernel-generated control packets that can lose UID attribution after close.
+            queue('iptables','OUTPUT',['-d','10.0.2.2'],320)
             queue('iptables','INPUT',['-s','10.0.2.2'],321)
             # NF_ACCEPT resumes at the next hook, not at the next rule in this table.
         start = time.monotonic_ns()
@@ -216,7 +218,7 @@ def run(out, role, seed, rotation, count):
         checkpoint(event='armed',phrase_pilot=phrases_only,numeric_diagnostic=os.getenv('S320_NUMERIC_DIAGNOSTIC')=='1',seed=seed,role=role,rotation=rotation,count=count,cold=cold,
                    candidate=os.environ['GITHUB_SHA'],utc=datetime.datetime.now(datetime.timezone.utc).isoformat())
         if not cold:
-            checkpoint(event='warmup',setup_ms=[int(read(phone,'warmup')) for phone in PHONES])
+            checkpoint(event='warmup',protocol=[read(phone,'protocol') for phone in PHONES],setup_ms=[int(read(phone,'warmup')) for phone in PHONES])
         def elapsed():
             return (time.monotonic_ns()-start)//1000000
         if cold:
