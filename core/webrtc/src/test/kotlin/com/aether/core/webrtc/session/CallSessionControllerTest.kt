@@ -503,6 +503,37 @@ class CallSessionControllerTest {
     }
 
     @Test
+    fun `turning a voice call into video moves the sound to the speaker`() = callTest {
+        val c = connectOutgoing(video = false)
+        assertEquals(AudioRoute.EARPIECE, c.state.value.audioRoute)
+        c.onSignal(offer("upgrade-offer", video = true))
+        runCurrent()
+        c.acceptVideoUpgrade()
+        runCurrent()
+        assertEquals(AudioRoute.SPEAKER, c.state.value.audioRoute)
+        c.hangUp()
+        runCurrent()
+    }
+
+    @Test
+    fun `unplugging the headset of a video call goes to the speaker`() = callTest {
+        val c = connectOutgoing(video = true)
+        audio.state.value = audio.state.value.copy(
+            available = persistentListOf(AudioRoute.BLUETOOTH, AudioRoute.EARPIECE, AudioRoute.SPEAKER),
+        )
+        runCurrent()
+        // What AudioSwitch reports when the headset goes away: it falls back to the earpiece.
+        audio.state.value = audio.state.value.copy(
+            selected = AudioRoute.EARPIECE,
+            available = persistentListOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER),
+        )
+        runCurrent()
+        assertEquals(AudioRoute.SPEAKER, c.state.value.audioRoute)
+        c.hangUp()
+        runCurrent()
+    }
+
+    @Test
     fun `declined upgrade answers without our video`() = callTest {
         val c = connectOutgoing(video = false)
         c.onSignal(offer("upgrade-offer", video = true))

@@ -34,7 +34,11 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -593,6 +597,7 @@ class CallSessionController(
             }
         }
         scope.launch { deps.audioRouting.state.collect(::onAudioRoutes) }
+        followVideoUpgrades()
     }
 
     private fun onPeerEvent(event: PeerEvent, trickle: TrickleIceBatcher, restart: IceRestartController) {
@@ -682,7 +687,22 @@ class CallSessionController(
         } else {
             // A headset connected during the call takes the sound, also from a speaker chosen earlier.
             val added = routes.available - before.availableAudioRoutes.toSet()
-            added.firstOrNull { it == AudioRoute.BLUETOOTH || it == AudioRoute.WIRED_HEADSET }?.let(deps.audioRouting::select)
+            added.firstOrNull { it in HEADSETS }?.let(deps.audioRouting::select)
+            // Unplugging the headset of a video call must not drop the sound to the earpiece of a phone held in front.
+            val lost = before.audioRoute
+            if (before.videoCall && lost in HEADSETS && lost !in routes.available && routes.available.none { it in HEADSETS }) {
+                if (AudioRoute.SPEAKER in routes.available) deps.audioRouting.select(AudioRoute.SPEAKER)
+            }
+        }
+    }
+
+    /** A voice call that became a video call is no longer held to the ear. */
+    private fun followVideoUpgrades() = scope.launch {
+        state.map { it.videoCall }.distinctUntilChanged().drop(1).filter { it }.collect {
+            val routes = deps.audioRouting.state.value
+            if (routes.selected == AudioRoute.EARPIECE && AudioRoute.SPEAKER in routes.available) {
+                deps.audioRouting.select(AudioRoute.SPEAKER)
+            }
         }
     }
 
@@ -802,6 +822,7 @@ class CallSessionController(
 
     companion object {
         private const val TAG = "CallSession"
+        private val HEADSETS = setOf(AudioRoute.BLUETOOTH, AudioRoute.WIRED_HEADSET)
         private const val APP_DATA_BUFFER = 32
         private const val DESCRIBE_DELAY_MS = 2_000L
         private const val MOVE_TIMEOUT_MS = 3_000L

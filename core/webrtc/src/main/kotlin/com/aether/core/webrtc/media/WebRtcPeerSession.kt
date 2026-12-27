@@ -103,6 +103,9 @@ class WebRtcPeerSession(
     private val decrypting = HashSet<String>()
     private var videoTransceiver: RtpTransceiver? = null
     private var camera: CameraVideoCapturer? = null
+
+    /** The side the user chose; it survives turning the camera off and on again. */
+    private var wantsFrontCamera = true
     private var surfaceHelper: SurfaceTextureHelper? = null
     private var videoSource: VideoSource? = null
     private var localVideo: VideoTrack? = null
@@ -193,8 +196,7 @@ class WebRtcPeerSession(
         }
         if (localVideo != null) return true
         val enumerator = Camera2Enumerator(context)
-        val name = enumerator.deviceNames.firstOrNull(enumerator::isFrontFacing)
-            ?: enumerator.deviceNames.firstOrNull()
+        val name = CameraChoice.pick(enumerator.deviceNames.toList(), wantsFrontCamera, enumerator::isFrontFacing)
             ?: return false
         val capturer = enumerator.createCapturer(name, null) ?: return false
         val helper = SurfaceTextureHelper.create(CAPTURE_THREAD, provider.eglBase.eglBaseContext)
@@ -219,11 +221,22 @@ class WebRtcPeerSession(
 
     override suspend fun switchCamera(): Boolean {
         val capturer = camera ?: return false
+        // Named, not the capturer's own cycle: that walks every lens, so a phone with two back cameras would not flip.
+        val enumerator = Camera2Enumerator(context)
+        val target = CameraChoice.opposite(enumerator.deviceNames.toList(), wantsFrontCamera, enumerator::isFrontFacing)
+            ?: return false
         return suspendCancellableCoroutine { cont ->
-            capturer.switchCamera(object : CameraVideoCapturer.CameraSwitchHandler {
-                override fun onCameraSwitchDone(isFrontCamera: Boolean) = cont.resume(true)
-                override fun onCameraSwitchError(errorDescription: String?) = cont.resume(false)
-            })
+            capturer.switchCamera(
+                object : CameraVideoCapturer.CameraSwitchHandler {
+                    override fun onCameraSwitchDone(isFrontCamera: Boolean) {
+                        wantsFrontCamera = isFrontCamera
+                        cont.resume(true)
+                    }
+
+                    override fun onCameraSwitchError(errorDescription: String?) = cont.resume(false)
+                },
+                target,
+            )
         }
     }
 
