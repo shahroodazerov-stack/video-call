@@ -58,7 +58,7 @@ def workload(rotation):
 
 
 @contextlib.contextmanager
-def bottleneck(phone, seed, output):
+def bottleneck(phone, seed, output, calibration=False):
     exe = '/data/local/tmp/s320-queue'
     adb(phone, 'push', str(ROOT / 'queue-android'), exe)
     adb(phone, 'shell', 'chmod', '700', exe)
@@ -68,13 +68,30 @@ def bottleneck(phone, seed, output):
     try:
         if proc.stdout.readline().strip() != 'READY':
             raise RuntimeError('NFQUEUE unavailable, refusing unshaped run')
-        for tool in ('iptables', 'ip6tables'):
-            for chain, flag, q in [('INPUT', '-i', 321), ('OUTPUT', '-o', 320)]:
-                rule = [chain, '!', flag, 'lo', '-j', 'NFQUEUE', '--queue-num', str(q)]
-                adb(phone, 'shell', tool, '-I', *rule)
-                rules.append((tool, rule))
+        def queue(tool, chain, match, number):
+            rule = [chain, *match, '-j', 'NFQUEUE', '--queue-num', str(number)]
+            adb(phone, 'shell', tool, '-I', *rule)
+            rules.append((tool, rule))
+
+        if calibration:
+            queue('iptables', 'OUTPUT', ['-p','udp','--dport','32000'],320)
+            queue('iptables', 'INPUT', ['-p','udp','--sport','32000'],321)
+        else:
+            uid = adb(phone,'shell','stat','-c','%u','/data/data/'+APP)
+            if not uid.isdecimal() or int(uid) < 10000:
+                raise RuntimeError('invalid application UID')
+            # All traffic to or from the private numeric gateway, plus any other socket
+            # belonging to this app on output. No public payload destinations in the test.
+            for tool in ('iptables','ip6tables'):
+                queue(tool,'OUTPUT',['!', '-o','lo','-m','owner','--uid-owner',uid],320)
+                for protocol in ('tcp','udp'):
+                    queue(tool,'INPUT',['-p',protocol,'--sport','53'],321)
+                    queue(tool,'OUTPUT',['-p',protocol,'--dport','53'],320)
+            queue('iptables','INPUT',['-s','10.0.2.2'],321)
+            # NF_ACCEPT resumes at the next hook, not at the next rule in this table.
         start = time.monotonic_ns()
-        links = {320: Link(seed, 'up'), 321: Link(seed, 'down')}
+        profile = 'Clean320' if calibration else 'S320'
+        links = {320: Link(seed, 'up', profile), 321: Link(seed, 'down', profile)}
 
         def emit(e, cause, now):
             q, uid = e['token']
