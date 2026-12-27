@@ -49,6 +49,12 @@ On c09ea52b66c4382ed023ed3aa8ce239c8527c4d1 the 32-code-point English probe was 
 
 [The full regression workflow](https://github.com/shahroodazerov-stack/video-call/actions/runs/52155432048) passed Android static checks, unit tests, lint and core coverage, Rust and Go on fde1fb8d948447f5ace8a77796723ad50da97f7b. [The module job](https://github.com/shahroodazerov-stack/video-call/actions/runs/52155432011) passed on that revision. The SDK preload verifies the two Android jars and their POMs using SHA-512 before test workers start. The corrected frame-size assertion compares observed transport bytes, including framing.
 
+### Same-process setup
+
+[The next diagnostic](https://github.com/shahroodazerov-stack/video-call/actions/runs/52158287333) used 45742279daff319421027580e0cf77e6ae2719a8. Setup took 17.093 and 14.870 seconds in the two live processes. The English message committed in 28.056 seconds and displayed in 28.660 seconds. The reverse message entered the sender database 382 ms after its send signal, then missed the 600-second commit limit. No receipt or reopened-history credit.
+
+[Replay 52161625278](https://github.com/shahroodazerov-stack/video-call/actions/runs/52161625278) checked the artifact hashes, packet durations and seeded decisions. The 109 upstream and 111 downstream events were all gateway TCP. The shaper released 5485 and 4796 bytes respectively. A 1189-byte packet needs 29.725 seconds of uninterrupted serialization. Several such attempts ended at blackout. These are IP observations and cannot establish which encrypted records reached the application. The timed-out item has infinite latency for acceptance.
+
 ## Open
 
 The diagnostic must establish that the production app delivers visible messages under impairment. Complete the eight warm runs, two cold runs, companion cases and release checks before claiming software qualification.

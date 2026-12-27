@@ -461,8 +461,121 @@
     {
       "run_id": 52158287333,
       "sha": "45742279daff319421027580e0cf77e6ae2719a8",
+      "result": "first displayed in 28660 ms, reverse commit timeout",
+      "scope": "same-process warm E2EE setup",
+      "artifact": 17996142631,
+      "archive": "sha256:75538aa22ee559fe216b2f5e3d7e111715389ae67760d08e8b896b086d444bad",
+      "replay_run": 52161625278,
+      "observations": {
+        "artifacts": {
+          "builds.sha256": "9c9a559e494946938cc6921287827f644c187261249c812e7732b2a71eb067bc",
+          "observations.jsonl": "7159bf927f6c86371b8486d5e7acca807475a7711e0acdfdfdbbe45120e080ff",
+          "s320/duration.ns": "68c1a2c6a1b937d55166a34ee857718986e8af47dd252563136dbb0d11262b41",
+          "s320/ip.jsonl": "5b46eb4fff0793c59189fb86ec300d87694c35da315e67e59431b283edddfbbf",
+          "s320/progress.jsonl": "af3a1165f24d7c6bc5d2a53394ed75101a5f782b0028a2b69ca573a69c9b038a"
+        },
+        "assignment": {
+          "candidate": "45742279daff319421027580e0cf77e6ae2719a8",
+          "cold": false,
+          "count": 2,
+          "event": "armed",
+          "numeric_diagnostic": false,
+          "role": 0,
+          "rotation": 0,
+          "seed": 32001,
+          "utc": "2026-12-27T19:31:34.027400+00:00"
+        },
+        "attempt": "1",
+        "candidate": "45742279daff319421027580e0cf77e6ae2719a8",
+        "counts": {
+          "armed": 1,
+          "clicked": 2,
+          "commit": 1,
+          "prepared": 2,
+          "sender_status": 2,
+          "shown": 1,
+          "stored": 2,
+          "submit": 2,
+          "warmup": 1
+        },
+        "endpoint_types": [
+          "emulator",
+          "emulator"
+        ],
+        "expected": 2,
+        "incomplete_latency": "infinite",
+        "ip_bytes_by_verdict": {
+          "down": {
+            "blackout": 9987,
+            "delivered": 4796,
+            "random": 822
+          },
+          "up": {
+            "blackout": 8084,
+            "delivered": 5485,
+            "random": 2137
+          }
+        },
+        "missing": [
+          {
+            "index": 1,
+            "latency_ms": null
+          }
+        ],
+        "run_id": "52158287333",
+        "status": "failed",
+        "step_outcome": "failure"
+      },
+      "replay": {
+        "up": {
+          "service_ns": 244102471187,
+          "bytes": {
+            "delivered": 5485,
+            "random": 2137,
+            "blackout": 8084
+          },
+          "packets": 109
+        },
+        "down": {
+          "service_ns": 167537730444,
+          "bytes": {
+            "delivered": 4796,
+            "random": 822,
+            "blackout": 9987
+          },
+          "packets": 111
+        }
+      },
+      "trace_summary": [
+        "milestone armed None None None None",
+        "milestone warmup None None None [17093, 14870]",
+        "milestone prepared 0 None None None",
+        "milestone submit 0 3000 None None",
+        "milestone clicked 0 3318 None None",
+        "milestone stored 0 3344 None None",
+        "milestone sender_status 0 31027 2 None",
+        "milestone commit 0 31056 None None",
+        "milestone shown 0 31660 None None",
+        "milestone prepared 1 None None None",
+        "milestone submit 1 63000 None None",
+        "milestone clicked 1 63356 None None",
+        "milestone stored 1 63382 None None",
+        "milestone sender_status 1 663077 3 None",
+        "binary f015e6b572f7a5b07964523d9c9d336e27991261c59b29457a28482f4b68bad3",
+        "binary 2fba8c7cb35ffc069269be21ab40e337bca03db1e3c9c80ff59b6b3a78b17620",
+        "binary 88189ae2b2ee1c7df1cefcf2f39baba7e2386190e0fb3b7a9223d89056d6a8f5",
+        "classes 320 {'gateway_tcp': 109}",
+        "timeline 320 0.1:109d 5.4:109d 8.9:774d 17.2:79d 30.7:774b 35.5:80b 35.7:79b 48.9:79b 62.2:80d 76.5:79d 90.7:259r 93.3:200d 93.3:64r 125.6:557d 143.1:557d 161.0:557b 187.1:557r 240.4:557d 268.6:557b 285.0:557b 298.0:557b 319.1:557r 335.1:557b 348.1:557b 424.7:288d 435.4:288d 455.3:288b 465.0:288b 477.2:288b 566.4:288d 577.1:288b 584.1:359b 596.2:359b",
+        "classes 321 {'gateway_tcp': 111}",
+        "timeline 321 5.4:67d 6.9:67d 9.8:67r 12.7:79d 14.2:79d 16.5:67r 17.5:79d 23.5:79d 28.5:67d 30.7:130d 30.8:152d 31.4:184b 31.8:107b 32.7:103b 36.8:107b 44.3:520b 46.0:103b 56.5:520b 58.0:103b 63.5:721d 64.0:184d 66.7:86d 70.7:103d 79.0:1189b 83.0:103b 91.0:1189b 95.0:103b 103.0:1189b 115.5:1189b 127.5:1189d 140.0:1189b 144.1:70b 144.1:120b 152.6:760b 577.1:139d 589.6:139b 601.8:139d"
+      ],
+      "module_tests": 52158287255
+    },
+    {
+      "run_id": 52161836697,
+      "sha": "4d491f76edf00c7d80ef65292eb6e05c1f71e7c1",
       "result": "running",
-      "scope": "same-process warm E2EE setup"
+      "scope": "adaptive heartbeat and relay timestamps"
     }
   ],
   "speech": [
@@ -618,7 +731,7 @@
     },
     "android": "ktlint and detekt failures, Robolectric Maven HTTP 429"
   },
-  "working_head": "45742279daff319421027580e0cf77e6ae2719a8",
+  "working_head": "4d491f76edf00c7d80ef65292eb6e05c1f71e7c1",
   "regression_retry": {
     "run_id": 52149718016,
     "sha": "253242c439056c27eeefa348b7f2e2c510ed4a76",

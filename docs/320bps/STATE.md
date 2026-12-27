@@ -18,7 +18,7 @@
 | 7 | Explicit Nearby code confirmation, peer checks and durable outbox retry | Revocation, offline handoff, reconciliation and backlog suite |
 | 8 | Workload generator, independent observation and negative audit tests | Rendered and reopened message evidence, full trace audit and all eight runs plus companion checks |
 
-[The first matched UI delivery](RESULTS.md) took 97.295 seconds. The reverse probe failed. The warm pilot on 45742279daff319421027580e0cf77e6ae2719a8 measures setup in the same process so the real in-memory sender certificates are present. Its paired workflow is 52158287333.
+[The first matched UI delivery](RESULTS.md) took 97.295 seconds. The reverse probe failed. The warm pilot on 45742279daff319421027580e0cf77e6ae2719a8 measures setup in the same process so the real in-memory sender certificates are present. Run 52158287333 displayed one item in 28.660 seconds and missed the reverse deadline. Run 52161836697 on 4d491f76edf00c7d80ef65292eb6e05c1f71e7c1 adds relay state events and adjusts idle probing on constrained routes.
 
 ## Resume
 
