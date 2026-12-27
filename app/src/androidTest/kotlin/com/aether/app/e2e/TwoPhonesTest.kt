@@ -241,18 +241,31 @@ class TwoPhonesTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val attach = context.getString(com.aether.feature.chat.R.string.chat_attach)
         val catalog = context.getString(com.aether.feature.chat.R.string.check_in)
-        val open = surface { it.isClickable && it.isVisibleToUser && it.contentDescription?.toString() == attach }
-        check(open.performAction(AccessibilityNodeInfo.ACTION_CLICK))
-        val choose = surface { it.isClickable && it.isVisibleToUser && it.text?.toString() == catalog }
-        check(choose.performAction(AccessibilityNodeInfo.ACTION_CLICK))
-        val phrase = surface { it.isClickable && it.text?.toString() == words }
-        if (!phrase.isVisibleToUser) {
-            phrase.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN.id)
+        val open = surface("attachment control") { it.isVisibleToUser && it.contentDescription?.toString() == attach }
+        clickLabel(open)
+        val choose = surface("check-in menu") { it.isVisibleToUser && it.text?.toString() == catalog }
+        clickLabel(choose)
+        val review = context.getString(com.aether.feature.chat.R.string.check_review)
+        surface("check-in sheet") { it.text?.toString() == review }
+        var nextScroll = SystemClock.elapsedRealtime() + 500
+        val visible = surface("check-in phrase") { node ->
+            if (node.isScrollable && node.isVisibleToUser && SystemClock.elapsedRealtime() >= nextScroll) {
+                node.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
+                nextScroll = SystemClock.elapsedRealtime() + 800
+            }
+            node.isVisibleToUser && node.text?.toString() == words
         }
-        val visible = surface { it.isClickable && it.isVisibleToUser && it.text?.toString() == words }
-        check(visible.performAction(AccessibilityNodeInfo.ACTION_CLICK))
-        val draft = surface { it.isEditable && it.isVisibleToUser && it.text?.toString()?.startsWith("$words (") == true }
+        clickLabel(visible)
+        val draft = surface("check-in review draft") {
+            it.isEditable && it.isVisibleToUser && it.text?.toString()?.startsWith("$words (") == true
+        }
         return checkNotNull(draft.text).toString()
+    }
+
+    // Compose can expose a button label as a separate, non-clickable child.
+    private fun clickLabel(label: AccessibilityNodeInfo) {
+        val button = generateSequence(label) { it.parent }.take(5).first { it.isClickable && it.isVisibleToUser }
+        check(button.performAction(AccessibilityNodeInfo.ACTION_CLICK))
     }
 
     private suspend fun typeDraft(text: String): String {
@@ -272,33 +285,35 @@ class TwoPhonesTest {
         check(send.performAction(AccessibilityNodeInfo.ACTION_CLICK))
     }
 
-    private suspend fun surface(predicate: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo =
-        within("conversation accessibility surface") {
-            val ui = InstrumentationRegistry.getInstrumentation().uiAutomation
-            var match: AccessibilityNodeInfo? = null
-            var window: String? = null
-            while (match == null) {
-                val nodes = ArrayDeque<AccessibilityNodeInfo>()
-                ui.rootInActiveWindow?.let { root ->
-                    val owner = root.packageName?.toString()
-                    if (owner != window) {
-                        window = owner
-                        marker("window", owner ?: "unknown")
-                    }
-                    nodes.add(root)
+    private suspend fun surface(
+        description: String = "conversation accessibility surface",
+        predicate: (AccessibilityNodeInfo) -> Boolean,
+    ): AccessibilityNodeInfo = within(description) {
+        val ui = InstrumentationRegistry.getInstrumentation().uiAutomation
+        var match: AccessibilityNodeInfo? = null
+        var window: String? = null
+        while (match == null) {
+            val nodes = ArrayDeque<AccessibilityNodeInfo>()
+            ui.rootInActiveWindow?.let { root ->
+                val owner = root.packageName?.toString()
+                if (owner != window) {
+                    window = owner
+                    marker("window", owner ?: "unknown")
                 }
-                while (nodes.isNotEmpty()) {
-                    val node = nodes.removeFirst()
-                    if (predicate(node)) {
-                        match = node
-                        break
-                    }
-                    repeat(node.childCount) { index -> node.getChild(index)?.let { nodes.add(it) } }
-                }
-                if (match == null) delay(100)
+                nodes.add(root)
             }
-            checkNotNull(match)
+            while (nodes.isNotEmpty()) {
+                val node = nodes.removeFirst()
+                if (predicate(node)) {
+                    match = node
+                    break
+                }
+                repeat(node.childCount) { index -> node.getChild(index)?.let { nodes.add(it) } }
+            }
+            if (match == null) delay(100)
         }
+        checkNotNull(match)
+    }
 
     /** Offline companion. Only the sender constructs the fixture. The controller compares digests. */
     @Test

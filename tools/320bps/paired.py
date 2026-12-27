@@ -200,6 +200,9 @@ def run(out, role, seed, rotation, count):
         raise ValueError('invalid assignment')
     out.mkdir(parents=True, exist_ok=False)
     cold = os.environ.get('S320_COLD') == '1'
+    phrases_only = os.getenv('S320_PHRASE_PILOT') == '1'
+    if phrases_only and (cold or count != 2):
+        raise ValueError('check-in pilot is warm diagnostic only')
     if not cold:
         deadline = time.monotonic_ns() + 180*NS
         for phone in PHONES:
@@ -209,7 +212,7 @@ def run(out, role, seed, rotation, count):
             print(json.dumps(fields),file=log)
     pending = {}
     with (out/'duration.ns').open('x') as duration, (out/'ip.jsonl').open('x') as trace, bottleneck(PHONES[role],seed,trace,duration=duration) as (start, stop), preserve_receipts(pending, checkpoint):
-        checkpoint(event='armed',numeric_diagnostic=os.getenv('S320_NUMERIC_DIAGNOSTIC')=='1',seed=seed,role=role,rotation=rotation,count=count,cold=cold,
+        checkpoint(event='armed',phrase_pilot=phrases_only,numeric_diagnostic=os.getenv('S320_NUMERIC_DIAGNOSTIC')=='1',seed=seed,role=role,rotation=rotation,count=count,cold=cold,
                    candidate=os.environ['GITHUB_SHA'],utc=datetime.datetime.now(datetime.timezone.utc).isoformat())
         if not cold:
             checkpoint(event='warmup',setup_ms=[int(read(phone,'warmup')) for phone in PHONES])
@@ -220,7 +223,10 @@ def run(out, role, seed, rotation, count):
             for phone in PHONES:
                 wait_for(phone,'ready',start+1200*NS,stop)
         confirmations = []
-        for i, (sender, lang, text) in enumerate(workload(rotation)):
+        items = workload(rotation)
+        if phrases_only:
+            items = [(0, 'checkin', 'I’m safe.'), (1, 'checkin', 'به کمک نیاز دارم.')]
+        for i, (sender, lang, text) in enumerate(items):
             if i >= count:
                 break
             offset = CONTRACT['offset_s'][(i//2+rotation)%4]*1000
@@ -288,7 +294,7 @@ def run(out, role, seed, rotation, count):
             print(json.dumps(dict(index=i, receipt_ms=latency)), flush=True)
 
     (out/'summary.json').write_text(json.dumps(dict(
-        role=role, seed=seed, rotation=rotation, count=count, cold=cold, numeric_diagnostic=os.getenv('S320_NUMERIC_DIAGNOSTIC')=='1', duration_ns=int((out/'duration.ns').read_text()),
+        role=role, seed=seed, rotation=rotation, count=count, cold=cold, phrase_pilot=phrases_only, numeric_diagnostic=os.getenv('S320_NUMERIC_DIAGNOSTIC')=='1', duration_ns=int((out/'duration.ns').read_text()),
         candidate=os.environ['GITHUB_SHA'], contract=hashlib.sha256((ROOT/'contract.json').read_bytes()).hexdigest())))
     for phone in PHONES:
         adb(phone, 'shell', 'run-as', APP, 'touch', 'files/s320-finish')
