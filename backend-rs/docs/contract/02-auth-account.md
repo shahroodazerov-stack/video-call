@@ -614,7 +614,9 @@ Only when that lookup fails does `finishAddedPasskeyLogin` run:
    * A new device 1 is inserted.
 5. The response is the auth-core `registeredResponse`: `200 {"user_id":"<ULID>","device_id":1}\n`.
 
-Added passkeys and history chunks survive re-registration. Only devices are wiped.
+Added passkeys and history chunks survive this passkey re-registration. Only devices are wiped. A **phone**
+re-registration (§4.3) of an account without a registration lock removes its added passkeys, because the number may
+have changed hands.
 
 ### 4.9 `POST /v1/devices/link-code`
 
