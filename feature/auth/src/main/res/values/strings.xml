@@ -37,7 +37,7 @@
     <string name="auth_code_resend_in">ارسال دوباره پس از %1$d ثانیه</string>
     <string name="auth_code_wrong_number">شماره نادرست است؟</string>
     <string name="auth_pin_title">تأیید دومرحله‌ای</string>
-    <string name="auth_pin_body">این شماره با رمز عددی محافظت شده است. برای ادامه، رمز شش‌رقمی خود در پیام‌رسان را وارد کنید تا شناسه تازه‌ای بفرستیم.</string>
+    <string name="auth_pin_body">این شماره با رمز عددی محافظت شده است. برای ادامه، رمز شش‌رقمی خود در پیام‌رسان را وارد کنید تا شناسه تازه‌ای بفرستیم. رمز را فراموش کرده‌اید؟ اگر حساب ۷ روز استفاده نشده باشد، کد پیامکی برای ورود کافی است.</string>
     <string name="auth_pin_label">رمز شش‌رقمی</string>
     <string name="auth_enroll_title">ورود سریع‌تر در دفعه بعد</string>
     <string name="auth_enroll_body">یک گذرکلید با قفل نمایشگر ذخیره کنید تا هنگام جابه‌جایی گوشی بدون نیاز به پیامک حساب خود را بازیابی نمایید.</string>

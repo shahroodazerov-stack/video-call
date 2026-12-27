@@ -87,6 +87,9 @@ struct SessionEntry {
     counters: Arc<SessionCounters>,
 }
 
+/// How often a connected device's last-seen time is refreshed.
+const SEEN_EVERY: std::time::Duration = std::time::Duration::from_secs(12 * 3600);
+
 /// The stream transport's content type.
 pub const STREAM_CONTENT_TYPE: &str = "application/vnd.aether.frames";
 
@@ -520,12 +523,36 @@ impl Relay {
             map.insert((p.user_id, p.device_id), entry);
         }
         self.online.fetch_add(1, Ordering::Relaxed);
-        session::run(&self, p, live, conn, counters.clone()).await;
+        // A connected device counts as in use (the registration lock lapses only for idle accounts).
+        let session = session::run(&self, p, live, conn, counters.clone());
+        tokio::pin!(session);
+        let mut tick = tokio::time::interval(SEEN_EVERY);
+        loop {
+            tokio::select! {
+                () = &mut session => break,
+                _ = tick.tick() => self.seen(p).await,
+            }
+        }
+        self.seen(p).await;
         self.online.fetch_sub(1, Ordering::Relaxed);
         if let Ok(mut map) = self.sessions.lock()
             && map.get(&(p.user_id, p.device_id)).is_some_and(|e| Arc::ptr_eq(&e.counters, &counters))
         {
             map.remove(&(p.user_id, p.device_id));
+        }
+    }
+}
+
+impl Relay {
+    /// Records that the device is in use, writing at most once per [`SEEN_EVERY`].
+    async fn seen(&self, p: Principal) {
+        let now = self.clock.now_ms();
+        let stale = self
+            .store
+            .get_device(p.user_id, p.device_id)
+            .is_ok_and(|d| now - d.last_seen_at >= SEEN_EVERY.as_millis() as i64);
+        if stale && let Err(e) = self.store.touch_device(p.user_id, p.device_id, now).await {
+            tracing::debug!(error = %e, "last-seen not recorded");
         }
     }
 }

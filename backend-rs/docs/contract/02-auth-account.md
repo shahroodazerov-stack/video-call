@@ -495,6 +495,10 @@ limiter on this path; the OTP limits are the throttle.
 
 Passkey recovery (§4.8) **does not** check the registration lock.
 
+**Idle accounts (Rust gateway only):** when the token is missing or wrong but no device of the account has signed in or
+been connected to the relay for 7 days, the SMS code alone registers, the lock is removed and, as on any registration
+without the PIN, added passkeys are removed.
+
 ### 4.4 `POST /v1/account/passkeys/start`
 
 Processing order:
