@@ -228,6 +228,24 @@ class PriorityFrameSchedulerTest {
     }
 
     @Test
+    fun measuredScarcitySuppressesDiscretionaryPresenceEvenOnWifi() = runTest {
+        profile.value = NetworkProfile.UNLIMITED_WIFI
+        val sink = RecordingSink { currentTime }
+        var constrained = true
+        val scheduler = PriorityFrameScheduler(sink, profile, call, SchedulerClock(testScheduler), scarce = { constrained })
+        scheduler.start(backgroundScope)
+        val typing = presenceUpdate {
+            state = PresenceUpdate.State.TYPING
+            chatId = id(1)
+        }
+        assertFalse(scheduler.presence(typing))
+        runCurrent()
+        assertTrue(sink.written.isEmpty())
+        constrained = false
+        assertTrue(scheduler.presence(typing))
+    }
+
+    @Test
     fun `scarce text permits one outstanding send and skips cancelled waiting work`() = runTest {
         profile.value = NetworkProfile.SURVIVAL_2G
         val sink = RecordingSink { currentTime }

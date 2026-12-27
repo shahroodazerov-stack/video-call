@@ -260,6 +260,9 @@ def run(out, role, seed, rotation, count):
                     transitions = read(phone,'connections').splitlines()
                     checkpoint(event='receipt_path',index=i,endpoint=endpoint,transitions=transitions)
                     print('Receipt path',endpoint,transitions[-16:],file=sys.stderr,flush=True)
+                    changes = read(phone,'depth').splitlines()
+                    checkpoint(event='pending',index=i,endpoint=endpoint,changes=changes)
+                    print('Outbox depth',endpoint,changes[-20:],file=sys.stderr,flush=True)
             if (not cold and latency > 900000) or (cold and elapsed()>1500000):
                 raise ValueError('late receipt')
             checkpoint(event='confirmed',index=i,latency_ms=latency)

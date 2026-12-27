@@ -147,6 +147,7 @@ class PriorityFrameScheduler(
      * not exchanged on this profile). Only the newest queued state per chat is sent.
      */
     fun presence(update: PresenceUpdate): Boolean {
+        if (scarce()) return false
         val policy = messaging
         val admitted = when (update.state) {
             in TYPING_STATES -> admitTyping(update.chatId, policy.typing)
@@ -312,7 +313,10 @@ class PriorityFrameScheduler(
                 }
             }
         }
-        for (update in presence) sink.post(clientFrame { this.presence = update })
+        for (update in presence) {
+            if (scarce()) break
+            sink.post(clientFrame { this.presence = update })
+        }
     }
 
     private fun markBurst() {

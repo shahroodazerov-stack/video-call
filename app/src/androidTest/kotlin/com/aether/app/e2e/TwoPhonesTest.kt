@@ -171,6 +171,13 @@ class TwoPhonesTest {
                     }
                     val seen = messages.first().map { it.message.id }.toMutableSet()
                     val origin = SystemClock.elapsedRealtime()
+                    val queueMonitor = launch {
+                        app.outbox().pendingCount.collect { depth ->
+                            val elapsed = SystemClock.elapsedRealtime() - origin
+                            val events = markerFile("depth")
+                            if (events.length() < 16_384) events.appendText("$elapsed $depth\n")
+                        }
+                    }
                     val monitor = launch {
                         app.relay().state.collect { state ->
                             val elapsed = SystemClock.elapsedRealtime() - origin
@@ -220,6 +227,7 @@ class TwoPhonesTest {
                         }
                     }
                     while (!markerFile("finish").exists()) delay(100)
+                    queueMonitor.cancel()
                     monitor.cancel()
                 }
             }
