@@ -549,6 +549,8 @@ class CallSessionController(
         pendingCandidates.forEach(s::addRemoteCandidate)
         pendingCandidates.clear()
         s.applyAudio(OpusProfiles.forProfile(profile), profile)
+        // Muted while dialling or answering, before there was a microphone to switch off.
+        if (state.value.micMuted) s.setMicrophoneEnabled(false)
         wireSession(s)
         distributeKey()
         return s
@@ -573,6 +575,7 @@ class CallSessionController(
         val degradationMonitor = DegradationMonitor(source = { s.stats() }, clock = deps.clock)
         monitor = degradationMonitor
         degradationMonitor.setProfile(profile)
+        if (state.value.audioOnlySaver) degradationMonitor.setUserSaver(true)
         degradationMonitor.start(scope)
         scope.launch { degradationMonitor.state.collect(::onDegradation) }
         scope.launch {

@@ -126,6 +126,22 @@ class CallSessionControllerTest {
     }
 
     @Test
+    fun `mute pressed before the media session opens keeps the microphone off`() = callTest {
+        val outgoing = controller(CallDirectionKind.OUTGOING, video = false)
+        outgoing.setMuted(true)
+        outgoing.start()
+        runCurrent()
+        assertFalse(factory.last.micEnabled, "caller muted while dialling")
+
+        val incoming = controller(CallDirectionKind.INCOMING, video = false)
+        incoming.ring(offer())
+        incoming.setMuted(true)
+        incoming.answer(withVideo = false)
+        runCurrent()
+        assertFalse(factory.last.micEnabled, "callee muted while ringing")
+    }
+
+    @Test
     fun `outgoing call offers, rings, connects and hangs up`() = callTest {
         val c = controller(CallDirectionKind.OUTGOING, video = true)
         assertEquals(CallPhase.CALLING, c.state.value.phase)
