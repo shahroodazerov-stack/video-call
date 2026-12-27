@@ -126,6 +126,7 @@ class TwoPhonesTest {
         register()
         app.accountApi().claimUsername(nameOf(role))
         val chat = meetPeer()
+        if (args.getString("s320Setup") == "1") marker("chat", chat.toString())
         if (isAnna) {
             val hello = send(chat, "hello from anna")
             awaitStatus(hello, MessageStatus.READ)
@@ -141,11 +142,12 @@ class TwoPhonesTest {
     fun softwareLink() {
         val count = checkNotNull(args.getString("s320Count")).toInt()
         require(count == 2 || count == 32)
+        val cold = args.getString("s320Cold") == "1"
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             runBlocking {
                 withTimeout((count * 700L + 1_200L) * 1_000) {
                     load()
-                    val chat = chatWithPeer()
+                    val chat = Ulid.parse(markerFile("chat").readText())
                     val peer = checkNotNull(app.chatDao().get(chat)?.peerUserId)
                     val messages = app.messageDao().observeLatest(chat, LATEST)
                     val seen = messages.first().map { it.message.id }.toMutableSet()
@@ -158,6 +160,7 @@ class TwoPhonesTest {
                         )
                     }
                     surface { it.isEditable }
+                    if (!cold) app.relay().session.first { it?.isOpen == true }
                     marker("ready", "1")
                     repeat(count) { i ->
                         if (isAnna == (i % 2 == 0)) {
@@ -171,7 +174,7 @@ class TwoPhonesTest {
                             }.map { it.message }.single { it.isOutgoing && it.body == text && it.id !in seen }.id
                             seen.add(id)
                             launch {
-                                within("recipient receipt", 900_000L) {
+                                within("recipient receipt", if (cold) 1_500_000L else 900_000L) {
                                     app.messageDao().observe(id).filterNotNull().first {
                                         it.message.status == MessageStatus.DELIVERED || it.message.status == MessageStatus.READ
                                     }
@@ -236,7 +239,7 @@ class TwoPhonesTest {
     @Test
     fun softwareHistory() = stage {
         load()
-        val chat = chatWithPeer()
+        val chat = Ulid.parse(markerFile("chat").readText())
         val rows = app.messageDao().observeLatest(chat, LATEST).first()
         val items = rows.mapNotNull { row -> row.message.body?.let { fingerprint(it) } }
         marker("history", items.joinToString(","))

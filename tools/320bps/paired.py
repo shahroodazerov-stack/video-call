@@ -170,40 +170,49 @@ def run(out, role, seed, rotation, count):
     if not (role in (0,1) and 0 <= rotation < 8 and count in (2,32)):
         raise ValueError('invalid assignment')
     out.mkdir(parents=True, exist_ok=False)
-    deadline = time.monotonic_ns() + 180*NS
-    for phone in PHONES:
-        wait_for(phone, 'ready', deadline)
+    cold = os.environ.get('S320_COLD') == '1'
+    if not cold:
+        deadline = time.monotonic_ns() + 180*NS
+        for phone in PHONES:
+            wait_for(phone, 'ready', deadline)
     with (out/'ip.jsonl').open('x') as trace, bottleneck(PHONES[role],seed,trace) as (start, stop):
         def elapsed():
             return (time.monotonic_ns()-start)//1000000
+        if cold:
+            (out/'armed').touch()
+            for phone in PHONES:
+                wait_for(phone,'ready',start+1200*NS,stop)
         confirmations = []
         for i, (sender, lang, text) in enumerate(workload(rotation)):
             if i >= count:
                 break
             offset = CONTRACT['offset_s'][(i//2+rotation)%4]*1000
-            time.sleep(((offset-elapsed())%60000)/1000)
+            if not cold:
+                time.sleep(((offset-elapsed())%60000)/1000)
             source, target = PHONES[sender], PHONES[1-sender]
             data = base64.b64encode(text.encode()).decode()
             sent = elapsed()
             path = f'/data/data/{APP}/files/s320-send{i}'
             adb(source, 'shell', f"run-as {APP} sh -c 'echo {data} > {path}.part && mv {path}.part {path}'")
-            actual = wait_for(target, 'commit'+str(i), start+(sent+600000)*1000000, stop)
+            limit = start+1200*NS if cold else start+(sent+600000)*1000000
+            actual = wait_for(target, 'commit'+str(i), limit, stop)
             expected = hashlib.sha256(text.encode()).hexdigest()
             commit = elapsed()
-            shown = wait_for(target, 'shown'+str(i), start+(sent+600000)*1000000, stop)
+            shown = wait_for(target, 'shown'+str(i), limit, stop)
             if actual != expected or shown != expected:
                 raise ValueError('content mismatch')
             print(json.dumps(dict(index=i, sender=sender, language=lang, length=len(text),
                                   send_ms=sent, observed_commit_ms=commit, shown_ms=elapsed(), digest=expected)), flush=True)
             confirmations.append((i,source,sent))
         for i, source, sent in confirmations:
-            latency = int(wait_for(source, 'ack'+str(i), start+(sent+900000)*1000000, stop))
-            if latency > 900000:
+            limit = start+1500*NS if cold else start+(sent+900000)*1000000
+            latency = int(wait_for(source, 'ack'+str(i), limit, stop))
+            if (not cold and latency > 900000) or (cold and elapsed()>1500000):
                 raise ValueError('late receipt')
             print(json.dumps(dict(index=i, receipt_ms=latency)), flush=True)
 
     (out/'summary.json').write_text(json.dumps(dict(
-        role=role, seed=seed, rotation=rotation, count=count, duration_ns=time.monotonic_ns()-start,
+        role=role, seed=seed, rotation=rotation, count=count, cold=cold, duration_ns=time.monotonic_ns()-start,
         candidate=os.environ['GITHUB_SHA'], contract=hashlib.sha256((ROOT/'contract.json').read_bytes()).hexdigest())))
     for phone in PHONES:
         adb(phone, 'shell', 'run-as', APP, 'touch', 'files/s320-finish')

@@ -51,7 +51,7 @@ jobs:
           if-no-files-found: error
   two-phones:
     needs: build
-    name: Software role ${{ matrix.role }} rotation ${{ matrix.rotation }}
+    name: Software role ${{ matrix.role }} rotation ${{ matrix.rotation }} ${{ matrix.kind }}
     strategy:
       fail-fast: false
       max-parallel: 2
@@ -65,6 +65,8 @@ jobs:
           - {role: 1, rotation: 5, seed: 32002}
           - {role: 1, rotation: 6, seed: 32003}
           - {role: 1, rotation: 7, seed: 0}
+          - {role: 0, rotation: 0, seed: 32001, kind: cold}
+          - {role: 1, rotation: 4, seed: 32001, kind: cold}
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
@@ -136,7 +138,8 @@ jobs:
       - name: Run
         env:
           S320_DISPOSABLE: "yes"
-          S320_COUNT: "32"
+          S320_COUNT: ${{ matrix.kind == 'cold' && '2' || '32' }}
+          S320_COLD: ${{ matrix.kind == 'cold' && '1' || '0' }}
           S320_ROLE: ${{ matrix.role }}
           S320_ROTATION: ${{ matrix.rotation }}
           TWO_PHONES_LOGS: ${{ runner.temp }}/two-phones
@@ -150,7 +153,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: s320-${{ matrix.rotation }}-${{ github.run_attempt }}
+          name: s320-${{ matrix.kind || 'warm' }}-${{ matrix.rotation }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/two-phones/s320/*.jsonl
             ${{ runner.temp }}/two-phones/s320/summary.json

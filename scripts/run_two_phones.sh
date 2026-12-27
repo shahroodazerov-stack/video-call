@@ -99,10 +99,11 @@ stage() {
   if [[ $who == anna ]]; then phone=$anna number=+12025550143; else phone=$ben number=+12025550178; fi
   phone="${3:-$phone}"
   out="$logs/$test-$who.txt"
-  local limit=420
+  local limit=420 setup=""
+  if [[ "$test" == s1_text && "${S320_DISPOSABLE:-}" == yes ]]; then setup='-e s320Setup 1'; fi
   if [[ "$test" == softwareLink ]]; then limit=24000; fi
   timeout "$limit" adb -s "$phone" shell am instrument -w -e class "com.aether.app.e2e.TwoPhonesTest#$test" \
-    -e e2eRole "$who" -e e2eRun "$run_id" -e e2eNumber "$number" -e e2eCode "$code" -e e2eRecoveryKey "$recovery_key" ${4:-} \
+    -e e2eRole "$who" -e e2eRun "$run_id" -e e2eNumber "$number" -e e2eCode "$code" -e e2eRecoveryKey "$recovery_key" $setup ${4:-} \
     "$app.test/androidx.test.runner.AndroidJUnitRunner" > "$out" 2>&1 || true
   if grep -q '^OK (1 test)' "$out"; then echo "PASS $test ($who)"; else echo "FAIL $test ($who)"; sed 's/^/    /' "$out" | head -40; return 1; fi
 }
@@ -135,9 +136,24 @@ once together s1_text s1_text
 if [[ "${S320_DISPOSABLE:-}" == yes ]]; then
   [[ "$anna" == emulator-5554 && "$ben" == emulator-5556 && "${GITHUB_ACTIONS:-}" == true ]]
   count="${S320_COUNT:-2}"
-  stage softwareLink anna "$anna" "-e s320Count $count" & first=$!
-  stage softwareLink ben "$ben" "-e s320Count $count" & second=$!
-  python3 -u tools/320bps/paired.py "$logs/s320" "${S320_ROLE:-0}" "${S320_SEED:-32001}" "${S320_ROTATION:-0}" "$count" | tee "$logs/observations.jsonl"
+  if [[ "${S320_COLD:-0}" == 1 ]]; then
+    [[ "$count" == 2 ]]
+    for phone in "$anna" "$ben"; do adb -s "$phone" shell am force-stop "$app"; done
+    python3 -u tools/320bps/paired.py "$logs/s320" "${S320_ROLE:-0}" "${S320_SEED:-32001}" 0 2 > "$logs/observations.jsonl" & controller=$!
+    for _ in $(seq 1 60); do
+      [[ -f "$logs/s320/armed" ]] && break
+      kill -0 "$controller" || exit 1
+      sleep 1
+    done
+    [[ -f "$logs/s320/armed" ]]
+  fi
+  stage softwareLink anna "$anna" "-e s320Count $count -e s320Cold ${S320_COLD:-0}" & first=$!
+  stage softwareLink ben "$ben" "-e s320Count $count -e s320Cold ${S320_COLD:-0}" & second=$!
+  if [[ "${S320_COLD:-0}" == 1 ]]; then
+    wait "$controller"
+  else
+    python3 -u tools/320bps/paired.py "$logs/s320" "${S320_ROLE:-0}" "${S320_SEED:-32001}" "${S320_ROTATION:-0}" "$count" | tee "$logs/observations.jsonl"
+  fi
   wait "$first"
   wait "$second"
   together softwareHistory softwareHistory

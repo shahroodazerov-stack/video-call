@@ -22,7 +22,8 @@ def score(folder, candidate):
     require(manifest['contract'] == DIGEST and manifest['candidate'] == candidate, 'revision drift')
     require(manifest['reopened_both'] is True, 'missing restart')
     count = manifest['count']
-    require(count in (2,32), 'unexpected denominator')
+    cold = manifest.get('cold',False)
+    require(count in (2,32) and (not cold or count==2), 'unexpected denominator')
     events = read_jsonl(folder/'observations.jsonl')
     packets = read_jsonl(folder/'s320/ip.jsonl')
     require(len(events) == count*2, 'missing observations')
@@ -40,9 +41,13 @@ def score(folder, candidate):
         require(previous <= row['send_ms'] <= row['observed_commit_ms'] <= row['shown_ms'], 'timeline')
         previous = row['observed_commit_ms']
         expected = [3,18,35,50][(i//2 + manifest['rotation'])%4]
-        require(row['send_ms']//1000%60 == expected, 'wrong send offset')
+        if not cold:
+            require(row['send_ms']//1000%60 == expected, 'wrong send offset')
+        else:
+            require(row['shown_ms'] <= LIMIT['cold_pair'], 'late cold pair')
         latency = row['shown_ms']-row['send_ms']
-        require(0 <= confirm['receipt_ms'] <= LIMIT['receipt'], 'missing or late receipt')
+        deadline = LIMIT['cold_pair'] + LIMIT['cold_receipts_extra'] - row['send_ms'] if cold else LIMIT['receipt']
+        require(0 <= confirm['receipt_ms'] <= deadline, 'missing or late receipt')
         ack.append(confirm['receipt_ms'])
         lang = row['language']
         require(lang in ('en','fa','checkin'), 'language')
@@ -50,7 +55,7 @@ def score(folder, candidate):
         composition[i%2,lang,0 if kind=='checkin' else row['length']] += 1
         for group in {kind, lang, 'AB'[i%2], 'all', 'AB'[i%2]+'/'+lang}:
             by_group[group].append(latency)
-        if latency > LIMIT['delivery']:
+        if not cold and latency > LIMIT['delivery']:
             failures.append(dict(index=i,reason='late'))
     if count == 32:
         for d in (0,1):
