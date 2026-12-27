@@ -94,10 +94,18 @@ pub(crate) async fn handle(
         Some(call_signal::Payload::Hangup(_)) => (Ulid::new(), 0),
         _ => return err(BAD_SIGNAL),
     };
+    // A sleeping phone's connection can look alive for a while. Ringing cannot wait for the unanswered-delivery
+    // timeout, so an offer pushes those devices at once; offline ones are woken by the route below.
+    let online: Vec<u8> = if matches!(sig.payload, Some(call_signal::Payload::Offer(_))) {
+        targets.iter().copied().filter(|&d| relay.bus.is_online(to, d)).collect()
+    } else {
+        Vec::new()
+    };
     let answered = matches!(sig.payload, Some(call_signal::Payload::Answer(_)));
     let call_id = sig.call_id.clone();
     let out = call_frame(raw, sig, p, msg_id);
     relay.route(to, &targets, msg_id, out, 0, expires_at).await?;
+    relay.wake(to, &online);
     if answered {
         // Stop the answering user's other devices from ringing, including one the stored offer is still waking.
         let mine = relay.devices_of(p.user_id, 0, Some(p))?;
