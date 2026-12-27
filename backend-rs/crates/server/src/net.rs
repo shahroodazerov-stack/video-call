@@ -299,7 +299,7 @@ mod tests {
         let (_stop_tx, stop_rx) = watch::channel(false);
         tokio::spawn(serve(listener, TlsAcceptor::from(tls), Arc::new(Ok200), limits, stop_rx, Duration::ZERO));
         let mut roots = rustls::RootCertStore::empty();
-        roots.add(id.certs[0].clone()).unwrap();
+        roots.add(id.certificate().current().cert[0].clone()).unwrap();
         let client = rustls::ClientConfig::builder_with_provider(Arc::new(rustls_graviola::default_provider()))
             .with_safe_default_protocol_versions()
             .unwrap()
