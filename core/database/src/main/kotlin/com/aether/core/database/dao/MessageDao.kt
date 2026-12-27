@@ -536,8 +536,15 @@ abstract class MessageDao {
     @Transaction
     open suspend fun purgeExpired(now: Instant): PurgeResult {
         val attachments = expiredAttachments(now)
-        return PurgeResult.of(deleteExpired(now), attachments)
+        val doomed = expiredIds(now)
+        val chats = forgetUnread(doomed.map { it.id })
+        val deleted = deleteExpired(now)
+        chats.forEach { rewindSummary(it, doomed.filter { row -> row.chatId == it }.map { row -> row.id }) }
+        return PurgeResult.of(deleted, attachments)
     }
+
+    @Query("SELECT id, chat_id FROM messages WHERE expires_at IS NOT NULL AND expires_at <= :now")
+    protected abstract suspend fun expiredIds(now: Instant): List<DoomedMessageRef>
 
     @Query("DELETE FROM messages WHERE id IN (:ids)")
     protected abstract suspend fun deleteByIds(ids: List<Ulid>): Int
@@ -547,8 +554,66 @@ abstract class MessageDao {
     open suspend fun deleteForMe(ids: List<Ulid>): PurgeResult {
         if (ids.isEmpty()) return PurgeResult.EMPTY
         val attachments = attachmentsOf(ids)
-        return PurgeResult.of(deleteByIds(ids), attachments)
+        val chats = forgetUnread(ids)
+        val deleted = deleteByIds(ids)
+        chats.forEach { rewindSummary(it, ids) }
+        return PurgeResult.of(deleted, attachments)
     }
+
+    @Query("SELECT DISTINCT chat_id FROM messages WHERE id IN (:ids)")
+    protected abstract suspend fun chatsOf(ids: List<Ulid>): List<Ulid>
+
+    /** Takes the messages about to be deleted out of their chats' unread counters; returns those chats. */
+    private suspend fun forgetUnread(ids: List<Ulid>): List<Ulid> {
+        if (ids.isEmpty()) return emptyList()
+        val chats = chatsOf(ids)
+        chats.forEach { chatId ->
+            val unread = unreadAmong(chatId, ids, MessageType.SYSTEM)
+            if (unread > 0) lowerUnread(chatId, unread)
+        }
+        return chats
+    }
+
+    /** How many of [ids] are among the chat's unread messages (the last `unread_count` received in the timeline). */
+    @Query(
+        """
+        SELECT COUNT(*) FROM (
+            SELECT id FROM messages
+            WHERE chat_id = :chatId AND is_outgoing = 0 AND type != :notice AND thread_root_id IS NULL
+            ORDER BY local_id DESC LIMIT COALESCE((SELECT unread_count FROM chats WHERE id = :chatId), 0)
+        ) WHERE id IN (:ids)
+        """,
+    )
+    protected abstract suspend fun unreadAmong(chatId: Ulid, ids: List<Ulid>, notice: MessageType): Int
+
+    @Query(
+        """
+        UPDATE chats SET unread_count = MAX(unread_count - :count, 0),
+            unread_mention_count = MIN(unread_mention_count, MAX(unread_count - :count, 0))
+        WHERE id = :chatId
+        """,
+    )
+    protected abstract suspend fun lowerUnread(chatId: Ulid, count: Int)
+
+    /**
+     * When the chat's last message was one of the deleted [ids], the preview falls back to the newest message still
+     * in the timeline. A chat with none left keeps its place in the list.
+     */
+    @Query(
+        """
+        UPDATE chats SET
+            last_message_id = (
+                SELECT id FROM messages WHERE chat_id = :chatId AND thread_root_id IS NULL AND scheduled_at IS NULL
+                ORDER BY timestamp DESC, local_id DESC LIMIT 1
+            ),
+            last_message_at = COALESCE((
+                SELECT timestamp FROM messages WHERE chat_id = :chatId AND thread_root_id IS NULL AND scheduled_at IS NULL
+                ORDER BY timestamp DESC, local_id DESC LIMIT 1
+            ), last_message_at)
+        WHERE id = :chatId AND last_message_id IN (:ids)
+        """,
+    )
+    protected abstract suspend fun rewindSummary(chatId: Ulid, ids: List<Ulid>)
 
     // endregion
     // region Live location (Phase 115)
@@ -592,4 +657,10 @@ data class ReceivedMessageRef(
     @ColumnInfo(name = "id") val id: Ulid,
     @ColumnInfo(name = "chat_id") val chatId: Ulid,
     @ColumnInfo(name = "sender_user_id") val senderUserId: String,
+)
+
+/** A message about to be deleted, and the chat it is in. */
+data class DoomedMessageRef(
+    @ColumnInfo(name = "id") val id: Ulid,
+    @ColumnInfo(name = "chat_id") val chatId: Ulid,
 )

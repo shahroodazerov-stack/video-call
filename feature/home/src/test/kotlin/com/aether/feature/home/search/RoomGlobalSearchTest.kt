@@ -162,6 +162,26 @@ class RoomGlobalSearchTest {
     }
 
     @Test
+    fun namesMatchFromAnyWordIgnoringCaseAndAccentsInEveryScript() = runBlocking {
+        seed()
+        db.userDao().upsertAll(
+            listOf(
+                UserEntity(id = "ivan", displayName = "Иван Петров", createdAt = now(), updatedAt = now()),
+                UserEntity(id = "zoe", displayName = "Zoë Ångström", createdAt = now(), updatedAt = now()),
+            ),
+        )
+        val club = chat(ChatType.GROUP, title = "Клуб Чтения")
+
+        suspend fun people(text: String) = search.search(SearchRequest(text, null, null)).people.map { it.userId }
+        assertEquals(listOf("ada"), people("lovel"))
+        assertEquals(listOf("ivan"), people("петр"))
+        assertEquals(listOf("zoe"), people("angstrom"))
+        assertEquals(listOf("zoe"), people("ZOE ang"))
+        assertTrue(people("velace").isEmpty())
+        assertEquals(listOf(club.id.toString()), search.search(SearchRequest("чтен", null, null)).chats.map { it.chatId })
+    }
+
+    @Test
     fun aScopedSearchStaysInsideItsChat() = runBlocking {
         seed()
         message(adaChat, "kettle on")
