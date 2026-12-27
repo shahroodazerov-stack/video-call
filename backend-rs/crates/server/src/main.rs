@@ -175,6 +175,7 @@ async fn run_witness(cfg: config::Config) -> Result<(), String> {
     };
     let identity =
         tls::Identity::load(cfg.tls_cert.as_deref(), cfg.tls_key.as_deref(), &[]).map_err(|e| e.to_string())?;
+    identity.watch();
     let tls = tls::server_config(&identity, &[b"h2", b"http/1.1"]).map_err(|e| e.to_string())?;
     let listener = net::bind(cfg.http_addr).map_err(|e| format!("listen {}: {e}", cfg.http_addr))?;
     let witness = Arc::new(witness::Witness::open(cfg.data_dir.join("lease")).map_err(|e| e.to_string())?);
@@ -197,6 +198,7 @@ async fn run_standby(cfg: &config::Config, peer: &replication::Peer) -> Result<O
     let Some(repl) = &cfg.replication else { return Err("a standby needs AETHER_REPLICATION_PEER".into()) };
     let identity =
         tls::Identity::load(cfg.tls_cert.as_deref(), cfg.tls_key.as_deref(), &[]).map_err(|e| e.to_string())?;
+    identity.watch();
     let tls = tls::server_config(&identity, &[b"h2", b"http/1.1"]).map_err(|e| e.to_string())?;
     let listener = net::bind(cfg.http_addr).map_err(|e| format!("listen {}: {e}", cfg.http_addr))?;
     let mut router = Router::new();
@@ -209,6 +211,7 @@ async fn run_standby(cfg: &config::Config, peer: &replication::Peer) -> Result<O
             turn: None,
             backup: None,
             replication: Some(metrics::Replication::Standby(progress.clone())),
+            certificate: Some(identity.certificate()),
             started: std::time::Instant::now(),
         };
         serve_metrics(addr, sources, stop_rx.clone());
@@ -273,6 +276,7 @@ async fn run(
 
     let identity =
         tls::Identity::load(cfg.tls_cert.as_deref(), cfg.tls_key.as_deref(), &[]).map_err(|e| e.to_string())?;
+    identity.watch();
     let tls = tls::server_config(&identity, &[b"h2", b"http/1.1"]).map_err(|e| e.to_string())?;
     let listener = net::bind(cfg.http_addr).map_err(|e| format!("listen {}: {e}", cfg.http_addr))?;
     let port = listener.local_addr().map_err(|e| e.to_string())?.port();
@@ -372,6 +376,7 @@ async fn run(
             turn: turn_handle,
             backup: backup_status,
             replication: source.map(metrics::Replication::Active),
+            certificate: Some(identity.certificate()),
             started: std::time::Instant::now(),
         };
         serve_metrics(addr, sources, stop_rx.clone());
@@ -405,9 +410,11 @@ async fn run(
 async fn run_turn(cfg: config::Config) -> Result<(), String> {
     let identity =
         tls::Identity::load(cfg.tls_cert.as_deref(), cfg.tls_key.as_deref(), &[]).map_err(|e| e.to_string())?;
+    identity.watch();
     let Some(server) = start_turn(&cfg, &identity, aether_core::Clock::system()).await? else {
         return Err("AETHER_ROLE=turn needs AETHER_TURN_LISTEN".into());
     };
+    let server_certificate = identity.certificate();
     let (stop_tx, stop_rx) = watch::channel(false);
     if let Some(addr) = cfg.metrics_addr {
         let sources = metrics::Sources {
@@ -415,6 +422,7 @@ async fn run_turn(cfg: config::Config) -> Result<(), String> {
             turn: Some(server.handle()),
             backup: None,
             replication: None,
+            certificate: Some(server_certificate),
             started: std::time::Instant::now(),
         };
         serve_metrics(addr, sources, stop_rx.clone());

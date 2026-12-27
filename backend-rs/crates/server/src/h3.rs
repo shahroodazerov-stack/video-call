@@ -291,7 +291,7 @@ mod tests {
 
     async fn client(id: &crate::tls::Identity, server: SocketAddr) -> quinn::Connection {
         let mut roots = rustls::RootCertStore::empty();
-        roots.add(id.certs[0].clone()).unwrap();
+        roots.add(id.certificate().leaf()).unwrap();
         let provider = Arc::new(rustls::crypto::CryptoProvider {
             cipher_suites: vec![rustls::crypto::ring::cipher_suite::TLS13_AES_128_GCM_SHA256],
             ..rustls_graviola::default_provider()

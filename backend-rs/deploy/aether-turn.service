@@ -3,6 +3,7 @@
 #   install -m 0755 target/release/aether-server /usr/local/bin/
 #   install -m 0644 deploy/aether-turn.service /etc/systemd/system/
 #   install -m 0644 deploy/sysctl.d/90-aether.conf /etc/sysctl.d/ && sysctl --system
+#   groupadd --system aether-tls      # then the certificate: see deploy/certbot-deploy-hook.sh
 #   install -d -m 0700 /etc/aether && install -m 0600 /dev/null /etc/aether/turn.env
 #   # turn.env: AETHER_TURN_LISTEN, AETHER_TURN_EXTERNAL_IP, AETHER_TURN_RELAY_PORTS and the gateway's AETHER_TURN_SECRET
 #   systemctl daemon-reload && systemctl enable --now aether-turn
@@ -19,6 +20,8 @@ Environment=AETHER_ROLE=turn
 Environment=MALLOC_ARENA_MAX=2
 # Nothing is written: no state directory, and the whole file system is read-only.
 DynamicUser=yes
+# Read access to the certificate copied by deploy/certbot-deploy-hook.sh (`groupadd --system aether-tls` first).
+SupplementaryGroups=aether-tls
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 NoNewPrivileges=yes
