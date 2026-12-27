@@ -355,6 +355,33 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
+    async fn progress_resets_the_body_idle_timer() {
+        struct Slow {
+            wait: std::pin::Pin<Box<tokio::time::Sleep>>,
+            remaining: usize,
+        }
+        impl http_body::Body for Slow {
+            type Data = Bytes;
+            type Error = BoxError;
+            fn poll_frame(
+                mut self: std::pin::Pin<&mut Self>,
+                cx: &mut std::task::Context<'_>,
+            ) -> std::task::Poll<Option<Result<http_body::Frame<Bytes>, BoxError>>> {
+                if self.remaining == 0 {
+                    return std::task::Poll::Ready(None);
+                }
+                std::task::ready!(self.wait.as_mut().poll(cx));
+                self.remaining -= 1;
+                self.wait.as_mut().reset(tokio::time::Instant::now() + BODY_IDLE / 2);
+                std::task::Poll::Ready(Some(Ok(http_body::Frame::data(Bytes::from_static(b"x")))))
+            }
+        }
+        let body = Slow { wait: Box::pin(tokio::time::sleep(BODY_IDLE / 2)), remaining: 4 };
+        let result = read_body(&HeaderMap::new(), boxed(body), 4).await;
+        assert!(matches!(result, Ok(bytes) if bytes.as_ref() == b"xxxx"));
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn a_stalled_body_is_an_error() {
         struct Never;
         impl http_body::Body for Never {
