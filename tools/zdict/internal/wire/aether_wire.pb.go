@@ -1493,6 +1493,10 @@ type ServerReceipt struct {
 	// Recipient devices that were online and received it immediately; the rest were mailboxed.
 	DeliveredDevices uint32 `protobuf:"varint,3,opt,name=delivered_devices,json=deliveredDevices,proto3" json:"delivered_devices,omitempty"`
 	QueuedDevices    uint32 `protobuf:"varint,4,opt,name=queued_devices,json=queuedDevices,proto3" json:"queued_devices,omitempty"`
+	// On a send to one device (recipient_device != 0): how many devices the recipient has now, without the sending
+	// device when the recipient is the sender's own account. More than the sender sealed for means its device list is
+	// out of date. 0 = not known (fan-out and all-device sends, gateways that do not fill it).
+	RecipientDevices uint32 `protobuf:"varint,5,opt,name=recipient_devices,json=recipientDevices,proto3" json:"recipient_devices,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -1551,6 +1555,13 @@ func (x *ServerReceipt) GetDeliveredDevices() uint32 {
 func (x *ServerReceipt) GetQueuedDevices() uint32 {
 	if x != nil {
 		return x.QueuedDevices
+	}
+	return 0
+}
+
+func (x *ServerReceipt) GetRecipientDevices() uint32 {
+	if x != nil {
+		return x.RecipientDevices
 	}
 	return 0
 }
@@ -4719,10 +4730,13 @@ type PresenceUpdate struct {
 	UserId []byte                 `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
 	State  PresenceUpdate_State   `protobuf:"varint,2,opt,name=state,proto3,enum=aether.wire.v1.PresenceUpdate_State" json:"state,omitempty"`
 	// Typing/recording scope (user or group id).
-	ChatId        []byte `protobuf:"bytes,3,opt,name=chat_id,json=chatId,proto3" json:"chat_id,omitempty"`
-	LastSeen      uint64 `protobuf:"varint,4,opt,name=last_seen,json=lastSeen,proto3" json:"last_seen,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	ChatId   []byte `protobuf:"bytes,3,opt,name=chat_id,json=chatId,proto3" json:"chat_id,omitempty"`
+	LastSeen uint64 `protobuf:"varint,4,opt,name=last_seen,json=lastSeen,proto3" json:"last_seen,omitempty"`
+	// Client to server only: the users (concatenated 16-byte ids, at most 1024) a group's typing or recording state
+	// goes to, since the server keeps no group membership. chat_id stays the group id. The server strips this list.
+	FanoutRecipients []byte `protobuf:"bytes,5,opt,name=fanout_recipients,json=fanoutRecipients,proto3" json:"fanout_recipients,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *PresenceUpdate) Reset() {
@@ -4781,6 +4795,13 @@ func (x *PresenceUpdate) GetLastSeen() uint64 {
 		return x.LastSeen
 	}
 	return 0
+}
+
+func (x *PresenceUpdate) GetFanoutRecipients() []byte {
+	if x != nil {
+		return x.FanoutRecipients
+	}
+	return nil
 }
 
 type StoryFrame struct {
@@ -5844,10 +5865,14 @@ func (x *SelfSync_Folder) GetDeleted() bool {
 // CallSignal carrying only call_id and that variant) with the pairwise Double Ratchet session for to_device and
 // sends the variant with only `sealed` set. Gateways route on the variant kind and never see SDP or candidates.
 type CallSignal_SdpOffer struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Sdp           string                 `protobuf:"bytes,1,opt,name=sdp,proto3" json:"sdp,omitempty"`
-	Video         bool                   `protobuf:"varint,2,opt,name=video,proto3" json:"video,omitempty"`
-	Sealed        []byte                 `protobuf:"bytes,3,opt,name=sealed,proto3" json:"sealed,omitempty"`
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Sdp    string                 `protobuf:"bytes,1,opt,name=sdp,proto3" json:"sdp,omitempty"`
+	Video  bool                   `protobuf:"varint,2,opt,name=video,proto3" json:"video,omitempty"`
+	Sealed []byte                 `protobuf:"bytes,3,opt,name=sealed,proto3" json:"sealed,omitempty"`
+	// Sealed only. An offer without SDP asks the callee into a call room instead of a 1:1 call: the group call of this
+	// group, or the room of a call link ("<token>#<key>"). It is answered, declined and timed out like any other offer.
+	GroupId       []byte `protobuf:"bytes,4,opt,name=group_id,json=groupId,proto3" json:"group_id,omitempty"`
+	Room          string `protobuf:"bytes,5,opt,name=room,proto3" json:"room,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -5901,6 +5926,20 @@ func (x *CallSignal_SdpOffer) GetSealed() []byte {
 		return x.Sealed
 	}
 	return nil
+}
+
+func (x *CallSignal_SdpOffer) GetGroupId() []byte {
+	if x != nil {
+		return x.GroupId
+	}
+	return nil
+}
+
+func (x *CallSignal_SdpOffer) GetRoom() string {
+	if x != nil {
+		return x.Room
+	}
+	return ""
 }
 
 type CallSignal_SdpAnswer struct {
@@ -6276,13 +6315,14 @@ const file_aether_wire_proto_rawDesc = "" +
 	"\tclient_ts\x18\x01 \x01(\x04R\bclientTs\"@\n" +
 	"\x04Pong\x12\x1b\n" +
 	"\tclient_ts\x18\x01 \x01(\x04R\bclientTs\x12\x1b\n" +
-	"\tserver_ts\x18\x02 \x01(\x04R\bserverTs\"\x9f\x01\n" +
+	"\tserver_ts\x18\x02 \x01(\x04R\bserverTs\"\xcc\x01\n" +
 	"\rServerReceipt\x12\x1d\n" +
 	"\n" +
 	"message_id\x18\x01 \x01(\fR\tmessageId\x12\x1b\n" +
 	"\tserver_ts\x18\x02 \x01(\x04R\bserverTs\x12+\n" +
 	"\x11delivered_devices\x18\x03 \x01(\rR\x10deliveredDevices\x12%\n" +
-	"\x0equeued_devices\x18\x04 \x01(\rR\rqueuedDevices\"\x81\x03\n" +
+	"\x0equeued_devices\x18\x04 \x01(\rR\rqueuedDevices\x12+\n" +
+	"\x11recipient_devices\x18\x05 \x01(\rR\x10recipientDevices\"\x81\x03\n" +
 	"\vServerError\x124\n" +
 	"\x04code\x18\x01 \x01(\x0e2 .aether.wire.v1.ServerError.CodeR\x04code\x12\x18\n" +
 	"\amessage\x18\x02 \x01(\tR\amessage\x12\x17\n" +
@@ -6721,12 +6761,13 @@ const file_aether_wire_proto_rawDesc = "" +
 	"\x0fdiscussion_root\x18\x04 \x01(\fR\x0ediscussionRoot\";\n" +
 	"\rReactionCount\x12\x14\n" +
 	"\x05emoji\x18\x01 \x01(\tR\x05emoji\x12\x14\n" +
-	"\x05count\x18\x02 \x01(\rR\x05count\"\x8e\x02\n" +
+	"\x05count\x18\x02 \x01(\rR\x05count\"\xbb\x02\n" +
 	"\x0ePresenceUpdate\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\fR\x06userId\x12:\n" +
 	"\x05state\x18\x02 \x01(\x0e2$.aether.wire.v1.PresenceUpdate.StateR\x05state\x12\x17\n" +
 	"\achat_id\x18\x03 \x01(\fR\x06chatId\x12\x1b\n" +
-	"\tlast_seen\x18\x04 \x01(\x04R\blastSeen\"q\n" +
+	"\tlast_seen\x18\x04 \x01(\x04R\blastSeen\x12+\n" +
+	"\x11fanout_recipients\x18\x05 \x01(\fR\x10fanoutRecipients\"q\n" +
 	"\x05State\x12\x15\n" +
 	"\x11STATE_UNSPECIFIED\x10\x00\x12\v\n" +
 	"\aOFFLINE\x10\x01\x12\n" +
@@ -6773,8 +6814,7 @@ const file_aether_wire_proto_rawDesc = "" +
 	"\tStoryView\x12\x19\n" +
 	"\bstory_id\x18\x01 \x01(\fR\astoryId\x12%\n" +
 	"\x0ereaction_emoji\x18\x02 \x01(\tR\rreactionEmoji\x12\x1b\n" +
-	"\tviewed_at\x18\x03 \x01(\x04R\bviewedAt\"\xf9\n" +
-	"\n" +
+	"\tviewed_at\x18\x03 \x01(\x04R\bviewedAt\"\xa8\v\n" +
 	"\n" +
 	"CallSignal\x12\x17\n" +
 	"\acall_id\x18\x01 \x01(\fR\x06callId\x12\x1b\n" +
@@ -6792,11 +6832,13 @@ const file_aether_wire_proto_rawDesc = "" +
 	" \x01(\v2'.aether.wire.v1.CallSignal.HangupDetailH\x00R\x06hangup\x12V\n" +
 	"\fturn_request\x18\v \x01(\v21.aether.wire.v1.CallSignal.TurnCredentialsRequestH\x00R\vturnRequest\x12L\n" +
 	"\x10turn_credentials\x18\f \x01(\v2\x1f.aether.wire.v1.TurnCredentialsH\x00R\x0fturnCredentials\x12D\n" +
-	"\aringing\x18\r \x01(\v2(.aether.wire.v1.CallSignal.RingingNoticeH\x00R\aringing\x1aJ\n" +
+	"\aringing\x18\r \x01(\v2(.aether.wire.v1.CallSignal.RingingNoticeH\x00R\aringing\x1ay\n" +
 	"\bSdpOffer\x12\x10\n" +
 	"\x03sdp\x18\x01 \x01(\tR\x03sdp\x12\x14\n" +
 	"\x05video\x18\x02 \x01(\bR\x05video\x12\x16\n" +
-	"\x06sealed\x18\x03 \x01(\fR\x06sealed\x1a5\n" +
+	"\x06sealed\x18\x03 \x01(\fR\x06sealed\x12\x19\n" +
+	"\bgroup_id\x18\x04 \x01(\fR\agroupId\x12\x12\n" +
+	"\x04room\x18\x05 \x01(\tR\x04room\x1a5\n" +
 	"\tSdpAnswer\x12\x10\n" +
 	"\x03sdp\x18\x01 \x01(\tR\x03sdp\x12\x16\n" +
 	"\x06sealed\x18\x02 \x01(\fR\x06sealed\x1am\n" +

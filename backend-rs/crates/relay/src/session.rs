@@ -371,14 +371,13 @@ impl Session<'_> {
         };
         let seq = cf.seq;
         // Frames that make the gateway store, fan out or hand out something are charged to the device's budget:
-        // sends, peer receipts (stored in the sender's and this account's mailboxes), presence (a device-list read and
-        // a live fan-out), prekey requests and call signals. Server-delivery acks only delete this device's own rows.
+        // sends, peer receipts (stored in the sender's and this account's mailboxes), presence (a live fan-out),
+        // prekey requests and call signals. Server-delivery acks only delete this device's own rows.
         let cost = match &cf.body {
             Some(client_frame::Body::Send(m)) => 1 + (m.fanout_recipients.len() / 16).min(MAX_FANOUT) as u32,
             Some(client_frame::Body::Ack(a)) if a.kind != ACK_SERVER_DELIVERY => 1,
-            Some(
-                client_frame::Body::Presence(_) | client_frame::Body::PrekeyRequest(_) | client_frame::Body::Call(_),
-            ) => 1,
+            Some(client_frame::Body::Presence(u)) => 1 + (u.fanout_recipients.len() / 16 / 16).min(MAX_FANOUT) as u32,
+            Some(client_frame::Body::PrekeyRequest(_) | client_frame::Body::Call(_)) => 1,
             _ => 0,
         };
         if cost > 0
@@ -549,12 +548,21 @@ impl Session<'_> {
         Ok(vec![Vec::new()])
     }
 
-    /// §5.4: typing/online, live only, to the user whose id is `chat_id`.
+    /// §5.4: typing/online, live only, to the user whose id is `chat_id`, or to a group's `fanout_recipients`.
     fn on_presence(&mut self, u: wire::PresenceUpdate) -> Replies {
-        if u.chat_id.len() != 16 {
+        let list = &u.fanout_recipients;
+        // Best-effort like all presence: a malformed scope or list reaches nobody.
+        if u.chat_id.len() != 16 || !list.len().is_multiple_of(16) || list.len() / 16 > MAX_FANOUT {
             return Ok(vec![Vec::new()]);
         }
-        let chat = ulid(&u.chat_id);
+        // A group names its members; otherwise the scope is the peer itself.
+        let mut users: Vec<Ulid> = if list.is_empty() {
+            vec![ulid(&u.chat_id)]
+        } else {
+            list.as_chunks::<16>().0.iter().map(|b| Ulid(*b)).collect()
+        };
+        users.sort_unstable_by_key(|u| u.0);
+        users.dedup();
         let out = wire::PresenceUpdate {
             user_id: Bytes::copy_from_slice(&self.p.user_id.0),
             state: u.state,
@@ -562,11 +570,16 @@ impl Session<'_> {
             // The server's clock replaces the client's (no back-dating), but only when the client chose to share a
             // last-seen time: a zero means "hidden" and must stay zero.
             last_seen: if u.last_seen == 0 { 0 } else { self.now() as u64 },
+            fanout_recipients: Bytes::new(),
         };
-        let devices = self.relay.devices_of(chat, 0, Some(self.p))?;
-        if !devices.is_empty() {
-            let f = Bytes::from(frame(server_frame::Body::Presence(out)));
-            self.relay.publish(chat, &devices, &Delivery { message_id: Ulid([0; 16]), frame: f });
+        let d = Delivery { message_id: Ulid([0; 16]), frame: Bytes::from(frame(server_frame::Body::Presence(out))) };
+        // Live only, so the bus is asked directly: no device-list read per member of a large group.
+        for user in users {
+            for device in 1..=MAX_DEVICE as u8 {
+                if user != self.p.user_id || device != self.p.device_id {
+                    self.relay.bus.publish_live(user, device, &d);
+                }
+            }
         }
         Ok(vec![Vec::new()])
     }
@@ -647,11 +660,6 @@ impl Relay {
             .filter(|&d| only == 0 || d == only)
             .filter(|&d| exclude.is_none_or(|x| x.user_id != user || x.device_id != d))
             .collect())
-    }
-
-    /// Publishes to each device; returns how many publishes the bus accepted.
-    pub(crate) fn publish(&self, user: Ulid, devices: &[u8], d: &Delivery) -> u32 {
-        devices.iter().filter(|&&dev| self.bus.publish(user, dev, d)).count() as u32
     }
 
     /// §6.2: persist (non-zero id) then publish, or schedule the publish for `deliver_at`. Returns (published,

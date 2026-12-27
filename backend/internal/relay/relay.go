@@ -587,6 +587,9 @@ func (r *Relay) handleAck(ctx context.Context, p auth.Principal, a *wire.AckBatc
 	return []*wire.ServerFrame{{}}, nil
 }
 
+// maxPresenceFanout bounds a group typing state's member list, as for message fan-out.
+const maxPresenceFanout = 1024
+
 func (r *Relay) handlePresence(ctx context.Context, p auth.Principal, u *wire.PresenceUpdate, seq uint32) ([]*wire.ServerFrame, error) {
 	chat, err := ulid.FromBytes(u.GetChatId())
 	if err != nil {
@@ -598,12 +601,30 @@ func (r *Relay) handlePresence(ctx context.Context, p auth.Principal, u *wire.Pr
 	if u.GetLastSeen() != 0 {
 		out.LastSeen = uint64(r.cfg.Now().UnixMilli())
 	}
-	devices, err := r.devicesOf(ctx, chat, 0, &p)
-	if err != nil {
-		return nil, err
+	// A group names its members; otherwise the scope is the peer itself.
+	users := []ulid.ID{chat}
+	if list := u.GetFanoutRecipients(); len(list) > 0 {
+		if len(list)%16 != 0 || len(list)/16 > maxPresenceFanout {
+			return []*wire.ServerFrame{{}}, nil
+		}
+		users = users[:0]
+		seen := make(map[ulid.ID]bool, len(list)/16)
+		for i := 0; i < len(list); i += 16 {
+			id, err := ulid.FromBytes(list[i : i+16])
+			if err == nil && !seen[id] {
+				seen[id] = true
+				users = append(users, id)
+			}
+		}
 	}
-	if _, _, err := r.Route(ctx, chat, devices, ulid.ID{}, &wire.ServerFrame{Body: &wire.ServerFrame_Presence{Presence: out}}, time.Time{}); err != nil {
-		return nil, err
+	for _, user := range users {
+		devices, err := r.devicesOf(ctx, user, 0, &p)
+		if err != nil {
+			return nil, err
+		}
+		if _, _, err := r.Route(ctx, user, devices, ulid.ID{}, &wire.ServerFrame{Body: &wire.ServerFrame_Presence{Presence: out}}, time.Time{}); err != nil {
+			return nil, err
+		}
 	}
 	return []*wire.ServerFrame{{}}, nil
 }
