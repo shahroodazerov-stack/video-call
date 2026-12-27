@@ -339,7 +339,7 @@ class Device(val network: GroupNetwork, val name: String, val userId: String, de
     val dispatcher = MessageDispatcher(db.messageDao(), db.chatDao(), outbox, addressing, tx, hlc, clock, dispatchers)
 
     val timer = RecordingTimer()
-    val scheduled = ScheduledSendScheduler(db.messageDao(), dispatcher, timer, clock, dispatchers)
+    val scheduled = ScheduledSendScheduler(db.messageDao(), dispatcher, timer, clock, dispatchers, tx)
     val expirations = ExpirationScheduler(db.messageDao(), SecureFileShredder(db.attachmentDao(), dispatchers), timer, clock, dispatchers)
 
     val accountState = AccountStateSync(

@@ -81,7 +81,7 @@ class ChatHarness(
     ) { Fixtures.SELF }
     val dispatcher = MessageDispatcher(db.messageDao(), db.chatDao(), outbox, addressing, transactions, hlc, clock, dispatchers)
     val shredder = SecureFileShredder(db.attachmentDao(), dispatchers)
-    val scheduled = ScheduledSendScheduler(db.messageDao(), dispatcher, timer, clock, dispatchers)
+    val scheduled = ScheduledSendScheduler(db.messageDao(), dispatcher, timer, clock, dispatchers, transactions)
     val expirations = ExpirationScheduler(db.messageDao(), shredder, timer, clock, dispatchers)
     val privacy = ResolvedChatPrivacy(privacyPreferences)
 

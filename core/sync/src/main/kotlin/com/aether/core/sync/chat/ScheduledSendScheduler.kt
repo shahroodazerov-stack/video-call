@@ -12,6 +12,7 @@ import com.aether.core.common.dispatchers.AetherDispatchers
 import com.aether.core.common.id.Ulid
 import com.aether.core.common.log.SafeLogger
 import com.aether.core.common.time.Clock
+import com.aether.core.database.DatabaseTransactionRunner
 import com.aether.core.database.dao.MessageDao
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
@@ -42,6 +43,7 @@ class ScheduledSendScheduler(
     private val timer: WorkTimer,
     private val clock: Clock,
     private val dispatchers: AetherDispatchers,
+    private val transaction: DatabaseTransactionRunner,
 ) {
     /** Re-arms the worker for the earliest scheduled message (call after every schedule change and on app start). */
     suspend fun rearm() {
@@ -63,10 +65,14 @@ class ScheduledSendScheduler(
     /** "Send now" from the tray, or the due-time release. */
     suspend fun release(id: Ulid): Boolean {
         val now = Instant.ofEpochMilli(clock.nowMillis())
-        val moved = withContext(dispatchers.io) { messages.releaseScheduled(id, now) }
-        if (!moved) return false
-        dispatcher.dispatch(id)
-        return true
+        // One transaction: a message that left the schedule without an outbox row would never be sent.
+        return withContext(dispatchers.io) {
+            transaction {
+                val moved = messages.releaseScheduled(id, now)
+                if (moved) dispatcher.dispatch(id)
+                moved
+            }
+        }
     }
 
     companion object {
