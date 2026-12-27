@@ -203,7 +203,7 @@ class TwoPhonesTest {
                                 rows.any { it.message.isOutgoing && it.message.body == text && it.message.id !in seen }
                             }.map { it.message }.single { it.isOutgoing && it.body == text && it.id !in seen }.id
                             seen.add(id)
-                            marker("stored$i", "1")
+                            marker("stored$i", fingerprint(id.toString()))
                             launch {
                                 within("recipient receipt", if (cold) 1_500_000L else 900_000L) {
                                     app.messageDao().observe(id).filterNotNull().first {
@@ -221,6 +221,7 @@ class TwoPhonesTest {
                             seen.add(received.id)
                             val bytes = checkNotNull(received.body).toByteArray(Charsets.UTF_8)
                             val digest = java.security.MessageDigest.getInstance("SHA-256").digest(bytes)
+                            marker("peerid$i", fingerprint(received.id.toString()))
                             marker("commit$i", digest.joinToString("") { "%02x".format(it) })
                             val visible = surface { it.text?.toString() == received.body && it.isVisibleToUser }
                             marker("shown$i", fingerprint(checkNotNull(visible.text).toString()))

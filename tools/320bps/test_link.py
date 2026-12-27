@@ -198,3 +198,37 @@ class Incomplete(unittest.TestCase):
                     raise TimeoutError('commit2')
         self.assertEqual(rows, [dict(event='abort_receipt', index=0, latency_ms=54321),
                                 dict(event='abort_receipt', index=1, latency_ms=None)])
+
+    def test_mailbox_observer_and_correlation(self):
+        from observer import gateway, correlate
+        from unittest.mock import patch
+        from pathlib import Path
+        import hashlib, json, os, socket, tempfile, time
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            folder = root/'s320'
+            folder.mkdir()
+            endpoint = str(root/'mailbox.sock')
+            raw = b'01ARZ3NDEKTSV4RRFFQ69G5FAV'
+            uid = hashlib.sha256(raw).hexdigest()
+            with patch.dict(os.environ, S320_OBSERVER=endpoint), gateway(folder,time.monotonic_ns()):
+                with socket.socket(socket.AF_UNIX,socket.SOCK_DGRAM) as sock:
+                    sock.sendto(raw,endpoint)
+                for _ in range(100):
+                    if (folder/'mailbox.jsonl').stat().st_size:
+                        break
+                    time.sleep(.01)
+            self.assertNotIn(raw,(folder/'mailbox.jsonl').read_bytes())
+            events = [dict(event='submit',sender=0,at_ms=0),dict(event='stored',id=uid),
+                      dict(event='commit',matching=True,at_ms=2000),dict(event='shown',at_ms=2001,id=uid,visible='d'),
+                      dict(event='confirmed',latency_ms=3000)]
+            (folder/'progress.jsonl').write_text('\n'.join(json.dumps(dict(index=0,**e)) for e in events))
+            rows = [dict(index=0,digest='d',sender=0,send_ms=0,observed_commit_ms=2000,shown_ms=2001),
+                    dict(index=0,receipt_ms=3000)]
+            correlate(folder,rows,[['d'],['d']],1)
+            self.assertEqual(json.loads((root/'gateway_log.json').read_bytes())['items'][0]['id'],uid)
+            with self.assertRaisesRegex(ValueError,'reopen'):
+                correlate(folder,rows,[['d'],['d','d']],1)
+            (folder/'mailbox.jsonl').write_text('')
+            with self.assertRaisesRegex(ValueError,'mailbox'):
+                correlate(folder,rows,[['d'],['d']],1)

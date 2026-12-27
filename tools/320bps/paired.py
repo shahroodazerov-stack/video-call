@@ -11,6 +11,7 @@ import selectors
 import subprocess
 import sys
 import time
+from observer import gateway, correlate
 from link import Link, NS, ROOT, CONTRACT
 
 APP = 'com.aether.messenger.debug'
@@ -211,7 +212,7 @@ def run(out, role, seed, rotation, count):
         with (out/'progress.jsonl').open('a') as log:
             print(json.dumps(fields),file=log)
     pending = {}
-    with (out/'duration.ns').open('x') as duration, (out/'ip.jsonl').open('x') as trace, bottleneck(PHONES[role],seed,trace,duration=duration) as (start, stop), preserve_receipts(pending, checkpoint):
+    with (out/'duration.ns').open('x') as duration, (out/'ip.jsonl').open('x') as trace, bottleneck(PHONES[role],seed,trace,duration=duration) as (start, stop), gateway(out, start), preserve_receipts(pending, checkpoint):
         checkpoint(event='armed',phrase_pilot=phrases_only,numeric_diagnostic=os.getenv('S320_NUMERIC_DIAGNOSTIC')=='1',seed=seed,role=role,rotation=rotation,count=count,cold=cold,
                    candidate=os.environ['GITHUB_SHA'],utc=datetime.datetime.now(datetime.timezone.utc).isoformat())
         if not cold:
@@ -255,8 +256,12 @@ def run(out, role, seed, rotation, count):
             adb(source,'shell','run-as',APP,'touch',f'files/s320-send{i}')
             limit = start+1200*NS if cold else start+(sent+600000)*1000000
             for stage in ('clicked','stored'):
-                wait_for(source,stage+str(i),min(limit,time.monotonic_ns()+60*NS),stop)
-                checkpoint(event=stage,index=i,at_ms=elapsed())
+                value = wait_for(source,stage+str(i),min(limit,time.monotonic_ns()+60*NS),stop)
+                if stage == 'clicked':
+                    clicked = elapsed()
+                    checkpoint(event=stage,index=i,at_ms=clicked)
+                else:
+                    checkpoint(event=stage,index=i,at_ms=elapsed(),id=value)
             try:
                 actual = wait_for(target, 'commit'+str(i), limit, stop)
                 commit = elapsed()
@@ -271,14 +276,17 @@ def run(out, role, seed, rotation, count):
             shown = wait_for(target, 'shown'+str(i), limit, stop)
             if actual != expected or shown != expected:
                 raise ValueError('content mismatch')
-            checkpoint(event='shown',index=i,at_ms=elapsed())
+            shown_at = elapsed()
+            checkpoint(event='shown',index=i,at_ms=shown_at,visible=shown,id=read(target,'peerid'+str(i)))
             print(json.dumps(dict(index=i, sender=sender, language=lang, length=len(text),
-                                  send_ms=sent, observed_commit_ms=commit, shown_ms=elapsed(), digest=expected)), flush=True)
-            confirmations.append((i,source,sent))
-        for i, source, sent in confirmations:
+                                  send_ms=sent, observed_commit_ms=commit, shown_ms=shown_at, digest=expected)), flush=True)
+            confirmations.append((i,source,sent,clicked))
+        for i, source, sent, clicked in confirmations:
             limit = start+1500*NS if cold else start+(sent+900000)*1000000
             try:
-                latency = int(wait_for(source, 'ack'+str(i), limit, stop))
+                # Android starts its clock between controller submission and observing clicked.
+                # Use the conservative upper endpoint of that interval, including ADB delay.
+                latency = clicked - sent + int(wait_for(source, 'ack'+str(i), limit, stop))
             finally:
                 for endpoint,phone in enumerate(PHONES):
                     transitions = read(phone,'connections').splitlines()
@@ -307,10 +315,13 @@ def history(out):
     hashes = [row['digest'] for row in observations if 'digest' in row]
     if len(set(hashes)) != summary['count']:
         raise ValueError('repeated fixture or incomplete observations')
+    histories = []
     for phone in PHONES:
         stored = read(phone, 'history').split(',')
+        histories.append(stored)
         if any(stored.count(h) != 1 for h in hashes):
             raise ValueError('reopened history missing or duplicated')
+    correlate(out, observations, histories, summary['count'])
     summary['reopened_both'] = True
     (out/'summary.json').write_text(json.dumps(summary))
 

@@ -497,6 +497,17 @@ impl Session<'_> {
         else {
             return Ok(vec![mailbox_full_frame(seq)]);
         };
+        #[cfg(all(feature = "software-observer", target_os = "linux"))]
+        if !msg_id.is_zero() && queued > 0 {
+            // Disposable software trials only. A local observer timestamps committed direct
+            // envelopes independently of the sender and recipient. Never wait for a reader.
+            if let Some(path) = std::env::var_os("S320_OBSERVER")
+                && let Ok(socket) = std::os::unix::net::UnixDatagram::unbound()
+                && socket.set_nonblocking(true).is_ok()
+            {
+                let _ = socket.send_to(msg_id.to_string().as_bytes(), path);
+            }
+        }
         let registered = match m.recipient_device {
             0 => 0,
             _ => self.relay.devices_of(recipient, 0, Some(self.p))?.len() as u32,

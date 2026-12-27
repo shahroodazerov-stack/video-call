@@ -21,6 +21,9 @@ app="com.aether.messenger.debug"
 work="$(mktemp -d)"
 logs="${TWO_PHONES_LOGS:-$work/logs}"
 mkdir -p "$logs" "$work/data"
+if [[ "${S320_DISPOSABLE:-}" == yes && "${GITHUB_ACTIONS:-}" == true ]]; then
+  export S320_OBSERVER="$work/mailbox.sock"
+fi
 
 livekit="${LIVEKIT_SERVER:-livekit-server}"
 gateway_pid=""

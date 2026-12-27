@@ -10,6 +10,9 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+software-observer = []
+
 [dependencies]
 aether-auth = { path = "../auth" }
 aether-codec = { path = "../codec" }

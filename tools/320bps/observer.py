@@ -1,0 +1,85 @@
+"""CI-only mailbox observer. No packet injection, wall-clock conversion or production logging."""
+from contextlib import contextmanager
+import hashlib
+import json
+import os
+import re
+import socket
+import threading
+import time
+
+
+@contextmanager
+def gateway(folder, origin):
+    path = os.environ['S320_OBSERVER']
+    stopped = threading.Event()
+    errors = []
+    with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sock, (folder/'mailbox.jsonl').open('x') as log:
+        sock.bind(path)
+        sock.settimeout(.1)
+
+        def collect():
+            try:
+                while not stopped.is_set():
+                    try:
+                        raw = sock.recv(27)
+                    except socket.timeout:
+                        continue
+                    when = (time.monotonic_ns()-origin)//1000000
+                    if not re.fullmatch(rb'[0-7][0-9A-HJKMNP-TV-Z]{25}', raw):
+                        raise ValueError('invalid gateway observation')
+                    print(json.dumps(dict(id=hashlib.sha256(raw).hexdigest(),gateway_ms=when)),file=log,flush=True)
+            except Exception as exc:
+                errors.append(exc)
+
+        worker = threading.Thread(target=collect, daemon=True)
+        worker.start()
+        try:
+            yield
+        finally:
+            stopped.set()
+            worker.join(2)
+            if errors or worker.is_alive():
+                raise RuntimeError('mailbox observer failed', errors)
+
+
+def correlate(folder, observations, histories, count):
+    from verify import require
+    def rows(name):
+        return [json.loads(row) for row in (folder/name).read_bytes().splitlines()]
+
+    require(len(observations)==2*count and len(histories)==2, 'partial observation')
+    progress = rows('progress.jsonl')
+    phases = {}
+    for name in ('stored','submit','commit','shown','confirmed'):
+        phases[name] = [row for row in progress if row['event']==name]
+        require([e['index'] for e in phases[name]]==list(range(count)), 'partial '+name)
+    mailbox = {}
+    for event in rows('mailbox.jsonl'):
+        mailbox.setdefault(event['id'],event['gateway_ms'])
+    reports = {k:[] for k in ('sender','gateway_log','recipient','reopened_log')}
+    identities = set()
+    for i in range(count):
+        uid = phases['stored'][i]['id']
+        shown = phases['shown'][i]
+        commit = phases['commit'][i]
+        tx = phases['submit'][i]
+        row,ack = observations[i],observations[count+i]
+        digest = row['digest']
+        require(uid not in identities and uid==shown['id'] and re.fullmatch('[0-9a-f]{64}',uid), 'peer identity mismatch')
+        identities.add(uid)
+        require(row['index']==ack['index']==i and row['sender']==tx['sender']==i%2, 'order')
+        require(tx['at_ms']==row['send_ms'] and commit['at_ms']==row['observed_commit_ms'] and
+                shown['at_ms']==row['shown_ms'] and commit['matching'] and digest==shown['visible'], 'display')
+        require(uid in mailbox and tx['at_ms']<=mailbox[uid]<=commit['at_ms'], 'missing or late mailbox observation')
+        require(all(items.count(digest)==1 for items in histories), 'reopen count')
+        latency = phases['confirmed'][i]['latency_ms']
+        require(ack['receipt_ms']==latency and latency>=0, 'receipt timing')
+        reports['sender'].append(dict(id=uid,sender='AB'[i%2],send_ms=tx['at_ms'],expected=digest,
+                                      receipt_ms=tx['at_ms']+latency,recipient_receipt=True))
+        reports['gateway_log'].append(dict(id=uid,gateway_ms=mailbox[uid]))
+        reports['recipient'].append(dict(id=uid,recipient='BA'[i%2],commit_ms=commit['at_ms'],
+                                         shown_ms=shown['at_ms'],visible=shown['visible'],copies=histories[1-i%2].count(digest)))
+        reports['reopened_log'].append(dict(id=uid,reopened=histories[1-i%2][histories[1-i%2].index(digest)]))
+    for name,items in reports.items():
+        (folder.parent/(name+'.json')).write_text(json.dumps(dict(items=items)))

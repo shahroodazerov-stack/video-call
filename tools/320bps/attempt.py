@@ -29,8 +29,9 @@ def record(root, expected, outcome):
             if e['token'][0]==q:
                 sizes[e['cause']] += e['size']
         totals[direction] = dict(sizes)
-    paths = [folder/name for name in ['ip.jsonl','progress.jsonl','summary.json','duration.ns']]
+    paths = [folder/name for name in ['ip.jsonl','mailbox.jsonl','progress.jsonl','summary.json','duration.ns']]
     paths.extend([root/'observations.jsonl',root/'builds.sha256'])
+    paths.extend(root/(name+'.json') for name in ('sender','gateway_log','recipient','reopened_log'))
     missing = sorted(set(range(expected))-delivered)
     failed = outcome!='success' or missing or confirmed!=set(range(expected)) or counts['confirmed']!=expected or not (folder/'summary.json').exists()
     report = dict(run_id=os.getenv('GITHUB_RUN_ID'), attempt=os.getenv('GITHUB_RUN_ATTEMPT'),

@@ -29,7 +29,7 @@ jobs:
           workspaces: backend-rs
       - name: Build the gateway
         working-directory: backend-rs
-        run: cargo build --release --locked -p aether-server
+        run: cargo build --release --locked -p aether-server --features aether-relay/software-observer
       - name: Get a LiveKit server
         env:
           # The version docker-compose.yml runs; sum from the release's checksums.txt.
@@ -100,6 +100,7 @@ jobs:
             ${{ runner.temp }}/two-phones/s320/*.jsonl
             ${{ runner.temp }}/two-phones/s320/*.json
             ${{ runner.temp }}/two-phones/s320/duration.ns
+            ${{ runner.temp }}/two-phones/*.json
             ${{ runner.temp }}/two-phones/observations.jsonl
             ${{ runner.temp }}/two-phones/builds.sha256
           if-no-files-found: error
