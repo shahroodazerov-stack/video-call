@@ -109,6 +109,8 @@ data class GroupCallState(
     val title: String = "",
     val room: CallRoom? = null,
     val connectedAtMillis: Long? = null,
+    /** The room was lost without anyone leaving it, so the call should be joined again. */
+    val dropped: Boolean = false,
 ) {
     val isActive: Boolean get() = phase != GroupCallPhase.ENDED
 
