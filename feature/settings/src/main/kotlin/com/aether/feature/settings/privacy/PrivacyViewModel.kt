@@ -3,14 +3,13 @@ package com.aether.feature.settings.privacy
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.aether.core.common.time.Clock
 import com.aether.core.database.dao.UserDao
 import com.aether.core.database.prefs.AudienceRule
 import com.aether.core.database.prefs.PrivacyPreferences
 import com.aether.core.database.prefs.PrivacyPreferencesRepository
 import com.aether.core.database.prefs.PrivacySetting
+import com.aether.core.sync.selfsync.BlockList
 import dagger.hilt.android.lifecycle.HiltViewModel
-import java.time.Instant
 import javax.inject.Inject
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.ImmutableMap
@@ -50,7 +49,7 @@ data class PrivacyUiState(
 class PrivacyViewModel @Inject constructor(
     private val repository: PrivacyPreferencesRepository,
     private val userDao: UserDao,
-    private val clock: Clock,
+    private val blocks: BlockList,
 ) : ViewModel() {
 
     val state: StateFlow<PrivacyUiState> = combine(
@@ -83,7 +82,7 @@ class PrivacyViewModel @Inject constructor(
     }
 
     fun unblock(userId: String) {
-        viewModelScope.launch { userDao.setBlocked(userId, false, Instant.ofEpochMilli(clock.nowMillis())) }
+        viewModelScope.launch { blocks.setBlocked(userId, false) }
     }
 
     private companion object {

@@ -60,6 +60,7 @@ class SelfSyncTest {
             b.draftDao(),
             b.folderDao(),
             bHlc,
+            SyncedBlockList(TestTransactions(b), bHlc, a.outbox, b.userDao(), b.dbMetaDao()),
         ) { shredded += it },
         selfUserId = { Fixtures.SELF },
     )
@@ -126,6 +127,26 @@ class SelfSyncTest {
     }
 
     private suspend fun bChat() = b.chatDao().get(chatB.id)!!
+
+    @Test
+    fun blockingAndUnblockingFollowTheUserAndAnOlderChangeNeverWins(): Unit = runBlocking {
+        a.db.userDao().upsert(a.fx.user(Fixtures.PEER))
+        a.clock.advanceBy(1_000)
+        a.chats.setBlocked(Fixtures.PEER, true)
+        val block = pending().single()
+        assertEquals(1, deliver())
+        assertTrue(b.userDao().get(Fixtures.PEER)!!.isBlocked)
+
+        a.clock.advanceBy(1_000)
+        a.chats.setBlocked(Fixtures.PEER, false)
+        assertEquals(1, deliver())
+        assertFalse(b.userDao().get(Fixtures.PEER)!!.isBlocked)
+
+        // The block is delivered again, after the unblock that replaced it.
+        delivered -= block.id
+        assertEquals(0, deliver())
+        assertFalse(b.userDao().get(Fixtures.PEER)!!.isBlocked)
+    }
 
     @Test
     fun readPositionMovesForwardOnlyAndKeepsNewerMessagesUnread(): Unit = runBlocking {

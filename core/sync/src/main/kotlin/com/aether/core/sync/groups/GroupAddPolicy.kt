@@ -13,7 +13,8 @@ import java.time.Instant
 
 /**
  * Who may put this account in a group without asking ("Add me to groups" in Privacy). A group the user asked to join
- * through an invite is always welcome. Only the primary device decides: linked devices hold neither the setting nor a
+ * through an invite is always welcome;
+ * otherwise someone blocked never may. Only the primary device decides: linked devices hold neither the setting nor a
  * complete contact list, and follow the primary's departure.
  */
 class GroupAddPolicy(
@@ -26,7 +27,9 @@ class GroupAddPolicy(
         val self = address()
         if (adder == self.name || self.deviceId != DeviceListCertificate.PRIMARY_DEVICE_ID) return true
         if (meta.get(GroupInviteRepository.pendingKey(groupId)) != null) return true
-        return AudiencePolicy.allows(preferences(), PrivacySetting.GroupAdd, adder, users.get(adder)?.isContact == true)
+        val user = users.get(adder)
+        if (user?.isBlocked == true) return false
+        return AudiencePolicy.allows(preferences(), PrivacySetting.GroupAdd, adder, user?.isContact == true)
     }
 
     /** Another device of this account asked to join [groupId]. */

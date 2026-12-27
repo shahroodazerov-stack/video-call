@@ -9,6 +9,7 @@ import com.aether.core.sync.groups.GroupAvatarStore
 import java.time.Duration
 import java.time.Instant
 import java.util.Base64
+import kotlinx.coroutines.flow.first
 
 /** Reads and writes the transferable slice of the encrypted database (Phase 165). */
 internal class HistoryStore(
@@ -45,7 +46,8 @@ internal class HistoryStore(
         }
         val communityIds = groupRows.mapNotNull { it.communityId }.distinct()
         val referenced = chatRows.mapNotNull { it.peerUserId } + messageBatches.flatten().mapNotNull { it.senderUserId } +
-            groupRows.flatMap { group -> group.members.map { it.userId } }
+            groupRows.flatMap { group -> group.members.map { it.userId } } +
+            users.observeBlocked().first().map { it.id }
         val head = HistoryBatch(
             users = referenced.distinct().chunked(QUERY_IDS).flatMap { users.getAll(it) }.filterNot { it.isSelf }.map(HistoryUser::of),
             chats = chatRows.map(HistoryChat::of),
@@ -62,7 +64,9 @@ internal class HistoryStore(
      * are called here from the first batch to the rest.
      */
     suspend fun import(batch: HistoryBatch, now: Instant, chatIds: MutableMap<Ulid, Ulid>): Int = transaction {
-        batch.users.forEach { if (users.get(it.id) == null) users.upsert(it.toEntity(now)) }
+        batch.users.forEach {
+            if (users.get(it.id) == null) users.upsert(it.toEntity(now)) else if (it.isBlocked) users.setBlocked(it.id, true, now)
+        }
         importChats(batch, chatIds)
         importGroups(batch)
         val entities = batch.messages.map(HistoryMessage::toEntity).map { it.copy(chatId = chatIds[it.chatId] ?: it.chatId) }
