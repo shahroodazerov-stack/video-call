@@ -34,7 +34,7 @@ object PathGuard {
 }
 
 /**
- * Deletes downloaded media while keeping every message row: the attachment rows are first marked as not local (the
+ * Deletes media the server can hand out again while keeping every message row: the attachment rows are first marked as not local (the
  * database stays the source of truth and the UI immediately shows "tap to download"), then the files are removed.
  */
 @Singleton
@@ -52,9 +52,11 @@ class MediaStorageCleaner @Inject constructor(
         var freed = FreedSpace.NONE
         val at = Instant.ofEpochMilli(clock.nowMillis())
         chatIds.forEach { chatId ->
-            val paths = attachmentDao.localPathsOf(chatId, minSizeBytes)
+            val paths = attachmentDao.clearablePathsOf(chatId, minSizeBytes)
             attachmentDao.clearLocalFiles(chatId, minSizeBytes, at)
-            freed += deleteAll(paths.map(::File))
+            // A forwarded message shares its file with the original: keep what another row still shows.
+            val inUse = paths.chunked(QUERY_BATCH).flatMap { attachmentDao.pathsInUse(it) }.toSet()
+            freed += deleteAll((paths - inUse).map(::File))
         }
         SafeLogger.i(TAG) { "cleaned ${freed.files} files" }
         freed
@@ -91,5 +93,6 @@ class MediaStorageCleaner @Inject constructor(
 
     private companion object {
         const val TAG = "MediaStorageCleaner"
+        const val QUERY_BATCH = 400
     }
 }

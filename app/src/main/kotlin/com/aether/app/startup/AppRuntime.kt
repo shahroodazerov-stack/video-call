@@ -11,11 +11,13 @@ import com.aether.core.crypto.prekey.PreKeyReplenishWorker
 import com.aether.core.database.dao.ChatDao
 import com.aether.core.database.prefs.NotificationPreferencesRepository
 import com.aether.core.media.autodownload.IncomingMediaWatcher
+import com.aether.core.media.cache.MediaCacheManager
 import com.aether.core.network.heartbeat.AndroidDozeMonitor
 import com.aether.core.network.http.HttpRttProbe
 import com.aether.core.network.nqe.ActiveRttProber
 import com.aether.core.network.nqe.ConnectivityMonitor
 import com.aether.core.network.nqe.NetworkQualityEstimator
+import com.aether.core.network.relay.AppVisibility
 import com.aether.core.network.relay.RelayClient
 import com.aether.core.network.scheduler.PriorityFrameScheduler
 import com.aether.core.sync.account.AccountManager
@@ -62,6 +64,7 @@ class AppRuntime @Inject constructor(
     private val connectivity: ConnectivityMonitor,
     private val estimator: NetworkQualityEstimator,
     private val rttProbe: HttpRttProbe,
+    private val visibility: AppVisibility,
     private val bandwidth: BandwidthRecorder,
     private val relay: Lazy<RelayClient>,
     private val scheduler: Lazy<PriorityFrameScheduler>,
@@ -84,19 +87,31 @@ class AppRuntime @Inject constructor(
     private val messaging: Lazy<MessagingRuntime>,
     private val doze: AndroidDozeMonitor,
     private val autoDownloads: Lazy<IncomingMediaWatcher>,
+    private val mediaCache: Lazy<MediaCacheManager>,
 ) {
     fun start(scope: CoroutineScope) {
         connectivity.start()
         doze.start()
         estimator.start(scope)
-        ActiveRttProber(estimator, rttProbe, clock).start(scope)
+        ActiveRttProber(estimator, rttProbe, clock).start(scope, visibility.foreground)
         bandwidth.start(scope)
         scope.launch(dispatchers.io) { keepNotificationChannelsInSync() }
+        scope.launch(dispatchers.io) { sweepMediaLeftovers() }
         scope.launch {
             accounts.state
                 .map { it is AccountState.Registered }
                 .distinctUntilChanged()
                 .collectLatest { registered -> if (registered) runRegisteredSession() }
+        }
+    }
+
+    private suspend fun sweepMediaLeftovers() {
+        try {
+            mediaCache.get().sweep()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            SafeLogger.w(TAG, e) { "could not clear leftover media files" }
         }
     }
 

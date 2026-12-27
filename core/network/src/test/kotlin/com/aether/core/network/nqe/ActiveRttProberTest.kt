@@ -3,6 +3,8 @@ package com.aether.core.network.nqe
 import com.aether.core.network.testing.SchedulerClock
 import java.io.IOException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
@@ -67,6 +69,24 @@ class ActiveRttProberTest {
         assertEquals(1, probes, "a fresh RTT sample suppresses probes")
         testScheduler.advanceTimeBy(1_600)
         testScheduler.runCurrent()
+        assertEquals(2, probes)
+        job.cancel()
+    }
+
+    @Test
+    fun `nothing is probed while the app is in the background`() = runTest {
+        val nqe = NetworkQualityEstimator(SchedulerClock(testScheduler)).apply { onLinkChanged(link) }
+        var probes = 0
+        val visible = MutableStateFlow(false)
+        val job = ActiveRttProber(nqe, { probes++; false }, SchedulerClock(testScheduler), intervalMillis = 1_000)
+            .start(this, visible)
+        advanceTimeBy(10_000)
+        assertEquals(0, probes)
+        visible.value = true
+        advanceTimeBy(1_500)
+        assertEquals(2, probes)
+        visible.value = false
+        advanceTimeBy(10_000)
         assertEquals(2, probes)
         job.cancel()
     }
