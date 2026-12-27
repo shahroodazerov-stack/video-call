@@ -104,6 +104,8 @@ class AppRuntime @Inject constructor(
         SafeLogger.i(TAG) { "account registered: starting relay, sync, call signaling and stories" }
         // Subscribed before sync starts: the change stream does not replay, and sync is what reveals new keys.
         launch(dispatchers.io, start = CoroutineStart.UNDISPATCHED) { recordIdentityChanges() }
+        // Listening before anything can deliver: a push may have started this process just to announce one message.
+        notifications.get().start(this)
         relay.get().start(this)
         scheduler.get().start(this)
         sync.get().start(this)
@@ -113,7 +115,6 @@ class AppRuntime @Inject constructor(
         autoDownloads.get().start(this)
         outbox.get().start(this)
         push.get().start(this)
-        notifications.get().start(this)
         calls.get().start()
         platformSurfaces.get().start(this)
         stories.get().start(this)
