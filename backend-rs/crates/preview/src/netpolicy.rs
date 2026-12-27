@@ -108,7 +108,11 @@ fn public_v6(a: Ipv6Addr) -> bool {
         return false;
     }
     !(in_v6(a, Ipv6Addr::new(0x64, 0xff9b, 0, 0, 0, 0, 0, 0), 96)
-        || in_v6(a, Ipv6Addr::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 0), 32))
+        || in_v6(a, Ipv6Addr::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 0), 32)
+        // These carry an IPv4 address inside them (local-use NAT64, 6to4, IPv4-compatible).
+        || in_v6(a, Ipv6Addr::new(0x64, 0xff9b, 1, 0, 0, 0, 0, 0), 48)
+        || in_v6(a, Ipv6Addr::new(0x2002, 0, 0, 0, 0, 0, 0, 0), 16)
+        || in_v6(a, Ipv6Addr::UNSPECIFIED, 96))
 }
 
 #[cfg(test)]
@@ -117,7 +121,7 @@ mod tests {
 
     #[test]
     fn is_public_matches_go() {
-        for a in ["8.8.8.8", "2606:4700::1111", "192.88.99.1", "2002::1", "::a00:1", "fec0::1"] {
+        for a in ["8.8.8.8", "2606:4700::1111", "192.88.99.1", "fec0::1"] {
             assert!(is_public(a.parse().unwrap()), "{a}");
         }
         for a in [
@@ -133,6 +137,9 @@ mod tests {
             "fd00::1",
             "::ffff:10.0.0.1",
             "64:ff9b::a00:1",
+            "64:ff9b:1::a00:1",
+            "2002:a00:1::1",
+            "::a00:1",
             "224.0.0.1",
             "255.255.255.255",
             "198.18.0.1",

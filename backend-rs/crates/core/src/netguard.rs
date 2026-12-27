@@ -47,7 +47,12 @@ fn v6_public(a: Ipv6Addr) -> bool {
     let unique_local = v6_in(a, [0xfc00, 0, 0, 0, 0, 0, 0, 0], 7);
     let nat64 = v6_in(a, [0x64, 0xff9b, 0, 0, 0, 0, 0, 0], 96);
     let documentation = v6_in(a, [0x2001, 0xdb8, 0, 0, 0, 0, 0, 0], 32);
-    !(link_local || unique_local || nat64 || documentation)
+    // Ranges that carry an IPv4 address inside them, which a translator or tunnel would forward to (possibly a
+    // private one): local-use NAT64, 6to4 and the deprecated IPv4-compatible block.
+    let local_nat64 = v6_in(a, [0x64, 0xff9b, 1, 0, 0, 0, 0, 0], 48);
+    let six_to_four = v6_in(a, [0x2002, 0, 0, 0, 0, 0, 0, 0], 16);
+    let v4_compatible = v6_in(a, [0; 8], 96);
+    !(link_local || unique_local || nat64 || documentation || local_nat64 || six_to_four || v4_compatible)
 }
 
 /// Whether `ip` is a public unicast address (IPv4-mapped IPv6 addresses are judged as IPv4).
@@ -130,17 +135,10 @@ mod tests {
         ] {
             assert!(!p(blocked), "{blocked} should be blocked");
         }
-        for public in [
-            "8.8.8.8",
-            "1.1.1.1",
-            "172.32.0.1",
-            "192.88.99.1",
-            "2002::1",
-            "2001::1",
-            "64:ff9b:1::1",
-            "fec0::1",
-            "::a00:1",
-        ] {
+        for embedded in ["64:ff9b:1::a00:1", "2002:a00:1::1", "::a00:1"] {
+            assert!(!p(embedded), "{embedded} should be blocked");
+        }
+        for public in ["8.8.8.8", "1.1.1.1", "172.32.0.1", "192.88.99.1", "2001::1", "fec0::1"] {
             assert!(p(public), "{public} should be public");
         }
     }
