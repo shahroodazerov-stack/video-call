@@ -1,0 +1,68 @@
+{
+  "run": 52187606049,
+  "sha": "0f22d3ce01687b60bf29b77e03bd35dc34afe1fe",
+  "artifact_id": 18007389363,
+  "digest": "sha256:e43e1126988876eafac57127a379cb436d0eb0f2efd11f8b4d2f3c24ec8af340",
+  "types": {
+    "gateway_tcp": 142,
+    "dns": 53
+  },
+  "counts": {
+    "armed": 1,
+    "clicked": 2,
+    "commit": 2,
+    "confirmed": 2,
+    "pending": 4,
+    "prepared": 2,
+    "receipt_path": 4,
+    "relay": 4,
+    "sender_status": 2,
+    "shown": 2,
+    "stored": 2,
+    "submit": 2,
+    "warmup": 1
+  },
+  "step_outcome": "success",
+  "display_ms": [
+    28803,
+    98307
+  ],
+  "gateway_ms": [
+    null,
+    null
+  ],
+  "matched_ids": 0,
+  "mailbox_events": 0,
+  "receipt_ms": [
+    38423,
+    270007
+  ],
+  "diagnostic_ack": [],
+  "protocol": [
+    null
+  ],
+  "reopened_both": true,
+  "ip": {
+    "up": {
+      "service_ns": 132848456187,
+      "bytes": {
+        "delivered": 3441,
+        "random": 1057,
+        "blackout": 5253,
+        "cancelled": 2325
+      },
+      "packets": 109
+    },
+    "down": {
+      "service_ns": 181407252078,
+      "bytes": {
+        "delivered": 4879,
+        "random": 442,
+        "blackout": 12657,
+        "overflow": 1217,
+        "cancelled": 1132
+      },
+      "packets": 86
+    }
+  }
+}

@@ -95,6 +95,14 @@ Times to insert, commit and display use the pre-click controller signal. Receipt
 
 Replaying the eight trace artifacts checked 1,899 IP packet events against the FIFO, timing, loss and blackout rules. The [ledger](matrix-70f0c10.json) includes artifact digests, per-direction byte totals and assigned outcomes by sender and language. These checks do not prove full route isolation. The original controller collected confirmations only after all sends, so zero confirmation records cannot establish how many receipts reached the app. Later diagnostics preserve sender markers on failure.
 
+### Companion attempts on the same build
+
+The first cold run timed out on the initial item at the 1,200-second pair deadline. Of 565 recorded packets, 280 were DNS. The second cold run ended before that deadline when NFQUEUE rejected a verdict. Its incomplete trace cannot support a latency result. The backlog test saw 333 DNS packets and zero gateway packets before the urgent deadline. The initial harness disrupted the entire emulator's inbound traffic during the outage. The revised diagnostic isolates the app's outage from operating-system validation and still charges resolver traffic during recovery.
+
+### Warm two-item result on 0f22d3c
+
+[Run 52187606049](https://github.com/shahroodazerov-stack/video-call/actions/runs/52187606049) displayed the English text in 28.803 seconds and the Persian reply in 98.307 seconds. Sender status changed to delivered or read in 38.423 and 270.007 seconds as measured by instrumentation. Both histories contained exactly one copy of each item after reopening. The independent replay covered 195 packet events. This pilot used the earlier Android receipt stopwatch. Subsequent builds add controller uncertainty to receipt timing. The sparse TCP option was present, but the pilot alone cannot establish causality. See [pilot data](pilot-0f22d3c.json).
+
 ## Open
 
 No candidate meets the software gate. Re-run the entire matrix with new holdouts after transport recovery, verify both reopened histories, and retain all cold, backlog, privacy, companion and release evidence.

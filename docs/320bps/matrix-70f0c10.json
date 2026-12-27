@@ -17,24 +17,112 @@
       "role": "A",
       "rotation": 0,
       "job_id": 161369937230,
-      "state": "Start two emulators",
-      "expected": 21
+      "state": "failure",
+      "expected": 21,
+      "failures": [
+        "TimeoutError: backlog or check-in deadline"
+      ],
+      "artifact_id": "18006994494",
+      "digest": "sha256:68cbe695343f96403d4245f1803a85112df1adaac9d10490f5b4a4afad5343c9",
+      "packets": 333,
+      "offered_packets": {
+        "dns": 333
+      },
+      "observed": [],
+      "trace_complete": false,
+      "note": "The five-minute outage also disrupted emulator validation. Only DNS was observed before the urgent deadline. No duration file was recorded."
     },
     {
       "kind": "cold",
       "role": "A",
       "rotation": 0,
       "job_id": 161369937234,
-      "state": "Run",
-      "expected": 2
+      "state": "failure",
+      "expected": 2,
+      "failures": [
+        "TimeoutError: commit0"
+      ],
+      "seed": 32001,
+      "artifact_id": "18007362563",
+      "digest": "sha256:abde15df38a0216f3b67ee426b433ee03c79401dec308563b0d0058aa7a7c59b",
+      "offered_packets": {
+        "gateway_tcp": 285,
+        "dns": 280
+      },
+      "replay": {
+        "up": {
+          "service_ns": 421050082566,
+          "bytes": {
+            "delivered": 12099,
+            "random": 3491,
+            "blackout": 12777
+          },
+          "packets": 340
+        },
+        "down": {
+          "service_ns": 338226168715,
+          "bytes": {
+            "delivered": 8592,
+            "random": 3653,
+            "blackout": 10947
+          },
+          "packets": 225
+        }
+      },
+      "counts": {
+        "armed": 1,
+        "clicked": 1,
+        "prepared": 1,
+        "relay": 2,
+        "sender_status": 1,
+        "stored": 1,
+        "submit": 1
+      },
+      "observed": [],
+      "missing_displays": [
+        0,
+        1
+      ],
+      "confirmations_recorded": 0
     },
     {
       "kind": "cold",
       "role": "B",
       "rotation": 4,
       "job_id": 161369937295,
-      "state": "Run",
-      "expected": 2
+      "state": "failure",
+      "expected": 2,
+      "failures": [
+        "NFQUEUE rejected packet verdict",
+        "RuntimeError: shaper stopped",
+        "RuntimeError: ('packet pump failed', [RuntimeError('queue closed')])"
+      ],
+      "seed": 32001,
+      "artifact_id": "18006944531",
+      "digest": "sha256:5c6783373dd0786c26784db71bef5b9064b908c99ee158bc460a581ec4eff327",
+      "offered_packets": {
+        "gateway_tcp": 236,
+        "dns": 516
+      },
+      "replay": {
+        "error": "incomplete trace, no final duration"
+      },
+      "counts": {
+        "armed": 1,
+        "clicked": 1,
+        "prepared": 1,
+        "relay": 2,
+        "sender_status": 1,
+        "stored": 1,
+        "submit": 1
+      },
+      "observed": [],
+      "missing_displays": [
+        0,
+        1
+      ],
+      "confirmations_recorded": 0,
+      "note": "Kernel rejected a verdict and the pump stopped. Measurement invalid. No credit."
     },
     {
       "kind": "warm",
@@ -155,28 +243,6 @@
           "p95_ms": "infinite",
           "worst_ms": "infinite"
         },
-        "A": {
-          "expected": 16,
-          "outcomes": {
-            "shown": 1,
-            "no_commit": 1,
-            "unsubmitted": 14
-          },
-          "median_ms": "infinite",
-          "p95_ms": "infinite",
-          "worst_ms": "infinite"
-        },
-        "text": {
-          "expected": 24,
-          "outcomes": {
-            "shown": 2,
-            "no_commit": 1,
-            "unsubmitted": 21
-          },
-          "median_ms": "infinite",
-          "p95_ms": "infinite",
-          "worst_ms": "infinite"
-        },
         "all": {
           "expected": 32,
           "outcomes": {
@@ -198,6 +264,17 @@
           "p95_ms": "infinite",
           "worst_ms": "infinite"
         },
+        "A": {
+          "expected": 16,
+          "outcomes": {
+            "shown": 1,
+            "no_commit": 1,
+            "unsubmitted": 14
+          },
+          "median_ms": "infinite",
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
         "en": {
           "expected": 12,
           "outcomes": {
@@ -208,11 +285,12 @@
           "p95_ms": "infinite",
           "worst_ms": "infinite"
         },
-        "B/fa": {
-          "expected": 6,
+        "text": {
+          "expected": 24,
           "outcomes": {
-            "shown": 1,
-            "unsubmitted": 5
+            "shown": 2,
+            "no_commit": 1,
+            "unsubmitted": 21
           },
           "median_ms": "infinite",
           "p95_ms": "infinite",
@@ -234,6 +312,16 @@
             "shown": 1,
             "no_commit": 1,
             "unsubmitted": 10
+          },
+          "median_ms": "infinite",
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "B/fa": {
+          "expected": 6,
+          "outcomes": {
+            "shown": 1,
+            "unsubmitted": 5
           },
           "median_ms": "infinite",
           "p95_ms": "infinite",
@@ -381,6 +469,36 @@
       ],
       "confirmations_recorded": 0,
       "latency": {
+        "A": {
+          "expected": 16,
+          "outcomes": {
+            "no_commit": 1,
+            "unsubmitted": 15
+          },
+          "median_ms": "infinite",
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "A/fa": {
+          "expected": 6,
+          "outcomes": {
+            "no_commit": 1,
+            "unsubmitted": 5
+          },
+          "median_ms": "infinite",
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "fa": {
+          "expected": 12,
+          "outcomes": {
+            "no_commit": 1,
+            "unsubmitted": 11
+          },
+          "median_ms": "infinite",
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
         "A/text": {
           "expected": 12,
           "outcomes": {
@@ -401,36 +519,6 @@
           "p95_ms": "infinite",
           "worst_ms": "infinite"
         },
-        "A/fa": {
-          "expected": 6,
-          "outcomes": {
-            "no_commit": 1,
-            "unsubmitted": 5
-          },
-          "median_ms": "infinite",
-          "p95_ms": "infinite",
-          "worst_ms": "infinite"
-        },
-        "A": {
-          "expected": 16,
-          "outcomes": {
-            "no_commit": 1,
-            "unsubmitted": 15
-          },
-          "median_ms": "infinite",
-          "p95_ms": "infinite",
-          "worst_ms": "infinite"
-        },
-        "fa": {
-          "expected": 12,
-          "outcomes": {
-            "no_commit": 1,
-            "unsubmitted": 11
-          },
-          "median_ms": "infinite",
-          "p95_ms": "infinite",
-          "worst_ms": "infinite"
-        },
         "all": {
           "expected": 32,
           "outcomes": {
@@ -441,16 +529,16 @@
           "p95_ms": "infinite",
           "worst_ms": "infinite"
         },
-        "en": {
-          "expected": 12,
+        "B": {
+          "expected": 16,
           "outcomes": {
-            "unsubmitted": 12
+            "unsubmitted": 16
           },
           "median_ms": "infinite",
           "p95_ms": "infinite",
           "worst_ms": "infinite"
         },
-        "B/text": {
+        "en": {
           "expected": 12,
           "outcomes": {
             "unsubmitted": 12
@@ -468,10 +556,10 @@
           "p95_ms": "infinite",
           "worst_ms": "infinite"
         },
-        "B": {
-          "expected": 16,
+        "B/text": {
+          "expected": 12,
           "outcomes": {
-            "unsubmitted": 16
+            "unsubmitted": 12
           },
           "median_ms": "infinite",
           "p95_ms": "infinite",
@@ -495,19 +583,19 @@
           "p95_ms": "infinite",
           "worst_ms": "infinite"
         },
-        "B/checkin": {
-          "expected": 4,
+        "checkin": {
+          "expected": 8,
           "outcomes": {
-            "unsubmitted": 4
+            "unsubmitted": 8
           },
           "median_ms": "infinite",
           "p95_ms": "infinite",
           "worst_ms": "infinite"
         },
-        "checkin": {
-          "expected": 8,
+        "B/checkin": {
+          "expected": 4,
           "outcomes": {
-            "unsubmitted": 8
+            "unsubmitted": 4
           },
           "median_ms": "infinite",
           "p95_ms": "infinite",
@@ -642,6 +730,27 @@
           "p95_ms": "infinite",
           "worst_ms": "infinite"
         },
+        "en": {
+          "expected": 12,
+          "outcomes": {
+            "shown": 1,
+            "unsubmitted": 11
+          },
+          "median_ms": "infinite",
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "A/text": {
+          "expected": 12,
+          "outcomes": {
+            "shown": 1,
+            "no_commit": 1,
+            "unsubmitted": 10
+          },
+          "median_ms": "infinite",
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
         "A/en": {
           "expected": 6,
           "outcomes": {
@@ -663,43 +772,12 @@
           "p95_ms": "infinite",
           "worst_ms": "infinite"
         },
-        "A/text": {
-          "expected": 12,
-          "outcomes": {
-            "shown": 1,
-            "no_commit": 1,
-            "unsubmitted": 10
-          },
-          "median_ms": "infinite",
-          "p95_ms": "infinite",
-          "worst_ms": "infinite"
-        },
         "text": {
           "expected": 24,
           "outcomes": {
             "shown": 2,
             "no_commit": 1,
             "unsubmitted": 21
-          },
-          "median_ms": "infinite",
-          "p95_ms": "infinite",
-          "worst_ms": "infinite"
-        },
-        "en": {
-          "expected": 12,
-          "outcomes": {
-            "shown": 1,
-            "unsubmitted": 11
-          },
-          "median_ms": "infinite",
-          "p95_ms": "infinite",
-          "worst_ms": "infinite"
-        },
-        "B/fa": {
-          "expected": 6,
-          "outcomes": {
-            "shown": 1,
-            "unsubmitted": 5
           },
           "median_ms": "infinite",
           "p95_ms": "infinite",
@@ -720,6 +798,16 @@
           "outcomes": {
             "shown": 1,
             "unsubmitted": 11
+          },
+          "median_ms": "infinite",
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "B/fa": {
+          "expected": 6,
+          "outcomes": {
+            "shown": 1,
+            "unsubmitted": 5
           },
           "median_ms": "infinite",
           "p95_ms": "infinite",
@@ -877,11 +965,11 @@
           "p95_ms": "infinite",
           "worst_ms": "infinite"
         },
-        "all": {
-          "expected": 32,
+        "A": {
+          "expected": 16,
           "outcomes": {
             "no_commit": 1,
-            "unsubmitted": 31
+            "unsubmitted": 15
           },
           "median_ms": "infinite",
           "p95_ms": "infinite",
@@ -897,21 +985,21 @@
           "p95_ms": "infinite",
           "worst_ms": "infinite"
         },
-        "fa": {
-          "expected": 12,
+        "all": {
+          "expected": 32,
           "outcomes": {
             "no_commit": 1,
-            "unsubmitted": 11
+            "unsubmitted": 31
           },
           "median_ms": "infinite",
           "p95_ms": "infinite",
           "worst_ms": "infinite"
         },
-        "A": {
-          "expected": 16,
+        "fa": {
+          "expected": 12,
           "outcomes": {
             "no_commit": 1,
-            "unsubmitted": 15
+            "unsubmitted": 11
           },
           "median_ms": "infinite",
           "p95_ms": "infinite",
@@ -927,19 +1015,19 @@
           "p95_ms": "infinite",
           "worst_ms": "infinite"
         },
-        "B": {
-          "expected": 16,
+        "B/en": {
+          "expected": 6,
           "outcomes": {
-            "unsubmitted": 16
+            "unsubmitted": 6
           },
           "median_ms": "infinite",
           "p95_ms": "infinite",
           "worst_ms": "infinite"
         },
-        "en": {
-          "expected": 12,
+        "B": {
+          "expected": 16,
           "outcomes": {
-            "unsubmitted": 12
+            "unsubmitted": 16
           },
           "median_ms": "infinite",
           "p95_ms": "infinite",
@@ -954,10 +1042,10 @@
           "p95_ms": "infinite",
           "worst_ms": "infinite"
         },
-        "B/en": {
-          "expected": 6,
+        "en": {
+          "expected": 12,
           "outcomes": {
-            "unsubmitted": 6
+            "unsubmitted": 12
           },
           "median_ms": "infinite",
           "p95_ms": "infinite",
@@ -981,19 +1069,19 @@
           "p95_ms": "infinite",
           "worst_ms": "infinite"
         },
-        "checkin": {
-          "expected": 8,
+        "B/checkin": {
+          "expected": 4,
           "outcomes": {
-            "unsubmitted": 8
+            "unsubmitted": 4
           },
           "median_ms": "infinite",
           "p95_ms": "infinite",
           "worst_ms": "infinite"
         },
-        "B/checkin": {
-          "expected": 4,
+        "checkin": {
+          "expected": 8,
           "outcomes": {
-            "unsubmitted": 4
+            "unsubmitted": 8
           },
           "median_ms": "infinite",
           "p95_ms": "infinite",
@@ -1128,41 +1216,11 @@
       ],
       "confirmations_recorded": 0,
       "latency": {
-        "all": {
-          "expected": 32,
-          "outcomes": {
-            "shown": 3,
-            "unsubmitted": 29
-          },
-          "median_ms": "infinite",
-          "p95_ms": "infinite",
-          "worst_ms": "infinite"
-        },
         "text": {
           "expected": 24,
           "outcomes": {
             "shown": 3,
             "unsubmitted": 21
-          },
-          "median_ms": "infinite",
-          "p95_ms": "infinite",
-          "worst_ms": "infinite"
-        },
-        "en": {
-          "expected": 12,
-          "outcomes": {
-            "shown": 1,
-            "unsubmitted": 11
-          },
-          "median_ms": "infinite",
-          "p95_ms": "infinite",
-          "worst_ms": "infinite"
-        },
-        "A/text": {
-          "expected": 12,
-          "outcomes": {
-            "shown": 2,
-            "unsubmitted": 10
           },
           "median_ms": "infinite",
           "p95_ms": "infinite",
@@ -1178,6 +1236,16 @@
           "p95_ms": "infinite",
           "worst_ms": "infinite"
         },
+        "A/text": {
+          "expected": 12,
+          "outcomes": {
+            "shown": 2,
+            "unsubmitted": 10
+          },
+          "median_ms": "infinite",
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
         "A": {
           "expected": 16,
           "outcomes": {
@@ -1188,11 +1256,21 @@
           "p95_ms": "infinite",
           "worst_ms": "infinite"
         },
-        "B": {
-          "expected": 16,
+        "all": {
+          "expected": 32,
+          "outcomes": {
+            "shown": 3,
+            "unsubmitted": 29
+          },
+          "median_ms": "infinite",
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "en": {
+          "expected": 12,
           "outcomes": {
             "shown": 1,
-            "unsubmitted": 15
+            "unsubmitted": 11
           },
           "median_ms": "infinite",
           "p95_ms": "infinite",
@@ -1208,21 +1286,31 @@
           "p95_ms": "infinite",
           "worst_ms": "infinite"
         },
-        "B/fa": {
-          "expected": 6,
-          "outcomes": {
-            "shown": 1,
-            "unsubmitted": 5
-          },
-          "median_ms": "infinite",
-          "p95_ms": "infinite",
-          "worst_ms": "infinite"
-        },
         "fa": {
           "expected": 12,
           "outcomes": {
             "shown": 2,
             "unsubmitted": 10
+          },
+          "median_ms": "infinite",
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "B": {
+          "expected": 16,
+          "outcomes": {
+            "shown": 1,
+            "unsubmitted": 15
+          },
+          "median_ms": "infinite",
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "B/fa": {
+          "expected": 6,
+          "outcomes": {
+            "shown": 1,
+            "unsubmitted": 5
           },
           "median_ms": "infinite",
           "p95_ms": "infinite",
@@ -1393,17 +1481,6 @@
       ],
       "confirmations_recorded": 0,
       "latency": {
-        "text": {
-          "expected": 24,
-          "outcomes": {
-            "shown": 3,
-            "no_commit": 1,
-            "unsubmitted": 20
-          },
-          "median_ms": "infinite",
-          "p95_ms": "infinite",
-          "worst_ms": "infinite"
-        },
         "fa": {
           "expected": 12,
           "outcomes": {
@@ -1426,21 +1503,22 @@
           "p95_ms": "infinite",
           "worst_ms": "infinite"
         },
-        "A/text": {
-          "expected": 12,
-          "outcomes": {
-            "shown": 2,
-            "unsubmitted": 10
-          },
-          "median_ms": "infinite",
-          "p95_ms": "infinite",
-          "worst_ms": "infinite"
-        },
         "A": {
           "expected": 16,
           "outcomes": {
             "shown": 2,
             "unsubmitted": 14
+          },
+          "median_ms": "infinite",
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "text": {
+          "expected": 24,
+          "outcomes": {
+            "shown": 3,
+            "no_commit": 1,
+            "unsubmitted": 20
           },
           "median_ms": "infinite",
           "p95_ms": "infinite",
@@ -1456,20 +1534,21 @@
           "p95_ms": "infinite",
           "worst_ms": "infinite"
         },
-        "B/en": {
-          "expected": 6,
+        "A/text": {
+          "expected": 12,
           "outcomes": {
-            "shown": 1,
-            "unsubmitted": 5
+            "shown": 2,
+            "unsubmitted": 10
           },
           "median_ms": "infinite",
           "p95_ms": "infinite",
           "worst_ms": "infinite"
         },
-        "en": {
+        "B/text": {
           "expected": 12,
           "outcomes": {
-            "shown": 2,
+            "shown": 1,
+            "no_commit": 1,
             "unsubmitted": 10
           },
           "median_ms": "infinite",
@@ -1487,12 +1566,21 @@
           "p95_ms": "infinite",
           "worst_ms": "infinite"
         },
-        "B/text": {
+        "en": {
           "expected": 12,
           "outcomes": {
-            "shown": 1,
-            "no_commit": 1,
+            "shown": 2,
             "unsubmitted": 10
+          },
+          "median_ms": "infinite",
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "B/en": {
+          "expected": 6,
+          "outcomes": {
+            "shown": 1,
+            "unsubmitted": 5
           },
           "median_ms": "infinite",
           "p95_ms": "infinite",
@@ -1518,19 +1606,19 @@
           "p95_ms": "infinite",
           "worst_ms": "infinite"
         },
-        "B/checkin": {
-          "expected": 4,
+        "checkin": {
+          "expected": 8,
           "outcomes": {
-            "unsubmitted": 4
+            "unsubmitted": 8
           },
           "median_ms": "infinite",
           "p95_ms": "infinite",
           "worst_ms": "infinite"
         },
-        "checkin": {
-          "expected": 8,
+        "B/checkin": {
+          "expected": 4,
           "outcomes": {
-            "unsubmitted": 8
+            "unsubmitted": 4
           },
           "median_ms": "infinite",
           "p95_ms": "infinite",
@@ -1632,11 +1720,21 @@
       ],
       "confirmations_recorded": 0,
       "latency": {
-        "A/en": {
-          "expected": 6,
+        "all": {
+          "expected": 32,
           "outcomes": {
             "no_commit": 1,
-            "unsubmitted": 5
+            "unsubmitted": 31
+          },
+          "median_ms": "infinite",
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "A": {
+          "expected": 16,
+          "outcomes": {
+            "no_commit": 1,
+            "unsubmitted": 15
           },
           "median_ms": "infinite",
           "p95_ms": "infinite",
@@ -1652,11 +1750,11 @@
           "p95_ms": "infinite",
           "worst_ms": "infinite"
         },
-        "A": {
-          "expected": 16,
+        "A/en": {
+          "expected": 6,
           "outcomes": {
             "no_commit": 1,
-            "unsubmitted": 15
+            "unsubmitted": 5
           },
           "median_ms": "infinite",
           "p95_ms": "infinite",
@@ -1682,17 +1780,16 @@
           "p95_ms": "infinite",
           "worst_ms": "infinite"
         },
-        "all": {
-          "expected": 32,
+        "B/fa": {
+          "expected": 6,
           "outcomes": {
-            "no_commit": 1,
-            "unsubmitted": 31
+            "unsubmitted": 6
           },
           "median_ms": "infinite",
           "p95_ms": "infinite",
           "worst_ms": "infinite"
         },
-        "B/text": {
+        "fa": {
           "expected": 12,
           "outcomes": {
             "unsubmitted": 12
@@ -1710,19 +1807,10 @@
           "p95_ms": "infinite",
           "worst_ms": "infinite"
         },
-        "fa": {
+        "B/text": {
           "expected": 12,
           "outcomes": {
             "unsubmitted": 12
-          },
-          "median_ms": "infinite",
-          "p95_ms": "infinite",
-          "worst_ms": "infinite"
-        },
-        "B/fa": {
-          "expected": 6,
-          "outcomes": {
-            "unsubmitted": 6
           },
           "median_ms": "infinite",
           "p95_ms": "infinite",
@@ -1737,19 +1825,19 @@
           "p95_ms": "infinite",
           "worst_ms": "infinite"
         },
-        "B/checkin": {
-          "expected": 4,
+        "checkin": {
+          "expected": 8,
           "outcomes": {
-            "unsubmitted": 4
+            "unsubmitted": 8
           },
           "median_ms": "infinite",
           "p95_ms": "infinite",
           "worst_ms": "infinite"
         },
-        "checkin": {
-          "expected": 8,
+        "B/checkin": {
+          "expected": 4,
           "outcomes": {
-            "unsubmitted": 8
+            "unsubmitted": 4
           },
           "median_ms": "infinite",
           "p95_ms": "infinite",
@@ -1858,31 +1946,11 @@
       ],
       "confirmations_recorded": 0,
       "latency": {
-        "text": {
-          "expected": 24,
+        "all": {
+          "expected": 32,
           "outcomes": {
             "no_commit": 1,
-            "unsubmitted": 23
-          },
-          "median_ms": "infinite",
-          "p95_ms": "infinite",
-          "worst_ms": "infinite"
-        },
-        "A": {
-          "expected": 16,
-          "outcomes": {
-            "no_commit": 1,
-            "unsubmitted": 15
-          },
-          "median_ms": "infinite",
-          "p95_ms": "infinite",
-          "worst_ms": "infinite"
-        },
-        "fa": {
-          "expected": 12,
-          "outcomes": {
-            "no_commit": 1,
-            "unsubmitted": 11
+            "unsubmitted": 31
           },
           "median_ms": "infinite",
           "p95_ms": "infinite",
@@ -1908,29 +1976,31 @@
           "p95_ms": "infinite",
           "worst_ms": "infinite"
         },
-        "all": {
-          "expected": 32,
+        "A": {
+          "expected": 16,
           "outcomes": {
             "no_commit": 1,
-            "unsubmitted": 31
+            "unsubmitted": 15
           },
           "median_ms": "infinite",
           "p95_ms": "infinite",
           "worst_ms": "infinite"
         },
-        "en": {
-          "expected": 12,
+        "text": {
+          "expected": 24,
           "outcomes": {
-            "unsubmitted": 12
+            "no_commit": 1,
+            "unsubmitted": 23
           },
           "median_ms": "infinite",
           "p95_ms": "infinite",
           "worst_ms": "infinite"
         },
-        "B/text": {
+        "fa": {
           "expected": 12,
           "outcomes": {
-            "unsubmitted": 12
+            "no_commit": 1,
+            "unsubmitted": 11
           },
           "median_ms": "infinite",
           "p95_ms": "infinite",
@@ -1954,6 +2024,24 @@
           "p95_ms": "infinite",
           "worst_ms": "infinite"
         },
+        "en": {
+          "expected": 12,
+          "outcomes": {
+            "unsubmitted": 12
+          },
+          "median_ms": "infinite",
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "B/text": {
+          "expected": 12,
+          "outcomes": {
+            "unsubmitted": 12
+          },
+          "median_ms": "infinite",
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
         "A/en": {
           "expected": 6,
           "outcomes": {
@@ -1972,19 +2060,19 @@
           "p95_ms": "infinite",
           "worst_ms": "infinite"
         },
-        "B/checkin": {
-          "expected": 4,
+        "checkin": {
+          "expected": 8,
           "outcomes": {
-            "unsubmitted": 4
+            "unsubmitted": 8
           },
           "median_ms": "infinite",
           "p95_ms": "infinite",
           "worst_ms": "infinite"
         },
-        "checkin": {
-          "expected": 8,
+        "B/checkin": {
+          "expected": 4,
           "outcomes": {
-            "unsubmitted": 8
+            "unsubmitted": 4
           },
           "median_ms": "infinite",
           "p95_ms": "infinite",
