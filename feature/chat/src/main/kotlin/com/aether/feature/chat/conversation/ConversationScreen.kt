@@ -160,6 +160,7 @@ sealed interface ConversationSheet {
 
     data object Schedule : ConversationSheet
 
+    data object CheckIn : ConversationSheet
     data object Attach : ConversationSheet
 
     data object Poll : ConversationSheet
@@ -969,35 +970,48 @@ private fun Overlays(
                     close()
                 })
             }
-            ConversationSheet.Attach -> AttachContent(
-                onCamera = {
-                    close()
-                    actions.onNavigate(AetherDestination.Camera(state.header?.chatId))
-                },
-                onPoll = { onSheet(ConversationSheet.Poll) },
-                onChecklist = { onSheet(ConversationSheet.Checklist) },
-                onLocation = {
-                    close()
-                    state.header?.chatId?.let { actions.onNavigate(AetherDestination.ShareLocation(it)) }
-                },
-                onContact = {
-                    close()
-                    state.header?.chatId?.let { actions.onNavigate(AetherDestination.ShareContact(it)) }
-                },
-                onEvent = {
-                    close()
-                    state.header?.chatId?.let { actions.onNavigate(AetherDestination.CreateEvent(it)) }
-                },
-                onGallery = {
-                    close()
-                    actions.onPickGallery()
-                },
-                canPoll = state.header?.isBroadcast != true,
-                onDocument = {
-                    close()
-                    actions.onPickDocument()
-                },
-            )
+            ConversationSheet.CheckIn -> CheckInChoices(state.header?.title.orEmpty()) { text ->
+                if (state.composer.text.isEmpty() && state.composer.editing == null) vm.onTextChange(text)
+                close()
+            }
+            ConversationSheet.Attach -> {
+                Column {
+                    if (state.composer.text.isEmpty() && state.composer.editing == null && state.header != null) {
+                        androidx.compose.material3.TextButton(onClick = { onSheet(ConversationSheet.CheckIn) }) {
+                            Text(stringResource(R.string.check_in))
+                        }
+                    }
+                    AttachContent(
+                        onCamera = {
+                            close()
+                            actions.onNavigate(AetherDestination.Camera(state.header?.chatId))
+                        },
+                        onPoll = { onSheet(ConversationSheet.Poll) },
+                        onChecklist = { onSheet(ConversationSheet.Checklist) },
+                        onLocation = {
+                            close()
+                            state.header?.chatId?.let { actions.onNavigate(AetherDestination.ShareLocation(it)) }
+                        },
+                        onContact = {
+                            close()
+                            state.header?.chatId?.let { actions.onNavigate(AetherDestination.ShareContact(it)) }
+                        },
+                        onEvent = {
+                            close()
+                            state.header?.chatId?.let { actions.onNavigate(AetherDestination.CreateEvent(it)) }
+                        },
+                        onGallery = {
+                            close()
+                            actions.onPickGallery()
+                        },
+                        canPoll = state.header?.isBroadcast != true,
+                        onDocument = {
+                            close()
+                            actions.onPickDocument()
+                        },
+                    )
+                }
+            }
             ConversationSheet.Poll -> PollComposerContent { poll ->
                 vm.sendContent(poll)
                 close()
@@ -1015,6 +1029,7 @@ private fun ConversationHeaderUi?.isMemberChat() = this != null && isGroup && !i
 
 private fun ConversationSheet.detent(): SheetDetent = when (this) {
     is ConversationSheet.ReactionPicker,
+    ConversationSheet.CheckIn,
     ConversationSheet.Poll,
     ConversationSheet.Checklist,
     ConversationSheet.Schedule,
