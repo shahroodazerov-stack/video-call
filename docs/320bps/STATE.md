@@ -24,6 +24,8 @@ The heartbeat pilot displayed the first item in 28.339 seconds and failed the re
 
 The sender diagnostic identified a heartbeat close. [The revised pilot](RESULTS.md) displayed both English and Persian but lacked the return confirmation. Test the bounded progress extension on 0a3e8bbee3b611e1b94eee7ec61c63ce652d8f61 in 52171997692.
 
+The progress window kept the session open longer, but the second receipt was still missing. The next diagnostic records outbox depths and suppresses transient presence on measured constrained links. See Actions 52175657889 and 52175657864 for bc16eea933d3d9e0b48c1d6775d94e12f0fa88e9.
+
 ## Resume
 
 Run `bash scripts/verify_320.sh quick`, then inspect the latest run IDs in runs.json with GitHub Actions. Fix the first failing stage and retain the failure summary. The paired workflow uses disposable CI emulators only. Keep diagnostic and qualification artifacts separate. Roll back by switching to the recorded main in a separate checkout. No deployment, merge, server configuration, schema or wire tag changes.

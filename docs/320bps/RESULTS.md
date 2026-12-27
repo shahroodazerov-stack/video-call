@@ -72,6 +72,8 @@ On c09ea52b66c4382ed023ed3aa8ce239c8527c4d1 the 32-code-point English probe was 
 
 Times to insert, commit and display use the pre-click controller signal. Receipt duration uses the sender clock starting just before the UI click. The checker replayed 321 gateway TCP packets. The shaper released 7739 IP bytes up and 6838 down. Both connections remained in Connected state through the second commit. Neither endpoint completed the reopened-history stage. This is a failed two-item pilot. There is no scored p95. Artifact 18001175657 and its SHA-256 are in runs.json.
 
+[Run 52171997692](https://github.com/shahroodazerov-stack/video-call/actions/runs/52171997692) displayed the English and Persian messages after 28.416 and 99.698 seconds. Only the first sender obtained confirmation (39.349 seconds). A remote close on the impaired endpoint followed 609.152 seconds after monitoring started. Three attempts to serialize 228-byte packets at 281.3, 401.7 and 522.5 seconds encountered the blackout boundary. There is no payload evidence to identify their contents. The independent checker replayed all 257 events. The [module suite](https://github.com/shahroodazerov-stack/video-call/actions/runs/52171997654) passed.
+
 ## Open
 
 The diagnostic must establish that the production app delivers visible messages under impairment. Complete the eight warm runs, two cold runs, companion cases and release checks before claiming software qualification.

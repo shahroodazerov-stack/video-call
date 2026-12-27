@@ -1039,8 +1039,244 @@
     {
       "run_id": 52171997692,
       "sha": "0a3e8bbee3b611e1b94eee7ec61c63ce652d8f61",
+      "result": "two displayed, receipt for first only, remote close at 609152 ms on impaired monitor",
+      "scope": "one additional progress window and delayed pending heartbeat",
+      "artifact": 18002420791,
+      "archive": "sha256:950ecb411bde8a556d9a68a24f8cd1d22a648e91ef77a377ea3006a7073bf9aa",
+      "counts": {
+        "armed": 1,
+        "clicked": 2,
+        "commit": 2,
+        "confirmed": 1,
+        "prepared": 2,
+        "receipt_path": 4,
+        "relay": 4,
+        "sender_status": 2,
+        "shown": 2,
+        "stored": 2,
+        "submit": 2,
+        "warmup": 1
+      },
+      "packets": 257,
+      "classes": {
+        "gateway_tcp": 257
+      },
+      "replay": {
+        "up": {
+          "service_ns": 224612691932,
+          "bytes": {
+            "delivered": 4936,
+            "random": 1397,
+            "blackout": 8813
+          },
+          "packets": 114
+        },
+        "down": {
+          "service_ns": 253704721361,
+          "bytes": {
+            "delivered": 6267,
+            "random": 2108,
+            "blackout": 15628,
+            "overflow": 103
+          },
+          "packets": 143
+        }
+      },
+      "progress": [
+        {
+          "event": "armed",
+          "numeric_diagnostic": false,
+          "seed": 32001,
+          "role": 0,
+          "rotation": 0,
+          "count": 2,
+          "cold": false,
+          "candidate": "0a3e8bbee3b611e1b94eee7ec61c63ce652d8f61",
+          "utc": "2026-12-27T21:23:27.082693+00:00"
+        },
+        {
+          "event": "warmup",
+          "setup_ms": [
+            15536,
+            15734
+          ]
+        },
+        {
+          "event": "prepared",
+          "index": 0,
+          "elapsed_ms": 602
+        },
+        {
+          "event": "submit",
+          "index": 0,
+          "sender": 0,
+          "language": "en",
+          "length": 32,
+          "at_ms": 3000
+        },
+        {
+          "event": "clicked",
+          "index": 0,
+          "at_ms": 3357
+        },
+        {
+          "event": "stored",
+          "index": 0,
+          "at_ms": 3387
+        },
+        {
+          "event": "sender_status",
+          "index": 0,
+          "at_ms": 31076,
+          "code": "2"
+        },
+        {
+          "event": "relay",
+          "index": 0,
+          "endpoint": 0,
+          "transitions": [
+            "1 Connected none"
+          ]
+        },
+        {
+          "event": "relay",
+          "index": 0,
+          "endpoint": 1,
+          "transitions": [
+            "1 Connected none"
+          ]
+        },
+        {
+          "event": "commit",
+          "index": 0,
+          "at_ms": 31121,
+          "matching": true
+        },
+        {
+          "event": "shown",
+          "index": 0,
+          "at_ms": 31416
+        },
+        {
+          "event": "prepared",
+          "index": 1,
+          "elapsed_ms": 615
+        },
+        {
+          "event": "submit",
+          "index": 1,
+          "sender": 1,
+          "language": "fa",
+          "length": 32,
+          "at_ms": 63000
+        },
+        {
+          "event": "clicked",
+          "index": 1,
+          "at_ms": 63358
+        },
+        {
+          "event": "stored",
+          "index": 1,
+          "at_ms": 63390
+        },
+        {
+          "event": "sender_status",
+          "index": 1,
+          "at_ms": 162322,
+          "code": "3"
+        },
+        {
+          "event": "relay",
+          "index": 1,
+          "endpoint": 0,
+          "transitions": [
+            "1 Connected none"
+          ]
+        },
+        {
+          "event": "relay",
+          "index": 1,
+          "endpoint": 1,
+          "transitions": [
+            "1 Connected none"
+          ]
+        },
+        {
+          "event": "commit",
+          "index": 1,
+          "at_ms": 162400,
+          "matching": true
+        },
+        {
+          "event": "shown",
+          "index": 1,
+          "at_ms": 162698
+        },
+        {
+          "event": "receipt_path",
+          "index": 0,
+          "endpoint": 0,
+          "transitions": [
+            "1 Connected none"
+          ]
+        },
+        {
+          "event": "receipt_path",
+          "index": 0,
+          "endpoint": 1,
+          "transitions": [
+            "1 Connected none"
+          ]
+        },
+        {
+          "event": "confirmed",
+          "index": 0,
+          "latency_ms": 39349
+        },
+        {
+          "event": "receipt_path",
+          "index": 1,
+          "endpoint": 0,
+          "transitions": [
+            "1 Connected none",
+            "609152 Connecting remote",
+            "680686 WaitingToRetry remote",
+            "681633 Connecting remote",
+            "762247 WaitingToRetry remote",
+            "763810 Connecting remote",
+            "881108 WaitingToRetry remote",
+            "881108 Connecting remote"
+          ]
+        },
+        {
+          "event": "receipt_path",
+          "index": 1,
+          "endpoint": 1,
+          "transitions": [
+            "1 Connected none"
+          ]
+        }
+      ],
+      "binaries_sha256": [
+        "935397542aa2ee16ec574e30c0b82889f33dfbe1e8ff38399274dadd5bdfff17  app/build/outputs/apk/debug/app-debug.apk",
+        "0914fd39e927dd55bc469fde0a1d293491fbdecae80451a547044a6b2cf5202b  app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk",
+        "88189ae2b2ee1c7df1cefcf2f39baba7e2386190e0fb3b7a9223d89056d6a8f5  backend-rs/target/release/aether-server"
+      ],
+      "artifacts": {
+        "builds.sha256": "47498809e8482283d4c63d836048b10128abe2b84ae004a8a2547a9fee1790df",
+        "observations.jsonl": "188801cb48562488917e5589d0677b9f47195ffb7a18cceef180ff9be7d855c9",
+        "s320/duration.ns": "874011bc0f1980c64f7d57562fb419a1f8cb3933f4aae3b873e46e8fb4a4950e",
+        "s320/ip.jsonl": "8ed4ce95ca3c9a60f201a77d2c56aa8c2391c069c706b31bdac1739d0fc55770",
+        "s320/progress.jsonl": "5c14892814cb18058428b657d13bdd9bb55b27951ab40d8ef98f88d307a8c2f3"
+      },
+      "module_tests": 52171997654
+    },
+    {
+      "run_id": 52175657864,
+      "sha": "bc16eea933d3d9e0b48c1d6775d94e12f0fa88e9",
       "result": "running",
-      "scope": "one additional progress window and delayed pending heartbeat"
+      "scope": "constrained presence suppression, outbox depth observation"
     }
   ],
   "speech": [
@@ -1196,7 +1432,7 @@
     },
     "android": "ktlint and detekt failures, Robolectric Maven HTTP 429"
   },
-  "working_head": "0a3e8bbee3b611e1b94eee7ec61c63ce652d8f61",
+  "working_head": "bc16eea933d3d9e0b48c1d6775d94e12f0fa88e9",
   "regression_retry": {
     "run_id": 52149718016,
     "sha": "253242c439056c27eeefa348b7f2e2c510ed4a76",
