@@ -7,6 +7,8 @@ import com.aether.feature.auth.data.AccountAuthRepository
 import com.aether.feature.auth.data.AuthRepository
 import com.aether.feature.auth.link.LinkFlow
 import com.aether.feature.auth.link.ManagedLinkFlow
+import com.aether.feature.auth.number.AccountChangeNumberGateway
+import com.aether.feature.auth.number.ChangeNumberGateway
 import com.aether.feature.auth.phone.DefaultRegionSource
 import com.aether.feature.auth.phone.PhoneNumbers
 import com.aether.feature.auth.phone.TelephonyDefaultRegion
@@ -40,6 +42,9 @@ abstract class AuthModule {
 
     @Binds
     abstract fun bindAvatarProcessor(impl: AvatarRenderer): AvatarProcessor
+
+    @Binds
+    abstract fun bindChangeNumber(impl: AccountChangeNumberGateway): ChangeNumberGateway
 
     @Binds
     abstract fun bindLinkFlow(impl: ManagedLinkFlow): LinkFlow

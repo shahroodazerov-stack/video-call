@@ -132,4 +132,13 @@
     <string name="link_retry">फिर कोशिश करें</string>
     <string name="link_code_description">सत्यापन कोड %1$s</string>
     <string name="auth_privacy_policy">निजता नीति</string>
+    <string name="auth_change_title">नंबर बदलें</string>
+    <string name="auth_change_body">देश कोड के साथ अपना नया नंबर डालें, जैसे +91 98765 43210। हम उस पर एक कोड भेजेंगे। आपकी चैट, समूह और संपर्क आपके खाते में बने रहेंगे।</string>
+    <string name="auth_change_number_label">नया फ़ोन नंबर</string>
+    <string name="auth_change_pin_body">अपना दो-चरणीय पिन डालें। नए नंबर के लिए भी यही रहेगा।</string>
+    <string name="auth_change_confirm">नंबर बदलें</string>
+    <string name="auth_change_done">आपका नंबर बदल दिया गया है।</string>
+    <string name="auth_change_back">वापस</string>
+    <string name="auth_change_error_taken">यह नंबर किसी दूसरे खाते में पहले से इस्तेमाल हो रहा है।</string>
+    <string name="auth_change_error_primary">अपने मुख्य फ़ोन से नंबर बदलें।</string>
 </resources>

@@ -48,7 +48,7 @@ const DELETE_DOMAIN: &[u8] = b"AETHER-DELETE-V1";
 
 /// Registers every route of the auth package.
 pub fn routes(svc: &Svc, r: &mut Router) {
-    anon(r, svc, "POST /v1/auth/phone/start", |s, req, _| s.phone_start(req, &[]));
+    anon(r, svc, "POST /v1/auth/phone/start", |s, req, _| s.phone_start(req, Vec::new()));
     anon(r, svc, "POST /v1/auth/phone/verify", |s, req, _| s.phone_verify(req));
     anon(r, svc, "POST /v1/auth/passkey/register/start", |s, _, _| s.passkey_register_start());
     anon(r, svc, "POST /v1/auth/passkey/register/finish", |s, req, _| s.passkey_register_finish(req));
@@ -69,6 +69,8 @@ pub fn routes(svc: &Svc, r: &mut Router) {
     authed(r, svc, "GET /v1/kt/{user}", |s, _, req, a| s.kt_proof(req, a));
     authed(r, svc, "GET /v1/kt/consistency", |s, _, req, _| s.kt_consistency(req));
 
+    authed(r, svc, "POST /v1/account/phone/start", |s, p, req, _| s.change_phone_start(p, req));
+    authed(r, svc, "POST /v1/account/phone/verify", |s, p, req, _| s.change_phone_verify(p, req));
     authed(r, svc, "PUT /v1/account/registration-lock", |s, p, req, _| s.set_lock(p, req));
     authed(r, svc, "DELETE /v1/account/registration-lock", |s, p, _, _| s.clear_lock(p));
     authed(r, svc, "POST /v1/account/passkeys/start", |s, p, _, _| s.add_passkey_start(p));
@@ -84,7 +86,7 @@ pub fn routes(svc: &Svc, r: &mut Router) {
     authed(r, svc, "DELETE /v1/history/{transfer}", |s, p, _, a| s.delete_history(p, a));
     authed(r, svc, "POST /v1/account/delete/challenge", |s, p, _, _| s.delete_challenge(p));
     anon(r, svc, "DELETE /v1/account", |s, req, _| s.delete_account(req));
-    anon(r, svc, "POST /v1/account/delete/web/start", |s, req, _| s.phone_start(req, DELETE_CODE_DOMAIN));
+    anon(r, svc, "POST /v1/account/delete/web/start", |s, req, _| s.phone_start(req, DELETE_CODE_DOMAIN.to_vec()));
     anon(r, svc, "POST /v1/account/delete/web/confirm", |s, req, _| s.web_confirm(req));
 
     for (path, ctype, data) in WEB_PAGES {
@@ -379,6 +381,11 @@ pub fn wire_bundle(b: aether_store::Bundle) -> wire::PreKeyBundle {
     }
 }
 
+/// Domain of the code hash for a number change: bound to the account that asked for the code.
+fn change_domain(user: Ulid) -> Vec<u8> {
+    [b"AETHER-CHANGE-NUMBER-V1".as_slice(), &user.0].concat()
+}
+
 impl AuthService {
     fn now(&self) -> i64 {
         self.clock.now_ms()
@@ -387,7 +394,7 @@ impl AuthService {
     // ---- phone registration and web deletion ----
 
     /// `POST /v1/auth/phone/start` (`domain` empty) and `POST /v1/account/delete/web/start`.
-    async fn phone_start(self: Svc, req: Request, domain: &'static [u8]) -> Result<Response> {
+    async fn phone_start(self: Svc, req: Request, domain: Vec<u8>) -> Result<Response> {
         let peer = req.extensions().get::<h::RemoteAddr>().map(|a| a.0.ip());
         let b: body::Phone = json_body(req).await?;
         let e164 = phone::normalize(&b.phone).ok_or(Error::BadPhone)?;
@@ -407,7 +414,7 @@ impl AuthService {
         let id = Ulid::new();
         let code = if self.cfg.dev_otp.is_empty() { phone::random_code() } else { self.cfg.dev_otp.clone() };
         let (mut bucket, mut tag) = (0, None);
-        if domain.is_empty()
+        if domain != DELETE_CODE_DOMAIN
             && let Some(d) = self.discovery()
         {
             let (b, t) = d.entry(&e164).map_err(Error::Internal)?;
@@ -418,7 +425,7 @@ impl AuthService {
             .create_verification(VerificationSession {
                 id,
                 phone_hash: hash,
-                code_hash: phone::code_hash(domain, &id.0, &code),
+                code_hash: phone::code_hash(&domain, &id.0, &code),
                 attempts: 0,
                 expires_at: now + OTP_TTL_MS,
                 discovery_bucket: bucket,
@@ -491,6 +498,45 @@ impl AuthService {
             tracing::warn!(error = %e, "discovery entry not published");
         }
         registered(StatusCode::OK, user.id, 1)
+    }
+
+    // ---- changing the number of an account ----
+
+    /// `POST /v1/account/phone/start` (primary only): a code to the new number, usable only by this account.
+    async fn change_phone_start(self: Svc, p: Principal, req: Request) -> Result<Response> {
+        if p.device_id != 1 {
+            return Err(Error::Forbidden);
+        }
+        self.phone_start(req, change_domain(p.user_id)).await
+    }
+
+    /// `POST /v1/account/phone/verify` (primary only): moves the account to the verified number. The lock token is
+    /// salted with the number, so a locked account proves the old one and sends the one for the new number; this is
+    /// checked before the code so that a missing or wrong PIN does not use the code up. `409` when another account
+    /// has the number.
+    async fn change_phone_verify(self: Svc, p: Principal, req: Request) -> Result<Response> {
+        if p.device_id != 1 {
+            return Err(Error::Forbidden);
+        }
+        let b: body::PhoneChange = json_body(req).await?;
+        let id = Ulid::parse(&b.session_id).map_err(|_| Error::BadCode)?;
+        let u = self.store.get_user(p.user_id)?;
+        let mut new_lock = None;
+        if u.registration_lock.as_ref().is_some_and(|l| !l.is_empty()) {
+            if b.registration_lock.is_empty() || b.new_registration_lock.len() != 32 {
+                return Err(Error::RegistrationLocked);
+            }
+            self.check_deletion_lock(&u, &b.registration_lock)?;
+            new_lock = Some(sha256(&[&b.new_registration_lock]).to_vec());
+        }
+        let v = self.check_code(id, &b.code, &change_domain(p.user_id)).await?;
+        self.store.change_phone(p.user_id, v.phone_hash.clone(), new_lock).await?;
+        if let Some(tag) = &v.discovery_tag
+            && let Err(e) = self.store.set_discovery(p.user_id, v.discovery_bucket, tag).await
+        {
+            tracing::warn!(error = %e, "discovery entry not published");
+        }
+        no_content()
     }
 
     // ---- passkeys ----

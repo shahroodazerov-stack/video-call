@@ -157,6 +157,40 @@ class HttpAccountApi(
         authed.execute(HttpRequest("DELETE", authed.url(PUSH_PATH), category = TrafficCategory.SYNC))
     }
 
+    /** `POST /v1/account/phone/start` (primary only): sends a code to the number the account is moving to. */
+    suspend fun startPhoneChange(phone: String): PhoneVerification {
+        val body = json.encodeToString(PhoneStart.serializer(), PhoneStart(phone)).toByteArray()
+        val response = authed.execute(
+            HttpRequest(
+                "POST",
+                authed.url("$CHANGE_PATH/start"),
+                body = body,
+                contentType = AuthenticatedHttp.JSON,
+                category = TrafficCategory.SYNC,
+            ),
+        )
+        val reply = decode(response, PhoneStarted.serializer())
+        return PhoneVerification(reply.sessionId, reply.expiresIn, phone)
+    }
+
+    /**
+     * `POST /v1/account/phone/verify` (primary only). A locked account sends the lock tokens of the current and the
+     * new number; HTTP 423 means they are missing or wrong, and the code stays usable. 409: the number is taken.
+     */
+    suspend fun verifyPhoneChange(sessionId: String, code: String, currentLock: ByteArray?, newLock: ByteArray?) {
+        val change = PhoneChange(sessionId, code, currentLock?.let(::enc), newLock?.let(::enc))
+        val body = json.encodeToString(PhoneChange.serializer(), change).toByteArray()
+        authed.execute(
+            HttpRequest(
+                "POST",
+                authed.url("$CHANGE_PATH/verify"),
+                body = body,
+                contentType = AuthenticatedHttp.JSON,
+                category = TrafficCategory.SYNC,
+            ),
+        )
+    }
+
     /** `PUT /v1/account/registration-lock` (primary device only); `null` clears the lock. */
     suspend fun setRegistrationLock(token: ByteArray?) {
         val request = if (token == null) {
@@ -420,6 +454,14 @@ class HttpAccountApi(
     )
 
     @Serializable
+    private class PhoneChange(
+        @SerialName("session_id") val sessionId: String,
+        val code: String,
+        @SerialName("registration_lock") val registrationLock: String? = null,
+        @SerialName("new_registration_lock") val newRegistrationLock: String? = null,
+    )
+
+    @Serializable
     private class Registered(@SerialName("user_id") val userId: String, @SerialName("device_id") val deviceId: Int)
 
     @Serializable
@@ -515,6 +557,7 @@ class HttpAccountApi(
     companion object {
         private const val PUSH_PATH = "v1/devices/self/push"
         private const val LOCK_PATH = "v1/account/registration-lock"
+        private const val CHANGE_PATH = "v1/account/phone"
         private const val PASSKEYS_PATH = "v1/account/passkeys"
         private const val USERNAME_PATH = "v1/account/username"
         private const val ACCOUNT_PATH = "v1/account"

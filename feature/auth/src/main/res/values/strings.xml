@@ -134,4 +134,13 @@
     <string name="link_retry">Try again</string>
     <string name="link_code_description">Verification code %1$s</string>
     <string name="auth_privacy_policy">Privacy policy</string>
+    <string name="auth_change_title">Change number</string>
+    <string name="auth_change_body">Enter your new number with its country code, for example +44 7400 123456. We will send it a code. Your chats, groups and contacts stay with your account.</string>
+    <string name="auth_change_number_label">New phone number</string>
+    <string name="auth_change_pin_body">Enter your two-step PIN. It stays the same for your new number.</string>
+    <string name="auth_change_confirm">Change number</string>
+    <string name="auth_change_done">Your number has been changed.</string>
+    <string name="auth_change_back">Back</string>
+    <string name="auth_change_error_taken">Another account already uses that number.</string>
+    <string name="auth_change_error_primary">Change your number from your main phone.</string>
 </resources>

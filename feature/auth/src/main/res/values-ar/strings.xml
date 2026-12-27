@@ -136,4 +136,13 @@
     <string name="link_retry">إعادة المحاولة</string>
     <string name="link_code_description">رمز التحقق %1$s</string>
     <string name="auth_privacy_policy">سياسة الخصوصية</string>
+    <string name="auth_change_title">تغيير الرقم</string>
+    <string name="auth_change_body">أدخل رقمك الجديد مع رمز البلد، مثل ‎+966 50 123 4567. سنرسل إليه رمزًا. تبقى محادثاتك ومجموعاتك وجهات اتصالك في حسابك.</string>
+    <string name="auth_change_number_label">رقم الهاتف الجديد</string>
+    <string name="auth_change_pin_body">أدخل رمز PIN للتحقق بخطوتين. سيبقى كما هو لرقمك الجديد.</string>
+    <string name="auth_change_confirm">تغيير الرقم</string>
+    <string name="auth_change_done">تم تغيير رقمك.</string>
+    <string name="auth_change_back">رجوع</string>
+    <string name="auth_change_error_taken">يستخدم حساب آخر هذا الرقم.</string>
+    <string name="auth_change_error_primary">غيّر رقمك من هاتفك الرئيسي.</string>
 </resources>

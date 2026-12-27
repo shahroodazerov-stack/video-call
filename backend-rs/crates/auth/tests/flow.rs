@@ -666,3 +666,56 @@ async fn replacing_or_removing_a_device_ends_its_live_sessions() {
     assert_eq!(b.user, a.user);
     assert_eq!(*log.0.lock().expect("lock"), vec![(id, vec![1, 2, 3, 4, 5, 6])]);
 }
+
+#[tokio::test]
+async fn changing_the_number_moves_the_account_and_rekeys_the_lock() {
+    let e = env();
+    let a = register(&e, "+14155550160", 1).await;
+    e.clock.advance(Duration::from_secs(31));
+    let taken = register(&e, "+14155550161", 2).await;
+    let t = token(&e, &a).await;
+    let (old, new) = (b64::encode(&[7u8; 32]), b64::encode(&[8u8; 32]));
+    let set = serde_json::to_vec(&json!({"token": old})).expect("j");
+    assert_eq!(e.call("PUT", "/v1/account/registration-lock", Some(&t), set).await.status, 204);
+
+    let start = async |phone: &str| {
+        e.clock.advance(Duration::from_secs(31));
+        let s = e.post("/v1/account/phone/start", Some(&t), json!({"phone": phone})).await;
+        assert_eq!(s.status, 200);
+        s.json()["session_id"].as_str().expect("session").to_owned()
+    };
+    let verify = async |session: &str, lock: Option<(&str, &str)>| {
+        let mut v = json!({"session_id": session, "code": "123456"});
+        if let Some((current, next)) = lock {
+            v["registration_lock"] = json!(current);
+            v["new_registration_lock"] = json!(next);
+        }
+        e.post("/v1/account/phone/verify", Some(&t), v).await.status
+    };
+
+    let session = start("+14155550162").await;
+    assert_eq!(verify(&session, None).await, 423);
+    e.clock.advance(Duration::from_secs(31));
+    assert_eq!(verify(&session, Some((&new, &new))).await, 423);
+    // A change code does not register a phone.
+    let mut body = reg_fields(&taken.identity, &taken.auth);
+    body.insert("session_id".into(), json!(session));
+    body.insert("code".into(), json!("123456"));
+    assert_eq!(e.post("/v1/auth/phone/verify", None, Value::Object(body)).await.status, 401);
+    e.clock.advance(Duration::from_secs(31));
+    assert_eq!(verify(&session, Some((&old, &new))).await, 204);
+
+    // Another account's number is refused.
+    let session = start("+14155550161").await;
+    assert_eq!(verify(&session, Some((&new, &new))).await, 409);
+
+    // The new number now recovers the same account, behind the new lock token.
+    e.clock.advance(Duration::from_secs(31));
+    let s = e.post("/v1/auth/phone/start", None, json!({"phone": "+14155550162"})).await;
+    let mut body = reg_fields(&a.identity, &a.auth);
+    body.insert("session_id".into(), s.json()["session_id"].clone());
+    body.insert("code".into(), json!("123456"));
+    body.insert("registration_lock".into(), json!(new));
+    let v = e.post("/v1/auth/phone/verify", None, Value::Object(body)).await;
+    assert_eq!((v.status, v.json()["user_id"].as_str()), (200, Some(a.user.as_str())));
+}

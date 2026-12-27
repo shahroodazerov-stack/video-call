@@ -582,4 +582,6 @@
     <string name="settings_storage_download_voice">Notas de voz y audio</string>
     <string name="settings_storage_download_videos">Vídeos</string>
     <string name="settings_storage_download_documents">Documentos</string>
+    <string name="settings_root_change_number">Cambiar número</string>
+    <string name="settings_root_change_number_summary">Traslada tu cuenta a un nuevo número de teléfono</string>
 </resources>
