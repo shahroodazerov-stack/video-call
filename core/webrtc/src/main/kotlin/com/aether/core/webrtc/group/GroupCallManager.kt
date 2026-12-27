@@ -118,13 +118,14 @@ class GroupCallManager @Inject constructor(
         var grant: GroupCallGrant? = null
         var ringing: Job? = null
         var met = false
+        // Set on connecting: whoever finds the room empty starts the call.
+        var startedHere: Boolean? = null
         val startedAt = clock.nowMillis()
         try {
             grant = tokens.grant(room, video)
             val call = session(room, grant, displayName)
             _active.value = call
             call.connect(video, micEnabled = !joining.micMuted)
-            if (grant.first && room is CallRoom.Group) ringing = scope.launch { ringMembers(room.groupId, video) }
             call.state.onEach { now ->
                 val connectedAt = last.connectedAtMillis ?: clock.nowMillis().takeIf { now.phase == GroupCallPhase.CONNECTED }
                 val next = now.copy(
@@ -135,6 +136,14 @@ class GroupCallManager @Inject constructor(
                 )
                 if (next.isActive && next.notification() != last.notification()) showNotification(next)
                 last = next
+                // The SFU knows who is in the room. The broker's seat count does not: it keeps the seat of a device that
+                // crashed or lost its network while leaving for hours, and nobody would be rung for that long.
+                if (startedHere == null && next.phase == GroupCallPhase.CONNECTED) {
+                    startedHere = next.participants.all { it.isLocal }
+                    if (startedHere == true && room is CallRoom.Group) {
+                        ringing = scope.launch { ringMembers(room.groupId, video) }
+                    }
+                }
                 met = met || next.participants.any { !it.isLocal }
                 // leave() may already have ended it.
                 _state.update { if (it?.isActive == true) next else it }
@@ -154,7 +163,7 @@ class GroupCallManager @Inject constructor(
                 grant?.let { release(it) }
                 if (alone) withTimeoutOrNull(RELEASE_TIMEOUT_MS) { ringer.cancel(rung) }
                 rung.clear()
-                log(last, startedAt, startedHere = grant?.first == true, met)
+                log(last, startedAt, startedHere == true, met)
             }
         }
         _state.value = last.copy(phase = GroupCallPhase.ENDED)
@@ -223,7 +232,7 @@ class GroupCallManager @Inject constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            // The gateway takes the place back by itself once the device is gone from the room.
+            // The seat stays taken until it expires; joining again reuses it.
             SafeLogger.w(TAG, e) { "group call place not given back" }
         }
     }

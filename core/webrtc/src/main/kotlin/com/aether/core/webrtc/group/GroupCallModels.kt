@@ -17,8 +17,6 @@ class GroupCallGrant(
     val token: String,
     /** Opaque id shared by all members; scopes the E2EE key envelopes (1–64 bytes). */
     val callId: ByteArray,
-    /** Nobody was in the room before this device: it starts the call. */
-    val first: Boolean = false,
 ) {
     override fun toString(): String = "GroupCallGrant(url=$url, token=[REDACTED])"
 }
