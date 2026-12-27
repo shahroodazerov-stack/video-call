@@ -160,6 +160,7 @@ sealed interface ConversationSheet {
 
     data object Schedule : ConversationSheet
 
+    data object Languages : ConversationSheet
     data object Nearby : ConversationSheet
     data object CheckIn : ConversationSheet
     data object Attach : ConversationSheet
@@ -986,6 +987,7 @@ private fun Overlays(
                     close()
                 })
             }
+            ConversationSheet.Languages -> SpeechPacks()
             ConversationSheet.Nearby -> state.header?.let { chat ->
                 chat.peerUserId?.let { peer -> NearbyPanel(chat.chatId, peer, chat.title) }
             }
@@ -999,6 +1001,9 @@ private fun Overlays(
                         androidx.compose.material3.TextButton(onClick = { onSheet(ConversationSheet.CheckIn) }) {
                             Text(stringResource(R.string.check_in))
                         }
+                    }
+                    androidx.compose.material3.TextButton(onClick = { onSheet(ConversationSheet.Languages) }) {
+                        Text(stringResource(R.string.speech_packs))
                     }
                     if (state.header?.peerUserId != null) {
                         androidx.compose.material3.TextButton(onClick = { onSheet(ConversationSheet.Nearby) }) {
@@ -1053,6 +1058,7 @@ private fun ConversationHeaderUi?.isMemberChat() = this != null && isGroup && !i
 
 private fun ConversationSheet.detent(): SheetDetent = when (this) {
     is ConversationSheet.ReactionPicker,
+    ConversationSheet.Languages,
     ConversationSheet.Nearby,
     ConversationSheet.CheckIn,
     ConversationSheet.Poll,

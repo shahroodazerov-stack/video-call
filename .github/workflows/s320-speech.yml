@@ -52,4 +52,5 @@ jobs:
           cc -O2 -fPIC -shared -Wall -Werror -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" \
             -I"$GITHUB_WORKSPACE/upstream/src" -I"$RUNNER_TEMP/host" note.c \
             -L"$RUNNER_TEMP/host/src" -lcodec2 -o libaether_note.so
-          LD_LIBRARY_PATH="$RUNNER_TEMP/host/src" java -Djava.library.path=. LowRateVoice.java
+          javac -d "$RUNNER_TEMP/classes" LowRateVoice.java
+          LD_LIBRARY_PATH="$RUNNER_TEMP/host/src" java -Djava.library.path=. -cp "$RUNNER_TEMP/classes" com.aether.core.media.voice.LowRateVoice

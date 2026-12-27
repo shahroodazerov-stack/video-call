@@ -5,6 +5,8 @@ import com.aether.core.common.dispatchers.AetherDispatchers
 import com.aether.core.common.log.SafeLogger
 import com.aether.core.media.storage.MediaWorkspace
 import com.aether.core.media.transfer.MediaTransferApi
+import com.aether.core.network.nqe.NetworkProfile
+import com.aether.core.network.nqe.NetworkQualityEstimator
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -35,10 +37,17 @@ class TranscriptionModelManager internal constructor(
     private val dispatchers: AetherDispatchers,
     private val client: () -> OkHttpClient,
     private val catalog: List<TranscriptionModel>,
+    private val downloadAllowed: () -> Boolean = { true },
 ) {
     @Inject
-    constructor(workspace: MediaWorkspace, dispatchers: AetherDispatchers, api: MediaTransferApi) :
-        this(workspace, dispatchers, { api.downloadClient }, VoskModelCatalog.models)
+    constructor(
+        workspace: MediaWorkspace,
+        dispatchers: AetherDispatchers,
+        api: MediaTransferApi,
+        estimator: NetworkQualityEstimator,
+    ) : this(workspace, dispatchers, { api.downloadClient }, VoskModelCatalog.models, {
+        estimator.profile.value >= NetworkProfile.STANDARD_4G && !estimator.scarce()
+    })
 
     private val mutex = Mutex()
     private val _states = MutableStateFlow(catalog.associate { it.id to initialState(it) })
@@ -82,6 +91,7 @@ class TranscriptionModelManager internal constructor(
     }
 
     private suspend fun download(model: TranscriptionModel, target: File) {
+        if (!downloadAllowed()) throw IOException("speech pack needs a faster connection")
         val request = Request.Builder().url(model.url).get().build()
         client().newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw IOException("model download HTTP ${response.code}")
@@ -96,6 +106,7 @@ class TranscriptionModelManager internal constructor(
                     val buf = ByteArray(BUFFER)
                     while (true) {
                         coroutineContext.ensureActive()
+                        if (!downloadAllowed()) throw IOException("connection changed during model download")
                         val n = input.read(buf)
                         if (n < 0) break
                         written += n
@@ -106,6 +117,7 @@ class TranscriptionModelManager internal constructor(
                     }
                 }
             }
+            if (written != model.archiveBytes) throw IOException("model archive size mismatch")
             if (!ConstantTime.equals(digest.digest(), hexToBytes(model.sha256Hex))) {
                 SafeLogger.w(TAG) { "model ${model.id} checksum mismatch" }
                 throw IOException("model checksum mismatch")

@@ -1,0 +1,7 @@
+<resources>
+    <string name="speech_packs">Offline speech packs</string>
+    <string name="pack_instructions">Download on a fast connection. Lock a voice recording and stop to review it. Choose the language, check names and numbers, then edit before sending.</string>
+    <string name="pack_add">Download %1$s (%2$s)</string>
+    <string name="pack_remove">Remove %1$s (%2$s)</string>
+    <string name="pack_failed">Could not install. Check your connection and storage, then try again.</string>
+</resources>
