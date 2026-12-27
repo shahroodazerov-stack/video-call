@@ -471,4 +471,3 @@ contain its own hash).
 | RC38 | 186 | The screen-off-at-the-ear wake lock has an eight-hour timeout, so the battery audit passes | DONE | `CallDeviceFeedback.kt` | `scripts/battery_audit.py`, `:core:webrtc` tests, detekt, ktlint → pass | pending |
 | S01 | An exported-activity Answer intent only picks up the call it names | DONE | ActiveCallRoute, OngoingCall, CallsNavigation, AnswerRequestTest | Android CI on the pull request (no SDK in the authoring container) | pending |
 | RT01 | 180 | CI fetches the build plugins’ own dependencies from the Maven Central mirror, not from rate-limited Central | DONE | `build-logic/settings.gradle.kts` | `./gradlew help` → pass | pending |
-| S02 | The outbound URL guard refuses IPv6 ranges that embed an IPv4 address (6to4, IPv4-compatible, local-use NAT64) | DONE | `netguard.rs`, `netpolicy.rs`, `linkpreview.go` | `cargo test -p aether-core -p aether-preview -p aether-push`, `go test ./internal/linkpreview/` → pass | pending |
