@@ -34,5 +34,7 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v5
+      - name: Verify Robolectric Android dependencies
+        run: bash scripts/s320_robolectric.sh
       - run: scripts/gradle_retry.sh verifyModuleBoundaries :app:assembleDebug :app:assembleDebugAndroidTest
       - run: scripts/gradle_retry.sh :core:network:testDebugUnitTest :core:sync:testDebugUnitTest :core:media:testDebugUnitTest :feature:chat:testDebugUnitTest --continue
