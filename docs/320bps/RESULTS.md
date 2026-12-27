@@ -74,6 +74,10 @@ Times to insert, commit and display use the pre-click controller signal. Receipt
 
 [Run 52171997692](https://github.com/shahroodazerov-stack/video-call/actions/runs/52171997692) displayed the English and Persian messages after 28.416 and 99.698 seconds. Only the first sender obtained confirmation (39.349 seconds). A remote close on the impaired endpoint followed 609.152 seconds after monitoring started. Three attempts to serialize 228-byte packets at 281.3, 401.7 and 522.5 seconds encountered the blackout boundary. There is no payload evidence to identify their contents. The independent checker replayed all 257 events. The [module suite](https://github.com/shahroodazerov-stack/video-call/actions/runs/52171997654) passed.
 
+### Return-path investigation
+
+[Run 52175657864](https://github.com/shahroodazerov-stack/video-call/actions/runs/52175657864) recorded three pending outbox rows through repeated retry cycles. [Run 52180003024](https://github.com/shahroodazerov-stack/video-call/actions/runs/52180003024) added a bound of one independently claimable receipt on constrained links. Both messages displayed in 28.307 and 92.715 seconds. The first confirmation took 38.749 seconds. The second did not arrive within 900 seconds. Three items remained pending. The [database test](https://github.com/shahroodazerov-stack/video-call/actions/runs/52180003090) demonstrated parallel receipt progress under a held text transaction. It did not establish remote delivery under loss. The following matrix is a diagnostic comparison on plain Android API 34, with the original qualification thresholds.
+
 ## Open
 
 The diagnostic must establish that the production app delivers visible messages under impairment. Complete the eight warm runs, two cold runs, companion cases and release checks before claiming software qualification.

@@ -9,7 +9,7 @@ permissions:
 
 env:
   GRADLE_OPTS: -Dorg.gradle.daemon=false
-  SYSTEM_IMAGE: system-images;android-34;google_apis;x86_64
+  SYSTEM_IMAGE: system-images;android-34;default;x86_64
 
 jobs:
   build:
@@ -41,20 +41,20 @@ jobs:
         run: |
           set -euo pipefail
           files=(app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk backend-rs/target/release/aether-server tools/320bps/queue-android)
-          sha256sum "${files[@]}" > binary.sha256
+          sha256sum "${files[@]}" | tee binary.sha256
           tar -cf candidate.tar binary.sha256 "${files[@]}"
       - uses: actions/upload-artifact@v6
         with:
           name: candidate-${{ github.sha }}
           path: candidate.tar
-          retention-days: 1
+          retention-days: 7
           if-no-files-found: error
   two-phones:
     needs: build
     name: Software role ${{ matrix.role }} rotation ${{ matrix.rotation }} ${{ matrix.kind }}
     strategy:
       fail-fast: false
-      max-parallel: 2
+      max-parallel: 4
       matrix:
         include:
           - {role: 0, rotation: 0, seed: 32001}
