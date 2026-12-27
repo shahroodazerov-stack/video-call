@@ -1069,3 +1069,26 @@ async fn an_offer_pushes_a_phone_whose_connection_only_looks_alive() {
     .await;
     assert_eq!(wakes(&w), 1);
 }
+
+#[tokio::test]
+async fn declining_on_one_device_stops_the_others_ringing() {
+    let e = env();
+    let alice = user(&e, 1, 1).await;
+    let bob = user(&e, 2, 2).await;
+    let (mut a, _) = connect(&e, p(alice, 1)).await;
+    let (mut b1, _) = connect(&e, p(bob, 1)).await;
+    let (mut b2, _) = connect(&e, p(bob, 2)).await;
+    b1.request(client_frame::Body::Call(wire::CallSignal {
+        call_id: Bytes::from_static(b"call-3"),
+        to_user: Bytes::copy_from_slice(&alice.0),
+        to_device: 1,
+        payload: Some(call_signal::Payload::Hangup(call_signal::HangupDetail { reason: 3 })),
+        ..Default::default()
+    }))
+    .await;
+    for c in [&mut a, &mut b2] {
+        let f = c.recv_within(Duration::from_secs(1)).await.expect("the hangup");
+        let Some(server_frame::Body::Call(s)) = f.body else { panic!("not a call signal") };
+        assert!(matches!(s.payload, Some(call_signal::Payload::Hangup(h)) if h.reason == 3));
+    }
+}

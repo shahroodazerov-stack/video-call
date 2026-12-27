@@ -415,7 +415,11 @@ class CallSessionController(
                 addCandidate(IceCandidateSpec(it.candidate, it.sdpMid.ifEmpty { null }, it.sdpMlineIndex))
             }
             CallSignal.PayloadCase.ICE_RESTART -> onRemoteIceRestart(signal.iceRestart.sdp)
-            CallSignal.PayloadCase.HANGUP -> onRemoteHangup(signal.hangup.reason)
+            CallSignal.PayloadCase.HANGUP -> {
+                // Another device of this account declined: it only concerns a device that is still ringing.
+                val own = signal.fromUser.toByteArray().contentEquals(deps.identity.userId)
+                if (!own || state.value.phase == CallPhase.RINGING_LOCAL) onRemoteHangup(signal.hangup.reason)
+            }
             CallSignal.PayloadCase.RINGING -> if (state.value.phase == CallPhase.CALLING) {
                 // Several devices may ring; signals keep going to all of them until one answers.
                 _state.update { it.copy(phase = CallPhase.RINGING_REMOTE) }
