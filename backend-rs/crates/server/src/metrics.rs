@@ -71,6 +71,8 @@ pub struct Sources {
     pub backup: Option<Arc<backup::Status>>,
     /// With a second box (`AETHER_REPLICATION_PEER`).
     pub replication: Option<Replication>,
+    /// The TLS certificate being served.
+    pub certificate: Option<Arc<crate::tls::Certificate>>,
     pub started: Instant,
 }
 
@@ -114,6 +116,14 @@ impl Sources {
             "Seconds since the gateway started.",
             self.started.elapsed().as_secs(),
         );
+        if let Some(expiry) = self.certificate.as_ref().and_then(|c| c.expires_at()) {
+            o.metric(
+                "aether_tls_certificate_expiry_timestamp_seconds",
+                "gauge",
+                "Unix time at which the served certificate expires.",
+                expiry,
+            );
+        }
         match &self.replication {
             Some(Replication::Active(s)) => o.metric(
                 "aether_replication_followers",

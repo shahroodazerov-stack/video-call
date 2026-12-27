@@ -29,12 +29,30 @@ thousands of random inputs and mutations of valid ones, with fixed seeds so fail
 install -m 0755 target/release/aether-server /usr/local/bin/
 install -m 0644 deploy/aether-server.service /etc/systemd/system/
 install -m 0644 deploy/sysctl.d/90-aether.conf /etc/sysctl.d/ && sysctl --system
-install -d -m 0700 /etc/aether && install -m 0600 /dev/null /etc/aether/aether.env
+groupadd --system aether-tls
+install -m 0755 deploy/certbot-deploy-hook.sh /etc/letsencrypt/renewal-hooks/deploy/aether
+certbot certonly --standalone --key-type ecdsa --reuse-key -d chat.example.com
+RENEWED_LINEAGE=/etc/letsencrypt/live/chat.example.com /etc/letsencrypt/renewal-hooks/deploy/aether
+install -d -m 0700 /etc/aether && install -m 0600 deploy/aether.env.example /etc/aether/aether.env   # then edit it
 systemctl daemon-reload && systemctl enable --now aether-server
 ```
 
 The unit runs as a dynamic user in a read-only sandbox, pins the runtime to two physical cores, caps memory at
 4 GiB and keeps state in `/var/lib/aether`.
+
+### Certificates
+
+The unit's dynamic user cannot read `/etc/letsencrypt`, so `deploy/certbot-deploy-hook.sh` copies each renewed
+certificate to `/var/lib/aether-tls`, readable by the `aether-tls` group. The gateway reads the files again every
+minute and new handshakes use the new certificate; nothing restarts and calls stay up. A pair that does not load is
+logged (`tls: cannot reload the certificate`) and the old one stays in use, so watch the expiry alert. `--reuse-key`
+keeps the public key, which apps that pin it depend on.
+
+### Checking that it is up
+
+`GET /healthz` answers while the process serves requests; `GET /readyz` also fails when the database writer is backed
+up. Probe `/readyz` from **another machine** (an uptime service or Prometheus' blackbox exporter): the alerts below
+read the metrics listener, which keeps answering if the public port is firewalled or the address is wrong.
 
 ### Ports
 
@@ -169,6 +187,7 @@ With `AETHER_METRICS_ADDR` set, `GET /metrics` serves, from counters the service
 atomic loads and two `/proc` reads):
 
 - the process: RSS, peak RSS, CPU seconds and threads;
+- the expiry time of the served TLS certificate;
 - connections per transport (open, accepted, refused at the limit, failed TLS handshakes), running relay sessions and
   frames refused by the send budget;
 - storage: commits, operations, writer queue depth, file size, envelopes refused by the mailbox quota, low-space and
@@ -182,6 +201,7 @@ atomic loads and two `/proc` reads):
 itself.
 
 Worth alerting on:
+- `aether_tls_certificate_expiry_timestamp_seconds` less than two weeks away (renewal is broken);
 - `aether_store_queue_depth` staying above a few thousand (disk too slow; `/readyz` fails at 50 000);
 - `time() - aether_backup_last_success_timestamp_seconds` above twice the interval;
 - `process_resident_memory_bytes` nearing the unit's `MemoryHigh`;

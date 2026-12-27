@@ -976,7 +976,7 @@ mod tests {
         let (a, b) = (tmp.path().join("a"), tmp.path().join("b"));
         let identity = crate::tls::Identity::load(None, None, &[]).unwrap();
         let cert_file = tmp.path().join("cert.pem");
-        let der = aether_core::b64::encode(&identity.certs[0]);
+        let der = aether_core::b64::encode(&identity.certificate().leaf());
         std::fs::write(
             &cert_file,
             format!(
@@ -1112,7 +1112,7 @@ mod tests {
         let (a, b) = (tmp.path().join("a"), tmp.path().join("b"));
         let identity = crate::tls::Identity::load(None, None, &[]).unwrap();
         let cert_file = tmp.path().join("cert.pem");
-        let der = aether_core::b64::encode(&identity.certs[0]);
+        let der = aether_core::b64::encode(&identity.certificate().leaf());
         std::fs::write(&cert_file, format!("-----BEGIN CERTIFICATE-----\n{der}\n-----END CERTIFICATE-----\n")).unwrap();
         let tls = tokio_rustls::TlsAcceptor::from(crate::tls::server_config(&identity, &[b"http/1.1"]).unwrap());
         let listen = |router: Router| {
