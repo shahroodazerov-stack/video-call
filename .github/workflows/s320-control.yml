@@ -1,0 +1,99 @@
+name: S320 software control
+
+# Two installs of the app on two emulators against the Rust gateway: texting with ticks, calls both ways, messages and
+# calls that arrive while the app is not running, and moving to a new phone with a backup (scripts/run_two_phones.sh).
+on:
+  push:
+    branches: [feature/aether-320bps]
+    paths: ['.github/workflows/s320-control.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: s320-control-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+env:
+  GRADLE_OPTS: -Dorg.gradle.daemon=false
+  SYSTEM_IMAGE: system-images;android-34;google_apis;x86_64
+
+jobs:
+  two-phones:
+    name: Text, call, come back, change phones
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: f44409cc0233ac4a90f25edcc29d91a4929e07ea
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend-rs
+      - name: Build the gateway
+        working-directory: backend-rs
+        run: cargo build --release --locked -p aether-server
+      - name: Get a LiveKit server
+        env:
+          # The version docker-compose.yml runs; sum from the release's checksums.txt.
+          LIVEKIT_VERSION: 1.8.4
+          LIVEKIT_SHA256: b660f4a72fe493e7c2a27861c403fba3d8c8fec4ce5e223515b26850c24d2dae
+        run: |
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/livekit.tgz" \
+            "https://github.com/livekit/livekit/releases/download/v$LIVEKIT_VERSION/livekit_${LIVEKIT_VERSION}_linux_amd64.tar.gz"
+          echo "$LIVEKIT_SHA256  $RUNNER_TEMP/livekit.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/livekit.tgz" -C "$RUNNER_TEMP" livekit-server
+          sudo apt-get update -qq && sudo apt-get install -y -qq socat
+      - name: Build the app and its test
+        run: scripts/gradle_retry.sh :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Baseline wire fixtures
+        run: scripts/gradle_retry.sh :core:sync:testDebugUnitTest --tests '*TextFrameWireSizeTest*' -i
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Start two emulators
+        run: |
+          set -euo pipefail
+          # avdmanager and the emulator disagree on the default place on GitHub's runners.
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
+          yes | "$sdk/sdkmanager" --install "$SYSTEM_IMAGE" emulator platform-tools > /dev/null || true
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          for port in 5554 5556; do
+            echo no | "$sdk/avdmanager" create avd --force --name "phone$port" --package "$SYSTEM_IMAGE" --device pixel_6
+            nohup "$ANDROID_HOME/emulator/emulator" -avd "phone$port" -port "$port" -memory 3072 -cores 2 -no-window \
+              -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none -camera-front emulated > "$RUNNER_TEMP/emulator-$port.log" 2>&1 &
+          done
+          for port in 5554 5556; do
+            timeout 600 adb -s "emulator-$port" wait-for-device || { cat "$RUNNER_TEMP/emulator-$port.log"; exit 1; }
+            timeout 600 bash -c "until [ \"\$(adb -s emulator-$port shell getprop sys.boot_completed | tr -d '\r')\" = 1 ]; do sleep 3; done"
+            for scale in window_animation_scale transition_animation_scale animator_duration_scale; do
+              adb -s "emulator-$port" shell settings put global "$scale" 0
+            done
+          done
+      - name: Run
+        env:
+          TWO_PHONES_LOGS: ${{ runner.temp }}/two-phones
+          LIVEKIT_SERVER: ${{ runner.temp }}/livekit-server
+        run: scripts/run_two_phones.sh emulator-5554 emulator-5556
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: two-phones-logs
+          path: |
+            ${{ runner.temp }}/two-phones/**
+            ${{ runner.temp }}/emulator-*.log
+          if-no-files-found: ignore
