@@ -403,4 +403,7 @@
     <string name="chat_info_search">جستجو در گفتگو</string>
     <string name="chat_info_common_groups">گروه‌های مشترک (%1$d)</string>
     <string name="chat_action_reply_privately">پاسخ خصوصی</string>
+    <string name="chat_media_save_failed">ذخیره پرونده ممکن نشد</string>
+    <string name="chat_media_saved">ذخیره شد</string>
+    <string name="chat_media_save">ذخیره</string>
 </resources>

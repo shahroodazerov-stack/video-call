@@ -19,6 +19,7 @@ import com.aether.core.media.pip.FloatingPlayerController
 import com.aether.core.media.thumbnail.ThumbnailLoader
 import com.aether.core.media.transfer.download.EncryptedMediaUris
 import com.aether.core.media.transfer.download.MediaDownloadScheduler
+import com.aether.core.media.transfer.download.ResumableMediaDownloader
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.File
 import javax.inject.Inject
@@ -47,6 +48,9 @@ sealed interface MediaViewerState {
     data class Document(val name: String, val file: File?, val info: DocumentInfo?, val progress: Float?) : MediaViewerState
 }
 
+/** The suggested file name and type for "save as". */
+data class ExportRequest(val name: String, val mimeType: String)
+
 /**
  * Backs [AetherDestination.MediaViewer][com.aether.core.common.navigation.AetherDestination.MediaViewer]: photos,
  * videos and GIFs of a message as a zoomable pager, documents as an in-app preview. Attachments not on disk yet are
@@ -62,6 +66,7 @@ class MediaViewerViewModel @Inject constructor(
     private val floating: FloatingPlayerController,
     val thumbnails: ThumbnailLoader,
     val dispatchers: AetherDispatchers,
+    private val exporter: MediaExporter,
 ) : ViewModel() {
     private val chatId: String = requireNotNull(savedStateHandle.get<String>(ARG_CHAT_ID)) { "chatId argument missing" }
     private val messageId: Ulid = Ulid.parse(requireNotNull(savedStateHandle.get<String>(ARG_MESSAGE_ID)) { "messageId argument missing" })
@@ -81,6 +86,23 @@ class MediaViewerViewModel @Inject constructor(
                 .forEach { downloads.enqueue(it.id) }
         }
     }
+
+    /** What to call the saved copy of album item [index] (0 for a document); null until it is on disk. */
+    suspend fun exportRequest(index: Int): ExportRequest? {
+        val entity = entityAt(index) ?: return null
+        if (entity.localPath == null) return null
+        val name = entity.fileName
+            ?: ("aether-" + entity.id + ResumableMediaDownloader.extensionFor(entity.mimeType))
+        return ExportRequest(name, entity.mimeType)
+    }
+
+    suspend fun save(index: Int, target: Uri): Boolean {
+        val path = entityAt(index)?.localPath ?: return false
+        return exporter.export(File(path), target)
+    }
+
+    private suspend fun entityAt(index: Int): AttachmentEntity? = visual.getOrNull(index)
+        ?: attachments.observeForMessage(messageId).first().minByOrNull { it.position }.takeIf { visual.isEmpty() }
 
     /** Plays a video in the floating player (it keeps playing over the chat once the viewer closes). */
     fun playVideo(index: Int) {
