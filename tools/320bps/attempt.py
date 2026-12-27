@@ -13,6 +13,49 @@ def lines(path):
     return [json.loads(row) for row in path.read_bytes().splitlines()]
 
 
+def latency_groups(events, rotation):
+    """All 32 assigned slots, including those not submitted after an earlier failure."""
+    from paired import workload
+    from verify import percentile, LIMIT
+    from collections import defaultdict
+    import math
+
+    phases = defaultdict(dict)
+    for row in events:
+        if 'index' in row:
+            phases[row['index']][row['event']] = row
+    groups = defaultdict(list)
+    for i,(sender,lang,_) in enumerate(workload(rotation)):
+        seen = phases[i]
+        tx,commit,display = (seen.get(k) for k in ('submit','commit','shown'))
+        reason = 'unsubmitted'
+        latency = math.inf
+        if tx:
+            reason = 'no_commit'
+            if (tx['sender'],tx['language']) != (sender,lang):
+                reason = 'wrong_assignment'
+            elif commit and not commit['matching']:
+                reason = 'mismatch'
+            elif commit and display and tx['at_ms'] <= commit['at_ms'] <= display['at_ms']:
+                latency = display['at_ms']-tx['at_ms']
+                reason = 'shown' if latency<=LIMIT['delivery'] else 'late'
+            elif commit:
+                reason = 'no_display'
+        direction = 'AB'[sender]
+        kind = 'checkin' if lang=='checkin' else 'text'
+        for key in {'all',direction,lang,kind,direction+'/'+lang,direction+'/'+kind}:
+            groups[key].append((latency,reason))
+    result = {}
+    for name, rows in groups.items():
+        values = [x for x,_ in rows]
+        def rank(p):
+            value = percentile(values,p)
+            return value if math.isfinite(value) else 'infinite'
+        result[name] = dict(expected=len(rows), outcomes=dict(Counter(r for _,r in rows)),
+                            median_ms=rank(.5), p95_ms=rank(.95), worst_ms=rank(1))
+    return result
+
+
 def record(root, expected, outcome):
     folder = root/'s320'
     folder.mkdir(exist_ok=True,parents=True)
@@ -42,6 +85,8 @@ def record(root, expected, outcome):
                   incomplete_latency='infinite' if missing else None, ip_bytes_by_verdict=totals,
                   artifacts={str(p.relative_to(root)):hashlib.sha256(p.read_bytes()).hexdigest()
                              for p in paths if p.is_file()})
+    if expected==32 and 'rotation' in meta:
+        report['assigned_latency'] = latency_groups(events,meta['rotation'])
     (folder/'attempt.json').write_text(json.dumps(report,sort_keys=True,indent=2))
     return report
 

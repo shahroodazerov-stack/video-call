@@ -232,3 +232,17 @@ class Incomplete(unittest.TestCase):
             (folder/'mailbox.jsonl').write_text('')
             with self.assertRaisesRegex(ValueError,'mailbox'):
                 correlate(folder,rows,[['d'],['d']],1)
+
+    def test_partial_matrix_preserves_assigned_denominators(self):
+        from attempt import latency_groups
+        events = [dict(index=0,event='submit',sender=0,language='en',at_ms=3000),
+                  dict(index=0,event='commit',matching=True,at_ms=4900),
+                  dict(index=0,event='shown',at_ms=5100)]
+        result = latency_groups(events,0)
+        self.assertEqual(result['all']['outcomes'], {'shown':1,'unsubmitted':31})
+        self.assertEqual(result['text']['expected'],24)
+        self.assertEqual(result['B/checkin']['expected'],4)
+        self.assertEqual(result['A/en']['median_ms'],'infinite')
+        self.assertEqual(result['checkin']['p95_ms'],'infinite')
+        events[1]['matching'] = False
+        self.assertEqual(latency_groups(events,0)['all']['outcomes']['mismatch'],1)
