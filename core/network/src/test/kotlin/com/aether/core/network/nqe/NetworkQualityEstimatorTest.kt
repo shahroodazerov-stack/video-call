@@ -180,6 +180,25 @@ class NetworkQualityEstimatorTest {
     }
 
     @Test
+    fun relayBudgetRequiresMeasuredProgressAndExpires() {
+        nqe.onLinkChanged(link())
+        nqe.recordStall(1)
+        assertEquals(90_000L, nqe.relayBudgetMillis(2_000, 90_000))
+        repeat(3) {
+            clock.advanceBy(10_000)
+            nqe.acknowledged(1, 400, 10_000)
+        }
+        assertEquals(150_000L, nqe.relayBudgetMillis(2_000, 90_000))
+        assertEquals(270_000L, nqe.relayBudgetMillis(Int.MAX_VALUE, 90_000))
+        clock.advanceBy(121_000)
+        assertEquals(90_000L, nqe.relayBudgetMillis(2_000, 90_000))
+        nqe.recordRtt(60_000)
+        assertEquals(180_000L, nqe.relayBudgetMillis(1, 90_000))
+        nqe.onLinkChanged(link(id = 2))
+        assertEquals(90_000L, nqe.relayBudgetMillis(1, 90_000))
+    }
+
+    @Test
     fun `small relay replies preserve fractional kilobits and expire on handover and idle`() {
         nqe.onLinkChanged(link())
         repeat(3) {

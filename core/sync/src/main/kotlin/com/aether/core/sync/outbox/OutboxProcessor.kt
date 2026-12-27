@@ -110,6 +110,7 @@ class OutboxProcessor(
     /** The relay does not know this device any more (it was unlinked): the next seal must leave it out. */
     private val onDeviceGone: (suspend (DeviceAddress) -> Unit)? = null,
     private val scarce: () -> Boolean = { false },
+    private val replyBudget: (Int, Long) -> Long = { _, baseline -> baseline },
     /** The relay counted this many devices for a recipient: returns those of them we did not know yet. */
     private val discoverDevices: suspend (userId: String, count: Int) -> List<DeviceAddress> = { _, _ -> emptyList() },
 ) {
@@ -592,7 +593,8 @@ class OutboxProcessor(
     }
 
     private suspend fun sendOne(priority: OutboxPriority, frame: ClientFrame): Outcome = try {
-        val reply = withTimeoutOrNull(config.sendTimeoutMillis) { transport.send(priority, frame) }
+        val budget = replyBudget(frame.serializedSize, config.sendTimeoutMillis)
+        val reply = withTimeoutOrNull(budget) { transport.send(priority, frame) }
         when (reply) {
             null -> Outcome.Fail(OutboxErrors.TIMEOUT, permanent = false, retryAfterMillis = null)
             else -> deviceGone(frame, reply) ?: classify(reply)

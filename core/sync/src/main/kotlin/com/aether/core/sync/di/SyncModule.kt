@@ -114,6 +114,7 @@ object OutboxModule {
             }
         },
         scarce = { estimator.scarce() },
+        replyBudget = estimator::relayBudgetMillis,
         linkUp = { relay.session.value?.isOpen == true },
         onDeviceGone = { devices.revoke(it.userId, it.deviceId, Instant.ofEpochMilli(clock.nowMillis())) },
         discoverDevices = bootstrapper::discover,

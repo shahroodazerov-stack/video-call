@@ -85,6 +85,20 @@ class NetworkQualityEstimator(
         link.usable && link.networkId == networkId && (manual.value || slow || delayed || stalled)
     }
 
+    /**
+     * Choose once before a durable send. Relay goodput already includes reply time, so use
+     * the slower estimate rather than charging latency twice. A stall alone adds no grace.
+     */
+    fun relayBudgetMillis(frameBytes: Int, baseline: Long): Long = synchronized(lock) {
+        if (frameBytes <= 0 || !scarce(link.networkId)) return@synchronized baseline
+        val delay = rtt.value?.takeIf { fresh(lastRttAt, now(), config.rttStaleMillis) } ?: 0.0
+        val service = relayBitsPerSecond()?.takeIf { it > 0.0 }?.let {
+            frameBytes * BITS_PER_BYTE * MILLIS_PER_SECOND / it
+        } ?: 0.0
+        val estimate = maxOf(delay, service) * REPLY_WINDOWS
+        maxOf(baseline, estimate.toLong().coerceAtMost(MAX_RELAY_BUDGET_MS))
+    }
+
     /** Count only non-overlapping samples. Idle gaps between submissions never enter the denominator. */
     fun acknowledged(networkId: Long, bytes: Int, elapsedMillis: Long) = synchronized(lock) {
         val time = now()
@@ -231,6 +245,8 @@ class NetworkQualityEstimator(
     private fun now(): Long = clock.monotonicNanos() / NANOS_PER_MILLI
 
     private companion object {
+        const val REPLY_WINDOWS = 3.0
+        const val MAX_RELAY_BUDGET_MS = 270_000L
         const val SCARCE_BPS = 1_000.0
         const val LONG_RTT_MS = 4_000.0
         const val MIN_OBSERVATIONS = 3
