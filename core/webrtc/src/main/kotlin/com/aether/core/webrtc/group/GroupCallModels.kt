@@ -2,6 +2,7 @@ package com.aether.core.webrtc.group
 
 import com.aether.core.common.navigation.CallLink
 import com.aether.core.common.toHex
+import com.aether.core.webrtc.audio.AudioRoute
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.flow.StateFlow
@@ -16,8 +17,6 @@ class GroupCallGrant(
     val token: String,
     /** Opaque id shared by all members; scopes the E2EE key envelopes (1–64 bytes). */
     val callId: ByteArray,
-    /** Nobody was in the room before this device: it starts the call. */
-    val first: Boolean = false,
 ) {
     override fun toString(): String = "GroupCallGrant(url=$url, token=[REDACTED])"
 }
@@ -105,10 +104,16 @@ data class GroupCallState(
     val screenSharing: Boolean = false,
     /** Binaural placement of speakers (Phase 156; headphones only). */
     val spatialAudio: Boolean = false,
+    /** Where the room's sound plays; `null` until the audio devices are known. */
+    val audioRoute: AudioRoute? = null,
+    val audioRoutes: ImmutableList<AudioRoute> = persistentListOf(),
+    val frontCamera: Boolean = true,
     val error: String? = null,
     val title: String = "",
     val room: CallRoom? = null,
     val connectedAtMillis: Long? = null,
+    /** The room was lost without anyone leaving it, so the call should be joined again. */
+    val dropped: Boolean = false,
 ) {
     val isActive: Boolean get() = phase != GroupCallPhase.ENDED
 

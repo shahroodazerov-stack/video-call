@@ -14,7 +14,7 @@ data class CallTimeouts(
     /** Incoming call stops ringing (missed) after this long. */
     val ringMs: Long = 50_000,
     /** A call that stays RECONNECTING this long is ended as FAILED. */
-    val reconnectMs: Long = 30_000,
+    val reconnectMs: Long = 60_000,
 )
 
 /** Collaborators of a [CallSessionController]; assembled by [CallManager]. */
