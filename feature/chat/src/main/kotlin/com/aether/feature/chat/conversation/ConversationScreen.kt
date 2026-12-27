@@ -323,13 +323,27 @@ fun ConversationRoute(
             miniPlayer = { VoiceMiniPlayer(media.playback, Modifier.padding(top = 4.dp)) },
             liveShare = { LiveShareRoute() },
             voiceBar = { onClose ->
-                VoiceRecorderBar(
-                    controller = media.recorder,
-                    onSend = { note ->
-                        media.sendVoiceNote(note, viewModel.takeReplyForSend())
-                        onClose()
-                    },
-                )
+                Column {
+                    VoiceRecorderBar(
+                        controller = media.recorder,
+                        onSend = { note ->
+                            media.sendVoiceNote(note, viewModel.takeReplyForSend())
+                            onClose()
+                        },
+                    )
+                    val recording by media.recorder.state.collectAsStateWithLifecycle()
+                    if (recording.phase == com.aether.core.media.voice.VoiceRecordingPhase.Review &&
+                        state.composer.text.isEmpty() && state.composer.editing == null
+                    ) {
+                        DictationDraft(media) { words ->
+                            val draft = viewModel.uiState.value.composer
+                            if (draft.text.isEmpty() && draft.editing == null) {
+                                viewModel.onTextChange(words)
+                                onClose()
+                            }
+                        }
+                    }
+                }
             },
         )
         ChatGallerySheet(

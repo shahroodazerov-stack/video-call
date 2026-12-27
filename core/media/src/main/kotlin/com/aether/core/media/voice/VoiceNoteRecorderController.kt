@@ -78,6 +78,9 @@ class VoiceNoteRecorderController @Inject constructor(
         _state.update { it.copy(phase = machine.phase) }
     }
 
+    /** Read-only access while reviewing. Ownership stays with the recorder until send or discard. */
+    fun reviewedNote(): RecordedVoiceNote? = review
+
     fun togglePreview() {
         val note = review ?: return
         val p = player ?: MediaPlayer().also { mp ->

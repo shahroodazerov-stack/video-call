@@ -57,6 +57,23 @@ class VoiceTranscriptions @Inject constructor(
     private val _states = MutableStateFlow<Map<String, TranscriptionStatus>>(emptyMap())
     val states: StateFlow<Map<String, TranscriptionStatus>> = _states.asStateFlow()
 
+    /** Composer path never installs a model, attaches a file or writes to an incoming message. */
+    suspend fun draft(file: File, language: String): String? = withContext(dispatchers.io) {
+        try {
+            if (transcriber.isReady(language) && transcriber.engineAvailable) {
+                transcriber.transcribe(file, language).text.takeIf { it.isNotBlank() }
+            } else {
+                null
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: IOException) {
+            null
+        } catch (_: IllegalStateException) {
+            null
+        }
+    }
+
     private fun model(): TranscriptionModel? = models.modelFor(Locale.getDefault().language) ?: models.modelFor(FALLBACK_LANGUAGE)
 
     /** Transcribes [attachmentId]; without [allowDownload] a missing model only reports [TranscriptionStatus.NeedsModel]. */

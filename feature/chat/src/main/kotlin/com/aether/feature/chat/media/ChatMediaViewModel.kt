@@ -92,6 +92,12 @@ class ChatMediaViewModel @Inject constructor(
 
     override val transcriptions: StateFlow<Map<String, TranscriptionStatus>> = voiceTranscriptions.states
 
+    suspend fun dictateReview(language: String): String? {
+        val note = recorder.reviewedNote() ?: return null
+        val words = voiceTranscriptions.draft(note.file, language)
+        return words.takeIf { recorder.reviewedNote() === note }
+    }
+
     override fun transcribe(attachmentId: String, allowDownload: Boolean) {
         viewModelScope.launch { voiceTranscriptions.transcribe(attachmentId, allowDownload) }
     }

@@ -15,4 +15,7 @@
     <string name="check_help_fa" translatable="false">به کمک نیاز دارم.</string>
     <string name="check_later_en" translatable="false">Please contact me in one hour.</string>
     <string name="check_later_fa" translatable="false">لطفاً یک ساعت دیگر با من تماس بگیر.</string>
+    <string name="draft_offline">Transcribe offline with an installed language pack</string>
+    <string name="draft_unavailable">No transcript available. Check the installed language pack or type your message.</string>
+    <string name="draft_use">Discard recording and edit text only</string>
 </resources>
