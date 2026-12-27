@@ -100,6 +100,19 @@ class LiveKitGroupCallTest {
     }
 
     @Test
+    fun buttonsPressedWhileTheRoomConnectsAreNotUndone() = runTest {
+        val call = call()
+        call.setMicEnabled(false)
+        call.setCameraEnabled(false)
+        call.connect(video = true, micEnabled = true)
+        testScheduler.runCurrent()
+        coVerify(exactly = 0) { local.setMicrophoneEnabled(true) }
+        coVerify(exactly = 0) { local.setCameraEnabled(true) }
+        call.leave()
+        testScheduler.runCurrent()
+    }
+
+    @Test
     fun theRoundTripOfTheCallCorrectsTheNetworkEstimate() = runTest {
         val pair = mapOf("nominated" to true, "state" to "succeeded", "currentRoundTripTime" to 0.005)
         every { room.getPublisherRTCStats(any()) } answers {
