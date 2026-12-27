@@ -116,6 +116,13 @@ jobs:
       AETHER_RELEASE_API_URL: ${{ vars.AETHER_RELEASE_API_URL }}
       AETHER_RELEASE_RP_ID: ${{ vars.AETHER_RELEASE_RP_ID }}
       AETHER_PRIVACY_POLICY_URL: ${{ vars.AETHER_PRIVACY_POLICY_URL }}
+      # Public identifiers of the operator's Firebase project; without all four the build has no FCM push.
+      AETHER_FIREBASE_PROJECT_ID: ${{ vars.AETHER_FIREBASE_PROJECT_ID }}
+      AETHER_FIREBASE_APP_ID: ${{ vars.AETHER_FIREBASE_APP_ID }}
+      AETHER_FIREBASE_API_KEY: ${{ vars.AETHER_FIREBASE_API_KEY }}
+      AETHER_FIREBASE_SENDER_ID: ${{ vars.AETHER_FIREBASE_SENDER_ID }}
+      # Rises with every run of this workflow, as Play requires of each upload.
+      AETHER_VERSION_CODE: ${{ github.run_number }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
@@ -132,6 +139,11 @@ jobs:
         run: |
           if [ -z "$AETHER_RELEASE_API_URL" ] || [ -z "$AETHER_RELEASE_RP_ID" ] || [ -z "$AETHER_PRIVACY_POLICY_URL" ]; then
             echo "::error::Set repository variables AETHER_RELEASE_API_URL, AETHER_RELEASE_RP_ID and AETHER_PRIVACY_POLICY_URL"; exit 1
+          fi
+      - name: Warn when the build will have no FCM push
+        run: |
+          if [ -z "$AETHER_FIREBASE_PROJECT_ID" ]; then
+            echo "::warning::AETHER_FIREBASE_* repository variables are not set; this build wakes only through UnifiedPush or periodic checks"
           fi
       - name: Materialise keystore from secrets
         run: |
