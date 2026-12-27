@@ -12,6 +12,7 @@ import com.aether.core.database.dao.UserDao
 import com.aether.core.database.relation.StoryWithViews
 import com.aether.core.sync.stories.StoryPrefetcher
 import com.aether.core.sync.stories.StoryRepository
+import com.aether.feature.stories.data.MutedStories
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Instant
 import javax.inject.Inject
@@ -51,6 +52,7 @@ class StoryViewerViewModel @Inject constructor(
     private val replies: StoryReplySender,
     private val clock: Clock,
     private val dispatchers: AetherDispatchers,
+    private val mutedStories: MutedStories,
 ) : ViewModel() {
     private val route = savedState.toRoute<AetherDestination.StoryViewer>()
     private val authorId = MutableStateFlow(route.authorId)
@@ -136,7 +138,8 @@ class StoryViewerViewModel @Inject constructor(
     fun next() {
         val count = stories.value?.size ?: return
         viewModelScope.launch {
-            val order = repository.observeAuthors().first().map { it.authorUserId }
+            val authors = repository.observeAuthors().first().map { it.authorUserId }
+            val order = StoryPlayback.authorOrder(authors, mutedStories.authors.first(), authorId.value)
             apply(StoryPlayback.next(index.value, count, order, authorId.value))
         }
     }
