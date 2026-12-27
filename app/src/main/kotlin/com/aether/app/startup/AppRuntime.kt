@@ -11,6 +11,7 @@ import com.aether.core.crypto.prekey.PreKeyReplenishWorker
 import com.aether.core.database.dao.ChatDao
 import com.aether.core.database.prefs.NotificationPreferencesRepository
 import com.aether.core.media.autodownload.IncomingMediaWatcher
+import com.aether.core.media.cache.MediaCacheManager
 import com.aether.core.network.heartbeat.AndroidDozeMonitor
 import com.aether.core.network.http.HttpRttProbe
 import com.aether.core.network.nqe.ActiveRttProber
@@ -84,6 +85,7 @@ class AppRuntime @Inject constructor(
     private val messaging: Lazy<MessagingRuntime>,
     private val doze: AndroidDozeMonitor,
     private val autoDownloads: Lazy<IncomingMediaWatcher>,
+    private val mediaCache: Lazy<MediaCacheManager>,
 ) {
     fun start(scope: CoroutineScope) {
         connectivity.start()
@@ -92,11 +94,22 @@ class AppRuntime @Inject constructor(
         ActiveRttProber(estimator, rttProbe, clock).start(scope)
         bandwidth.start(scope)
         scope.launch(dispatchers.io) { keepNotificationChannelsInSync() }
+        scope.launch(dispatchers.io) { sweepMediaLeftovers() }
         scope.launch {
             accounts.state
                 .map { it is AccountState.Registered }
                 .distinctUntilChanged()
                 .collectLatest { registered -> if (registered) runRegisteredSession() }
+        }
+    }
+
+    private suspend fun sweepMediaLeftovers() {
+        try {
+            mediaCache.get().sweep()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            SafeLogger.w(TAG, e) { "could not clear leftover media files" }
         }
     }
 

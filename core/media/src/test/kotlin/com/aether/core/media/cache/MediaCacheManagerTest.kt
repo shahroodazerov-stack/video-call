@@ -1,6 +1,7 @@
 package com.aether.core.media.cache
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import com.aether.core.common.id.UlidGenerator
 import com.aether.core.common.time.FakeClock
 import com.aether.core.database.model.TransferState
 import com.aether.core.media.autodownload.AutoDownloadCategory
@@ -48,6 +49,13 @@ class MediaCacheManagerTest {
         dao.setLocalPath(id, old.absolutePath, Instant.EPOCH)
         val chunkDir = File(ws.chunkCacheDir, "01HZZZZZZZZZZZZZZZZZZZZZZZ").apply { mkdirs() }
         val fresh = File(chunkDir, "0").apply { writeBytes(ByteArray(600)); setLastModified(9_000) }
+        // Without a server copy the download is the only one, so an automatic trim takes the chunk and keeps it.
+        assertEquals(600L, manager.trimTo(700))
+        assertTrue(old.exists())
+        fresh.parentFile!!.mkdirs()
+        fresh.writeBytes(ByteArray(600))
+        fresh.setLastModified(9_000)
+        dao.setRemote(id, UlidGenerator(clock).next().toString(), TransferState.DOWNLOADED, Instant.EPOCH)
         val outgoing = ws.newOutgoingFile("mp4").apply { writeBytes(ByteArray(5_000)) }
 
         assertEquals(1200L, manager.usage().totalBytes)
