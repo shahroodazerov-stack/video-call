@@ -215,6 +215,15 @@ pub enum BodyError {
     Io(BoxError),
 }
 
+/// How long a request body may go without delivering anything; longer than a phone's worst radio blackout.
+pub const BODY_IDLE: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// The next frame of a request body. A body silent for [`BODY_IDLE`] is an error, so a stalled upload cannot keep
+/// its task, buffers and temporary file for ever; a slow one that keeps moving is never cut off.
+pub async fn next_frame(body: &mut Body) -> Option<Result<http_body::Frame<Bytes>, BoxError>> {
+    tokio::time::timeout(BODY_IDLE, body.frame()).await.unwrap_or_else(|_| Some(Err("request body stalled".into())))
+}
+
 /// Reads at most `limit` bytes of `body`; [`BodyError::TooLarge`] when it is longer. A declared `Content-Length`
 /// above the limit is refused before reading.
 pub async fn read_body(headers: &HeaderMap, body: Body, limit: usize) -> Result<Bytes, BodyError> {
@@ -224,7 +233,7 @@ pub async fn read_body(headers: &HeaderMap, body: Body, limit: usize) -> Result<
     }
     let mut buf = BytesMut::with_capacity(declared.map_or(0, |n| n as usize).min(limit));
     let mut body = body;
-    while let Some(frame) = body.frame().await {
+    while let Some(frame) = next_frame(&mut body).await {
         let frame = frame.map_err(BodyError::Io)?;
         if let Ok(data) = frame.into_data() {
             if buf.len() + data.len() > limit {
@@ -343,6 +352,22 @@ mod tests {
         let mut declared = HeaderMap::new();
         declared.insert(CONTENT_LENGTH, HeaderValue::from_static("100"));
         assert!(matches!(read_body(&declared, empty(), 9).await, Err(BodyError::TooLarge)));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_stalled_body_is_an_error() {
+        struct Never;
+        impl http_body::Body for Never {
+            type Data = Bytes;
+            type Error = BoxError;
+            fn poll_frame(
+                self: std::pin::Pin<&mut Self>,
+                _: &mut std::task::Context<'_>,
+            ) -> std::task::Poll<Option<Result<http_body::Frame<Bytes>, BoxError>>> {
+                std::task::Poll::Pending
+            }
+        }
+        assert!(matches!(read_body(&HeaderMap::new(), boxed(Never), 9).await, Err(BodyError::Io(_))));
     }
 
     #[test]

@@ -8,7 +8,6 @@ use aether_core::{Params, Principal, Ulid};
 use bytes::Bytes;
 use http::StatusCode;
 use http::header::{CACHE_CONTROL, CONTENT_TYPE, HeaderValue};
-use http_body_util::BodyExt;
 use std::io::{Read, Write};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -88,7 +87,7 @@ impl MediaService {
         let mut body = req.into_body();
         let mut written = 0u64;
         let mut failed = None;
-        while let Some(frame) = body.frame().await {
+        while let Some(frame) = aether_core::http::next_frame(&mut body).await {
             let Ok(data) = frame.map(|f| f.into_data().unwrap_or_default()) else {
                 failed = Some(too_large().into_response());
                 break;
