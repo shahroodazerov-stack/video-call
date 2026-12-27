@@ -237,10 +237,13 @@ abstract class MessageDao {
     @Query("SELECT id, chat_id, sender_user_id FROM messages WHERE id IN (:ids) AND is_outgoing = 0")
     abstract suspend fun receivedAmong(ids: List<Ulid>): List<ReceivedMessageRef>
 
-    /** Own messages of [chatId] in id (time) order from [from] on. */
+    /**
+     * Own messages of [chatId] in id (time) order from [from] on. The unary `+` keeps SQLite on the id index, so only
+     * messages from [from] on are read rather than the chat's whole history read and sorted.
+     */
     @Query(
         """
-        SELECT id FROM messages WHERE chat_id = :chatId AND is_outgoing = 1 AND type != :notice AND id >= :from
+        SELECT id FROM messages WHERE +chat_id = :chatId AND is_outgoing = 1 AND type != :notice AND id >= :from
         ORDER BY id LIMIT :limit
         """,
     )
@@ -249,11 +252,14 @@ abstract class MessageDao {
     open suspend fun sentFrom(chatId: Ulid, from: Ulid, limit: Int): List<Ulid> =
         sentFromExcept(chatId, MessageType.SYSTEM, from, limit)
 
-    /** The [count] incoming messages of [chatId] that arrived last (its unread ones, given its unread count). */
+    /**
+     * The [count] incoming messages of [chatId] that arrived last (its unread ones, given its unread count). The unary
+     * `+` makes SQLite walk back from the newest arrival and stop at [count], instead of sorting the whole chat.
+     */
     @Query(
         """
         SELECT id, chat_id, sender_user_id FROM messages
-        WHERE chat_id = :chatId AND is_outgoing = 0 AND type != :notice ORDER BY local_id DESC LIMIT :count
+        WHERE +chat_id = :chatId AND is_outgoing = 0 AND type != :notice ORDER BY local_id DESC LIMIT :count
         """,
     )
     protected abstract suspend fun lastReceivedExcept(chatId: Ulid, notice: MessageType, count: Int): List<ReceivedMessageRef>
@@ -376,7 +382,8 @@ abstract class MessageDao {
 
     open suspend fun lastOutgoingAt(chatId: Ulid): Instant? = lastOutgoingAtExcept(chatId, MessageStatus.FAILED)
 
-    @Query("SELECT * FROM messages WHERE chat_id = :chatId AND scheduled_at IS NOT NULL ORDER BY scheduled_at ASC")
+    /** Scheduled messages are few: they are found through `scheduled_at`, not by reading the chat's history. */
+    @Query("SELECT * FROM messages WHERE +chat_id = :chatId AND scheduled_at > 0 ORDER BY scheduled_at ASC")
     abstract fun observeScheduled(chatId: Ulid): Flow<List<MessageWithRelations>>
 
     @Query("SELECT * FROM messages WHERE scheduled_at IS NOT NULL AND scheduled_at <= :now ORDER BY scheduled_at ASC")
