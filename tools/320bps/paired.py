@@ -253,7 +253,13 @@ def run(out, role, seed, rotation, count):
             confirmations.append((i,source,sent))
         for i, source, sent in confirmations:
             limit = start+1500*NS if cold else start+(sent+900000)*1000000
-            latency = int(wait_for(source, 'ack'+str(i), limit, stop))
+            try:
+                latency = int(wait_for(source, 'ack'+str(i), limit, stop))
+            finally:
+                for endpoint,phone in enumerate(PHONES):
+                    transitions = read(phone,'connections').splitlines()
+                    checkpoint(event='receipt_path',index=i,endpoint=endpoint,transitions=transitions)
+                    print('Receipt path',endpoint,transitions[-16:],file=sys.stderr,flush=True)
             if (not cold and latency > 900000) or (cold and elapsed()>1500000):
                 raise ValueError('late receipt')
             checkpoint(event='confirmed',index=i,latency_ms=latency)

@@ -3,9 +3,10 @@ package com.aether.core.network.heartbeat
 import com.aether.core.common.log.SafeLogger
 import com.aether.core.common.time.Clock
 import java.util.concurrent.atomic.AtomicLong
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -17,6 +18,8 @@ interface HeartbeatEnvironment {
     fun baseInterval(): Long
 
     fun pongBudget(interval: Long): Long = HeartbeatPolicy.pongTimeout(interval)
+
+    fun inboundProgress(window: Long): Boolean = false
 
     val networkId: Long
 
@@ -69,14 +72,7 @@ class HeartbeatController(
             val idleBefore = idleMillis()
             val started = nowMillis()
             val timeout = env.pongBudget(interval)
-            val ok = try {
-                withTimeoutOrNull(timeout) { env.ping() } ?: false
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: java.io.IOException) {
-                SafeLogger.d(TAG) { "ping failed: ${e.javaClass.simpleName}" }
-                false
-            }
+            val ok = awaitPong(timeout)
             if (!ok) {
                 SafeLogger.i(TAG) { "no pong within ${timeout}ms; connection is dead" }
                 onDead()
@@ -85,6 +81,23 @@ class HeartbeatController(
             onRtt(nowMillis() - started)
             prober.onHealthyIdle(env.networkId, env.baseInterval(), idleBefore)
             onActivity()
+        }
+    }
+
+    /** Allow one extra window on verified inbound progress. Never post a duplicate ping. */
+    private suspend fun awaitPong(timeout: Long): Boolean = coroutineScope {
+        val probe = async {
+            try {
+                env.ping()
+            } catch (_: java.io.IOException) {
+                false
+            }
+        }
+        try {
+            withTimeoutOrNull(timeout) { probe.await() }
+                ?: (env.inboundProgress(timeout) && withTimeoutOrNull(timeout) { probe.await() } == true)
+        } finally {
+            probe.cancel()
         }
     }
 

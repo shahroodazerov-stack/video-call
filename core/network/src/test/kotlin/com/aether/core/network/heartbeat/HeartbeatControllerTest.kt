@@ -72,6 +72,29 @@ class HeartbeatControllerTest {
     }
 
     @Test
+    fun inboundProgressBuysOneWindowOnTheSameProbe() = runTest {
+        var dead = false
+        var attempts = 0
+        val env = object : HeartbeatEnvironment {
+            override val networkId = 1L
+            override fun baseInterval() = 25_000L
+            override fun inboundProgress(window: Long) = true
+            override suspend fun ping(): Boolean {
+                attempts++
+                delay(60_000)
+                return true
+            }
+        }
+        val hb = HeartbeatController(env, NatTimeoutProber(), SchedulerClock(testScheduler), onDead = { dead = true })
+        hb.start(this)
+        advanceTimeBy(35_000)
+        assertFalse(dead)
+        advanceTimeBy(10_000)
+        assertTrue(dead)
+        assertEquals(1, attempts)
+    }
+
+    @Test
     fun constrainedProbeRemainsBoundedWithoutProgress() = runTest {
         var dead = false
         val env = object : HeartbeatEnvironment {

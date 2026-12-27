@@ -397,6 +397,10 @@ class RelayClient(
             env = object : HeartbeatEnvironment {
                 override fun baseInterval(): Long {
                     val base = HeartbeatPolicy.baseInterval(estimator.profile.value, link.transport, doze.dozing.value)
+                    if (session.awaitingReplyFor(PENDING_STALL_MS)) {
+                        estimator.recordStall(link.networkId)
+                        return HeartbeatPolicy.SURVIVAL_OR_DOZE_MILLIS
+                    }
                     val rtt = estimator.metrics.value.rttMillis?.toLong() ?: 0L
                     return HeartbeatPolicy.relayInterval(base, estimator.scarce(link.networkId), rtt)
                 }
@@ -412,6 +416,8 @@ class RelayClient(
                 } else {
                     HeartbeatPolicy.pongTimeout(interval)
                 }
+
+                override fun inboundProgress(window: Long) = session.recentlyReceived(window)
 
                 override val networkId = link.networkId
                 override suspend fun ping(): Boolean = session.request(
