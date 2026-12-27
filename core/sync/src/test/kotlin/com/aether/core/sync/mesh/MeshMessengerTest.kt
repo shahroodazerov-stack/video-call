@@ -158,6 +158,8 @@ class MeshMessengerTest {
                 synchronized(receivedBlobs) { receivedBlobs += id to bytes }
             },
             UlidGenerator(clock),
+            allowed = { it.device == 1 },
+            nowMillis = clock::nowMillis,
         ).also { it.start(scope) }
     }
 
@@ -179,7 +181,7 @@ class MeshMessengerTest {
 
         val message = envelope(self, "hello over bluetooth")
         val result = alice.messenger.send(message)
-        assertEquals(listOf("b"), (result as MeshSendResult.Delivered).peers.map { it.endpointId })
+        assertEquals(listOf("b"), (result as MeshSendResult.Queued).peers.map { it.endpointId })
         eventually("stored on bob") { bob.db.messageDao().get(message.envelopeId) != null }
         assertEquals("hello over bluetooth", bob.db.messageDao().get(message.envelopeId)!!.body)
 
@@ -202,7 +204,7 @@ class MeshMessengerTest {
         val mediaId = ByteArray(16) { 7 }
         val message = envelope(self, "voice note")
 
-        assertTrue(alice.messenger.send(message, MeshBlob(mediaId, blob)) is MeshSendResult.Delivered)
+        assertTrue(alice.messenger.send(message, MeshBlob(mediaId, blob)) is MeshSendResult.Queued)
         eventually("blob reassembled") { synchronized(receivedBlobs) { receivedBlobs.isNotEmpty() } }
         assertArrayEquals(mediaId, receivedBlobs.single().first)
         assertArrayEquals(blob, receivedBlobs.single().second)
@@ -222,9 +224,9 @@ class MeshMessengerTest {
         blobStoreFailures = 1
 
         val voice = envelope(self, "voice note")
-        assertTrue(alice.messenger.send(voice, MeshBlob(ByteArray(16) { 3 }, ByteArray(2_000) { 1 })) is MeshSendResult.Delivered)
+        assertTrue(alice.messenger.send(voice, MeshBlob(ByteArray(16) { 3 }, ByteArray(2_000) { 1 })) is MeshSendResult.Queued)
         val later = envelope(self, "still listening")
-        assertTrue(alice.messenger.send(later) is MeshSendResult.Delivered)
+        assertTrue(alice.messenger.send(later) is MeshSendResult.Queued)
 
         eventually("later message stored") { bob.db.messageDao().get(later.envelopeId) != null }
         assertEquals(0, blobStoreFailures)

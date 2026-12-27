@@ -52,6 +52,15 @@ abstract class OutboxDao {
         return batch.map { it.copy(state = OutboxState.IN_FLIGHT, attempts = it.attempts + 1, updatedAt = now) }
     }
 
+    /** Reserve the exact reviewed row. Concurrent cancellation, edits and changes of due time win. */
+    @Query(
+        """
+        UPDATE outbox SET state = 2, attempts = attempts + 1, updated_at = :now
+        WHERE id = :id AND payload = :payload AND state IN (1, 4) AND next_attempt_at <= :now
+        """,
+    )
+    abstract suspend fun reserveLocal(id: Ulid, payload: ImmutableBytes, now: Instant): Int
+
     /** Server acknowledged (idempotency key accepted): the entry is done. */
     @Query("DELETE FROM outbox WHERE id IN (:ids)")
     abstract suspend fun acknowledge(ids: List<Ulid>): Int

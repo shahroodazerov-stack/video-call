@@ -21,15 +21,18 @@ import java.security.SecureRandom
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.tasks.await
 
 /**
  * Nearby Connections (`play-services-nearby`) mesh: advertises and discovers simultaneously with
- * `P2P_CLUSTER` (Bluetooth / BLE / Wi-Fi hotspot, no internet), accepts every connection and carries `BYTES`
+ * `P2P_CLUSTER` (Bluetooth / BLE / Wi-Fi hotspot, no internet), requires matching comparison codes and carries `BYTES`
  * payloads. The advertised endpoint name is a random per-start token, so nothing identifying is broadcast; who
- * a peer is only becomes known through the E2EE-authenticated hello inside the connection ([MeshMessenger]).
+ * a peer is only becomes known through the hello inside the connection ([MeshMessenger]).
  *
  * Runtime permissions are the UI's job: `BLUETOOTH_SCAN`/`ADVERTISE`/`CONNECT` + `NEARBY_WIFI_DEVICES` on
  * API 33+, `ACCESS_FINE_LOCATION` below (declared in this module's manifest).
@@ -44,6 +47,22 @@ class NearbyMeshTransport(context: Context) : MeshTransport {
 
     override val events: SharedFlow<MeshEvent> = _events.asSharedFlow()
 
+    private val requests = MutableStateFlow<Map<String, String>>(emptyMap())
+    val pairingRequests = requests.asStateFlow()
+    private val approved = ConcurrentHashMap.newKeySet<String>()
+
+    /** Only call after the user compares the code on both screens. A stale decision cannot approve a new request. */
+    fun decide(endpoint: String, code: String, matches: Boolean) {
+        val current = requests.value
+        if (current[endpoint] != code || !requests.compareAndSet(current, current - endpoint)) return
+        if (matches) {
+            approved.add(endpoint)
+            client.acceptConnection(endpoint, payloads).addOnFailureListener { approved.remove(endpoint) }
+        } else {
+            client.rejectConnection(endpoint)
+        }
+    }
+
     private val payloads = object : PayloadCallback() {
         override fun onPayloadReceived(endpointId: String, payload: Payload) {
             val bytes = payload.asBytes() ?: return
@@ -55,18 +74,27 @@ class NearbyMeshTransport(context: Context) : MeshTransport {
 
     private val lifecycle = object : ConnectionLifecycleCallback() {
         override fun onConnectionInitiated(endpointId: String, info: ConnectionInfo) {
-            client.acceptConnection(endpointId, payloads)
+            val code = info.authenticationDigits.orEmpty()
+            if (code.isBlank() || requests.value.size >= MAX_REQUESTS || endpointId in connected) {
+                client.rejectConnection(endpointId)
+            } else {
+                requests.update { it + (endpointId to code) }
+            }
         }
 
         override fun onConnectionResult(endpointId: String, resolution: ConnectionResolution) {
             pending.remove(endpointId)
-            if (resolution.status.statusCode == ConnectionsStatusCodes.STATUS_OK) {
+            requests.update { it - endpointId }
+            val confirmed = approved.remove(endpointId)
+            if (confirmed && resolution.status.statusCode == ConnectionsStatusCodes.STATUS_OK) {
                 connected += endpointId
                 _events.tryEmit(MeshEvent.Connected(endpointId))
             }
         }
 
         override fun onDisconnected(endpointId: String) {
+            approved.remove(endpointId)
+            requests.update { it - endpointId }
             if (connected.remove(endpointId)) _events.tryEmit(MeshEvent.Disconnected(endpointId))
         }
     }
@@ -99,6 +127,8 @@ class NearbyMeshTransport(context: Context) : MeshTransport {
     }
 
     override suspend fun stop() {
+        requests.value = emptyMap()
+        approved.clear()
         client.stopDiscovery()
         client.stopAdvertising()
         client.stopAllEndpoints()
@@ -121,6 +151,7 @@ class NearbyMeshTransport(context: Context) : MeshTransport {
 
     private companion object {
         const val SERVICE_ID = "com.aether.mesh.v1"
+        const val MAX_REQUESTS = 4
         const val NAME_BYTES = 8
         const val EVENT_BUFFER = 256
         const val TAG = "NearbyMesh"

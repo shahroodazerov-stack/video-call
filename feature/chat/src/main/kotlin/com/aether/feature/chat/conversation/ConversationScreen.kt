@@ -160,6 +160,7 @@ sealed interface ConversationSheet {
 
     data object Schedule : ConversationSheet
 
+    data object Nearby : ConversationSheet
     data object CheckIn : ConversationSheet
     data object Attach : ConversationSheet
 
@@ -984,6 +985,9 @@ private fun Overlays(
                     close()
                 })
             }
+            ConversationSheet.Nearby -> state.header?.let { chat ->
+                chat.peerUserId?.let { peer -> NearbyPanel(chat.chatId, peer, chat.title) }
+            }
             ConversationSheet.CheckIn -> CheckInChoices(state.header?.title.orEmpty()) { text ->
                 if (state.composer.text.isEmpty() && state.composer.editing == null) vm.onTextChange(text)
                 close()
@@ -993,6 +997,11 @@ private fun Overlays(
                     if (state.composer.text.isEmpty() && state.composer.editing == null && state.header != null) {
                         androidx.compose.material3.TextButton(onClick = { onSheet(ConversationSheet.CheckIn) }) {
                             Text(stringResource(R.string.check_in))
+                        }
+                    }
+                    if (state.header?.peerUserId != null) {
+                        androidx.compose.material3.TextButton(onClick = { onSheet(ConversationSheet.Nearby) }) {
+                            Text(stringResource(R.string.nearby_title))
                         }
                     }
                     AttachContent(
@@ -1043,6 +1052,7 @@ private fun ConversationHeaderUi?.isMemberChat() = this != null && isGroup && !i
 
 private fun ConversationSheet.detent(): SheetDetent = when (this) {
     is ConversationSheet.ReactionPicker,
+    ConversationSheet.Nearby,
     ConversationSheet.CheckIn,
     ConversationSheet.Poll,
     ConversationSheet.Checklist,

@@ -352,6 +352,31 @@ class OutboxProcessor(
         completed
     }
 
+    /** Local handoff never deletes the relay row or manufactures delivery status. */
+    suspend fun offerLocal(
+        chat: Ulid,
+        peer: String,
+        send: suspend (OutboxPayload.Envelope) -> Boolean,
+    ): Boolean = drainLock.withLock {
+        if (linkUp()) return@withLock false
+        val row = outbox.ready(now(), config.batchSize).firstOrNull { it.chatId == chat } ?: return@withLock false
+        val envelope = decode(row) as? OutboxPayload.Envelope ?: return@withLock false
+        if (row.kind != OutboxKind.MESSAGE || envelope.recipients != listOf(peer) ||
+            envelope.groupId != null || envelope.envelopeId != row.targetMessageId
+        ) {
+            return@withLock false
+        }
+        val message = messages.get(envelope.envelopeId) ?: return@withLock false
+        if (message.body.isNullOrBlank() || !message.isOutgoing || message.status != MessageStatus.QUEUED) return@withLock false
+        if (outbox.reserveLocal(row.id, row.payload, now()) != 1) return@withLock false
+        try {
+            send(envelope)
+        } finally {
+            withContext(NonCancellable + dispatchers.io) { outbox.scheduleRetry(row.id, now(), null, now()) }
+            wake()
+        }
+    }
+
     private suspend fun claim(): List<OutboxEntity> = withContext(dispatchers.io) {
         // Bound new sealing work without splitting previously persisted ciphertext on retries.
         outbox.claim(now(), if (scarce()) 1 else config.batchSize)
