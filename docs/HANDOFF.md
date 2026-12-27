@@ -12,7 +12,7 @@
 |---|---|
 | Phases complete & verified | **200 / 200**, tagged `v1.0.0-rc1`. Every phase has a ledger row with its commit hash (`scripts/ledger_backfill.sh`). Release report: [`docs/RELEASE_v1.0.0-rc1.md`](RELEASE_v1.0.0-rc1.md). |
 | Phases remaining | **0**. Follow-up work is the open gaps in §5 and §6. Not ready for release: see *Before launch* in §6. |
-| Last checked | `main` at `05060d5` (includes pull requests up to 44). Android CI, two phones, release build, security audit, Compose stability and performance passed on that commit. Nothing has been run on a physical phone or against live provider accounts. |
+| Last checked | `main` after pull requests up to 78. Each change passed Android CI or its stack's checks before merging, alone or in a group (see *The 27 December run* in §6). Nothing has been run on a physical phone or against live provider accounts. |
 | Installable app | Yes. `:app` has the full Hilt graph and one `AetherNavHost` over every `AetherDestination`. `LaunchSmokeTest` (fresh install → onboarding) passes on the CI API 34 emulator. |
 | CI | Ten workflows in `.github/workflows/`. `android.yml` builds, lints and unit-tests every module including `:app`, and runs the device tests on emulators. `two-phones.yml` runs two app installs on two emulators against the Rust gateway (texting, voice and video calls, a weak link, groups, media, backup restore, a linked device). |
 | Production gateway | `backend-rs/`: the pure-Rust gateway, everything a phone talks to. Configuration, limits, metrics, backups and measured costs (container measurements, not the target box): [`backend-rs/README.md`](../backend-rs/README.md). A standby that takes over with a witness box, or that an operator promotes: [`backend-rs/docs/REPLICATION.md`](../backend-rs/docs/REPLICATION.md). |
@@ -146,6 +146,33 @@ Status of every gap raised during the build. Closed gaps name the phase and the 
 ---
 
 ## 6. Follow-up work
+
+### The 27 December run
+
+**Merged** (pull requests 47 and 49–78; the *Quality rework* table of `PHASE_LEDGER.md` has one row per change):
+
+- **Server:** idle and stalled connections are dropped, history transfers are capped per account, the expiry sweep drains its backlog, certificates reload without a restart, the URL guard is stricter.
+- **Accounts and safety:** change phone number; sign-up without a registration lock removes added passkeys; blocking covers linked devices, group adds and read receipts; removed group members need approval to rejoin by link.
+- **Calls:** reconnecting on bad networks, ringing when the call service is refused, speaker, Bluetooth and camera flip (also in group calls), rejoining a dropped group call, no call keys for someone removed mid-call.
+- **Messaging and media:** notifications, stuck sends, deleted or edited unsent messages, status races, large-chat speed, search, linked-device history, backup restore, and storage cleanup that no longer destroys media.
+
+**Finished but not merged.** The patches are in the Claude project's shared files (`patches/`), not in this repository. Each was tested by its author on the base named there, not on `main` as it is now, and none ran on a phone. Apply with `git am`, then open a pull request.
+
+| Patch | What it does |
+|---|---|
+| `signup-forgotten-pin-reset` | SMS code alone re-registers a locked account idle for 7 days (owner approved). |
+| `linked-devices-erase-on-logout` | A linked device logged out from the primary erases itself (owner approved). |
+| `contacts-presence-audience` | "My contacts" for online and last seen shows them to contacts instead of hiding from everyone. |
+| `conversation-read-only-on-screen` | A chat left open in the background is no longer marked read. |
+| `ringing-decline-stops-other-devices` | Declining on one device stops the others ringing (also branch `claude/project-thread-l1seek-decline`). |
+| `CS03-group-call-pip` | Picture-in-picture for group video calls. |
+| `media-save-to-phone` | Save received photos, videos and files to the phone. |
+| `status-ST02` | Shows unsent statuses as unsent; a muted contact no longer auto-plays. |
+| `notifications-N02-refused-reply` | A refused quick reply keeps its notification. |
+| `group-GRP02-invite-link-handover` | A newly promoted admin receives the invite link. |
+| `AP02-file-picker-crash` | No crash when a phone has no file or tone picker. |
+
+(`rework-GC02-removed-member-call-keys.patch` is already merged.)
 
 ### Before launch
 
