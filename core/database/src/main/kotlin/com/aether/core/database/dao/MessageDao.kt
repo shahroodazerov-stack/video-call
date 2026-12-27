@@ -543,7 +543,7 @@ abstract class MessageDao {
     @Transaction
     open suspend fun purgeExpired(now: Instant): PurgeResult {
         val attachments = expiredAttachments(now)
-        return PurgeResult.of(deleteExpired(now).also { if (it > 0) repointChatSummaries() }, attachments)
+        return PurgeResult.of(deleteExpired(now), attachments)
     }
 
     @Query("DELETE FROM messages WHERE id IN (:ids)")
@@ -554,23 +554,8 @@ abstract class MessageDao {
     open suspend fun deleteForMe(ids: List<Ulid>): PurgeResult {
         if (ids.isEmpty()) return PurgeResult.EMPTY
         val attachments = attachmentsOf(ids)
-        return PurgeResult.of(deleteByIds(ids).also { if (it > 0) repointChatSummaries() }, attachments)
+        return PurgeResult.of(deleteByIds(ids), attachments)
     }
-
-    /**
-     * A chat whose last message was deleted previews the newest one still in its timeline. `last_message_at` stays, so
-     * the chat keeps its place in the list.
-     */
-    @Query(
-        """
-        UPDATE chats SET last_message_id = (
-            SELECT id FROM messages WHERE chat_id = chats.id AND thread_root_id IS NULL AND scheduled_at IS NULL
-            ORDER BY timestamp DESC, local_id DESC LIMIT 1
-        )
-        WHERE last_message_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM messages WHERE id = chats.last_message_id)
-        """,
-    )
-    protected abstract suspend fun repointChatSummaries()
 
     // endregion
     // region Live location (Phase 115)
