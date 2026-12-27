@@ -35,12 +35,47 @@
     {
       "sha": "1ea4c3710cbf1d1b9803fc5777b36228d79cdcfc",
       "run_id": 52146554200,
-      "result": "started"
+      "result": "runner_failed",
+      "reason": "permission mode before test"
     },
     {
       "sha": "92c793b7aa4f69e764e98980e3b6f70509be5d0d",
       "run_id": 52146715316,
-      "result": "started"
+      "result": "runner_failed",
+      "reason": "permission mode before test"
+    },
+    {
+      "sha": "cc3661d18d23b0ba486e92c8919114d1525ab06e",
+      "run_id": 52147928215,
+      "result": "failed before impairment, both setup texts passed, editor not found"
+    },
+    {
+      "sha": "d2e5ec2d7bf1b4ac02e2b3e6857b7c45d4ecd9c6",
+      "run_id": 52148001623,
+      "result": "calibration failed, no ping probe"
+    },
+    {
+      "run_id": 52148505835,
+      "result": "running",
+      "scope": "scoped queue"
+    },
+    {
+      "run_id": 52149446403,
+      "sha": "db5d226028a0863e0edaf56b148fa8f023219ff9",
+      "result": "running",
+      "scope": "warm live transport required"
+    },
+    {
+      "run_id": 52149899312,
+      "sha": "0a2a200361f7924fbcdd7e99d16a5c8acaa70106",
+      "result": "running",
+      "scope": "attempt recording"
+    },
+    {
+      "run_id": 52150745841,
+      "sha": "013c4622471b7a4c74d2027fb599496893a769fb",
+      "result": "running",
+      "scope": "direct chat launch and prepared composer"
     }
   ],
   "speech": [
@@ -63,6 +98,39 @@
       "voice_models": [
         "vosk-model-small-fa-0.42",
         "vosk-model-small-en-us-0.15"
+      ]
+    },
+    {
+      "run_id": 52149988024,
+      "sha": "29f62d57bfaf7fd0b6162def5b0326906b748a20",
+      "result": "pass",
+      "synthetic_host": [
+        {
+          "layer": "synthetic_host",
+          "language": "en",
+          "seconds": 4.3808125,
+          "cpu_s": 1.334145286,
+          "wall_s": 1.2991837229999987,
+          "reference_words": 12,
+          "decoded_words": 12,
+          "edits": 5,
+          "review_bytes": 55,
+          "corrected_bytes": 49,
+          "pcm_bytes": 140186
+        },
+        {
+          "layer": "synthetic_host",
+          "language": "fa",
+          "seconds": 5.04825,
+          "cpu_s": 1.137945779,
+          "wall_s": 1.086722855000005,
+          "reference_words": 9,
+          "decoded_words": 8,
+          "edits": 2,
+          "review_bytes": 63,
+          "corrected_bytes": 72,
+          "pcm_bytes": 161544
+        }
       ]
     }
   ],
@@ -141,9 +209,47 @@
         42501783761
       ]
     ],
-    "quick_tests": 8
+    "quick_tests": 10
   },
   "qualified_runs": 0,
   "scored_count": 0,
-  "required_count": 256
+  "required_count": 256,
+  "regressions": {
+    "sha": "d767af630266726307b830ada2696de76581b06a",
+    "run_id": 52147205373,
+    "rust": {
+      "passed": 357,
+      "ignored": 3,
+      "failed": 0,
+      "clippy": true,
+      "fmt": true
+    },
+    "go": {
+      "vet": true,
+      "race": true,
+      "original_chaos_s": 193.92
+    },
+    "android": "ktlint and detekt failures, Robolectric Maven HTTP 429"
+  },
+  "working_head": "013c4622471b7a4c74d2027fb599496893a769fb",
+  "regression_retry": {
+    "run_id": 52149718016,
+    "sha": "253242c439056c27eeefa348b7f2e2c510ed4a76",
+    "static": "pass",
+    "rust": "pass",
+    "android": "running",
+    "go": "pass"
+  },
+  "calibration": [
+    {
+      "run_id": 52148505916,
+      "result": "UDP setup timeout"
+    },
+    {
+      "run_id": 52148879917,
+      "result": "pass",
+      "scope": "kernel UDP loopback, clean",
+      "max_late_ms": 4.405
+    }
+  ]
 }

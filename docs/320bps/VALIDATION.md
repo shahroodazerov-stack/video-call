@@ -11,15 +11,15 @@ bash scripts/verify_320.sh score /path/to/unpacked-diagnostic "$TESTED_SHA"
 bash scripts/verify_320.sh verify /path/to/manifest.json
 ```
 
-The score command audits one diagnostic. Verify checks the current Git SHA and a separate eight-run evidence bundle. Never use a successful diagnostic exit as software certification. A missing log, report or binary fails verification. There is no conversion from a two-message diagnostic to a qualifying bundle.
+The score command audits one diagnostic. Verify checks the current Git SHA and a separate eight-run evidence bundle. Never use a successful diagnostic exit as software certification. The attempt.json artifact keeps missing latencies null and records incomplete latency as infinite. A missing log, report or binary fails verification. There is no conversion from a two-message diagnostic to a qualifying bundle.
 
 ## Boundaries
 
 - Control job builds the recorded main revision, the real Rust gateway and Android test APKs. Ordinary paired tests do not apply S320.
 - Paired diagnostic builds two API 34 emulators and a disposable gateway. Only these runners receive test trust configuration. The NFQUEUE adapter requires the Android test kernel to support netfilter queues and both IP families. Its local stream carries packet identifiers, direction, length and verdict. It never exports IP payloads. Rule cleanup runs on exit and the runner is discarded. Never run the original two-phone setup on a personal device. It clears test data.
 - Each direction uses an independent aggregate FIFO. Charge transmitted bytes before random loss. A blackout drops every pending and propagating packet. Clocks start when the shaper is activated. The host calibration does not verify the kernel, bypass paths or device clock error. The adapter rejects excessive IP lengths and treats missing queues as a hard diagnostic failure.
-- The controller sends generated input only to the sender. The app launches a foreground conversation, uses accessibility input and clicks Send. It observes receipt status while incoming text is compared independently by digest on the receiving surface. Both processes restart to check history. The controller records its pre-input timestamp, which includes UI automation overhead. Structured aggregate reporting needs the entire scored interval.
-- The software matrix runs eight isolated roles and rotations. After the two-message diagnostic succeeds, the on-demand workflow can use one frozen binary set. On the feature branch a qualification-request JSON containing the prior head in the parent field triggers the workflow. The workflow assigns holdout seeds independently after building. Store artifacts externally before expiry. Each interrupted job must be restarted with a new attempt ID. A change to app, gateway or harness needs a new complete run.
+- The controller sends generated input only to the sender. The app launches a foreground conversation, uses accessibility input and clicks Send. It observes receipt status while incoming text is compared independently by digest on the receiving surface. Both processes restart to check history. The controller verifies the prepared sender draft separately. It starts the timer before signalling the Send tap. Check-ins use the attachment sheet and validate the timestamped words before submission. Structured aggregate reporting needs the entire scored interval.
+- The software matrix runs eight warm rotations and two cold pairs. The cold jobs force-stop both apps after provisioning and apply S320 before restart. After the two-message diagnostic succeeds, the on-demand workflow can use one frozen binary set. On the feature branch a qualification-request JSON containing the prior head in the parent field triggers the workflow. The workflow assigns holdout seeds independently after building. Store artifacts externally before expiry. Each interrupted job must be restarted with a new attempt ID. A change to app, gateway or harness needs a new complete run.
 
 ## Speech
 
@@ -30,7 +30,11 @@ bash tools/320bps/codec/build.sh "$CODEC2_CHECKOUT" "$NEW_OUTPUT_DIRECTORY"
 ./gradlew -Paether.codec2Dir="$NEW_OUTPUT_DIRECTORY/jniLibs" :app:assembleDebug
 ```
 
-Use Attach → Offline speech packs while on a fast link. Lock a recording then stop it to enter review. Choosing text discards the local recording only after explicit confirmation. Review and send through the composer. Test English and Persian with network access disabled after installation. The experimental voice document requires native support on both ends.
+Use Attach → Data use and offline speech packs while on a fast link. Lock a recording then stop it to enter review. Choosing text discards the local recording only after explicit confirmation. Review and send through the composer. Test English and Persian with network access disabled after installation. The experimental voice document requires native support on both ends.
+
+The same panel offers a session-only text preference. It applies to all chats and clears on process exit. Return to automatic in the same panel. Leave it off during qualification.
+
+The speech controls workflow checks Android catalog hashes before unpacking the two archives. It runs the Vosk host recognizer as an unprivileged process in a dedicated network namespace with synthetic eSpeak NG input. Word edit counts are separate from network errors.
 
 ## Test limits
 

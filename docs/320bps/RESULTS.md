@@ -14,6 +14,12 @@ Ten seconds of synthetic English at 8 kHz produced 1,000 bytes of 700C, 1,750 of
 
 Wall timer calibration emitted both 400-byte packets after 12.5 seconds and both following 1,200-byte packets after 42.5 seconds. Maximum lateness was 3.694 ms. Only the user-space clock was tested. See [run index](runs.json) for raw nanosecond observations, recorded as direction, IP size, due and observed time.
 
+[Kernel calibration](https://github.com/shahroodazerov-stack/video-call/actions/runs/52148879917) passed on Android API 34. Concurrent queues each serialized 400 bytes in 10 seconds and 1,200 in 30 seconds. The four verdicts included 2.5 seconds propagation apiece, with no early releases and maximum lateness 4.405 ms. The isolated loopback probe does not establish route coverage for the app.
+
+[Offline speech](https://github.com/shahroodazerov-stack/video-call/actions/runs/52149988024) ran Vosk 0.3.45 on one synthetic utterance per language with only loopback available. English required five word edits against twelve reference words in 1.299 seconds of recognition. Persian required two against nine in 1.087 seconds. Corrected reference lengths were 49 and 72 UTF-8 bytes. The samples are too small for accuracy estimates. They illustrate why approval is required. These host measurements do not test Android microphone capture or encrypted delivery.
+
+[Regressions](https://github.com/shahroodazerov-stack/video-call/actions/runs/52147205373) recorded 357 Rust passes, three ignored, successful clippy and formatting, Go vet and race tests, and a 193.92-second Go 2G smoke test. Android static checks failed and Robolectric downloads returned HTTP 429. [Retry](https://github.com/shahroodazerov-stack/video-call/actions/runs/52149718016) ran after decomposing mesh routing and pack guards and selecting the canonical Maven Central endpoint.
+
 ## Open
 
-The diagnostic has to prove that the emulator kernel supports the adapter, routes all IP traffic through it, and delivers real UI messages. Timer self-tests cannot qualify the route. The same revision must then pass the complete matrix, companion runs and release checks. Keep every failed run in the index.
+The diagnostic must establish that the production app delivers visible messages under impairment. Complete the eight warm runs, two cold runs, companion cases and release checks before claiming software qualification.
