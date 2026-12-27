@@ -17,6 +17,7 @@ import com.aether.core.proto.WireIds.toUlidOrNull
 import com.aether.core.proto.wire.PresenceUpdate
 import com.aether.core.proto.wire.ServerFrame
 import com.aether.core.proto.wire.presenceUpdate
+import com.google.protobuf.ByteString
 import java.time.Instant
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -117,6 +118,8 @@ class PresenceRepository(
      * contact list), so it is fanned out to the peers of recent 1:1 chats.
      */
     private val audience: suspend () -> List<String> = { emptyList() },
+    /** A group scope's member user ids (empty for a 1:1 scope): the relay keeps no membership, so typing names them. */
+    private val groupMembers: suspend (String) -> List<String> = { emptyList() },
 ) {
     private data class Entry(val activity: ChatActivity, val expiresAtMillis: Long)
 
@@ -239,11 +242,15 @@ class PresenceRepository(
             ChatActivity.TYPING -> PresenceUpdate.State.TYPING
             ChatActivity.RECORDING_VOICE, ChatActivity.RECORDING_VIDEO -> PresenceUpdate.State.RECORDING_VOICE
         }
+        val members = groupMembers(chatScope).mapNotNull { Ulid.parseOrNull(it) }.filter { it != self }.take(MAX_FANOUT)
         val sent = sink.offer(
             presenceUpdate {
                 userId = self.toByteString()
                 this.state = state
                 chatId = scope.toByteString()
+                if (members.isNotEmpty()) {
+                    fanoutRecipients = ByteString.copyFrom(members.flatMap { it.toByteString().toByteArray().asList() }.toByteArray())
+                }
             },
         )
         if (sent) lastSent[chatScope] = value to now
@@ -297,6 +304,8 @@ class PresenceRepository(
         /** A peer's ONLINE lapses after this without a refresh (their session may have dropped silently). */
         const val ONLINE_TTL_MILLIS = 300_000L
         const val ONLINE_REFRESH_MILLIS = 240_000L
+        /** The relay's limit on one frame's recipient list. */
+        private const val MAX_FANOUT = 1024
         private const val SWEEP_MILLIS = 1_000L
         private const val TAG = "Presence"
     }

@@ -741,6 +741,9 @@ message PresenceUpdate {
   // Typing/recording scope (user or group id).
   bytes chat_id = 3;
   uint64 last_seen = 4;
+  // Client to server only: the users (concatenated 16-byte ids, at most 1024) a group's typing or recording state
+  // goes to, since the server keeps no group membership. chat_id stays the group id. The server strips this list.
+  bytes fanout_recipients = 5;
 }
 
 message StoryFrame {

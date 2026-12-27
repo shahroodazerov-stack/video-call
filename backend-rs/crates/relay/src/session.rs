@@ -371,9 +371,8 @@ impl Session<'_> {
         let cost = match &cf.body {
             Some(client_frame::Body::Send(m)) => 1 + (m.fanout_recipients.len() / 16).min(MAX_FANOUT) as u32,
             Some(client_frame::Body::Ack(a)) if a.kind != ACK_SERVER_DELIVERY => 1,
-            Some(
-                client_frame::Body::Presence(_) | client_frame::Body::PrekeyRequest(_) | client_frame::Body::Call(_),
-            ) => 1,
+            Some(client_frame::Body::Presence(u)) => 1 + (u.fanout_recipients.len() / 16 / 16).min(MAX_FANOUT) as u32,
+            Some(client_frame::Body::PrekeyRequest(_) | client_frame::Body::Call(_)) => 1,
             _ => 0,
         };
         if cost > 0
@@ -544,12 +543,21 @@ impl Session<'_> {
         Ok(vec![Vec::new()])
     }
 
-    /// §5.4: typing/online, live only, to the user whose id is `chat_id`.
+    /// §5.4: typing/online, live only, to the user whose id is `chat_id`, or to a group's `fanout_recipients`.
     fn on_presence(&mut self, u: wire::PresenceUpdate) -> Replies {
-        if u.chat_id.len() != 16 {
+        let list = &u.fanout_recipients;
+        // Best-effort like all presence: a malformed scope or list reaches nobody.
+        if u.chat_id.len() != 16 || !list.len().is_multiple_of(16) || list.len() / 16 > MAX_FANOUT {
             return Ok(vec![Vec::new()]);
         }
-        let chat = ulid(&u.chat_id);
+        // A group names its members; otherwise the scope is the peer itself.
+        let mut users: Vec<Ulid> = if list.is_empty() {
+            vec![ulid(&u.chat_id)]
+        } else {
+            list.as_chunks::<16>().0.iter().map(|b| Ulid(*b)).collect()
+        };
+        users.sort_unstable_by_key(|u| u.0);
+        users.dedup();
         let out = wire::PresenceUpdate {
             user_id: Bytes::copy_from_slice(&self.p.user_id.0),
             state: u.state,
@@ -557,11 +565,12 @@ impl Session<'_> {
             // The server's clock replaces the client's (no back-dating), but only when the client chose to share a
             // last-seen time: a zero means "hidden" and must stay zero.
             last_seen: if u.last_seen == 0 { 0 } else { self.now() as u64 },
+            fanout_recipients: Bytes::new(),
         };
-        let devices = self.relay.devices_of(chat, 0, Some(self.p))?;
-        if !devices.is_empty() {
-            let f = Bytes::from(frame(server_frame::Body::Presence(out)));
-            self.relay.publish(chat, &devices, &Delivery { message_id: Ulid([0; 16]), frame: f });
+        let d = Delivery { message_id: Ulid([0; 16]), frame: Bytes::from(frame(server_frame::Body::Presence(out))) };
+        for user in users {
+            let devices = self.relay.devices_of(user, 0, Some(self.p))?;
+            self.relay.publish(user, &devices, &d);
         }
         Ok(vec![Vec::new()])
     }

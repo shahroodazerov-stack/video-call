@@ -6,6 +6,7 @@ import com.aether.core.database.prefs.AudienceRule
 import com.aether.core.database.prefs.AudienceSetting
 import com.aether.core.database.prefs.PrivacyPreferences
 import com.aether.core.database.prefs.PrivacySetting
+import com.aether.core.network.nqe.NetworkPolicy
 import com.aether.core.network.nqe.NetworkProfile
 import com.aether.core.network.nqe.TypingIndicatorMode
 import com.aether.core.proto.WireIds.toByteString
@@ -69,6 +70,27 @@ class PresenceRepositoryTest {
 
         presence.onIncoming(update(PresenceUpdate.State.PAUSED))
         assertTrue(presence.observe(peer, peer).first().activities.isEmpty())
+    }
+
+    @Test
+    fun groupTypingNamesTheOtherMembers(): Unit = runBlocking {
+        val group = "01HZZZZZZZZZZZZZZZZZZZZZZG"
+        val typing = PresenceRepository(
+            MutableSharedFlow<ServerFrame>(),
+            { update -> sent += update; true },
+            MutableStateFlow(NetworkProfile.entries.first { NetworkPolicy.of(it).messaging.typing == TypingIndicatorMode.RealTime }),
+            privacy,
+            h.db.userDao(),
+            h.addressing,
+            h.clock,
+            groupMembers = { scope -> if (scope == group) listOf(Fixtures.SELF, peer) else emptyList() },
+        )
+
+        assertTrue(typing.setOwnActivity(group, ChatActivity.TYPING))
+        assertEquals(Ulid.parse(peer).toByteString(), sent.last().fanoutRecipients)
+
+        assertTrue(typing.setOwnActivity(peer, ChatActivity.TYPING))
+        assertTrue(sent.last().fanoutRecipients.isEmpty)
     }
 
     @Test
