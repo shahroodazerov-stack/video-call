@@ -168,8 +168,9 @@ class LiveKitGroupCall(
         }
         try {
             room.connect(grant.url, grant.token, ConnectOptions(autoSubscribe = false, rtcConfig = relayOnlyConfig()))
-            room.localParticipant.setMicrophoneEnabled(micEnabled)
-            cameraWanted = video
+            // A button pressed while the room was still connecting wins over how the call was joined.
+            room.localParticipant.setMicrophoneEnabled(micChosen ?: micEnabled)
+            cameraWanted = cameraChosen ?: video
             applyCamera()
             scope.launch { rekey() }
             applySubscriptions()
@@ -202,11 +203,13 @@ class LiveKitGroupCall(
     }
 
     fun setMicEnabled(enabled: Boolean) = scope.launch {
+        micChosen = enabled
         room.localParticipant.setMicrophoneEnabled(enabled)
         refresh()
     }
 
     fun setCameraEnabled(enabled: Boolean) = scope.launch {
+        cameraChosen = enabled
         cameraWanted = enabled
         applyCamera()
         refresh()
@@ -214,6 +217,8 @@ class LiveKitGroupCall(
 
     /** What the user asked for, and what the camera button shows: on a network too slow for video the camera waits. */
     private var cameraWanted = false
+    private var cameraChosen: Boolean? = null
+    private var micChosen: Boolean? = null
 
     private suspend fun applyCamera() {
         val local = room.localParticipant
