@@ -1,9 +1,10 @@
 """Separate outage and durable backlog diagnostic. No warm-run credit."""
-from contextlib import contextmanager
+from contextlib import contextmanager, ExitStack
 import json
 import sys
 import time
 from pathlib import Path
+from verify import LIMIT, trace as audit_trace
 from paired import APP, PHONES, NS, adb, bottleneck, read, validate, wait_for
 
 
@@ -29,61 +30,80 @@ def run(folder):
     validate()
     folder.mkdir(parents=True,exist_ok=False)
     a,b = PHONES
-    with offline(a):
-        start = time.monotonic_ns()
-        (folder/'blocked').touch()
-        wait_for(a,'queued',start+180*NS)
-        expected = wait_for(a,'expected',start+180*NS).split(',')
-        if len(set(expected))!=21:
-            raise ValueError('invalid sender fixture')
-        bulk = read(a,'bulk')
-        time.sleep(5)
-        adb(a,'shell','am','force-stop',APP)
-        (folder/'killed').touch()
-        wait_for(a,'restarted',start+280*NS)
-        wait_for(b,'watching',start+280*NS)
-        while time.monotonic_ns()<start+300*NS:
-            if read(b,'incoming'):
-                raise ValueError('delivery during outage')
-            time.sleep(.5)
-        last = read(a,'pending')
-        time.sleep(2)
-        if not last or read(a,'pending')==last:
-            raise ValueError('pending observations stopped during outage')
-        adb(a,'shell','run-as',APP,'touch','files/s320-restoring')
-        outage = (time.monotonic_ns()-start)//1000000
-        trace = (folder/'ip.jsonl').open('x')
-        # Install queues before lifting the outage rules. Only the private
-        # gateway can send app traffic and ADB is outside these IP paths.
-        from contextlib import ExitStack
-        stack = ExitStack()
-        restored,stop = stack.enter_context(bottleneck(a,32001,trace))
+    def log(event, **fields):
+        with (folder/'backlog.jsonl').open('a') as progress:
+            print(json.dumps(dict(event=event, elapsed_ms=(time.monotonic_ns()-start)//1000000,
+                                  **fields)),file=progress)
     times = {}
-    try:
+    with ExitStack() as stack:
+        with offline(a):
+            start = time.monotonic_ns()
+            log('blocked')
+            (folder/'blocked').touch()
+            wait_for(a,'queued',start+180*NS)
+            expected = wait_for(a,'expected',start+180*NS).split(',')
+            if len(set(expected))!=21:
+                raise ValueError('invalid sender fixture')
+            bulk = read(a,'bulk')
+            log('queued', unique=len(set(expected)), bulk=bool(bulk))
+            time.sleep(5)
+            adb(a,'shell','am','force-stop',APP)
+            log('stopped')
+            (folder/'killed').touch()
+            wait_for(a,'restarted',start+280*NS)
+            wait_for(b,'watching',start+280*NS)
+            log('restarted')
+            while time.monotonic_ns()<start+300*NS:
+                if read(b,'incoming'):
+                    raise ValueError('delivery during outage')
+                time.sleep(.5)
+            last = read(a,'pending')
+            time.sleep(2)
+            if not last or read(a,'pending')==last:
+                raise ValueError('pending observations stopped during outage')
+            adb(a,'shell','run-as',APP,'touch','files/s320-restoring')
+            outage = (time.monotonic_ns()-start)//1000000
+            log('restoring',offline_ms=outage)
+            trace = stack.enter_context((folder/'ip.jsonl').open('x'))
+            duration = stack.enter_context((folder/'duration.ns').open('x'))
+            # Install queues before lifting the outage. Measure from shaper activation.
+            restored,stop = stack.enter_context(bottleneck(a,32001,trace,duration=duration))
+        urgent_late = False
         while len(times)<21:
             rows = read(b,'incoming').split(',')
             elapsed = (time.monotonic_ns()-restored)//1000000
             for i,digest in enumerate(expected):
                 if rows.count(digest)>1:
+                    log('duplicate',index=i)
                     raise ValueError('duplicate after restart')
-                if digest in rows:
-                    times.setdefault(i,elapsed)
-            if stop.is_set() or elapsed>1800000 or times.get(20,elapsed)>240000:
-                print(json.dumps(dict(status='failed',observations=times)))
-                raise TimeoutError('backlog or check-in deadline')
+                if digest in rows and i not in times:
+                    times[i] = elapsed
+                    log('observed',index=i,latency_ms=elapsed)
+            if stop.is_set():
+                raise RuntimeError('backlog shaper stopped')
+            if not urgent_late and times.get(20,elapsed)>LIMIT['urgent']:
+                urgent_late = True
+                log('urgent_timeout')
+            # A missed urgent deadline must not erase later ordinary observations.
+            if elapsed>LIMIT['backlog20']:
+                log('deadline',missing=sorted(set(range(21))-times.keys()))
+                break
             time.sleep(.25)
-    finally:
-        stack.close()
-        trace.close()
+    packets = [json.loads(row) for row in (folder/'ip.jsonl').read_bytes().splitlines()]
+    audit = audit_trace(packets,32001,int((folder/'duration.ns').read_text()))
+    log('healthy_restored')
     downloaded = wait_for(b,'downloaded',time.monotonic_ns()+600*NS)
     if not bulk or downloaded!=bulk:
         raise ValueError('attachment mismatch')
     for phone in PHONES:
         adb(phone,'shell','run-as',APP,'touch','files/s320-finish')
-    summary = dict(status='diagnostic',offline_ms=outage,urgent_ms=times[20],
-                   ordinary_ms=[times[i] for i in range(20)],media_digest_ok=True)
+    failed = urgent_late or len(times)!=21 or any(times.get(i,0)>LIMIT['backlog20'] for i in range(20))
+    summary = dict(status='failed' if failed else 'diagnostic',offline_ms=outage,urgent_ms=times.get(20),
+                   ordinary_ms=[times.get(i) for i in range(20)],media_digest_ok=True,ip=audit)
     print(json.dumps(summary))
     (folder/'backlog.json').write_text(json.dumps(summary))
+    if failed:
+        raise TimeoutError('backlog or check-in deadline')
 
 
 if __name__=='__main__':

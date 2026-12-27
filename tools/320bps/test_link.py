@@ -246,3 +246,36 @@ class Incomplete(unittest.TestCase):
         self.assertEqual(result['checkin']['p95_ms'],'infinite')
         events[1]['matching'] = False
         self.assertEqual(latency_groups(events,0)['all']['outcomes']['mismatch'],1)
+
+    def test_late_urgent_preserves_ordinary_progress(self):
+        import backlog, json, tempfile
+        from pathlib import Path
+        from contextlib import contextmanager, nullcontext
+        from unittest.mock import patch
+        from threading import Event
+        now = 0
+        def advance(seconds):
+            nonlocal now
+            now += int(seconds * NS)
+        expected = ','.join(str(i) for i in range(21))
+        def marker(phone, name):
+            return {'bulk':'digest','pending':str(now),'incoming':expected if now>=550*NS else ''}.get(name,'')
+        @contextmanager
+        def shape(phone, seed, trace, duration):
+            start = now
+            yield start,Event()
+            print(now-start,file=duration)
+        with tempfile.TemporaryDirectory() as tmp, patch.multiple(backlog, validate=lambda:None,
+                offline=lambda phone:nullcontext(), read=marker, adb=lambda *args:None, bottleneck=shape,
+                wait_for=lambda phone,key,*args:expected if key=='expected' else 'digest',
+                audit_trace=lambda *args:{}), patch('backlog.time') as clock:
+            clock.monotonic_ns.side_effect = lambda:now
+            clock.sleep.side_effect = advance
+            folder = Path(tmp)/'s320'
+            with patch('sys.stdout'), self.assertRaisesRegex(TimeoutError,'check-in'):
+                backlog.run(folder)
+            report = json.loads((folder/'backlog.json').read_text())
+            self.assertEqual(report['status'],'failed')
+            self.assertGreater(report['urgent_ms'],240000)
+            self.assertEqual(len([i for i in report['ordinary_ms'] if i is not None]),20)
+            self.assertTrue(report['media_digest_ok'])
