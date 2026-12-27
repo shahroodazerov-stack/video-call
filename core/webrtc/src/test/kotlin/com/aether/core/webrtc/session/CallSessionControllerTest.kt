@@ -257,6 +257,28 @@ class CallSessionControllerTest {
     }
 
     @Test
+    fun `a decline on another device of this account stops only a ringing one`() = callTest {
+        val declined = hangup(CallSignal.HangupDetail.Reason.DECLINED).toBuilder()
+            .setFromUser(ByteString.copyFrom(FakeIdentity().userId))
+            .build()
+        val answered = controller(CallDirectionKind.INCOMING, video = false)
+        answered.ring(offer())
+        runCurrent()
+        answered.answer(false)
+        runCurrent()
+        answered.onSignal(declined)
+        runCurrent()
+        assertEquals(CallPhase.CONNECTING, answered.state.value.phase)
+
+        val ringing = controller(CallDirectionKind.INCOMING, video = false)
+        ringing.ring(offer())
+        runCurrent()
+        ringing.onSignal(declined)
+        runCurrent()
+        assertEquals(CallEndReason.DECLINED, ringing.state.value.endReason)
+    }
+
+    @Test
     fun `mute toggles the track and tells the peer`() = callTest {
         val c = connectOutgoing(video = false)
         c.toggleMute()
