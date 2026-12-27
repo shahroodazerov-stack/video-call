@@ -59,6 +59,19 @@ On c09ea52b66c4382ed023ed3aa8ce239c8527c4d1 the 32-code-point English probe was 
 
 [Attempt 52161836697](https://github.com/shahroodazerov-stack/video-call/actions/runs/52161836697) had one exact display in 28.339 seconds, then a missing reverse commit after 600 seconds. Two local rows were stored. The impaired app reported Connecting 44.116 seconds after its monitor started. Its peer remained connected. The monitor starts before shaping, so 44.116 seconds is not an impairment-clock offset. No cause follows solely from that transition. The [same revision's module tests](https://github.com/shahroodazerov-stack/video-call/actions/runs/52161836702) passed.
 
+### First bidirectional diagnostic
+
+[Run 52164726867](https://github.com/shahroodazerov-stack/video-call/actions/runs/52164726867) identified a heartbeat closure on the impaired app after 44.449 seconds of monitoring. Its first item displayed in 28.705 seconds. The reverse item timed out.
+
+[Run 52168088522](https://github.com/shahroodazerov-stack/video-call/actions/runs/52168088522) used 1badfaf2c11afa0c35c89ff9e1873a8f078930a0 and a bounded pong timeout behind older pending relay requests. Both synthetic 32-code-point messages reached the expected recipient intact.
+
+| Direction | Local insert | Recipient commit | Recipient display | Receipt |
+|---|---:|---:|---:|---:|
+| A to B, English | 0.414 s | 28.631 s | 28.940 s | 38.661 s |
+| B to A, Persian | 0.368 s | 92.290 s | 92.619 s | Missing at 900 s |
+
+Times to insert, commit and display use the pre-click controller signal. Receipt duration uses the sender clock starting just before the UI click. The checker replayed 321 gateway TCP packets. The shaper released 7739 IP bytes up and 6838 down. Both connections remained in Connected state through the second commit. Neither endpoint completed the reopened-history stage. This is a failed two-item pilot. There is no scored p95. Artifact 18001175657 and its SHA-256 are in runs.json.
+
 ## Open
 
 The diagnostic must establish that the production app delivers visible messages under impairment. Complete the eight warm runs, two cold runs, companion cases and release checks before claiming software qualification.

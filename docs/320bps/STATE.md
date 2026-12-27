@@ -22,6 +22,8 @@
 
 The heartbeat pilot displayed the first item in 28.339 seconds and failed the reverse deadline. The next probe on b8743530ec3f19f8e6cbeaed7503d225f44ff8c6 records fixed close categories. Inspect Actions 52164726711 and 52164726867.
 
+The sender diagnostic identified a heartbeat close. [The revised pilot](RESULTS.md) displayed both English and Persian but lacked the return confirmation. Test the bounded progress extension on 0a3e8bbee3b611e1b94eee7ec61c63ce652d8f61 in 52171997692.
+
 ## Resume
 
 Run `bash scripts/verify_320.sh quick`, then inspect the latest run IDs in runs.json with GitHub Actions. Fix the first failing stage and retain the failure summary. The paired workflow uses disposable CI emulators only. Keep diagnostic and qualification artifacts separate. Roll back by switching to the recorded main in a separate checkout. No deployment, merge, server configuration, schema or wire tag changes.

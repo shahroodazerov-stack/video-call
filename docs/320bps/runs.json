@@ -651,7 +651,396 @@
       "run_id": 52164726867,
       "sha": "b8743530ec3f19f8e6cbeaed7503d225f44ff8c6",
       "scope": "wake probe coalescing and fixed close categories",
-      "result": "running"
+      "result": "first displayed in 28705 ms, heartbeat closed, reply timeout",
+      "artifact": 17999267715,
+      "archive": "sha256:065aac8e5d1d38d6f3bb7bf8da550892e3a62554538ff0ec64352910b722e037",
+      "counts": {
+        "armed": 1,
+        "clicked": 2,
+        "commit": 1,
+        "prepared": 2,
+        "relay": 4,
+        "sender_status": 2,
+        "shown": 1,
+        "stored": 2,
+        "submit": 2,
+        "warmup": 1
+      },
+      "packets": 335,
+      "classes": {
+        "gateway_tcp": 229,
+        "dns": 106
+      },
+      "replay": {
+        "up": {
+          "service_ns": 299059590591,
+          "bytes": {
+            "delivered": 7176,
+            "random": 2877,
+            "blackout": 11129,
+            "cancelled": 270
+          },
+          "packets": 196
+        },
+        "down": {
+          "service_ns": 217551168119,
+          "bytes": {
+            "delivered": 5315,
+            "random": 1772,
+            "blackout": 12917
+          },
+          "packets": 139
+        }
+      },
+      "progress": [
+        {
+          "event": "armed",
+          "numeric_diagnostic": false,
+          "seed": 32001,
+          "role": 0,
+          "rotation": 0,
+          "count": 2,
+          "cold": false,
+          "candidate": "b8743530ec3f19f8e6cbeaed7503d225f44ff8c6",
+          "utc": "2026-12-27T20:25:25.410581+00:00"
+        },
+        {
+          "event": "warmup",
+          "setup_ms": [
+            16363,
+            17149
+          ]
+        },
+        {
+          "event": "prepared",
+          "index": 0,
+          "elapsed_ms": 702
+        },
+        {
+          "event": "submit",
+          "index": 0,
+          "sender": 0,
+          "language": "en",
+          "length": 32,
+          "at_ms": 3000
+        },
+        {
+          "event": "clicked",
+          "index": 0,
+          "at_ms": 3377
+        },
+        {
+          "event": "stored",
+          "index": 0,
+          "at_ms": 3440
+        },
+        {
+          "event": "sender_status",
+          "index": 0,
+          "at_ms": 31004,
+          "code": "2"
+        },
+        {
+          "event": "relay",
+          "index": 0,
+          "endpoint": 0,
+          "transitions": [
+            "2 Connected none"
+          ]
+        },
+        {
+          "event": "relay",
+          "index": 0,
+          "endpoint": 1,
+          "transitions": [
+            "2 Connected none"
+          ]
+        },
+        {
+          "event": "commit",
+          "index": 0,
+          "at_ms": 31088,
+          "matching": true
+        },
+        {
+          "event": "shown",
+          "index": 0,
+          "at_ms": 31705
+        },
+        {
+          "event": "prepared",
+          "index": 1,
+          "elapsed_ms": 651
+        },
+        {
+          "event": "submit",
+          "index": 1,
+          "sender": 1,
+          "language": "fa",
+          "length": 32,
+          "at_ms": 63001
+        },
+        {
+          "event": "clicked",
+          "index": 1,
+          "at_ms": 63386
+        },
+        {
+          "event": "stored",
+          "index": 1,
+          "at_ms": 63418
+        },
+        {
+          "event": "sender_status",
+          "index": 1,
+          "at_ms": 663052,
+          "code": "3"
+        },
+        {
+          "event": "relay",
+          "index": 1,
+          "endpoint": 0,
+          "transitions": [
+            "2 Connected none",
+            "44449 Connecting heartbeat",
+            "261111 WaitingToRetry heartbeat",
+            "261870 Connecting heartbeat",
+            "311385 WaitingToRetry heartbeat",
+            "313051 Connecting heartbeat",
+            "369361 WaitingToRetry heartbeat",
+            "372084 Connecting heartbeat",
+            "441557 WaitingToRetry heartbeat",
+            "447486 Connecting heartbeat",
+            "497850 WaitingToRetry heartbeat",
+            "511893 CircuitOpen heartbeat",
+            "527850 Connecting heartbeat",
+            "605261 WaitingToRetry heartbeat",
+            "606189 CircuitOpen heartbeat"
+          ]
+        },
+        {
+          "event": "relay",
+          "index": 1,
+          "endpoint": 1,
+          "transitions": [
+            "2 Connected none"
+          ]
+        }
+      ],
+      "binaries_sha256": [
+        "dc528bccc0f678582be2d409b193cce31d8e8235ddf4dd8815ef0b07305a2855  app/build/outputs/apk/debug/app-debug.apk",
+        "d31b297e8b4365408a5a31e56acead488e75587921288534cdc390cbe87dfb59  app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk",
+        "88189ae2b2ee1c7df1cefcf2f39baba7e2386190e0fb3b7a9223d89056d6a8f5  backend-rs/target/release/aether-server"
+      ],
+      "artifacts": {
+        "builds.sha256": "522c9e03baa617a2fe6d795547ddbe65f2114dd50e7235ede4dd996dc6183333",
+        "observations.jsonl": "df9403896ab9c800d788f6c08598ec0160ca8307b3434b024d446a313f1b4205",
+        "s320/duration.ns": "d844242b6fe393154a3d60bc6914aa484de33b63603b518f9559ee65f86f86be",
+        "s320/ip.jsonl": "22942acf8be24d833d247845ce2dc2fb6a32aac02fff165f20ef6161b3a34b85",
+        "s320/progress.jsonl": "de56ce81bdef4a5869a44c39c11b07a3485df6d8a83dd25bbb54356209f5173f"
+      },
+      "module_tests": 52164726711
+    },
+    {
+      "run_id": 52168088522,
+      "sha": "1badfaf2c11afa0c35c89ff9e1873a8f078930a0",
+      "result": "both displayed, first receipt only, second receipt timeout",
+      "artifact": 18001175657,
+      "archive": "sha256:1d1d94eef3e28dcf80b1bed7c27fbf91eb13b4f7051ced810aea2ad880a09224",
+      "counts": {
+        "armed": 1,
+        "clicked": 2,
+        "commit": 2,
+        "confirmed": 1,
+        "prepared": 2,
+        "relay": 4,
+        "sender_status": 2,
+        "shown": 2,
+        "stored": 2,
+        "submit": 2,
+        "warmup": 1
+      },
+      "packets": 321,
+      "classes": {
+        "gateway_tcp": 321
+      },
+      "replay": {
+        "up": {
+          "service_ns": 306816515611,
+          "bytes": {
+            "delivered": 7739,
+            "blackout": 9074,
+            "random": 2163
+          },
+          "packets": 144
+        },
+        "down": {
+          "service_ns": 298587471155,
+          "bytes": {
+            "delivered": 6838,
+            "random": 2462,
+            "blackout": 13984,
+            "overflow": 1143
+          },
+          "packets": 177
+        }
+      },
+      "progress": [
+        {
+          "event": "armed",
+          "numeric_diagnostic": false,
+          "seed": 32001,
+          "role": 0,
+          "rotation": 0,
+          "count": 2,
+          "cold": false,
+          "candidate": "1badfaf2c11afa0c35c89ff9e1873a8f078930a0",
+          "utc": "2026-12-27T20:53:00.455032+00:00"
+        },
+        {
+          "event": "warmup",
+          "setup_ms": [
+            12739,
+            13644
+          ]
+        },
+        {
+          "event": "prepared",
+          "index": 0,
+          "elapsed_ms": 654
+        },
+        {
+          "event": "submit",
+          "index": 0,
+          "sender": 0,
+          "language": "en",
+          "length": 32,
+          "at_ms": 3000
+        },
+        {
+          "event": "clicked",
+          "index": 0,
+          "at_ms": 3063
+        },
+        {
+          "event": "stored",
+          "index": 0,
+          "at_ms": 3414
+        },
+        {
+          "event": "sender_status",
+          "index": 0,
+          "at_ms": 31438,
+          "code": "2"
+        },
+        {
+          "event": "relay",
+          "index": 0,
+          "endpoint": 0,
+          "transitions": [
+            "1 Connected none"
+          ]
+        },
+        {
+          "event": "relay",
+          "index": 0,
+          "endpoint": 1,
+          "transitions": [
+            "1 Connected none"
+          ]
+        },
+        {
+          "event": "commit",
+          "index": 0,
+          "at_ms": 31631,
+          "matching": true
+        },
+        {
+          "event": "shown",
+          "index": 0,
+          "at_ms": 31940
+        },
+        {
+          "event": "prepared",
+          "index": 1,
+          "elapsed_ms": 664
+        },
+        {
+          "event": "submit",
+          "index": 1,
+          "sender": 1,
+          "language": "fa",
+          "length": 32,
+          "at_ms": 63000
+        },
+        {
+          "event": "clicked",
+          "index": 1,
+          "at_ms": 63332
+        },
+        {
+          "event": "stored",
+          "index": 1,
+          "at_ms": 63368
+        },
+        {
+          "event": "sender_status",
+          "index": 1,
+          "at_ms": 155096,
+          "code": "3"
+        },
+        {
+          "event": "relay",
+          "index": 1,
+          "endpoint": 0,
+          "transitions": [
+            "1 Connected none"
+          ]
+        },
+        {
+          "event": "relay",
+          "index": 1,
+          "endpoint": 1,
+          "transitions": [
+            "1 Connected none"
+          ]
+        },
+        {
+          "event": "commit",
+          "index": 1,
+          "at_ms": 155290,
+          "matching": true
+        },
+        {
+          "event": "shown",
+          "index": 1,
+          "at_ms": 155619
+        },
+        {
+          "event": "confirmed",
+          "index": 0,
+          "latency_ms": 38661
+        }
+      ],
+      "binaries_sha256": [
+        "8a7142379595b2df89785476d8b05b2cd53b2c1f58467347dee9c1e7da1400bf  app/build/outputs/apk/debug/app-debug.apk",
+        "b4e36d56e4288e571fc1bd47b71cdd0fd6a37748eef816ac8e9ef23aa597254f  app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk",
+        "88189ae2b2ee1c7df1cefcf2f39baba7e2386190e0fb3b7a9223d89056d6a8f5  backend-rs/target/release/aether-server"
+      ],
+      "artifacts": {
+        "builds.sha256": "e1f56e634bc87c78df8528f84a7dea5c1a5d95a2807e3b82e24da0074e462a3d",
+        "observations.jsonl": "64476958c290ecc4705b779a35f5cd7081c74f46cb24909636f59aa2c425b56d",
+        "s320/duration.ns": "62248a8bbc82e427a75a130c3ae98fa930dda7c0821f0d9996010885f3d504f1",
+        "s320/ip.jsonl": "9a8e77890df5c51029508076c7d7884af7db59adde8f87f335cadc528f76b948",
+        "s320/progress.jsonl": "6248a53ade5565bc614db81b0cae9c27911aaa2147de981a6095fff50344fb9c"
+      },
+      "module_tests": 52168088544
+    },
+    {
+      "run_id": 52171997692,
+      "sha": "0a3e8bbee3b611e1b94eee7ec61c63ce652d8f61",
+      "result": "running",
+      "scope": "one additional progress window and delayed pending heartbeat"
     }
   ],
   "speech": [
@@ -807,7 +1196,7 @@
     },
     "android": "ktlint and detekt failures, Robolectric Maven HTTP 429"
   },
-  "working_head": "b8743530ec3f19f8e6cbeaed7503d225f44ff8c6",
+  "working_head": "0a3e8bbee3b611e1b94eee7ec61c63ce652d8f61",
   "regression_retry": {
     "run_id": 52149718016,
     "sha": "253242c439056c27eeefa348b7f2e2c510ed4a76",
