@@ -5,7 +5,9 @@ import android.app.Activity
 import android.app.Application
 import android.app.Notification
 import android.app.NotificationManager
+import android.content.ComponentName
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.graphics.Bitmap
 import android.media.AudioManager
@@ -28,6 +30,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -223,5 +226,23 @@ class CallNotificationAndroidTest {
         Robolectric.buildService(CallForegroundService::class.java, Intent()).create().startCommand(0, 2).get()
         controller.stop("call-1")
         assertEquals(CallForegroundService::class.java.name, app.nextStoppedService.component?.className)
+    }
+
+    @Test
+    fun aRefusedServiceStillShowsTheIncomingCallAndTakesItDownAfterwards() {
+        val refusing = object : ContextWrapper(context) {
+            override fun startForegroundService(service: Intent): ComponentName = error("background start")
+        }
+        val controller = CallForegroundController(refusing, factory)
+        val manager = shadowOf(context.getSystemService(NotificationManager::class.java))
+
+        controller.show(model(CallNotificationKind.INCOMING))
+        val posted = manager.getNotification(CallNotificationFactory.NOTIFICATION_ID)
+        assertNotNull(posted.fullScreenIntent)
+        controller.stop("call-1")
+        assertEquals(0, manager.size())
+
+        // Only a ringing call can be shown without the service; other refusals are the caller's to handle.
+        assertThrows(IllegalStateException::class.java) { controller.show(model(CallNotificationKind.ONGOING)) }
     }
 }
