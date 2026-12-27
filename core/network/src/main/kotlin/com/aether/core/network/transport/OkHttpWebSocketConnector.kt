@@ -23,6 +23,7 @@ import okio.ByteString.Companion.toByteString
 class OkHttpWebSocketConnector(
     private val client: OkHttpClient,
     apiBaseUrl: String,
+    private val scarce: () -> Boolean = { false },
 ) : FrameConnector {
     override val kind = TransportKind.WEBSOCKET
 
@@ -35,18 +36,19 @@ class OkHttpWebSocketConnector(
             .header("Authorization", "Bearer $bearerToken")
             .header("Sec-WebSocket-Protocol", RelayProtocol.SUBPROTOCOL)
             .build()
-        val connection = WebSocketFrameConnection()
+        val sockets = RelaySocketFactory(client.socketFactory)
+        val connection = WebSocketFrameConnection { sockets.update(scarce()) }
         val listener = connection.listener(
             onOpen = { if (cont.isActive) cont.resume(connection) },
             onFailedBeforeOpen = { error -> if (cont.isActive) cont.resumeWithException(error) },
         )
-        val socket = client.newWebSocket(request, listener)
+        val socket = client.newBuilder().socketFactory(sockets).build().newWebSocket(request, listener)
         connection.socket = socket
         cont.invokeOnCancellation { socket.cancel() }
     }
 }
 
-internal class WebSocketFrameConnection : FrameConnection {
+internal class WebSocketFrameConnection(private val beforeSend: () -> Unit = {}) : FrameConnection {
     override val kind = TransportKind.WEBSOCKET
     private val frames = Channel<ByteArray>(Channel.UNLIMITED)
     private val open = AtomicBoolean(false)
@@ -59,6 +61,7 @@ internal class WebSocketFrameConnection : FrameConnection {
 
     override suspend fun send(frame: ByteArray) {
         require(frame.size <= RelayProtocol.MAX_FRAME_SIZE) { "frame exceeds the relay limit" }
+        beforeSend()
         if (!open.get() || !socket.send(frame.toByteString())) throw TransportException("websocket is closed")
     }
 

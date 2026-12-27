@@ -73,6 +73,7 @@ object RelayModule {
         @CronetCallbacks executor: Executor,
         clock: Clock,
         decorator: Optional<FrameConnectorDecorator>,
+        estimator: NetworkQualityEstimator,
     ): AetherTransportSocket {
         val wrap = { c: FrameConnector -> decorator.map { it.decorate(c) }.orElse(c) }
         // Clone the verified client, preserving its certificate policy and route settings.
@@ -84,8 +85,8 @@ object RelayModule {
             .build()
         return AetherTransportSocket(
             primary = wrap(CronetStreamConnector({ stack.cronetEngine() }, config.apiBaseUrl, executor)),
-            fallback = wrap(OkHttpWebSocketConnector(stack.okHttp, config.apiBaseUrl)),
-            slowFallback = wrap(OkHttpWebSocketConnector(slow, config.apiBaseUrl)),
+            fallback = wrap(OkHttpWebSocketConnector(stack.okHttp, config.apiBaseUrl) { estimator.scarce() }),
+            slowFallback = wrap(OkHttpWebSocketConnector(slow, config.apiBaseUrl) { estimator.scarce() }),
             clock = clock,
         )
     }

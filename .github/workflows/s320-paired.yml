@@ -13,7 +13,7 @@ env:
 
 jobs:
   two-phones:
-    name: AOSP bilingual check-in diagnostic
+    name: AOSP sparse TCP text diagnostic
     runs-on: ubuntu-latest
     timeout-minutes: 100
     steps:
@@ -80,7 +80,6 @@ jobs:
       - name: Run
         env:
           S320_DISPOSABLE: "yes"
-          S320_PHRASE_PILOT: "1"
           TWO_PHONES_LOGS: ${{ runner.temp }}/two-phones
           LIVEKIT_SERVER: ${{ runner.temp }}/livekit-server
         run: bash scripts/verify_320.sh paired
