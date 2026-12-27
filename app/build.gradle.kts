@@ -124,6 +124,9 @@ android {
         applicationId = "com.aether.messenger"
         versionCode = 1
         versionName = "1.0.0-rc1"
+        // Play rejects an upload whose version code it has already seen; the signed release job sets a rising one.
+        providers.environmentVariable("AETHER_VERSION_CODE").orNull?.takeIf(String::isNotBlank)
+            ?.let { versionCode = it.toInt() }
 
         // Development endpoints (the docker-compose stack via the emulator's host loopback 10.0.2.2). The release
         // variant replaces all three below with the checked public endpoint (see checkReleaseEndpoints).

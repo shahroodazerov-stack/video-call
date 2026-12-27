@@ -16,6 +16,9 @@ interface CallNetworkSignals {
 
     /** The round trip to the other side of a one-to-one call or to the server of a group call, measured once a second. */
     fun onCallRtt(millis: Long) = Unit
+
+    /** A call lost its media path: the signaling connection may be dead too, unnoticed, and reconnecting goes over it. */
+    fun onCallLinkLost() = Unit
 }
 
 /**

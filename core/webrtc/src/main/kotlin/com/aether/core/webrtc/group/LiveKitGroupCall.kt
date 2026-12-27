@@ -7,7 +7,9 @@ import android.os.Build
 import androidx.core.content.ContextCompat
 import com.aether.core.common.log.SafeLogger
 import com.aether.core.common.time.Clock
+import com.aether.core.webrtc.audio.AudioRoute
 import com.aether.core.webrtc.audio.ns.NoiseSuppressionController
+import com.aether.core.webrtc.audio.route
 import com.aether.core.webrtc.audio.spatial.SpatialAudioOutput
 import com.aether.core.webrtc.audio.spatial.SpatialMixer
 import com.aether.core.webrtc.e2ee.AetherFrameKeyProvider
@@ -32,12 +34,15 @@ import io.livekit.android.LiveKit
 import io.livekit.android.LiveKitOverrides
 import io.livekit.android.RoomOptions
 import io.livekit.android.audio.AudioProcessorOptions
+import io.livekit.android.audio.AudioSwitchHandler
 import io.livekit.android.audio.ScreenAudioCapturer
 import io.livekit.android.e2ee.E2EEOptions
+import io.livekit.android.events.DisconnectReason
 import io.livekit.android.events.RoomEvent
 import io.livekit.android.room.Room
 import io.livekit.android.room.participant.AudioTrackPublishDefaults
 import io.livekit.android.room.participant.Participant
+import io.livekit.android.room.track.CameraPosition
 import io.livekit.android.room.track.DataPublishReliability
 import io.livekit.android.room.track.LocalAudioTrack
 import io.livekit.android.room.track.LocalVideoTrack
@@ -156,6 +161,29 @@ class LiveKitGroupCall(
         enableMetrics = false
     }
 
+    private val audioSwitch = room.audioHandler as? AudioSwitchHandler
+
+    init {
+        // Set before connecting: the handler starts with the room and reports the devices it finds then.
+        audioSwitch?.audioDeviceChangeListener = { devices, selected ->
+            _state.update {
+                it.copy(audioRoute = selected?.route, audioRoutes = devices.map { d -> d.route }.distinct().toImmutableList())
+            }
+        }
+    }
+
+    fun selectAudioRoute(route: AudioRoute) = scope.launch {
+        val handler = audioSwitch ?: return@launch
+        handler.availableAudioDevices.firstOrNull { it.route == route }?.let(handler::selectDevice)
+    }
+
+    fun switchCamera() = scope.launch {
+        val track = room.localParticipant.getTrackPublication(Track.Source.CAMERA)?.track as? LocalVideoTrack ?: return@launch
+        val front = !_state.value.frontCamera
+        track.switchCamera(position = if (front) CameraPosition.FRONT else CameraPosition.BACK)
+        _state.update { it.copy(frontCamera = front) }
+    }
+
     fun connect(video: Boolean, micEnabled: Boolean = true) = scope.launch {
         scope.launch { room.events.events.collect(::onRoomEvent) }
         scope.launch {
@@ -168,8 +196,9 @@ class LiveKitGroupCall(
         }
         try {
             room.connect(grant.url, grant.token, ConnectOptions(autoSubscribe = false, rtcConfig = relayOnlyConfig()))
-            room.localParticipant.setMicrophoneEnabled(micEnabled)
-            cameraWanted = video
+            // A button pressed while the room was still connecting wins over how the call was joined.
+            room.localParticipant.setMicrophoneEnabled(micChosen ?: micEnabled)
+            cameraWanted = cameraChosen ?: video
             applyCamera()
             scope.launch { rekey() }
             applySubscriptions()
@@ -192,6 +221,12 @@ class LiveKitGroupCall(
                     reportRoundTrip()
                 }
             }
+            scope.launch {
+                while (true) {
+                    delay(MEMBER_CHECK_MS)
+                    checkKeyHolders()
+                }
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -202,11 +237,13 @@ class LiveKitGroupCall(
     }
 
     fun setMicEnabled(enabled: Boolean) = scope.launch {
+        micChosen = enabled
         room.localParticipant.setMicrophoneEnabled(enabled)
         refresh()
     }
 
     fun setCameraEnabled(enabled: Boolean) = scope.launch {
+        cameraChosen = enabled
         cameraWanted = enabled
         applyCamera()
         refresh()
@@ -214,6 +251,8 @@ class LiveKitGroupCall(
 
     /** What the user asked for, and what the camera button shows: on a network too slow for video the camera waits. */
     private var cameraWanted = false
+    private var cameraChosen: Boolean? = null
+    private var micChosen: Boolean? = null
 
     private suspend fun applyCamera() {
         val local = room.localParticipant
@@ -394,7 +433,7 @@ class LiveKitGroupCall(
                 applySubscriptions()
             }
             is RoomEvent.Disconnected -> {
-                _state.update { it.copy(phase = GroupCallPhase.ENDED) }
+                _state.update { it.copy(phase = GroupCallPhase.ENDED, dropped = event.reason !in MEANT_TO_END) }
                 release()
                 return
             }
@@ -445,10 +484,24 @@ class LiveKitGroupCall(
         }
     }
 
+    /**
+     * The group can change while the room does not: whoever was removed from it must not be able to follow the call any
+     * further, and a key that could not be sent is tried again.
+     */
+    private suspend fun checkKeyHolders() {
+        if (rekeying.isLocked) return
+        if (keyRecipients().toSet() != sendKeyHolders) rekey()
+    }
+
+    private suspend fun keyRecipients(): List<String> =
+        room.remoteParticipants.values.mapNotNull { it.identity?.value }.filter { admits(it) }
+
     private suspend fun sendNewKey() {
         val key = keyRing.rotateLocal()
-        val recipients = room.remoteParticipants.values.mapNotNull { it.identity?.value }.filter { admits(it) }
+        val recipients = keyRecipients()
         if (recipients.isEmpty()) {
+            // Nobody to send it to: use it at once, so that whoever held the previous key cannot follow on.
+            sendKeyIndex = key.keyIndex
             sendKeyHolders = emptySet()
             return
         }
@@ -555,10 +608,17 @@ class LiveKitGroupCall(
     }
 
     private companion object {
+        val MEANT_TO_END = setOf(
+            DisconnectReason.CLIENT_INITIATED,
+            DisconnectReason.DUPLICATE_IDENTITY,
+            DisconnectReason.PARTICIPANT_REMOVED,
+            DisconnectReason.ROOM_DELETED,
+        )
         const val TAG = "GroupCall"
         const val DATA_BUFFER = 64
         const val LEVEL_REFRESH_MS = 250L
         const val RTT_REFRESH_MS = 1_000L
+        const val MEMBER_CHECK_MS = 5_000L
 
         /** A key took 1.2 s to arrive on two slow emulators. */
         const val KEY_TRAVEL_MS = 2_000L

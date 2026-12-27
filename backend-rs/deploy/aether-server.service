@@ -3,7 +3,8 @@
 #   install -m 0755 target/release/aether-server /usr/local/bin/
 #   install -m 0644 deploy/aether-server.service /etc/systemd/system/
 #   install -m 0644 deploy/sysctl.d/90-aether.conf /etc/sysctl.d/ && sysctl --system
-#   install -m 0600 /dev/null /etc/aether/aether.env   # then fill in the AETHER_* secrets
+#   groupadd --system aether-tls      # then the certificate: see deploy/certbot-deploy-hook.sh
+#   install -d -m 0700 /etc/aether && install -m 0600 deploy/aether.env.example /etc/aether/aether.env   # then edit
 #   systemctl daemon-reload && systemctl enable --now aether-server
 [Unit]
 Description=Aether gateway (auth, relay, media, calls, TURN)
@@ -24,6 +25,8 @@ StateDirectory=aether aether-backup
 StateDirectoryMode=0700
 #Environment=AETHER_BACKUP_DIR=/var/lib/aether-backup
 DynamicUser=yes
+# Read access to the certificate copied by deploy/certbot-deploy-hook.sh (`groupadd --system aether-tls` first).
+SupplementaryGroups=aether-tls
 # Bind 443/3478 without root.
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 CapabilityBoundingSet=CAP_NET_BIND_SERVICE

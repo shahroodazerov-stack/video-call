@@ -1,5 +1,6 @@
 package com.aether.core.webrtc.notification
 
+import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -71,24 +72,50 @@ class CallForegroundController @Inject constructor(
     /** A startForegroundService() whose service has not called startForeground() yet. */
     private val foregroundPending = AtomicBoolean(false)
 
+    /** The OS refused the service, so the incoming call was posted as a plain notification. */
+    @Volatile private var postedWithoutService = false
+
     fun show(model: CallNotificationModel) {
         factory.ensureChannels()
-        val wasRunning = _current.value != null
+        // A service that was refused is not running: it has to be asked for in the foreground again.
+        val wasRunning = _current.value != null && !postedWithoutService
         lastShown = model
         _current.value = model
         val intent = Intent(context, CallForegroundService::class.java)
         if (wasRunning) {
             context.startService(intent)
         } else {
+            // The ringing is over (answered, or another call took over); the service posts its own if it starts.
+            cancelWithoutService()
             foregroundPending.set(true)
             try {
                 ContextCompat.startForegroundService(context, intent)
             } catch (e: IllegalStateException) {
                 // Not started (a background start on Android 12+): nothing is pending.
                 foregroundPending.set(false)
-                throw e
+                SafeLogger.w(TAG, e) { "call service refused" }
+                if (!postWithoutService(model)) throw e
             }
         }
+    }
+
+    /**
+     * The phone has to show a ringing call even when the service may not start (the app is in the background and no
+     * high-priority push opened a window for it): the notification and its full-screen intent need no service. Only an
+     * incoming call can be posted so, as Android refuses a CallStyle notification that has neither.
+     */
+    internal fun postWithoutService(model: CallNotificationModel): Boolean {
+        if (model.kind != CallNotificationKind.INCOMING) return false
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return false
+        manager.notify(CallNotificationFactory.NOTIFICATION_ID, factory.build(model))
+        postedWithoutService = true
+        return true
+    }
+
+    private fun cancelWithoutService() {
+        if (!postedWithoutService) return
+        postedWithoutService = false
+        context.getSystemService(NotificationManager::class.java)?.cancel(CallNotificationFactory.NOTIFICATION_ID)
     }
 
     /** Waits until the service runs with the mediaProjection type (needed before screen capture starts). */
@@ -121,12 +148,14 @@ class CallForegroundController @Inject constructor(
         if (_current.value?.callId != callId) return
         activeTypes.value = 0
         _current.value = null
+        cancelWithoutService()
         if (!foregroundPending.get()) context.stopService(Intent(context, CallForegroundService::class.java))
     }
 
     internal fun notificationFor(model: CallNotificationModel) = factory.build(model)
 
     private companion object {
+        const val TAG = "CallFgs"
         const val PROJECTION_TIMEOUT_MS = 2_000L
     }
 }
@@ -172,6 +201,7 @@ class CallForegroundService : Service() {
             // Neither was allowed: the call goes on without the service rather than crashing the process.
             controller.onStartHandled()
             stopSelf(startId)
+            controller.postWithoutService(model)
         } else if (controller.current.value == null) {
             // stop() ran while the start was pending and left the stopping to this service.
             stopInForeground(startId)

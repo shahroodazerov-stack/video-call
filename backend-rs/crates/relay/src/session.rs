@@ -770,7 +770,7 @@ impl Relay {
     }
 
     /// Sends a push wake-up to those of `user`'s `devices` that registered an endpoint.
-    fn wake(&self, user: Ulid, devices: &[u8]) {
+    pub(crate) fn wake(&self, user: Ulid, devices: &[u8]) {
         if let Some(w) = self.waker.get() {
             wake_missed(&**w, &self.store, user, devices);
         }

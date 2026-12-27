@@ -194,6 +194,14 @@ fun groupState(vararg members: GroupParticipant, phase: GroupCallPhase = GroupCa
     GroupCallState("aa", phase, members.toList().toImmutableList())
 
 class FakeGroupEngine : GroupCallEngine {
+    override fun selectAudioRoute(route: AudioRoute) {
+        calls += "route:$route"
+    }
+
+    override fun switchCamera() {
+        calls += "switchCamera"
+    }
+
     val stateFlow = MutableStateFlow<GroupCallState?>(null)
     override val state: Flow<GroupCallState?> = stateFlow
     val reactionsFlow = MutableStateFlow<ImmutableList<FloatingReaction>>(persistentListOf())

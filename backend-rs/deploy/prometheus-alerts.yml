@@ -51,3 +51,22 @@ groups:
         for: 10m
         labels: {severity: ticket}
         annotations: {summary: "{{ $labels.instance }} cannot wake phones"}
+      - alert: AetherCertificateExpiring
+        # Certbot renews 30 days ahead, so two weeks left means renewal or the deploy hook is broken.
+        expr: aether_tls_certificate_expiry_timestamp_seconds - time() < 14 * 86400
+        for: 1h
+        labels: {severity: page}
+        annotations: {summary: "{{ $labels.instance }}: the TLS certificate expires within two weeks"}
+      - alert: AetherRefusingConnections
+        expr: increase(aether_connections_refused_total[10m]) > 0
+        for: 10m
+        labels: {severity: ticket}
+        annotations: {summary: "{{ $labels.instance }} is at its connection limit ({{ $labels.transport }})"}
+      - alert: AetherPushFailing
+        # More wake-ups fail than arrive: phones that are asleep do not ring.
+        expr: |
+          increase(aether_push_wakeups_total{outcome="failed"}[15m])
+            > ignoring(outcome) increase(aether_push_wakeups_total{outcome="delivered"}[15m])
+        for: 10m
+        labels: {severity: ticket}
+        annotations: {summary: "{{ $labels.instance }} cannot deliver push wake-ups"}

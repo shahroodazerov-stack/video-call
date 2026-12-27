@@ -83,7 +83,7 @@ class GroupEventApplier(
         hlc.observe(stamp)
         val at = event.ts.takeIf { it > 0 }?.let(Instant::ofEpochMilli) ?: receivedAt
         val selfId = self()
-        if (event.type == GroupEvent.Type.CREATED) return applySnapshot(groupId, event, item.senderUser, selfId, at, operationId)
+        if (event.type == GroupEvent.Type.CREATED) return applySnapshot(groupId, event, item.senderUser, selfId, at, operationId, stamp)
         if (event.type == GroupEvent.Type.JOIN_REQUESTED && item.senderUser == selfId) {
             addPolicy.requested(groupId, at)
             return true
@@ -107,7 +107,15 @@ class GroupEventApplier(
     }
 
     @Suppress("LongParameterList") // The snapshot's identity, author and time, each used.
-    private suspend fun applySnapshot(groupId: Ulid, event: GroupEvent, sender: String, selfId: String, at: Instant, id: Ulid): Boolean {
+    private suspend fun applySnapshot(
+        groupId: Ulid,
+        event: GroupEvent,
+        sender: String,
+        selfId: String,
+        at: Instant,
+        id: Ulid,
+        stamp: Long,
+    ): Boolean {
         val listed = GroupEvents.unpackUsers(event.members)
         val roles = listed.mapIndexed { i, user -> user to GroupEvents.roleFromNumber(event.memberRolesList.getOrElse(i) { 0 }) }.toMap()
         val existing = groups.get(groupId)
@@ -162,11 +170,15 @@ class GroupEventApplier(
             communities.upsert(umbrella.copy(announcementChatId = groupId, selfRole = roles[selfId] ?: umbrella.selfRole, updatedAt = at))
         }
         val known = listed.filter { groups.member(groupId, it)?.status == MemberStatus.ACTIVE }.toSet()
-        val rows = listed.filter { it !in known || existing == null }.map {
+        // Joining, or rejoining after being out: whatever roster we still hold missed every change made meanwhile, so the
+        // snapshot replaces it. Anyone it no longer lists must not receive our sender key or our messages.
+        val rows = listed.filter { !alreadyIn || it !in known }.map {
             GroupMemberEntity(groupId, it, roles.getValue(it), MemberStatus.ACTIVE, addedBy = sender, joinedAt = at)
         }
+        val gone = if (alreadyIn) emptyList() else groups.activeMembers(groupId).filter { it.userId !in roles }
         ensureUsers(listed, at)
-        groups.applyMembershipChanges(groupId, rows, at)
+        groups.applyMembershipChanges(groupId, rows + gone.map { it.copy(status = MemberStatus.LEFT, hlc = stamp) }, at)
+        if (gone.isNotEmpty()) distributor.forgetSenders(groupId, gone.map { it.userId })
         // Joining (or being re-added to) a group: every other member needs our sender key.
         if (existing == null || selfId !in known) {
             distributeLater(groupId, listed.filter { it != selfId })

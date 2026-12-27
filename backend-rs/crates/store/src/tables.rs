@@ -40,6 +40,7 @@
 //! | `suspensions` | user[16], or phone_hash[32] of a deleted account | active, until, issued_at of the last action |
 //! | `call_links` | token[16] | call link record |
 //! | `call_links_by_user` | user[16] ‖ ts(created_at)[8] ‖ token[16] | — |
+//! | `history_usage` | user[16] | history bytes held[8] (absent = none) |
 
 use redb::TableDefinition;
 
@@ -87,10 +88,11 @@ pub(crate) enum T {
     Suspensions,
     CallLinks,
     CallLinksByUser,
+    HistoryUsage,
 }
 
 /// Number of tables.
-pub(crate) const COUNT: usize = T::CallLinksByUser as usize + 1;
+pub(crate) const COUNT: usize = T::HistoryUsage as usize + 1;
 
 /// Definitions, in [`T`] order.
 pub(crate) const DEFS: [Def; COUNT] = [
@@ -132,6 +134,7 @@ pub(crate) const DEFS: [Def; COUNT] = [
     TableDefinition::new("suspensions"),
     TableDefinition::new("call_links"),
     TableDefinition::new("call_links_by_user"),
+    TableDefinition::new("history_usage"),
 ];
 
 /// The definition of `t`.

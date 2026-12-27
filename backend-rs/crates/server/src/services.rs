@@ -332,24 +332,55 @@ pub async fn deliver_reports(
     }
 }
 
-/// Deletes expired auth state and mailbox rows every `interval`, a bounded batch at a time.
+/// Rows one sweep batch may delete, and the most batches run back to back per tick.
+const SWEEP_BATCH: usize = 10_000;
+const SWEEP_MAX_BATCHES: usize = 100;
+
+/// Deletes expired auth state and mailbox rows every `interval`, in bounded batches until the backlog is drained.
+/// A full batch means more may be waiting; one batch per tick would fall behind under load and, because the
+/// mailbox is swept last with what is left of the batch, never reach it.
 pub async fn sweep_periodically(store: Store, clock: Clock, interval: Duration) {
     let mut tick = tokio::time::interval(interval);
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     tick.tick().await;
     loop {
         tick.tick().await;
-        let s = store.sweep(clock.now_ms(), 10_000).await;
-        if s.total() > 0 {
-            tracing::debug!(rows = s.total(), "store: swept expired rows");
+        let rows = sweep_backlog(&store, &clock, SWEEP_BATCH).await;
+        if rows > 0 {
+            tracing::debug!(rows, "store: swept expired rows");
         }
     }
+}
+
+/// Sweeps `batch` rows at a time until a batch comes back short; returns the rows deleted.
+async fn sweep_backlog(store: &Store, clock: &Clock, batch: usize) -> u64 {
+    let mut rows = 0;
+    for _ in 0..SWEEP_MAX_BATCHES {
+        let n = store.sweep(clock.now_ms(), batch).await.total();
+        rows += n;
+        if n < batch as u64 {
+            break;
+        }
+    }
+    rows
 }
 
 #[cfg(test)]
 mod tests {
     use super::OtpWebhook;
     use std::time::Duration;
+
+    #[allow(clippy::unwrap_used)]
+    #[tokio::test]
+    async fn a_sweep_backlog_larger_than_one_batch_is_drained() {
+        let clock = aether_core::Clock::manual(1_000_000);
+        let store = aether_store::Store::open_temporary(clock.clone()).unwrap();
+        for i in 0..25u8 {
+            store.put_provisioning(vec![i; 16], vec![1], 2_000_000).await.unwrap();
+        }
+        clock.advance(Duration::from_secs(2000));
+        assert_eq!(super::sweep_backlog(&store, &clock, 10).await, 25);
+    }
 
     #[test]
     fn webhook_go_vector() {

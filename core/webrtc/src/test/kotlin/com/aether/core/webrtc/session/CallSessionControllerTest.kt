@@ -126,6 +126,22 @@ class CallSessionControllerTest {
     }
 
     @Test
+    fun `mute pressed before the media session opens keeps the microphone off`() = callTest {
+        val outgoing = controller(CallDirectionKind.OUTGOING, video = false)
+        outgoing.setMuted(true)
+        outgoing.start()
+        runCurrent()
+        assertFalse(factory.last.micEnabled, "caller muted while dialling")
+
+        val incoming = controller(CallDirectionKind.INCOMING, video = false)
+        incoming.ring(offer())
+        incoming.setMuted(true)
+        incoming.answer(withVideo = false)
+        runCurrent()
+        assertFalse(factory.last.micEnabled, "callee muted while ringing")
+    }
+
+    @Test
     fun `outgoing call offers, rings, connects and hangs up`() = callTest {
         val c = controller(CallDirectionKind.OUTGOING, video = true)
         assertEquals(CallPhase.CALLING, c.state.value.phase)
@@ -403,13 +419,68 @@ class CallSessionControllerTest {
         runCurrent()
     }
 
+    private fun restartOffers() = transport.sent.filter { it.payloadCase == CallSignal.PayloadCase.ICE_RESTART }
+
+    @Test
+    fun `an unanswered ice restart offer is sent again until it is answered`() = callTest {
+        val c = connectOutgoing(video = false)
+        network.handovers.tryEmit(NetworkHandover(0, "wifi", "cellular"))
+        advanceTimeBy(400)
+        assertEquals(1, restartOffers().size)
+        advanceTimeBy(4_000)
+        assertEquals(2, restartOffers().size)
+        assertEquals(restartOffers()[0].iceRestart.sdp, restartOffers()[1].iceRestart.sdp)
+        assertEquals(1, factory.last.log.count { it == "offer(video=false,restart=true)" })
+        c.onSignal(answer("restart-answer"))
+        runCurrent()
+        advanceTimeBy(60_000)
+        assertEquals(2, restartOffers().size)
+        c.hangUp()
+        runCurrent()
+    }
+
+    @Test
+    fun `ice is restarted again while the connection stays lost`() = callTest {
+        val c = connectOutgoing(video = false)
+        factory.last.events.tryEmit(PeerEvent.IceState(IceLinkState.FAILED))
+        runCurrent()
+        assertEquals(1, network.linkLost)
+        c.onSignal(answer("restart-answer"))
+        advanceTimeBy(8_100)
+        assertEquals(2, network.linkLost)
+        assertEquals(2, factory.last.log.count { it == "offer(video=false,restart=true)" })
+        c.onSignal(answer("restart-answer-2"))
+        factory.last.events.tryEmit(PeerEvent.IceState(IceLinkState.CONNECTED))
+        advanceTimeBy(60_000)
+        assertEquals(2, factory.last.log.count { it == "offer(video=false,restart=true)" })
+        assertEquals(CallPhase.CONNECTED, c.state.value.phase)
+        c.hangUp()
+        runCurrent()
+    }
+
+    @Test
+    fun `a network change while the other phone rings restarts ice once it is answered`() = callTest {
+        val c = controller(CallDirectionKind.OUTGOING, video = false)
+        c.start()
+        runCurrent()
+        network.handovers.tryEmit(NetworkHandover(0, "wifi", "cellular"))
+        advanceTimeBy(400)
+        assertTrue(restartOffers().isEmpty())
+        c.onSignal(answer())
+        runCurrent()
+        assertEquals(1, restartOffers().size)
+        assertTrue("remoteAnswer(remote-answer)" in factory.last.log)
+        c.hangUp()
+        runCurrent()
+    }
+
     @Test
     fun `prolonged ice loss ends the call as failed`() = callTest {
         val c = connectOutgoing(video = false)
         factory.last.events.tryEmit(PeerEvent.IceState(IceLinkState.DISCONNECTED))
         runCurrent()
         assertEquals(CallPhase.RECONNECTING, c.state.value.phase)
-        advanceTimeBy(30_001)
+        advanceTimeBy(60_001)
         assertEquals(CallEndReason.FAILED, c.state.value.endReason)
     }
 
@@ -498,6 +569,37 @@ class CallSessionControllerTest {
         assertTrue(factory.last.cameraOn)
         assertTrue(c.state.value.videoCall)
         assertNull(c.state.value.incomingVideoRequest)
+        c.hangUp()
+        runCurrent()
+    }
+
+    @Test
+    fun `turning a voice call into video moves the sound to the speaker`() = callTest {
+        val c = connectOutgoing(video = false)
+        assertEquals(AudioRoute.EARPIECE, c.state.value.audioRoute)
+        c.onSignal(offer("upgrade-offer", video = true))
+        runCurrent()
+        c.acceptVideoUpgrade()
+        runCurrent()
+        assertEquals(AudioRoute.SPEAKER, c.state.value.audioRoute)
+        c.hangUp()
+        runCurrent()
+    }
+
+    @Test
+    fun `unplugging the headset of a video call goes to the speaker`() = callTest {
+        val c = connectOutgoing(video = true)
+        audio.state.value = audio.state.value.copy(
+            available = persistentListOf(AudioRoute.BLUETOOTH, AudioRoute.EARPIECE, AudioRoute.SPEAKER),
+        )
+        runCurrent()
+        // What AudioSwitch reports when the headset goes away: it falls back to the earpiece.
+        audio.state.value = audio.state.value.copy(
+            selected = AudioRoute.EARPIECE,
+            available = persistentListOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER),
+        )
+        runCurrent()
+        assertEquals(AudioRoute.SPEAKER, c.state.value.audioRoute)
         c.hangUp()
         runCurrent()
     }

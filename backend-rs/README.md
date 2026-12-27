@@ -29,12 +29,30 @@ thousands of random inputs and mutations of valid ones, with fixed seeds so fail
 install -m 0755 target/release/aether-server /usr/local/bin/
 install -m 0644 deploy/aether-server.service /etc/systemd/system/
 install -m 0644 deploy/sysctl.d/90-aether.conf /etc/sysctl.d/ && sysctl --system
-install -d -m 0700 /etc/aether && install -m 0600 /dev/null /etc/aether/aether.env
+groupadd --system aether-tls
+install -m 0755 deploy/certbot-deploy-hook.sh /etc/letsencrypt/renewal-hooks/deploy/aether
+certbot certonly --standalone --key-type ecdsa --reuse-key -d chat.example.com
+RENEWED_LINEAGE=/etc/letsencrypt/live/chat.example.com /etc/letsencrypt/renewal-hooks/deploy/aether
+install -d -m 0700 /etc/aether && install -m 0600 deploy/aether.env.example /etc/aether/aether.env   # then edit it
 systemctl daemon-reload && systemctl enable --now aether-server
 ```
 
 The unit runs as a dynamic user in a read-only sandbox, pins the runtime to two physical cores, caps memory at
 4 GiB and keeps state in `/var/lib/aether`.
+
+### Certificates
+
+The unit's dynamic user cannot read `/etc/letsencrypt`, so `deploy/certbot-deploy-hook.sh` copies each renewed
+certificate to `/var/lib/aether-tls`, readable by the `aether-tls` group. The gateway reads the files again every
+minute and new handshakes use the new certificate; nothing restarts and calls stay up. A pair that does not load is
+logged (`tls: cannot reload the certificate`) and the old one stays in use, so watch the expiry alert. `--reuse-key`
+keeps the public key, which apps that pin it depend on.
+
+### Checking that it is up
+
+`GET /healthz` answers while the process serves requests; `GET /readyz` also fails when the database writer is backed
+up. Probe `/readyz` from **another machine** (an uptime service or Prometheus' blackbox exporter): the alerts below
+read the metrics listener, which keeps answering if the public port is firewalled or the address is wrong.
 
 ### Ports
 
@@ -95,7 +113,7 @@ Gateway-only knobs:
 | `AETHER_DB_COMPACT_MIN_FREE_MIB` | 64 | redb reuses freed pages but never shrinks its file, so a drained burst of offline messages would leave the file at its high-water mark. At startup, if at least this many MiB of the file are free pages and they are a quarter of it, the store is compacted before the listeners open (pages moved to the front, the tail truncated; logged as `store: compacted` with the bytes reclaimed and the time taken). A failed compaction is logged and the server starts with the file as it was. 0 never compacts. |
 | `AETHER_SMS_PER_NETWORK_HOURLY`, `AETHER_SMS_HOURLY` | 10, 1000 | SMS spend limits for verification codes sent through `AETHER_OTP_WEBHOOK_URL`: per client network (IPv4 address or IPv6 /64) and for the whole gateway, per hour (token buckets). Over a limit `phone/start` answers 429 `rate_limited` with `Retry-After`; nothing is sent. Loopback peers (a reverse proxy on the same host) count only against the gateway limit. The per-number 30 s limit still applies. |
 | `AETHER_PREKEY_FETCH_PER_TARGET_HOURLY`, `AETHER_PREKEY_FETCH_HOURLY` | 20, 600 | Pre-key bundle fetches (`GET /v1/keys/{user}/{device}`) an account may make per hour of one other user, and of anyone (token buckets). Every fetch consumes a one-time pre-key, so without the cap one account could drain a user's supply and push every new session onto the signed pre-key. Over a limit the fetch answers 429 `rate_limited` with `Retry-After`, consumes nothing, and the app waits that long before asking again. Fetching one's own devices is free. |
-| `AETHER_MEDIA_QUOTA_MIB`, `AETHER_BACKUP_QUOTA_MIB` | 4096, 2048 | Per-account storage quotas: declared bytes of unexpired media uploads (uploads expire after 30 days, and an hourly pass deletes the expired ones and their chunk files, logged as `media: removed expired uploads`) and bytes of backup objects (a replaced object's old size does not count; `DELETE /v1/backup/objects/{name}` frees space, and the app deletes the chunks and manifests of all but its two newest backup generations after each backup). Past either, the upload or `PUT` gets 413 `quota_exceeded` before anything is kept. 0 disables either. With the mailbox quota and `AETHER_DB_MIN_FREE_MIB`, no single account can fill the disk. |
+| `AETHER_MEDIA_QUOTA_MIB`, `AETHER_BACKUP_QUOTA_MIB` | 4096, 2048 | Per-account storage quotas: declared bytes of unexpired media uploads (uploads expire after 30 days, and an hourly pass deletes the expired ones and their chunk files, logged as `media: removed expired uploads`) and bytes of backup objects (a replaced object's old size does not count; `DELETE /v1/backup/objects/{name}` frees space, and the app deletes the chunks and manifests of all but its two newest backup generations after each backup). Past either, the upload or `PUT` gets 413 `quota_exceeded` before anything is kept. 0 disables either. With the mailbox quota and `AETHER_DB_MIN_FREE_MIB`, no single account can fill the disk. History-transfer chunks are also capped at 1 GiB per account (they expire after 24 h); past it the chunk `PUT` gets 413 `quota_exceeded`. |
 | `AETHER_METRICS_ADDR` | (off) | Plain-HTTP `GET /metrics` (Prometheus text), e.g. `127.0.0.1:9464`. No authentication: keep it on loopback or a VPN. |
 | `AETHER_LOG` | `info` | A level, or per-crate filters such as `warn,aether_relay=debug`. |
 
@@ -169,6 +187,7 @@ With `AETHER_METRICS_ADDR` set, `GET /metrics` serves, from counters the service
 atomic loads and two `/proc` reads):
 
 - the process: RSS, peak RSS, CPU seconds and threads;
+- the expiry time of the served TLS certificate;
 - connections per transport (open, accepted, refused at the limit, failed TLS handshakes), running relay sessions and
   frames refused by the send budget;
 - storage: commits, operations, writer queue depth, file size, envelopes refused by the mailbox quota, low-space and
@@ -182,6 +201,7 @@ atomic loads and two `/proc` reads):
 itself.
 
 Worth alerting on:
+- `aether_tls_certificate_expiry_timestamp_seconds` less than two weeks away (renewal is broken);
 - `aether_store_queue_depth` staying above a few thousand (disk too slow; `/readyz` fails at 50 000);
 - `time() - aether_backup_last_success_timestamp_seconds` above twice the interval;
 - `process_resident_memory_bytes` nearing the unit's `MemoryHigh`;

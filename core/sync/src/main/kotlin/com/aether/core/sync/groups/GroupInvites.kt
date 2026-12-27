@@ -179,14 +179,17 @@ class GroupInviteRepository(
         repository.background("admit") { afterAdmission(groupId, userId) }
     }
 
-    /** Declines a pending request; the requester is not notified (and may ask again with a valid link). */
+    /**
+     * Declines a pending request; the requester is not notified. They may ask again with a valid link, but the request
+     * waits for approval from then on.
+     */
     suspend fun decline(groupId: Ulid, userId: String) {
         repository.requirePermission(groupId, GroupAction.APPROVE_JOIN_REQUESTS)
         val at = now()
         transaction {
             val pending = groups.member(groupId, userId)?.takeIf { it.status == MemberStatus.PENDING_APPROVAL }
                 ?: throw GroupException.NotFound()
-            groups.applyMembershipChanges(groupId, listOf(pending.copy(status = MemberStatus.LEFT)), at)
+            groups.applyMembershipChanges(groupId, listOf(pending.copy(status = MemberStatus.REMOVED)), at)
         }
     }
 
@@ -201,7 +204,9 @@ class GroupInviteRepository(
         }
         val requester = context.sender
         if (!mayAdmit(context, requester)) return false
-        if (context.group.joinApprovalRequired) {
+        // Someone who was removed does not walk back in with a link they kept: an approver has to let them.
+        val removed = groups.member(context.groupId, requester)?.status == MemberStatus.REMOVED
+        if (context.group.joinApprovalRequired || removed) {
             if (!recordPending(context, requester, event.title)) return false
             forwardToStaff(context, requester, event.title)
             return true

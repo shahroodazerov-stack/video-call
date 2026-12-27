@@ -619,6 +619,33 @@ fn port_range(v: &str) -> Result<RangeInclusive<u16>, String> {
 }
 
 #[cfg(test)]
+mod example_tests {
+    #![allow(clippy::unwrap_used)]
+
+    /// `deploy/aether.env.example` with its blanks filled in is a configuration the gateway starts with.
+    #[test]
+    fn the_example_environment_file_loads() {
+        let secret = aether_core::b64::encode(&[7; 32]);
+        let vars: std::collections::HashMap<&str, &str> = include_str!("../../../deploy/aether.env.example")
+            .lines()
+            .filter(|l| !l.starts_with('#'))
+            .filter_map(|l| l.split_once('='))
+            .collect();
+        let cfg = super::load_from(|k| match vars.get(k).copied() {
+            Some("") if k == "AETHER_ANDROID_PACKAGES" => "app.example".into(),
+            Some("") if k == "AETHER_ANDROID_CERT_SHA256" => "AB".repeat(32),
+            Some("") if k == "AETHER_OTP_WEBHOOK_URL" => "http://127.0.0.1:8080/otp".into(),
+            Some("") if k == "AETHER_TURN_EXTERNAL_IP" => "203.0.113.1".into(),
+            Some("") => secret.clone(),
+            v => v.unwrap_or_default().into(),
+        })
+        .unwrap();
+        assert_eq!(cfg.http_addr.port(), 443);
+        assert!(cfg.tls_cert.is_some() && cfg.metrics_addr.unwrap().ip().is_loopback());
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use std::collections::HashMap;

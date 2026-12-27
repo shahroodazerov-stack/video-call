@@ -64,6 +64,28 @@ class GroupInvitesTest {
     }
 
     @Test
+    fun `a removed member cannot walk back in with the link, only through approval`() = runBlocking<Unit> {
+        val id = newGroup()
+        val invite = alice.invites.resetLink(id)
+        alice.groups.removeMember(id, carol.userId)
+        net.deliverAll()
+
+        carol.invites.requestToJoin(invite)
+        net.deliverAll()
+        assertEquals(MemberStatus.PENDING_APPROVAL, alice.db.groupDao().member(id, carol.userId)?.status)
+        assertEquals(MemberStatus.REMOVED, carol.db.groupDao().member(id, carol.userId)?.status)
+
+        alice.invites.decline(id, carol.userId)
+        carol.invites.requestToJoin(invite)
+        net.deliverAll()
+        assertEquals(MemberStatus.PENDING_APPROVAL, alice.db.groupDao().member(id, carol.userId)?.status)
+
+        alice.invites.approve(id, carol.userId)
+        net.deliverAll()
+        assertEquals(MemberStatus.ACTIVE, carol.db.groupDao().member(id, carol.userId)?.status)
+    }
+
+    @Test
     fun `who may add me to groups is respected, and an invite I used always works`() = runBlocking<Unit> {
         val tablet = net.device("dave-tablet", userId = dave.userId, deviceId = 2)
         dave.groupAdds = AudienceRule.MyContacts

@@ -42,6 +42,7 @@ import com.aether.app.platform.share.SharedContent
 import com.aether.app.ui.AppAccessibility
 import com.aether.app.ui.AppLockScreen
 import com.aether.app.ui.NotificationPermissionPrompt
+import com.aether.app.ui.ProvideSafeUriHandler
 import com.aether.core.common.id.Ulid
 import com.aether.core.common.navigation.AetherDestination
 import com.aether.core.common.navigation.AetherLinks
@@ -126,7 +127,7 @@ class MainActivity :
             val current by theme.collectAsState()
             current?.let { preferences ->
                 AetherTheme(preferences) {
-                    AppAccessibility(accessibilityPreferences) { LockedContent() }
+                    AppAccessibility(accessibilityPreferences) { ProvideSafeUriHandler { LockedContent() } }
                 }
             }
         }

@@ -1089,3 +1089,25 @@ async fn a_stored_receipt_is_deleted_once_acknowledged() {
     ack(&mut a, &[f.mailbox_id]).await;
     assert!(e.store.pending(alice, 1, 0, soon(), 10).unwrap().is_empty());
 }
+
+#[tokio::test]
+async fn an_offer_pushes_a_phone_whose_connection_only_looks_alive() {
+    let e = env();
+    let w = Arc::new(RecordingWaker::default());
+    e.relay.set_waker(w.clone());
+    let alice = user(&e, 1, 1).await;
+    let bob = user(&e, 2, 1).await;
+    e.store.set_push_endpoint(bob, 1, fcm()).await.unwrap();
+    let (_b, _) = connect(&e, p(bob, 1)).await;
+    let (mut a, _) = connect(&e, p(alice, 1)).await;
+    w.log.lock().unwrap().clear();
+    let offer = call_signal::Payload::Offer(call_signal::SdpOffer { sdp: "v=0".into(), ..Default::default() });
+    a.request(client_frame::Body::Call(wire::CallSignal {
+        call_id: Bytes::from_static(b"call-2"),
+        to_user: Bytes::copy_from_slice(&bob.0),
+        payload: Some(offer),
+        ..Default::default()
+    }))
+    .await;
+    assert_eq!(wakes(&w), 1);
+}
