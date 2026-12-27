@@ -35,6 +35,8 @@ import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.PanTool
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.SpatialAudioOff
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -42,6 +44,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -69,6 +72,7 @@ import com.aether.core.designsystem.avatar.AvatarUiModel
 import com.aether.core.designsystem.icon.AetherIcon
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.designsystem.wallpaper.AetherMeshGradient
+import com.aether.core.webrtc.audio.AudioRoute
 import com.aether.core.webrtc.group.CallInteraction
 import com.aether.core.webrtc.group.GroupCallPhase
 import com.aether.core.webrtc.group.GroupCallState
@@ -78,6 +82,8 @@ import com.aether.feature.calls.active.CallMeshColors
 import com.aether.feature.calls.active.CaptionsOverlay
 import com.aether.feature.calls.active.StopSharingPill
 import com.aether.feature.calls.active.ToolChip
+import com.aether.feature.calls.active.routeGlyph
+import com.aether.feature.calls.active.routeLabel
 import com.aether.feature.calls.ui.CallColors
 import com.aether.feature.calls.ui.CallControlButton
 import com.aether.feature.calls.ui.CallControlPill
@@ -91,6 +97,8 @@ data class GroupCallActions(
     val onToggleCamera: () -> Unit = {},
     val onShareScreen: () -> Unit = {},
     val onStopSharing: () -> Unit = {},
+    val onSelectRoute: (AudioRoute) -> Unit = {},
+    val onFlipCamera: () -> Unit = {},
     val onLeave: () -> Unit = {},
     val onMode: (GroupLayoutMode) -> Unit = {},
     val onTogglePin: (String) -> Unit = {},
@@ -436,6 +444,14 @@ private fun GroupControls(model: GroupCallUiModel, actions: GroupCallActions) {
                 onClick = actions.onToggleMic,
                 modifier = Modifier.testTag(GroupCallTestTags.MIC),
             )
+            GroupRouteButton(model, actions)
+            if (model.cameraOn) {
+                CallControlButton(
+                    glyph = CallGlyph.Aether(AetherIcon.FlipCamera),
+                    label = stringResource(R.string.call_action_flip_camera),
+                    onClick = actions.onFlipCamera,
+                )
+            }
             CallControlButton(
                 glyph = CallGlyph.Aether(if (model.cameraOn) AetherIcon.VideoOn else AetherIcon.VideoOff),
                 label = stringResource(R.string.group_call_camera),
@@ -458,6 +474,43 @@ private fun GroupControls(model: GroupCallUiModel, actions: GroupCallActions) {
                 onClick = actions.onLeave,
                 modifier = Modifier.testTag(GroupCallTestTags.LEAVE),
             )
+        }
+    }
+}
+
+/** Speaker on and off; with a headset connected, a menu of every output, as on the 1:1 screen. */
+@Composable
+private fun GroupRouteButton(model: GroupCallUiModel, actions: GroupCallActions) {
+    val routes = model.audioRoutes
+    if (routes.isEmpty()) return
+    if (routes.none { it == AudioRoute.BLUETOOTH || it == AudioRoute.WIRED_HEADSET }) {
+        val speaker = model.audioRoute == AudioRoute.SPEAKER
+        CallControlButton(
+            glyph = CallGlyph.Aether(AetherIcon.Speaker),
+            label = stringResource(R.string.call_action_speaker),
+            checked = speaker,
+            onClick = { actions.onSelectRoute(if (speaker) AudioRoute.EARPIECE else AudioRoute.SPEAKER) },
+        )
+        return
+    }
+    var open by remember { mutableStateOf(false) }
+    Box {
+        CallControlButton(
+            glyph = routeGlyph(model.audioRoute ?: AudioRoute.EARPIECE),
+            label = stringResource(R.string.call_action_audio_route),
+            onClick = { open = true },
+        )
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            routes.forEach { route ->
+                DropdownMenuItem(
+                    text = { Text(stringResource(routeLabel(route))) },
+                    leadingIcon = { CallGlyphIcon(routeGlyph(route), tint = AetherTheme.colors.ink) },
+                    onClick = {
+                        open = false
+                        actions.onSelectRoute(route)
+                    },
+                )
+            }
         }
     }
 }

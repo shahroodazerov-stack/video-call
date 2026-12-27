@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.aether.core.common.time.Clock
+import com.aether.core.webrtc.audio.AudioRoute
 import com.aether.core.webrtc.group.CallRoom
 import com.aether.core.webrtc.group.FloatingReaction
 import com.aether.core.webrtc.group.GroupCallPhase
@@ -72,6 +73,9 @@ data class GroupCallUiModel(
     val participantCount: Int = 0,
     val micMuted: Boolean = false,
     val cameraOn: Boolean = false,
+    val frontCamera: Boolean = true,
+    val audioRoute: AudioRoute? = null,
+    val audioRoutes: ImmutableList<AudioRoute> = persistentListOf(),
     val screenSharing: Boolean = false,
     val spatialAudio: Boolean = false,
     /** Headphones are connected, so the spatial toggle is offered (Phase 156). */
@@ -163,6 +167,9 @@ class GroupCallViewModel @Inject constructor(
 
     fun toggleMic() = engine.setMicEnabled(state.value.micMuted)
     fun toggleCamera() = engine.setCameraEnabled(!state.value.cameraOn)
+    fun selectRoute(route: AudioRoute) = engine.selectAudioRoute(route)
+    fun flipCamera() = engine.switchCamera()
+
     fun toggleSaver() {
         saver.value = !saver.value
         engine.setAudioOnlySaver(saver.value)
@@ -232,6 +239,9 @@ class GroupCallViewModel @Inject constructor(
             participantCount = call.participants.size,
             micMuted = call.micMuted,
             cameraOn = call.cameraOn,
+            frontCamera = call.frontCamera,
+            audioRoute = call.audioRoute,
+            audioRoutes = call.audioRoutes,
             screenSharing = call.screenSharing,
             spatialAudio = call.spatialAudio,
             spatialAvailable = spatialAvailable,

@@ -2,6 +2,7 @@ package com.aether.core.webrtc.group
 
 import com.aether.core.common.navigation.CallLink
 import com.aether.core.common.toHex
+import com.aether.core.webrtc.audio.AudioRoute
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.flow.StateFlow
@@ -105,6 +106,10 @@ data class GroupCallState(
     val screenSharing: Boolean = false,
     /** Binaural placement of speakers (Phase 156; headphones only). */
     val spatialAudio: Boolean = false,
+    /** Where the room's sound plays; `null` until the audio devices are known. */
+    val audioRoute: AudioRoute? = null,
+    val audioRoutes: ImmutableList<AudioRoute> = persistentListOf(),
+    val frontCamera: Boolean = true,
     val error: String? = null,
     val title: String = "",
     val room: CallRoom? = null,
