@@ -75,6 +75,24 @@ class GroupProtocolSuiteTest {
         assertTrue(carol.failures().none { it.startsWith("DECRYPT_") })
     }
 
+    @Test
+    fun `a re-added member drops whoever left the group while they were out`() = runBlocking<Unit> {
+        val id = groupOfThree()
+        alice.groups.removeMember(id, carol.userId)
+        net.deliverAll()
+        alice.groups.removeMember(id, bob.userId)
+        net.deliverAll()
+        alice.groups.addMembers(id, listOf(carol.userId))
+        net.deliverAll()
+
+        assertEquals(setOf(alice.userId, carol.userId), carol.db.groupDao().activeMembers(id).map { it.userId }.toSet())
+        assertEquals(listOf(alice.userId), carol.groups.recipients(id))
+        carol.sendGroupText(id, "after")
+        net.deliverAll()
+        assertTrue(bob.texts(id).none { it == "after" })
+        assertEquals(listOf("after"), alice.texts(id).filter { it == "after" })
+    }
+
     private suspend fun Device.notices(groupId: Ulid): List<MessageEntity> = db.messageDao().observeLatest(groupId, 500).first()
         .map { it.message }.filter { it.type == MessageType.SYSTEM }.sortedBy { it.id }
 
