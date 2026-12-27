@@ -1,0 +1,90 @@
+import random
+import unittest
+from link import Link, NS
+from verify import audit, DIGEST, C
+
+
+class Scheduler(unittest.TestCase):
+    def setUp(self):
+        self.link = Link(1, 'up')
+        self.events = []
+
+    def emit(self, e, cause, now):
+        self.events.append((e, cause, now))
+
+    def test_blackout(self):
+        for t in (32, 42, 43, 50):
+            self.link.offer(t * NS, 420, t, self.emit)
+        self.link.advance(60 * NS, self.emit)
+        self.assertEqual(self.link.totals['service_ns'], 13 * NS)
+        self.assertEqual(self.link.used, 0)
+        self.assertEqual(len(self.events), 4)
+        self.assertFalse(any(c == 'delivered' for _, c, _ in self.events))
+        self.link.offer(60 * NS, 400, 1, self.emit)
+        self.assertEqual(self.link.queue[0]['end'], 70 * NS)
+
+    def test_capacity(self):
+        self.link.offer(0, 4096, 1, self.emit)
+        self.link.offer(NS, 20, 2, self.emit)
+        self.assertEqual(self.link.totals['overflow'], 20)
+        self.link.cancel(NS, self.emit)
+        self.assertEqual(self.link.totals['cancelled'], 4096)
+
+    def test_aggregate(self):
+        for d in ('up', 'down'):
+            link = Link(42, d, 'Clean320')
+            for size in (400, 1200):
+                link.offer(7 * NS, size, d, self.emit)
+            self.assertEqual([e['end'] for e in link.queue], [17 * NS, 47 * NS])
+            link.advance(49_499_999_999, self.emit)
+            self.assertEqual(link.totals['delivered'], 400)
+            link.advance(49_500_000_000, self.emit)
+            self.assertEqual(link.totals['delivered'], 1600)
+
+    def test_seed(self):
+        for d in ('up', 'down'):
+            link = Link(32001, d)
+            oracle = random.Random('32001/' + d)
+            for i in range(10000):
+                t = i * 60 * NS
+                link.offer(t, 40, i, self.emit)
+                link.advance(t + 4 * NS, self.emit)
+                self.assertEqual(self.events[-1][1] == 'random', oracle.random() < .25)
+            self.assertTrue(.23 < link.totals['random'] / 400000 < .27)
+
+
+def fixture():
+    runs = []
+    for i in range(8):
+        items = []
+        for j in range(32):
+            lang = ('en', 'fa', 'checkin')[min(2, j // 12)]
+            send = (j * 60 + C['offset_s'][(j // 2 + i) % 4]) * 1000
+            items.append(dict(id=str(i * 32 + j), sender='AB'[j % 2], recipient='BA'[j % 2],
+                              expected='a'*64, visible='a'*64, reopened='a'*64, copies=1,
+                              recipient_receipt=True, send_ms=send, commit_ms=send+1,
+                              shown_ms=send+2, receipt_ms=send+3,
+                              codepoints=(32, 64, 100)[j // 4 % 3], **{'class': lang}))
+        runs.append(dict(items=items, seed=32001+i%4, role='AB'[i//4], draw_ms=10, complete=True,
+                         candidate='b'*40, profile='S320', endpoints=['emulator']*2,
+                         gates=dict.fromkeys(C['gates'], True), end_ms=2000000,
+                         up_serialized_bits=32, down_serialized_bits=32))
+    return dict(candidate='b'*40, base=C['base'], contract=DIGEST, freeze_ms=1, runs=runs)
+
+
+class Evidence(unittest.TestCase):
+    def test_denominator(self):
+        self.assertEqual(len(audit(fixture(), 'b'*40)), 8)
+
+    def test_invalid(self):
+        for mutate in (lambda r: r.update(up_serialized_bits=640001),
+                       lambda r: r['items'][0].update(receipt_ms=None),
+                       lambda r: r['items'][1].update(id='0'),
+                       lambda r: r.update(endpoints=['physical']*2),
+                       lambda r: r.update(seed=17),
+                       lambda r: r['items'].pop(),
+                       lambda r: r['gates'].update(calibration=False)):
+            data = fixture()
+            mutate(data['runs'][0])
+            with self.assertRaises(ValueError):
+                audit(data, 'b'*40)
