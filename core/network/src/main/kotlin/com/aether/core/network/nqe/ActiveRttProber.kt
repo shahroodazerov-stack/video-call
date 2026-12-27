@@ -6,6 +6,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -47,10 +51,16 @@ class ActiveRttProber(
         return rtt
     }
 
-    fun start(scope: CoroutineScope): Job = scope.launch {
-        while (isActive) {
-            if (estimator.needsRttProbe()) probeOnce()
-            delay(intervalMillis)
+    /**
+     * Probes while [foreground] is true. A cached process nobody is looking at must not wake the radio every
+     * [intervalMillis]; traffic it does carry still yields passive samples.
+     */
+    fun start(scope: CoroutineScope, foreground: Flow<Boolean> = flowOf(true)): Job = scope.launch {
+        foreground.distinctUntilChanged().collectLatest { visible ->
+            while (visible && isActive) {
+                if (estimator.needsRttProbe()) probeOnce()
+                delay(intervalMillis)
+            }
         }
     }
 

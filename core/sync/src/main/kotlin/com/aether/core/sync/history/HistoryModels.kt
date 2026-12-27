@@ -14,6 +14,7 @@ import com.aether.core.database.model.GroupRole
 import com.aether.core.database.model.MemberStatus
 import com.aether.core.database.model.MessageStatus
 import com.aether.core.database.model.MessageType
+import com.aether.core.database.model.SystemEvent
 import java.time.Instant
 import kotlinx.serialization.Serializable
 
@@ -117,6 +118,16 @@ internal class HistoryMessage(
     val editedAt: Long? = null,
     val editVersion: Int = 0,
     val hlc: Long = 0,
+    val threadRootId: String? = null,
+    val threadReplyCount: Int = 0,
+    val lastThreadReplyAt: Long? = null,
+    val forwardCount: Int = 0,
+    val mentionsEveryone: Boolean = false,
+    val revokedByAdmin: Boolean = false,
+    val systemEvent: String? = null,
+    val systemValue: Long? = null,
+    val systemArgs: String? = null,
+    val content: HistoryContent = HistoryContent(),
 ) {
     fun toEntity() = MessageEntity(
         id = Ulid.parse(id),
@@ -133,10 +144,19 @@ internal class HistoryMessage(
         editedAt = editedAt?.let(Instant::ofEpochMilli),
         editVersion = editVersion,
         hlc = hlc,
+        threadRootId = threadRootId?.let(Ulid::parse),
+        threadReplyCount = threadReplyCount,
+        lastThreadReplyAt = lastThreadReplyAt?.let(Instant::ofEpochMilli),
+        forwardCount = forwardCount,
+        mentionsEveryone = mentionsEveryone,
+        revokedByAdmin = revokedByAdmin,
+        systemEvent = systemEvent?.let(SystemEvent::valueOf) ?: SystemEvent.NONE,
+        systemValue = systemValue,
+        systemArgs = systemArgs,
     )
 
     companion object {
-        fun of(m: MessageEntity) = HistoryMessage(
+        fun of(m: MessageEntity, content: HistoryContent = HistoryContent()) = HistoryMessage(
             m.id.toString(),
             m.chatId.toString(),
             m.senderUserId,
@@ -151,6 +171,16 @@ internal class HistoryMessage(
             m.editedAt?.toEpochMilli(),
             m.editVersion,
             m.hlc,
+            m.threadRootId?.toString(),
+            m.threadReplyCount,
+            m.lastThreadReplyAt?.toEpochMilli(),
+            m.forwardCount,
+            m.mentionsEveryone,
+            m.revokedByAdmin,
+            m.systemEvent.name,
+            m.systemValue,
+            m.systemArgs,
+            content,
         )
     }
 }

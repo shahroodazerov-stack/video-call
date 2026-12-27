@@ -11,7 +11,8 @@ import javax.inject.Singleton
  * Directory layout for media work files (all app-private, never exported):
  *  - `files/media/outgoing`  transcoded uploads, kept until the upload completes (survives cache eviction)
  *  - `cache/media/chunks`    decrypted/encrypted chunk cache for streaming (LRU-capped, Phase 126)
- *  - `cache/media/downloads` fully downloaded plaintext files (LRU-capped)
+ *  - `files/media/downloads` fully downloaded plaintext files (LRU-capped). Not in the cache directory: Android empties
+ *                            that when storage runs low, and the server only keeps a copy for a few weeks
  *  - `files/media/models`    on-demand models (speech recognition)
  *  - `files/media/upload-sessions` tus upload URLs of unfinished uploads (resume across process death)
  */
@@ -36,7 +37,7 @@ class MediaWorkspace private constructor(roots: Lazy<Roots>) {
 
     val outgoingDir: File get() = dir(filesRoot, "outgoing")
     val chunkCacheDir: File get() = dir(cacheRoot, "chunks")
-    val downloadsDir: File get() = dir(cacheRoot, "downloads")
+    val downloadsDir: File get() = dir(filesRoot, "downloads")
     val modelsDir: File get() = dir(filesRoot, "models")
     val stickersDir: File get() = dir(filesRoot, "stickers")
     val gifCacheDir: File get() = dir(cacheRoot, "gifs")

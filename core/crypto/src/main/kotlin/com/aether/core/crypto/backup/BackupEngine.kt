@@ -181,22 +181,32 @@ class BackupEngine(
         var uploaded = 0
         var reused = 0
         var uploadedBytes = 0L
+        // Ciphertext hashes of the chunks already stored, by object name. A manifest must name what is stored:
+        // compressing the same plaintext again need not give the same bytes after a zstd upgrade.
+        val stored = HashMap<String, ByteArray>()
+        ownManifests(keys).forEach { (_, manifest) ->
+            manifest.streams.forEach { s -> s.chunks.forEach { stored[BackupFormat.chunkName(it.id)] = it.cipherSha256 } }
+        }
         val streams = source.streams().map { stream ->
             val refs = mutableListOf<ChunkRef>()
             var total = 0L
             stream.open().use { input ->
                 chunker.split(input) { plaintext ->
                     val id = BackupFormat.chunkId(keys, plaintext)
-                    val ciphertext = BackupFormat.encryptChunk(keys, id, Zstd.compress(plaintext, BackupFormat.ZSTD_LEVEL))
                     val name = BackupFormat.chunkName(id)
-                    if (blobStore.exists(name)) {
+                    var cipherSha256 = if (blobStore.exists(name)) stored[name] ?: storedHash(keys, id, name) else null
+                    if (cipherSha256 != null) {
                         reused++
                     } else {
+                        val compressed = Zstd.compress(plaintext, BackupFormat.ZSTD_LEVEL)
+                        val ciphertext = BackupFormat.encryptChunk(keys, id, compressed)
                         blobStore.put(name, ciphertext)
                         uploaded++
                         uploadedBytes += ciphertext.size
+                        cipherSha256 = Sha.sha256(ciphertext)
                     }
-                    refs += ChunkRef(id, plaintext.size, Sha.sha256(ciphertext))
+                    stored[name] = cipherSha256
+                    refs += ChunkRef(id, plaintext.size, cipherSha256)
                     total += plaintext.size
                     wipeAll(plaintext)
                 }
@@ -239,18 +249,7 @@ class BackupEngine(
      * manifest pointing at a missing chunk. A read failure aborts before anything is deleted.
      */
     suspend fun prune(keys: BackupKeys, current: ByteArray, retain: Int = retainedGenerations): PruneResult = withContext(dispatchers.io) {
-        val generations = blobStore.list(BackupFormat.MANIFEST_PREFIX).mapNotNull { name ->
-            val hex = name.removePrefix(BackupFormat.MANIFEST_PREFIX)
-            if (!BACKUP_ID.matches(hex)) return@mapNotNull null
-            val blob = try {
-                blobStore.get(name)
-            } catch (e: FileNotFoundException) {
-                SafeLogger.w(TAG, e) { "manifest vanished while pruning" }
-                return@mapNotNull null
-            }
-            val id = hex.hexToBytes()
-            BackupFormat.openOwnManifest(keys, id, blob)?.let { name to it }
-        }
+        val generations = ownManifests(keys)
         val ordered = generations.sortedWith(
             compareByDescending<Pair<String, BackupManifest>> { it.second.backupId.contentEquals(current) }
                 .thenByDescending { it.second.sequence }
@@ -264,6 +263,36 @@ class BackupEngine(
         retired.forEach { (name, _) -> blobStore.delete(name) }
         garbage.forEach { blobStore.delete(it) }
         PruneResult(retired.size, garbage.size)
+    }
+
+    /** The manifests of this key, by object name. */
+    private suspend fun ownManifests(keys: BackupKeys): List<Pair<String, BackupManifest>> =
+        blobStore.list(BackupFormat.MANIFEST_PREFIX).mapNotNull { name ->
+            val hex = name.removePrefix(BackupFormat.MANIFEST_PREFIX)
+            if (!BACKUP_ID.matches(hex)) return@mapNotNull null
+            val blob = try {
+                blobStore.get(name)
+            } catch (e: FileNotFoundException) {
+                SafeLogger.w(TAG, e) { "manifest vanished while reading" }
+                return@mapNotNull null
+            }
+            BackupFormat.openOwnManifest(keys, hex.hexToBytes(), blob)?.let { name to it }
+        }
+
+    /**
+     * The hash of a stored chunk no manifest names (left by an interrupted backup), or null if it is gone or does not
+     * open, in which case it is written again.
+     */
+    private suspend fun storedHash(keys: BackupKeys, id: ByteArray, name: String): ByteArray? = try {
+        val ciphertext = blobStore.get(name)
+        wipeAll(BackupFormat.decryptChunk(keys, id, ciphertext))
+        Sha.sha256(ciphertext)
+    } catch (e: FileNotFoundException) {
+        SafeLogger.w(TAG, e) { "chunk vanished, writing it again" }
+        null
+    } catch (e: CryptoException) {
+        SafeLogger.w(TAG, e) { "stored chunk does not open, writing it again" }
+        null
     }
 
     private fun BackupManifest.chunkNames(): Sequence<String> =

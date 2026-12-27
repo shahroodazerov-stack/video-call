@@ -46,6 +46,11 @@ sealed interface OutboxPayload {
             }
         }
 
+        fun withContent(content: ByteArray): Envelope = Envelope(
+            envelopeId, recipients, content, groupId, flags, deliverAtMillis, selfSync, senderKeyDistribution,
+            expiresAtMillis, onlyDevice,
+        )
+
         /** The same envelope sealed pairwise per device (transports without a fan-out relay, e.g. the Nearby mesh). */
         fun pairwise(): Envelope =
             Envelope(envelopeId, recipients, content, groupId, flags, deliverAtMillis, selfSync, null, expiresAtMillis, onlyDevice)

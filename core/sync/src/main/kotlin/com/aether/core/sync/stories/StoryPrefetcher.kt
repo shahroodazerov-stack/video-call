@@ -67,7 +67,7 @@ object StoryPrefetchPolicy {
  * idempotent (an object already on disk is never fetched again).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class StoryPrefetcher(private val repository: StoryRepository, private val profile: StateFlow<NetworkProfile>) {
+class StoryPrefetcher(private val repository: StoryRepository, internal val profile: StateFlow<NetworkProfile>) {
     val currentProfile: NetworkProfile get() = profile.value
 
     fun start(scope: CoroutineScope): Job = scope.launch {

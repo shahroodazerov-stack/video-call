@@ -113,9 +113,9 @@ class VoiceNoteRecorderController @Inject constructor(
 
     /** Releases the microphone and player (call from `DisposableEffect.onDispose`). */
     fun release() {
-        if (recorder.isRecording) recorder.cancel()
-        releasePlayer()
-        mirror?.cancel()
+        // Discard through the state machine: the controller outlives the composer, so a phase left behind here would
+        // leave the next composer showing a recording that no button can end.
+        if (::machine.isInitialized) dispatch(VoiceRecordingEvent.Cancel)
     }
 
     private fun start() {

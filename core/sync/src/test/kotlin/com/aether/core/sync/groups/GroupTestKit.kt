@@ -549,6 +549,9 @@ class Device(val network: GroupNetwork, val name: String, val userId: String, de
  */
 class SimMediaServer {
     var online = true
+
+    /** Runs while an upload is in flight. */
+    var beforeUpload: (suspend () -> Unit)? = null
     private val objects = HashMap<String, Pair<ByteArray, ByteArray>>()
     private val ids = UlidGenerator(FakeClock())
     val uploads = mutableListOf<String>()
@@ -558,6 +561,7 @@ class SimMediaServer {
 
     suspend fun upload(file: File): StoryMediaPointer {
         if (!online) throw java.io.IOException("offline")
+        beforeUpload?.invoke()
         val bytes = file.readBytes()
         val key = ByteArray(32).also { java.security.SecureRandom().nextBytes(it) }
         val id = ids.next().toString()

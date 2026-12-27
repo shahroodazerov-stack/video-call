@@ -66,8 +66,8 @@ class MediaViewerViewModelTest {
         updatedAt = Instant.EPOCH,
     )
 
-    private fun viewModel() = MediaViewerViewModel(
-        SavedStateHandle(mapOf("chatId" to chatId.toString(), "messageId" to messageId.toString())),
+    private fun viewModel(index: Int = 0) = MediaViewerViewModel(
+        SavedStateHandle(mapOf("chatId" to chatId.toString(), "messageId" to messageId.toString(), "index" to index)),
         dao,
         mockk<DocumentPreparer>(relaxed = true),
         downloads,
@@ -91,6 +91,11 @@ class MediaViewerViewModelTest {
 
         vm.playVideo(1)
         verify { floating.popOut(EncryptedMediaUris.forAttachment(video.id), "$chatId/$messageId", any(), 16f / 9f) }
+    }
+
+    @Test
+    fun theViewerOpensOnTheTappedAlbumItem() = runTest {
+        assertEquals(2, viewModel(index = 2).initialIndex)
     }
 
     @Test

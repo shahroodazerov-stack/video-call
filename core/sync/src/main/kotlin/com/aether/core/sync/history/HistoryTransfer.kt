@@ -44,6 +44,8 @@ class HistoryTiming(
     val lanGraceMillis: Long = 15_000,
     val lanConnectMillis: Int = 1_500,
     val pollMillis: Long = 2_000,
+    /** A companion that fetches nothing for this long has left the LAN. */
+    val lanStallMillis: Long = 30_000,
     val manifestTimeoutMillis: Long = 15 * 60_000L,
     val chunkTimeoutMillis: Long = 10 * 60_000L,
 )
@@ -94,15 +96,27 @@ class HistoryTransferService(
                 } == true
                 if (companionOnLan) {
                     _state.value = HistoryTransferState.Sending(chunks.size, overLan = true)
-                    withTimeoutOrNull(timing.chunkTimeoutMillis) { while (!lan.complete) delay(LAN_POLL_MS) }
-                } else {
+                }
+                val overLan = companionOnLan && servedOverLan(lan)
+                if (!overLan) {
+                    // Never there, or gone half way: the companion carries on from the relay.
                     _state.value = HistoryTransferState.Sending(chunks.size, overLan = false)
                     chunks.forEachIndexed { i, chunk -> relay.put(transferId, i, chunk) }
                 }
-                SafeLogger.i(TAG) { "history sent: ${chunks.size} chunks, lan=$companionOnLan" }
-                _state.value = HistoryTransferState.Finished(batches.sumOf { it.messages.size }, companionOnLan)
+                SafeLogger.i(TAG) { "history sent: ${chunks.size} chunks, lan=$overLan" }
+                _state.value = HistoryTransferState.Finished(batches.sumOf { it.messages.size }, overLan)
             }
         }
+    }
+
+    /** Waits while the companion keeps fetching; false when it stopped before it had everything. */
+    private suspend fun servedOverLan(lan: LanHistoryServer): Boolean {
+        var served = -1
+        while (!lan.complete && lan.served > served) {
+            served = lan.served
+            withTimeoutOrNull(timing.lanStallMillis) { while (!lan.complete) delay(LAN_POLL_MS) }
+        }
+        return lan.complete
     }
 
     /** Returns the number of messages imported. */
@@ -114,10 +128,12 @@ class HistoryTransferService(
             val lan = LanHistoryClient.connect(manifest.lanEndpoints, transferId, timing.lanConnectMillis)
             var imported = 0
             val chatIds = HashMap<Ulid, Ulid>()
-            val overLan = lan != null
+            var overLan = lan != null
             lan.use { client ->
                 for (i in 0 until manifest.chunks) {
-                    val sealed = client?.fetch(i)
+                    val direct = if (overLan) client?.fetchOrNull(i) else null
+                    if (direct == null) overLan = false
+                    val sealed = direct
                         ?: withTimeoutOrNull(timing.chunkTimeoutMillis) { poll { relay.get(transferId, i) } }
                         ?: throw IOException("history chunk $i never arrived")
                     val batch = codec.open(i, sealed, HistoryBatch.serializer())

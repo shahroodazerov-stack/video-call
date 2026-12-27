@@ -88,8 +88,12 @@ class RoomGlobalSearch @Inject constructor(
     }
 
     private suspend fun people(text: String): List<PersonResultUi> {
-        val prefix = escapeLike(text.removePrefix("@"))
-        return users.searchByPrefix(prefix, PEOPLE_LIMIT).filterNot { it.isSelf }.map { user ->
+        val query = NameMatcher(text.removePrefix("@"))
+        val found = users.searchable().asSequence()
+            .filter { !it.isSelf && (query.matches(it.displayName) || query.matches(it.username)) }
+            .take(PEOPLE_LIMIT)
+            .toList()
+        return found.map { user ->
             PersonResultUi(
                 userId = user.id,
                 name = user.displayName.ifBlank { user.username?.let { "@$it" }.orEmpty() },
@@ -100,9 +104,16 @@ class RoomGlobalSearch @Inject constructor(
         }
     }
 
-    private suspend fun groups(text: String): List<ChatResultUi> = chats.searchByTitle(escapeLike(text), PEOPLE_LIMIT).map { item ->
-        val title = item.chat.title.orEmpty()
-        ChatResultUi(item.chat.id.toString(), title, avatarOf(item.chat.id.toString(), title, null), kindOf(item.chat.type))
+    private suspend fun groups(text: String): List<ChatResultUi> {
+        val query = NameMatcher(text)
+        return chats.searchableByTitle().asSequence()
+            .filter { query.matches(it.title) }
+            .take(PEOPLE_LIMIT)
+            .map { chat ->
+                val title = chat.title.orEmpty()
+                ChatResultUi(chat.id.toString(), title, avatarOf(chat.id.toString(), title, null), kindOf(chat.type))
+            }
+            .toList()
     }
 
     private suspend fun describe(hits: List<MessageSearchHit>): List<MessageResultUi> {

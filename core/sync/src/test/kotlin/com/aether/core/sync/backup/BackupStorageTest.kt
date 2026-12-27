@@ -144,9 +144,10 @@ class BackupStorageTest {
         assertTrue(String(dump, Charsets.ISO_8859_1).contains("backed up"))
         assertTrue("spool files are deleted on close", spool.listFiles()!!.isEmpty())
 
-        val manifest = source.mediaManifest().single()
-        assertEquals("media-1", manifest.mediaId)
-        assertEquals(1234L, manifest.sizeBytes)
+        // Media ids and keys travel in the attachment rows only, so the manifest does not grow with the media count.
+        assertTrue(source.mediaManifest().isEmpty())
+        val attachments = source.streams().first { it.name == "table/attachments" }.open().use { it.readBytes() }
+        assertTrue(String(attachments, Charsets.ISO_8859_1).contains("media-1"))
 
         val descriptor = BackupKeys.newDescriptor(KdfDescriptor.Type.PASSKEY_PRF)
         val keys = BackupKeys.derive(BackupCredential.PasskeyPrf(ByteArray(32) { 9 }), descriptor)

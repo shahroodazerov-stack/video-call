@@ -76,16 +76,29 @@ abstract class AttachmentDao {
     @Query("UPDATE attachments SET transcription = :transcription, updated_at = :at WHERE id = :id")
     abstract suspend fun setTranscription(id: Ulid, transcription: String?, at: Instant): Int
 
-    /** "Clear media cache while keeping text": forgets local files of a chat; rows remain downloadable. */
+    /**
+     * "Clear media cache while keeping text": forgets local files of a chat; rows remain downloadable. A file the
+     * server has no copy of (still waiting to upload) is the only copy there is, so its row is left alone.
+     */
     @Query(
         """
         UPDATE attachments SET local_path = NULL, micro_preview_path = NULL, transferred_bytes = 0,
-            transfer_state = CASE WHEN remote_id IS NOT NULL THEN 4 ELSE transfer_state END, updated_at = :at
-        WHERE local_path IS NOT NULL AND size_bytes >= :minSizeBytes
+            transfer_state = 4, updated_at = :at
+        WHERE local_path IS NOT NULL AND remote_id IS NOT NULL AND size_bytes >= :minSizeBytes
           AND message_id IN (SELECT id FROM messages WHERE chat_id = :chatId)
         """,
     )
     abstract suspend fun clearLocalFiles(chatId: Ulid, minSizeBytes: Long, at: Instant): Int
+
+    /** The files [clearLocalFiles] is about to forget. */
+    @Query(
+        """
+        SELECT local_path FROM attachments
+        WHERE local_path IS NOT NULL AND remote_id IS NOT NULL AND size_bytes >= :minSizeBytes
+          AND message_id IN (SELECT id FROM messages WHERE chat_id = :chatId)
+        """,
+    )
+    abstract suspend fun clearablePathsOf(chatId: Ulid, minSizeBytes: Long): List<String>
 
     @Query(
         """

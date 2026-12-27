@@ -20,8 +20,11 @@ import com.aether.core.common.log.SafeLogger
 import com.aether.core.common.time.Clock
 import com.aether.core.database.dao.ChatDao
 import com.aether.core.database.dao.MessageDao
+import com.aether.core.database.entity.ChatEntity
 import com.aether.core.database.model.ChatType
+import com.aether.core.database.prefs.NotificationPreferences
 import com.aether.core.database.prefs.NotificationPreferencesRepository
+import com.aether.core.database.relation.MessageWithRelations
 import com.aether.core.sync.account.AccountState
 import com.aether.core.sync.account.AccountStore
 import com.aether.core.sync.chat.MessageText
@@ -64,7 +67,7 @@ class AndroidMessageNotifier @Inject constructor(
         val now = Instant.ofEpochMilli(clock.nowMillis())
         messages.filterNot { it.silent }
             .mapNotNull { this.messages.getWithRelations(it.messageId) }
-            .filterNot { it.message.isOutgoing }
+            .filterNot { it.message.isOutgoing || it.message.isRevoked }
             .groupBy { it.message.chatId }
             .forEach { (chatId, items) ->
                 val chat = chats.get(chatId) ?: return@forEach
@@ -86,30 +89,78 @@ class AndroidMessageNotifier @Inject constructor(
                     postHidden(prefs.channelFor("", isGroup = false))
                     return@forEach
                 }
-                val isGroup = chat.type != ChatType.DIRECT && chat.type != ChatType.NOTE_TO_SELF
-                val detail = NotificationPolicy.detail(prefs.lockScreenPrivacy)
-                val chatTitle = chat.title ?: items.first().sender?.displayName ?: context.getString(R.string.notification_unknown_sender)
-                val me = Person.Builder().setName(context.getString(R.string.notification_you)).build()
-                val style = NotificationCompat.MessagingStyle(me)
-                    .setConversationTitle(if (isGroup) chatTitle else null)
-                    .setGroupConversation(isGroup)
-                items.forEach { item ->
-                    val sender = Person.Builder()
-                        .setName(item.sender?.displayName ?: context.getString(R.string.notification_unknown_sender))
-                        .setKey(item.message.senderUserId)
-                        .build()
-                    val text = when (detail) {
-                        NotificationPolicy.Detail.NAME_AND_MESSAGE ->
-                            MessageText.of(item.message.type, item.message.body)?.takeIf { it.isNotBlank() }
-                                ?: placeholderText(NotificationPolicy.placeholderFor(item.message.type))
-                        NotificationPolicy.Detail.NAME_ONLY, NotificationPolicy.Detail.NOTHING ->
-                            context.getString(R.string.notification_new_message)
-                    }
-                    style.addMessage(text, item.message.timestamp.toEpochMilli(), sender)
-                }
-                shortcuts.ensure(ShortcutChat(chatId.value, chatTitle, chat.peerUserId, isGroup))
-                post(chatId, prefs.channelFor(chatId.value, isGroup), style, detail, items.size)
+                show(chat, items, prefs, quiet = false)
             }
+    }
+
+    /** Rebuilds the notifications already showing a chat whose message was edited or deleted for everyone. */
+    override suspend fun onMessagesChanged(targets: List<Ulid>) {
+        if (!canPost()) return
+        val showing = shownChats()
+        if (showing.isEmpty()) return
+        val prefs = preferences.preferences.first()
+        targets.mapNotNull { messages.getWithRelations(it)?.message?.chatId }.distinct()
+            .filter { it.value in showing }
+            .forEach { chatId ->
+                val chat = chats.get(chatId)
+                if (chat == null || chat.isLocked || !show(chat, emptyList(), prefs, quiet = true)) {
+                    manager.cancel(chatId.value, NOTIFICATION_ID)
+                }
+            }
+    }
+
+    private fun shownChats(): Set<String> = try {
+        manager.activeNotifications.filter { it.id == NOTIFICATION_ID }.mapNotNullTo(HashSet()) { it.tag }
+    } catch (e: SecurityException) {
+        SafeLogger.w(TAG, e) { "active notifications unavailable" }
+        emptySet()
+    }
+
+    /**
+     * Posts [chat]'s notification with its latest unread messages, so a later message adds to the conversation rather
+     * than replacing what was there. Returns false when there is nothing left to show.
+     */
+    private suspend fun show(
+        chat: ChatEntity,
+        arrived: List<MessageWithRelations>,
+        prefs: NotificationPreferences,
+        quiet: Boolean,
+    ): Boolean {
+        val chatId = chat.id
+        val unread = chat.unreadCount
+        val earlier = if (unread > 0) messages.lastReceived(chatId, unread.coerceAtMost(MAX_LINES)) else emptyList()
+        val known = arrived.mapTo(HashSet()) { it.message.id }
+        val items = (arrived + earlier.filterNot { it.id in known }.mapNotNull { messages.getWithRelations(it.id) })
+            .filterNot { it.message.isOutgoing || it.message.isRevoked }
+            .sortedBy { it.message.timestamp }
+            .takeLast(MAX_LINES)
+        if (items.isEmpty()) return false
+        val isGroup = chat.type != ChatType.DIRECT && chat.type != ChatType.NOTE_TO_SELF
+        val detail = NotificationPolicy.detail(prefs.lockScreenPrivacy)
+        val chatTitle = chat.title ?: items.first().sender?.displayName ?: context.getString(R.string.notification_unknown_sender)
+        val me = Person.Builder().setName(context.getString(R.string.notification_you)).build()
+        val style = NotificationCompat.MessagingStyle(me)
+            .setConversationTitle(if (isGroup) chatTitle else null)
+            .setGroupConversation(isGroup)
+        items.forEach { item ->
+            val sender = Person.Builder()
+                .setName(item.sender?.displayName ?: context.getString(R.string.notification_unknown_sender))
+                .setKey(item.message.senderUserId)
+                .build()
+            val text = when (detail) {
+                NotificationPolicy.Detail.NAME_AND_MESSAGE ->
+                    // What may be seen only once is never copied into the notification shade.
+                    MessageText.of(item.message.type, item.message.body)
+                        ?.takeIf { it.isNotBlank() && !item.message.isViewOnce }
+                        ?: placeholderText(NotificationPolicy.placeholderFor(item.message.type))
+                NotificationPolicy.Detail.NAME_ONLY, NotificationPolicy.Detail.NOTHING ->
+                    context.getString(R.string.notification_new_message)
+            }
+            style.addMessage(text, item.message.timestamp.toEpochMilli(), sender)
+        }
+        shortcuts.ensure(ShortcutChat(chatId.value, chatTitle, chat.peerUserId, isGroup))
+        post(chatId, prefs.channelFor(chatId.value, isGroup), style, detail, maxOf(unread, items.size), quiet)
+        return true
     }
 
     private fun post(
@@ -118,6 +169,7 @@ class AndroidMessageNotifier @Inject constructor(
         style: NotificationCompat.MessagingStyle,
         detail: NotificationPolicy.Detail,
         count: Int,
+        quiet: Boolean,
     ) {
         val open = PendingIntent.getActivity(
             context,
@@ -139,6 +191,8 @@ class AndroidMessageNotifier @Inject constructor(
             .setContentIntent(open)
             .setAutoCancel(true)
             .setShortcutId(chatId.value)
+            .setNumber(count)
+            .setOnlyAlertOnce(quiet)
             .setPublicVersion(publicVersion)
             .setVisibility(visibilityFor(detail))
         val reply = replyAction(chatId)
@@ -255,6 +309,7 @@ class AndroidMessageNotifier @Inject constructor(
         /** Message notifications are tagged with the chat id and share this id. */
         const val NOTIFICATION_ID = 1
         const val VAULT_NOTIFICATION_ID = 2
+        private const val MAX_LINES = 8
         private const val REQUEST_KINDS = 3
         private const val REQUEST_REPLY = 1
         private const val REQUEST_MARK_READ = 2
