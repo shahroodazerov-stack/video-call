@@ -1,0 +1,64 @@
+name: S320 regressions
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/aether-320bps]
+    paths: ['.github/workflows/s320-regressions.yml']
+permissions:
+  contents: read
+jobs:
+  gateway:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: backend-rs
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend-rs
+      - run: cargo test --workspace --locked
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+        if: always()
+      - run: cargo fmt --all -- --check
+        if: always()
+  reference:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+          cache-dependency-path: backend/go.sum
+      - run: go vet ./... && go test -race ./...
+      - run: AETHER_CHAOS_FULL=1 go test -v -count=1 -run TwoGProfile ./internal/chaos/
+        if: always()
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v5
+      - run: scripts/gradle_retry.sh ktlintCheck detekt --continue
+      - run: scripts/gradle_retry.sh testDebugUnitTest :core:common:test :core:proto:test --continue
+        if: always()
+      - run: scripts/gradle_retry.sh lintDebug koverVerifyCore --continue
+        if: always()

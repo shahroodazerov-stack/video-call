@@ -1,0 +1,160 @@
+name: S320 software matrix
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/aether-320bps]
+    paths: ['tools/320bps/qualification-request.json']
+permissions:
+  contents: read
+
+env:
+  GRADLE_OPTS: -Dorg.gradle.daemon=false
+  SYSTEM_IMAGE: system-images;android-34;google_apis;x86_64
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend-rs
+      - name: Build the gateway
+        working-directory: backend-rs
+        run: cargo build --release --locked -p aether-server
+      - name: Build the app and its test
+        run: scripts/gradle_retry.sh :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Compile emulator adapter
+        run: |
+          "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android26-clang" -O2 -Wall -Werror tools/320bps/queue.c -o tools/320bps/queue-android
+      - name: Package fixed binaries
+        run: |
+          set -euo pipefail
+          files=(app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk backend-rs/target/release/aether-server tools/320bps/queue-android)
+          sha256sum "${files[@]}" > binary.sha256
+          tar -cf candidate.tar binary.sha256 "${files[@]}"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: candidate-${{ github.sha }}
+          path: candidate.tar
+          retention-days: 1
+          if-no-files-found: error
+  two-phones:
+    needs: build
+    name: Software role ${{ matrix.role }} rotation ${{ matrix.rotation }}
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - {role: 0, rotation: 0, seed: 32001}
+          - {role: 0, rotation: 1, seed: 32002}
+          - {role: 0, rotation: 2, seed: 32003}
+          - {role: 0, rotation: 3, seed: 0}
+          - {role: 1, rotation: 4, seed: 32001}
+          - {role: 1, rotation: 5, seed: 32002}
+          - {role: 1, rotation: 6, seed: 32003}
+          - {role: 1, rotation: 7, seed: 0}
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: actions/download-artifact@v5
+        with:
+          name: candidate-${{ github.sha }}
+      - run: tar -xf candidate.tar && sha256sum -c binary.sha256
+      - name: Get a LiveKit server
+        env:
+          # The version docker-compose.yml runs; sum from the release's checksums.txt.
+          LIVEKIT_VERSION: 1.8.4
+          LIVEKIT_SHA256: b660f4a72fe493e7c2a27861c403fba3d8c8fec4ce5e223515b26850c24d2dae
+        run: |
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/livekit.tgz" \
+            "https://github.com/livekit/livekit/releases/download/v$LIVEKIT_VERSION/livekit_${LIVEKIT_VERSION}_linux_amd64.tar.gz"
+          echo "$LIVEKIT_SHA256  $RUNNER_TEMP/livekit.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/livekit.tgz" -C "$RUNNER_TEMP" livekit-server
+          sudo apt-get update -qq && sudo apt-get install -y -qq socat
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Start two emulators
+        run: |
+          set -euo pipefail
+          # avdmanager and the emulator disagree on the default place on GitHub's runners.
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
+          yes | "$sdk/sdkmanager" --install "$SYSTEM_IMAGE" emulator platform-tools > /dev/null || true
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          for port in 5554 5556; do
+            echo no | "$sdk/avdmanager" create avd --force --name "phone$port" --package "$SYSTEM_IMAGE" --device pixel_6
+            nohup "$ANDROID_HOME/emulator/emulator" -avd "phone$port" -port "$port" -memory 3072 -cores 2 -no-window \
+              -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none -camera-front emulated > "$RUNNER_TEMP/emulator-$port.log" 2>&1 &
+          done
+          for port in 5554 5556; do
+            timeout 600 adb -s "emulator-$port" wait-for-device || { cat "$RUNNER_TEMP/emulator-$port.log"; exit 1; }
+            timeout 600 bash -c "until [ \"\$(adb -s emulator-$port shell getprop sys.boot_completed | tr -d '\r')\" = 1 ]; do sleep 3; done"
+            for scale in window_animation_scale transition_animation_scale animator_duration_scale; do
+              adb -s "emulator-$port" shell settings put global "$scale" 0
+            done
+          done
+      - name: Freeze revision and assign seed
+        env:
+          FIXED: ${{ matrix.seed }}
+        run: |
+          set -euo pipefail
+          sha256sum -c tools/320bps/contract.sha256
+          if [[ -f tools/320bps/qualification-request.json ]]; then
+            python3 -c 'import json,subprocess; assert json.load(open("tools/320bps/qualification-request.json"))["parent"] == subprocess.check_output(["git","rev-parse","HEAD^"],text=True).strip()'
+          fi
+          seed="$FIXED"
+          if [[ "$seed" == 0 ]]; then seed="$(python3 -c 'import secrets;print(100000+secrets.randbits(48))')"; fi
+          echo "S320_SEED=$seed" >> "$GITHUB_ENV"
+          echo "revision=$GITHUB_SHA assigned=$seed"
+          mkdir -p "$RUNNER_TEMP/two-phones"
+          sha256sum app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk backend-rs/target/release/aether-server > "$RUNNER_TEMP/two-phones/builds.sha256"
+      - name: Run
+        env:
+          S320_DISPOSABLE: "yes"
+          S320_COUNT: "32"
+          S320_ROLE: ${{ matrix.role }}
+          S320_ROTATION: ${{ matrix.rotation }}
+          TWO_PHONES_LOGS: ${{ runner.temp }}/two-phones
+          LIVEKIT_SERVER: ${{ runner.temp }}/livekit-server
+        run: bash scripts/verify_320.sh paired
+      - name: Audit complete denominator
+        run: |
+          set -o pipefail
+          python3 tools/320bps/score.py "$RUNNER_TEMP/two-phones" "$GITHUB_SHA" | tee "$RUNNER_TEMP/two-phones/score.json"
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: s320-${{ matrix.rotation }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/two-phones/s320/*.jsonl
+            ${{ runner.temp }}/two-phones/s320/summary.json
+            ${{ runner.temp }}/two-phones/observations.jsonl
+            ${{ runner.temp }}/two-phones/builds.sha256
+            ${{ runner.temp }}/two-phones/score.json
+          if-no-files-found: error
