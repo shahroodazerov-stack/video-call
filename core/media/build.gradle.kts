@@ -6,6 +6,9 @@ plugins {
 
 android {
     namespace = "com.aether.core.media"
+    providers.gradleProperty("aether.codec2Dir").orNull?.let { directory ->
+        sourceSets.getByName("debug").jniLibs.srcDir(directory)
+    }
 }
 
 dependencies {
