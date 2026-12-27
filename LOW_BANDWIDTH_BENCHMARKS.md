@@ -9,7 +9,7 @@ Targets come from the definition-of-done matrix in [`docs/MASTER_PROMPT.md`](doc
 
 | Area | Target | Result | Status |
 |---|---|---|---|
-| 100-character encrypted text frame | < 140 B | **186–217 B** as an isolated frame; **86.8 B per message** inside an offline burst of 5 | Target missed for isolated frames (gap G8). Met for bursts |
+| 100-character encrypted text frame | < 140 B | **160–190 B** as an isolated v2 frame; **81.4 B per message** inside an offline burst of 5 | Target missed for isolated frames (gap G8). Met for bursts |
 | Zstd dictionary savings | ≥ 55 % | **56.9 %** on 400 held-out chat bursts; **85.2 %** for a 50-message offline backlog over chaotic 2G | Met for bursts. Not met for a single message (gap G8) |
 | Media placeholder | ~25 B ThumbHash | **19, 23 and 24 B** for the three reference images; ≤ 25 B asserted | Met |
 | Resume granularity | exact 64 KB byte ranges | **65,536 B** ciphertext per chunk; a 2G chaos run resumed at **65,536 B** | Met |
@@ -17,6 +17,8 @@ Targets come from the definition-of-done matrix in [`docs/MASTER_PROMPT.md`](doc
 | 2G end-to-end suite | everything works through the link | **10/10** smoke steps through a real-time 2G link emulator; **51** lost segments retransmitted | Met (in-process run) |
 
 ---
+
+The [S320 software experiments](docs/320bps/STATE.md) measure a separate profile at 320 bit/s. Frame size alone does not establish IP throughput, latency or receipt delivery.
 
 ## 1. Text messages
 
