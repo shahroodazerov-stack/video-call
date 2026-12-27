@@ -155,15 +155,21 @@ class TwoPhonesTest {
                     load()
                     val peer = checkNotNull(app.chatDao().get(chat)?.peerUserId)
                     val messages = app.messageDao().observeLatest(chat, LATEST)
-                    val seen = messages.first().map { it.message.id }.toMutableSet()
                     surface { it.isEditable }
                     if (!cold) {
                         // Keep waiting for setup traffic outside the measured interval.
                         val authenticated = app.relay().session.filterNotNull().first { it.isOpen }
+                        // A separate instrumentation invocation restarts the process and loses the
+                        // in-memory sender certificate. Provision it through an ordinary round trip.
+                        val began = SystemClock.elapsedRealtime()
+                        val setup = send(chat, "setup-$role-$run")
+                        awaitStatus(setup, MessageStatus.READ)
                         app.outbox().pendingCount.first { it == 0 }
-                        delay(35_000)
+                        delay(10_000)
+                        marker("warmup", (SystemClock.elapsedRealtime() - began).toString())
                         check(authenticated.isOpen && app.relay().session.value === authenticated)
                     }
+                    val seen = messages.first().map { it.message.id }.toMutableSet()
                     marker("ready", "1")
                     repeat(count) { i ->
                         if (isAnna == (i % 2 == 0)) {

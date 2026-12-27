@@ -194,6 +194,8 @@ def run(out, role, seed, rotation, count):
                 print(json.dumps(fields),file=log)
         checkpoint(event='armed',numeric_diagnostic=os.getenv('S320_NUMERIC_DIAGNOSTIC')=='1',seed=seed,role=role,rotation=rotation,count=count,cold=cold,
                    candidate=os.environ['GITHUB_SHA'],utc=datetime.datetime.now(datetime.timezone.utc).isoformat())
+        if not cold:
+            checkpoint(event='warmup',setup_ms=[int(read(phone,'warmup')) for phone in PHONES])
         def elapsed():
             return (time.monotonic_ns()-start)//1000000
         if cold:
