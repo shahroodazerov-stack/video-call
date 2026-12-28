@@ -173,6 +173,20 @@ fn optional_presence(d: &Delivery) -> bool {
     matches!(update.state(), State::Online | State::Typing | State::RecordingVoice)
 }
 
+/// Nonblocking local diagnostics on disposable runners. Never send a frame or peer address.
+#[cfg(all(feature = "software-observer", target_os = "linux"))]
+fn observe_session(stage: &[u8]) {
+    if let Some(path) = std::env::var_os("S320_OBSERVER")
+        && let Ok(socket) = std::os::unix::net::UnixDatagram::unbound()
+        && socket.set_nonblocking(true).is_ok()
+    {
+        let _ = socket.send_to(stage, path);
+    }
+}
+
+#[cfg(not(all(feature = "software-observer", target_os = "linux")))]
+fn observe_session(_: &[u8]) {}
+
 /// Initial catch-up progress.
 struct Catchup {
     after: i64,
@@ -245,6 +259,7 @@ pub(crate) async fn run(relay: &Relay, p: Principal, mut live: Subscription, mut
             Event::In(Inbound::Frame(raw)) => Box::pin(s.on_frame(&mut conn, &raw)).await.map_err(End::from),
             Event::In(Inbound::Ping(p)) => Box::pin(s.pong(&mut conn, &p)).await.map_err(End::from),
             Event::In(Inbound::End(reply)) => {
+                observe_session(b"relay_read_end");
                 let peer = reply.as_ref().is_some_and(|(_, r)| r.is_empty());
                 Err(End::Transport(reply, peer))
             }
@@ -268,6 +283,7 @@ pub(crate) async fn run(relay: &Relay, p: Principal, mut live: Subscription, mut
             break end;
         }
     };
+    observe_session(b"relay_end");
     drop(live);
     if matches!(end, End::Transport(..)) && !*stop.borrow() {
         relay.wake_if_pending(p);
@@ -298,6 +314,9 @@ impl Session<'_> {
         pb::put_varint(buf, u64::from(self.seq));
         let limit = self.relay.liveness().write;
         let r = tokio::time::timeout(limit, conn.write(self.relay.codec, buf)).await.unwrap_or(Err(Closed));
+        if r.is_err() {
+            observe_session(b"relay_write_error");
+        }
         if self.scratch.capacity() > 64 << 10 {
             self.scratch = Vec::new();
         }
@@ -335,8 +354,10 @@ impl Session<'_> {
     fn silent(&mut self) -> Result<(), End> {
         self.unconfirmed = None;
         if self.heard.elapsed() >= self.relay.liveness().idle {
+            observe_session(b"relay_idle");
             return Err(End::Transport(None, false));
         }
+        observe_session(b"relay_wake");
         self.quiet_presence = true;
         self.relay.wake(self.p.user_id, &[self.p.device_id]);
         Ok(())
@@ -524,12 +545,7 @@ impl Session<'_> {
         if !msg_id.is_zero() && queued > 0 {
             // Disposable software trials only. A local observer timestamps committed direct
             // envelopes independently of the sender and recipient. Never wait for a reader.
-            if let Some(path) = std::env::var_os("S320_OBSERVER")
-                && let Ok(socket) = std::os::unix::net::UnixDatagram::unbound()
-                && socket.set_nonblocking(true).is_ok()
-            {
-                let _ = socket.send_to(msg_id.to_string().as_bytes(), path);
-            }
+            observe_session(msg_id.to_string().as_bytes());
         }
         let registered = match m.recipient_device {
             0 => 0,
