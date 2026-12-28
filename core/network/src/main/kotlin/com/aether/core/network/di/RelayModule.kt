@@ -96,7 +96,11 @@ object RelayModule {
             .writeTimeout(ordinary.writeTimeoutMillis.toLong(), TimeUnit.MILLISECONDS)
             .build()
         val budget = ordinary.connectTimeoutMillis.toLong() + ordinary.readTimeoutMillis
-        val platform = if (Build.VERSION.SDK_INT >= 34) PlatformStreamConnector(context, config, pinning, executor) else null
+        val platform = if (config.platformRelay && Build.VERSION.SDK_INT >= 34) {
+            PlatformStreamConnector(context, config, pinning, executor)
+        } else {
+            null
+        }
         return AetherTransportSocket(
             primary = wrap(CronetStreamConnector({ stack.cronetEngine() }, config.apiBaseUrl, executor, platform)),
             fallback = wrap(OkHttpWebSocketConnector(initial, config.apiBaseUrl, budget) { estimator.scarce() }),

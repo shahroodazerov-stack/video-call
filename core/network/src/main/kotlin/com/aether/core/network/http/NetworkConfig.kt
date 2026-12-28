@@ -17,6 +17,8 @@ data class NetworkConfig(
     val pins: List<PinSet> = emptyList(),
     val userAgent: String = "Aether-Android",
     val linkPreviewProxyUrl: String? = null,
+    /** Explicit deployment opt-in. The platform can negotiate HTTP/2 even with a QUIC hint. */
+    val platformRelay: Boolean = false,
 ) {
     init {
         require(apiBaseUrl.startsWith("https://")) { "the gateway is only reachable over TLS" }

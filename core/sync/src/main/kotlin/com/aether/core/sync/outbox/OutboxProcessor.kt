@@ -113,6 +113,7 @@ class OutboxProcessor(
     private val onDeviceGone: (suspend (DeviceAddress) -> Unit)? = null,
     private val scarce: () -> Boolean = { false },
     private val replyBudget: (Int, Long) -> Long = { _, baseline -> baseline },
+    private val watchReplies: () -> (() -> Boolean)? = { null },
     /** The relay counted this many devices for a recipient: returns those of them we did not know yet. */
     private val discoverDevices: suspend (userId: String, count: Int) -> List<DeviceAddress> = { _, _ -> emptyList() },
 ) {
@@ -622,7 +623,10 @@ class OutboxProcessor(
     private suspend fun sendOne(entry: OutboxEntity, frame: ClientFrame): Outcome = try {
         val baseline = retryReplyWindow(config.sendTimeoutMillis, entry.lastErrorCode, entry.attempts)
         val budget = replyBudget(frame.serializedSize, baseline)
-        val reply = withTimeoutOrNull(budget) { transport.send(entry.priority, frame) }
+        val progress = if (frame.hasSend()) watchReplies() else null
+        val reply = awaitDurableReply(budget, { progress?.invoke() == true && scarce() }) {
+            transport.send(entry.priority, frame)
+        }
         when (reply) {
             null -> Outcome.Fail(OutboxErrors.TIMEOUT, permanent = false, retryAfterMillis = null)
             else -> {
@@ -714,11 +718,30 @@ class OutboxProcessor(
 
 /**
  * A timeout is evidence that the previous wait was insufficient even after path samples expire.
- * Give only the affected row more time on its next attempt. Never renew an in-flight timer.
+ * Give only the affected row more time on its next attempt. This multiplier is applied only at claim time.
  */
 internal fun retryReplyWindow(normal: Long, lastError: String?, attempts: Int): Long {
     if (lastError != OutboxErrors.TIMEOUT || attempts < 2 || normal !in 1 until MAX_RETRY_REPLY_MS) return normal
     return (normal * attempts.coerceAtMost(MAX_REPLY_FACTOR)).coerceAtMost(MAX_RETRY_REPLY_MS)
+}
+
+/** Keep the original send alive for one extra window only after genuine same-session progress. */
+internal suspend fun awaitDurableReply(
+    budget: Long,
+    progressed: () -> Boolean,
+    send: suspend () -> ServerFrame,
+): ServerFrame? {
+    if (budget !in 1 until MAX_RETRY_REPLY_MS) return withTimeoutOrNull(budget) { send() }
+    val total = minOf(MAX_RETRY_REPLY_MS, budget * 2)
+    return withTimeoutOrNull(total) {
+        val pending = async { send() }
+        try {
+            val first = withTimeoutOrNull(budget) { pending.await() }
+            first ?: if (progressed()) pending.await() else null
+        } finally {
+            pending.cancel()
+        }
+    }
 }
 
 private const val MAX_RETRY_REPLY_MS = 270_000L

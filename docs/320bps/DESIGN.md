@@ -25,7 +25,7 @@ On Android 10 and later the WebSocket connector can request the kernel's thin-st
 
 After an unanswered stored delivery reaches the relay wake deadline, the gateway drops only live typing, voice activity and online refreshes until the next inbound frame. Durable frames, offline or paused transitions, calls and revocations retain their previous paths. The Android device records a confirmed push endpoint withdrawal in account record v3. Versions 1 and 2 reconcile once. A new push registration invalidates that confirmation before starting the request.
 
-An independent due-receipt lookup skips an occupied page of text claims. The durable send timer uses the larger of measured reply latency and estimated frame service time, with room for three such windows up to 270 seconds. It retains the normal 90-second baseline when observations are absent. Estimates use the protobuf size before framing and do not claim an IP byte count. There is no renewal during a send.
+An independent due-receipt lookup skips an occupied page of text claims. The durable send timer uses the larger of measured reply latency and estimated frame service time, with room for three such windows up to 270 seconds. It retains the normal 90-second baseline when observations are absent. Estimates use the protobuf size before framing and do not claim an IP byte count. A single bounded extension is possible on measured progress as described below.
 
 Uploads require the returned PATCH offset to equal the prior offset plus the ciphertext length. A conflict invokes HEAD reconciliation. Only an exact chunk boundary or the end of the object can mark a chunk complete. Repeated session loss and non-progress are bounded. Partial encrypted ranges within a chunk remain unsupported.
 
@@ -86,3 +86,9 @@ API 34 and later can use the system HttpEngine if the Play Services Cronet provi
 Compare the negotiated protocol and charged gateway_udp or gateway_tcp packets on the same warm assignment. A QUIC hint does not prove UDP was used. The private gateway must still pass the platform trust checks. Remove the optional platform argument in RelayModule to revert this provider choice.
 
 A WebSocket upgrade can outlast the 120-second age limit on prior observations. During a live connection attempt, after eight seconds on the same usable network, keep the scarce scheduling hint active until return or cancellation. Link changes clear it. This hint does not supply a rate, extend the setup deadline, or refresh an old measurement. The existing bulk upload check consults it before starting or continuing large objects.
+
+The Android system provider negotiated h2 on both endpoints in 52275168012. Make this route an explicit NetworkConfig.platformRelay opt-in and keep the existing provider order by default. The AOSP diagnostic observed only TCP packets, so the experiment establishes no HTTP/3 performance result.
+
+## Waiting for a matched reply
+
+In 52272875453 the third ID reached the gateway three times on one session. A timeout can abandon the first request while its response is still in the ordered stream. If the same open session acknowledged at least one outstanding sequence without error since a durable envelope was submitted, and the route is now scarce, wait one additional window on the original send. Cap total waiting at 270 seconds for the standard configuration. No second dispatch occurs during this wait. A session change, unsolicited presence, an unmatched sequence or an error cannot grant an extension. A different sequence's reply only affects waiting. The actual relay reply and the peer delivery receipt retain their separate meanings.

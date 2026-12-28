@@ -70,6 +70,8 @@ class RelaySessionTest {
         val job = session.start(this)
         val first = async { session.request(pingFrame(1)) }
         val second = async { session.request(pingFrame(2)) }
+        val progressed = session.watchReplies()
+        assertEquals(false, progressed())
         val firstWire = pipe.server.incoming.receive()
         val secondWire = pipe.server.incoming.receive()
         val a = RawTestCodec.decodeClient(firstWire)
@@ -84,6 +86,8 @@ class RelaySessionTest {
 
         assertEquals(1, first.await().pong.clientTs)
         assertEquals(2, second.await().pong.clientTs)
+        assertTrue(progressed())
+        assertEquals(false, session.watchReplies().invoke())
         assertEquals(5, session.streams.deliveries.receive().deliver.serverTs)
         assertEquals(9, session.streams.presence.receive().presence.lastSeen)
         assertEquals(2, rtts.size)

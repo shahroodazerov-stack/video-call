@@ -122,6 +122,15 @@ class RelaySession(
     @Volatile
     private var lastDecodedNanos: Long? = null
 
+    @Volatile
+    private var successfulReplies = 0L
+
+    /** A matched non-error reply on this session only. Never treats unsolicited traffic as forward progress. */
+    fun watchReplies(): () -> Boolean {
+        val before = successfulReplies
+        return { isOpen && successfulReplies != before }
+    }
+
     /** One local timer for a burst. No idle polling or extra packets. */
     internal suspend fun watchPending(threshold: Long, onStall: () -> Unit) {
         require(threshold > 0)
@@ -178,7 +187,10 @@ class RelaySession(
             val waiter = pending.remove(ackSeq) ?: continue
             val elapsed = (clock.monotonicNanos() - waiter.sentAtNanos) / NANOS_PER_MILLI
             onRoundTrip(elapsed)
-            if (!frame.hasError()) onAcknowledged(waiter.frameBytes, elapsed, if (answered) 0 else receivedBytes)
+            if (!frame.hasError()) {
+                successfulReplies++
+                onAcknowledged(waiter.frameBytes, elapsed, if (answered) 0 else receivedBytes)
+            }
             waiter.reply.complete(frame)
             answered = true
         }
