@@ -2,7 +2,6 @@ package com.aether.core.network.codec
 
 import com.aether.core.proto.wire.Content
 import java.io.File
-import java.lang.management.ManagementFactory
 import kotlin.random.Random
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -46,13 +45,19 @@ class CheckInCodecCostTest {
     }
 
     private fun measure(encode: () -> ByteArray): Long {
-        val timer = ManagementFactory.getThreadMXBean()
-        if (!timer.isCurrentThreadCpuTimeSupported || !timer.isThreadCpuTimeEnabled) return -1
+        // JVM-only public management API. The Android compile classpath has no java.management module.
+        val factory = Class.forName("java.lang.management.ManagementFactory")
+        val timer = factory.getMethod("getThreadMXBean").invoke(null)
+        val counters = Class.forName("java.lang.management.ThreadMXBean")
+        if (counters.getMethod("isCurrentThreadCpuTimeSupported").invoke(timer) != true) return -1
+        if (counters.getMethod("isThreadCpuTimeEnabled").invoke(timer) != true) return -1
+        val current = counters.getMethod("getCurrentThreadCpuTime")
+        fun cpuNanos() = current.invoke(timer) as Long
         repeat(100) { sink = encode() }
         val windows = List(5) {
-            val start = timer.currentThreadCpuTime
+            val start = cpuNanos()
             repeat(1_000) { sink = encode() }
-            (timer.currentThreadCpuTime - start) / 1_000
+            (cpuNanos() - start) / 1_000
         }
         return windows.sorted()[2]
     }
