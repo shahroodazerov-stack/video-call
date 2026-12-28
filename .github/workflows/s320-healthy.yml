@@ -1,4 +1,4 @@
-name: S320 healthy candidate regression with bounded relay segments
+name: S320 healthy calls and release packaging
 
 # Two installs of the app on two emulators against the Rust gateway: texting with ticks, calls both ways, messages and
 # calls that arrive while the app is not running, and moving to a new phone with a backup (scripts/run_two_phones.sh).
@@ -20,6 +20,46 @@ env:
   SYSTEM_IMAGE: system-images;android-34;google_apis;x86_64
 
 jobs:
+  shrunk-release:
+    name: R8 full-mode release · keep-rule verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      AETHER_RELEASE_API_URL: https://chat.example.org
+      AETHER_RELEASE_RP_ID: chat.example.org
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v5
+      # No signing secrets here: the release variant falls back to the debug key so the APK can be installed.
+      - name: Assemble release APK and App Bundle
+        run: scripts/gradle_retry.sh :app:assembleRelease :app:bundleRelease
+      - name: Verify R8 kept JNI, reflection and generated code
+        run: python3 scripts/verify_release_shrinking.py
+      - name: Size budget (arm64-v8a < 25 MB) and bundle ABIs
+        run: python3 scripts/check_apk_size.py --aab app/build/outputs/bundle/release/app-release.aab
+      - name: Per-ABI APKs
+        run: |
+          ./gradlew :app:assembleRelease -Paether.abiSplits=true
+          python3 scripts/check_apk_size.py
+      - name: Check release separation and record digests
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import glob, zipfile
+          for path in glob.glob("app/build/outputs/apk/release/*.apk"):
+              with zipfile.ZipFile(path) as apk:
+                  for entry in apk.namelist():
+                      if entry.endswith(("/libaether_note.so", "/libcodec2.so")) or "third-party/codec2/" in entry:
+                          raise SystemExit("debug-only experimental codec in release")
+          PY
+          sha256sum app/build/outputs/apk/release/*.apk app/build/outputs/bundle/release/*.aab
+
   two-phones:
     strategy:
       fail-fast: false
