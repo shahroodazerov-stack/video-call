@@ -258,8 +258,14 @@ class TwoPhonesTest {
             node.isVisibleToUser && node.text?.toString() == words
         }
         clickLabel(visible)
+        val preview = surface("exact check-in preview") {
+            it.isVisibleToUser && it.text?.toString()?.startsWith("$words (") == true
+        }
+        val approved = checkNotNull(preview.text).toString()
+        val useDraft = context.getString(com.aether.feature.chat.R.string.check_draft)
+        clickLabel(surface("confirm check-in draft") { it.isVisibleToUser && it.text?.toString() == useDraft })
         val draft = surface("check-in review draft") {
-            it.isEditable && it.isVisibleToUser && it.text?.toString()?.startsWith("$words (") == true
+            it.isEditable && it.isVisibleToUser && it.text?.toString() == approved
         }
         return checkNotNull(draft.text).toString()
     }

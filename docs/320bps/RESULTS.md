@@ -254,6 +254,10 @@ The first 17 [transport diagnostics](transport-pilots.json) recorded at most six
 
 [Warm A 52235708891](https://github.com/shahroodazerov-stack/video-call/actions/runs/52235708891) showed three of 32 messages. The third appeared in 245.186 s. The gateway observed the same third identifier at 442.460, 624.735, 753.757 and 815.841 s. These are four observer events for a single logical message. The fourth recipient commit timed out. No final reopened audit ran. The [trial ledger](reconnect-pilots.json) reports first gateway times and separate event counts.
 
+## Initial connection and confirmation
+
+[Cold A 52238799100](https://github.com/shahroodazerov-stack/video-call/actions/runs/52238799100) connected on the first attempt about 240 s after client startup. Messages displayed at 404.563 s and 569.295 s. The first receipt took 436.774 s. The second timed out, so reopened histories were not verified. [Warm A 52241260378](https://github.com/shahroodazerov-stack/video-call/actions/runs/52241260378) displayed three texts in 29.093, 90.318 and 493.051 s. The observed mailbox count was three. The driver stalled at the new confirmation dialog for the fourth message. This is a failed workload. In subsequent runs the driver checks the preview against the selected words, confirms it, then requires an identical editable draft. The [focused suite](https://github.com/shahroodazerov-stack/video-call/actions/runs/52241260387) passed before this test driver change.
+
 ## Open
 
 No candidate meets the software gate. Re-run the entire matrix with new holdouts after transport recovery, verify both reopened histories, and retain all cold, backlog, privacy, companion and release evidence.
