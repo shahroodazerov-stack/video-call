@@ -357,6 +357,29 @@ class OutboxProcessorTest {
     }
 
     @Test
+    fun scarceReceiptMergeKeepsKindsAndRoutesSeparateAndRetriesEveryMember() = runBlocking {
+        val chat = newChat().id
+        val sender = Ulid.parse(Fixtures.PEER)
+        val ids = List(3) { fx.ulids.next() }.sorted()
+        scarcePath = true
+        processor.enqueueReceipt(AckBatch.Kind.DELIVERED, chat, sender, ids.take(2))
+        processor.enqueueReceipt(AckBatch.Kind.READ, chat, sender, ids.take(1))
+        processor.enqueueReceipt(AckBatch.Kind.DELIVERED, chat, fx.ulids.next(), ids.take(1))
+        processor.enqueueReceipt(AckBatch.Kind.DELIVERED, chat, sender, ids.drop(1))
+        respond = { throw IOException("lost reply") }
+        processor.drain()
+        assertEquals(4, db.outboxDao().observePendingCount().first())
+        assertEquals(3, sent.size)
+        assertEquals(AckBatch.Kind.DELIVERED, sent.first().ack.kind)
+        assertEquals(ids, WireIds.unpackIds(sent.first().ack.messageIds))
+        clock.advanceBy(600_000)
+        respond = { serverFrame { } }
+        assertEquals(4, processor.drain())
+        assertEquals(6, sent.size)
+        assertEquals(0, db.outboxDao().observePendingCount().first())
+    }
+
+    @Test
     fun queuedReadBatchesDistinguishInteriorIdsAndPeer() = runBlocking {
         val chat = newChat().id
         val sender = Ulid.parse(Fixtures.PEER)

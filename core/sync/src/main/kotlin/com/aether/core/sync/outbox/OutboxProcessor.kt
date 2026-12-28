@@ -507,8 +507,41 @@ class OutboxProcessor(
         outbox.get(row.id)
     }
 
+    // The first row already owns the receipt lane. Merge only due rows for the
+    // identical route and ACK kind. No batching delay, payload rewrite or early deletion.
+    private suspend fun receiptUnit(first: OutboxEntity): SealUnit {
+        val payload = decode(first)
+        if (payload !is OutboxPayload.Receipt || payload.messageIds.size >= CONTACT_ACK_IDS) {
+            return SealUnit(listOf(first), payload)
+        }
+        return withContext(dispatchers.io) {
+            transaction {
+                val time = now()
+                val ids = payload.messageIds.toMutableSet()
+                val members = mutableListOf(first)
+                for (row in outbox.dueOfKind(time, first.kind, CONTACT_ACK_ROWS)) {
+                    val candidate = decode(row) as? OutboxPayload.Receipt ?: continue
+                    if (row.priority != first.priority || !payload.sameRoute(candidate)) continue
+                    val merged = ids + candidate.messageIds
+                    if (merged.size > CONTACT_ACK_IDS) break
+                    check(outbox.reserveLocal(row.id, row.payload, time) == 1)
+                    members.add(checkNotNull(outbox.get(row.id)))
+                    ids.addAll(candidate.messageIds)
+                }
+                SealUnit(members, OutboxPayload.Receipt(payload.kind, payload.chatId, payload.senderUser, ids.sorted()))
+            }
+        }
+    }
+
+    private fun OutboxPayload.Receipt.sameRoute(other: OutboxPayload.Receipt): Boolean =
+        kind == other.kind && chatId == other.chatId && senderUser == other.senderUser
+
     private suspend fun process(batch: List<OutboxEntity>): Int {
-        val prepared = units(batch).map { prepare(it) }
+        val prepared = if (batch.size == 1 && isReceipt(batch.first()) && scarce()) {
+            listOf(prepare(receiptUnit(batch.first())))
+        } else {
+            units(batch).map { prepare(it) }
+        }
         val messageTargets = batch.filter { it.kind == OutboxKind.MESSAGE }.mapNotNull { it.targetMessageId }
         if (messageTargets.isNotEmpty()) {
             withContext(dispatchers.io) { messageTargets.forEach { messages.advanceDeliveryStatus(it, MessageStatus.SENDING) } }
@@ -759,6 +792,8 @@ class OutboxProcessor(
         const val MAX_IDS_PER_ACK = 1_000
         const val MAX_EXPONENT = 20
         const val MIN_WAIT_MS = 10L
+        const val CONTACT_ACK_IDS = 16
+        const val CONTACT_ACK_ROWS = 8
         const val CONTACT_ITEMS = 4
         const val CONTACT_CONTENT_BYTES = 512
         const val FAILED_PASS_PAUSE_MS = 5_000L

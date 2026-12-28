@@ -59,6 +59,14 @@ abstract class OutboxDao {
     )
     abstract suspend fun precedesUpload(kind: OutboxKind, through: Instant, now: Instant): Boolean
 
+    @Query(
+        """
+        SELECT * FROM outbox WHERE state IN (1, 4) AND next_attempt_at <= :now
+        AND kind = :kind ORDER BY priority ASC, id ASC LIMIT :limit
+        """,
+    )
+    abstract suspend fun dueOfKind(now: Instant, kind: OutboxKind, limit: Int): List<OutboxEntity>
+
     /** A full page of older texts must not hide a due receipt from the independent sender. */
     @Query(
         """
