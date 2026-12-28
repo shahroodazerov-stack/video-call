@@ -83,6 +83,7 @@ class OutboxProcessorTest {
     private var missing: List<DeviceAddress> = emptyList()
     private var untrusted: Set<String> = emptySet()
 
+    private var scarcePath = false
     private val processor = OutboxProcessor(
         transaction = TestTransactions(db),
         outbox = db.outboxDao(),
@@ -96,6 +97,7 @@ class OutboxProcessorTest {
         clock = clock,
         dispatchers = SingleAetherDispatchers(Dispatchers.Unconfined),
         receiptDelayMillis = { 5_000L },
+        scarce = { scarcePath },
         random = Random(1),
     )
 
@@ -294,6 +296,31 @@ class OutboxProcessorTest {
         assertEquals(AckBatch.Kind.READ, ack.kind)
         assertEquals(ids.sorted(), WireIds.unpackIds(ack.messageIds))
         assertEquals(0, db.outboxDao().observePendingCount().first())
+    }
+
+    @Test
+    fun skipOnlyPreviouslyAcceptedReadsOnTheSameScarceRoute() = runBlocking {
+        val chat = newChat().id
+        val sender = Ulid.parse(Fixtures.PEER)
+        val other = fx.ulids.next()
+        val first = fx.ulids.next()
+        val next = fx.ulids.next()
+        scarcePath = true
+        respond = { serverFrame { } }
+        suspend fun submit(kind: AckBatch.Kind, peer: Ulid, ids: List<Ulid>): Boolean {
+            val queued = processor.enqueueReceipt(kind, chat, peer, ids)
+            processor.drain()
+            return queued
+        }
+        assertTrue(submit(AckBatch.Kind.READ, sender, listOf(first)))
+        assertTrue(submit(AckBatch.Kind.READ, sender, listOf(first, next)))
+        assertEquals(listOf(next), WireIds.unpackIds(sent.last().ack.messageIds))
+        assertTrue(!submit(AckBatch.Kind.READ, sender, listOf(first)))
+        assertTrue(submit(AckBatch.Kind.DELIVERED, sender, listOf(first)))
+        assertTrue(submit(AckBatch.Kind.READ, other, listOf(first)))
+        clock.advanceBy(300_001)
+        assertTrue(submit(AckBatch.Kind.READ, sender, listOf(first)))
+        assertEquals(5, sent.size)
     }
 
     @Test

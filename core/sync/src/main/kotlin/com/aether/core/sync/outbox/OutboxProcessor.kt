@@ -115,6 +115,7 @@ class OutboxProcessor(
     private val discoverDevices: suspend (userId: String, count: Int) -> List<DeviceAddress> = { _, _ -> emptyList() },
 ) {
     private val wake = Channel<Unit>(Channel.CONFLATED)
+    private val recentReads = RecentReadReceipts(clock)
     private val companionWake = Channel<Unit>(Channel.CONFLATED)
     private val drainLock = Mutex()
     private val _sessionsNeeded =
@@ -255,7 +256,13 @@ class OutboxProcessor(
             AckBatch.Kind.READ, AckBatch.Kind.PLAYED -> OutboxKind.READ_RECEIPT
             else -> OutboxKind.DELIVERY_RECEIPT
         }
-        val sorted = messageIds.distinct().sorted()
+        val unseen = if (kind == AckBatch.Kind.READ && scarce()) {
+            recentReads.remaining(chatId, senderUser, messageIds)
+        } else {
+            messageIds
+        }
+        if (unseen.isEmpty()) return false
+        val sorted = unseen.distinct().sorted()
         val entry = entry(
             kind = outboxKind,
             priority = OutboxPriority.P2_RECEIPTS_AND_PRESENCE,
@@ -612,7 +619,10 @@ class OutboxProcessor(
         val reply = withTimeoutOrNull(budget) { transport.send(entry.priority, frame) }
         when (reply) {
             null -> Outcome.Fail(OutboxErrors.TIMEOUT, permanent = false, retryAfterMillis = null)
-            else -> deviceGone(frame, reply) ?: classify(reply)
+            else -> {
+                if (frame.hasAck() && !reply.hasError()) recentReads.record(frame.ack)
+                deviceGone(frame, reply) ?: classify(reply)
+            }
         }
     } catch (e: IOException) {
         SafeLogger.w(TAG, e) { "outbox send failed" }
