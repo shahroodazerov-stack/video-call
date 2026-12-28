@@ -95,6 +95,18 @@ class ResumableMediaUploader @Inject constructor(
         }
     }
 
+    private suspend fun yieldBeforeUpload(entity: AttachmentEntity, length: Long, note: Boolean) {
+        // A fresh process has no rate sample yet. Yield before deduplication
+        // or creation opens an HTTP connection. New ordinary chat traffic
+        // cannot indefinitely starve an older attachment.
+        if (
+            !note && length > INTERACTIVE_LIMIT && ::outbox.isInitialized &&
+            outbox.precedesUpload(OutboxKind.MESSAGE, entity.createdAt, now())
+        ) {
+            throw MediaUploadException("waiting for earlier messages", permanent = false)
+        }
+    }
+
     private fun yieldBulk(bytes: Long) {
         if (bytes > INTERACTIVE_LIMIT && ::estimator.isInitialized && estimator.scarce()) {
             throw MediaUploadException("waiting for sufficient bandwidth", permanent = false)
@@ -123,15 +135,7 @@ class ResumableMediaUploader @Inject constructor(
         if (length > MediaChunking.MAX_PLAINTEXT_BYTES) throw MediaUploadException("file exceeds 2 GiB", permanent = true)
 
         val note = entity.mimeType == LowRateVoice.MIME && length in 1L..LowRateVoice.MAX_BYTES.toLong()
-        // A fresh process has no rate sample yet. Yield before deduplication
-        // or creation opens an HTTP connection. New ordinary chat traffic
-        // cannot indefinitely starve an older attachment.
-        if (
-            !note && length > INTERACTIVE_LIMIT && ::outbox.isInitialized &&
-            outbox.precedesUpload(OutboxKind.MESSAGE, entity.createdAt, now())
-        ) {
-            throw MediaUploadException("waiting for earlier messages", permanent = false)
-        }
+        yieldBeforeUpload(entity, length, note)
         if (note && ::estimator.isInitialized && estimator.scarce()) yieldToMessages() else yieldBulk(length)
         if (entity.mediaKey == null || entity.sha256 == null) {
             val sha = sha256(file)
