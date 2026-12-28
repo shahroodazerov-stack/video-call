@@ -39,6 +39,22 @@ class AetherTransportSocketTest {
     private suspend fun TestScope.connect(socket: AetherTransportSocket) = socket.connect("token", networkId = 1)
 
     @Test
+    fun onlyAFastUnauthenticatedProbeFallsThroughToQuic() = runTest {
+        val primary = FakeConnector(TransportKind.HTTP3_STREAM, 1)
+        val fallback = FakeConnector(TransportKind.WEBSOCKET, 1)
+        fun socket(probe: FrameConnector) = AetherTransportSocket(primary, fallback, clock, startupProbe = probe)
+        val slow = FakeConnector(TransportKind.WEBSOCKET, 13_000)
+        connect(socket(slow)).close("done")
+        assertEquals(1, slow.attempts)
+        val rejected = FakeConnector(TransportKind.WEBSOCKET, 10, TransportUnauthorizedException("rejected"))
+        assertThrows<TransportUnauthorizedException> { connect(socket(rejected)) }
+        assertEquals(0, primary.attempts)
+        connect(socket(FakeConnector(TransportKind.WEBSOCKET, 10, PreferQuic()))).close("done")
+        assertEquals(1, primary.attempts)
+        assertEquals(0, fallback.attempts)
+    }
+
+    @Test
     fun stalledScarceTlsReturnsToBackoffButFastRefusalCanUseQuic() = runTest {
         val primary = FakeConnector(TransportKind.HTTP3_STREAM, 1)
         fun candidate(elapsed: Long): AetherTransportSocket {

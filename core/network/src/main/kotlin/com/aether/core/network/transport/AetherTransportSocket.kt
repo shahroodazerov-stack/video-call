@@ -27,6 +27,7 @@ class AetherTransportSocket(
     private val quicPenaltyMillis: Long = DEFAULT_QUIC_PENALTY_MS,
     private val slowFallback: FrameConnector = fallback,
     private val deferLargeHandshake: Boolean = false,
+    private val startupProbe: FrameConnector? = null,
     private val startupStalled: suspend (Long) -> Boolean = { false },
 ) {
     private val lock = Any()
@@ -53,6 +54,13 @@ class AetherTransportSocket(
                     throw error
                 }
                 return@supervisorScope quic.connect(bearerToken)
+            }
+        }
+        if (startupProbe != null) {
+            try {
+                return@supervisorScope startupProbe.connect(bearerToken)
+            } catch (_: PreferQuic) {
+                // The TCP probe finished quickly, before any TLS or credential exchange.
             }
         }
         val first = async { quic.connect(bearerToken) }
@@ -121,3 +129,5 @@ class AetherTransportSocket(
         private const val NANOS_PER_MILLI = 1_000_000L
     }
 }
+
+internal class PreferQuic : TransportException("fast TCP probe completed before authentication")

@@ -44,7 +44,7 @@ internal class GatewayStartup(
         private const val FRESH_MS = 120_000L
         private const val TCP_WAIT_MS = 900
 
-        fun forOrigin(client: OkHttpClient, origin: String): GatewayStartup {
+        fun forOrigin(client: OkHttpClient, origin: String, passiveOnly: Boolean = false): GatewayStartup {
             val base = URI(origin)
             val port = if (base.port < 0) DEFAULT_PORT else base.port
             return GatewayStartup(
@@ -54,7 +54,7 @@ internal class GatewayStartup(
                         url.host.equals(base.host, ignoreCase = true) && url.port == port && url.scheme == base.scheme
                     }
                 },
-                delayedConnect = { withContext(Dispatchers.IO) { slowPath(client, base, port) } },
+                delayedConnect = { !passiveOnly && withContext(Dispatchers.IO) { slowPath(client, base, port) } },
             )
         }
 

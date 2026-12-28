@@ -15,11 +15,12 @@ internal class SlowWebSocket(
     pins: CertificatePinningPolicy,
     enabled: Boolean,
     scarce: () -> Boolean,
+    reuseProbe: Boolean = false,
 ) : FrameConnector {
     override val kind = TransportKind.WEBSOCKET
     private val origin = URI(config.apiBaseUrl)
     private val platform = OkHttpWebSocketConnector(client, config.apiBaseUrl, scarce = scarce)
-    private val native = if (enabled) QuinnConnector(config, pins, kind) else null
+    private val native = if (enabled) QuinnConnector(config, pins, kind, reuseProbe) else null
 
     override suspend fun connect(bearerToken: String): FrameConnection {
         val direct = native ?: return platform.connect(bearerToken)

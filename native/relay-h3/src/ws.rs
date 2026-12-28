@@ -48,7 +48,15 @@ pub(super) async fn connect(
     // Keep a typical sealed interactive write within one segment when the
     // peer and path permit it. The kernel can negotiate a smaller MSS.
     let _ = socket2::SockRef::from(&socket).set_tcp_mss(896);
-    let tcp = tokio::time::timeout(Duration::from_secs(90), socket.connect(addr)).await??;
+    let started = tokio::time::Instant::now();
+    let connected = tokio::time::timeout(Duration::from_secs(90), socket.connect(addr)).await?;
+    // Internal selection only. Never return this signal after TLS starts.
+    // Keep a slow socket alive for the full exchange instead of abandoning
+    // its SYN and starting a second connection behind it.
+    if url.path() == "/v1/relay/auto" && started.elapsed() < Duration::from_millis(900) {
+        return Ok(-2);
+    }
+    let tcp = connected?;
     tcp.set_nodelay(true)?;
     let stream = tokio_rustls::TlsConnector::from(Arc::new(tls))
         .connect(name, tcp)

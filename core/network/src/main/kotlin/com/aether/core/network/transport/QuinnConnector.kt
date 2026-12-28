@@ -41,9 +41,16 @@ internal class QuinnConnector(
     private val config: NetworkConfig,
     private val pins: CertificatePinningPolicy,
     override val kind: TransportKind = TransportKind.HTTP3_STREAM,
+    reuseProbe: Boolean = false,
 ) : FrameConnector {
     private val ws = kind == TransportKind.WEBSOCKET
-    private val url = URI(config.url(if (ws) RelayProtocol.WEBSOCKET_PATH else RelayProtocol.STREAM_PATH))
+    // The local selector is consumed by JNI. HTTP upgrades always use WEBSOCKET_PATH.
+    private val route = when {
+        !ws -> RelayProtocol.STREAM_PATH
+        reuseProbe -> "v1/relay/auto"
+        else -> RelayProtocol.WEBSOCKET_PATH
+    }
+    private val url = URI(config.url(route))
 
     override suspend fun connect(bearerToken: String): FrameConnection =
         withTimeoutOrNull(if (ws) WS_SETUP_MS else SETUP_MS) {
@@ -125,10 +132,10 @@ internal class QuinnSession(
         } finally {
             NativeRelaySetup.result = result
             token = null
-            val error = if (result == 401) {
-                TransportUnauthorizedException("relay rejected the token")
-            } else {
-                TransportException("native relay closed ($result)")
+            val error = when (result) {
+                -2 -> PreferQuic()
+                401 -> TransportUnauthorizedException("relay rejected the token")
+                else -> TransportException("native relay closed ($result)")
             }
             closed.set(true)
             frames.close(error)

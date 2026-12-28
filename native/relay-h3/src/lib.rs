@@ -57,14 +57,17 @@ async fn relay(
     listener: &mut impl Listener,
 ) -> Result<i32> {
     if url.scheme_str() != Some("https")
-        || !matches!(url.path(), "/v1/relay/stream" | "/v1/relay/ws")
+        || !matches!(
+            url.path(),
+            "/v1/relay/stream" | "/v1/relay/ws" | "/v1/relay/auto"
+        )
         || url.authority().is_none_or(|a| a.as_str().contains('@'))
         || url.query().is_some()
         || url.port_u16().unwrap_or(443) != addr.port()
     {
         return Err("invalid relay endpoint".into());
     }
-    if url.path() == "/v1/relay/ws" {
+    if matches!(url.path(), "/v1/relay/ws" | "/v1/relay/auto") {
         #[cfg(not(feature = "native-ws"))]
         return Err("websocket feature disabled".into());
         #[cfg(feature = "native-ws")]
@@ -448,6 +451,35 @@ mod tests {
             }
         }
     }
+    #[cfg(feature = "native-ws")]
+    #[tokio::test(flavor = "current_thread")]
+    async fn fast_probe_closes_before_sending_any_bytes() {
+        use tokio::io::AsyncReadExt;
+        let tcp = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = tcp.local_addr().unwrap();
+        let mut probe = Probe {
+            called: Arc::new(AtomicBool::new(false)),
+            data: Vec::new(),
+            ready: false,
+            allow: false,
+        };
+        let (_tx, rx) = mpsc::channel(1);
+        let url = format!("https://localhost:{}/v1/relay/auto", addr.port());
+        let code = relay(
+            addr,
+            url.parse().unwrap(),
+            rustls::RootCertStore::empty(),
+            rx,
+            &mut probe,
+        )
+        .await
+        .unwrap();
+        assert_eq!(code, -2);
+        assert!(!probe.called.load(Ordering::SeqCst));
+        let (mut peer, _) = tcp.accept().await.unwrap();
+        assert_eq!(peer.read(&mut [0; 1]).await.unwrap(), 0);
+    }
+
     #[cfg(feature = "native-ws")]
     #[tokio::test(flavor = "current_thread")]
     async fn direct_tls_ws_verifies_before_upgrade_and_keeps_binary_framing() {
