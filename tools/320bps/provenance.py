@@ -43,7 +43,7 @@ def record():
     require(hashlib.sha256((ROOT/'contract.json').read_bytes()).hexdigest()==DIGEST,'contract changed')
     request = json.loads((ROOT/'qualification-request.json').read_bytes())
     return dict(candidate=os.environ['GITHUB_SHA'],contract=DIGEST,base=C['base'],binaries=binaries(),
-                transport_build=request.get('transport','default'))
+                transport_build=request.get('transport','default'), contact_probes=request.get('contact_probes',False))
 
 
 def freeze():

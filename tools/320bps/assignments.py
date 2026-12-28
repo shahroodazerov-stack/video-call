@@ -10,6 +10,8 @@ def assignments(mode):
             for r in range(2) for i,seed in enumerate([*fixed,0])]
     cold = [dict(role=r,rotation=4*r,seed=fixed[0],kind='cold') for r in range(2)]
     backlog = [dict(role=0,rotation=0,seed=fixed[0],kind='backlog')]
+    if mode == 'restart-diagnostic':
+        return cold+backlog
     if mode == 'recovery-diagnostic':
         return [warm[0],warm[4],*cold,*backlog]
     if mode == 'rate-diagnostic':
