@@ -180,6 +180,26 @@ class NetworkQualityEstimatorTest {
     }
 
     @Test
+    fun overlappingRepliesBoundRetriesWithoutInventingThroughput() {
+        nqe.onLinkChanged(link())
+        clock.advanceBy(60_000)
+        nqe.acknowledged(1, 120, 50)
+        nqe.acknowledged(1, 180, 60_000)
+        assertNull(nqe.relayBitsPerSecond())
+        assertTrue(nqe.scarce())
+        assertEquals(180_000L, nqe.relayBudgetMillis(180, 90_000))
+        repeat(3) {
+            clock.advanceBy(50)
+            nqe.acknowledged(1, 120, 50)
+        }
+        assertEquals(90_000L, nqe.relayBudgetMillis(180, 90_000))
+        clock.advanceBy(65_000)
+        nqe.acknowledged(1, 180, 65_000)
+        nqe.onLinkChanged(link(id = 2))
+        assertFalse(nqe.scarce())
+    }
+
+    @Test
     fun relayBudgetRequiresMeasuredProgressAndExpires() {
         nqe.onLinkChanged(link())
         nqe.recordStall(1)

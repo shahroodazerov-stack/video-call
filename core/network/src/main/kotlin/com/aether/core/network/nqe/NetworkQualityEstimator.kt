@@ -57,6 +57,9 @@ class NetworkQualityEstimator(
     private var lastAckAt: Long? = null
     private var measuredAt: Long? = null
     private var stalledAt: Long? = null
+    private var slowReplyAt: Long? = null
+    private var slowReplyMillis = 0L
+    private var quickReplies = 0
     private var goodput: Double? = null
 
     /** Relay payload goodput, including time waiting for the reply. Never a raw IP rate. */
@@ -81,7 +84,7 @@ class NetworkQualityEstimator(
         val time = now()
         val slow = (relayBitsPerSecond() ?: Double.MAX_VALUE) < SCARCE_BPS
         val delayed = fresh(lastRttAt, time, config.rttStaleMillis) && (rtt.value ?: 0.0) >= LONG_RTT_MS
-        val stalled = fresh(stalledAt, time, config.throughputStaleMillis)
+        val stalled = fresh(stalledAt, time, config.throughputStaleMillis) || slowReply(time) > 0
         link.usable && link.networkId == networkId && (manual.value || slow || delayed || stalled)
     }
 
@@ -95,14 +98,35 @@ class NetworkQualityEstimator(
         val service = relayBitsPerSecond()?.takeIf { it > 0.0 }?.let {
             frameBytes * BITS_PER_BYTE * MILLIS_PER_SECOND / it
         } ?: 0.0
-        val estimate = maxOf(delay, service) * REPLY_WINDOWS
+        val estimate = maxOf(delay, service, slowReply(now()).toDouble()) * REPLY_WINDOWS
         maxOf(baseline, estimate.toLong().coerceAtMost(MAX_RELAY_BUDGET_MS))
+    }
+
+    // A delayed acknowledgement is a latency observation even when another request overlaps
+    // it. Keep it separate from throughput to avoid treating a sparse message as saturation.
+    private fun slowReply(time: Long) = if (fresh(slowReplyAt, time, config.throughputStaleMillis)) slowReplyMillis else 0L
+
+    private fun observeDelay(time: Long, elapsed: Long) {
+        if (elapsed >= LONG_RTT_MS) {
+            if (elapsed >= slowReply(time)) {
+                slowReplyAt = time
+                slowReplyMillis = elapsed
+            }
+            quickReplies = 0
+        } else {
+            quickReplies++
+            if (quickReplies >= MIN_OBSERVATIONS) {
+                slowReplyAt = null
+                quickReplies = 0
+            }
+        }
     }
 
     /** Count only non-overlapping samples. Idle gaps between submissions never enter the denominator. */
     fun acknowledged(networkId: Long, bytes: Int, elapsedMillis: Long) = synchronized(lock) {
         val time = now()
         if (!link.usable || networkId != link.networkId || bytes <= 0 || elapsedMillis <= 0) return@synchronized
+        observeDelay(time, elapsedMillis)
         if (!fresh(lastAckAt, time, config.throughputStaleMillis)) resetAcknowledgements()
         if (time - elapsedMillis < (lastAckAt ?: Long.MIN_VALUE)) return@synchronized
         lastAckAt = time
@@ -142,6 +166,8 @@ class NetworkQualityEstimator(
         if (snapshot.networkId != link.networkId || !snapshot.usable) {
             resetAcknowledgements()
             stalledAt = null
+            slowReplyAt = null
+            quickReplies = 0
             rtt.reset()
             throughput.reset()
             loss.reset()
