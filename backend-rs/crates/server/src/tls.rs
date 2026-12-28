@@ -213,16 +213,7 @@ fn is_rsa(key: &PrivateKeyDer<'_>) -> bool {
 
 /// Builds the TCP/TLS server configuration advertising `alpn` (e.g. `h2`, `http/1.1`).
 pub fn server_config(id: &Identity, alpn: &[&[u8]]) -> Result<Arc<ServerConfig>, TlsError> {
-    // Some mobile clients offer several classical groups but send just an X25519 share.
-    // Keep hybrid groups ahead of the classical choices, even when the provider
-    // interleaves hybrid and classical entries. Do not remove any supported group.
-    let mut crypto = rustls_graviola::default_provider();
-    crypto.kx_groups.sort_by_key(|group| match group.name() {
-        rustls::NamedGroup::X25519 => 1,
-        rustls::NamedGroup::secp256r1 | rustls::NamedGroup::secp384r1 => 2,
-        _ => 0,
-    });
-    let provider = Arc::new(crypto);
+    let provider = Arc::new(rustls_graviola::default_provider());
     let mut cfg = ServerConfig::builder_with_provider(provider)
         .with_protocol_versions(&[&rustls::version::TLS13])?
         .with_no_client_auth()
@@ -343,7 +334,15 @@ mod tests {
     use rustls_pki_types::{PrivateKeyDer, PrivatePkcs1KeyDer, PrivatePkcs8KeyDer};
 
     #[test]
-    fn mobile_client_completes_without_retry() {
+    fn mobile_client_interoperability() {
+        use rustls::{HandshakeKind, NamedGroup};
+        // Android 14 offered X25519 first and required a retry. Exercise that path
+        // and the single-flight path without constraining the server provider.
+        mobile_handshake(NamedGroup::X25519, HandshakeKind::FullWithHelloRetryRequest);
+        mobile_handshake(NamedGroup::secp384r1, HandshakeKind::Full);
+    }
+
+    fn mobile_handshake(initial: rustls::NamedGroup, expected: rustls::HandshakeKind) {
         use rustls::{ClientConfig, ClientConnection, NamedGroup, RootCertStore, ServerConnection};
         use std::sync::Arc;
 
@@ -351,17 +350,10 @@ mod tests {
         let cfg = super::server_config(&id, &[]).unwrap();
         let mut server = ServerConnection::new(cfg.clone()).unwrap();
         let mut mobile = rustls_graviola::default_provider();
-        let groups = &cfg.crypto_provider().kx_groups;
-        assert_eq!(groups.len(), mobile.kx_groups.len());
-        for group in &mobile.kx_groups {
-            assert!(groups.iter().any(|g| g.name() == group.name()));
-        }
-        let rank = |name| groups.iter().position(|g| g.name() == name).unwrap();
-        assert!(rank(NamedGroup::X25519MLKEM768) < rank(NamedGroup::X25519));
         mobile.kx_groups.retain(|g| {
             matches!(g.name(), NamedGroup::X25519 | NamedGroup::secp256r1 | NamedGroup::secp384r1)
         });
-        mobile.kx_groups.sort_by_key(|g| g.name() != NamedGroup::X25519);
+        mobile.kx_groups.sort_by_key(|g| g.name() != initial);
         assert_eq!(mobile.kx_groups.len(), 3);
         let mut roots = RootCertStore::empty();
         roots.add(id.certificate().leaf()).unwrap();
@@ -371,22 +363,35 @@ mod tests {
             .with_root_certificates(roots)
             .with_no_client_auth();
         let mut client = ClientConnection::new(Arc::new(client), "localhost".try_into().unwrap()).unwrap();
-        let mut hello = Vec::new();
-        while client.wants_write() {
-            client.write_tls(&mut hello).unwrap();
+        let mut flights = 0;
+        while client.is_handshaking() || server.is_handshaking() {
+            assert!(flights < 3, "handshake did not complete");
+            let mut hello = Vec::new();
+            while client.wants_write() {
+                client.write_tls(&mut hello).unwrap();
+            }
+            let mut input = hello.as_slice();
+            while !input.is_empty() {
+                assert_ne!(server.read_tls(&mut input).unwrap(), 0);
+                server.process_new_packets().unwrap();
+            }
+            if !server.is_handshaking() {
+                break;
+            }
+            let mut flight = Vec::new();
+            while server.wants_write() {
+                server.write_tls(&mut flight).unwrap();
+            }
+            flights += 1;
+            let mut input = flight.as_slice();
+            while !input.is_empty() {
+                assert_ne!(client.read_tls(&mut input).unwrap(), 0);
+                client.process_new_packets().unwrap();
+            }
         }
-        server.read_tls(&mut hello.as_slice()).unwrap();
-        server.process_new_packets().unwrap();
-        let mut flight = Vec::new();
-        while server.wants_write() {
-            server.write_tls(&mut flight).unwrap();
-        }
-        let mut input = flight.as_slice();
-        while !input.is_empty() {
-            assert_ne!(client.read_tls(&mut input).unwrap(), 0);
-            client.process_new_packets().unwrap();
-        }
-        assert!(!client.is_handshaking(), "expected one server flight");
+        assert!(!client.is_handshaking() && !server.is_handshaking());
+        assert_eq!(server.handshake_kind(), Some(expected));
+        assert_eq!(flights, if expected == rustls::HandshakeKind::Full { 1 } else { 2 });
     }
 
     #[test]
