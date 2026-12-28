@@ -38,8 +38,8 @@ if __name__=='__main__':
     if type(probes) is not bool or (probes and transport != 'quinn'):
         raise ValueError('contact probes require the native transport')
     native_ws = request.get('native_ws', False)
-    if type(native_ws) is not bool or (native_ws and (transport != 'quinn' or request.get('mode') != 'restart-diagnostic')):
-        raise ValueError('WebSocket comparison requires a native restart diagnostic')
+    if type(native_ws) is not bool or (native_ws and (transport != 'quinn' or request.get('mode') not in ('restart-diagnostic', 'warm-diagnostic'))):
+        raise ValueError('native TCP comparison requires a warm or restart diagnostic')
     print('native_ws='+json.dumps(native_ws))
     print('contact_probes='+json.dumps(probes))
     print('transport='+transport)
