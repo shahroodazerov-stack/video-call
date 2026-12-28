@@ -489,11 +489,7 @@ async fn checkpoint_resume_exposes_only_complete_media() {
     let data = object(5003);
     let checksum = |b: &[u8]| format!("sha256 {}", aether_core::b64::encode(&Sha256::digest(b)));
     let digest = checksum(&data);
-    let head = [
-        ("tus-resumable", "1.0.0"),
-        ("aether-checkpoint", "v1"),
-        ("aether-object-checksum", digest.as_str()),
-    ];
+    let head = [("tus-resumable", "1.0.0"), ("aether-checkpoint", "v1"), ("aether-object-checksum", digest.as_str())];
     for size in [256, 512, 1024, 4096] {
         let id = e.create(&alice, data.len()).await;
         let upload = format!("/v1/media/uploads/{id}");
