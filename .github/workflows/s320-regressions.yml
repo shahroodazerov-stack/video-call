@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [feature/aether-320bps]
-    paths: ['.github/workflows/s320-regressions.yml', 'backend-rs/crates/server/src/net.rs', 'backend-rs/crates/server/src/tls.rs', 'backend-rs/crates/media/**']
+    paths: ['.github/workflows/s320-regressions.yml', 'backend-rs/crates/server/src/net.rs', 'backend-rs/crates/server/src/tls.rs', 'backend-rs/crates/media/**', 'backend-rs/crates/relay/src/session.rs']
 permissions:
   contents: read
 jobs:
@@ -65,5 +65,15 @@ jobs:
       - run: scripts/gradle_retry.sh ktlintCheck detekt --continue
       - run: scripts/gradle_retry.sh testDebugUnitTest :core:common:test :core:proto:test --continue
         if: always()
+      - name: Report suppressed coroutine exception types without test data
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          import pathlib, re, xml.etree.ElementTree as ET
+          for xml in pathlib.Path("core").glob("*/build/test-results/testDebugUnitTest/TEST-*.xml"):
+              for failure in ET.parse(xml).iter("failure"):
+                  for kind in re.findall(r"(?:Suppressed|Caused by): ([a-zA-Z0-9_.$]+)", failure.text or ""):
+                      print(xml.stem, kind)
+          PY
       - run: scripts/gradle_retry.sh lintDebug koverVerifyCore --continue
         if: always()

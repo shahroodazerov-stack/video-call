@@ -154,6 +154,23 @@ pub(crate) struct Session<'a> {
     /// When the oldest stored delivery since then was written; `None` while there is nothing to confirm (or the device
     /// was already woken about it).
     unconfirmed: Option<Instant>,
+    /// A stored delivery passed the wake deadline without inbound activity.
+    quiet_presence: bool,
+}
+
+/// Only live hints can expire in the queue. Let explicit withdrawals and activity stops through.
+fn optional_presence(d: &Delivery) -> bool {
+    use wire::presence_update::State;
+    if !d.message_id.is_zero() {
+        return false;
+    }
+    let Ok(msg) = wire::ServerFrame::decode(d.frame.clone()) else {
+        return false;
+    };
+    let Some(server_frame::Body::Presence(update)) = msg.body else {
+        return false;
+    };
+    matches!(update.state(), State::Online | State::Typing | State::RecordingVoice)
 }
 
 /// Initial catch-up progress.
@@ -189,6 +206,7 @@ pub(crate) async fn run(relay: &Relay, p: Principal, mut live: Subscription, mut
         budget,
         heard: Instant::now(),
         unconfirmed: None,
+        quiet_presence: false,
     };
     let mut catchup = Some(Catchup { after: 0, sent: 0 });
     let end = loop {
@@ -215,6 +233,7 @@ pub(crate) async fn run(relay: &Relay, p: Principal, mut live: Subscription, mut
         if matches!(ev, Event::In(_)) {
             s.heard = Instant::now();
             s.unconfirmed = None;
+            s.quiet_presence = false;
         }
         // Handlers are boxed: this future lives as long as the connection, and inlined it would reserve room for the
         // deepest handler (a send through the store) in every idle session.
@@ -318,6 +337,7 @@ impl Session<'_> {
         if self.heard.elapsed() >= self.relay.liveness().idle {
             return Err(End::Transport(None, false));
         }
+        self.quiet_presence = true;
         self.relay.wake(self.p.user_id, &[self.p.device_id]);
         Ok(())
     }
@@ -326,6 +346,9 @@ impl Session<'_> {
     async fn deliver(&mut self, conn: &mut Conn, d: Delivery) -> Result<(), End> {
         if d.message_id == REVOKE_MARKER && d.frame.is_empty() {
             return Err(self.revoked(conn).await);
+        }
+        if self.quiet_presence && optional_presence(&d) {
+            return Ok(());
         }
         if !self.seen.mark(&d.message_id, self.relay.clock.now_ms()) {
             return Ok(());
@@ -954,6 +977,27 @@ fn deliver_frame(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn quiet_mode_preserves_durable_frames_activity_stops_and_control() {
+        use wire::presence_update::State;
+        let live = |state: State| {
+            let update = wire::PresenceUpdate { state: state as i32, ..Default::default() };
+            let frame = Bytes::from(frame(server_frame::Body::Presence(update)));
+            Delivery { message_id: Ulid([0; 16]), frame }
+        };
+        for state in [State::Typing, State::Online, State::RecordingVoice] {
+            let mut d = live(state);
+            assert!(optional_presence(&d));
+            d.message_id = Ulid([1; 16]);
+            assert!(!optional_presence(&d));
+        }
+        for state in [State::Offline, State::Paused, State::InCall] {
+            assert!(!optional_presence(&live(state)));
+        }
+        let control = Bytes::from(frame(server_frame::Body::Pong(wire::Pong::default())));
+        assert!(!optional_presence(&Delivery { message_id: Ulid([0; 16]), frame: control }));
+    }
 
     #[test]
     fn dedupe_window_is_fifo_4096() {
