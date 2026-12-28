@@ -8,8 +8,8 @@
 //! * admission is a semaphore: past `max_connections` new connections wait in the kernel backlog instead of
 //!   consuming memory; past its network's share (`per_network`) a connection is closed at once, so one host
 //!   cannot hold every slot;
-//! * initial TLS input and first request headers each retain a hard deadline. A small shared pool permits
-//!   extra time for the final TLS flight only after rustls has parsed a delayed ClientHello.
+//! * initial TLS input keeps its hard deadline. A shared pool bounds additional time for a delayed
+//!   TLS flight and for request headers after a demonstrably slow negotiation.
 
 use aether_core::http::{RemoteAddr, Request, Response, boxed};
 use hyper::body::Incoming;
@@ -163,6 +163,7 @@ pub async fn serve<H: Handler>(
             let _permit = permit;
             let _slot = slot;
             let _open = open;
+            let began = tokio::time::Instant::now();
             observe(b"accepted");
             let negotiated = tokio::select! {
                 result = handshake(&acceptor, tcp, limits.header_timeout, &slow_flights) => result,
@@ -194,7 +195,15 @@ pub async fn serve<H: Handler>(
                     });
                 }
             }
-            let first_deadline = limits.header_timeout;
+            // Only completed slow handshakes qualify. Never wait for an extra slot. Hold
+            // it while hyper owns the extended HTTP/1 header timer, including keep-alive.
+            // A WebSocket upgrade detaches the authenticated stream from hyper.
+            let (first_deadline, _header_slot) = header_budget(limits.header_timeout, began.elapsed(), &slow_flights);
+            let mut builder = builder;
+            if first_deadline > limits.header_timeout {
+                observe(b"delayed_headers");
+                Arc::make_mut(&mut builder).http1().header_read_timeout(first_deadline);
+            }
             let requested = Arc::new(AtomicBool::new(false));
             let seen = requested.clone();
             let service = service_fn(move |req: hyper::Request<Incoming>| {
@@ -235,6 +244,21 @@ pub async fn serve<H: Handler>(
     }
     drop(listener);
     let _ = tokio::time::timeout(drain, graceful.shutdown()).await;
+}
+
+fn header_budget(
+    normal: Duration,
+    elapsed: Duration,
+    pool: &Semaphore,
+) -> (Duration, Option<tokio::sync::SemaphorePermit<'_>>) {
+    let limit = normal.saturating_mul(5).min(Duration::from_secs(150));
+    if elapsed > normal
+        && limit > normal
+        && let Ok(slot) = pool.try_acquire()
+    {
+        return (limit, Some(slot));
+    }
+    (normal, None)
 }
 
 /// Payload-free aggregate timings on disposable Linux runners. No client address or connection ID.
@@ -403,6 +427,20 @@ mod tests {
             reverse.abort();
             attempt.abort();
         }
+    }
+
+    #[test]
+    fn extended_headers_share_admission_and_keep_a_hard_limit() {
+        let pool = Semaphore::new(1);
+        let normal = Duration::from_secs(30);
+        assert_eq!(header_budget(normal, normal, &pool).0, normal);
+        let (limit, slot) = header_budget(normal, normal * 3, &pool);
+        assert_eq!(limit, Duration::from_secs(150));
+        assert_eq!(pool.available_permits(), 0);
+        assert_eq!(header_budget(normal, normal * 4, &pool).0, normal);
+        drop(slot);
+        assert_eq!(pool.available_permits(), 1);
+        assert_eq!(header_budget(normal * 2, normal * 5, &pool).0, limit);
     }
 
     struct Ok200;
