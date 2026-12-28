@@ -26,7 +26,7 @@ class AetherTransportSocket(
     private val fallbackDelayMillis: Long = DEFAULT_FALLBACK_DELAY_MS,
     private val quicPenaltyMillis: Long = DEFAULT_QUIC_PENALTY_MS,
     private val slowFallback: FrameConnector = fallback,
-    private val startupStalled: suspend () -> Boolean = { false },
+    private val startupStalled: suspend (Long) -> Boolean = { false },
 ) {
     private val lock = Any()
     private val primaryBrokenUntil = HashMap<Long, Long>()
@@ -37,7 +37,7 @@ class AetherTransportSocket(
         if (quic == null || primaryPenalized(networkId)) return@supervisorScope tls.connect(bearerToken)
         // Never race two handshakes behind a gateway request that is already slow.
         // Retry decisions still belong to the relay loop and authentication errors propagate.
-        if (startupStalled()) return@supervisorScope slowFallback.connect(bearerToken)
+        if (!scarce && startupStalled(networkId)) return@supervisorScope slowFallback.connect(bearerToken)
         // Avoid a competing Initial on paths where even a single handshake is expensive.
         if (scarce) {
             try {

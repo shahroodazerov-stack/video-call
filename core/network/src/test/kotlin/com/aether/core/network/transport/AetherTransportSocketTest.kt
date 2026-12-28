@@ -41,7 +41,7 @@ class AetherTransportSocketTest {
     @Test
     fun sameRunningCallUsesOnlySlowTlsAndDoesNotRetryRejectedCredentials() = runTest {
         val call = Any()
-        val guard = GatewayStartup { listOf(call) }
+        val guard = GatewayStartup({ listOf(call) })
         val primary = FakeConnector(TransportKind.HTTP3_STREAM, 1)
         val ordinary = FakeConnector(TransportKind.WEBSOCKET, 1)
         val slow = FakeConnector(TransportKind.WEBSOCKET, 1, TransportUnauthorizedException("expired"))
@@ -54,10 +54,22 @@ class AetherTransportSocketTest {
 
     @Test
     fun idleOrReplacedHttpCallsCannotDelayQuicPastObservation() = runTest {
-        assertFalse(GatewayStartup { emptyList() }.stalled())
+        assertFalse(GatewayStartup({ emptyList() }).stalled(1))
         assertEquals(500L, currentTime)
-        assertFalse(GatewayStartup { listOf(Any()) }.stalled())
+        assertFalse(GatewayStartup({ listOf(Any()) }).stalled(1))
         assertEquals(3_500L, currentTime)
+    }
+
+    @Test
+    fun noExistingCallUsesBoundedPathObservationWithExpiry() = runTest {
+        var calls = 0
+        val guard = GatewayStartup({ emptyList() }, { currentTime }) { ++calls == 1 }
+        assertEquals(true, guard.stalled(1))
+        assertEquals(true, guard.stalled(1))
+        assertFalse(guard.stalled(2))
+        delay(120_000)
+        assertFalse(guard.stalled(2))
+        assertEquals(3, calls)
     }
 
     @Test

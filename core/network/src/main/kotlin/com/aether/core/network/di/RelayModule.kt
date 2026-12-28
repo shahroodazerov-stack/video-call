@@ -111,7 +111,7 @@ object RelayModule {
         }
         val startup = if (preferred is QuinnConnector) GatewayStartup.forOrigin(ordinary, config.apiBaseUrl) else null
         return AetherTransportSocket(
-            startupStalled = { startup?.stalled() == true },
+            startupStalled = { startup?.stalled(it) == true },
             primary = wrap(preferred),
             fallbackDelayMillis = if (preferred is QuinnConnector) NATIVE_HEAD_START_MS else DEFAULT_HEAD_START_MS,
             fallback = wrap(OkHttpWebSocketConnector(initial, config.apiBaseUrl, budget) { estimator.scarce() }),
