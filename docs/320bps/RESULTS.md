@@ -258,6 +258,24 @@ The first 17 [transport diagnostics](transport-pilots.json) recorded at most six
 
 [Cold A 52238799100](https://github.com/shahroodazerov-stack/video-call/actions/runs/52238799100) connected on the first attempt about 240 s after client startup. Messages displayed at 404.563 s and 569.295 s. The first receipt took 436.774 s. The second timed out, so reopened histories were not verified. [Warm A 52241260378](https://github.com/shahroodazerov-stack/video-call/actions/runs/52241260378) displayed three texts in 29.093, 90.318 and 493.051 s. The observed mailbox count was three. The driver stalled at the new confirmation dialog for the fourth message. This is a failed workload. In subsequent runs the driver checks the preview against the selected words, confirms it, then requires an identical editable draft. The [focused suite](https://github.com/shahroodazerov-stack/video-call/actions/runs/52241260387) passed before this test driver change.
 
+## Short content costs
+
+[Android module JVM test 52249576919](https://github.com/shahroodazerov-stack/video-call/actions/runs/52249576919) used synthetic samples separate from training, a fixed sender timestamp and the deployed chat_v1 dictionary. CPU values are the median of five 1,000-encode batches after 100 warm-ups on the CI JVM, in current-thread nanoseconds per encode. They exclude serialization, decoding, device energy, encryption, packet overhead and network delay. Byte counts include the one-byte codec/version header in both alternatives. Both decoded exactly, including punctuation, Persian, mixed scripts and emoji.
+
+| Sample | UTF-8 | Protobuf | Raw frame | Existing policy | Raw CPU ns | Policy CPU ns |
+|---|---:|---:|---:|---:|---:|---:|
+| English | 31 | 40 | 41 | 41 | 181 | 451 |
+| Persian | 115 | 124 | 125 | 110 | 161 | 25557 |
+| Mixed | 74 | 83 | 84 | 79 | 154 | 21711 |
+| Repeated | 104 | 113 | 114 | 49 | 152 | 40274 |
+| Irregular | 128 | 138 | 139 | 139 | 156 | 11041 |
+
+The repeated sample accounts for 65 of 85 saved bytes. Five examples are too few to choose a new dictionary. Reproduce with `scripts/gradle_retry.sh :core:network:testDebugUnitTest --tests '*CheckInCodecCostTest'` and read CODEC_COST in the JUnit XML report.
+
+## Check-in driver and cold follow-up
+
+[Warm A 52244923594](https://github.com/shahroodazerov-stack/video-call/actions/runs/52244923594) displayed four of 32 items. The reviewed check-in took 136.630 s. The next send missed gateway acceptance and the session expired after inactivity at 1,034.6 s. [Cold A 52245051313](https://github.com/shahroodazerov-stack/video-call/actions/runs/52245051313) showed one message after 512.037 s. The reply reached the gateway in 566 ms but never displayed before the deadline. See [reconnect diagnostics](reconnect-pilots.json).
+
 ## Open
 
 No candidate meets the software gate. Re-run the entire matrix with new holdouts after transport recovery, verify both reopened histories, and retain all cold, backlog, privacy, companion and release evidence.
