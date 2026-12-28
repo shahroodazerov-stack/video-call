@@ -13,7 +13,7 @@ env:
 
 jobs:
   two-phones:
-    name: Cold transport with constrained TCP segments
+    name: Warm B with OS portal probes disabled
     runs-on: ubuntu-latest
     timeout-minutes: 100
     steps:
@@ -66,6 +66,12 @@ jobs:
           for port in 5554 5556; do
             timeout 600 adb -s "emulator-$port" wait-for-device || { cat "$RUNNER_TEMP/emulator-$port.log"; exit 1; }
             timeout 600 bash -c "until [ \"\$(adb -s emulator-$port shell getprop sys.boot_completed | tr -d '\r')\" = 1 ]; do sleep 3; done"
+            # Reduce unrelated OS probes before provisioning. The shaper still charges every DNS packet.
+            adb -s "emulator-$port" shell settings put global captive_portal_mode 0
+            adb -s "emulator-$port" reboot
+            timeout 600 adb -s "emulator-$port" wait-for-device
+            timeout 600 bash -c "until [ \"\$(adb -s emulator-$port shell getprop sys.boot_completed | tr -d '\\r')\" = 1 ]; do sleep 3; done"
+            test "$(adb -s "emulator-$port" shell settings get global captive_portal_mode | tr -d '\r')" = 0
             for scale in window_animation_scale transition_animation_scale animator_duration_scale; do
               adb -s "emulator-$port" shell settings put global "$scale" 0
             done
@@ -80,8 +86,9 @@ jobs:
       - name: Run
         env:
           S320_DISPOSABLE: "yes"
-          S320_ROLE: "0"
-          S320_COLD: "1"
+          S320_ROLE: "1"
+          S320_COLD: "0"
+          S320_PORTAL_DIAGNOSTIC: "1"
           TWO_PHONES_LOGS: ${{ runner.temp }}/two-phones
           LIVEKIT_SERVER: ${{ runner.temp }}/livekit-server
         run: bash scripts/verify_320.sh paired
