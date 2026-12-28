@@ -445,7 +445,9 @@ class RelayClient(
                 session.close("heartbeat timeout")
             },
         )
-        session.onAcknowledged = { bytes, elapsed -> estimator.acknowledged(link.networkId, bytes, elapsed) }
+        session.onAcknowledged = { bytes, elapsed, received ->
+            estimator.acknowledged(link.networkId, bytes, elapsed, received)
+        }
         val stallWatch = launch {
             session.watchPending(PENDING_STALL_MS) { estimator.recordStall(link.networkId) }
         }

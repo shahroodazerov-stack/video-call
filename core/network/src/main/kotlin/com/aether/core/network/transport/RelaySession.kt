@@ -98,7 +98,7 @@ class RelaySession(
     private class Pending(val reply: CompletableDeferred<ServerFrame>, val sentAtNanos: Long, val frameBytes: Int)
 
     /** Attached before the reader starts. Count each successful sequence only once. */
-    internal var onAcknowledged: (Int, Long) -> Unit = { _, _ -> }
+    internal var onAcknowledged: (Int, Long, Int) -> Unit = { _, _, _ -> }
 
     val streams = RelayStreams()
 
@@ -161,7 +161,7 @@ class RelaySession(
                     continue
                 }
                 lastDecodedNanos = clock.monotonicNanos()
-                dispatch(frame)
+                dispatch(frame, raw.size)
             }
         } catch (e: java.io.IOException) {
             failure = e
@@ -172,13 +172,13 @@ class RelaySession(
         }
     }.also { reader = it }
 
-    private suspend fun dispatch(frame: ServerFrame) {
+    private suspend fun dispatch(frame: ServerFrame, receivedBytes: Int) {
         var answered = false
         for (ackSeq in frame.ackSeqList) {
             val waiter = pending.remove(ackSeq) ?: continue
             val elapsed = (clock.monotonicNanos() - waiter.sentAtNanos) / NANOS_PER_MILLI
             onRoundTrip(elapsed)
-            if (!frame.hasError()) onAcknowledged(waiter.frameBytes, elapsed)
+            if (!frame.hasError()) onAcknowledged(waiter.frameBytes, elapsed, if (answered) 0 else receivedBytes)
             waiter.reply.complete(frame)
             answered = true
         }

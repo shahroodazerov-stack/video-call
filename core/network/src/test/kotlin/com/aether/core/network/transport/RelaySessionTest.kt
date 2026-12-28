@@ -62,7 +62,11 @@ class RelaySessionTest {
     @Test
     fun `requests are matched by ack_seq while unsolicited frames go to their logical stream`() = runTest {
         val sizes = mutableListOf<Int>()
-        session.onAcknowledged = { bytes, _ -> sizes += bytes }
+        val replySizes = mutableListOf<Int>()
+        session.onAcknowledged = { bytes, _, received ->
+            sizes += bytes
+            replySizes += received
+        }
         val job = session.start(this)
         val first = async { session.request(pingFrame(1)) }
         val second = async { session.request(pingFrame(2)) }
@@ -84,6 +88,7 @@ class RelaySessionTest {
         assertEquals(9, session.streams.presence.receive().presence.lastSeen)
         assertEquals(2, rtts.size)
         assertEquals(listOf(secondWire.size, firstWire.size), sizes)
+        assertEquals(2, replySizes.count { it > 0 })
         session.close("done")
         job.join()
     }

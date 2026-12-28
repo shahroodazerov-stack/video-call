@@ -224,6 +224,25 @@ class NetworkQualityEstimatorTest {
     }
 
     @Test
+    fun separateReplyGoodputExcludesOverlapsAndUnobservedBytes() {
+        nqe.onLinkChanged(link())
+        repeat(3) {
+            clock.advanceBy(8_000)
+            nqe.acknowledged(1, 400, 8_000, 100)
+            nqe.acknowledged(1, 1_200, 8_000, 1_200)
+        }
+        assertEquals(400.0, nqe.relayBitsPerSecond())
+        assertEquals(100.0, nqe.replyBitsPerSecond())
+        nqe.onLinkChanged(link(id = 2))
+        assertNull(nqe.replyBitsPerSecond())
+        repeat(3) {
+            clock.advanceBy(1_000)
+            nqe.acknowledged(2, 400, 1_000)
+        }
+        assertNull(nqe.replyBitsPerSecond())
+    }
+
+    @Test
     fun relayBudgetRequiresMeasuredProgressAndExpires() {
         nqe.onLinkChanged(link())
         nqe.recordStall(1)

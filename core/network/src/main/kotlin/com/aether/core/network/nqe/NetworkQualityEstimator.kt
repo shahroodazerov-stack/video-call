@@ -63,6 +63,12 @@ class NetworkQualityEstimator(
     private var slowReplyMillis = 0L
     private var quickReplies = 0
     private var goodput: Double? = null
+    private val replies = ReplyWindow()
+
+    /** Useful reply bytes per active request interval. Excludes unsolicited frames and idle time. */
+    fun replyBitsPerSecond(): Double? = synchronized(lock) {
+        replies.rate.takeIf { fresh(replies.measuredAt, now(), config.throughputStaleMillis) }
+    }
 
     /** Relay payload goodput, including time waiting for the reply. Never a raw IP rate. */
     fun relayBitsPerSecond(): Double? = synchronized(lock) {
@@ -137,13 +143,17 @@ class NetworkQualityEstimator(
     }
 
     /** Count only non-overlapping samples. Idle gaps between submissions never enter the denominator. */
-    fun acknowledged(networkId: Long, bytes: Int, elapsedMillis: Long) = synchronized(lock) {
+    fun acknowledged(networkId: Long, bytes: Int, elapsedMillis: Long, replyBytes: Int = 0) = synchronized(lock) {
         val time = now()
         if (!link.usable || networkId != link.networkId || bytes <= 0 || elapsedMillis <= 0) return@synchronized
         observeDelay(time, elapsedMillis)
         if (!fresh(lastAckAt, time, config.throughputStaleMillis)) resetAcknowledgements()
         if (time - elapsedMillis < (lastAckAt ?: Long.MIN_VALUE)) return@synchronized
         lastAckAt = time
+        if (replyBytes > 0) {
+            if (!fresh(replies.lastAt, time, config.throughputStaleMillis)) replies.reset()
+            replies.add(replyBytes, elapsedMillis, time)
+        }
         acknowledgedBits += bytes * BITS_PER_BYTE
         activeMillis += elapsedMillis
         observations++
@@ -159,9 +169,41 @@ class NetworkQualityEstimator(
     private fun resetAcknowledgements() {
         lastAckAt = null
         goodput = null
+        replies.reset()
         observations = 0
         acknowledgedBits = 0.0
         activeMillis = 0L
+    }
+
+    private class ReplyWindow {
+        var rate: Double? = null
+        var measuredAt: Long? = null
+        var lastAt: Long? = null
+        private var bits = 0.0
+        private var count = 0
+        private var millis = 0L
+
+        fun add(bytes: Int, elapsed: Long, time: Long) {
+            bits += bytes * BITS_PER_BYTE
+            millis += elapsed
+            count++
+            if (count >= MIN_OBSERVATIONS && bits >= MIN_BITS) {
+                val sample = bits * MILLIS_PER_SECOND / millis
+                reset()
+                rate = sample
+                measuredAt = time
+            }
+            lastAt = time
+        }
+
+        fun reset() {
+            rate = null
+            measuredAt = null
+            lastAt = null
+            bits = 0.0
+            millis = 0L
+            count = 0
+        }
     }
 
     private var candidate = NetworkProfile.OFFLINE
