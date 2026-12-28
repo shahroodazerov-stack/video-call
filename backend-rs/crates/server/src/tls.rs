@@ -213,7 +213,19 @@ fn is_rsa(key: &PrivateKeyDer<'_>) -> bool {
 
 /// Builds the TCP/TLS server configuration advertising `alpn` (e.g. `h2`, `http/1.1`).
 pub fn server_config(id: &Identity, alpn: &[&[u8]]) -> Result<Arc<ServerConfig>, TlsError> {
-    let provider = Arc::new(rustls_graviola::default_provider());
+    // Some mobile clients offer several classical groups but send just an X25519 share.
+    // Prefer that share within the classical group block to avoid a HelloRetryRequest.
+    // Keep every configured group and leave hybrid preference and certificate policy intact.
+    let mut crypto = rustls_graviola::default_provider();
+    for block in crypto.kx_groups.split_mut(|g| {
+        !matches!(
+            g.name(),
+            rustls::NamedGroup::X25519 | rustls::NamedGroup::secp256r1 | rustls::NamedGroup::secp384r1
+        )
+    }) {
+        block.sort_by_key(|g| g.name() != rustls::NamedGroup::X25519);
+    }
+    let provider = Arc::new(crypto);
     let mut cfg = ServerConfig::builder_with_provider(provider)
         .with_protocol_versions(&[&rustls::version::TLS13])?
         .with_no_client_auth()
@@ -332,6 +344,51 @@ impl rcgen::SigningKey for DevKey {
 #[cfg(test)]
 mod tests {
     use rustls_pki_types::{PrivateKeyDer, PrivatePkcs1KeyDer, PrivatePkcs8KeyDer};
+
+    #[test]
+    fn mobile_client_completes_without_retry() {
+        use rustls::{ClientConfig, ClientConnection, NamedGroup, RootCertStore, ServerConnection};
+        use std::sync::Arc;
+
+        let id = super::Identity::load(None, None, &[]).unwrap();
+        let cfg = super::server_config(&id, &[]).unwrap();
+        let mut server = ServerConnection::new(cfg.clone()).unwrap();
+        let mut mobile = rustls_graviola::default_provider();
+        let groups = &cfg.crypto_provider().kx_groups;
+        assert_eq!(groups.len(), mobile.kx_groups.len());
+        for (i, group) in mobile.kx_groups.iter().enumerate() {
+            if group.name() == NamedGroup::X25519MLKEM768 {
+                assert_eq!(groups[i].name(), group.name());
+            }
+        }
+        mobile.kx_groups.retain(|g| matches!(g.name(), NamedGroup::X25519 | NamedGroup::secp256r1));
+        mobile.kx_groups.sort_by_key(|g| g.name() != NamedGroup::X25519);
+        assert_eq!(mobile.kx_groups.len(), 2);
+        let mut roots = RootCertStore::empty();
+        roots.add(id.certificate().leaf()).unwrap();
+        let client = ClientConfig::builder_with_provider(Arc::new(mobile))
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .with_root_certificates(roots)
+            .with_no_client_auth();
+        let mut client = ClientConnection::new(Arc::new(client), "localhost".try_into().unwrap()).unwrap();
+        let mut hello = Vec::new();
+        while client.wants_write() {
+            client.write_tls(&mut hello).unwrap();
+        }
+        server.read_tls(&mut hello.as_slice()).unwrap();
+        server.process_new_packets().unwrap();
+        let mut flight = Vec::new();
+        while server.wants_write() {
+            server.write_tls(&mut flight).unwrap();
+        }
+        let mut input = flight.as_slice();
+        while !input.is_empty() {
+            assert_ne!(client.read_tls(&mut input).unwrap(), 0);
+            client.process_new_packets().unwrap();
+        }
+        assert!(!client.is_handshaking(), "expected one server flight");
+    }
 
     #[test]
     fn rsa_keys_are_recognised() {

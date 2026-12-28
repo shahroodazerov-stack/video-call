@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [feature/aether-320bps]
-    paths: ['.github/workflows/s320-regressions.yml', 'backend-rs/crates/server/src/net.rs', 'backend-rs/crates/media/**']
+    paths: ['.github/workflows/s320-regressions.yml', 'backend-rs/crates/server/src/net.rs', 'backend-rs/crates/server/src/tls.rs', 'backend-rs/crates/media/**']
 permissions:
   contents: read
 jobs:
