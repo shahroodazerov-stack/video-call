@@ -153,6 +153,7 @@ pub(crate) struct Session<'a> {
     budget: Bucket,
     /// When this session last heard from the device.
     heard: Instant,
+    contact_probes: bool,
     /// When the oldest stored delivery since then was written; `None` while there is nothing to confirm (or the device
     /// was already woken about it).
     unconfirmed: Option<Instant>,
@@ -266,6 +267,7 @@ pub(crate) async fn run(relay: &Relay, p: Principal, mut live: Subscription, mut
         scratch: Vec::new(),
         budget,
         heard: Instant::now(),
+        contact_probes: live.contact_probes && relay.liveness.get().is_none(),
         unconfirmed: None,
         quiet_presence: false,
     };
@@ -402,7 +404,7 @@ impl Session<'_> {
     /// When silence from the device next means something.
     fn deadline(&self) -> Instant {
         let l = self.relay.liveness();
-        let idle = self.heard + l.idle;
+        let idle = self.heard + relay_idle(l.idle, self.contact_probes);
         self.unconfirmed.map_or(idle, |t| idle.min(t + l.ack_wait))
     }
 
@@ -410,7 +412,7 @@ impl Session<'_> {
     /// unanswered, so the device is woken by push too and the session stays (a slow link may still get there).
     fn silent(&mut self) -> Result<(), End> {
         self.unconfirmed = None;
-        if self.heard.elapsed() >= self.relay.liveness().idle {
+        if self.heard.elapsed() >= relay_idle(self.relay.liveness().idle, self.contact_probes) {
             observe_session(b"relay_idle");
             return Err(End::Transport(None, false));
         }
@@ -1049,6 +1051,22 @@ fn deliver_frame(
     pb::put_len(&mut out, 2, inner.len());
     out.extend_from_slice(&inner);
     Bytes::from(out)
+}
+
+// Only the dedicated listener can set this flag, after relay authentication.
+// Allow 110 s before the client's single ping plus up to 330 s of waiting and
+// 10 s scheduling slack. Do not override an operator's custom idle interval.
+fn relay_idle(base: std::time::Duration, probes: bool) -> std::time::Duration {
+    if probes && base == crate::Liveness::default().idle { std::time::Duration::from_secs(450) } else { base }
+}
+
+#[test]
+fn dedicated_idle_window_respects_explicit_bounds() {
+    use std::time::Duration;
+    let base = crate::Liveness::default().idle;
+    assert_eq!(relay_idle(base, false), base);
+    assert_eq!(relay_idle(base, true), Duration::from_secs(450));
+    assert_eq!(relay_idle(Duration::from_secs(15), true), Duration::from_secs(15));
 }
 
 #[cfg(test)]

@@ -205,6 +205,7 @@ async fn connection<H: Handler>(
         let handler = handler.clone();
         let header_timeout = limits.header_timeout;
         let transport = conn.clone();
+        let contact_probes = limits.contact_probes;
         tokio::spawn(async move {
             let resolve = Box::pin(tokio::time::timeout(header_timeout, resolver.resolve_request()));
             let Ok(Ok((req, stream))) = resolve.await else { return };
@@ -218,6 +219,7 @@ async fn connection<H: Handler>(
                 && req.headers().get("aether-relay-mode").is_some_and(|v| v == "dedicated-v1")
             {
                 req.extensions_mut().insert(aether_core::http::DedicatedRelay {
+                    contact_probes,
                     id: transport.stable_id(),
                     retire: Arc::new(move || transport.close(0u32.into(), b"replaced relay")),
                 });

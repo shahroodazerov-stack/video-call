@@ -134,9 +134,10 @@ impl Bus {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         let key = (user, device);
         let flags = Arc::new(Flags::default());
+        let contact_probes = transport.as_ref().is_some_and(|t| t.contact_probes);
         let sub = Subscriber { id, transport, tx, flags: flags.clone() };
         self.shard(&key).lock().unwrap_or_else(|e| e.into_inner()).entry(key).or_default().push(sub);
-        Subscription { bus: self.clone(), key, id, flags, rx }
+        Subscription { bus: self.clone(), key, id, flags, rx, contact_probes }
     }
 
     /// Number of live subscriptions (tests and metrics).
@@ -150,6 +151,7 @@ impl Bus {
 
 /// A live subscription; unregisters on drop.
 pub struct Subscription {
+    pub(crate) contact_probes: bool,
     bus: Arc<Bus>,
     key: Key,
     id: u64,
@@ -234,6 +236,7 @@ mod tests {
         let handle = |id: usize| {
             let count = closed.clone();
             Some(DedicatedRelay {
+                contact_probes: true,
                 id,
                 retire: Arc::new(move || {
                     count.fetch_add(1, Ordering::Relaxed);
@@ -241,12 +244,14 @@ mod tests {
             })
         };
         let old = bus.subscribe_transport(u, 1, handle(1));
-        let _legacy = bus.subscribe(u, 1);
+        let legacy = bus.subscribe(u, 1);
         let _other = bus.subscribe_transport(u, 2, handle(2));
         let _peer = bus.subscribe_transport(Ulid([2; 16]), 1, handle(3));
         let _same = bus.subscribe_transport(u, 1, handle(4));
         let current = bus.subscribe_transport(u, 1, handle(4));
         let _future = bus.subscribe_transport(u, 1, handle(5));
+        assert!(old.contact_probes);
+        assert!(!legacy.contact_probes);
         old.retire_older();
         assert_eq!(closed.load(Ordering::Relaxed), 0);
         current.retire_older();

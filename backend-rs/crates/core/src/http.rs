@@ -320,6 +320,7 @@ pub struct RemoteAddr(pub std::net::SocketAddr);
 /// The id is assigned by the transport and is never taken from a header.
 #[derive(Clone)]
 pub struct DedicatedRelay {
+    pub contact_probes: bool,
     pub id: usize,
     pub retire: std::sync::Arc<dyn Fn() + Send + Sync>,
 }
