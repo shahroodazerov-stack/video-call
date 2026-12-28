@@ -309,3 +309,20 @@ At 32 bit/s the gateway saw both messages, the second in 413 ms. The impaired ph
 ## Open
 
 No candidate meets the software gate. Re-run the entire matrix with new holdouts after transport recovery, verify both reopened histories, and retain all cold, backlog, privacy, companion and release evidence.
+
+## Integrated diagnostics after the paired pass
+
+The [per-run ledger](integrated-trials.json) retains the candidate revision, run identity, artifact hash, replayed IP accounting and available timing data. A missing time is a failure for acceptance. An error during replay invalidates the run even if some data reached the peer.
+
+| GitHub Actions run | Change | Observations |
+|---|---|---|
+| 52380519808 | Conditional gateway probes | Warm 0 passed with 32 confirmations. Warm 4 displayed 29. Neither cold role finished. Urgent arrived in 217.702 s, 4/20 ordinary texts arrived in time and both histories and media passed after recovery. |
+| 52386171741 | Reused TCP probe | All 20 ordinary texts displayed at 1052.919 s. The urgent check-in missed its deadline. Both cold roles failed. |
+| 52387732617 | Paced relay writes | Urgent took 873.254 s. No ordinary deliveries within 1800 s. |
+| 52392411123 | 480-byte TCP MSS | Cold 0 and 4 displayed 0 and 1 respectively. Urgent took 809.215 s and the attachment check did not finish. |
+| 52392772880 | Hybrid TLS startup | Both cold roles and backlog failed. The firewall and NFQUEUE packet counts disagreed. Reject all three. |
+| 52389015606 | Third full matrix, earlier TLS implementation | Rotations 1, 2 and 3 displayed 9, 2 and 24 out of 32 respectively. This already rules out qualification. Remaining assignments are separate measurements. |
+
+Both cold traces on c92c589 had extra outbound IP headers. For role 0 the queue saw 132 packets and 35,833 bytes against 120 and 35,353 at the firewall. For role 4 the counts were 130 and 36,458 against 111 and 35,698. The difference is 40 bytes per extra packet. This is consistent with segmentation and does not establish valid boundary accounting. Retain the original equality check.
+
+The opt-in client on c92c589 negotiated X25519MLKEM768 with the host fixture. Release packaging in 52392772917 passed with a 23.25 MB arm64 split APK signed for testing. Its healthy job failed during emulator image installation. The retry in 52398679500 passed packaging and reached the Android tests. Neither packaging result establishes delivery performance.
