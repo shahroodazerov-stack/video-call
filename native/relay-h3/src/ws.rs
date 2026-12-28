@@ -66,12 +66,16 @@ pub(super) async fn connect(
     }
     bearer.set_sensitive(true);
     if compact {
-        // Never use linear retries on a socket without a measured RTT.
-        #[cfg(any(target_os = "android", target_os = "linux"))]
-        if measured_slow_path(stream.get_ref().0) {
-            let _ = socket2::SockRef::from(stream.get_ref().0).set_tcp_thin_linear_timeouts(true);
-        }
-        return direct(stream, bearer.as_bytes(), outbound, listener).await;
+        return direct(stream, bearer.as_bytes(), outbound, listener, |_tls| {
+            // A retransmitted SYN and ClientHello can leave the kernel without
+            // an RTT sample. Check after the authenticated round trip,
+            // before releasing any queued frames to the writer.
+            #[cfg(any(target_os = "android", target_os = "linux"))]
+            if measured_slow_path(_tls.get_ref().0) {
+                let _ = socket2::SockRef::from(_tls.get_ref().0).set_tcp_thin_linear_timeouts(true);
+            }
+        })
+        .await;
     }
     let authority = url.authority().ok_or("authority")?;
     let mut request = format!("wss://{authority}/v1/relay/ws").into_client_request()?;
@@ -126,6 +130,7 @@ async fn direct<T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin>(
     auth: &[u8],
     mut outbound: mpsc::Receiver<Bytes>,
     listener: &mut impl Listener,
+    authenticated: impl FnOnce(&T),
 ) -> Result<i32> {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     if !(8..=4096).contains(&auth.len()) {
@@ -141,6 +146,7 @@ async fn direct<T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin>(
     if status != http::StatusCode::OK {
         return Ok(status.as_u16().into());
     }
+    authenticated(&stream);
     listener.direct_ready()?;
     let (mut reader, mut writer) = tokio::io::split(stream);
     let send = async {
@@ -214,7 +220,12 @@ async fn direct_preface_and_frame_bounds() {
                 server.write_u32(u32::MAX).await.unwrap();
             }
         });
-        let result = direct(client, b"Bearer fixture", rx, &mut sink).await;
+        let mut authenticated = false;
+        let result = direct(client, b"Bearer fixture", rx, &mut sink, |_| {
+            authenticated = true
+        })
+        .await;
+        assert_eq!(authenticated, status == 200);
         job.await.unwrap();
         assert_eq!(sink.ready, status == 200);
         assert_eq!(sink.frames, usize::from(status == 200));
