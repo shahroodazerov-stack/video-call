@@ -180,6 +180,22 @@ class OutboxProcessorTest {
     }
 
     @Test
+    fun urgentClaimIsIsolatedEvenBeforeTheFirstRateSample() = runBlocking {
+        val chat = newChat()
+        val ids = List(7) { index ->
+            val bundle = fx.outgoing(chat.id, "queued $index")
+            processor.enqueueMessage(bundle, listOf(Fixtures.PEER), "queued $index".toByteArray())
+            bundle.message.id
+        }
+        db.outboxDao().preferCheckIn("msg:${ids.last()}", Instant.ofEpochMilli(clock.nowMillis()))
+        assertEquals(ids.size, processor.drain())
+        assertEquals(2, sent.size)
+        assertEquals(ids.last().toByteString(), sent.first().send.id)
+        val items = EnvelopeBurst.decode(sent.last().send.ciphertext.toByteArray())
+        assertEquals(ids.dropLast(1), items.map { it.id })
+    }
+
+    @Test
     fun scarceBurstRetriesRetainTheOrderedMemberIds() = runBlocking {
         val chat = newChat()
         scarcePath = true

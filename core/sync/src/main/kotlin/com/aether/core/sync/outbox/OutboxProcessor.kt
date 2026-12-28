@@ -403,17 +403,22 @@ class OutboxProcessor(
 
     private suspend fun claim(): List<OutboxEntity> = withContext(dispatchers.io) {
         val time = now()
-        if (!scarce()) return@withContext outbox.claim(time, config.batchSize)
+        val constrained = scarce()
         // Select and reserve one compatible unit under the same database snapshot.
         // Never wait for a batch or pull an urgent item into a larger envelope.
         transaction {
-            val ready = outbox.ready(time, minOf(config.batchSize, CONTACT_ITEMS))
-            val first = ready.firstOrNull() ?: return@transaction emptyList()
             val urgent = outbox.preferredCheckIn(time)
-            val count = if (first.kind != OutboxKind.MESSAGE || first.idempotencyKey == urgent) {
-                1
-            } else {
-                contactCount(ready.takeWhile { it.idempotencyKey != urgent })
+            if (!constrained && urgent == null) return@transaction outbox.claim(time, config.batchSize)
+            val limit = if (constrained) minOf(config.batchSize, CONTACT_ITEMS) else config.batchSize
+            val ready = outbox.ready(time, limit)
+            val first = ready.firstOrNull() ?: return@transaction emptyList()
+            // The estimator can still look healthy on the first send after restart.
+            val beforeUrgent = ready.takeWhile { it.idempotencyKey != urgent }
+            val count = when {
+                beforeUrgent.isEmpty() -> 1
+                !constrained -> beforeUrgent.size
+                first.kind != OutboxKind.MESSAGE -> 1
+                else -> contactCount(beforeUrgent)
             }
             outbox.claim(time, count)
         }
