@@ -72,9 +72,9 @@ class HeartbeatController(
             val idleBefore = idleMillis()
             val started = nowMillis()
             val timeout = env.pongBudget(interval)
-            val ok = awaitPong(timeout)
+            val ok = awaitPong(interval, timeout)
             if (!ok) {
-                SafeLogger.i(TAG) { "no pong within ${timeout}ms; connection is dead" }
+                SafeLogger.i(TAG) { "no pong after ${nowMillis() - started}ms; connection is dead" }
                 onDead()
                 return@launch
             }
@@ -85,7 +85,7 @@ class HeartbeatController(
     }
 
     /** Allow one extra window on verified inbound progress. Never post a duplicate ping. */
-    private suspend fun awaitPong(timeout: Long): Boolean = coroutineScope {
+    private suspend fun awaitPong(interval: Long, timeout: Long): Boolean = coroutineScope {
         val probe = async {
             try {
                 env.ping()
@@ -94,8 +94,13 @@ class HeartbeatController(
             }
         }
         try {
-            withTimeoutOrNull(timeout) { probe.await() }
-                ?: (env.inboundProgress(timeout) && withTimeoutOrNull(timeout) { probe.await() } == true)
+            val first = withTimeoutOrNull(timeout) { probe.await() }
+            if (first != null) return@coroutineScope first
+            if (!env.inboundProgress(timeout)) return@coroutineScope false
+            // A real frame crossed the link while the probe was outstanding. The old
+            // healthy RTT can now be stale. Re-evaluate once without a second ping.
+            val remaining = env.pongBudget(interval)
+            withTimeoutOrNull(remaining) { probe.await() } == true
         } finally {
             probe.cancel()
         }
