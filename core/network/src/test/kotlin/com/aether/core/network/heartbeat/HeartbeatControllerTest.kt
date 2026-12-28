@@ -132,6 +132,31 @@ class HeartbeatControllerTest {
     }
 
     @Test
+    fun progressingDirectTlsGetsOneMoreFullWindowWithoutAnotherProbe() = runTest {
+        var probes = 0
+        var dead = false
+        val env = object : HeartbeatEnvironment {
+            override val networkId = 1L
+            override fun baseInterval() = 25_000L
+            override fun pongBudget(interval: Long) = 220_000L
+            override fun directStream() = true
+            override fun inboundProgress(window: Long) = true
+            override suspend fun ping(): Boolean {
+                probes++
+                delay(500_000)
+                return true
+            }
+        }
+        val hb = HeartbeatController(env, NatTimeoutProber(), SchedulerClock(testScheduler), onDead = { dead = true })
+        hb.start(this)
+        advanceTimeBy(355_001)
+        assertEquals(false, dead)
+        advanceTimeBy(110_000)
+        assertTrue(dead)
+        assertEquals(1, probes)
+    }
+
+    @Test
     fun scarceProgressCanSaveTheSameProbeButCannotRenewForever() = runTest {
         for (secondFrame in listOf(false, true)) {
             var probes = 0
