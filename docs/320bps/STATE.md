@@ -1,6 +1,19 @@
 # S320 software run
 
-**In progress.** The operator changed scope to software only. No physical device gate. Use two separate Android emulators and the real Rust gateway. Zero qualifying runs. Both frozen software matrices failed. Never count a shorter diagnostic as a scored run.
+**In progress.** The operator changed scope to software only. No physical device gate. Use two separate Android emulators and the real Rust gateway. No complete qualifying matrix. The first two frozen software matrices failed. Never count a shorter diagnostic as a scored run.
+
+## First paired warm pass on one seed
+
+[Run 52374409362](https://github.com/shahroodazerov-stack/video-call/actions/runs/52374409362) at 6c3c8aa, seed 32001. Both rotations used identical APK, harness, gateway and adapter hashes. Each produced exactly 32 distinct mailbox IDs across 32 mailbox events, 32 confirmed receipts, successful history reopens and matching IP boundary evidence. Both negotiated the ordered records transport. The [paired evidence](paired-warm-6c3c8aa.json) includes per-item delays, byte totals, artifact digests and binary hashes.
+
+| Rotation | Free text p95 (s) | Check-in p95 (s) | Max display (s) | Max receipt (s) |
+|---|---:|---:|---:|---:|
+| 0 | 145.470 | 118.207 | 201.064 | 303.645 |
+| 4 | 117.866 | 178.191 | 178.191 | 254.947 |
+
+The cold and offline assignments did not run on this pair. The integrated build has separate provenance. Run 52375757547 at d1256aa observed the urgent item after 215.811 seconds. None of its ordinary messages met the 1800-second limit and recovery timed out waiting for the download. Run 52370885980 at 5cb40d4 verified the attachment and history after recovery but missed urgent delivery. These outcomes cannot be combined.
+
+## Scope and controls
 
 - [Baseline](BASELINE.md) on f44409cc0233ac4a90f25edcc29d91a4929e07ea. The GitHub push event filter subsequently found successful Aether CI 52103951204. Pinned paired control workflow run 52143858368 builds that exact base.
 - Frozen contract SHA-256 834095651d62ae2ceffaedcbc403836bd2ecc6a22a4b4ac5fd403be6bb00ed97. Source brief SHA-256 2214515bdab8a2af9b24e7d17492df55911601bec7e9d37ad25e017487559044. Private path and run index stay outside Git.
