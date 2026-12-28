@@ -307,7 +307,7 @@ class Incomplete(unittest.TestCase):
             yield start,Event()
             print(now-start,file=duration)
         with tempfile.TemporaryDirectory() as tmp, patch.multiple(backlog, validate=lambda:None,
-                offline=lambda phone:nullcontext(), read=marker, adb=lambda *args:None, bottleneck=shape,
+                offline=lambda phone:nullcontext(), gateway=lambda *args:nullcontext(), read=marker, adb=lambda *args:None, bottleneck=shape,
                 wait_for=lambda phone,key,*args:expected if key=='expected' else 'digest',
                 audit_trace=lambda *args:{}), patch('backlog.time') as clock:
             clock.monotonic_ns.side_effect = lambda:now
@@ -320,6 +320,9 @@ class Incomplete(unittest.TestCase):
             self.assertGreater(report['urgent_ms'],240000)
             self.assertEqual(len([i for i in report['ordinary_ms'] if i is not None]),20)
             self.assertTrue(report['media_digest_ok'])
+            rows = [json.loads(line) for line in (folder/'backlog.jsonl').read_text().splitlines()]
+            self.assertEqual(next(x['matched'] for x in rows if x['event']=='after_recovery'), 21)
+            self.assertEqual(sum(x['event']=='drainState' for x in rows), 2)
 
     def test_backlog_diagnostic_does_not_replace_full_matrix(self):
         from assignments import assignments
