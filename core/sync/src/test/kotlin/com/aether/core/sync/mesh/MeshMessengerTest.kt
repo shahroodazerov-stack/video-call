@@ -11,6 +11,7 @@ import com.aether.core.proto.wire.ClientFrame
 import com.aether.core.proto.wire.ServerFrame
 import com.aether.core.proto.wire.content
 import com.aether.core.proto.wire.encryptedMessage
+import com.aether.core.proto.wire.serverFrame
 import com.aether.core.sync.engine.InboundSource
 import com.aether.core.sync.engine.PlaintextOpener
 import com.aether.core.sync.engine.SyncEngine
@@ -34,6 +35,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -172,6 +174,21 @@ class MeshMessengerTest {
         OutboxPayload.Envelope(id, listOf(to.toString()), content { this.text = text }.toByteArray(), selfSync = false)
 
     @Test
+    fun reconnectDoesNotResetDeviceAllowance() {
+        val quota = MeshQuota()
+        val device = MeshPeer("a", peer, 1)
+        repeat(MeshQuota.MAX_FRAMES) { assertTrue(quota.admit(device, 1, 0)) }
+        assertFalse(quota.admit(device.copy(endpointId = "b"), 1, MeshQuota.WINDOW_MS - 1))
+        assertTrue(quota.admit(device.copy(device = 2), 1, 0))
+        assertTrue(quota.admit(device, 1, MeshQuota.WINDOW_MS))
+        quota.clear()
+        repeat(MeshQuota.MAX_BYTES / MeshTransport.MAX_PAYLOAD) {
+            assertTrue(quota.admit(device, MeshTransport.MAX_PAYLOAD, 0))
+        }
+        assertFalse(quota.admit(device, MeshTransport.MAX_PAYLOAD, 0))
+    }
+
+    @Test
     fun textCrossesTheMeshAndDuplicatesAreIgnored(): Unit = runBlocking {
         val alice = Device(peer, "a")
         val bob = Device(self, "b")
@@ -192,6 +209,16 @@ class MeshMessengerTest {
 
         network.disconnect("a", "b")
         eventually("peer forgotten") { alice.messenger.peers.value.isEmpty() }
+
+        // The later relay delivery must be acknowledged even when the local copy is already visible.
+        val replay = (sealer(peer).seal(message) as SealResult.Sealed).envelopes.single()
+        var acknowledged = false
+        bob.engine.processBatch(listOf(serverFrame { deliver = replay })) { ids ->
+            acknowledged = ids == listOf(message.envelopeId.toByteString())
+        }
+        assertTrue(acknowledged)
+        assertEquals(1, bob.db.chatDao().get(chat.id)!!.unreadCount)
+        assertEquals("hello over bluetooth", bob.db.messageDao().get(message.envelopeId)!!.body)
     }
 
     @Test

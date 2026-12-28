@@ -68,6 +68,7 @@ class MeshMessenger(
     private val nowMillis: () -> Long,
 ) {
     private val _peers = MutableStateFlow<Map<String, MeshPeer>>(emptyMap())
+    private val quota = MeshQuota()
     private val transfers = HashMap<Pair<String, Ulid>, Transfer>()
 
     val peers: StateFlow<Map<String, MeshPeer>> = _peers.asStateFlow()
@@ -85,6 +86,7 @@ class MeshMessenger(
             }
         } finally {
             _peers.value = emptyMap()
+            quota.clear()
             synchronized(transfers) { transfers.clear() }
         }
     }
@@ -151,9 +153,18 @@ class MeshMessenger(
     }
 
     private suspend fun receive(endpointId: String, bytes: ByteArray, intendedPeer: String?) {
-        when (val frame = MeshFrame.decode(bytes)) {
+        val frame = MeshFrame.decode(bytes)
+        if (frame != null && frame !is MeshFrame.Hello) {
+            val peer = _peers.value[endpointId] ?: return
+            if (!quota.admit(peer, bytes.size, monotonicMillis())) return
+        }
+        when (frame) {
             is MeshFrame.Hello -> {
                 val peer = MeshPeer(endpointId, frame.user, frame.device)
+                if (_peers.value[endpointId]?.let { it != peer } == true) {
+                    forget(endpointId)
+                    return
+                }
                 if ((intendedPeer == null || peer.user.toString() == intendedPeer) && allowed(peer)) {
                     _peers.update { it + (endpointId to peer) }
                 } else {
@@ -189,10 +200,12 @@ class MeshMessenger(
     private suspend fun chunk(endpointId: String, frame: MeshFrame.BlobChunk) {
         val peer = _peers.value[endpointId] ?: return
         if (!active(peer) || frame.count > MAX_CHUNKS) return
+        val now = monotonicMillis()
         val complete = synchronized(transfers) {
+            transfers.entries.removeAll { now - it.value.started >= TRANSFER_TTL_MS }
             val key = endpointId to frame.transferId
-            if (key !in transfers && transfers.keys.count { it.first == endpointId } >= PER_PEER) return
-            val transfer = transfers.getOrPut(key) { Transfer(frame.mediaId, frame.count) }
+            if (key !in transfers && transfers.values.count { it.owner == (peer.user to peer.device) } >= PER_PEER) return
+            val transfer = transfers.getOrPut(key) { Transfer(frame.mediaId, frame.count, peer.user to peer.device, now) }
             val matches = transfer.count == frame.count && transfer.mediaId.contentEquals(frame.mediaId)
             if (!matches || frame.index in transfer.chunks) return
             transfer.chunks[frame.index] = frame.data
@@ -208,7 +221,9 @@ class MeshMessenger(
         blobs?.store(complete.mediaId, out.toByteArray())
     }
 
-    private class Transfer(val mediaId: ByteArray, val count: Int) {
+    private fun monotonicMillis() = System.nanoTime() / NANOS_PER_MILLI
+
+    private class Transfer(val mediaId: ByteArray, val count: Int, val owner: Pair<Ulid, Int>, val started: Long) {
         val chunks = HashMap<Int, ByteArray>()
         var bytes = 0
     }
@@ -217,6 +232,8 @@ class MeshMessenger(
         /** Small voice notes only: ~60 s of 16 kbps Opus plus AEAD overhead. */
         const val MAX_BLOB_BYTES = 512 * 1024
         private const val MAX_CHUNKS = MAX_BLOB_BYTES / MeshFrame.CHUNK_DATA + 1
+        private const val NANOS_PER_MILLI = 1_000_000L
+        private const val TRANSFER_TTL_MS = 120_000L
         private const val PER_PEER = 2
         private const val MAX_TRANSFERS = 16
         private const val TAG = "MeshMessenger"
