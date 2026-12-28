@@ -15,7 +15,7 @@
 | 4 | Attachment sheet offers six bilingual check-ins as timestamped editable text | Urgent priority under competition, localization review, expiry and measured delivery |
 | 5 | Bounded JNI, optional debug native build, voice review and protected document playback | Paired delivery and playback, impaired checkpoint recovery, license packaging and quality |
 | 6 | Voice recording review can use installed Vosk models to create editable text | [Corrected drafts delivered](offline-android.md#reviewed-delivery). Recording UI coverage, model installation and human quality remain open |
-| 7 | Explicit Nearby code confirmation, peer checks and durable outbox retry | Revocation, offline handoff, reconciliation and backlog suite |
+| 7 | Explicit Nearby code confirmation, peer checks and durable outbox retry | Software handoff and revocation tested. Full offline reconciliation and impaired backlog remain open |
 | 8 | Workload generator, independent observation and negative audit tests | Rendered and reopened message evidence, full trace audit and all eight runs plus companion checks |
 
 ## Current experiment
@@ -65,6 +65,8 @@ The [control](https://github.com/shahroodazerov-stack/video-call/actions/runs/52
 [Cold B 52254379615](https://github.com/shahroodazerov-stack/video-call/actions/runs/52254379615) displayed one item in 477.792 s, with a sender indication after 658.223 s sampled on failure. The second missed the gateway. [Warm B 52254748547](https://github.com/shahroodazerov-stack/video-call/actions/runs/52254748547) displayed one of 32 in 23.672 s. At 142 s the gateway observed a peer receipt and two presence messages from the impaired session. No second message arrived. Multiple repeats of the same 576-byte TCP span and a later lost 222-byte packet preceded the idle disconnect. Both failed. See the [reconnect ledger](reconnect-pilots.json).
 
 The [Go, Rust and Android suite](https://github.com/shahroodazerov-stack/video-call/actions/runs/52254748549) passed on a53ed3c. [Focused software checks](https://github.com/shahroodazerov-stack/video-call/actions/runs/52255686320) passed on 45805db with independent text and receipt claims. Both precede the certificate cache and nearby changes.
+
+[Software checks 52259897456](https://github.com/shahroodazerov-stack/video-call/actions/runs/52259897456) passed on 2d4680c, including the device-bound certificate restart tests, timeout policy, and two real session fixtures using an in-memory Nearby transport. Confirmed trust was withdrawn in each fixture. No radio test is claimed. [Voice retry 52258624959](https://github.com/shahroodazerov-stack/video-call/actions/runs/52258624959) found the note metadata at 28.110 s and reopened it at 32.435 s but the HTTP/2 SETTINGS preface failed. No full trace duration or verified playback.
 
 ## Additional diagnostics
 
