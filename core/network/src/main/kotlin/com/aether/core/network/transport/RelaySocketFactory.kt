@@ -13,8 +13,8 @@ import java.util.WeakHashMap
 import javax.net.SocketFactory
 
 /**
- * Per WebSocket upgrade. Retain the client's network binding and TLS stack. Only established
- * sockets with a live scarcity hint request Linux's bounded linear retries for thin streams.
+ * Per WebSocket upgrade. Retain the client's network binding and TLS stack. Constrained setup
+ * and scarce established sessions request Linux's bounded linear retries for thin streams.
  * The kernel still owns congestion control, ACKs, retransmissions and the ultimate timeout.
  */
 internal class RelaySocketFactory(
@@ -27,8 +27,14 @@ internal class RelaySocketFactory(
 
     private fun track(socket: Socket): Socket = synchronized(sockets) {
         // Only before connect can the local receive MSS be advertised in the SYN.
-        if (constrainedSetup && !socket.isConnected && !socket.isClosed) segment(socket)
-        sockets[socket] = false
+        val preparing = constrainedSetup && !socket.isConnected && !socket.isClosed
+        if (preparing) {
+            segment(socket)
+            // The first application send occurs only after TLS and the HTTP upgrade.
+            // Request bounded thin-stream retries in time for those flights too.
+            tune(socket, true)
+        }
+        sockets[socket] = preparing
         socket
     }
 

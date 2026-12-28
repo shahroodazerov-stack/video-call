@@ -10,13 +10,33 @@ class RelaySocketFactoryTest {
     fun requestSmallerSegmentsOnlyBeforeAConstrainedConnect() {
         val changes = mutableListOf<Boolean>()
         for (constrained in listOf(false, true)) {
-            val factory = RelaySocketFactory(SocketFactory.getDefault(), constrained, segment = { changes.add(it.isConnected) })
+            val factory = RelaySocketFactory(SocketFactory.getDefault(), constrained, segment = { changes.add(it.isConnected) }, tune = { _, _ -> })
             factory.createSocket().use { socket ->
                 assertEquals(false, socket.isBound)
                 assertEquals(false, socket.isClosed)
             }
         }
         assertEquals(listOf(false), changes)
+    }
+
+    @Test
+    fun constrainedSetupRequestsRetriesBeforeTlsAndClearsThemOnRecovery() {
+        val changes = mutableListOf<Pair<Boolean, Boolean>>()
+        val factory = RelaySocketFactory(SocketFactory.getDefault(), true, segment = {}) { socket, enabled ->
+            changes.add(socket.isConnected to enabled)
+        }
+        ServerSocket(0).use { server ->
+            factory.createSocket().use { socket ->
+                assertEquals(listOf(false to true), changes)
+                socket.connect(java.net.InetSocketAddress("127.0.0.1", server.localPort))
+                server.accept().use {
+                    factory.update(true)
+                    factory.update(false)
+                    factory.update(false)
+                }
+            }
+        }
+        assertEquals(listOf(false to true, true to false), changes)
     }
 
     @Test
