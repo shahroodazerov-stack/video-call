@@ -1,6 +1,7 @@
 package com.aether.core.sync.inbound
 
 import com.aether.core.common.id.Ulid
+import com.aether.core.common.media.InlineNote
 import com.aether.core.database.dao.PollDao
 import com.aether.core.database.entity.AttachmentEntity
 import com.aether.core.database.entity.ContactCardEntity
@@ -38,6 +39,9 @@ internal object InboundContent {
     fun bundle(message: MessageEntity, content: Content, receivedAt: Instant): MessageBundle {
         val id = message.id
         val attachments = content.attachmentsList.mapIndexed { index, wire -> attachment(id, index, wire, receivedAt) }
+        if (!message.isViewOnce && attachments.size == 1) {
+            rememberNote(attachments.single(), content.getAttachments(0))
+        }
         val location = if (content.hasLocation()) {
             val loc = content.location
             MessageLocationEntity(
@@ -126,6 +130,15 @@ internal object InboundContent {
             createdAt = receivedAt,
         )
         polls.create(entity, poll.optionsList)
+    }
+
+    private fun rememberNote(row: AttachmentEntity, wire: MediaAttachment) {
+        val remote = row.remoteId ?: return
+        if (row.kind == AttachmentKind.DOCUMENT && row.mimeType == InlineNote.MIME && row.totalChunks == 1 &&
+            wire.mediaKey.size() == 32 && wire.sha256.size() == 32 && wire.inlineChunkV1.size() in 1..InlineNote.LIMIT
+        ) {
+            InlineNote.received.put(row.id, remote, row.sizeBytes, wire.inlineChunkV1.toByteArray())
+        }
     }
 
     private fun attachment(messageId: Ulid, position: Int, wire: MediaAttachment, at: Instant) = AttachmentEntity(

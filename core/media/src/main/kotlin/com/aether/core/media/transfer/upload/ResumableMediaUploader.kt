@@ -7,6 +7,7 @@ import com.aether.core.common.media.MediaRetention
 import com.aether.core.common.time.Clock
 import com.aether.core.common.wipe
 import com.aether.core.crypto.media.EncryptedChunk
+import com.aether.core.common.media.InlineNote
 import com.aether.core.database.dao.AttachmentDao
 import com.aether.core.database.dao.OutboxDao
 import com.aether.core.database.entity.AttachmentEntity
@@ -244,6 +245,10 @@ class ResumableMediaUploader @Inject constructor(
                 // Unknown whether the server stored it: the next run's HEAD decides.
                 dao.markChunk(id, index, ChunkState.PENDING, null, now())
                 throw MediaUploadException("network failure during chunk upload", permanent = false, cause = e)
+            }
+            if (note && totalChunks == 1L) {
+                val remote = url.substringAfterLast('/').substringBefore('?')
+                InlineNote.uploaded.put(id, remote, length, chunk.ciphertext)
             }
             val done = dao.completeChunk(id, index, chunk.sha256, now())
             onProgress(done, totalCipher)
