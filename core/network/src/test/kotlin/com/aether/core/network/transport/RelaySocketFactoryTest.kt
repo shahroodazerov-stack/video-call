@@ -10,7 +10,12 @@ class RelaySocketFactoryTest {
     fun requestSmallerSegmentsOnlyBeforeAConstrainedConnect() {
         val changes = mutableListOf<Boolean>()
         for (constrained in listOf(false, true)) {
-            val factory = RelaySocketFactory(SocketFactory.getDefault(), constrained, segment = { changes.add(it.isConnected) }, tune = { _, _ -> })
+            val factory = RelaySocketFactory(
+                SocketFactory.getDefault(),
+                constrained,
+                segment = { changes.add(it.isConnected) },
+                tune = { _, _ -> },
+            )
             factory.createSocket().use { socket ->
                 assertEquals(false, socket.isBound)
                 assertEquals(false, socket.isClosed)

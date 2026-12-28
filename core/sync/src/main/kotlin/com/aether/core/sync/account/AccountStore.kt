@@ -50,7 +50,9 @@ class AccountRecord(
         preKeysPublished: Boolean = this.preKeysPublished,
         phoneE164: String? = this.phoneE164,
         pushWithdrawn: Boolean = this.pushWithdrawn,
-    ) = AccountRecord(userId, deviceId, isPrimary, displayName, authPrivateKey, registeredAtMillis, preKeysPublished, phoneE164, pushWithdrawn)
+    ) = AccountRecord(
+        userId, deviceId, isPrimary, displayName, authPrivateKey, registeredAtMillis, preKeysPublished, phoneE164, pushWithdrawn,
+    )
 
     fun toState() = AccountState.Registered(userId, deviceId, isPrimary, displayName, preKeysPublished)
 
