@@ -639,4 +639,96 @@ mod tests {
         assert_eq!(listener.data, expected);
         server.await.unwrap();
     }
+
+    #[cfg(feature = "records")]
+    #[tokio::test]
+    #[ignore = "wall-clock loopback with delayed UDP and erasures"]
+    async fn sparse_record_repair() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        let id = rcgen::generate_simple_self_signed(vec!["localhost".to_owned()]).unwrap();
+        let leaf = id.cert.der().clone();
+        let key = rustls::pki_types::PrivatePkcs8KeyDer::from(id.signing_key.serialize_der());
+        let provider = Arc::new(rustls::crypto::CryptoProvider {
+            cipher_suites: vec![rustls::crypto::ring::cipher_suite::TLS13_AES_128_GCM_SHA256],
+            ..rustls::crypto::aws_lc_rs::default_provider()
+        });
+        let mut cfg = rustls::ServerConfig::builder_with_provider(provider)
+            .with_protocol_versions(&[&rustls::version::TLS13])
+            .unwrap()
+            .with_no_client_auth()
+            .with_single_cert(vec![leaf.clone()], key.into())
+            .unwrap();
+        cfg.alpn_protocols = vec![aether_records::ALPN.to_vec()];
+        let server = quinn::ServerConfig::with_crypto(Arc::new(
+            quinn::crypto::rustls::QuicServerConfig::try_from(cfg).unwrap(),
+        ));
+        let ep = quinn::Endpoint::server(server, "127.0.0.1:0".parse().unwrap()).unwrap();
+        let addr = ep.local_addr().unwrap();
+        let mut roots = rustls::RootCertStore::empty();
+        roots.add(leaf).unwrap();
+
+        let proxy = Arc::new(tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap());
+        let via = proxy.local_addr().unwrap();
+        tokio::spawn(async move {
+            let mut client = None;
+            let mut buf = [0; 4096];
+            loop {
+                let (n, source) = proxy.recv_from(&mut buf).await.unwrap();
+                if source == addr {
+                    let data = buf[..n].to_vec();
+                    let peer = client.unwrap();
+                    let socket = proxy.clone();
+                    tokio::spawn(async move {
+                        tokio::time::sleep(Duration::from_millis(1250)).await;
+                        socket.send_to(&data, peer).await.unwrap();
+                    });
+                } else {
+                    client = Some(source);
+                    proxy.send_to(&buf[..n], addr).await.unwrap();
+                }
+            }
+        });
+        let server = tokio::spawn(async move {
+            let conn = ep.accept().await.unwrap().await.unwrap();
+            let (mut tx, mut rx) = conn.accept_bi().await.unwrap();
+            let mut auth = vec![0; usize::from(rx.read_u16().await.unwrap())];
+            rx.read_exact(&mut auth).await.unwrap();
+            assert_eq!(auth, b"Bearer fixture");
+            tx.write_u16(200).await.unwrap();
+            let (app, link) = tokio::io::duplex(8192);
+            let pump = aether_records::pump(&conn, tx, rx, link);
+            let observe = async {
+                let mut app = app;
+                let mut body = [0; 360];
+                app.read_exact(&mut body).await.unwrap();
+                assert_eq!(body, [7; 360]);
+                app.write_all(b"confirmed").await.unwrap();
+                tokio::time::sleep(Duration::from_secs(4)).await;
+            };
+            // Discard the first systematic symbol to require actual parity.
+            let first = conn.read_datagram().await.unwrap();
+            assert_eq!(first[10], 0);
+            tokio::select! {r=pump=>panic!("early termination: {r:?}"),_=observe=>{}}
+        });
+        let url = format!("https://localhost:{}/v1/relay/stream", via.port())
+            .parse()
+            .unwrap();
+        let mut listener = Probe {
+            called: Default::default(),
+            ready: false,
+            data: vec![],
+            allow: true,
+        };
+        let (tx, rx) = mpsc::channel(1);
+        tx.send(Bytes::from(vec![7; 360])).await.unwrap();
+        let _ = tokio::time::timeout(
+            Duration::from_secs(60),
+            relay(via, url, roots, rx, &mut listener),
+        )
+        .await
+        .unwrap();
+        server.await.unwrap();
+        assert_eq!(listener.data, b"confirmed");
+    }
 }

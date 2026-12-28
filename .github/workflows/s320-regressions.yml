@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [feature/aether-320bps]
-    paths: ['.github/workflows/s320-regressions.yml', 'backend-rs/crates/server/src/net.rs', 'backend-rs/crates/server/src/h3.rs', 'backend-rs/crates/server/src/config.rs', 'native/relay-h3/**', 'backend-rs/crates/server/src/tls.rs', 'backend-rs/crates/media/**', 'backend-rs/crates/relay/src/session.rs']
+    paths: ['.github/workflows/s320-regressions.yml', 'backend-rs/crates/records/**', 'backend-rs/crates/server/src/direct.rs', 'backend-rs/crates/server/src/net.rs', 'backend-rs/crates/server/src/h3.rs', 'backend-rs/crates/server/src/config.rs', 'native/relay-h3/**', 'backend-rs/crates/server/src/tls.rs', 'backend-rs/crates/media/**', 'backend-rs/crates/relay/src/session.rs']
 permissions:
   contents: read
 jobs:
@@ -24,6 +24,7 @@ jobs:
       - run: cargo test --locked
       - run: cargo test --locked --features contact-probes
       - run: cargo test --locked --all-features
+      - run: cargo test --locked --lib --features records sparse_record_repair -- --ignored
       - run: cargo run --locked --example contact
   gateway:
     runs-on: ubuntu-latest

@@ -1,0 +1,23 @@
+# Ordered recovery on the dedicated QUIC relay
+
+This is a warm diagnostic only. The Android build feature `records` requires the native transport. It offers TLS ALPN `aether-relay-rs/1` followed by `h3`. The gateway offers the former only with both direct TLS and contact probes enabled. Normal configurations retain HTTP/3. No fallback on failed authentication. No 0-RTT.
+
+The first bidirectional stream uses the same length-prefixed bearer and two-byte response status as [direct TLS](DIRECT-TLS.md). Certificate validation, pins and the application authorization callback run before sending the bearer. Only a 200 response enables data. The gateway uses the existing authenticated relay handler and device replacement rules. The application sees the existing length-prefixed wire bytes in order.
+
+## Wire rules
+
+Each direction starts at logical byte offset zero after the status exchange. A stream write advances the offset by its byte count. On high RTT paths the sender may substitute a record for 320 through 1,200 consecutive bytes. A record can span frame boundaries. No later bytes can be sent until transport confirmation. No offset or fragment state survives the connection.
+
+All datagrams use standard QUIC protection and congestion control. Integers are unsigned big endian.
+
+* A symbol contains the 8-byte starting offset, 2-byte original length, 1-byte symbol index and fixed-width symbol. Split into ceil(length / 120) equal parts, padding the last with zeros to ceil(length / parts). Use the systematic GF(256) implementation in reed-solomon-erasure 6 with 48 repair parts. Transmit in index order and cycle if necessary. With 360 bytes the offset-zero header for the first symbol is `0000000000000000 0168 00`.
+* A confirmation consists of the exclusive end offset alone, e.g. `0000000000000168`. It releases sender credit only. Recipient durability and the displayed delivery state still require the existing application receipts.
+* Accept one pending range. Count distinct indices only. Wait for the ordered prefix, reconstruct, remove padding and forward once. A repeated completed range repeats its confirmation. Inconsistent pending ranges, impossible lengths and offset overflow fail closed. Any failure returns to normal durable application recovery.
+
+One paced sender per connection direction limits the queue. An outstanding record has a 420 second cutoff. QUIC keepalive traffic cannot extend it. A 4 KiB datagram buffer, 8 KiB duplex buffer and at most 58 symbols bound storage. Short controls stay on the stream. The high RTT threshold can mistake a high-latency broadband path for a scarce path. The current conservative pacing and visible fragment train can increase latency, energy use and traffic analysis exposure. Review those costs before broader use. No phrase or transcript identifier is added.
+
+## Evidence and limitations
+
+Virtual-time screening used synthetic records and ideal recovery after enough distinct symbols. It helped select a prototype. It cannot establish timing on Android. Run `cargo test --locked -p aether-records` from backend-rs and `cargo test --locked --lib --features records` from native/relay-h3. The loopback test verifies the stream prefix, duplicate suppression, lost confirmation handling and final bytes before EOF. Report warm runs separately. No cold, backlog, or release claim follows from this experiment.
+
+A wall-clock loopback check with 1.25 s downstream delay discards the first data symbol and verifies the complete 360-byte body before sending a short reply. Run `cargo test --locked --lib --features records sparse_record_repair -- --ignored`. This isolates repair and has no IP rate limit or blackouts.

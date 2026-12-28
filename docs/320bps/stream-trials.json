@@ -1939,6 +1939,90 @@
       }
     },
     {
+      "key": "b9",
+      "run": 52329392216,
+      "name": "s320-backlog-0-1",
+      "artifact_id": 18069600437,
+      "digest": "sha256:1e7b6e473b3e85a77e9479112878473800739edcc9ebc277d31573d992d4a4d9",
+      "status": "failed",
+      "offline_ms": 302294,
+      "urgent_ms": null,
+      "ordinary_ms": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "media_digest_ok": true,
+      "ip": {
+        "up": {
+          "service_ns": 325197935082,
+          "bytes": {
+            "delivered": 9242,
+            "blackout": 7783,
+            "random": 1551
+          },
+          "packets": 108
+        },
+        "down": {
+          "service_ns": 555605986397,
+          "bytes": {
+            "delivered": 9007,
+            "random": 6754,
+            "blackout": 29334
+          },
+          "packets": 134
+        }
+      },
+      "reopened_both": true,
+      "sha": "a613abd2b7e60c82e97676e92c39d199d41f7e32",
+      "binaries": {
+        "adapter": {
+          "sha256": "62740ce48d6dbffca2b21812b283d48919060452450b27b9465658207e407676"
+        },
+        "apk": {
+          "sha256": "f3206ad354edc95a4f0f1d6622263eef6e7fbc8e2420d6c7ec99c1832cd91c39"
+        },
+        "gateway": {
+          "sha256": "c4efc5a0d06f9b146251a937ed15945ee32a000a4be5a50ce153d2cd0c0f6906"
+        },
+        "harness": {
+          "sha256": "c68241501edabfe6ab868771911c623493f0d967c981c95e379a3b2e03406731"
+        }
+      },
+      "restored": [
+        {
+          "event": "healthy_restored",
+          "elapsed_ms": 2102835
+        }
+      ],
+      "recovery": [
+        {
+          "event": "after_recovery",
+          "elapsed_ms": 2351109,
+          "matched": 21,
+          "photo": true,
+          "digest_seen": true
+        }
+      ]
+    },
+    {
       "key": 52324708592,
       "run": 52324708592,
       "artifact_id": 18064381150,
