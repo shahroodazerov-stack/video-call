@@ -13,7 +13,7 @@ env:
 
 jobs:
   two-phones:
-    name: Restarted note receiver with single-object HTTP fallback
+    name: Impaired note download then restart before playback
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
@@ -92,6 +92,7 @@ jobs:
         env:
           S320_DISPOSABLE: "yes"
           S320_NOTE: "1"
+          S320_NOTE_CACHE: "1"
           TWO_PHONES_LOGS: ${{ runner.temp }}/two-phones
           LIVEKIT_SERVER: ${{ runner.temp }}/livekit-server
         run: bash scripts/verify_320.sh paired

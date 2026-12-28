@@ -384,6 +384,11 @@ class TwoPhonesTest {
                                 batch.singleOrNull { it.message.senderUserId == peer && it.message.body == caption }
                             }.first()
                             marker("noteMessage", note.message.id.toString())
+                            if (args.getString("noteCache") == "1") {
+                                val attachment = note.attachments.single()
+                                val cached = app.downloads().download(attachment.id)
+                                marker("noteCached", fileDigest(cached.readBytes()))
+                            }
                         }
                         while (!markerFile("finish").exists()) delay(200)
                     }

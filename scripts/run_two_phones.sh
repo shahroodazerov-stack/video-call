@@ -175,10 +175,19 @@ if [[ "${S320_DISPOSABLE:-}" == yes ]]; then
   if [[ "${S320_NOTE:-0}" == 1 ]]; then
     adb -s "$anna" shell -T "run-as $app sh -c 'cat > files/s320-speech.ogg'" < "$RUNNER_TEMP/voice.ogg"
     stage softwareNote anna > "$logs/note-send.txt" & first=$!
-    stage softwareNote ben > "$logs/note-before-stop.txt" & second=$!
+    stage softwareNote ben "$ben" "-e noteCache ${S320_NOTE_CACHE:-0}" > "$logs/note-before-stop.txt" & second=$!
     python3 -u tools/320bps/note.py "$logs/s320" & controller=$!
     while [[ ! -f "$logs/s320/replay" ]]; do
       kill -0 "$controller" && kill -0 "$first" || exit 1
+      if ! kill -0 "$second" 2>/dev/null && [[ ! -f "$logs/s320/replay" ]]; then
+        sleep 1
+        if [[ ! -f "$logs/s320/replay" ]]; then
+          touch "$logs/s320/replay-failed"
+          wait "$controller" || true
+          grep -E "Exception:|Error:" "$logs/note-before-stop.txt" | cut -d: -f1 | head || true
+          exit 1
+        fi
+      fi
       sleep 1
     done
     wait "$second" || true  # recipient deliberately stopped after attachment commit

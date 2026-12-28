@@ -1,5 +1,6 @@
 """Separate software-only media experiment. Never eligible for text scoring."""
 import json
+import os
 from pathlib import Path
 import sys
 import time
@@ -17,6 +18,7 @@ def run(out):
     digest, size = wait_for(sender,'noteReady',limit).split()
     wait_for(recipient,'noteReady',limit)
     seed = 32001
+    cached = os.environ.get('S320_NOTE_CACHE') == '1'
     with (out/'ip.jsonl').open('x') as ip, (out/'duration.ns').open('x') as duration, \
             bottleneck(recipient,seed,ip,duration=duration) as (start, stop), gateway(out,start):
         def checkpoint(name):
@@ -44,6 +46,8 @@ def run(out):
         wait_for(sender,'noteQueued',start+60*NS,stop)
         checkpoint('queued')
         marker('noteMessage')
+        if cached:
+            require(marker('noteCached') == digest, 'download digest before restart')
         adb(recipient,'shell','am','force-stop',APP)
         checkpoint('force_stop')
         (out/'replay').touch()
@@ -54,7 +58,7 @@ def run(out):
         adb(sender,'shell','run-as',APP,'touch','files/s320-finish')
     rows = [json.loads(line) for line in (out/'ip.jsonl').read_text().splitlines()]
     costs = trace(rows,seed,int((out/'duration.ns').read_text()))
-    result = dict(kind='experimental_note',seed=seed,profile='S320',impaired='receiver',
+    result = dict(kind='experimental_note',cached_before_restart=cached,seed=seed,profile='S320',impaired='receiver',
                   elapsed_ms=finished,bytes=int(size),samples=int(samples),playback_ms=int(play),
                   digest_equal=True,layer='emulator',ip=costs)
     (out/'note.json').write_text(json.dumps(result))
