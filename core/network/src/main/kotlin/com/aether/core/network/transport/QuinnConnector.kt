@@ -25,6 +25,17 @@ import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 
+/** Last native setup milestone in this process. Never retains host, identity or exception data. */
+object NativeRelaySetup {
+    @Volatile
+    var stage: String = "unused"
+        internal set
+
+    @Volatile
+    var result: Int? = null
+        internal set
+}
+
 /** Present only in builds explicitly packaging the optional HTTP/3 client. */
 internal class QuinnConnector(
     private val config: NetworkConfig,
@@ -86,6 +97,8 @@ internal class QuinnSession(
         if (!active()) return
         var result = -1
         try {
+            NativeRelaySetup.result = null
+            NativeRelaySetup.stage = "roots"
             val factory = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
             factory.init(null as KeyStore?)
             trust = factory.trustManagers.filterIsInstance<X509TrustManager>().single()
@@ -93,10 +106,12 @@ internal class QuinnSession(
             val ip = checkNotNull(InetAddress.getByName(host).hostAddress)
             val port = url.port.takeIf { it > 0 } ?: NetworkConfig.DEFAULT_TLS_PORT
             val address = if (':' in ip) "[$ip]:$port" else "$ip:$port"
+            NativeRelaySetup.stage = "native"
             if (active()) result = QuinnBridge.run(id, url.toASCIIString(), address, roots, this)
         } catch (_: Exception) {
             result = -1
         } finally {
+            NativeRelaySetup.result = result
             token = null
             val error = if (result == 401) {
                 TransportUnauthorizedException("relay rejected the token")
@@ -114,6 +129,7 @@ internal class QuinnSession(
 
     /** Called only after rustls verifies TLS 1.3 and the URL hostname. Enforce Android trust and pins too. */
     fun authorize(chain: Array<ByteArray>): ByteArray {
+        NativeRelaySetup.stage = "chain"
         val factory = CertificateFactory.getInstance("X.509")
         val certs = chain.map { factory.generateCertificate(ByteArrayInputStream(it)) as X509Certificate }.toTypedArray()
         val auth = when (certs.first().publicKey.algorithm) {
@@ -122,13 +138,16 @@ internal class QuinnSession(
             else -> return byteArrayOf()
         }
         val validated = X509TrustManagerExtensions(trust).checkServerTrusted(certs, auth, host)
+        NativeRelaySetup.stage = "pins"
         pins.okHttpPinner().check(host, validated)
+        NativeRelaySetup.stage = "authorized"
         val bearer = checkNotNull(token)
         token = null
         return if (active()) "Bearer $bearer".toByteArray() else byteArrayOf()
     }
 
     fun ready(): Boolean {
+        NativeRelaySetup.stage = "accepted"
         val cont = waiting ?: return false
         if (!active() || !cont.isActive) return false
         waiting = null

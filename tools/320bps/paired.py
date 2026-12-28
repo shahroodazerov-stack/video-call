@@ -267,7 +267,9 @@ def run(out, role, seed, rotation, count):
         checkpoint(event='armed',receipt_observer=2,speech_review=speech_review,wifi_only=os.getenv('S320_WIFI_ONLY')=='1',profile=assigned_profile(),portal_probe_diagnostic=os.getenv('S320_PORTAL_DIAGNOSTIC')=='1',gateway_chain=os.getenv('S320_GATEWAY_CHAIN','unknown'),phrase_pilot=phrases_only,numeric_diagnostic=os.getenv('S320_NUMERIC_DIAGNOSTIC')=='1',seed=seed,role=role,rotation=rotation,count=count,cold=cold,
                    candidate=os.environ['GITHUB_SHA'],utc=datetime.datetime.now(datetime.timezone.utc).isoformat())
         if not cold:
-            checkpoint(event='warmup',protocol=[read(phone,'protocol') for phone in PHONES],setup_ms=[int(read(phone,'warmup')) for phone in PHONES])
+            checkpoint(event='warmup',protocol=[read(phone,'protocol') for phone in PHONES],
+                       initial=[read(phone,'initial') for phone in PHONES],native=[read(phone,'native') for phone in PHONES],
+                       setup_ms=[int(read(phone,'warmup')) for phone in PHONES])
         def elapsed():
             return (time.monotonic_ns()-start)//1000000
         if cold:

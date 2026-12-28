@@ -26,6 +26,7 @@ import com.aether.core.database.model.CallOutcome
 import com.aether.core.database.model.ChatType
 import com.aether.core.database.model.MessageStatus
 import com.aether.core.network.http.ApiException
+import com.aether.core.network.transport.NativeRelaySetup
 import com.aether.core.sync.chat.OutgoingContent
 import com.aether.core.sync.chat.PreparedAttachment
 import com.aether.core.sync.discovery.AddContactResult
@@ -166,7 +167,11 @@ class TwoPhonesTest {
                         awaitStatus(setup, MessageStatus.READ)
                         app.outbox().pendingCount.first { it == 0 }
                         delay(10_000)
-                        marker("protocol", authenticated.connection.negotiatedProtocol)
+                        val current = checkNotNull(app.relay().session.value)
+                        check(current.isOpen)
+                        marker("protocol", current.connection.negotiatedProtocol)
+                        marker("initial", authenticated.connection.negotiatedProtocol)
+                        marker("native", "${NativeRelaySetup.stage}/${NativeRelaySetup.result}")
                         marker("warmup", (SystemClock.elapsedRealtime() - began).toString())
                         check(authenticated.isOpen && app.relay().session.value === authenticated)
                     }

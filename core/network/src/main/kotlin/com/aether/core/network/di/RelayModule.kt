@@ -110,6 +110,7 @@ object RelayModule {
         }
         return AetherTransportSocket(
             primary = wrap(preferred),
+            fallbackDelayMillis = if (preferred is QuinnConnector) NATIVE_HEAD_START_MS else DEFAULT_HEAD_START_MS,
             fallback = wrap(OkHttpWebSocketConnector(initial, config.apiBaseUrl, budget) { estimator.scarce() }),
             slowFallback = wrap(OkHttpWebSocketConnector(slow, config.apiBaseUrl) { estimator.scarce() }),
             clock = clock,
@@ -172,3 +173,8 @@ private const val SLOW_READ_SECONDS = 240L
 // A successful TLS handshake may consume most of the read budget. Leave a bounded
 // response window for the HTTP upgrade. Connect, write and idle reads keep their own limits.
 private const val SLOW_SETUP_SECONDS = SLOW_CONNECT_SECONDS + SLOW_READ_SECONDS + 150L
+
+// Leave room for loading platform trust anchors and an initial full TLS flight.
+// The optional connector still falls back immediately on explicit transport failure.
+private const val NATIVE_HEAD_START_MS = 12_000L
+private const val DEFAULT_HEAD_START_MS = 1_500L
