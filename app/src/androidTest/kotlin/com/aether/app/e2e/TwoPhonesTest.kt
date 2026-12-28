@@ -367,7 +367,22 @@ class TwoPhonesTest {
                     load()
                     val chat = Ulid.parse(markerFile("chat").readText())
                     val peer = checkNotNull(app.chatDao().get(chat)?.peerUserId)
-                    if (isAnna) {
+                    val started = SystemClock.elapsedRealtime()
+                    val connections = launch {
+                        app.relay().state.collect { state ->
+                            val file = markerFile("drainState")
+                            val elapsed = SystemClock.elapsedRealtime() - started
+                            if (file.length() < 16_384) file.appendText("$elapsed ${state.javaClass.simpleName}\n")
+                        }
+                    }
+                    val depth = launch {
+                        app.outbox().pendingCount.collect { count ->
+                            val file = markerFile("drainDepth")
+                            val elapsed = SystemClock.elapsedRealtime() - started
+                            if (file.length() < 16_384) file.appendText("$elapsed $count\n")
+                        }
+                    }
+                    val deliveries = if (isAnna) {
                         checkPending()
                         marker("restarted", "1")
                         while (!markerFile("restoring").exists()) {
@@ -375,22 +390,34 @@ class TwoPhonesTest {
                             marker("pending", SystemClock.elapsedRealtime().toString())
                             delay(500)
                         }
+                        null
                     } else {
                         val messages = app.messageDao().observeLatest(chat, LATEST)
                         val initial = messages.first().map { it.message.id }.toSet()
                         marker("watching", "1")
-                        messages.first { rows ->
-                            val incoming = rows.map { it.message }.filter { it.id !in initial && it.senderUserId == peer }
-                            val hashes = incoming.mapNotNull { row -> row.body?.let { fingerprint(it) } }
-                            if (hashes.isNotEmpty()) marker("incoming", hashes.joinToString(","))
-                            incoming.size >= 22
+                        launch {
+                            launch {
+                                messages.collect { rows ->
+                                    val incoming = rows.map { it.message }.filter { it.id !in initial && it.senderUserId == peer }
+                                    val hashes = incoming.mapNotNull { row -> row.body?.let { fingerprint(it) } }
+                                    if (hashes.isNotEmpty()) marker("incoming", hashes.joinToString(","))
+                                }
+                            }
+                            launch {
+                                val photo = messages.mapNotNull { rows ->
+                                    rows.singleOrNull { it.message.id !in initial && it.message.body == "fixture-$run" }
+                                }.first()
+                                marker("photoArrived", "1")
+                                app.chats().markRead(chat, photo.message.id, mapOf(peer to listOf(photo.message.id)))
+                                val item = photo.attachments.single()
+                                marker("downloaded", fileDigest(app.downloads().download(item.id).readBytes()))
+                            }
                         }
-                        val photo = messages.first().single { it.message.body == "fixture-$run" }
-                        app.chats().markRead(chat, photo.message.id, mapOf(peer to listOf(photo.message.id)))
-                        val item = checkNotNull(app.messageDao().getWithRelations(photo.message.id)).attachments.single()
-                        marker("downloaded", fileDigest(app.downloads().download(item.id).readBytes()))
                     }
                     while (!markerFile("finish").exists()) delay(250)
+                    connections.cancel()
+                    depth.cancel()
+                    deliveries?.cancel()
                 }
             }
         }

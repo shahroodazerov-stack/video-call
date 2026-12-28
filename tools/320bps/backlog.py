@@ -5,6 +5,7 @@ import sys
 import time
 from pathlib import Path
 from verify import LIMIT, trace as audit_trace
+from observer import gateway
 from paired import APP, PHONES, NS, adb, bottleneck, read, validate, wait_for
 
 
@@ -75,6 +76,7 @@ def run(folder):
             duration = stack.enter_context((folder/'duration.ns').open('x'))
             # Install queues before lifting the outage. Measure from shaper activation.
             restored,stop = stack.enter_context(bottleneck(a,32001,trace,duration=duration))
+            stack.enter_context(gateway(folder,restored))
         urgent_late = False
         while len(times)<21:
             rows = read(b,'incoming').split(',')
@@ -99,7 +101,19 @@ def run(folder):
     packets = [json.loads(row) for row in (folder/'ip.jsonl').read_bytes().splitlines()]
     audit = audit_trace(packets,32001,int((folder/'duration.ns').read_text()))
     log('healthy_restored')
-    downloaded = wait_for(b,'downloaded',time.monotonic_ns()+600*NS)
+    try:
+        downloaded = wait_for(b,'downloaded',time.monotonic_ns()+600*NS)
+    finally:
+        # Only numeric counts and state names. The original S320 timings remain frozen.
+        rows = read(b,'incoming').split(',')
+        log('after_recovery',matched=sum(h in rows for h in expected),
+            photo=read(b,'photoArrived')=='1',digest_seen=bool(read(b,'downloaded')))
+        for index,phone in enumerate(PHONES):
+            for name in ('drainState','drainDepth'):
+                values = read(phone,name).splitlines()
+                if any(len(v.split())!=2 or not v.split()[0].isdecimal() or not v.split()[1].isalnum() for v in values):
+                    raise ValueError('invalid recovery marker')
+                log(name,endpoint=index,transitions=values)
     if not bulk or downloaded!=bulk:
         raise ValueError('attachment mismatch')
     for phone in PHONES:
