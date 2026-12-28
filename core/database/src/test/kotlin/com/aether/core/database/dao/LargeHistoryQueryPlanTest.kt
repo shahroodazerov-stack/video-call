@@ -3,6 +3,7 @@ package com.aether.core.database.dao
 import com.aether.core.database.AetherDatabase
 import com.aether.core.database.TestData
 import com.aether.core.database.TestDatabases
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -10,7 +11,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * Queries that run on every chat open, read receipt or incoming message must not read a chat's whole history: with a
