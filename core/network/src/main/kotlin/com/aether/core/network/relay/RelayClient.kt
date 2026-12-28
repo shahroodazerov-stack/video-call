@@ -446,6 +446,9 @@ class RelayClient(
             },
         )
         session.onAcknowledged = { bytes, elapsed -> estimator.acknowledged(link.networkId, bytes, elapsed) }
+        val stallWatch = launch {
+            session.watchPending(PENDING_STALL_MS) { estimator.recordStall(link.networkId) }
+        }
         val reader = session.start(this)
         val pumps = listOf(
             launch {
@@ -486,6 +489,7 @@ class RelayClient(
         previousCloseCategory = if (cause == null) session.closeCategory else "transport"
         _session.value = null
         beat.cancel()
+        stallWatch.cancel()
         val sameNetwork = connectivity.link.value.let { it.usable && it.networkId == link.networkId }
         heartbeat.onConnectionLost(networkStillUp = sameNetwork && cause != null)
         reader.join()

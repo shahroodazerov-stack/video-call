@@ -15,6 +15,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ClosedSendChannelException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Serializes client frames into codec frames and parses server frames (implemented by `WireFrameCodec`). */
@@ -88,6 +89,7 @@ class RelaySession(
 ) {
     private val seq = AtomicInteger(0)
     private val pending = ConcurrentHashMap<Int, Pending>()
+    private val submitted = Channel<Unit>(Channel.CONFLATED)
     private val _closed = CompletableDeferred<Throwable?>()
 
     @Volatile
@@ -119,6 +121,17 @@ class RelaySession(
 
     @Volatile
     private var lastDecodedNanos: Long? = null
+
+    /** One local timer for a burst. No idle polling or extra packets. */
+    internal suspend fun watchPending(threshold: Long, onStall: () -> Unit) {
+        require(threshold > 0)
+        while (submitted.receiveCatching().isSuccess) {
+            if (!isOpen) return
+            if (pending.isEmpty()) continue
+            delay(threshold)
+            if (isOpen && awaitingReplyFor(threshold)) onStall()
+        }
+    }
 
     /** Sample before dispatching a keepalive so a probe cannot validate its own wait. */
     internal fun awaitingReplyFor(millis: Long): Boolean {
@@ -195,6 +208,7 @@ class RelaySession(
         val encoded = codec.encodeClient(frame.toBuilder().setSeq(number).build())
         val waiter = Pending(CompletableDeferred(), clock.monotonicNanos(), encoded.size)
         pending[number] = waiter
+        submitted.trySend(Unit)
         waiter.reply.invokeOnCompletion { pending.remove(number) }
         try {
             if (_closed.isCompleted) throw ConnectionLostException(closeCause)
@@ -242,6 +256,7 @@ class RelaySession(
         val lost = ConnectionLostException(cause)
         pending.values.forEach { it.reply.completeExceptionally(lost) }
         pending.clear()
+        submitted.close()
         streams.close()
     }
 

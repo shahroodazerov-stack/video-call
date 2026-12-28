@@ -9,6 +9,7 @@ import com.aether.core.proto.wire.pong
 import com.aether.core.proto.wire.presenceUpdate
 import com.aether.core.proto.wire.serverFrame
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -23,6 +24,28 @@ class RelaySessionTest {
     private val session = RelaySession(pipe.client, RawTestCodec, clock, onRoundTrip = { rtts += it })
 
     private fun pingFrame(ts: Long) = ClientFrame.newBuilder().setPing(ping { clientTs = ts }).build()
+
+    @Test
+    fun pendingSignalNeedsAnUnansweredFrameAndDoesNotRepeatWhenIdle() = runTest {
+        var stalls = 0
+        val watch = launch { session.watchPending(8_000) { stalls++ } }
+        val first = session.dispatch(pingFrame(1))
+        delay(1)
+        first.cancel()
+        clock.advanceBy(8_000)
+        delay(8_000)
+        assertEquals(0, stalls)
+        val second = session.dispatch(pingFrame(2))
+        delay(1)
+        clock.advanceBy(8_000)
+        delay(8_000)
+        assertEquals(1, stalls)
+        second.cancel()
+        delay(20_000)
+        assertEquals(1, stalls)
+        session.close("done")
+        watch.cancel()
+    }
 
     @Test
     fun onlyOutstandingRequestsCanExtendAProbe() = runTest {
