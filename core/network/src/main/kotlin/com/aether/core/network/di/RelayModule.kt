@@ -1,12 +1,14 @@
 package com.aether.core.network.di
 
 import android.content.Context
+import android.os.Build
 import com.aether.core.common.time.Clock
 import com.aether.core.network.codec.WireFrameCodec
 import com.aether.core.network.heartbeat.AndroidDozeMonitor
 import com.aether.core.network.heartbeat.DozeState
 import com.aether.core.network.http.AetherHttpStack
 import com.aether.core.network.http.AuthenticatedHttp
+import com.aether.core.network.http.CertificatePinningPolicy
 import com.aether.core.network.http.NetworkConfig
 import com.aether.core.network.nqe.ConnectivityMonitor
 import com.aether.core.network.nqe.NetworkQualityEstimator
@@ -26,6 +28,7 @@ import com.aether.core.network.transport.CronetStreamConnector
 import com.aether.core.network.transport.FrameConnector
 import com.aether.core.network.transport.FrameConnectorDecorator
 import com.aether.core.network.transport.OkHttpWebSocketConnector
+import com.aether.core.network.transport.PlatformStreamConnector
 import dagger.BindsOptionalOf
 import dagger.Module
 import dagger.Provides
@@ -68,6 +71,8 @@ object RelayModule {
     @Provides
     @Singleton
     fun provideTransportSocket(
+        @ApplicationContext context: Context,
+        pinning: CertificatePinningPolicy,
         stack: AetherHttpStack,
         config: NetworkConfig,
         @CronetCallbacks executor: Executor,
@@ -91,8 +96,9 @@ object RelayModule {
             .writeTimeout(ordinary.writeTimeoutMillis.toLong(), TimeUnit.MILLISECONDS)
             .build()
         val budget = ordinary.connectTimeoutMillis.toLong() + ordinary.readTimeoutMillis
+        val platform = if (Build.VERSION.SDK_INT >= 34) PlatformStreamConnector(context, config, pinning, executor) else null
         return AetherTransportSocket(
-            primary = wrap(CronetStreamConnector({ stack.cronetEngine() }, config.apiBaseUrl, executor)),
+            primary = wrap(CronetStreamConnector({ stack.cronetEngine() }, config.apiBaseUrl, executor, platform)),
             fallback = wrap(OkHttpWebSocketConnector(initial, config.apiBaseUrl, budget) { estimator.scarce() }),
             slowFallback = wrap(OkHttpWebSocketConnector(slow, config.apiBaseUrl) { estimator.scarce() }),
             clock = clock,

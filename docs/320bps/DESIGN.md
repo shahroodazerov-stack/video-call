@@ -78,3 +78,9 @@ The previous controller started reading ack0 after the entire submission loop. A
 After each Send click, a bounded observer pool reads only the sender's existing receipt marker. The controller never feeds the observations to the traffic generator or changes the next offset. It collects results in order. Charge the later of host observation rounded up and the click observation plus Android elapsed time. Reject reads finishing after the original deadline. Contention can conservatively overestimate latency. Aborting stops observers before the shaper is torn down.
 
 The independent score requires receipt_observer version 2 and recomputes every upper bound. No legacy result is promoted. Re-run both roles, all seeds, the cold pair tests and controls under v2. The contract, offsets and impairment schedule have not changed.
+
+## Android platform relay stream
+
+API 34 and later can use the system HttpEngine if the Play Services Cronet provider is absent. Use the configured HTTPS origin and port, the same active public key pins with local bypass disabled, and the existing authenticated relay POST. The provider chooses HTTP/3 or HTTP/2. The connector shares the framing, decoder, cancellation, authentication result and write completion logic with Cronet. The existing transport selection still favors a single WebSocket for constrained cold setup. Older Android versions keep their original providers.
+
+Compare the negotiated protocol and charged gateway_udp or gateway_tcp packets on the same warm assignment. A QUIC hint does not prove UDP was used. The private gateway must still pass the platform trust checks. Remove the optional platform argument in RelayModule to revert this provider choice.

@@ -13,7 +13,7 @@ env:
 
 jobs:
   two-phones:
-    name: Warm A with concurrent receipt observations
+    name: Warm A with Android platform stream fallback
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:

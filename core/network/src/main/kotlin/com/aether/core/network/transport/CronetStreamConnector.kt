@@ -30,12 +30,16 @@ class CronetStreamConnector(
     private val engine: suspend () -> CronetEngine?,
     apiBaseUrl: String,
     private val executor: Executor,
+    private val platform: FrameConnector? = null,
 ) : FrameConnector {
     override val kind = TransportKind.HTTP3_STREAM
     private val url = apiBaseUrl.trimEnd('/') + "/" + RelayProtocol.STREAM_PATH
 
     override suspend fun connect(bearerToken: String): FrameConnection {
-        val cronet = engine() ?: throw TransportUnavailableException("Cronet is not available on this device")
+        val cronet = engine()
+        if (cronet == null) {
+            return platform?.connect(bearerToken) ?: throw TransportUnavailableException("Cronet is not available on this device")
+        }
         return suspendCancellableCoroutine { cont ->
             val connection = CronetStreamConnection(cont)
             val stream = cronet.newBidirectionalStreamBuilder(url, connection.callback, executor)
@@ -45,12 +49,19 @@ class CronetStreamConnector(
                 .setPriority(BidirectionalStream.Builder.STREAM_PRIORITY_HIGHEST)
                 .delayRequestHeadersUntilFirstFlush(false)
                 .build()
-            connection.stream = stream
+            connection.stream = DuplexIo(stream::read, stream::write, stream::flush, stream::cancel)
             cont.invokeOnCancellation { stream.cancel() }
             stream.start()
         }
     }
 }
+
+internal class DuplexIo(
+    val read: (ByteBuffer) -> Unit,
+    val write: (ByteBuffer, Boolean) -> Unit,
+    val flush: () -> Unit,
+    val cancel: () -> Unit,
+)
 
 internal class CronetStreamConnection(
     private var connecting: CancellableContinuation<FrameConnection>?,
@@ -69,7 +80,7 @@ internal class CronetStreamConnection(
     @Volatile
     private var pendingWrite: CompletableDeferred<Unit>? = null
 
-    lateinit var stream: BidirectionalStream
+    lateinit var stream: DuplexIo
 
     override val incoming: ReceiveChannel<ByteArray> get() = frames
     override val isOpen: Boolean get() = open.get()
@@ -93,59 +104,75 @@ internal class CronetStreamConnection(
         pendingWrite?.completeExceptionally(TransportException("stream closed: $reason"))
     }
 
+    fun headers(status: Int, protocol: String?) {
+        val cont = connecting ?: return
+        connecting = null
+        when (status) {
+            HTTP_OK -> {
+                open.set(true)
+                negotiatedProtocol = protocol.orEmpty().ifBlank { "unknown" }
+                SafeLogger.i(TAG) { "relay stream open over $protocol" }
+                cont.resume(this@CronetStreamConnection)
+                stream.read(ByteBuffer.allocateDirect(READ_BUFFER))
+            }
+            HTTP_UNAUTHORIZED -> {
+                stream.cancel()
+                cont.resumeWithException(TransportUnauthorizedException("relay rejected the token"))
+            }
+            else -> {
+                stream.cancel()
+                cont.resumeWithException(TransportException("relay stream refused ($status)"))
+            }
+        }
+    }
+
+    fun received(buffer: ByteBuffer, endOfStream: Boolean) {
+        buffer.flip()
+        val chunk = ByteArray(buffer.remaining())
+        buffer.get(chunk)
+        try {
+            decoder.feed(chunk).forEach { frames.trySend(it) }
+        } catch (e: TransportException) {
+            fail(e)
+            stream.cancel()
+            return
+        }
+        if (endOfStream) {
+            open.set(false)
+            frames.close()
+            return
+        }
+        buffer.clear()
+        stream.read(buffer)
+    }
+
+    fun written() {
+        pendingWrite?.complete(Unit)
+    }
+
+    fun succeeded() {
+        if (connecting != null) {
+            fail(TransportException("stream ended before headers"))
+        } else {
+            open.set(false)
+            pendingWrite?.completeExceptionally(TransportException("stream ended"))
+            frames.close()
+        }
+    }
+
     val callback = object : BidirectionalStream.Callback() {
         override fun onStreamReady(stream: BidirectionalStream) = Unit
 
-        override fun onResponseHeadersReceived(stream: BidirectionalStream, info: UrlResponseInfo) {
-            val cont = connecting ?: return
-            connecting = null
-            when (info.httpStatusCode) {
-                HTTP_OK -> {
-                    open.set(true)
-                    negotiatedProtocol = info.negotiatedProtocol.orEmpty().ifBlank { "unknown" }
-                    SafeLogger.i(TAG) { "relay stream open over ${info.negotiatedProtocol}" }
-                    cont.resume(this@CronetStreamConnection)
-                    stream.read(ByteBuffer.allocateDirect(READ_BUFFER))
-                }
-                HTTP_UNAUTHORIZED -> {
-                    stream.cancel()
-                    cont.resumeWithException(TransportUnauthorizedException("relay rejected the token"))
-                }
-                else -> {
-                    stream.cancel()
-                    cont.resumeWithException(TransportException("relay stream refused (${info.httpStatusCode})"))
-                }
-            }
-        }
+        override fun onResponseHeadersReceived(stream: BidirectionalStream, info: UrlResponseInfo) =
+            headers(info.httpStatusCode, info.negotiatedProtocol)
 
-        override fun onReadCompleted(stream: BidirectionalStream, info: UrlResponseInfo, buffer: ByteBuffer, endOfStream: Boolean) {
-            buffer.flip()
-            val chunk = ByteArray(buffer.remaining())
-            buffer.get(chunk)
-            try {
-                decoder.feed(chunk).forEach { frames.trySend(it) }
-            } catch (e: TransportException) {
-                fail(e)
-                stream.cancel()
-                return
-            }
-            if (endOfStream) {
-                open.set(false)
-                frames.close()
-                return
-            }
-            buffer.clear()
-            stream.read(buffer)
-        }
+        override fun onReadCompleted(stream: BidirectionalStream, info: UrlResponseInfo, buffer: ByteBuffer, endOfStream: Boolean) =
+            received(buffer, endOfStream)
 
-        override fun onWriteCompleted(stream: BidirectionalStream, info: UrlResponseInfo, buffer: ByteBuffer, endOfStream: Boolean) {
-            pendingWrite?.complete(Unit)
-        }
+        override fun onWriteCompleted(stream: BidirectionalStream, info: UrlResponseInfo, buffer: ByteBuffer, endOfStream: Boolean) =
+            written()
 
-        override fun onSucceeded(stream: BidirectionalStream, info: UrlResponseInfo) {
-            open.set(false)
-            frames.close()
-        }
+        override fun onSucceeded(stream: BidirectionalStream, info: UrlResponseInfo) = succeeded()
 
         override fun onFailed(stream: BidirectionalStream, info: UrlResponseInfo?, error: CronetException) {
             fail(TransportException("relay stream failed: ${error.javaClass.simpleName}", error))
@@ -156,7 +183,7 @@ internal class CronetStreamConnection(
         }
     }
 
-    private fun fail(error: TransportException) {
+    fun fail(error: TransportException) {
         open.set(false)
         connecting?.let { cont ->
             connecting = null

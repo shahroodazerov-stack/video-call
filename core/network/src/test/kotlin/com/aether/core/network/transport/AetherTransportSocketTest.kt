@@ -39,6 +39,26 @@ class AetherTransportSocketTest {
     private suspend fun TestScope.connect(socket: AetherTransportSocket) = socket.connect("token", networkId = 1)
 
     @Test
+    fun missingPlayProviderCanUsePlatformWithoutStartingWebSocket() = runTest {
+        val platform = FakeConnector(TransportKind.HTTP3_STREAM, 10)
+        val fallback = FakeConnector(TransportKind.WEBSOCKET, 5)
+        val primary = CronetStreamConnector({ null }, "https://example.org", { it.run() }, platform)
+        connect(AetherTransportSocket(primary, fallback, clock))
+        assertEquals(1, platform.attempts)
+        assertEquals(0, fallback.attempts)
+    }
+
+    @Test
+    fun platformTokenRejectionDoesNotInitiateWebSocket() = runTest {
+        val error = TransportUnauthorizedException("rejected")
+        val platform = FakeConnector(TransportKind.HTTP3_STREAM, 10, error)
+        val fallback = FakeConnector(TransportKind.WEBSOCKET, 5)
+        val primary = CronetStreamConnector({ null }, "https://example.org", { it.run() }, platform)
+        assertThrows<TransportUnauthorizedException> { connect(AetherTransportSocket(primary, fallback, clock)) }
+        assertEquals(0, fallback.attempts)
+    }
+
+    @Test
     fun extendedSetupIsOnlyForConstrainedPaths() = runTest {
         val normal = FakeConnector(TransportKind.WEBSOCKET, 10)
         val slow = FakeConnector(TransportKind.WEBSOCKET, 60_000)
