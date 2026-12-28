@@ -143,7 +143,19 @@ jobs:
           export ANDROID_AVD_HOME="$HOME/.android/avd"
           mkdir -p "$ANDROID_AVD_HOME"
           sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
-          yes | "$sdk/sdkmanager" --install "$SYSTEM_IMAGE" emulator platform-tools > /dev/null || true
+          # The cross-build artifacts are already inside the APK. Recover disk
+          # space on this disposable runner before unpacking the two AVDs.
+          if [[ -d "$RUNNER_TEMP/h3-target" ]]; then
+            cargo clean --manifest-path native/relay-h3/Cargo.toml --target-dir "$RUNNER_TEMP/h3-target"
+          fi
+          df -h "$ANDROID_HOME"
+          image="$ANDROID_HOME/${SYSTEM_IMAGE//;/\/}/system.img"
+          for attempt in 1 2 3; do
+            yes | "$sdk/sdkmanager" --install "$SYSTEM_IMAGE" emulator platform-tools > /dev/null || true
+            if [[ -s "$image" && -x "$ANDROID_HOME/emulator/emulator" ]]; then break; fi
+            sleep "$((attempt * 10))"
+          done
+          test -s "$image"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           for port in 5554 5556; do
