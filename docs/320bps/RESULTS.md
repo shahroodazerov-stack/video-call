@@ -240,6 +240,10 @@ The first 17 [transport diagnostics](transport-pilots.json) recorded at most six
 
 [52228310687](https://github.com/shahroodazerov-stack/video-call/actions/runs/52228310687) recorded four offered uplink packets at peak in one second. The first display took 627.682 s. The reply missed the shared cold deadline. The gateway recorded an idle expiry at about 973.8 s, followed by a client heartbeat timeout. No final receipt or reopened history audit completed.
 
+## Interrupted transport comparison
+
+[Cold A 52228804933](https://github.com/shahroodazerov-stack/video-call/actions/runs/52228804933) failed before the impaired client could page the mailbox. The [Google APIs trial 52232712752](https://github.com/shahroodazerov-stack/video-call/actions/runs/52232712752) negotiated WebSocket on both endpoints. The first item displayed after 31.206 s. The impaired emulator reported a network transition followed by an offline state and the kernel rejected a queue verdict. This incomplete trace is invalid. The subsequent single-radio comparison retains network validation and DNS.
+
 ## Open
 
 No candidate meets the software gate. Re-run the entire matrix with new holdouts after transport recovery, verify both reopened histories, and retain all cold, backlog, privacy, companion and release evidence.

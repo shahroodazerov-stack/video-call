@@ -505,6 +505,83 @@
         "delayed_headers": 2,
         "resumed": 1
       }
+    },
+    {
+      "run": 52232712752,
+      "sha": "290b8d3f1e9918699568bb3358142e559b41736c",
+      "artifact_id": 18025187667,
+      "digest": "sha256:77a81c44a7565c458cc6fbcdc1d5fc8933f8d963f150e402829b7afdf92e6314",
+      "types": {
+        "gateway_tcp": 81,
+        "dns": 326,
+        "other": 30
+      },
+      "counts": {
+        "abort_receipt": 2,
+        "armed": 1,
+        "clicked": 2,
+        "commit": 1,
+        "prepared": 2,
+        "relay": 4,
+        "sender_status": 2,
+        "shown": 1,
+        "stored": 2,
+        "submit": 2,
+        "warmup": 1
+      },
+      "step_outcome": "failure",
+      "display_ms": [
+        31206
+      ],
+      "gateway_ms": [
+        30277,
+        429
+      ],
+      "matched_ids": 1,
+      "mailbox_events": 2,
+      "receipt_ms": [],
+      "diagnostic_ack": [
+        null,
+        null
+      ],
+      "protocol": [
+        [
+          "WEBSOCKET",
+          "WEBSOCKET"
+        ]
+      ],
+      "reopened_both": false,
+      "ip": null,
+      "assignment": {
+        "wifi_only": false,
+        "profile": "S320",
+        "portal_probe_diagnostic": false,
+        "gateway_chain": "direct_leaf",
+        "phrase_pilot": false,
+        "numeric_diagnostic": false,
+        "seed": 32001,
+        "role": 0,
+        "rotation": 0,
+        "count": 2,
+        "cold": false
+      },
+      "peak_offered_one_second": {
+        "up": {
+          "packets": 9,
+          "bytes": 834
+        },
+        "down": {
+          "packets": 7,
+          "bytes": 1681
+        }
+      },
+      "gateway_setup_counts_both_clients": {
+        "relay_wake": 2,
+        "accepted": 1,
+        "failed": 1,
+        "relay_read_end": 1,
+        "relay_end": 1
+      }
     }
   ]
 }
