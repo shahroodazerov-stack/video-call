@@ -135,7 +135,7 @@ stage() {
   out="$logs/$test-$who.txt"
   local limit=420 setup=""
   if [[ "$test" == s1_text && "${S320_DISPOSABLE:-}" == yes ]]; then setup='-e s320Setup 1'; fi
-  if [[ "$test" == softwareLink || "$test" == softwareDrain ]]; then limit=24000; fi
+  if [[ "$test" == softwareLink || "$test" == softwareNote || "$test" == softwareDrain ]]; then limit=24000; fi
   timeout "$limit" adb -s "$phone" shell am instrument -w -e class "com.aether.app.e2e.TwoPhonesTest#$test" \
     -e e2eRole "$who" -e e2eRun "$run_id" -e e2eNumber "$number" -e e2eCode "$code" -e e2eRecoveryKey "$recovery_key" $setup ${4:-} \
     "$app.test/androidx.test.runner.AndroidJUnitRunner" > "$out" 2>&1 || true
@@ -172,6 +172,22 @@ if [[ "${S320_DISPOSABLE:-}" == yes ]]; then
   for phone in "$anna" "$ben"; do
     adb -s "$phone" shell 'input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; svc power stayon true'
   done
+  if [[ "${S320_NOTE:-0}" == 1 ]]; then
+    adb -s "$anna" shell -T "run-as $app sh -c 'cat > files/s320-speech.ogg'" < "$RUNNER_TEMP/voice.ogg"
+    stage softwareNote anna > "$logs/note-send.txt" & first=$!
+    stage softwareNote ben > "$logs/note-before-stop.txt" & second=$!
+    python3 -u tools/320bps/note.py "$logs/s320" & controller=$!
+    while [[ ! -f "$logs/s320/replay" ]]; do
+      kill -0 "$controller" && kill -0 "$first" || exit 1
+      sleep 1
+    done
+    wait "$second" || true  # recipient deliberately stopped after attachment commit
+    stage softwareNote ben "$ben" "-e noteReplay 1"
+    wait "$controller"
+    wait "$first"
+    [[ -f "$logs/s320/note.json" ]]
+    exit 0
+  fi
   if [[ "${S320_BACKLOG:-0}" == 1 ]]; then
     python3 -u tools/320bps/backlog.py "$logs/s320" & controller=$!
     for _ in $(seq 1 60); do
@@ -203,7 +219,7 @@ if [[ "${S320_DISPOSABLE:-}" == yes ]]; then
   if [[ "${S320_COLD:-0}" == 1 ]]; then
     [[ "$count" == 2 ]]
     for phone in "$anna" "$ben"; do adb -s "$phone" shell am force-stop "$app"; done
-    python3 -u tools/320bps/paired.py "$logs/s320" "${S320_ROLE:-0}" "${S320_SEED:-32001}" 0 2 > "$logs/observations.jsonl" & controller=$!
+    python3 -u tools/320bps/paired.py "$logs/s320" "${S320_ROLE:-0}" "${S320_SEED:-32001}" "${S320_ROTATION:-0}" 2 > "$logs/observations.jsonl" & controller=$!
     for _ in $(seq 1 60); do
       [[ -f "$logs/s320/armed" ]] && break
       kill -0 "$controller" || exit 1

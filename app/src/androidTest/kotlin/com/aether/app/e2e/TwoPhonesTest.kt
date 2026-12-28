@@ -331,6 +331,67 @@ class TwoPhonesTest {
         checkNotNull(match)
     }
 
+    /** Synthetic debug-only voice fixture. Neither bytes nor digest are supplied to the receiver. */
+    @Test
+    fun softwareNote() {
+        val codec = com.aether.core.media.voice.LowRateVoice
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        ActivityScenario.launch(MainActivity::class.java).use {
+            runBlocking {
+                withTimeout(2_100_000L) {
+                    load()
+                    val chat = Ulid.parse(markerFile("chat").readText())
+                    val peer = checkNotNull(app.chatDao().get(chat)?.peerUserId)
+                    val rows = app.messageDao().observeLatest(chat, LATEST)
+                    val caption = "note-$run"
+                    check(codec.available)
+                    if (args.getString("noteReplay") == "1") {
+                        check(!isAnna)
+                        val id = Ulid.parse(markerFile("noteMessage").readText())
+                        val row = rows.first().single { it.message.id == id }
+                        check(row.message.body == caption && row.message.senderUserId == peer)
+                        val item = row.attachments.single()
+                        check(item.mimeType == codec.MIME)
+                        marker("noteReopened", "1")
+                        val bytes = app.downloads().download(item.id).readBytes()
+                        val pcm = checkNotNull(codec.decode(bytes))
+                        check(pcm.any { it.toInt() != 0 })
+                        val before = SystemClock.elapsedRealtime()
+                        com.aether.feature.chat.conversation.playExperimentalNote(context, pcm)
+                        val elapsed = SystemClock.elapsedRealtime() - before
+                        check(elapsed >= pcm.size / 8 - 500)
+                        marker("played", "${fileDigest(bytes)} ${pcm.size} $elapsed")
+                    } else {
+                        val session = app.relay().session.filterNotNull().first { it.isOpen }
+                        if (isAnna) {
+                            val clip = markerFile("speech.ogg")
+                            val data = checkNotNull(codec.encode(clip, com.aether.core.media.voice.LowRateVoice.Mode.LOW))
+                            val file = markerFile("speech.ac2").apply { writeBytes(data) }
+                            val kind = AttachmentKind.entries.firstOrNull { it.name == "DOCUMENT" }
+                                ?: AttachmentKind.valueOf("FILE")
+                            val note = PreparedAttachment(kind, codec.MIME, file.path, file.length(), fileName = "speech.ac2")
+                            marker("noteReady", "${fileDigest(data)} ${data.size}")
+                            while (!markerFile("noteSend").exists()) delay(50)
+                            check(session.isOpen)
+                            val sent = app.messages().send(chat, OutgoingContent.Media(listOf(note), caption = caption))
+                            check(sent.pendingUploads.isNotEmpty())
+                            sent.pendingUploads.forEach { app.uploads().enqueue(it) }
+                            marker("noteQueued", "1")
+                        } else {
+                            check(rows.first().none { it.message.body == caption })
+                            marker("noteReady", "1")
+                            val note = rows.mapNotNull { batch ->
+                                batch.singleOrNull { it.message.senderUserId == peer && it.message.body == caption }
+                            }.first()
+                            marker("noteMessage", note.message.id.toString())
+                        }
+                        while (!markerFile("finish").exists()) delay(200)
+                    }
+                }
+            }
+        }
+    }
+
     /** Offline companion. Only the sender constructs the fixture. The controller compares digests. */
     @Test
     fun softwareQueue() = stage {
