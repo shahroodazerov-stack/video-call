@@ -226,6 +226,12 @@ The first 17 [transport diagnostics](transport-pilots.json) recorded at most six
 
 [Warm B 52222482338](https://github.com/shahroodazerov-stack/video-call/actions/runs/52222482338) also retained the hint and peaked at 251 uplink packets in one second. Four of 32 displayed. [Warm A 52224587101](https://github.com/shahroodazerov-stack/video-call/actions/runs/52224587101) on 2b6df76 after removal matched both diagnostic messages in 28.646 and 97.278 s. Both receipts and reopened histories passed. The peak was two uplink packets per second and the relay never reconnected. Neither test substitutes for the scored workload.
 
+## Reconnect after retry rollback
+
+[Cold A 52224012833](https://github.com/shahroodazerov-stack/video-call/actions/runs/52224012833) peaked at three uplink packets in one second, connected at 546.069 s on the client clock and disconnected at 1,020.648 s. No matching mailbox event appeared. [Warm B 52226806309](https://github.com/shahroodazerov-stack/video-call/actions/runs/52226806309) was cancelled before duration finalization. The partial trace in the [reconnect ledger](reconnect-pilots.json) is not eligible for rate verification or reuse. The first four displays included a 442.336 s check-in. Gateway events showed a relay read end around 965 s without an idle or write error. The gateway observes both devices together. These events alone cannot attribute the close to an individual device.
+
+[Full regressions](https://github.com/shahroodazerov-stack/video-call/actions/runs/52226806355) and [focused checks](https://github.com/shahroodazerov-stack/video-call/actions/runs/52226806269) passed on 506f1c3. This revision predates the cursor scheduling experiment.
+
 ## Open
 
 No candidate meets the software gate. Re-run the entire matrix with new holdouts after transport recovery, verify both reopened histories, and retain all cold, backlog, privacy, companion and release evidence.
