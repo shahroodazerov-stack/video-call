@@ -128,6 +128,17 @@ All three backlogs eventually matched 21 items, the attachment digest and both h
 
 [767efd2 healthy and release](https://github.com/shahroodazerov-stack/video-call/actions/runs/52294455958) passed the real Android call and recovery workflow. The test-signed R8 release retained the two JNI classes, exact x86_64 and arm64-v8a .so files, and the original three application ABIs. ARM64 weighed 22.93 MB with the optional H3 client. The 16 KB page alignment check covered 20 libraries. The 32-bit ARM variant still uses the platform path. No signing or publication with production credentials.
 
+### December 28 follow-up
+
+| Candidate | Software result |
+|---|---|
+| [b8795cf](https://github.com/shahroodazerov-stack/video-call/actions/runs/52300076829) | Cold A 0/2, B 1/2. B failed packet reconciliation (117 vs 118 packets and 29,162 vs 29,202 bytes). No credit. Backlog 0/21 before restoration, then 21 matches, digest and both histories. |
+| [3f3d41d](https://github.com/shahroodazerov-stack/video-call/actions/runs/52301044768) | Warm A 9/32, B 5/32. Reconciled IP observations. Insufficient for either latency or completion. A sent 13 envelopes for ten submissions. An expired local wait can leave a write in the QUIC stream. |
+
+The restart experiment on d8290f9 uses a debug-only native WebSocket with a conventional TLS 1.3 provider for comparison. The provider reports a deprecation warning for lack of post-quantum algorithms. Never use this diagnostic as release evidence. QUIC retains its existing hybrid configuration.
+
+The idle experiment on 03c2383 and the first reply budget on 252aa97 have separate warm assignments. On 077ec5e the dedicated client and gateway limit outstanding QUIC stream data on high RTT writes. Run `cd native/relay-h3 && cargo run --locked --example contact -- --windows` to screen this choice. One run at 820 bytes with a synthetic 260-byte return and five-second probes completed 15 of 16 simulated sequences with 850 bytes of send credit versus 1 of 16 at 65536. Completed-item p95 was 266.975 seconds with limited credit. Outcomes vary between executions. This lab uses fixed windows, approximate queues and no app. It cannot prove delivery. On e0edde6 a long failed native scarce TLS attempt returns to relay backoff before another transport attempt. A quick refusal can still fall back. No passing certification or change to the frozen contract.
+
 ## Additional diagnostics
 
 The optional rate-diagnostic request runs two alternating texts on each of Original2G, Severe, Extreme and Experimental with an independent replay of their serialization, propagation, loss and outage settings. This is characterization only. The contact-diagnostic request covers Short and Clean320, each warm and cold. The full mode retains its eleven assignments. The separate healthy regression suite uses an unrestricted link.
