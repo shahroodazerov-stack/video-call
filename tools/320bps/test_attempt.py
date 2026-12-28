@@ -1,9 +1,19 @@
 import unittest
 
-from attempt import peak_offered, traffic_breakdown
+from attempt import peak_offered, traffic_breakdown, transport_observation
 
 
 class OfferedTraffic(unittest.TestCase):
+    def test_h3_requires_both_directions_and_the_impaired_negotiation(self):
+        events = [dict(event='warmup',protocol=['h2','h3'])]
+        packets = [dict(token=[q,i],traffic='gateway_udp',cause='delivered') for i,q in enumerate((320,321))]
+        self.assertTrue(transport_observation(events,packets,1)['warm_h3_with_udp'])
+        self.assertFalse(transport_observation(events,packets,0)['warm_h3_with_udp'])
+        self.assertFalse(transport_observation([],packets,1)['warm_h3_with_udp'])
+        packets[0]['cause'] = 'random'
+        self.assertFalse(transport_observation(events,packets,1)['warm_h3_with_udp'])
+
+
     def test_rolling_peaks_include_drops_and_keep_directions_separate(self):
         trace = [dict(arrival=t, size=s, token=[q, i], cause='blackout')
                  for i, (t, s, q) in enumerate([

@@ -1434,6 +1434,104 @@
           "packets": 70
         }
       }
+    },
+    {
+      "run": 52275784365,
+      "artifact_id": 18044346044,
+      "digest": "sha256:335d67cd8a485b7b774f90c5e2cafe8c818d336299bfd170acf40ea5ed7d06d2",
+      "sha": "6a51c7d4d951b56618653e533c5d3a4ea779bd0b",
+      "types": {
+        "gateway_tcp": 152
+      },
+      "counts": {
+        "abort_receipt": 2,
+        "armed": 1,
+        "clicked": 2,
+        "commit": 1,
+        "prepared": 2,
+        "relay": 4,
+        "sender_status": 2,
+        "shown": 1,
+        "stored": 2,
+        "submit": 2,
+        "warmup": 1
+      },
+      "step_outcome": "failure",
+      "display_ms": [
+        24572
+      ],
+      "gateway_ms": [
+        580,
+        null
+      ],
+      "matched_ids": 1,
+      "mailbox_events": 1,
+      "receipt_ms": [],
+      "diagnostic_ack": [
+        null,
+        null
+      ],
+      "protocol": [
+        [
+          "h2",
+          "h2"
+        ]
+      ],
+      "reopened_both": false,
+      "assignment": {
+        "cold": false,
+        "count": 2,
+        "gateway_chain": "direct_leaf",
+        "numeric_diagnostic": false,
+        "phrase_pilot": false,
+        "portal_probe_diagnostic": false,
+        "profile": "S320",
+        "receipt_observer": 2,
+        "role": 1,
+        "rotation": 4,
+        "seed": 32001,
+        "speech_review": false,
+        "wifi_only": false
+      },
+      "gateway_setup_counts_both_clients": {
+        "relay_wake": 1,
+        "relay_read_end": 1,
+        "relay_end": 1,
+        "accepted": 5,
+        "hello": 2,
+        "extended": 2,
+        "failed": 4
+      },
+      "peak_offered_one_second": {
+        "down": {
+          "bytes": 913,
+          "packets": 2
+        },
+        "up": {
+          "bytes": 1114,
+          "packets": 3
+        }
+      },
+      "ip": {
+        "up": {
+          "service_ns": 184433596256,
+          "bytes": {
+            "delivered": 3539,
+            "random": 2898,
+            "blackout": 8149
+          },
+          "packets": 76
+        },
+        "down": {
+          "service_ns": 161342093041,
+          "bytes": {
+            "delivered": 3785,
+            "random": 1266,
+            "blackout": 7686
+          },
+          "packets": 76
+        }
+      }
     }
   ]
 }

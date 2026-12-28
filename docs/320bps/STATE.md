@@ -94,6 +94,14 @@ The 7d39d31 outbox change distinguishes batches with the same endpoints and diff
 
 [Healthy and packaging 52274242465](https://github.com/shahroodazerov-stack/video-call/actions/runs/52274242465) passed on 02036b4. The release arm64 APK was 21.64 MB with a documentation endpoint and debug signing. That APK was not used in the paired runs. [Android, Rust and Go 52271176004](https://github.com/shahroodazerov-stack/video-call/actions/runs/52271176004) passed on 6c12f94. [Checks 52273536076](https://github.com/shahroodazerov-stack/video-call/actions/runs/52273536076) built and passed module tests, then failed a complexity check in InboundContent. 2972ef2 separated the conditions.
 
+## Native HTTP/3 investigation
+
+[Reversed platform run 52275784365](https://github.com/shahroodazerov-stack/video-call/actions/runs/52275784365) negotiated h2 on both clients. B saw the first message in 24.572 s. The reply never reached the gateway. Both system-provider runs failed and stayed on TCP. 6a51c7d also failed Android static analysis on the same six-part condition, fixed in 2972ef2.
+
+[Native relay notes and host tests](../../native/relay-h3/README.md) describe 17bca7a. The local Rust handshake and full-duplex tests and two Java bridge executions passed, including the independent aioquic fixture. The runner built the Android x86_64 library. [Paired experiment 52279652695](https://github.com/shahroodazerov-stack/video-call/actions/runs/52279652695) must still establish actual protocol and performance. The ordinary route remains the default.
+
+An optional transport field of quinn in qualification-request.json builds this library into the Android candidate before freezing binaries. This does not change the assignments. The attempt log now reports the impaired client's negotiated warm protocol separately from actual delivered UDP and TCP packet counts. A reported h3 stream plus delivered gateway UDP in each direction is supporting evidence. It does not prove every datagram belongs to that connection.
+
 ## Additional diagnostics
 
 The optional rate-diagnostic request runs two alternating texts on each of Original2G, Severe, Extreme and Experimental with an independent replay of their serialization, propagation, loss and outage settings. This is characterization only. The contact-diagnostic request covers Short and Clean320, each warm and cold. The full mode retains its eleven assignments. The separate healthy regression suite uses an unrestricted link.

@@ -98,6 +98,18 @@ def traffic_breakdown(trace, frames, displayed):
                 offered_ip_bytes=offered, offered_per_display=offered/displayed if displayed else None)
 
 
+def transport_observation(events, packets, role):
+    """A connector name and a UDP packet alone do not identify a negotiated H3 stream."""
+    warm = [row.get('protocol') for row in events if row.get('event') == 'warmup']
+    pair = warm[0] if len(warm) == 1 else None
+    protocol = pair[role] if role in (0,1) and isinstance(pair,list) and len(pair)==2 else None
+    counts = Counter((p.get('traffic'),p['token'][0]) for p in packets if p.get('cause')=='delivered')
+    directions = {name:dict(up=counts[name,320],down=counts[name,321])
+                  for name in ('gateway_tcp','gateway_udp')}
+    return dict(warm_protocol=protocol, delivered_packets=directions,
+                warm_h3_with_udp=protocol=='h3' and all(directions['gateway_udp'].values()))
+
+
 def record(root, expected, outcome):
     folder = root/'s320'
     folder.mkdir(exist_ok=True,parents=True)
@@ -127,6 +139,7 @@ def record(root, expected, outcome):
                   incomplete_latency='infinite' if missing else None, ip_bytes_by_verdict=totals,
                   artifacts={str(p.relative_to(root)):hashlib.sha256(p.read_bytes()).hexdigest()
                              for p in paths if p.is_file()})
+    report['transport'] = transport_observation(events, trace, meta.get('role'))
     report['traffic'] = traffic_breakdown(trace, lines(folder/'frames.jsonl'), len(delivered))
     report['peak_offered_one_second'] = {
         'up': peak_offered(trace, 320), 'down': peak_offered(trace, 321)

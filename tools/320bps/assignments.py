@@ -27,4 +27,8 @@ def assignments(mode):
 
 if __name__=='__main__':
     request = json.loads(Path(__file__).with_name('qualification-request.json').read_bytes())
+    transport = request.get('transport', 'default')
+    if transport not in ('default', 'quinn'):
+        raise ValueError('unknown transport')
+    print('transport='+transport)
     print('assignments='+json.dumps(assignments(request.get('mode','full'))))
