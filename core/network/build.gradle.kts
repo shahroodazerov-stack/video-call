@@ -6,6 +6,10 @@ plugins {
 
 android {
     namespace = "com.aether.core.network"
+    val quinnDir = providers.gradleProperty("aether.h3NativeDir").orNull
+    buildFeatures.buildConfig = true
+    defaultConfig.buildConfigField("boolean", "QUINN_RELAY", (quinnDir != null).toString())
+    if (quinnDir != null) sourceSets.getByName("main").jniLibs.srcDir(quinnDir)
 }
 
 dependencies {

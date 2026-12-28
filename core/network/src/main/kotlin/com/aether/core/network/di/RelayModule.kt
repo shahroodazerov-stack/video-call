@@ -3,6 +3,7 @@ package com.aether.core.network.di
 import android.content.Context
 import android.os.Build
 import com.aether.core.common.time.Clock
+import com.aether.core.network.BuildConfig
 import com.aether.core.network.codec.WireFrameCodec
 import com.aether.core.network.heartbeat.AndroidDozeMonitor
 import com.aether.core.network.heartbeat.DozeState
@@ -29,6 +30,7 @@ import com.aether.core.network.transport.FrameConnector
 import com.aether.core.network.transport.FrameConnectorDecorator
 import com.aether.core.network.transport.OkHttpWebSocketConnector
 import com.aether.core.network.transport.PlatformStreamConnector
+import com.aether.core.network.transport.QuinnConnector
 import dagger.BindsOptionalOf
 import dagger.Module
 import dagger.Provides
@@ -101,8 +103,13 @@ object RelayModule {
         } else {
             null
         }
+        val preferred = if (BuildConfig.QUINN_RELAY && QuinnConnector.available) {
+            QuinnConnector(config, pinning)
+        } else {
+            CronetStreamConnector({ stack.cronetEngine() }, config.apiBaseUrl, executor, platform)
+        }
         return AetherTransportSocket(
-            primary = wrap(CronetStreamConnector({ stack.cronetEngine() }, config.apiBaseUrl, executor, platform)),
+            primary = wrap(preferred),
             fallback = wrap(OkHttpWebSocketConnector(initial, config.apiBaseUrl, budget) { estimator.scarce() }),
             slowFallback = wrap(OkHttpWebSocketConnector(slow, config.apiBaseUrl) { estimator.scarce() }),
             clock = clock,

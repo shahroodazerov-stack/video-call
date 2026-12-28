@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Build one explicitly chosen ABI outside the source tree. No signing or publication.
+set -euo pipefail
+cd "$(dirname "$0")"
+out="${1:?absolute output directory}"
+case "${2:?ABI}" in
+  x86_64) target=x86_64-linux-android ;;
+  arm64-v8a) target=aarch64-linux-android ;;
+  *) echo "Unsupported ABI" >&2; exit 2 ;;
+esac
+[[ "$out" == /* ]]
+bin="${ANDROID_NDK_HOME:?}/toolchains/llvm/prebuilt/linux-x86_64/bin"
+cc="$bin/${target}26-clang"
+test -x "$cc"
+rustup target add "$target"
+key="${target//-/_}"
+export "CC_$key=$cc" "AR_$key=$bin/llvm-ar"
+export "CARGO_TARGET_${key^^}_LINKER=$cc"
+export "CARGO_TARGET_${key^^}_RUSTFLAGS=-C link-arg=-Wl,-z,max-page-size=16384"
+export CARGO_TARGET_DIR="$out/../h3-target"
+cargo build --locked --release --target "$target"
+mkdir -p "$out/$2"
+cp "$CARGO_TARGET_DIR/$target/release/libaether_h3.so" "$out/$2/"
+"$bin/llvm-readelf" --dyn-syms --wide "$out/$2/libaether_h3.so" > "$out/../h3-exports"
+for symbol in run stop write; do
+  grep -F "Java_com_aether_core_network_transport_QuinnBridge_$symbol" "$out/../h3-exports"
+done
