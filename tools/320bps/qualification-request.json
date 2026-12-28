@@ -1,1 +1,1 @@
-{"parent":"0b198ddc37902e8fd694a9d513a665f3f5430609","mode":"warm-diagnostic","transport":"quinn","contact_probes":true,"adaptive_tls":true,"records":true}
+{"parent":"d44d51c2bf240b1488760152fa98e67fba8931f9","mode":"restart-diagnostic","transport":"quinn","contact_probes":true,"adaptive_tls":true,"records":true}

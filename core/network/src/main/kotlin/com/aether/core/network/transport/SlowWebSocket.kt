@@ -1,5 +1,7 @@
 package com.aether.core.network.transport
 
+import android.os.Build
+import com.aether.core.network.BuildConfig
 import com.aether.core.network.http.CertificatePinningPolicy
 import com.aether.core.network.http.NetworkConfig
 import java.net.Proxy
@@ -15,7 +17,7 @@ internal class SlowWebSocket(
     pins: CertificatePinningPolicy,
     enabled: Boolean,
     scarce: () -> Boolean,
-    reuseProbe: Boolean = false,
+    private val reuseProbe: Boolean = false,
 ) : FrameConnector {
     override val kind = TransportKind.WEBSOCKET
     private val origin = URI(config.apiBaseUrl)
@@ -28,6 +30,14 @@ internal class SlowWebSocket(
             val routes = client.proxy?.let { listOf(it) } ?: client.proxySelector.select(origin)
             routes.any { it.type() != Proxy.Type.DIRECT }
         }
-        return if (proxy) platform.connect(bearerToken) else direct.connect(bearerToken)
+        if (proxy) return platform.connect(bearerToken)
+        if (Build.VERSION.SDK_INT >= 29 && BuildConfig.ADAPTIVE_TLS) {
+            return try {
+                AndroidDirectTls(client, origin, reuseProbe).connect(bearerToken)
+            } catch (_: AndroidDirectTls.Legacy) {
+                platform.connect(bearerToken)
+            }
+        }
+        return direct.connect(bearerToken)
     }
 }

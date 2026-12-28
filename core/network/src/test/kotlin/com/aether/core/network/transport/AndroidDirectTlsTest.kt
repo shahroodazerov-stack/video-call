@@ -1,0 +1,36 @@
+package com.aether.core.network.transport
+
+import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.io.EOFException
+import java.io.IOException
+import org.junit.jupiter.api.Assertions.assertArrayEquals
+import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Test
+
+class AndroidDirectTlsTest {
+    @Test
+    fun prefaceAndRefusal() {
+        val bytes = ByteArrayOutputStream()
+        val writer = DataOutputStream(bytes)
+        authorizeRelay(DataInputStream(byteArrayOf(0, -56).inputStream()), writer, "fixture")
+        assertArrayEquals(byteArrayOf(0, 14) + "Bearer fixture".toByteArray(), bytes.toByteArray())
+        assertThrows(TransportUnauthorizedException::class.java) {
+            authorizeRelay(DataInputStream(byteArrayOf(1, -111).inputStream()), writer, "fixture")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            authorizeRelay(DataInputStream(byteArrayOf().inputStream()), writer, "bad\nvalue")
+        }
+    }
+
+    @Test
+    fun exactFrameOrFailure() {
+        fun read(vararg bytes: Byte) = readRelayFrame(DataInputStream(bytes.inputStream()))
+        assertArrayEquals(byteArrayOf(7, 8), read(0, 0, 0, 2, 7, 8))
+        assertThrows(EOFException::class.java) { read(0, 0, 0, 2, 7) }
+        assertThrows(IOException::class.java) { read(0, 0, 0, 0) }
+        assertThrows(IOException::class.java) { read(0, 4, 0, 1) }
+        assertThrows(IOException::class.java) { read(-1, -1, -1, -1) }
+    }
+}
