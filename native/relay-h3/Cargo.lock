@@ -12,7 +12,6 @@ dependencies = [
  "h3-quinn",
  "http",
  "jni",
- "libc",
  "quinn",
  "quinn-proto",
  "rcgen",

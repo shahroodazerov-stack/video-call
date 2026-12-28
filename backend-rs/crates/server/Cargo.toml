@@ -17,6 +17,9 @@ path = "src/main.rs"
 [features]
 software-observer = ["aether-relay/software-observer"]
 
+[target.'cfg(target_os = "linux")'.dependencies]
+socket2 = { version = "0.6.7", features = ["all"] }
+
 [dependencies]
 aether-auth = { path = "../auth" }
 aether-calls = { path = "../calls" }
