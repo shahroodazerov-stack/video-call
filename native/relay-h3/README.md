@@ -13,3 +13,24 @@ Only one connection is intended per active session. Native registration is bound
 From this directory run `cargo test --locked`. The fixture covers full duplex, rejection by hostname and refusal by the platform callback. On Linux with JDK 21, OpenSSL, Python and aioquic 1.3.0, run `bash tests-jni/check.sh`. It creates a short-lived loopback-only endpoint and checks the exported Java bridge, authorization callback, data and close behavior. These are host controls.
 
 For an Android emulator use the paired workflow at 17bca7a. Build with `bash native/relay-h3/build-android.sh "$RUNNER_TEMP/quinn" x86_64` from the repository root and pass `-Paether.h3NativeDir="$RUNNER_TEMP/quinn"` to the Android build. No native artifacts or trust material are checked in. Only a verified Android run can demonstrate the impaired path.
+
+## Loss recovery screening
+
+Run `cargo run --locked --example contact` for a fast, virtual-clock experiment with two Quinn protocol engines. It uses a warm bidirectional stream, fixed-size alternating writes, synthetic 150-byte return traffic, IPv4 lengths, independent pseudorandom directions, a 40 byte/s serializer, 2.5 s propagation and 45/15 s contact cycles. A probe in this table is Quinn's transport PING after a receive gap. It carries no message or receipt. The endpoints use fresh local TLS material. Quinn can also vary packet numbering across repetitions.
+
+This is a design comparison only. The simplified queue, loss generator, handshake, traffic mix, MTU discovery settings and client/server logic differ from the real paired runs. The program stops a sequence on its first missed 600 s deadline. **Quantiles include completed writes only** and are especially misleading for an early abort. Total offered IP bytes per completed write include failed traffic. There is no app, HTTP, durable storage, receipt check or rendering in this model.
+
+One development run produced the following output. Short intervals add substantial idle cost and could keep the radio awake. Even bilateral probing failed on larger writes. Do not promote these settings to general use from this data.
+
+```
+bytes=720 keep=[0, 0] full=0/16 n=28 completed_median_ms=22200 completed_p95_ms=158477 offered/completed=4095
+bytes=720 keep=[5, 0] full=3/16 n=261 completed_median_ms=78491 completed_p95_ms=409666 offered/completed=6147
+bytes=720 keep=[10, 10] full=14/16 n=473 completed_median_ms=66121 completed_p95_ms=293975 offered/completed=4187
+bytes=720 keep=[5, 5] full=16/16 n=512 completed_median_ms=59000 completed_p95_ms=188425 offered/completed=4860
+bytes=720 keep=[4, 4] full=16/16 n=512 completed_median_ms=57400 completed_p95_ms=183635 offered/completed=5342
+bytes=820 keep=[0, 0] full=0/16 n=40 completed_median_ms=25223 completed_p95_ms=526334 offered/completed=4864
+bytes=820 keep=[5, 0] full=0/16 n=166 completed_median_ms=98835 completed_p95_ms=408150 offered/completed=7285
+bytes=820 keep=[10, 10] full=12/16 n=453 completed_median_ms=74825 completed_p95_ms=301950 offered/completed=4708
+bytes=820 keep=[5, 5] full=12/16 n=456 completed_median_ms=77450 completed_p95_ms=277600 offered/completed=5770
+bytes=820 keep=[4, 4] full=11/16 n=454 completed_median_ms=67875 completed_p95_ms=244239 offered/completed=6238
+```

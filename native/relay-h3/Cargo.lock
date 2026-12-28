@@ -12,6 +12,7 @@ dependencies = [
  "http",
  "jni",
  "quinn",
+ "quinn-proto",
  "rcgen",
  "rustls",
  "rustls-graviola",
