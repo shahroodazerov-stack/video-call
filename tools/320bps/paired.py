@@ -14,7 +14,7 @@ import subprocess
 import sys
 import time
 from observer import gateway, correlate
-from boundary import snapshot
+from boundary import closing_snapshot, snapshot
 from provenance import profile as assigned_profile
 from link import Link, NS, ROOT, CONTRACT
 
@@ -120,7 +120,10 @@ def bottleneck(phone, seed, output, calibration=False, duration=None, counter_pa
         stop = threading.Event()
         errors = []
 
+        arrivals = 0
+
         def pump():
+            nonlocal arrivals
             import os
             with selectors.DefaultSelector() as sel:
                 sel.register(proc.stdout, selectors.EVENT_READ)
@@ -135,6 +138,7 @@ def bottleneck(phone, seed, output, calibration=False, duration=None, counter_pa
                             while b'\n' in buf:
                                 line, buf = buf.split(b'\n', 1)
                                 q, uid, size, category, flow, kind, span = map(int, line.split())
+                                arrivals += 1
                                 classes[q,uid] = dict(traffic=('other','dns','gateway_tcp','gateway_udp')[category],
                                                       flow=flow, span=span,
                                                       tcp=('unknown','syn','reset','fin','control','data')[kind])
@@ -155,13 +159,18 @@ def bottleneck(phone, seed, output, calibration=False, duration=None, counter_pa
         try:
             yield start, stop
         finally:
-            stop.set()
-            worker.join(5)
-            # Leave rules installed until the independent counts have been read.
-            # Any extra arrivals in this interval fail the equality check conservatively.
-            if counter_path is not None and not worker.is_alive():
+            # Leave both the rules and the packet pump in place during the ADB reads.
+            # No receipt deadline or scoring window is extended by teardown.
+            counts = None
+            try:
+                if counter_path is not None:
+                    counts = closing_snapshot(lambda: snapshot(adb, phone, rules), lambda: arrivals)
+            finally:
+                stop.set()
+                worker.join(5)
+            if counts is not None and not worker.is_alive():
                 with counter_path.open('x') as report:
-                    json.dump(snapshot(adb,phone,rules), report)
+                    json.dump(counts, report)
             if errors or worker.is_alive():
                 raise RuntimeError('packet pump failed', errors)
     finally:

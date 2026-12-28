@@ -33,6 +33,20 @@ def snapshot(adb, phone, rules):
     return result
 
 
+def closing_snapshot(read, arrivals):
+    """Read while the shaper is running. Retry only for concurrent arrivals.
+
+    Never select a snapshot based on whether the counters match. All events,
+    including arrivals during ADB reads, must reconcile with the final sample.
+    """
+    for _ in range(4):
+        before = arrivals()
+        counts = read()
+        if before == arrivals():
+            break
+    return counts
+
+
 def reconcile(counters, events):
     for q in (320, 321):
         rules = [r for r in counters if r['queue'] == q]
