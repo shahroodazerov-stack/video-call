@@ -125,12 +125,16 @@ def bottleneck(phone, seed, output, calibration=False, duration=None, counter_pa
         def pump():
             nonlocal arrivals
             import os
-            with selectors.DefaultSelector() as sel:
+            with selectors.SelectSelector() as sel:
                 sel.register(proc.stdout, selectors.EVENT_READ)
                 buf = b''
                 try:
                     while not stop.is_set():
-                        if sel.select(.005):
+                        # select(2) supports sub-millisecond waits. Epoll rounds them
+                        # up, which can miss a delivery just before a blackout.
+                        now = time.monotonic_ns() - start
+                        wait = min(link.next_wait_ns(now) for link in links.values())
+                        if sel.select(wait / NS):
                             chunk = os.read(proc.stdout.fileno(), 4096)
                             if not chunk:
                                 raise RuntimeError('queue closed')

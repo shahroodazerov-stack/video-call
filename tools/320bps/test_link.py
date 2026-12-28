@@ -12,6 +12,21 @@ class Scheduler(unittest.TestCase):
     def emit(self, e, cause, now):
         self.events.append((e, cause, now))
 
+    def test_submillisecond_deadline_before_blackout(self):
+        self.link.rng = random.Random(0)
+        due = 45*NS - 622_000
+        end = due - 2500_000_000
+        self.link.offer(end - NS, 40, (320, 1), self.emit)
+        self.assertEqual(self.link.next_wait_ns(end-81), 81)
+        self.link.advance(end, self.emit)
+        self.assertEqual(self.link.next_wait_ns(due-300_000), 300_000)
+        self.link.advance(due-1, self.emit)
+        self.assertFalse(self.events)
+        self.assertEqual(self.link.next_wait_ns(due+1), 0)
+        self.link.advance(due, self.emit)
+        self.assertEqual(self.events[0][1:], ('delivered', due))
+        self.assertEqual(self.link.next_wait_ns(due), 5_000_000)
+
     def test_short_contacts_do_not_score_as_s320(self):
         from verify import companion_trace, trace
         for profile in ('Short','Clean320'):

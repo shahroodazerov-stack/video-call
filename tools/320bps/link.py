@@ -25,6 +25,16 @@ class Link:
         cycle = NS * (p['online_s'] + p['offline_s'])
         return t - t % cycle + NS * p['online_s']
 
+    def next_wait_ns(self, now):
+        """Bound input polling by the next serialization or propagation deadline."""
+        deadline = now + 5_000_000
+        if self.queue:
+            deadline = min(deadline, self.queue[0]['end'])
+        if self.flight:
+            first = self.flight[0]
+            deadline = min(deadline, first['due'], first['cutoff'])
+        return max(0, deadline - now)
+
     def advance(self, now, emit):
         if now < self.now:
             raise ValueError('clock regression')
