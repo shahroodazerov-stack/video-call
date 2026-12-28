@@ -24,3 +24,15 @@ class ReceiptWindow(unittest.TestCase):
                 with patch('paired.time.monotonic_ns', side_effect=[5*NS,end]), patch('paired.read', return_value=value):
                     with self.assertRaises(ValueError):
                         observe_receipt('sender',0,0,1000,1010,cold,threading.Event(),threading.Event())
+
+    def test_last_receipt_keeps_shaper_live_until_conservative_bound(self):
+        stop = threading.Event()
+        with patch('paired.time.monotonic_ns', return_value=513326000000), \
+                patch('paired.read', return_value='182130'), patch.object(stop,'wait',return_value=False) as wait:
+            evidence = observe_receipt('sender',1,0,331139,331438,True,stop,threading.Event())
+            self.assertEqual(182429, evidence['receipt_ms'])
+            self.assertEqual(513326, evidence['observed_ms'])
+            wait.assert_called_once_with(.242)
+            wait.return_value = True
+            with self.assertRaises(RuntimeError):
+                observe_receipt('sender',1,0,331139,331438,True,stop,threading.Event())

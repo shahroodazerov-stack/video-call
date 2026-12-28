@@ -250,6 +250,12 @@ def observe_receipt(source, index, start, sent, clicked, cold, stop, closing):
             upper = max(at, clicked + device)
             if upper > deadline or at < clicked or clicked < sent:
                 raise ValueError('inconsistent receipt')
+            # The click marker may arrive after the actual Android tap. Keep
+            # impairment active through the charged timestamp even on the last
+            # receipt. Do not change the timestamp or grant more delivery time.
+            remaining = start + upper*1000000 - time.monotonic_ns()
+            if remaining > 0 and stop.wait(remaining / NS):
+                raise RuntimeError('shaper stopped before charged receipt')
             return dict(index=index, receipt_ms=upper-sent, observed_ms=at,
                         clicked_ms=clicked, device_ms=device)
         closing.wait(1)
