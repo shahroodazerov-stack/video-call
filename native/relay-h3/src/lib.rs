@@ -62,7 +62,7 @@ async fn relay(
             rustls::crypto::ring::cipher_suite::TLS13_AES_256_GCM_SHA384,
             rustls::crypto::ring::cipher_suite::TLS13_CHACHA20_POLY1305_SHA256,
         ],
-        ..rustls_graviola::default_provider()
+        ..rustls::crypto::aws_lc_rs::default_provider()
     });
     let mut tls = rustls::ClientConfig::builder_with_provider(crypto)
         .with_protocol_versions(&[&rustls::version::TLS13])?
@@ -311,7 +311,7 @@ mod tests {
         let key = rustls::pki_types::PrivatePkcs8KeyDer::from(id.signing_key.serialize_der());
         let provider = Arc::new(rustls::crypto::CryptoProvider {
             cipher_suites: vec![rustls::crypto::ring::cipher_suite::TLS13_AES_128_GCM_SHA256],
-            ..rustls_graviola::default_provider()
+            ..rustls::crypto::aws_lc_rs::default_provider()
         });
         let mut cfg = rustls::ServerConfig::builder_with_provider(provider)
             .with_protocol_versions(&[&rustls::version::TLS13])

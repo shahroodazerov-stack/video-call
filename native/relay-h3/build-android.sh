@@ -12,6 +12,10 @@ esac
 bin="${ANDROID_NDK_HOME:?}/toolchains/llvm/prebuilt/linux-x86_64/bin"
 cc="$bin/${target}26-clang"
 test -x "$cc"
+export ANDROID_NDK_ROOT="$ANDROID_NDK_HOME" ANDROID_NDK="$ANDROID_NDK_HOME"
+export "CXX_${target//-/_}=$bin/${target}26-clang++"
+export "CMAKE_TOOLCHAIN_FILE_${target//-/_}=$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake"
+export ANDROID_ABI="$2" ANDROID_PLATFORM=android-26
 rustup target add "$target"
 key="${target//-/_}"
 export "CC_$key=$cc" "AR_$key=$bin/llvm-ar"

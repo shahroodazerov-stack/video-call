@@ -14,7 +14,7 @@ env:
 
 jobs:
   two-phones:
-    name: Warm A with bilateral QUIC contact probes
+    name: Warm A with CPU-portable TLS and bilateral probes
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
@@ -78,6 +78,11 @@ jobs:
               adb -s "emulator-$port" shell settings put global "$scale" 0
             done
           done
+      - name: Record support for previous provider
+        run: |
+          for port in 5554 5556; do
+            adb -s emulator-$port shell cat /proc/cpuinfo | python3 native/relay-h3/summarize.py --cpu
+          done
       - name: Compile emulator adapter
         run: |
           "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android26-clang" -O2 -Wall -Werror tools/320bps/queue.c -o tools/320bps/queue-android
@@ -97,6 +102,10 @@ jobs:
         run: bash scripts/verify_320.sh paired
       - name: Audit pilot
         run: bash scripts/verify_320.sh score "$RUNNER_TEMP/two-phones"
+      - name: Summarize native failures without device logs
+        if: failure()
+        run: |
+          python3 native/relay-h3/summarize.py "$RUNNER_TEMP/two-phones"
       - name: Record attempt
         if: always()
         env:
