@@ -43,3 +43,18 @@ def reconcile(counters, events):
             raise ValueError('IP byte counter mismatch')
     if any(e['token'][0] not in (320, 321) for e in events):
         raise ValueError('unexpected queue')
+
+
+def verify_app(counters, events):
+    """Normal app hooks include owner, both DNS protocols and the IPv4 private gateway."""
+    expected = {('iptables', 'INPUT', 321):3, ('iptables', 'OUTPUT', 320):4,
+                ('ip6tables', 'INPUT', 321):2, ('ip6tables', 'OUTPUT', 320):3}
+    if len(counters) != len(expected):
+        raise ValueError('incomplete boundary snapshot')
+    for row in counters:
+        key = row['tool'], row['chain'], row['queue']
+        if any(type(row[k]) is not int or row[k] < 0 for k in ('queue','rules','packets','ip_bytes')):
+            raise ValueError('invalid kernel counter')
+        if expected.pop(key, None) != row['rules']:
+            raise ValueError('unexpected boundary hooks')
+    reconcile(counters, events)

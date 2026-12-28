@@ -4,6 +4,7 @@ import hashlib
 import json
 import sys
 from pathlib import Path
+from boundary import verify_app
 from verify import percentile, require, trace, companion_trace, DIGEST, LIMIT
 
 
@@ -27,6 +28,7 @@ def score(folder, candidate):
     require(count in (2,32) and (not cold or count==2), 'unexpected denominator')
     events = read_jsonl(folder/'observations.jsonl')
     packets = read_jsonl(folder/'s320/ip.jsonl')
+    verify_app(json.loads((folder/'s320/boundary.json').read_bytes()), packets)
     require(len(events) == count*2, 'missing observations')
     by_group = defaultdict(list)
     seen = set()
@@ -80,7 +82,7 @@ def score(folder, candidate):
                 by_group={k:stats(v) for k,v in by_group.items()}, receipt=stats(ack),
                 ip=replay,
                 artifacts={name:hashlib.sha256((folder/name).read_bytes()).hexdigest()
-                           for name in ('s320/summary.json','s320/ip.jsonl','observations.jsonl')})
+                           for name in ('s320/summary.json','s320/boundary.json','s320/ip.jsonl','observations.jsonl')})
 
 
 if __name__ == '__main__':

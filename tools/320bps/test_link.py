@@ -204,6 +204,15 @@ class Independent(unittest.TestCase):
                     link.offer(i*60*NS,400,(q,i),emit)
                     link.advance(i*60*NS+12500000000,emit)
             save(root/'s320/ip.jsonl',events)
+            counters = [dict(tool=tool,chain=chain,queue=q,rules=n,packets=packets,ip_bytes=400*packets)
+                        for tool,packets,extra in [('iptables',32,1),('ip6tables',0,0)]
+                        for chain,q,n in [('INPUT',321,2+extra),('OUTPUT',320,3+extra)]]
+            path = root/'s320/boundary.json'
+            for change in (dict(ip_bytes=1),dict(packets=31),dict(rules=4),dict(tool='ip6tables')):
+                path.write_text(json.dumps([dict(counters[0],**change),*counters[1:]]))
+                with self.assertRaises(ValueError):
+                    score(root,'a'*40)
+            path.write_text(json.dumps(counters))
             result = score(root,'a'*40)
             self.assertEqual(result['by_group']['text']['n'],24)
             self.assertEqual(result['status'],'diagnostic')

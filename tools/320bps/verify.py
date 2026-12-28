@@ -6,6 +6,7 @@ import re
 import sys
 from collections import Counter
 from pathlib import Path
+from boundary import verify_app
 from link import CONTRACT as C, ROOT
 
 DIGEST = '834095651d62ae2ceffaedcbc403836bd2ecc6a22a4b4ac5fd403be6bb00ed97'
@@ -184,6 +185,7 @@ def qualify(data, candidate, directory):
         for name in ('apk', 'gateway', 'harness', 'adapter'):
             require(run[name] == data[name], 'binary drift')
         events = [json.loads(line) for line in evidence(directory, run['trace']).splitlines()]
+        verify_app(json.loads(evidence(directory, run['boundary'])), events)
         require(len(events) == run['packet_count'], 'truncated trace')
         measured = trace(events, run['seed'], run['duration_ns'])
         require(run['end_ms'] == run['duration_ns']//1000000, 'duration drift')

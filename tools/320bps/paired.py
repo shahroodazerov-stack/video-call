@@ -14,6 +14,7 @@ import subprocess
 import sys
 import time
 from observer import gateway, correlate
+from boundary import snapshot
 from provenance import profile as assigned_profile
 from link import Link, NS, ROOT, CONTRACT
 
@@ -62,7 +63,7 @@ def workload(rotation):
 
 
 @contextlib.contextmanager
-def bottleneck(phone, seed, output, calibration=False, duration=None):
+def bottleneck(phone, seed, output, calibration=False, duration=None, counter_path=None):
     exe = '/data/local/tmp/s320-queue'
     adb(phone, 'push', str(ROOT / 'queue-android'), exe)
     adb(phone, 'shell', 'chmod', '700', exe)
@@ -156,6 +157,11 @@ def bottleneck(phone, seed, output, calibration=False, duration=None):
         finally:
             stop.set()
             worker.join(5)
+            # Leave rules installed until the independent counts have been read.
+            # Any extra arrivals in this interval fail the equality check conservatively.
+            if counter_path is not None and not worker.is_alive():
+                with counter_path.open('x') as report:
+                    json.dump(snapshot(adb,phone,rules), report)
             if errors or worker.is_alive():
                 raise RuntimeError('packet pump failed', errors)
     finally:
@@ -257,7 +263,7 @@ def run(out, role, seed, rotation, count):
         with (out/'progress.jsonl').open('a') as log:
             print(json.dumps(fields),file=log)
     pending = {}
-    with (out/'duration.ns').open('x') as duration, (out/'ip.jsonl').open('x') as trace, bottleneck(PHONES[role],seed,trace,duration=duration) as (start, stop), gateway(out, start), preserve_receipts(pending, checkpoint), receipt_observers() as (pool, closing):
+    with (out/'duration.ns').open('x') as duration, (out/'ip.jsonl').open('x') as trace, bottleneck(PHONES[role],seed,trace,duration=duration,counter_path=out/'boundary.json') as (start, stop), gateway(out, start), preserve_receipts(pending, checkpoint), receipt_observers() as (pool, closing):
         checkpoint(event='armed',receipt_observer=2,speech_review=speech_review,wifi_only=os.getenv('S320_WIFI_ONLY')=='1',profile=assigned_profile(),portal_probe_diagnostic=os.getenv('S320_PORTAL_DIAGNOSTIC')=='1',gateway_chain=os.getenv('S320_GATEWAY_CHAIN','unknown'),phrase_pilot=phrases_only,numeric_diagnostic=os.getenv('S320_NUMERIC_DIAGNOSTIC')=='1',seed=seed,role=role,rotation=rotation,count=count,cold=cold,
                    candidate=os.environ['GITHUB_SHA'],utc=datetime.datetime.now(datetime.timezone.utc).isoformat())
         if not cold:

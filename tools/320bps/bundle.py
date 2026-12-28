@@ -54,6 +54,7 @@ def assemble(source, dest, candidate):
                    endpoints=provenance['endpoints'],duration_ns=meta['duration_ns'],
                    end_ms=meta['duration_ns']//1000000,items=[],gates={},reports={},**binaries)
         run['trace'] = add(folder/'s320/ip.jsonl',dest)
+        run['boundary'] = add(folder/'s320/boundary.json',dest)
         run['packet_count'] = sum(d['packets'] for d in measured['ip'].values())
         for d,totals in measured['ip'].items():
             run[d+'_serialized_bits'] = totals['service_ns']*320//1000000000
