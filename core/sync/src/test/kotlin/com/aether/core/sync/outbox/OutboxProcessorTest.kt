@@ -356,12 +356,14 @@ class OutboxProcessorTest {
 
     @Test
     fun repeatedOverlappingReadsStayBoundedEvenInAnActiveConversation() = runBlocking {
+        scarcePath = true
         val chat = newChat().id
         val sender = Ulid.parse(Fixtures.PEER)
         val ids = listOf(fx.ulids.next())
         respond = { serverFrame { } }
         assertTrue(processor.enqueueReceipt(AckBatch.Kind.READ, chat, sender, ids))
-        processor.drain()
+        assertEquals(1, processor.drain())
+        assertEquals(1, sent.size)
         repeat(17) {
             clock.advanceBy(200_000)
             assertTrue(!processor.enqueueReceipt(AckBatch.Kind.READ, chat, sender, ids))
