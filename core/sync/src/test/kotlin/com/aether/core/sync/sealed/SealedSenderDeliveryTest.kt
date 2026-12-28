@@ -69,6 +69,39 @@ class SealedSenderDeliveryTest {
         val opener = SessionEnvelopeOpener(device.sessions, testCompressor, envelopes)
     }
 
+    @Test
+    fun `restart reuses only a fresh certificate bound to this device`() = runBlocking {
+        val blobs = InMemorySecureBlobStore()
+        val gateway = Gateway(alice)
+        fun restart(device: Device) = SenderCertificates(gateway, blobs, device.identity, device.credentials, clock)
+        assertNotNull(restart(alice).current())
+        gateway.issue = { null }
+        assertNotNull(restart(alice).current())
+        assertEquals(1, gateway.calls)
+        assertNull(restart(alice2).current())
+        assertNull(restart(bob).current())
+        assertEquals(3, gateway.calls)
+        clock.advanceBy(DAY - SenderCertificates.RENEW_BEFORE_MS)
+        assertNull(restart(alice).current())
+        clock.advanceBy(SenderCertificates.RENEW_BEFORE_MS + 1)
+        assertNull(restart(alice).current())
+        assertEquals(5, gateway.calls)
+    }
+
+    @Test
+    fun `stored certificate cannot establish or replace the pin`() = runBlocking {
+        val blobs = InMemorySecureBlobStore()
+        val gateway = Gateway(alice)
+        fun restart() = SenderCertificates(gateway, blobs, alice.identity, alice.credentials, clock)
+        assertNotNull(restart().current())
+        gateway.issue = { null }
+        blobs.delete("sealed_sender_trust_root")
+        assertNull(restart().current())
+        blobs.write("sealed_sender_trust_root", Ed25519.generateKeyPair().publicKey)
+        assertNull(restart().current())
+        assertEquals(3, gateway.calls)
+    }
+
     private fun message(text: String) = OutboxPayload.Envelope(
         envelopeId = Ulid.parse("01ARZ3NDEKTSV4RRFFQ69G5FAV"),
         recipients = listOf(bob.userId),
