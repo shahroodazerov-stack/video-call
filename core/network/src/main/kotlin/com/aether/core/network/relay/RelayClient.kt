@@ -251,7 +251,7 @@ class RelayClient(
             // slow RTT is observable. Keep its single probe behind the ordered
             // data for the same bounded window as a stalled heartbeat.
             val budget = when {
-                active && live.connection.negotiatedProtocol == "aether-relay-rs/1" ->
+                active && live.connection.negotiatedProtocol == "aether-relay-rs/2" ->
                     2 * HeartbeatPolicy.SURVIVAL_OR_DOZE_MILLIS
                 active -> HeartbeatPolicy.SURVIVAL_OR_DOZE_MILLIS
                 estimator.scarce(currentLink.networkId) -> MIN_SCARCE_PONG_MS

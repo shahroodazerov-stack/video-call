@@ -59,7 +59,7 @@ class RelayClientTest {
             }
             if (!records) return pipe.client
             return object : FrameConnection by pipe.client {
-                override val negotiatedProtocol = "aether-relay-rs/1"
+                override val negotiatedProtocol = "aether-relay-rs/2"
             }
         }
 

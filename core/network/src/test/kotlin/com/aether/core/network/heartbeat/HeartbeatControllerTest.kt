@@ -133,7 +133,7 @@ class HeartbeatControllerTest {
 
     @Test
     fun onlyVisibleConstrainedDedicatedStreamsGetExtendedProgressBudget() {
-        for (protocol in listOf("h3", "aether-relay/1", "aether-relay-rs/1")) {
+        for (protocol in listOf("h3", "aether-relay/1", "aether-relay-rs/2")) {
             assertTrue(HeartbeatPolicy.extendOnProgress(protocol, constrained = true, visible = true))
             assertFalse(HeartbeatPolicy.extendOnProgress(protocol, constrained = false, visible = true))
             assertFalse(HeartbeatPolicy.extendOnProgress(protocol, constrained = true, visible = false))

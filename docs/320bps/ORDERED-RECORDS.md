@@ -1,12 +1,12 @@
 # Ordered recovery on the dedicated QUIC relay
 
-This is a warm diagnostic only. The Android build feature `records` requires the native transport. It offers TLS ALPN `aether-relay-rs/1` followed by `h3`. The gateway offers the former only with both direct TLS and contact probes enabled. Normal configurations retain HTTP/3. No fallback on failed authentication. No 0-RTT.
+This is a warm diagnostic only. The Android build feature `records` requires the native transport. It offers TLS ALPN `aether-relay-rs/2` followed by `h3`. The gateway offers the former only with both direct TLS and contact probes enabled. Normal configurations retain HTTP/3. No fallback on failed authentication. No 0-RTT.
 
 The first bidirectional stream uses the same length-prefixed bearer and two-byte response status as [direct TLS](DIRECT-TLS.md). Certificate validation, pins and the application authorization callback run before sending the bearer. Only a 200 response enables data. The gateway uses the existing authenticated relay handler and device replacement rules. The application sees the existing length-prefixed wire bytes in order.
 
 ## Wire rules
 
-Each direction starts at logical byte offset zero after the status exchange. A stream write advances the offset by its byte count. On high RTT paths the sender may substitute a record for 320 through 1,200 consecutive bytes. A record can span frame boundaries. No later bytes can be sent until transport confirmation. No offset or fragment state survives the connection.
+Each direction starts at logical byte offset zero after the status exchange. A stream write advances the offset by its byte count. On high RTT paths the sender may substitute a record for 1 through 1,200 consecutive bytes. A record can span frame boundaries. No later bytes can be sent until transport confirmation. No offset or fragment state survives the connection.
 
 All datagrams use standard QUIC protection and congestion control. Integers are unsigned big endian.
 
@@ -14,7 +14,7 @@ All datagrams use standard QUIC protection and congestion control. Integers are 
 * A confirmation consists of the exclusive end offset alone, e.g. `0000000000000168`. It releases sender credit only. Recipient durability and the displayed delivery state still require the existing application receipts.
 * Accept one pending range. Count distinct indices only. Wait for the ordered prefix, reconstruct, remove padding and forward once. A repeated completed range repeats its confirmation. Inconsistent pending ranges, impossible lengths and offset overflow fail closed. Any failure returns to normal durable application recovery.
 
-One paced sender per connection direction limits the queue. An outstanding record has a 420 second cutoff. QUIC keepalive traffic cannot extend it. A 4 KiB datagram buffer, 8 KiB duplex buffer and at most 58 symbols bound storage. Short controls stay on the stream. The high RTT threshold can mistake a high-latency broadband path for a scarce path. The current conservative pacing and visible fragment train can increase latency, energy use and traffic analysis exposure. Review those costs before broader use. No phrase or transcript identifier is added.
+One paced sender per connection direction limits the queue. An outstanding record has a 420 second cutoff. QUIC keepalive traffic cannot extend it. A 4 KiB datagram buffer, 8 KiB duplex buffer and at most 58 symbols bound storage. Version 1 left short controls on the stream. In run 52395451915 an earlier 314-byte packet repeatedly missed delivery while later record symbols arrived. Version 2 protects short writes too. Up to 600 ms of aggregation on a delayed link can collect adjacent short replies. This can add an extra acknowledgment wait before the next message. A version mismatch negotiates the shared h3 alternative before authorization. Neither side interprets an older record as version 2. The high RTT threshold can mistake a high-latency broadband path for a scarce path. The current conservative pacing and visible fragment train can increase latency, energy use and traffic analysis exposure. Review those costs before broader use. No phrase or transcript identifier is added.
 
 ## Evidence and limitations
 

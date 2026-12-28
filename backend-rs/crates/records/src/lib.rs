@@ -9,10 +9,10 @@ use tokio::{
     sync::watch,
 };
 
-pub const ALPN: &[u8] = b"aether-relay-rs/1";
+pub const ALPN: &[u8] = b"aether-relay-rs/2";
 pub const BUFFER: usize = 4096;
 const PART: usize = 120;
-const MIN: usize = 320;
+const MIN: usize = 1;
 const MAX: usize = 1200;
 const REPAIR: usize = 48;
 const INVALID: io::ErrorKind = io::ErrorKind::InvalidData;
@@ -119,12 +119,26 @@ pub async fn pump_observed(
         let mut offset = 0;
         let mut buf = [0; MAX];
         loop {
-            let n = from.read(&mut buf).await?;
+            let mut n = from.read(&mut buf).await?;
             if n == 0 {
                 return Ok(());
             }
+            let delayed = conn.rtt() >= Duration::from_secs(1);
+            // On a delayed path even one lost stream control frame can hold
+            // back a complete record. Code short writes too. Give immediately
+            // following replies one short shared window to join the record.
+            if delayed && n < 320 {
+                let deadline = tokio::time::Instant::now() + Duration::from_millis(600);
+                while n < 320 {
+                    match tokio::time::timeout_at(deadline, from.read(&mut buf[n..])).await {
+                        Ok(Ok(0)) | Err(_) => break,
+                        Ok(Ok(more)) => n += more,
+                        Ok(Err(e)) => return Err(e),
+                    }
+                }
+            }
             let end = advance(offset, n)?;
-            if n < MIN || conn.rtt() < Duration::from_secs(1) {
+            if !delayed {
                 tx.write_all(&buf[..n]).await?;
             } else {
                 let parts = encode(offset, &buf[..n])?;
@@ -199,7 +213,7 @@ mod tests {
     use super::*;
     #[test]
     fn recover_without_originals() {
-        for n in [MIN, 634, 747, 820, MAX] {
+        for n in [MIN, 5, 119, 120, 121, 319, 320, 634, 747, 820, MAX] {
             let data: Vec<_> = (0..n).map(|i| i as u8).collect();
             let parts = encode(123, &data).unwrap();
             let mut r = Record::new(123, n).unwrap();
@@ -222,6 +236,7 @@ mod tests {
         assert!(r.insert(p[1].slice(..12)).is_err());
         assert!(Record::new(41, 500).unwrap().insert(p[1].clone()).is_err());
         assert!(Record::new(42, 501).unwrap().insert(p[1].clone()).is_err());
+        assert!(Record::new(0, 0).is_err());
         assert!(Record::new(0, MAX + 1).is_err());
         assert!(advance(u64::MAX, 1).is_err());
     }

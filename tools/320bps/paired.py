@@ -290,7 +290,7 @@ def run(out, role, seed, rotation, count):
             checkpoint(event='warmup',protocol=negotiated,
                        initial=[read(phone,'initial') for phone in PHONES],native=[read(phone,'native') for phone in PHONES],
                        setup_ms=[int(read(phone,'warmup')) for phone in PHONES])
-            if os.getenv('S320_EXPECT_RECORDS') == 'true' and negotiated != ['aether-relay-rs/1']*2:
+            if os.getenv('S320_EXPECT_RECORDS') == 'true' and negotiated != ['aether-relay-rs/2']*2:
                 raise RuntimeError('ordered records diagnostic fell back during warmup')
         def elapsed():
             return (time.monotonic_ns()-start)//1000000

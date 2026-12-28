@@ -41,7 +41,7 @@ object HeartbeatPolicy {
     internal fun extendOnProgress(protocol: String, constrained: Boolean, visible: Boolean): Boolean =
         constrained && visible && protocol in dedicatedStreams
 
-    private val dedicatedStreams = setOf("h3", "aether-relay/1", "aether-relay-rs/1")
+    private val dedicatedStreams = setOf("h3", "aether-relay/1", "aether-relay-rs/2")
     private val orderedStreams = dedicatedStreams + "WEBSOCKET"
 
     private const val SETTLE_ROUND_TRIPS = 4L
