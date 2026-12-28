@@ -128,15 +128,32 @@ def run(folder):
         raise TimeoutError('backlog or check-in deadline')
 
 
+def check_histories(expected, histories):
+    if len(expected)!=21 or len(set(expected))!=21 or len(histories)!=2:
+        raise ValueError('missing expected fixture or endpoint')
+    ordinary = expected[:20]
+    orders = []
+    for stored in histories:
+        if any(stored.count(h)!=1 for h in expected):
+            raise ValueError('missing or repeated history')
+        orders.append([h for h in stored if h in ordinary])
+    if orders[0]!=orders[1] or orders[0] not in (ordinary, ordinary[::-1]):
+        raise ValueError('ordinary message order differs after reopening')
+
+
 if __name__=='__main__':
     if len(sys.argv)==3 and sys.argv[2]=='history':
         validate()
-        expected = read(PHONES[0],'expected').split(',')
-        if len(set(expected))!=21:
-            raise ValueError('missing expected fixture')
-        for phone in PHONES:
-            stored = read(phone,'history').split(',')
-            if any(stored.count(h)!=1 for h in expected):
-                raise ValueError('missing or repeated history')
+        path = Path(sys.argv[1])/'backlog.json'
+        result = json.loads(path.read_bytes())
+        result['reopened_both'] = False
+        try:
+            check_histories(read(PHONES[0],'expected').split(','),
+                            [read(phone,'history').split(',') for phone in PHONES])
+            result['reopened_both'] = True
+        finally:
+            if not result['reopened_both']:
+                result['status'] = 'failed'
+            path.write_text(json.dumps(result))
     else:
         run(Path(sys.argv[1]))

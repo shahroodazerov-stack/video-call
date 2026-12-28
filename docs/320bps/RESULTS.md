@@ -232,6 +232,10 @@ The first 17 [transport diagnostics](transport-pilots.json) recorded at most six
 
 [Full regressions](https://github.com/shahroodazerov-stack/video-call/actions/runs/52226806355) and [focused checks](https://github.com/shahroodazerov-stack/video-call/actions/runs/52226806269) passed on 506f1c3. This revision predates the cursor scheduling experiment.
 
+## Attachment recovery
+
+[Backlog 52224608402](backlog-52224608402.json) recorded a 302.060 s outage. After 1,800 seconds on S320 all 21 text items were missing. On healthy restoration the sender finished uploading and recorded the media message as delivered and read. The snapshot 99.437 seconds after healthy restoration contained all 21 text hashes, and the attachment digest matched. The original timeout prevented the final reopen step. Later runs preserve that failure while checking both histories and the relative order of ordinary messages after verified download.
+
 ## Open
 
 No candidate meets the software gate. Re-run the entire matrix with new holdouts after transport recovery, verify both reopened histories, and retain all cold, backlog, privacy, companion and release evidence.

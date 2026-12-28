@@ -185,11 +185,15 @@ if [[ "${S320_DISPOSABLE:-}" == yes ]]; then
     [[ -f "$logs/s320/killed" ]]
     wait "$enqueue" || true  # deliberately force-stopped after the queue marker
     together softwareDrain softwareDrain & drain=$!
-    wait "$controller"
+    controller_code=0
+    wait "$controller" || controller_code=$?
+    # The completed download summary implies both finish markers were posted.
+    # Audit restart even if S320 was late, then propagate the original failure.
+    [[ -f "$logs/s320/backlog.json" ]] || exit 1
     wait "$drain"
     together softwareHistory softwareHistory
     python3 tools/320bps/backlog.py "$logs/s320" history
-    exit 0
+    exit "$controller_code"
   fi
   count="${S320_COUNT:-2}"
   if [[ "${S320_COLD:-0}" == 1 ]]; then
