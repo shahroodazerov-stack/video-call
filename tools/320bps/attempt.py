@@ -56,6 +56,20 @@ def latency_groups(events, rotation):
     return result
 
 
+def peak_offered(trace, queue):
+    """Highest packet and byte counts offered in any half-open second, including drops."""
+    events = sorted((e['arrival'], e['size']) for e in trace if e['token'][0] == queue)
+    left = size = packets = volume = 0
+    for right, (time_ns, length) in enumerate(events):
+        size += length
+        while time_ns - events[left][0] >= 1_000_000_000:
+            size -= events[left][1]
+            left += 1
+        packets = max(packets, right - left + 1)
+        volume = max(volume, size)
+    return dict(packets=packets, bytes=volume)
+
+
 def record(root, expected, outcome):
     folder = root/'s320'
     folder.mkdir(exist_ok=True,parents=True)
@@ -85,6 +99,9 @@ def record(root, expected, outcome):
                   incomplete_latency='infinite' if missing else None, ip_bytes_by_verdict=totals,
                   artifacts={str(p.relative_to(root)):hashlib.sha256(p.read_bytes()).hexdigest()
                              for p in paths if p.is_file()})
+    report['peak_offered_one_second'] = {
+        'up': peak_offered(trace, 320), 'down': peak_offered(trace, 321)
+    }
     if expected==32 and 'rotation' in meta:
         report['assigned_latency'] = latency_groups(events,meta['rotation'])
     (folder/'attempt.json').write_text(json.dumps(report,sort_keys=True,indent=2))
