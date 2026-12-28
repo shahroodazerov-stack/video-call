@@ -26,6 +26,9 @@ interface FrameConnection {
     /** The stream connector may fall back to HTTP/2. Do not infer QUIC from the connector alone. */
     val negotiatedProtocol: String get() = kind.name
 
+    /** The native dedicated QUIC stream keeps retransmitting a queued write until session loss. */
+    val dedicatedQuic: Boolean get() = false
+
     /** Frames from the server. Closes normally on orderly shutdown, or with the failure as its cause. */
     val incoming: ReceiveChannel<ByteArray>
 

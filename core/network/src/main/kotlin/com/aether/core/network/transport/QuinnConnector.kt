@@ -92,6 +92,7 @@ internal class QuinnSession(
     private lateinit var trust: X509TrustManager
 
     private val ws = kind == TransportKind.WEBSOCKET
+    override val dedicatedQuic: Boolean get() = !ws
     override val negotiatedProtocol = if (ws) "WEBSOCKET" else "h3"
     override val incoming: ReceiveChannel<ByteArray> get() = frames
     override val isOpen: Boolean get() = !closed.get() && waiting == null

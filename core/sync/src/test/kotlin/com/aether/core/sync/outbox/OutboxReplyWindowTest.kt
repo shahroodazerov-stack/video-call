@@ -10,6 +10,20 @@ import org.junit.jupiter.api.Test
 
 class OutboxReplyWindowTest {
     @Test
+    fun lateFirstReplyNeedsNoDuplicateOnSlowDedicatedStream() = runTest {
+        val reply = ServerFrame.getDefaultInstance()
+        val budget = initialReplyWindow(90_000, true)
+        assertEquals(reply, awaitDurableReply(budget, { false }) {
+            delay(205_000)
+            reply
+        })
+        assertEquals(240_000L, budget)
+        assertEquals(90_000L, initialReplyWindow(90_000, false))
+        assertEquals(270_000L, initialReplyWindow(270_000, true))
+        assertEquals(0L, initialReplyWindow(0, true))
+    }
+
+    @Test
     fun oneWriteCanWaitForItsLateReplyAfterProgress() = runTest {
         var writes = 0
         val reply = ServerFrame.getDefaultInstance()
