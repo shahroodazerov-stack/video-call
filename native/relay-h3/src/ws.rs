@@ -44,7 +44,7 @@ pub(super) async fn connect(
     // Bound retransmissions in both directions, including server flights
     // and coalesced records outside write_ordered. Leave room for the
     // encrypted 384-byte write and TCP options within one segment.
-    let _ = socket2::SockRef::from(&socket).set_tcp_mss(480);
+    let _ = socket2::SockRef::from(&socket).set_tcp_mss(544);
     let started = tokio::time::Instant::now();
     let connected = tokio::time::timeout(Duration::from_secs(90), socket.connect(addr)).await?;
     // Internal selection only. Never return this signal after TLS starts.
@@ -55,6 +55,8 @@ pub(super) async fn connect(
     }
     let tcp = connected?;
     tcp.set_nodelay(true)?;
+    let slow = started.elapsed() >= Duration::from_millis(900);
+    let tcp = Startup::new(tcp, slow);
     let stream = tokio_rustls::TlsConnector::from(Arc::new(tls))
         .connect(name, tcp)
         .await?;
@@ -72,16 +74,22 @@ pub(super) async fn connect(
     bearer.set_sensitive(true);
     if compact {
         return direct(stream, bearer.as_bytes(), outbound, listener, |_tls| {
+            #[cfg(any(target_os = "android", target_os = "linux"))]
+            let _ = socket2::SockRef::from(&_tls.get_ref().0.inner).set_tcp_cork(false);
             // Only observe a delayed connection. A duplicate descriptor is held
             // by the writer task and never used to read or write application data.
             if started.elapsed() >= Duration::from_secs(3) {
-                socket2::SockRef::from(_tls.get_ref().0).try_clone().ok()
+                socket2::SockRef::from(&_tls.get_ref().0.inner)
+                    .try_clone()
+                    .ok()
             } else {
                 None
             }
         })
         .await;
     }
+    #[cfg(any(target_os = "android", target_os = "linux"))]
+    let _ = socket2::SockRef::from(&stream.get_ref().0.inner).set_tcp_cork(false);
     let authority = url.authority().ok_or("authority")?;
     let mut request = format!("wss://{authority}/v1/relay/ws").into_client_request()?;
     request.headers_mut().insert(header::AUTHORIZATION, bearer);
@@ -356,4 +364,102 @@ async fn sparse_retries_require_a_real_slow_sample() {
     assert!(linear_candidate(&example));
     example[2] = 4_000;
     assert!(!linear_candidate(&example));
+}
+
+use std::{
+    future::Future,
+    io,
+    pin::Pin,
+    task::{Context, Poll},
+};
+use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
+
+// Bound the first flight on delayed TCP connections. A full hybrid ClientHello
+// is larger than one segment. Keep the TLS byte stream intact, yielding between
+// segments until the first server bytes. No delay on normal connections.
+struct Startup {
+    inner: tokio::net::TcpStream,
+    starting: bool,
+    pause: Option<Pin<Box<tokio::time::Sleep>>>,
+}
+impl Startup {
+    fn new(inner: tokio::net::TcpStream, starting: bool) -> Self {
+        Self {
+            inner,
+            starting,
+            pause: None,
+        }
+    }
+}
+impl AsyncRead for Startup {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &mut ReadBuf<'_>,
+    ) -> Poll<io::Result<()>> {
+        let before = buf.filled().len();
+        let result = Pin::new(&mut self.inner).poll_read(cx, buf);
+        if self.starting && buf.filled().len() > before {
+            self.starting = false;
+            self.pause = None;
+            // Pack Finished with the following verified preface where possible.
+            // The kernel's partial-frame timer caps each cork at 200ms.
+            #[cfg(any(target_os = "linux", target_os = "android"))]
+            let _ = socket2::SockRef::from(&self.inner).set_tcp_cork(true);
+        }
+        result
+    }
+}
+impl AsyncWrite for Startup {
+    fn poll_write(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        data: &[u8],
+    ) -> Poll<io::Result<usize>> {
+        if !self.starting || data.is_empty() {
+            return Pin::new(&mut self.inner).poll_write(cx, data);
+        }
+        if let Some(wait) = self.pause.as_mut() {
+            std::task::ready!(wait.as_mut().poll(cx));
+            self.pause = None;
+        }
+        let result = Pin::new(&mut self.inner).poll_write(cx, &data[..data.len().min(512)]);
+        if matches!(result,Poll::Ready(Ok(n)) if n>0) {
+            self.pause = Some(Box::pin(tokio::time::sleep(Duration::from_secs(7))));
+        }
+        result
+    }
+    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.inner).poll_flush(cx)
+    }
+    fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.inner).poll_shutdown(cx)
+    }
+}
+#[cfg(test)]
+#[tokio::test]
+async fn delayed_startup_bounds_first_write_only() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let tcp = tokio::net::TcpStream::connect(listener.local_addr().unwrap())
+        .await
+        .unwrap();
+    let (mut peer, _) = listener.accept().await.unwrap();
+    let mut client = Startup::new(tcp, true);
+    let bytes = [42; 1536];
+    assert_eq!(client.write(&bytes).await.unwrap(), 512);
+    assert!(
+        tokio::time::timeout(Duration::from_millis(50), client.write(&bytes[512..]))
+            .await
+            .is_err()
+    );
+    peer.write_u8(1).await.unwrap();
+    assert_eq!(client.read_u8().await.unwrap(), 1);
+    tokio::time::timeout(Duration::from_secs(1), client.write_all(&bytes[512..]))
+        .await
+        .unwrap()
+        .unwrap();
+    let mut got = [0; 1536];
+    peer.read_exact(&mut got).await.unwrap();
+    assert_eq!(got, bytes);
 }

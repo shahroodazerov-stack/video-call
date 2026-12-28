@@ -322,10 +322,13 @@ async fn handshake(
 
     let start = Instant::now();
     let deadline = start + timeout;
+    let started_tls = std::sync::atomic::AtomicBool::new(false);
+    let progress = &started_tls;
     let hello = async move {
         if !starts_with_tls(&mut tcp).await {
             return None;
         }
+        progress.store(true, std::sync::atomic::Ordering::Relaxed);
         tokio_rustls::LazyConfigAcceptor::new(rustls::server::Acceptor::default(), tcp).await.ok()
     };
     tokio::pin!(hello);
@@ -337,7 +340,16 @@ async fn handshake(
             let _slot = slow_flights.try_acquire().ok()?;
             observe(b"late_hello");
             let extra = timeout.saturating_mul(3).min(Duration::from_secs(90));
-            timeout_at(deadline + extra, hello).await.ok()??
+            match timeout_at(deadline + extra, &mut hello).await {
+                Ok(result) => result?,
+                Err(_) if started_tls.load(std::sync::atomic::Ordering::Relaxed) => {
+                    // A fragmented hybrid ClientHello may span multiple slow flights.
+                    // Retain the same admission permit and absolute time origin.
+                    let grace = timeout.saturating_mul(7).min(Duration::from_secs(210));
+                    timeout_at(deadline + grace, hello).await.ok()??
+                }
+                Err(_) => return None,
+            }
         }
         Err(_) => return None,
     };
@@ -352,8 +364,12 @@ async fn handshake(
             let _slot = slow_flights.try_acquire().ok()?;
             observe(b"extended");
             // A delayed negotiation may need another flight before certificate validation.
-            // Keep one hard four-minute total bound at the default timeout.
-            let grace = timeout.saturating_mul(7).min(Duration::from_secs(210));
+            // Only the opt-in listener can wait up to seven minutes in total.
+            let grace = if allow_late_hello {
+                timeout.saturating_mul(13).min(Duration::from_secs(390))
+            } else {
+                timeout.saturating_mul(7).min(Duration::from_secs(210))
+            };
             timeout_at(deadline + grace, flight).await.ok()?.ok()
         }
         Err(_) => None,
@@ -477,6 +493,13 @@ mod tests {
             let (mut from_client, mut to_client) = tokio::io::split(pipe);
             let forward = tokio::spawn(async move {
                 tokio::time::sleep(Duration::from_millis(if late { 750 } else { 250 })).await;
+                if late {
+                    let mut first = [0; 32];
+                    if from_client.read_exact(&mut first).await.is_err() || outbound.write_all(&first).await.is_err() {
+                        return;
+                    }
+                    tokio::time::sleep(Duration::from_millis(1500)).await;
+                }
                 let _ = tokio::io::copy(&mut from_client, &mut outbound).await;
             });
             let reverse = tokio::spawn(async move {
