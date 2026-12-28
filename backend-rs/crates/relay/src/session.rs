@@ -144,6 +144,8 @@ pub(crate) struct Session<'a> {
     relay: &'a Relay,
     p: Principal,
     seq: u32,
+    #[cfg(all(feature = "software-observer", target_os = "linux"))]
+    observation: u32,
     seen: Seen,
     /// The initial mailbox drain is still running.
     draining: bool,
@@ -187,6 +189,49 @@ fn observe_session(stage: &[u8]) {
 #[cfg(not(all(feature = "software-observer", target_os = "linux")))]
 fn observe_session(_: &[u8]) {}
 
+// Session ordinals are local to one disposable gateway process. Record the
+// protobuf size, never the body, address, device identity or message id.
+#[cfg(all(feature = "software-observer", target_os = "linux"))]
+fn next_observation() -> u32 {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    static NEXT: AtomicU32 = AtomicU32::new(1);
+    NEXT.fetch_add(1, Ordering::Relaxed)
+}
+
+#[cfg(all(feature = "software-observer", target_os = "linux"))]
+fn observe_client(session: u32, frame: &wire::ClientFrame, size: usize) {
+    use client_frame::Body;
+    let kind = match &frame.body {
+        Some(Body::Send(_)) => 'M',
+        Some(Body::Ack(a)) if a.kind == ACK_SERVER_DELIVERY => 'D',
+        Some(Body::Ack(_)) => 'A',
+        Some(Body::Ping(_)) => 'P',
+        Some(Body::Sync(_)) => 'S',
+        Some(Body::Presence(_)) => 'H',
+        _ => 'X',
+    };
+    observe_session(format!("<{session}/{kind}/{size}").as_bytes());
+}
+
+#[cfg(all(feature = "software-observer", target_os = "linux"))]
+fn observe_server(session: u32, buf: &[u8]) {
+    use server_frame::Body;
+    let Ok(frame) = wire::ServerFrame::decode(buf) else {
+        return;
+    };
+    let kind = match frame.body {
+        Some(Body::Deliver(_)) => 'M',
+        Some(Body::Receipt(_)) => 'R',
+        Some(Body::Ack(_)) => 'A',
+        Some(Body::Pong(_)) => 'P',
+        Some(Body::Sync(_)) => 'S',
+        Some(Body::Presence(_)) => 'H',
+        None => 'E',
+        _ => 'X',
+    };
+    observe_session(format!(">{session}/{kind}/{}", buf.len()).as_bytes());
+}
+
 /// Initial catch-up progress.
 struct Catchup {
     after: i64,
@@ -214,6 +259,8 @@ pub(crate) async fn run(relay: &Relay, p: Principal, mut live: Subscription, mut
         relay,
         p,
         seq: 0,
+        #[cfg(all(feature = "software-observer", target_os = "linux"))]
+        observation: next_observation(),
         seen: Seen::default(),
         draining: true,
         scratch: Vec::new(),
@@ -312,6 +359,8 @@ impl Session<'_> {
         }
         buf.push(0x08);
         pb::put_varint(buf, u64::from(self.seq));
+        #[cfg(all(feature = "software-observer", target_os = "linux"))]
+        observe_server(self.observation, buf);
         let limit = self.relay.liveness().write;
         let r = tokio::time::timeout(limit, conn.write(self.relay.codec, buf)).await.unwrap_or(Err(Closed));
         if r.is_err() {
@@ -413,6 +462,8 @@ impl Session<'_> {
         let Ok(cf) = wire::ClientFrame::decode(payload.clone()) else {
             return self.write_raw(conn, &error_frame(Code::BadFrame, "malformed ClientFrame", 0), None).await;
         };
+        #[cfg(all(feature = "software-observer", target_os = "linux"))]
+        observe_client(self.observation, &cf, payload.len());
         let seq = cf.seq;
         // Frames that make the gateway store, fan out or hand out something are charged to the device's budget:
         // sends, peer receipts (stored in the sender's and this account's mailboxes), presence (a live fan-out),

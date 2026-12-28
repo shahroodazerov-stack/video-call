@@ -15,7 +15,8 @@ def gateway(folder, origin):
     stopped = threading.Event()
     errors = []
     with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sock, (folder/'mailbox.jsonl').open('x') as log, \
-            (folder/'setup.jsonl').open('x') as stages:
+            (folder/'setup.jsonl').open('x') as stages, \
+            (folder/'frames.jsonl').open('x') as frames:
         sock.bind(path)
         sock.settimeout(.1)
 
@@ -27,6 +28,9 @@ def gateway(folder, origin):
                     except socket.timeout:
                         continue
                     when = (time.monotonic_ns()-origin)//1000000
+                    if raw.startswith((b'<', b'>')):
+                        print(json.dumps(frame_metadata(raw, when)), file=frames, flush=True)
+                        continue
                     if raw in (b'accepted', b'hello', b'extended', b'negotiated', b'failed', b'headers',
                                b'full', b'full_retry', b'resumed', b'x25519', b'p256', b'p384', b'other_group',
                                b'relay_read_end', b'relay_end', b'relay_write_error', b'relay_idle', b'relay_wake',
@@ -97,3 +101,14 @@ def correlate(folder, observations, histories, count):
         run_id = 'diagnostic-'+os.environ.get('GITHUB_RUN_ID','local')
     for name,items in reports.items():
         (folder.parent/(name+'.json')).write_text(json.dumps(dict(candidate=os.environ.get('GITHUB_SHA'),run_id=run_id,items=items)))
+
+
+def frame_metadata(raw, when):
+    match = re.fullmatch(rb'([<>])([1-9][0-9]{0,9})/([MDAPSHXRE])/([1-9][0-9]{0,9})', raw)
+    if not match:
+        raise ValueError('invalid gateway frame observation')
+    direction, session, kind, size = match.groups()
+    kinds = dict(M='message', D='cleanup', A='peer_receipt', P='heartbeat', S='sync',
+                 H='presence', X='other', R='relay_receipt', E='empty')
+    return dict(direction='in' if direction == b'<' else 'out', session=int(session),
+                kind=kinds[kind.decode('ascii')], protobuf_bytes=int(size), gateway_ms=when)
