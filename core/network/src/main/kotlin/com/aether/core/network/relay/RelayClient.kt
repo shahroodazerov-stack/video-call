@@ -412,9 +412,10 @@ class RelayClient(
                     MAX_SCARCE_PONG_MS
                 } else if (estimator.scarce(link.networkId)) {
                     val rtt = estimator.metrics.value.rttMillis ?: 0.0
-                    (interval + rtt.toLong()).coerceIn(MIN_SCARCE_PONG_MS, MAX_SCARCE_PONG_MS)
+                    val floor = maxOf(MIN_SCARCE_PONG_MS, HeartbeatPolicy.idleProbeBudget(interval, foreground.value))
+                    (interval + rtt.toLong()).coerceIn(floor, MAX_SCARCE_PONG_MS)
                 } else {
-                    HeartbeatPolicy.pongTimeout(interval)
+                    HeartbeatPolicy.idleProbeBudget(interval, foreground.value)
                 }
 
                 override fun inboundProgress(window: Long) = session.recentlyReceived(window)

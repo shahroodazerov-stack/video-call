@@ -72,6 +72,31 @@ class HeartbeatControllerTest {
     }
 
     @Test
+    fun idleReceiverWaitsForOneProbeAndBoundsSilence() = runTest {
+        var probes = 0
+        var dead = false
+        val env = object : HeartbeatEnvironment {
+            override val networkId = 1L
+            override fun baseInterval() = HeartbeatPolicy.WIFI_MILLIS
+            override fun pongBudget(interval: Long) = HeartbeatPolicy.idleProbeBudget(interval, true)
+            override suspend fun ping(): Boolean {
+                probes++
+                delay(if (probes == 1) 64_000L else 200_000L)
+                return true
+            }
+        }
+        assertEquals(HeartbeatPolicy.pongTimeout(25_000), HeartbeatPolicy.idleProbeBudget(25_000, false))
+        val hb = HeartbeatController(env, NatTimeoutProber(), SchedulerClock(testScheduler), onDead = { dead = true })
+        hb.start(this)
+        advanceTimeBy(90_000)
+        assertFalse(dead)
+        assertEquals(1, probes)
+        advanceTimeBy(134_001)
+        assertEquals(2, probes)
+        assertTrue(dead)
+    }
+
+    @Test
     fun inboundProgressBuysOneWindowOnTheSameProbe() = runTest {
         var dead = false
         var attempts = 0

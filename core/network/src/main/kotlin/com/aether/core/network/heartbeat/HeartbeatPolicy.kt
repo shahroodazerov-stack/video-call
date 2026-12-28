@@ -35,6 +35,13 @@ object HeartbeatPolicy {
     /** How long to wait for a pong before declaring the connection dead. */
     fun pongTimeout(interval: Long): Long = (interval / 3).coerceIn(PONG_TIMEOUT_MIN, PONG_TIMEOUT_MAX)
 
+    /**
+     * An idle receiver can see a sudden path change before it has a slow request to measure.
+     * Budget one survival interval up front for that probe. A prompt pong still returns immediately.
+     */
+    fun idleProbeBudget(interval: Long, foreground: Boolean): Long =
+        if (foreground) SURVIVAL_OR_DOZE_MILLIS else pongTimeout(interval)
+
     private const val PONG_TIMEOUT_MIN = 8_000L
     private const val PONG_TIMEOUT_MAX = 20_000L
 }
