@@ -62,6 +62,10 @@ The [control](https://github.com/shahroodazerov-stack/video-call/actions/runs/52
 
 [Experimental note 52255467375](https://github.com/shahroodazerov-stack/video-call/actions/runs/52255467375) failed. The impaired receiver observed the attachment row after 27.511 s, was force-stopped at 27.550 s and found the row after relaunch at 31.513 s. The download hit a 20 s connection timeout. There is no verified media digest, playback or complete trace duration. The private diagnostic upload has SHA-256 59965174fd186e27bb58508b5e2757838665b3be63a7c74ee016f625ba51930d. Later drivers signal replay failure to the controller before exiting so it can finish packet accounting.
 
+[Cold B 52254379615](https://github.com/shahroodazerov-stack/video-call/actions/runs/52254379615) displayed one item in 477.792 s, with a sender indication after 658.223 s sampled on failure. The second missed the gateway. [Warm B 52254748547](https://github.com/shahroodazerov-stack/video-call/actions/runs/52254748547) displayed one of 32 in 23.672 s. At 142 s the gateway observed a peer receipt and two presence messages from the impaired session. No second message arrived. Multiple repeats of the same 576-byte TCP span and a later lost 222-byte packet preceded the idle disconnect. Both failed. See the [reconnect ledger](reconnect-pilots.json).
+
+The [Go, Rust and Android suite](https://github.com/shahroodazerov-stack/video-call/actions/runs/52254748549) passed on a53ed3c. [Focused software checks](https://github.com/shahroodazerov-stack/video-call/actions/runs/52255686320) passed on 45805db with independent text and receipt claims. Both precede the certificate cache and nearby changes.
+
 ## Additional diagnostics
 
 The optional rate-diagnostic request runs two alternating texts on each of Original2G, Severe, Extreme and Experimental with an independent replay of their serialization, propagation, loss and outage settings. This is characterization only. The contact-diagnostic request covers Short and Clean320, each warm and cold. The full mode retains its eleven assignments. The separate healthy regression suite uses an unrestricted link.
