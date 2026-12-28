@@ -418,18 +418,24 @@ class OutboxProcessor(
         }
     }
 
+    private fun contactContent(first: OutboxEntity, row: OutboxEntity): ByteArray? {
+        if (row.kind != OutboxKind.MESSAGE || row.chatId != first.chatId || row.attempts != 0) return null
+        if (row.nextAttemptAt > row.createdAt) return null
+        val payload = decode(row) as? OutboxPayload.Envelope ?: return null
+        return payload.content.takeIf {
+            payload.onlyDevice == 0 && payload.senderKeyDistribution == null &&
+                payload.deliverAtMillis == 0L && payload.groupId == null && payload.recipients.size == 1
+        }
+    }
+
     private fun contactCount(ready: List<OutboxEntity>): Int {
         val first = ready.first()
         if (!config.bursts || first.chatId == null || first.attempts != 0) return 1
         val contents = mutableListOf<ByteArray>()
         for (row in ready) {
-            if (row.kind != OutboxKind.MESSAGE || row.chatId != first.chatId || row.attempts != 0) break
-            if (row.nextAttemptAt > row.createdAt) break
-            val payload = decode(row) as? OutboxPayload.Envelope ?: break
-            if (payload.onlyDevice != 0 || payload.senderKeyDistribution != null) break
-            if (payload.deliverAtMillis != 0L || payload.groupId != null || payload.recipients.size != 1) break
-            if (EnvelopeBurst.encodedSize(contents + payload.content) > CONTACT_CONTENT_BYTES) break
-            contents.add(payload.content)
+            val content = contactContent(first, row) ?: break
+            if (EnvelopeBurst.encodedSize(contents + content) > CONTACT_CONTENT_BYTES) break
+            contents.add(content)
         }
         if (contents.size < 2) return 1
         // Use exactly the existing route, expiry, sync and flag compatibility rules.
