@@ -194,6 +194,14 @@ class TwoPhonesTest {
                             while (!input.exists()) delay(100)
                             val command = input.readText().trim()
                             val words = String(Base64.decode(command.substringAfter(' '), Base64.DEFAULT), Charsets.UTF_8)
+                            if (command.startsWith("review ")) {
+                                val local = markerFile("localDraft")
+                                val raw = local.readText()
+                                check(raw.isNotBlank() && raw != words)
+                                typeDraft(raw)
+                                check(local.delete())
+                                marker("corrected$i", "1")
+                            }
                             val text = if (command.startsWith("checkin ")) selectPhrase(words) else typeDraft(words)
                             marker("prepared$i", Base64.encodeToString(text.toByteArray(), Base64.NO_WRAP))
                             while (!markerFile("send$i").exists()) delay(50)

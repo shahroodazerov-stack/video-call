@@ -207,6 +207,9 @@ def run(out, role, seed, rotation, count):
     out.mkdir(parents=True, exist_ok=False)
     cold = os.environ.get('S320_COLD') == '1'
     phrases_only = os.getenv('S320_PHRASE_PILOT') == '1'
+    speech_review = os.getenv('S320_SPEECH_REVIEW') == '1'
+    if speech_review and (cold or count != 2 or phrases_only):
+        raise ValueError('speech review is a separate warm diagnostic')
     if phrases_only and (cold or count != 2):
         raise ValueError('check-in pilot is warm diagnostic only')
     if not cold:
@@ -218,7 +221,7 @@ def run(out, role, seed, rotation, count):
             print(json.dumps(fields),file=log)
     pending = {}
     with (out/'duration.ns').open('x') as duration, (out/'ip.jsonl').open('x') as trace, bottleneck(PHONES[role],seed,trace,duration=duration) as (start, stop), gateway(out, start), preserve_receipts(pending, checkpoint):
-        checkpoint(event='armed',wifi_only=os.getenv('S320_WIFI_ONLY')=='1',profile=assigned_profile(),portal_probe_diagnostic=os.getenv('S320_PORTAL_DIAGNOSTIC')=='1',gateway_chain=os.getenv('S320_GATEWAY_CHAIN','unknown'),phrase_pilot=phrases_only,numeric_diagnostic=os.getenv('S320_NUMERIC_DIAGNOSTIC')=='1',seed=seed,role=role,rotation=rotation,count=count,cold=cold,
+        checkpoint(event='armed',speech_review=speech_review,wifi_only=os.getenv('S320_WIFI_ONLY')=='1',profile=assigned_profile(),portal_probe_diagnostic=os.getenv('S320_PORTAL_DIAGNOSTIC')=='1',gateway_chain=os.getenv('S320_GATEWAY_CHAIN','unknown'),phrase_pilot=phrases_only,numeric_diagnostic=os.getenv('S320_NUMERIC_DIAGNOSTIC')=='1',seed=seed,role=role,rotation=rotation,count=count,cold=cold,
                    candidate=os.environ['GITHUB_SHA'],utc=datetime.datetime.now(datetime.timezone.utc).isoformat())
         if not cold:
             checkpoint(event='warmup',protocol=[read(phone,'protocol') for phone in PHONES],setup_ms=[int(read(phone,'warmup')) for phone in PHONES])
@@ -232,6 +235,9 @@ def run(out, role, seed, rotation, count):
         items = workload(rotation)
         if phrases_only:
             items = [(0, 'checkin', 'I’m safe.'), (1, 'checkin', 'به کمک نیاز دارم.')]
+        if speech_review:
+            items = [(0, 'en', 'Please tell Sara I am safe. Do not call me at five.'),
+                     (1, 'fa', 'سلام، من خوب هستم. لطفاً ساعت پنج تماس نگیر.')]
         for i, (sender, lang, text) in enumerate(items):
             if i >= count:
                 break
@@ -241,7 +247,8 @@ def run(out, role, seed, rotation, count):
             data = base64.b64encode(words.encode()).decode()
             preparing = elapsed()
             path = f'/data/data/{APP}/files/s320-draft{i}'
-            adb(source, 'shell', f"run-as {APP} sh -c 'echo {lang} {data} > {path}.part && mv {path}.part {path}'")
+            action = 'review' if speech_review else lang
+            adb(source, 'shell', f"run-as {APP} sh -c 'echo {action} {data} > {path}.part && mv {path}.part {path}'")
             ready = wait_for(source,'prepared'+str(i),time.monotonic_ns()+90*NS,stop)
             actual_draft = base64.b64decode(ready,validate=True).decode()
             if lang=='checkin':
@@ -252,6 +259,10 @@ def run(out, role, seed, rotation, count):
                 text = actual_draft
             if text!=actual_draft:
                 raise ValueError('composer changed test input')
+            if speech_review:
+                if read(source,'corrected'+str(i))!='1':
+                    raise ValueError('offline review missing')
+                checkpoint(event='corrected',index=i,language=lang)
             checkpoint(event='prepared',index=i,elapsed_ms=elapsed()-preparing)
             if not cold:
                 time.sleep(((offset-elapsed())%60000)/1000)

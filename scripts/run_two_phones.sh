@@ -107,6 +107,10 @@ prepare() {
 }
 prepare "$anna"
 prepare "$ben"
+if [[ "${S320_SPEECH_REVIEW:-}" == 1 ]]; then
+  bash tools/320bps/codec/android/review.sh "$anna" en
+  bash tools/320bps/codec/android/review.sh "$ben" fa
+fi
 
 # Optional diagnostic with no second radio to hand over to. Configure before
 # account setup. Leave validation, DNS, app network selection and shaping intact.
