@@ -276,6 +276,19 @@ The repeated sample accounts for 65 of 85 saved bytes. Five examples are too few
 
 [Warm A 52244923594](https://github.com/shahroodazerov-stack/video-call/actions/runs/52244923594) displayed four of 32 items. The reviewed check-in took 136.630 s. The next send missed gateway acceptance and the session expired after inactivity at 1,034.6 s. [Cold A 52245051313](https://github.com/shahroodazerov-stack/video-call/actions/runs/52245051313) showed one message after 512.037 s. The reply reached the gateway in 566 ms but never displayed before the deadline. See [reconnect diagnostics](reconnect-pilots.json).
 
+## Rate comparison on f19f9c7
+
+[Matrix 52255051708](https://github.com/shahroodazerov-stack/video-call/actions/runs/52255051708) used the same binaries for all four warm emulator pairs. A was impaired. Each assignment sent one English message from A and one Persian reply from B. The figures below are per-message milliseconds from Send. Offered IP bytes include drops, retries and packets still in flight. They are separate from charged serialization time. The [ledger](rates-f19f9c7.json) includes SHA-256 artifact digests, profiles, gateway timings, packet verdicts and independently replayed service times.
+
+| Profile | Display A→B / B→A | Receipt A / B | Offered IP bytes up / down | Reopened both |
+|---|---:|---:|---:|---|
+| Original2G | 4249 / 2135 | 7423 / 2211 | 2897 / 3010 | Yes |
+| Severe | 2607 / 2798 | 30935 / 3430 | 3555 / 4157 | Yes |
+| Extreme | 7201 / 13827 | 14207 / 20347 | 3678 / 4059 | Yes |
+| Experimental | 348863 / missing | missing / missing | 3399 / 11631 | No |
+
+At 32 bit/s the gateway saw both messages, the second in 413 ms. The impaired phone did not display that reply within 600 seconds. The downlink overflow dropped 3902 IP bytes. These are short diagnostics. None contributes to S320. Reproduce by setting mode to `rate-diagnostic` and parent to the current feature tip in the matrix request, then committing the request.
+
 ## Open
 
 No candidate meets the software gate. Re-run the entire matrix with new holdouts after transport recovery, verify both reopened histories, and retain all cold, backlog, privacy, companion and release evidence.
