@@ -134,6 +134,14 @@ The independent Rust observer matched both IDs in 52187846715. Mailbox acceptanc
 
 The fourth item of the first assignment was a check-in. It reached the Rust mailbox after 420 ms and displayed after 377,301 ms, beyond the check-in p95 ceiling. The sixth reached the mailbox in 257 ms but had no matching recipient commit by the deadline. In the opposite role, seed 32001 showed the first text, then recorded no matching mailbox observation for the reply.
 
+### Cold and backlog outcomes on the same binaries
+
+Both cold assignments exhausted the 1,200-second deadline on the first recipient commit. With A impaired, no matching gateway storage was observed across 714 IP packets (442 gateway TCP and 272 DNS). With B impaired, the gateway stored the first message after 955 ms but the recipient did not commit it. This trace contained 415 packets. Both traces replayed.
+
+The backlog worker queued 21 unique messages and a bulk transfer. The app restarted after 22.911 seconds. After a 302.436-second outage, the urgent item missed 240 seconds and all 21 were still missing at 1,800 seconds. The subsequent healthy download digest timed out. The trace replayed 499 gateway TCP packets. The ledger preserves the observed times, drop counts and binary hashes for all 11 failed assignments.
+
+With B impaired, each warm assignment first reported a heartbeat disconnect between 32.506 and 55.670 seconds after observation started. The receiver can still be using its previous Wi-Fi RTT when it first needs to answer a probe. Later diagnostic builds give one foreground probe a bounded initial window.
+
 ### Separate companion diagnostics
 
 - [Bilingual pilot](https://github.com/shahroodazerov-stack/video-call/actions/runs/52193172613) on 5596238 showed the English and Persian check-ins in 30.599 and 94.810 seconds. The two sender confirmations took 40.642 and 193.381 seconds. Both histories matched after reopening. The regenerated [kernel calibration](https://github.com/shahroodazerov-stack/video-call/actions/runs/52193172641) had no early packet in the four-packet probe.

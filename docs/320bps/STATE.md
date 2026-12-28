@@ -13,7 +13,7 @@
 | 2 | Relay acknowledgements, stale estimates, constrained TLS-first selection and optional session text priority | Directional budgets, cold handshakes, path changes and retry measurements |
 | 3 | One outbox claim on scarce links, bounded scheduler and pending receipt accounting | Unseen texts and receipt latency under loss, restart and competition |
 | 4 | Attachment sheet offers six bilingual check-ins as timestamped editable text | Urgent priority under competition, localization review, expiry and measured delivery |
-| 5 | Bounded JNI, optional debug native build, voice review and protected document playback | Android playback tests, resumable ranges, license packaging and quality |
+| 5 | Bounded JNI, optional debug native build, voice review and protected document playback | Android playback tests, impaired checkpoint recovery, license packaging and quality |
 | 6 | Voice recording review can use installed Vosk models to create editable text | Android offline recognition and correction after synthetic host tests |
 | 7 | Explicit Nearby code confirmation, peer checks and durable outbox retry | Revocation, offline handoff, reconciliation and backlog suite |
 | 8 | Workload generator, independent observation and negative audit tests | Rendered and reopened message evidence, full trace audit and all eight runs plus companion checks |
@@ -37,6 +37,10 @@ The gateway regression job [52190042536](https://github.com/shahroodazerov-stack
 The [second full matrix](https://github.com/shahroodazerov-stack/video-call/actions/runs/52190434479) is pinned to e3274f2b5fa1592e9f8ac8e322d6ac8a021c9b7e. The [isolated backlog diagnostic](https://github.com/shahroodazerov-stack/video-call/actions/runs/52189765139) uses a different revision. Later tus offset validation, due receipt lookup and measured reply budgets require a new candidate before qualification.
 
 The second matrix failed all eight warm assignments. The [ledger](matrix-e3274f2.json) preserves the assignment and partial mailbox measurements. A separate bilingual pilot passed. The isolated backlog retry recorded no matching display within the deadline. In [regressions 52190042536](https://github.com/shahroodazerov-stack/video-call/actions/runs/52190042536), Android, Go and Rust passed at 2382bcb. The later [module checks](https://github.com/shahroodazerov-stack/video-call/actions/runs/52191045320) passed at ddc3842. Neither result covers subsequent revisions.
+
+Both cold assignments and the backlog worker also failed on the second matrix. The ledger now covers every assignment. The [short-chain cold pilot](https://github.com/shahroodazerov-stack/video-call/actions/runs/52196773535) on bd94e82 recorded 443 gateway TCP packets and no matching gateway storage by the pair deadline.
+
+[Checkpoint tests](NOTE-CHECKPOINTS.md) cover opt-in staging and request costs. [Software checks](https://github.com/shahroodazerov-stack/video-call/actions/runs/52200393810) passed on 46d63d9 including Android client interruption tests. [Gateway tests](https://github.com/shahroodazerov-stack/video-call/actions/runs/52200682949) passed on 198714c including four authenticated range sizes. No impaired playback result yet.
 
 ## Reproduce
 

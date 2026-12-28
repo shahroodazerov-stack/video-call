@@ -218,10 +218,7 @@ pub fn server_config(id: &Identity, alpn: &[&[u8]]) -> Result<Arc<ServerConfig>,
     // Keep every configured group and leave hybrid preference and certificate policy intact.
     let mut crypto = rustls_graviola::default_provider();
     for block in crypto.kx_groups.split_mut(|g| {
-        !matches!(
-            g.name(),
-            rustls::NamedGroup::X25519 | rustls::NamedGroup::secp256r1 | rustls::NamedGroup::secp384r1
-        )
+        !matches!(g.name(), rustls::NamedGroup::X25519 | rustls::NamedGroup::secp256r1 | rustls::NamedGroup::secp384r1)
     }) {
         block.sort_by_key(|g| g.name() != rustls::NamedGroup::X25519);
     }
