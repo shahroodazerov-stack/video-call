@@ -50,6 +50,12 @@ The [control](https://github.com/shahroodazerov-stack/video-call/actions/runs/52
 
 [52232164542](backlog-52232164542.json) passed post-restoration attachment digest, history order and exactly-once checks after missing all impaired deadlines. Reproduce with the backlog diagnostic request. [Results](RESULTS.md#recovery-history-and-control-traffic) lists regression builds. The current TCP experiment checks a socket that was still connecting four seconds into startup and only retains the extended setup budget if that same socket connected. Compare the clean and impaired paths. No certification claim.
 
+## December transport and media follow-up
+
+[Cold A 52250043698](https://github.com/shahroodazerov-stack/video-call/actions/runs/52250043698) on de24814 failed. The test stored one outgoing text locally. No matching gateway mailbox entry, recipient display or confirmation appeared during the 20-minute interval. The gateway logged a WebSocket upgrade at the impaired side before that session expired at 542.814 s. Across all attempts, 22,237 downlink bytes were dropped at blackouts. Independent schedule replay accepted the trace. See [packet totals and assignment](reconnect-pilots.json). The extra progress-sensitive heartbeat interval alone was insufficient.
+
+[Software checks 52251303359](https://github.com/shahroodazerov-stack/video-call/actions/runs/52251303359) passed on ef63fa2. [Calibration 52254379658](https://github.com/shahroodazerov-stack/video-call/actions/runs/52254379658) passed after adding flow and repeated-range ordinals. The speech review and experimental voice delivery workflows are outside the text qualification matrix. In 2eac510 the cold invocation also started forwarding the assigned rotation instead of always passing zero. The current cold B rotation 4 selects the same initial English/Persian pair as rotation 0. Earlier metadata still describes the actual invoked rotation.
+
 ## Additional diagnostics
 
 The optional rate-diagnostic request runs two alternating texts on each of Original2G, Severe, Extreme and Experimental with an independent replay of their serialization, propagation, loss and outage settings. This is characterization only. The contact-diagnostic request covers Short and Clean320, each warm and cold. The full mode retains its eleven assignments. The separate healthy regression suite uses an unrestricted link.
