@@ -30,5 +30,9 @@ if __name__=='__main__':
     transport = request.get('transport', 'default')
     if transport not in ('default', 'quinn'):
         raise ValueError('unknown transport')
+    probes = request.get('contact_probes', False)
+    if type(probes) is not bool or (probes and transport != 'quinn'):
+        raise ValueError('contact probes require the native transport')
+    print('contact_probes='+json.dumps(probes))
     print('transport='+transport)
     print('assignments='+json.dumps(assignments(request.get('mode','full'))))

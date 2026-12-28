@@ -102,6 +102,12 @@ The 7d39d31 outbox change distinguishes batches with the same endpoints and diff
 
 An optional transport field of quinn in qualification-request.json builds this library into the Android candidate before freezing binaries. This does not change the assignments. The attempt log now reports the impaired client's negotiated warm protocol separately from actual delivered UDP and TCP packet counts. A reported h3 stream plus delivered gateway UDP in each direction is supporting evidence. It does not prove every datagram belongs to that connection.
 
+[WebSocket 52278996026](https://github.com/shahroodazerov-stack/video-call/actions/runs/52278996026) reached 2/32 with displays at 78.484 and 21.851 seconds. The third send never reached the mailbox. The client left Connected after a missed heartbeat. The first two return observations were available on abort only.
+
+[Native 52279652695](https://github.com/shahroodazerov-stack/video-call/actions/runs/52279652695) passed native assembly and APK comparison but both app processes crashed in s1_text. No scored packets. e924d9a changes the client provider and adds CPU feature and redacted crash category reporting. The initial [Android checks](https://github.com/shahroodazerov-stack/video-call/actions/runs/52279652607) passed, which cannot establish runtime stability.
+
+Use transport quinn and boolean contact_probes true in the matrix request to opt into bilateral keep-alives on the dedicated private gateway. This remains a cost experiment. See [simulated loss recovery](../../native/relay-h3/README.md) for incomplete sequences, tails, idle cost and limitations. [Rust regression job](https://github.com/shahroodazerov-stack/video-call/actions/runs/52282761683/job/161686823912) passed the idle-peer test, workspace tests, Clippy and formatting. [Kernel calibration](https://github.com/shahroodazerov-stack/video-call/actions/runs/52283042690) passed. Current paired scoring also requires independent packet and byte counters.
+
 ## Additional diagnostics
 
 The optional rate-diagnostic request runs two alternating texts on each of Original2G, Severe, Extreme and Experimental with an independent replay of their serialization, propagation, loss and outage settings. This is characterization only. The contact-diagnostic request covers Short and Clean320, each warm and cold. The full mode retains its eleven assignments. The separate healthy regression suite uses an unrestricted link.
