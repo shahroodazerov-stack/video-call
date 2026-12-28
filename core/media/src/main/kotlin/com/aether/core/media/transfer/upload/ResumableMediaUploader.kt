@@ -32,7 +32,12 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 /** Upload failure; [permanent] failures (bad input, rejected by the server) must not be retried. */
-class MediaUploadException(message: String, val permanent: Boolean, cause: Throwable? = null) : IOException(message, cause)
+class MediaUploadException(
+    message: String,
+    val permanent: Boolean,
+    cause: Throwable? = null,
+    val waitingBeforeTransfer: Boolean = false,
+) : IOException(message, cause)
 
 /** A completed upload: everything the E2EE `MediaAttachment` pointer needs besides presentation metadata. */
 class UploadedMedia(
@@ -103,13 +108,17 @@ class ResumableMediaUploader @Inject constructor(
             !note && length > INTERACTIVE_LIMIT && ::outbox.isInitialized &&
             outbox.precedesUpload(OutboxKind.MESSAGE, entity.createdAt, now())
         ) {
-            throw MediaUploadException("waiting for earlier messages", permanent = false)
+            throw MediaUploadException("waiting for earlier messages", permanent = false, waitingBeforeTransfer = true)
         }
     }
 
-    private fun yieldBulk(bytes: Long) {
+    private fun yieldBulk(bytes: Long, beforeTransfer: Boolean = false) {
         if (bytes > INTERACTIVE_LIMIT && ::estimator.isInitialized && estimator.scarce()) {
-            throw MediaUploadException("waiting for sufficient bandwidth", permanent = false)
+            throw MediaUploadException(
+                "waiting for sufficient bandwidth",
+                permanent = false,
+                waitingBeforeTransfer = beforeTransfer,
+            )
         }
     }
 
@@ -136,7 +145,7 @@ class ResumableMediaUploader @Inject constructor(
 
         val note = entity.mimeType == LowRateVoice.MIME && length in 1L..LowRateVoice.MAX_BYTES.toLong()
         yieldBeforeUpload(entity, length, note)
-        if (note && ::estimator.isInitialized && estimator.scarce()) yieldToMessages() else yieldBulk(length)
+        if (note && ::estimator.isInitialized && estimator.scarce()) yieldToMessages() else yieldBulk(length, beforeTransfer = true)
         if (entity.mediaKey == null || entity.sha256 == null) {
             val sha = sha256(file)
             dedupCandidate(entity, sha, length)?.let { return adoptDuplicate(entity, it, sha) }
