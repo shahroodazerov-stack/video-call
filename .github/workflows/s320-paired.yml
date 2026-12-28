@@ -96,6 +96,7 @@ jobs:
           S320_ROLE: "0"
           S320_COLD: "0"
           S320_COUNT: "2"
+          S320_PHRASE_PILOT: "1"
           S320_ROTATION: "0"
           TWO_PHONES_LOGS: ${{ runner.temp }}/two-phones
           LIVEKIT_SERVER: ${{ runner.temp }}/livekit-server

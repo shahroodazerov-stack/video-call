@@ -275,7 +275,10 @@ class TwoPhonesTest {
         surface("check-in sheet") { it.text?.toString() == review }
         var nextScroll = SystemClock.elapsedRealtime() + 500
         val visible = surface("check-in phrase") { node ->
-            if (node.isScrollable && node.isVisibleToUser && SystemClock.elapsedRealtime() >= nextScroll) {
+            if (
+                node.isScrollable && node.isVisibleToUser && node.contentDescription?.toString() == catalog &&
+                SystemClock.elapsedRealtime() >= nextScroll
+            ) {
                 node.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
                 nextScroll = SystemClock.elapsedRealtime() + 800
             }

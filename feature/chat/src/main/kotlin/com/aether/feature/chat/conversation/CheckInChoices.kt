@@ -1,6 +1,7 @@
 package com.aether.feature.chat.conversation
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -16,6 +17,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
@@ -75,17 +78,25 @@ internal fun CheckInChoices(destination: String, draft: (String) -> Unit) {
             },
         )
     }
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
+    val catalog = stringResource(R.string.check_in)
+    Column(
+        Modifier
+            .semantics { contentDescription = catalog }
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+    ) {
         Text(stringResource(R.string.check_destination, destination))
         Text(stringResource(R.string.check_review))
         CheckIn.entries.forEach { item ->
-            listOf(item.english, item.persian).forEach { resource ->
-                val words = stringResource(resource)
-                TextButton(
-                    enabled = destination.isNotBlank(),
-                    onClick = { review = item.review(words, Instant.now(), timeFormat) },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                ) { Text(words, style = direction) }
+            Row(Modifier.fillMaxWidth()) {
+                listOf(item.english, item.persian).forEach { resource ->
+                    val words = stringResource(resource)
+                    TextButton(
+                        enabled = destination.isNotBlank(),
+                        onClick = { review = item.review(words, Instant.now(), timeFormat) },
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    ) { Text(words, style = direction) }
+                }
             }
         }
     }
