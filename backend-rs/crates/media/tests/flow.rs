@@ -170,6 +170,34 @@ async fn tus_discovery() {
 }
 
 #[tokio::test]
+async fn small_download_negotiates_only_on_complete_authenticated_objects() {
+    let e = env();
+    let (_, alice) = e.user(1).await;
+    let (_, bob) = e.user(2).await;
+    let opt = &[("aether-object", "inline-v1")];
+    for size in [1024, 1025] {
+        let data = object(size);
+        let id = e.create(&alice, size).await;
+        let path = format!("/v1/media/{id}/url");
+        assert_eq!(e.call("POST", &path, None, opt, vec![]).await.status, 401);
+        assert_eq!(e.call("POST", &path, Some(&bob), opt, vec![]).await.status, 409);
+        assert_eq!(e.patch(&alice, &id, 0, &data).await.status, 204);
+        let legacy = e.call("POST", &path, Some(&bob), &[], vec![]).await;
+        assert_eq!(legacy.status, 200);
+        assert_eq!(legacy.h("aether-object"), "");
+        let reply = e.call("POST", &path, Some(&bob), opt, vec![]).await;
+        assert_eq!(reply.status, 200);
+        if size == 1024 {
+            assert_eq!(reply.h("aether-object"), "inline-v1");
+            assert_eq!(reply.h("content-type"), "application/octet-stream");
+            assert_eq!(reply.body, data);
+        } else {
+            assert_eq!(reply.body, legacy.body);
+        }
+    }
+}
+
+#[tokio::test]
 async fn resumable_upload_and_ranged_download() {
     let e = env();
     let (_, alice) = e.user(1).await;

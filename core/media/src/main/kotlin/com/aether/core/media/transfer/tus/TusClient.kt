@@ -30,6 +30,11 @@ data class TusUploadInfo(val offset: Long, val length: Long)
 
 data class SignedMediaUrl(val url: String, val expiresAtEpochSeconds: Long)
 
+internal sealed interface DownloadGrant {
+    class Signed(val link: SignedMediaUrl) : DownloadGrant
+    class Inline(val ciphertext: ByteArray) : DownloadGrant
+}
+
 /**
  * tus 1.0.0 client matching `backend/internal/media/tus.go` exactly: creation with `Upload-Length` (no deferred
  * length), one 64 KiB chunk per PATCH with `Content-Type: application/offset+octet-stream`, `Upload-Offset`, and
@@ -100,14 +105,28 @@ class TusClient @Inject constructor(private val api: MediaTransferApi) {
     }
 
     /** Mints an ephemeral signed download URL for a completed object (`POST /v1/media/{id}/url`). */
-    fun signDownloadUrl(mediaId: String): SignedMediaUrl {
+    fun signDownloadUrl(mediaId: String): SignedMediaUrl = (downloadGrant(mediaId, 0L) as DownloadGrant.Signed).link
+
+    internal fun downloadGrant(mediaId: String, inlineBytes: Long): DownloadGrant {
+        val offer = inlineBytes in 1L..1024L
         val url = api.baseUrl.trimEnd('/') + "/v1/media/" + mediaId + "/url"
-        val request = Request.Builder().url(url).post(ByteArray(0).toRequestBody(null)).build()
+        val request = Request.Builder().url(url).post(ByteArray(0).toRequestBody(null))
+            .apply { if (offer) header("Aether-Object", "inline-v1") }
+            .build()
         return execute(request) { response ->
             if (response.code != 200) throw error(response)
+            response.header("Aether-Object")?.let { mode ->
+                if (!offer || mode != "inline-v1" || response.header("Content-Type") != "application/octet-stream") {
+                    throw IOException("unexpected object response")
+                }
+                val source = response.body.source()
+                val data = source.readByteArray(inlineBytes)
+                if (!source.exhausted()) throw IOException("oversize object")
+                return@execute DownloadGrant.Inline(data)
+            }
             val body = response.body.string()
             val signed = FlatJson.string(body, "url") ?: throw IOException("bad signed URL response")
-            SignedMediaUrl(signed, FlatJson.long(body, "expires_at") ?: 0L)
+            DownloadGrant.Signed(SignedMediaUrl(signed, FlatJson.long(body, "expires_at") ?: 0L))
         }
     }
 
