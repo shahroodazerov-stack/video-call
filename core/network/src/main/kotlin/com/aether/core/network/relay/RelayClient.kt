@@ -25,6 +25,7 @@ import com.aether.core.network.transport.TransportKind
 import com.aether.core.network.transport.TransportUnauthorizedException
 import com.aether.core.proto.wire.ClientFrame
 import com.aether.core.proto.wire.Ping
+import com.aether.core.proto.wire.PresenceUpdate
 import com.aether.core.proto.wire.ServerError
 import com.aether.core.proto.wire.ServerFrame
 import java.io.IOException
@@ -199,8 +200,12 @@ class RelayClient(
         }
     }
 
-    /** Fire-and-forget send (no acknowledgement awaited); retried on the next connection if the send fails. */
+    /** Retain withdrawals and mailbox cleanup across reconnects. Activity hints can expire. */
     override suspend fun post(frame: ClientFrame) {
+        if (frame.hasPresence() && frame.presence.state in TRANSIENT_HINTS) {
+            postHint(frame)
+            return
+        }
         while (true) {
             val live = _session.filterNotNull().first { it.isOpen }
             try {
@@ -209,6 +214,16 @@ class RelayClient(
             } catch (e: TransportException) {
                 SafeLogger.w(TAG, e) { "post failed; retrying on the next connection" }
             }
+        }
+    }
+
+    private suspend fun postHint(frame: ClientFrame) {
+        val live = withTimeoutOrNull(HINT_WINDOW_MS) { _session.filterNotNull().first { it.isOpen } } ?: return
+        if (estimator.scarce() || live.awaitingReplyFor(PENDING_STALL_MS)) return
+        try {
+            live.post(frame)
+        } catch (_: TransportException) {
+            SafeLogger.d(TAG) { "activity hint expired during handover" }
         }
     }
 
@@ -524,6 +539,12 @@ class RelayClient(
     }
 
     private companion object {
+        const val HINT_WINDOW_MS = 4_000L
+        val TRANSIENT_HINTS = setOf(
+            PresenceUpdate.State.ONLINE,
+            PresenceUpdate.State.TYPING,
+            PresenceUpdate.State.RECORDING_VOICE,
+        )
         const val TAG = "RelayClient"
         const val DELIVERY_BUFFER = 256
         const val SIGNAL_BUFFER = 64

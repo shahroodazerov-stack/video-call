@@ -16,6 +16,7 @@ import com.aether.core.network.transport.TransportKind
 import com.aether.core.network.transport.TransportUnauthorizedException
 import com.aether.core.proto.wire.CallSignal
 import com.aether.core.proto.wire.ClientFrame
+import com.aether.core.proto.wire.PresenceUpdate
 import com.aether.core.proto.wire.ServerError
 import com.aether.core.proto.wire.ServerFrame
 import com.aether.core.proto.wire.pong
@@ -104,6 +105,25 @@ class RelayClientTest {
     private fun sendFrame(id: Int) = ClientFrame.newBuilder().setSend(
         com.aether.core.proto.wire.EncryptedMessage.newBuilder().setId(ByteString.copyFrom(ByteArray(16) { id.toByte() })),
     ).build()
+
+    @Test
+    fun staleTypingExpiresOfflineButTheStopStillTravels() = runTest {
+        val gateway = ScriptedGateway(backgroundScope)
+        val connectivity = FakeConnectivity(LinkSnapshot.NONE)
+        val relay = client(gateway, connectivity)
+        relay.start(backgroundScope)
+        fun hint(state: PresenceUpdate.State) = ClientFrame.newBuilder()
+            .setPresence(PresenceUpdate.newBuilder().setState(state)).build()
+        val typing = launch { relay.post(hint(PresenceUpdate.State.TYPING)) }
+        val stop = launch { relay.post(hint(PresenceUpdate.State.PAUSED)) }
+        advanceTimeBy(5_000)
+        assertTrue(typing.isCompleted)
+        assertTrue(!stop.isCompleted)
+        connectivity.switchTo(FakeConnectivity.wifi(1))
+        stop.join()
+        runCurrent()
+        assertEquals(listOf(PresenceUpdate.State.PAUSED), gateway.received.map { it.presence.state })
+    }
 
     @Test
     fun `waits for a network, connects, and answers requests`() = runTest {
