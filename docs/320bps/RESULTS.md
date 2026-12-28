@@ -216,6 +216,10 @@ The [controlled comparison](https://github.com/shahroodazerov-stack/video-call/a
 
 [Backlog 52216871120](backlog-52216871120.json) retained the pending messages through force-stop and a 302.237 s outage. Zero of 21 messages appeared by the end of S320. After healthy service returned the sender connected and the outbox drained from 21 to zero. All 21 expected text hashes were present at the ten-minute recovery snapshot. There was no photo or digest. This does not verify ordering, reopened history or duplicate-free reception. A later experiment measures the attachment row separately and changes the WorkManager backoff for uploads from exponential to linear with the same 30 s base. Its effect on recovery and prolonged outages requires measurement.
 
+## Offered traffic during blackouts
+
+The first 17 [transport diagnostics](transport-pilots.json) recorded at most six offered uplink packets in any rolling second. Cold A 52219081844 and [warm A 52220322359](https://github.com/shahroodazerov-stack/video-call/actions/runs/52220322359) reached 252 and 255 respectively with the pre-connect retry hint. These counts include packets dropped immediately. The latter test showed five of 32 messages before item six timed out. Both observed check-ins were under 180 s, but missing items keep the p95 infinite. The first disconnect was at 863.627 s, before the burst at 885 s. The burst cannot explain the original disconnect. The hint was removed at 151cd38. Reports include rolling packet and byte maxima, which need not coincide. The impairment limits and delivery deadlines are unchanged.
+
 ## Open
 
 No candidate meets the software gate. Re-run the entire matrix with new holdouts after transport recovery, verify both reopened histories, and retain all cold, backlog, privacy, companion and release evidence.
