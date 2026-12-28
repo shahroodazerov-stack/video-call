@@ -45,9 +45,10 @@ pub(super) async fn connect(
         TcpSocket::new_v6()?
     };
     #[cfg(any(target_os = "android", target_os = "linux"))]
-    // Keep a typical sealed interactive write within one segment when the
-    // peer and path permit it. The kernel can negotiate a smaller MSS.
-    let _ = socket2::SockRef::from(&socket).set_tcp_mss(896);
+    // Bound retransmissions in both directions, including server flights
+    // and coalesced records outside write_ordered. Leave room for the
+    // encrypted 384-byte write and TCP options within one segment.
+    let _ = socket2::SockRef::from(&socket).set_tcp_mss(480);
     let started = tokio::time::Instant::now();
     let connected = tokio::time::timeout(Duration::from_secs(90), socket.connect(addr)).await?;
     // Internal selection only. Never return this signal after TLS starts.
