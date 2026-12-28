@@ -1166,6 +1166,110 @@
         "delayed_headers": 2,
         "resumed": 1
       }
+    },
+    {
+      "run": 52217037102,
+      "sha": "38628b9e732db20fa0ab9132789513da4ac367b2",
+      "artifact_id": 18019419177,
+      "digest": "sha256:2943002ec3d9d06d3b3affef6573c102bcffb7df93f5e9f0998eb363bc00b580",
+      "types": {
+        "gateway_tcp": 374
+      },
+      "counts": {
+        "abort_receipt": 7,
+        "armed": 1,
+        "clicked": 7,
+        "commit": 6,
+        "prepared": 7,
+        "relay": 14,
+        "sender_status": 7,
+        "shown": 6,
+        "stored": 7,
+        "submit": 7,
+        "warmup": 1
+      },
+      "step_outcome": "failure",
+      "display_ms": [
+        23286,
+        147732,
+        67467,
+        74096,
+        227902,
+        533458
+      ],
+      "gateway_ms": [
+        161,
+        147226,
+        269,
+        73299,
+        160,
+        532776,
+        153
+      ],
+      "matched_ids": 6,
+      "mailbox_events": 7,
+      "receipt_ms": [],
+      "diagnostic_ack": [
+        29548,
+        213313,
+        120781,
+        85390,
+        292542,
+        605045,
+        null
+      ],
+      "protocol": [
+        [
+          "WEBSOCKET",
+          "WEBSOCKET"
+        ]
+      ],
+      "reopened_both": false,
+      "ip": {
+        "up": {
+          "service_ns": 507465378504,
+          "bytes": {
+            "delivered": 11152,
+            "blackout": 13904,
+            "random": 5012
+          },
+          "packets": 147
+        },
+        "down": {
+          "service_ns": 636141293125,
+          "bytes": {
+            "delivered": 13140,
+            "random": 6267,
+            "blackout": 32695
+          },
+          "packets": 227
+        }
+      },
+      "assignment": {
+        "wifi_only": false,
+        "profile": "S320",
+        "portal_probe_diagnostic": false,
+        "gateway_chain": "direct_leaf",
+        "phrase_pilot": false,
+        "numeric_diagnostic": false,
+        "seed": 32001,
+        "role": 1,
+        "rotation": 4,
+        "count": 32,
+        "cold": false
+      },
+      "gateway_setup_counts_both_clients": {
+        "accepted": 4,
+        "failed": 3,
+        "hello": 1,
+        "extended": 1,
+        "negotiated": 1,
+        "resumed": 1,
+        "p384": 1,
+        "delayed_headers": 1,
+        "headers": 1,
+        "ws": 1
+      }
     }
   ]
 }

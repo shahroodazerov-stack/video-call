@@ -202,6 +202,10 @@ The [controlled comparison](https://github.com/shahroodazerov-stack/video-call/a
 
 [Cold A 52214378221](https://github.com/shahroodazerov-stack/video-call/actions/runs/52214378221) recorded 215 gateway TCP packets with no matching mailbox event. The final handshake completed at 1,104.8 s. [Cold B 52216871183](https://github.com/shahroodazerov-stack/video-call/actions/runs/52216871183) recorded 201 gateway TCP packets and two other packets. Its first item reached the gateway in 491 ms. Across both clients the gateway recorded four completed negotiations including one resumed at 823.5 s. Only the two early connections supplied request headers. Neither assignment displayed the first item by 1,200 s. The [ledger](transport-pilots.json) includes aggregate setup counters. Both runs predate the push withdrawal cache.
 
+## Warm reconnect
+
+[Warm B 52217037102](https://github.com/shahroodazerov-stack/video-call/actions/runs/52217037102) matched six of 32 displays. The slowest observed text took 533.458 s and the slower check-in took 227.902 s. Item seven reached the gateway in 153 ms but timed out before display. The relay reported a heartbeat timeout at 1,318.108 s. A reconnect started at 1,359.733 s, resumed TLS at about 1,581.8 s and reached the gateway WebSocket handler at 1,649.8 s. The first 302-byte downlink packet at that time was randomly lost. Android entered retry at 1,659.736 s. The trial did not reach the final receipt or reopen checks. The next experiment retains bounded per-operation waits and leaves a larger total allowance for the HTTP response.
+
 ## Open
 
 No candidate meets the software gate. Re-run the entire matrix with new holdouts after transport recovery, verify both reopened histories, and retain all cold, backlog, privacy, companion and release evidence.

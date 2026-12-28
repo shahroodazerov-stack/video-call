@@ -14,7 +14,7 @@ Rollback requires no protocol or database migration. Use the original branch and
 
 ## Stalled connection setup
 
-A heartbeat timeout or an unsuccessful setup lasting at least eight seconds signals a possible stall. The hint expires after the throughput staleness window and is cleared on a route change. The preferred TLS connector for constrained paths clones the existing OkHttp stack. Its configured connect, read, write and call budgets are 90, 240, 90 and 300 seconds respectively. WebSocket upgrade behavior may supersede the call timeout. The gateway relay idle timer remains 330 seconds. The session preference is explicit, does not survive exit and cannot supply measured throughput.
+A heartbeat timeout or an unsuccessful setup lasting at least eight seconds signals a possible stall. The hint expires after the throughput staleness window and is cleared on a route change. The preferred TLS connector for constrained paths clones the existing OkHttp stack. Its configured connect, read, write and call budgets are 90, 240, 90 and 480 seconds respectively. WebSocket upgrade behavior may supersede the call timeout. The gateway relay idle timer remains 330 seconds. The session preference is explicit, does not survive exit and cannot supply measured throughput.
 
 
 ## TLS setup and recovery

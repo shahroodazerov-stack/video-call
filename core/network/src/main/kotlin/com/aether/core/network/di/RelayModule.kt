@@ -144,4 +144,6 @@ object RelayModule {
 
 private const val SLOW_CONNECT_SECONDS = 90L
 private const val SLOW_READ_SECONDS = 240L
-private const val SLOW_SETUP_SECONDS = 300L
+// A successful TLS handshake may consume most of the read budget. Leave a bounded
+// response window for the HTTP upgrade. Connect, write and idle reads keep their own limits.
+private const val SLOW_SETUP_SECONDS = SLOW_CONNECT_SECONDS + SLOW_READ_SECONDS + 150L
