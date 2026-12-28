@@ -350,9 +350,9 @@ mod tests {
         let cfg = super::server_config(&id, &[]).unwrap();
         let mut server = ServerConnection::new(cfg.clone()).unwrap();
         let mut mobile = rustls_graviola::default_provider();
-        mobile.kx_groups.retain(|g| {
-            matches!(g.name(), NamedGroup::X25519 | NamedGroup::secp256r1 | NamedGroup::secp384r1)
-        });
+        mobile
+            .kx_groups
+            .retain(|g| matches!(g.name(), NamedGroup::X25519 | NamedGroup::secp256r1 | NamedGroup::secp384r1));
         mobile.kx_groups.sort_by_key(|g| g.name() != initial);
         assert_eq!(mobile.kx_groups.len(), 3);
         let mut roots = RootCertStore::empty();
