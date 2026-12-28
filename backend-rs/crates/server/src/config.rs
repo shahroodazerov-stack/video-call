@@ -703,6 +703,9 @@ mod tests {
     #[test]
     fn backup_settings() {
         let off = load(&[]).unwrap_or_else(|e| panic!("{e}"));
+        assert!(!off.h3_contact_probes);
+        assert!(load(&[("AETHER_H3_CONTACT_PROBES", "true")]).unwrap_or_else(|e| panic!("{e}")).h3_contact_probes);
+        assert!(load(&[("AETHER_H3_CONTACT_PROBES", "maybe")]).is_err());
         assert_eq!((off.max_connections, off.h3_max_connections), (100_000, 40_000));
         let c = load(&[("AETHER_MAX_CONNECTIONS", "1000")]).unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(c.h3_max_connections, 1000, "never above the overall cap");

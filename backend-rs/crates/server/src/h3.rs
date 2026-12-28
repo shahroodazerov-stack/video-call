@@ -161,7 +161,8 @@ async fn connection<H: Handler>(
     };
     // Transient futures are boxed so they do not inflate the task, which lives as long as the connection: an idle
     // phone then costs the connection state, not the largest future it ever awaited.
-    let Ok(Some((mut h3, peer, _slot, conn))) = Box::pin(tokio::time::timeout(limits.header_timeout, setup)).await else {
+    let Ok(Some((mut h3, peer, _slot, conn))) = Box::pin(tokio::time::timeout(limits.header_timeout, setup)).await
+    else {
         crate::net::observe(b"quic_setup_failed");
         return;
     };
@@ -336,6 +337,28 @@ mod tests {
         let mut ep = quinn::Endpoint::client("127.0.0.1:0".parse().unwrap()).unwrap();
         ep.set_default_client_config(quinn::ClientConfig::new(Arc::new(crypto)));
         ep.connect(server, "localhost").unwrap().await.unwrap()
+    }
+
+    #[tokio::test]
+    async fn pings_alone_cannot_keep_idle_streams_open() {
+        let id = crate::tls::Identity::load(None, None, &[]).unwrap();
+        let limits = Limits { contact_probes: true, idle_timeout: Duration::from_secs(9), ..Limits::default() };
+        let endpoint = bind("127.0.0.1:0".parse().unwrap(), crate::tls::quic_config(&id).unwrap(), &limits).unwrap();
+        let addr = endpoint.local_addr().unwrap();
+        let (_stop, rx) = watch::channel(false);
+        let server = tokio::spawn(serve(endpoint, Arc::new(Echo), limits, rx, Duration::from_secs(2)));
+        let conn = client(&id, addr).await;
+        let (mut driver, mut send) = ::h3::client::new(h3_quinn::Connection::new(conn.clone())).await.unwrap();
+        let drive = tokio::spawn(async move { std::future::poll_fn(|cx| driver.poll_close(cx)).await });
+        let mut s = send.send_request(http::Request::post("https://localhost/echo").body(()).unwrap()).await.unwrap();
+        s.send_data(Bytes::from_static(b"active")).await.unwrap();
+        assert_eq!(s.recv_response().await.unwrap().status(), 200);
+        assert!(s.recv_data().await.unwrap().is_some());
+        let err = tokio::time::timeout(Duration::from_secs(25), conn.closed()).await.unwrap();
+        assert!(matches!(err, quinn::ConnectionError::ApplicationClosed(ref e) if e.reason == b"idle stream"[..]));
+        assert!(conn.stats().frame_rx.ping > 0);
+        drive.abort();
+        server.abort();
     }
 
     #[tokio::test]
