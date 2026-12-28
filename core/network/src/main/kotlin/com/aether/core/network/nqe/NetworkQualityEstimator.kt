@@ -57,6 +57,8 @@ class NetworkQualityEstimator(
     private var lastAckAt: Long? = null
     private var measuredAt: Long? = null
     private var stalledAt: Long? = null
+    private var setupAt: Long? = null
+    private var setupMillis = 0L
     private var slowReplyAt: Long? = null
     private var slowReplyMillis = 0L
     private var quickReplies = 0
@@ -80,12 +82,23 @@ class NetworkQualityEstimator(
         if (link.usable && link.networkId == networkId) stalledAt = now()
     }
 
+    /** Completed setup is a scheduling hint, never a payload rate or a ping observation. */
+    fun recordRelaySetup(networkId: Long, elapsedMillis: Long) = synchronized(lock) {
+        if (link.usable && link.networkId == networkId && elapsedMillis >= 0L) {
+            setupAt = if (elapsedMillis >= SLOW_SETUP_MS) now() else null
+            setupMillis = elapsedMillis
+            quickReplies = 0
+        }
+    }
+
+    private fun recentSetup(time: Long) = if (fresh(setupAt, time, config.throughputStaleMillis)) setupMillis else 0L
+
     fun scarce(networkId: Long = metrics.value.link.networkId): Boolean = synchronized(lock) {
         val time = now()
         val slow = (relayBitsPerSecond() ?: Double.MAX_VALUE) < SCARCE_BPS
         val delayed = fresh(lastRttAt, time, config.rttStaleMillis) && (rtt.value ?: 0.0) >= LONG_RTT_MS
         val stalled = fresh(stalledAt, time, config.throughputStaleMillis) || slowReply(time) > 0
-        link.usable && link.networkId == networkId && (manual.value || slow || delayed || stalled)
+        link.usable && link.networkId == networkId && (manual.value || slow || delayed || stalled || recentSetup(time) > 0L)
     }
 
     /**
@@ -99,7 +112,7 @@ class NetworkQualityEstimator(
             frameBytes * BITS_PER_BYTE * MILLIS_PER_SECOND / it
         } ?: 0.0
         val estimate = maxOf(delay, service, slowReply(now()).toDouble()) * REPLY_WINDOWS
-        maxOf(baseline, estimate.toLong().coerceAtMost(MAX_RELAY_BUDGET_MS))
+        maxOf(baseline, maxOf(estimate.toLong(), recentSetup(now())).coerceAtMost(MAX_RELAY_BUDGET_MS))
     }
 
     // A delayed acknowledgement is a latency observation even when another request overlaps
@@ -116,6 +129,7 @@ class NetworkQualityEstimator(
         } else {
             quickReplies++
             if (quickReplies >= MIN_OBSERVATIONS) {
+                setupAt = null
                 slowReplyAt = null
                 quickReplies = 0
             }
@@ -165,6 +179,7 @@ class NetworkQualityEstimator(
     fun onLinkChanged(snapshot: LinkSnapshot) = synchronized(lock) {
         if (snapshot.networkId != link.networkId || !snapshot.usable) {
             resetAcknowledgements()
+            setupAt = null
             stalledAt = null
             slowReplyAt = null
             quickReplies = 0
@@ -271,6 +286,7 @@ class NetworkQualityEstimator(
     private fun now(): Long = clock.monotonicNanos() / NANOS_PER_MILLI
 
     private companion object {
+        const val SLOW_SETUP_MS = 8_000L
         const val REPLY_WINDOWS = 3.0
         const val MAX_RELAY_BUDGET_MS = 270_000L
         const val SCARCE_BPS = 1_000.0

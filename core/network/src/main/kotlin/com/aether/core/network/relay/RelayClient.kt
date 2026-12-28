@@ -329,8 +329,12 @@ class RelayClient(
             var started: Long? = null
             val connection = try {
                 val token = tokens.token(forceRefresh)
-                started = clock.monotonicNanos()
-                socket.connect(token, link.networkId, estimator.scarce(link.networkId))
+                val begin = clock.monotonicNanos()
+                started = begin
+                socket.connect(token, link.networkId, estimator.scarce(link.networkId)).also {
+                    val elapsed = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(clock.monotonicNanos() - begin)
+                    estimator.recordRelaySetup(link.networkId, elapsed)
+                }
             } catch (e: TransportUnauthorizedException) {
                 forceRefresh = true
                 failed(e)

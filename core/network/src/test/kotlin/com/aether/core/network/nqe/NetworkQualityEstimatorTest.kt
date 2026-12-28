@@ -39,6 +39,30 @@ class NetworkQualityEstimatorTest {
     }
 
     @Test
+    fun slowSuccessfulSetupProtectsFirstSendWithoutInventingThroughput() {
+        nqe.onLinkChanged(link())
+        nqe.recordRelaySetup(2, 240_000)
+        assertFalse(nqe.scarce())
+        nqe.recordRelaySetup(1, 240_000)
+        assertTrue(nqe.scarce())
+        assertNull(nqe.relayBitsPerSecond())
+        assertEquals(240_000L, nqe.relayBudgetMillis(600, 90_000))
+        nqe.recordRelaySetup(1, 480_000)
+        assertEquals(270_000L, nqe.relayBudgetMillis(600, 90_000))
+        clock.advanceBy(120_001)
+        assertFalse(nqe.scarce())
+        nqe.recordRelaySetup(1, 240_000)
+        repeat(3) {
+            clock.advanceBy(200)
+            nqe.acknowledged(1, 32, 100)
+        }
+        assertFalse(nqe.scarce())
+        nqe.recordRelaySetup(1, 240_000)
+        nqe.onLinkChanged(link(2))
+        assertFalse(nqe.scarce())
+    }
+
+    @Test
     fun stalledSetupIsTemporaryAndBoundToOneRoute() {
         nqe.onLinkChanged(link())
         nqe.recordStall(1)
