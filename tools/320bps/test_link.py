@@ -371,6 +371,7 @@ class Incomplete(unittest.TestCase):
         full = assignments('full')
         self.assertEqual([x['rotation'] for x in full if 'kind' not in x], list(range(8)))
         self.assertEqual([x['role'] for x in full if x.get('kind')=='cold'], [0,1])
+        self.assertEqual(assignments('warm-diagnostic'),[full[0],full[4]])
         self.assertEqual(assignments('restart-diagnostic'),full[-3:])
         self.assertEqual(assignments('backlog-diagnostic'), [full[-1]])
         self.assertEqual(assignments('recovery-diagnostic'), [full[0],full[4],*full[-3:]])

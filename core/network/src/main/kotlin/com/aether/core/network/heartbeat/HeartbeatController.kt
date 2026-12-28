@@ -101,7 +101,8 @@ class HeartbeatController(
             if (!env.inboundProgress(timeout)) return@coroutineScope false
             // A real frame crossed the link while the probe was outstanding. The old
             // healthy RTT can now be stale. Re-evaluate once without a second ping.
-            val remaining = env.pongBudget(interval)
+            val remaining = minOf(env.pongBudget(interval), MAX_PONG_WAIT_MS - timeout)
+            if (remaining <= 0) return@coroutineScope false
             val second = withTimeoutOrNull(remaining) { probe.await() }
             if (second != null) return@coroutineScope second
             // On a slow path a second inbound frame can precede the pong on the same

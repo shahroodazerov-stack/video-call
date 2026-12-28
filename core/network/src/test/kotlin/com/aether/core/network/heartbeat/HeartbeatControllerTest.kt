@@ -97,6 +97,38 @@ class HeartbeatControllerTest {
     }
 
     @Test
+    fun constrainedHttp3HasOneProbeAndADeadlineEvenWithContinualProgress() = runTest {
+        val budget = HeartbeatPolicy.streamBudget(120_000L, "h3", true, true)
+        assertEquals(220_000L, budget)
+        assertEquals(120_000L, HeartbeatPolicy.streamBudget(120_000L, "h2", true, true))
+        assertEquals(120_000L, HeartbeatPolicy.streamBudget(120_000L, "h3", true, false))
+        assertEquals(20_000L, HeartbeatPolicy.streamBudget(20_000L, "h3", false, true))
+        for (progress in listOf(false, true)) {
+            var probes = 0
+            var dead = false
+            val env = object : HeartbeatEnvironment {
+                override val networkId = 1L
+                override fun baseInterval() = 25_000L
+                override fun pongBudget(interval: Long) = budget
+                override fun allowFinalWindow() = true
+                override fun inboundProgress(window: Long) = progress
+                override suspend fun ping(): Boolean {
+                    probes++
+                    delay(400_000)
+                    return true
+                }
+            }
+            val hb = HeartbeatController(env, NatTimeoutProber(), SchedulerClock(testScheduler), onDead = { dead = true })
+            hb.start(this)
+            advanceTimeBy(245_001)
+            assertEquals(!progress, dead)
+            advanceTimeBy(110_000)
+            assertTrue(dead)
+            assertEquals(1, probes)
+        }
+    }
+
+    @Test
     fun scarceProgressCanSaveTheSameProbeButCannotRenewForever() = runTest {
         for (secondFrame in listOf(false, true)) {
             var probes = 0

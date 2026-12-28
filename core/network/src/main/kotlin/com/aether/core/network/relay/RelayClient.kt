@@ -441,7 +441,14 @@ class RelayClient(
                     return HeartbeatPolicy.relayInterval(base, estimator.scarce(link.networkId), rtt)
                 }
 
-                override fun pongBudget(interval: Long): Long = if (session.awaitingReplyFor(PENDING_STALL_MS)) {
+                override fun pongBudget(interval: Long): Long = HeartbeatPolicy.streamBudget(
+                    ordinaryBudget(interval),
+                    connection.negotiatedProtocol,
+                    estimator.scarce(link.networkId),
+                    foreground.value,
+                )
+
+                private fun ordinaryBudget(interval: Long): Long = if (session.awaitingReplyFor(PENDING_STALL_MS)) {
                     // The ping will sit behind a real request on this ordered stream. An old
                     // healthy RTT sample cannot provide an upper bound for that queue.
                     estimator.recordStall(link.networkId)
