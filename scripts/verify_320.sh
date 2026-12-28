@@ -7,6 +7,7 @@ case "${1:-}" in
   quick) python3 -m unittest discover -s tools/320bps -v ;;
   calibrate) python3 tools/320bps/calibrate.py ;;
   voice) python3 tools/320bps/voice.py ;;
+  audit-pair) shift; python3 tools/320bps/audit_pair.py "$@" ;;
   score) python3 tools/320bps/score.py "${2:?artifact directory}" "${3:-$(git rev-parse HEAD)}" ;;
   paired)
     [[ "${GITHUB_ACTIONS:-}" == true && "${S320_DISPOSABLE:-}" == yes ]] || { echo 'requires the disposable emulator job' >&2; exit 2; }
@@ -16,5 +17,5 @@ case "${1:-}" in
     bash scripts/run_two_phones.sh emulator-5554 emulator-5556 ;;
   bundle) python3 tools/320bps/bundle.py "$2" "$3" "$(git rev-parse HEAD)" ;;
   verify) python3 tools/320bps/verify.py "$2" "$(git rev-parse HEAD)" ;;
-  *) echo "usage: bash scripts/verify_320.sh doctor|quick|calibrate|voice|paired|score|bundle|verify [manifest.json]" >&2; exit 2 ;;
+  *) echo "usage: bash scripts/verify_320.sh doctor|quick|calibrate|voice|paired|score|audit-pair|bundle|verify [manifest.json]" >&2; exit 2 ;;
 esac

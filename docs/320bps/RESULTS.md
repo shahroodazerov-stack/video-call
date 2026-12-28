@@ -1,6 +1,23 @@
 # Software results
 
-No software certification. Of the 256 required observations, zero are qualified. Delivery rate, p95, IP bytes per delivered item, receipt latency and recovery remain unknown.
+Software qualification remains open. The following diagnostic covers one fixed seed on two role assignments. Its results do not count toward a different build's 256-message matrix.
+
+## Paired S320 result
+
+[Run 52374409362](https://github.com/shahroodazerov-stack/video-call/actions/runs/52374409362) used separate Android emulators and a Rust gateway. All 64 messages appeared exactly once in the reopened histories with 64 distinct IDs and 64 matching recipient receipts. All 48 free texts and 16 check-ins met the per-assignment timing limits. The independent recheck compared sender, gateway, recipient, reopen, controller, IP and boundary records. See [archive hashes, timings and byte counts](paired-warm-6c3c8aa.json).
+
+| Rotation | Text median / p95 (s) | Check-in median / worst (s) | Receipt p95 / worst (s) | Offered IP bytes up / down |
+|---|---:|---:|---:|---:|
+| 0 | 88.781 / 145.470 | 64.844 / 118.207 | 267.078 / 303.645 | 92,709 / 106,220 |
+| 4 | 82.311 / 117.866 | 83.207 / 178.191 | 235.653 / 254.947 | 93,613 / 99,137 |
+
+Offered totals include drops and cancellation. The archive breaks down each cause separately. Download the two named artifacts from the linked run, verify their SHA-256 values against the ledger and extract each into its own directory. From a checkout containing the audit command, run
+
+```sh
+bash scripts/verify_320.sh audit-pair 6c3c8aa3c2f96d430e3fe59f1477fdbb1eb7b3da s320-warm-0-1 s320-warm-4-1
+```
+
+The optional final argument selects a fixed seed by index (0–2). The pair checker grants no credit for other seeds, holdouts, cold start, backlog or release. The integrated qualification checker remains separate. Cold startup and backlog failures are recorded in [STATE](STATE.md).
 
 ## Measured
 
