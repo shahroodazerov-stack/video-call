@@ -80,7 +80,7 @@ jobs:
       - name: Run
         env:
           S320_DISPOSABLE: "yes"
-          S320_ROLE: "1"
+          S320_ROLE: "0"
           S320_COLD: "1"
           S320_COUNT: "2"
           S320_ROTATION: "0"

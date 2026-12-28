@@ -132,7 +132,7 @@ class AppRuntime @Inject constructor(
         relay.get().start(this)
         scheduler.get().start(this)
         sync.get().start(this)
-        reattach.get().start(this)
+        reattach.get().start(this) { estimator.scarce() }
         // Session bootstrap, media release, presence, the background flush and timers; before the outbox loop drains.
         messaging.get().start(this)
         autoDownloads.get().start(this)
