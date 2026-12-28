@@ -32,3 +32,7 @@ Uploads require the returned PATCH offset to equal the prior offset plus the cip
 On a scarce reattachment, the outbox still expedites immediately. The client waits for the first decrease in pending rows or a maximum of 30 seconds before requesting an explicit cursor page. An empty queue proceeds immediately. The server's live mailbox drain and the Android delivery reader remain active throughout. An unavailable queue count falls back to normal paging.
 
 When the initial TCP handshake input consumes at least a quarter of the configured setup window, the server caps new TLS 1.3 tickets at one for that connection. Disabled tickets stay disabled. Normal TCP and QUIC settings stay unchanged. A slow client can retain one ticket for a future connection. A second concurrent connection may need a full handshake.
+
+A check-in selection opens a confirmation with the destination and exact outgoing text. A later contact includes the UTC instant one hour after selection. Confirming inserts an editable draft. The normal send action remains separate. Catalog IDs are local. No code is substituted for user text.
+
+A scarce device may post a sequence-zero SERVER_DELIVERY after persistence. Only successful cleanup of its own mailbox omits the empty response. A failure still follows the normal error path, and an envelope still in the mailbox is acknowledged again on redelivery. Peer-facing DELIVERED and READ requests remain sequenced. This mechanism provides no sender delivery evidence by itself.

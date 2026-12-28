@@ -244,6 +244,12 @@ The first 17 [transport diagnostics](transport-pilots.json) recorded at most six
 
 [Cold A 52228804933](https://github.com/shahroodazerov-stack/video-call/actions/runs/52228804933) failed before the impaired client could page the mailbox. The [Google APIs trial 52232712752](https://github.com/shahroodazerov-stack/video-call/actions/runs/52232712752) negotiated WebSocket on both endpoints. The first item displayed after 31.206 s. The impaired emulator reported a network transition followed by an offline state and the kernel rejected a queue verdict. This incomplete trace is invalid. The subsequent single-radio comparison retains network validation and DNS.
 
+## Recovery history and control traffic
+
+[Backlog 52232164542](backlog-52232164542.json) failed the urgent and ordinary deadlines. All eight observed connections failed in the impaired interval. The sender retained the queue through process death and 302.217 s offline. Within 36.123 s of returning to healthy service the receiver showed all 21 expected texts and verified the attachment digest. After a fresh instrumentation launch on each side, both histories contained each expected text once and the same relative order for the 20 ordinary texts. The urgent item's position was free. The entire run remains failed.
+
+[Cold A 52233984738](https://github.com/shahroodazerov-stack/video-call/actions/runs/52233984738) missed the first mailbox event. Only the healthy side completed negotiation. [Wi-Fi Google APIs 52235591262](https://github.com/shahroodazerov-stack/video-call/actions/runs/52235591262) failed the conversation accessibility precondition before arming, with a system window active. It contributes no transport sample. [Full regressions 52235708879](https://github.com/shahroodazerov-stack/video-call/actions/runs/52235708879) passed on 4672886. [Software checks 52236995770](https://github.com/shahroodazerov-stack/video-call/actions/runs/52236995770) passed on 14f6dfc, including check-in catalog stability, midnight contact time and one-way mailbox deletion assertions.
+
 ## Open
 
 No candidate meets the software gate. Re-run the entire matrix with new holdouts after transport recovery, verify both reopened histories, and retain all cold, backlog, privacy, companion and release evidence.
