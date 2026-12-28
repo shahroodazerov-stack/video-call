@@ -26,6 +26,26 @@ class OutboxDaoTest {
     fun tearDown() = db.close()
 
     @Test
+    fun bulkStartYieldsToEarlierOrUrgentWorkAcrossClaimsButNotFutureRetries() = runTest {
+        db.chatDao().insert(chat)
+        val row = data.outbox(chat.id)
+        val now = row.createdAt
+        val before = now.minusSeconds(1)
+        outbox.enqueue(row)
+        assertTrue(outbox.precedesUpload(OutboxKind.MESSAGE, now, now))
+        assertFalse(outbox.precedesUpload(OutboxKind.MESSAGE, before, now))
+        outbox.preferCheckIn(row.idempotencyKey, now)
+        assertTrue(outbox.precedesUpload(OutboxKind.MESSAGE, before, now))
+        outbox.claim(now, 1)
+        assertTrue(outbox.precedesUpload(OutboxKind.MESSAGE, now, now))
+        outbox.scheduleRetry(row.id, now.plusSeconds(10), "IO", now)
+        assertFalse(outbox.precedesUpload(OutboxKind.MESSAGE, now, now))
+        assertTrue(outbox.precedesUpload(OutboxKind.MESSAGE, now, now.plusSeconds(10)))
+        outbox.acknowledge(listOf(row.id))
+        assertFalse(outbox.precedesUpload(OutboxKind.MESSAGE, now, now.plusSeconds(10)))
+    }
+
+    @Test
     fun checkInSurvivesOneInterruptedClaimWithoutStarvingOlderText() = runTest {
         db.chatDao().insert(chat)
         val ordinary = data.outbox(chat.id, OutboxPriority.P1_TEXT_MESSAGES)

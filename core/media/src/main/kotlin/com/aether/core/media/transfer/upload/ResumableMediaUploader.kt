@@ -12,6 +12,7 @@ import com.aether.core.database.dao.AttachmentDao
 import com.aether.core.database.dao.OutboxDao
 import com.aether.core.database.entity.AttachmentEntity
 import com.aether.core.database.model.ChunkState
+import com.aether.core.database.model.OutboxKind
 import com.aether.core.database.model.TransferState
 import com.aether.core.database.model.toImmutableBytes
 import com.aether.core.media.transfer.MediaChunking
@@ -122,6 +123,15 @@ class ResumableMediaUploader @Inject constructor(
         if (length > MediaChunking.MAX_PLAINTEXT_BYTES) throw MediaUploadException("file exceeds 2 GiB", permanent = true)
 
         val note = entity.mimeType == LowRateVoice.MIME && length in 1L..LowRateVoice.MAX_BYTES.toLong()
+        // A fresh process has no rate sample yet. Yield before deduplication
+        // or creation opens an HTTP connection. New ordinary chat traffic
+        // cannot indefinitely starve an older attachment.
+        if (
+            !note && length > INTERACTIVE_LIMIT && ::outbox.isInitialized &&
+            outbox.precedesUpload(OutboxKind.MESSAGE, entity.createdAt, now())
+        ) {
+            throw MediaUploadException("waiting for earlier messages", permanent = false)
+        }
         if (note && ::estimator.isInitialized && estimator.scarce()) yieldToMessages() else yieldBulk(length)
         if (entity.mediaKey == null || entity.sha256 == null) {
             val sha = sha256(file)

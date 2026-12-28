@@ -45,6 +45,20 @@ abstract class OutboxDao {
     )
     abstract suspend fun ready(now: Instant, limit: Int): List<OutboxEntity>
 
+    /** Include claimed work during cold start, before the path has any fresh rate samples. */
+    @Query(
+        """
+        SELECT EXISTS (
+            SELECT 1 FROM outbox WHERE kind = :kind
+            AND (state = 2 OR (state IN (1, 4) AND next_attempt_at <= :now))
+            AND (created_at <= :through OR idempotency_key = (
+                SELECT value FROM db_meta WHERE `key` = 'outbox.urgent' AND updated_at BETWEEN :now - 3599999 AND :now
+            ))
+        )
+        """,
+    )
+    abstract suspend fun precedesUpload(kind: OutboxKind, through: Instant, now: Instant): Boolean
+
     /** A full page of older texts must not hide a due receipt from the independent sender. */
     @Query(
         """
