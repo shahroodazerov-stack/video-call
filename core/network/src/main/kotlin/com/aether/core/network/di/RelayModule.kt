@@ -83,9 +83,17 @@ object RelayModule {
             .writeTimeout(SLOW_CONNECT_SECONDS, TimeUnit.SECONDS)
             .callTimeout(SLOW_SETUP_SECONDS, TimeUnit.SECONDS)
             .build()
+        // Preserve the initial TCP timeout. Only a socket still connecting after several
+        // seconds that subsequently connects can use the longer TLS and upgrade budget.
+        val ordinary = stack.okHttp
+        val initial = slow.newBuilder()
+            .connectTimeout(ordinary.connectTimeoutMillis.toLong(), TimeUnit.MILLISECONDS)
+            .writeTimeout(ordinary.writeTimeoutMillis.toLong(), TimeUnit.MILLISECONDS)
+            .build()
+        val budget = ordinary.connectTimeoutMillis.toLong() + ordinary.readTimeoutMillis
         return AetherTransportSocket(
             primary = wrap(CronetStreamConnector({ stack.cronetEngine() }, config.apiBaseUrl, executor)),
-            fallback = wrap(OkHttpWebSocketConnector(stack.okHttp, config.apiBaseUrl) { estimator.scarce() }),
+            fallback = wrap(OkHttpWebSocketConnector(initial, config.apiBaseUrl, budget) { estimator.scarce() }),
             slowFallback = wrap(OkHttpWebSocketConnector(slow, config.apiBaseUrl) { estimator.scarce() }),
             clock = clock,
         )

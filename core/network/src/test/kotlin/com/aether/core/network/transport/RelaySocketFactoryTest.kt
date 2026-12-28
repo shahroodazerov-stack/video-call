@@ -45,6 +45,25 @@ class RelaySocketFactoryTest {
     }
 
     @Test
+    fun pendingConnectObservationBelongsOnlyToTheOriginalSocket() {
+        val factory = RelaySocketFactory(SocketFactory.getDefault())
+        val first = factory.createSocket()
+        val pending = factory.connecting()
+        assertEquals(listOf(first), pending)
+        first.close()
+        ServerSocket(0).use { server ->
+            factory.createSocket().use { next ->
+                assertEquals(listOf(next), factory.connecting())
+                next.connect(java.net.InetSocketAddress("127.0.0.1", server.localPort))
+                server.accept().use {
+                    assertEquals(true, factory.connecting().isEmpty())
+                    assertEquals(false, pending.any { it.isConnected && !it.isClosed })
+                }
+            }
+        }
+    }
+
+    @Test
     fun hintsFollowScarcityOnlyOnOpenSockets() {
         val changes = mutableListOf<Boolean>()
         val factory = RelaySocketFactory(SocketFactory.getDefault()) { _, enabled -> changes.add(enabled) }

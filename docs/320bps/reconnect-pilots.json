@@ -582,6 +582,93 @@
         "relay_read_end": 1,
         "relay_end": 1
       }
+    },
+    {
+      "run": 52233984738,
+      "sha": "7e456b2ac22657ae70c25874f1cb015012b58f35",
+      "artifact_id": 18027765075,
+      "digest": "sha256:93e37c11cfdf39854a10096b0fe430c97f0916399a0a389c6aebabef1e487683",
+      "types": {
+        "gateway_tcp": 190,
+        "dns": 257
+      },
+      "counts": {
+        "abort_receipt": 1,
+        "armed": 1,
+        "clicked": 1,
+        "prepared": 1,
+        "relay": 2,
+        "sender_status": 1,
+        "stored": 1,
+        "submit": 1
+      },
+      "step_outcome": "failure",
+      "display_ms": [],
+      "gateway_ms": [
+        null
+      ],
+      "matched_ids": 0,
+      "mailbox_events": 0,
+      "receipt_ms": [],
+      "diagnostic_ack": [
+        null
+      ],
+      "protocol": [],
+      "reopened_both": false,
+      "ip": {
+        "up": {
+          "service_ns": 333834136864,
+          "bytes": {
+            "delivered": 9160,
+            "blackout": 11041,
+            "random": 3266
+          },
+          "packets": 277
+        },
+        "down": {
+          "service_ns": 370589365751,
+          "bytes": {
+            "delivered": 7595,
+            "random": 5091,
+            "blackout": 24364
+          },
+          "packets": 170
+        }
+      },
+      "assignment": {
+        "wifi_only": false,
+        "profile": "S320",
+        "portal_probe_diagnostic": false,
+        "gateway_chain": "direct_leaf",
+        "phrase_pilot": false,
+        "numeric_diagnostic": false,
+        "seed": 32001,
+        "role": 0,
+        "rotation": 0,
+        "count": 2,
+        "cold": true
+      },
+      "peak_offered_one_second": {
+        "up": {
+          "packets": 7,
+          "bytes": 669
+        },
+        "down": {
+          "packets": 3,
+          "bytes": 944
+        }
+      },
+      "gateway_setup_counts_both_clients": {
+        "accepted": 8,
+        "hello": 3,
+        "negotiated": 1,
+        "full_retry": 1,
+        "p384": 1,
+        "headers": 1,
+        "ws": 1,
+        "extended": 2,
+        "failed": 7
+      }
     }
   ]
 }

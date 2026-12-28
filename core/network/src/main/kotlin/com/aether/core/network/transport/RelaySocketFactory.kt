@@ -32,6 +32,11 @@ internal class RelaySocketFactory(
         socket
     }
 
+    /** Snapshot only unconnected sockets. A replacement route cannot inherit another socket's wait. */
+    fun connecting(): List<Socket> = synchronized(sockets) {
+        sockets.keys.filter { !it.isClosed && !it.isConnected }
+    }
+
     fun update(scarce: Boolean) = synchronized(sockets) {
         for (entry in sockets.entries) {
             val socket = entry.key
