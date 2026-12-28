@@ -6,6 +6,13 @@
 #include <linux/netfilter/nfnetlink.h>
 #include <linux/netfilter/nfnetlink_queue.h>
 #include <linux/netlink.h>
+#include <linux/ethtool.h>
+#include <linux/sockios.h>
+#include <net/if.h>
+#include <sys/ioctl.h>
+#ifdef __ANDROID__
+#include <sys/system_properties.h>
+#endif
 #include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -121,7 +128,35 @@ static void packet(void) {
     }
 }
 
+/* Kernel mangle counters run before NFQUEUE deaggregation. Count individual
+ * packets at both boundaries on disposable emulators. Unsupported devices
+ * still have to pass the independent packet and IP byte reconciliation. */
+static void individual_packets(void) {
+#ifdef __ANDROID__
+    char value[PROP_VALUE_MAX];
+    if (__system_property_get("ro.kernel.qemu",value)!=1 || value[0]!='1') return;
+    int sock=socket(AF_INET,SOCK_DGRAM,0);
+    if (sock<0) return;
+    const char *names[]={"eth0","wlan0","wlan1","virt_wifi0"};
+    const unsigned modes[]={ETHTOOL_STSO,ETHTOOL_SGSO,ETHTOOL_SGRO};
+    int applied=0;
+    for (size_t i=0;i<sizeof(names)/sizeof(names[0]);++i) {
+        struct ifreq dev={0};
+        snprintf(dev.ifr_name,sizeof(dev.ifr_name),"%s",names[i]);
+        if (ioctl(sock,SIOCGIFINDEX,&dev)<0) continue;
+        for (size_t j=0;j<sizeof(modes)/sizeof(modes[0]);++j) {
+            struct ethtool_value option={.cmd=modes[j],.data=0};
+            dev.ifr_data=(void *)&option;
+            if (ioctl(sock,SIOCETHTOOL,&dev)==0) ++applied;
+        }
+    }
+    fprintf(stderr,"emulator offload settings accepted: %d\n",applied);
+    close(sock);
+#endif
+}
+
 int main(void) {
+    individual_packets();
     setbuf(stdout,NULL);
     setbuf(stdin,NULL);
     fd=socket(AF_NETLINK,SOCK_RAW,NETLINK_NETFILTER);
