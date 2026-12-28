@@ -193,6 +193,15 @@ All three short runs used h3, matched IDs, confirmed receipts, reopened historie
 
 Android checks on 2a3ad69 and e6fefa9 failed a new overlap test. Its fixture deferred the initial receipt and never exercised accepted-read expiry. de22954 selects immediate submission and checks the drain before advancing time. daeb9ec tests a longer first wait even when pre-send observations are healthy. d13782b isolates debug-only WebSocket startup across restart. Qualification remains blocked by incomplete delivery, timing, independent trace and companion gates.
 
+## Receipt and startup investigation
+
+[Diagnostic ledger](latest-software.json) includes source archive hashes, replayed IP counts, boundary status, measured displays and receipts. For incomplete runs the receipt snapshots collected during teardown have no scoring credit. Missing values are failures for qualification. Different commits are separate experiments.
+
+* 52347149772 negotiated the ordered record protocol on both peers. The two assignments displayed 18 and 13 messages. Sender-side instrumentation failed the 900-second recipient receipt assertion before the other endpoint timed out waiting for the next commit. Inspect the first absent receipt at zero-based indices 13 and 8 respectively. Neither reached history verification.
+* 52353538503 used the direct TLS comparison on 56c38f3. Both cold roles displayed both messages within 1200 seconds. Rotation 4 confirmed both receipts by 644.976 seconds and reopened. Rotation 0 displayed the reply at 1183.176 seconds but missed the reply receipt at the 1500-second cutoff. The uplink trace includes repeated TCP spans more than 120 seconds apart.
+* 52348713908 missed the entire impaired backlog. 52349531329 displayed the urgent item at 398.901 seconds, missed ordinary delivery and timed out on post-recovery download. Neither qualifies.
+* Changes awaiting paired evidence include bounded merging of compatible ACKs, delivery preference with read aging, independent delivery during a blocked read, and checking for a measured TCP RTT after authentication. Keep debug conventional TLS measurements separate from release evidence.
+
 ## Additional diagnostics
 
 The optional rate-diagnostic request runs two alternating texts on each of Original2G, Severe, Extreme and Experimental with an independent replay of their serialization, propagation, loss and outage settings. This is characterization only. The contact-diagnostic request covers Short and Clean320, each warm and cold. The full mode retains its eleven assignments. The separate healthy regression suite uses an unrestricted link.
