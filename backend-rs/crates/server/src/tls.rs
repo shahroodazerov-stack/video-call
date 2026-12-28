@@ -214,14 +214,14 @@ fn is_rsa(key: &PrivateKeyDer<'_>) -> bool {
 /// Builds the TCP/TLS server configuration advertising `alpn` (e.g. `h2`, `http/1.1`).
 pub fn server_config(id: &Identity, alpn: &[&[u8]]) -> Result<Arc<ServerConfig>, TlsError> {
     // Some mobile clients offer several classical groups but send just an X25519 share.
-    // Prefer that share within the classical group block to avoid a HelloRetryRequest.
-    // Keep every configured group and leave hybrid preference and certificate policy intact.
+    // Keep hybrid groups ahead of the classical choices, even when the provider
+    // interleaves hybrid and classical entries. Do not remove any supported group.
     let mut crypto = rustls_graviola::default_provider();
-    for block in crypto.kx_groups.split_mut(|g| {
-        !matches!(g.name(), rustls::NamedGroup::X25519 | rustls::NamedGroup::secp256r1 | rustls::NamedGroup::secp384r1)
-    }) {
-        block.sort_by_key(|g| g.name() != rustls::NamedGroup::X25519);
-    }
+    crypto.kx_groups.sort_by_key(|group| match group.name() {
+        rustls::NamedGroup::X25519 => 1,
+        rustls::NamedGroup::secp256r1 | rustls::NamedGroup::secp384r1 => 2,
+        _ => 0,
+    });
     let provider = Arc::new(crypto);
     let mut cfg = ServerConfig::builder_with_provider(provider)
         .with_protocol_versions(&[&rustls::version::TLS13])?
@@ -353,14 +353,16 @@ mod tests {
         let mut mobile = rustls_graviola::default_provider();
         let groups = &cfg.crypto_provider().kx_groups;
         assert_eq!(groups.len(), mobile.kx_groups.len());
-        for (i, group) in mobile.kx_groups.iter().enumerate() {
-            if group.name() == NamedGroup::X25519MLKEM768 {
-                assert_eq!(groups[i].name(), group.name());
-            }
+        for group in &mobile.kx_groups {
+            assert!(groups.iter().any(|g| g.name() == group.name()));
         }
-        mobile.kx_groups.retain(|g| matches!(g.name(), NamedGroup::X25519 | NamedGroup::secp256r1));
+        let rank = |name| groups.iter().position(|g| g.name() == name).unwrap();
+        assert!(rank(NamedGroup::X25519MLKEM768) < rank(NamedGroup::X25519));
+        mobile.kx_groups.retain(|g| {
+            matches!(g.name(), NamedGroup::X25519 | NamedGroup::secp256r1 | NamedGroup::secp384r1)
+        });
         mobile.kx_groups.sort_by_key(|g| g.name() != NamedGroup::X25519);
-        assert_eq!(mobile.kx_groups.len(), 2);
+        assert_eq!(mobile.kx_groups.len(), 3);
         let mut roots = RootCertStore::empty();
         roots.add(id.certificate().leaf()).unwrap();
         let client = ClientConfig::builder_with_provider(Arc::new(mobile))
