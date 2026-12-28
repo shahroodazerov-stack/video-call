@@ -14,7 +14,7 @@
 | 3 | One outbox claim on scarce links, bounded scheduler and pending receipt accounting | Unseen texts and receipt latency under loss, restart and competition |
 | 4 | Attachment sheet offers six bilingual check-ins as timestamped editable text | Urgent priority under competition, localization review, expiry and measured delivery |
 | 5 | Bounded JNI, optional debug native build, voice review and protected document playback | Paired delivery and playback, impaired checkpoint recovery, license packaging and quality |
-| 6 | Voice recording review can use installed Vosk models to create editable text | Composer correction and impaired send after [local Android recognition](offline-android.md) |
+| 6 | Voice recording review can use installed Vosk models to create editable text | [Corrected drafts delivered](offline-android.md#reviewed-delivery). Recording UI coverage, model installation and human quality remain open |
 | 7 | Explicit Nearby code confirmation, peer checks and durable outbox retry | Revocation, offline handoff, reconciliation and backlog suite |
 | 8 | Workload generator, independent observation and negative audit tests | Rendered and reopened message evidence, full trace audit and all eight runs plus companion checks |
 

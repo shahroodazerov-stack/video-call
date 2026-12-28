@@ -26,3 +26,14 @@ This establishes local operation only. The run did not demonstrate network deliv
 ## Repeat on 369d60b
 
 [Offline Android 52254014731](https://github.com/shahroodazerov-stack/video-call/actions/runs/52254014731) passed on the disposable API 34 emulator. Word-level edit distance was 5/12 for English quiet, 7/12 for English with the alternate voice and noise, 2/9 for Persian quiet and 4/9 for Persian with the alternate voice and noise. ASR wall times in that order were 1288, 1245, 1212 and 879 ms. The app process reported 428266 to 491242 KiB PSS at sampling. These are samples, not peak model memory. Retain both runs. Recognition varied across repetitions.
+
+## Reviewed delivery
+
+[Paired diagnostic 52254014722](https://github.com/shahroodazerov-stack/video-call/actions/runs/52254014722) on 369d60b used two Android emulators, synthetic quiet clips and the Rust gateway. Each sender transcribed locally with no active network, using a pinned model. The test took that nonempty hypothesis into the chat composer, replaced it with a predetermined correction and sent only the corrected text. The controller checked the approved draft before Send and checked the recipient independently. This covers an automated edit, not a person's review of meaning or the entire recording UI.
+
+| Sender | Language | Gateway ms | Exact display ms | Sender confirmation ms |
+|---|---|---:|---:|---:|
+| Impaired A | English | 26225 | 28020 | 38747 |
+| Healthy B | Persian | 378 | 93300 | 198893 |
+
+Two corrections, two matching mailbox IDs, two exact displays, two confirmations and two reopened histories passed. Independent S320 replay counted 42 uplink and 65 downlink packets. The [diagnostic ledger](reconnect-pilots.json) records the artifact digest and verdict totals. These two fixed synthetic corrections cannot count toward the randomized 32-message workload.
