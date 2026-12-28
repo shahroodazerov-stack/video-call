@@ -257,7 +257,8 @@ class RelayClient(
                 estimator.scarce(currentLink.networkId) -> MIN_SCARCE_PONG_MS
                 else -> PROBE_MS
             }
-            if (answers(live, budget) || (foreground.value && live.recentlyReceived(budget))) return
+            if (answers(live, budget)) return
+            if (foreground.value && (live.recentlyReceived(budget) || live.connection.receivingRecord(budget))) return
             SafeLogger.i(TAG) { "connection did not survive sleep; re-attaching" }
         }
         // Before the close: the loop may reach its pause at once.
@@ -466,7 +467,8 @@ class RelayClient(
                     HeartbeatPolicy.idleProbeBudget(interval, foreground.value)
                 }
 
-                override fun inboundProgress(window: Long) = session.recentlyReceived(window)
+                override fun inboundProgress(window: Long) =
+                    session.recentlyReceived(window) || (foreground.value && connection.receivingRecord(window))
 
                 override fun extendedProgressBudget() = HeartbeatPolicy.extendOnProgress(
                     connection.negotiatedProtocol,

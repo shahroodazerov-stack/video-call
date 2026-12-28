@@ -97,9 +97,21 @@ fn ack(conn: &quinn::Connection, end: u64) -> io::Result<()> {
 /// so a late stream prefix cannot be confused with a subsequent range.
 pub async fn pump(
     conn: &quinn::Connection,
+    tx: quinn::SendStream,
+    rx: quinn::RecvStream,
+    app: DuplexStream,
+) -> io::Result<()> {
+    pump_observed(conn, tx, rx, app, || {}).await
+}
+
+/// Report only a new, validated symbol on this authenticated connection.
+/// This callback never releases credit or acknowledges application data.
+pub async fn pump_observed(
+    conn: &quinn::Connection,
     mut tx: quinn::SendStream,
     mut rx: quinn::RecvStream,
     app: DuplexStream,
+    mut on_symbol: impl FnMut(),
 ) -> io::Result<()> {
     let (mut from, mut to) = tokio::io::split(app);
     let (report, mut confirmed) = watch::channel(0u64);
@@ -164,7 +176,10 @@ pub async fn pump(
             if end<=offset {ack(conn,end)?;continue}
             if start<offset{return Err(INVALID.into())}
             if pending.is_none(){pending=Some(Record::new(start,n)?)}
-            pending.as_mut().ok_or(INVALID)?.insert(packet)?;
+            let record=pending.as_mut().ok_or(INVALID)?;
+            let prior=record.count;
+            record.insert(packet)?;
+            if record.count>prior && prior<record.rs.data_shard_count(){on_symbol();}
             }
             }
             if pending.as_ref().is_some_and(|p| p.start == offset && p.ready()) {
@@ -202,6 +217,7 @@ mod tests {
         for _ in 0..10 {
             r.insert(p[0].clone()).unwrap()
         }
+        assert_eq!(r.count, 1);
         assert!(!r.ready());
         assert!(r.insert(p[1].slice(..12)).is_err());
         assert!(Record::new(41, 500).unwrap().insert(p[1].clone()).is_err());

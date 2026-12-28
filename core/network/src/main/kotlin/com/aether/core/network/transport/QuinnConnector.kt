@@ -181,6 +181,19 @@ internal class QuinnSession(
         return true
     }
 
+    @Volatile
+    private var lastSymbolMillis: Long? = null
+
+    /** JNI callback for one new authenticated repair or data symbol. No frame or receipt yet. */
+    fun symbol() {
+        if (active() && direct && !ws) lastSymbolMillis = android.os.SystemClock.elapsedRealtime()
+    }
+
+    override fun receivingRecord(windowMillis: Long): Boolean {
+        val last = lastSymbolMillis ?: return false
+        return active() && android.os.SystemClock.elapsedRealtime() - last in 0L until windowMillis
+    }
+
     fun receive(bytes: ByteArray): Boolean {
         if (!active()) return false
         if (ws) return bytes.size in 1..RelayProtocol.MAX_FRAME_SIZE && frames.trySend(bytes).isSuccess

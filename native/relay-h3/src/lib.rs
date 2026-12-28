@@ -46,6 +46,10 @@ trait Listener {
     fn direct_ready(&mut self) -> Result<()> {
         self.ready()
     }
+    #[cfg(feature = "records")]
+    fn symbol(&mut self) -> Result<()> {
+        Ok(())
+    }
     fn receive(&mut self, bytes: &[u8]) -> Result<()>;
 }
 
@@ -231,6 +235,11 @@ impl Listener for Android<'_, '_> {
         }
         Ok(())
     }
+    #[cfg(feature = "records")]
+    fn symbol(&mut self) -> Result<()> {
+        self.env.call_method(&self.callback, "symbol", "()V", &[])?;
+        Ok(())
+    }
     fn receive(&mut self, data: &[u8]) -> Result<()> {
         let b = self.env.auto_local(self.env.byte_array_from_slice(data)?);
         if !self
@@ -339,12 +348,19 @@ mod tests {
     use std::sync::atomic::{AtomicBool, Ordering};
 
     struct Probe {
+        #[cfg(feature = "records")]
+        symbols: usize,
         called: Arc<AtomicBool>,
         data: Vec<u8>,
         ready: bool,
         allow: bool,
     }
     impl Listener for Probe {
+        #[cfg(feature = "records")]
+        fn symbol(&mut self) -> Result<()> {
+            self.symbols += 1;
+            Ok(())
+        }
         fn authorize(&mut self, certs: &[CertificateDer<'static>]) -> Result<Vec<u8>> {
             assert!(!certs.is_empty());
             self.called.store(true, Ordering::SeqCst);
@@ -426,6 +442,8 @@ mod tests {
                 .parse()
                 .unwrap();
             let mut p = Probe {
+                #[cfg(feature = "records")]
+                symbols: 0,
                 called: Default::default(),
                 ready: false,
                 data: vec![],
@@ -458,6 +476,8 @@ mod tests {
         let tcp = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = tcp.local_addr().unwrap();
         let mut probe = Probe {
+            #[cfg(feature = "records")]
+            symbols: 0,
             called: Arc::new(AtomicBool::new(false)),
             data: Vec::new(),
             ready: false,
@@ -558,6 +578,8 @@ mod tests {
                 .parse()
                 .unwrap();
             let mut p = Probe {
+                #[cfg(feature = "records")]
+                symbols: 0,
                 called: Default::default(),
                 ready: false,
                 data: vec![],
@@ -653,6 +675,8 @@ mod tests {
             .parse()
             .unwrap();
         let mut listener = Probe {
+            #[cfg(feature = "records")]
+            symbols: 0,
             called: Default::default(),
             ready: false,
             data: vec![],
@@ -673,6 +697,7 @@ mod tests {
         }
         expected.extend_from_slice(b"end");
         assert_eq!(listener.data, expected);
+        assert!((1..=3).contains(&listener.symbols));
         server.await.unwrap();
     }
 
@@ -751,6 +776,8 @@ mod tests {
             .parse()
             .unwrap();
         let mut listener = Probe {
+            #[cfg(feature = "records")]
+            symbols: 0,
             called: Default::default(),
             ready: false,
             data: vec![],

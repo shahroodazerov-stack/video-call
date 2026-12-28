@@ -33,10 +33,21 @@ pub(super) async fn exchange(
         }
         Ok::<(), std::io::Error>(())
     };
+    // Coalesce progress under load. Keep JNI calls in the receiving task.
+    let (activity, mut events) = mpsc::channel(1);
+    let progress = || {
+        let _ = activity.try_send(());
+    };
     let receive = async {
         let mut buf = [0u8; 8192];
         loop {
-            let n = read.read(&mut buf).await?;
+            let n = tokio::select! {
+                n = read.read(&mut buf) => n?,
+                Some(()) = events.recv() => {
+                    listener.symbol()?;
+                    continue;
+                }
+            };
             if n == 0 {
                 return Ok::<(), Box<dyn std::error::Error>>(());
             }
@@ -45,7 +56,7 @@ pub(super) async fn exchange(
     };
     tokio::pin!(receive);
     tokio::select! {
-    r=aether_records::pump(&conn,tx,rx,link)=>{ r?; receive.await?; },
+    r=aether_records::pump_observed(&conn,tx,rx,link,progress)=>{ r?; receive.await?; },
     r=send=>r?,
     r=&mut receive=>r?,
     }

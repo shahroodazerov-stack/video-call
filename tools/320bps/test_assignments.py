@@ -18,3 +18,4 @@ class FullAssignmentTest(unittest.TestCase):
     def test_stall_diagnostic(self):
         full = assignments('full')
         self.assertEqual(assignments('stall-diagnostic'), [full[2], full[4]])
+        self.assertEqual(assignments('progress-diagnostic'), [full[1], full[4], full[-1]])

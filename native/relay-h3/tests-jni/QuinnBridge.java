@@ -14,6 +14,7 @@ public class QuinnBridge {
     authenticated=true;
     return "Bearer fixture".getBytes();
   }
+  void symbol() {}
   boolean ready() {
     if(!authenticated) throw new AssertionError();
     return write(1,payload);
