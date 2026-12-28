@@ -18,6 +18,16 @@
 | 7 | Explicit Nearby code confirmation, peer checks and durable outbox retry | Software handoff and revocation tested. Full offline reconciliation and impaired backlog remain open |
 | 8 | Workload generator, independent observation and negative audit tests | Rendered and reopened message evidence, full trace audit and all eight runs plus companion checks |
 
+## December 28 checkpoint at 17:34 UTC
+
+[Warm results](warm-trials.json) and [restart results](restart-trials.json) include artifact hashes, individual observations and dropped traffic. No qualifying assignment yet.
+
+* 7cc4059 showed 29/32 exact IDs on **each** role over HTTP/3. Both stopped at the Persian chooser before submission 30. A had one 259.964 s text and B had check-ins at 180.127 and 216.318 s. Aborted observations do not count as final receipts. 5d26f3e passed the short bilingual pilot, including both reopened histories.
+* 9737cb6 direct TCP on warm links showed 2/32 and 5/32. The 8cd11b9 ordered record runs negotiated WebSocket fallback after the Android authorization callback rejected the QUIC mode. Their 5/32 and 6/32 are WebSocket observations only. 41ff5ab corrects readiness and fails that diagnostic at startup on fallback.
+* 0bc911a direct TLS cold B met timings, with anomalous TCP retry traffic. A lacked final receipt evidence. 4a0d450 passed A only. 0b886b4 B had both messages and receipts, but the final charged receipt exceeded trace duration by 120.035 ms. The score remains failed. 5d26f3e keeps the shaper running through the charged observation. No thresholds changed.
+* 0bc911a backlog showed the urgent check-in at 251.865 s and 8/20 texts within 30 minutes. During blackouts the kernel offered over 29 MB of repeated uplink traffic. This predated backlog boundary counters. 4a0d450 showed the urgent item at 522.685 s and one group of four texts at 759.495 s. It later recovered all 21 messages but no attachment digest. Only progress and IP logs support this incomplete attempt. Android thin-stream retries were removed in 00e7a9c. 0d5dac4 groups compatible retryable rows while preserving ordinary identifiers and leaving the urgent item separate.
+* A concurrent query-log iteration failed in the Android history plan test. 73db803 switched its test-only recorder to snapshot iteration. 84065b2 addresses the outbox loop Detekt finding. Check the latest full regression before release.
+
 ## December 28 checkpoint at 16:48 UTC
 
 See the [stream trial ledger](stream-trials.json). All timings below are from software diagnostics on two separate emulators with real Android clients and the Rust gateway. Branch through e3770fe, base f44409c. No whole-matrix pass.
