@@ -75,7 +75,7 @@ pub fn bind(
     let mut transport = quinn::TransportConfig::default();
     transport
         .max_idle_timeout(quinn::IdleTimeout::try_from(limits.idle_timeout).ok())
-        .keep_alive_interval(limits.contact_probes.then_some(Duration::from_secs(5)))
+        .keep_alive_interval(limits.contact_probes.then_some(Duration::from_secs(4)))
         .max_concurrent_bidi_streams(limits.max_streams.into())
         // HTTP/3 needs the client's control and two QPACK streams; nothing else is accepted.
         .max_concurrent_uni_streams(4u32.into())
