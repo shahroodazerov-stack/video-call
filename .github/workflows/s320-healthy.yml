@@ -21,12 +21,17 @@ env:
 
 jobs:
   two-phones:
-    name: Text, call, come back, change phones
+    strategy:
+      fail-fast: false
+      matrix:
+        revision: [control, candidate]
+    name: Healthy two-emulator suite (${{ matrix.revision }})
     runs-on: ubuntu-latest
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v5
         with:
+          ref: ${{ matrix.revision == 'control' && 'f44409cc0233ac4a90f25edcc29d91a4929e07ea' || github.sha }}
           persist-credentials: false
       - uses: actions/setup-java@v5
         with:
@@ -88,5 +93,6 @@ jobs:
           LIVEKIT_SERVER: ${{ runner.temp }}/livekit-server
         run: |
           set -euo pipefail
+          git rev-parse HEAD
           sha256sum app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk backend-rs/target/release/aether-server
           bash scripts/run_two_phones.sh emulator-5554 emulator-5556
