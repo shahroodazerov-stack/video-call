@@ -398,6 +398,45 @@ class OutboxProcessorTest {
     }
 
     @Test
+    fun textCanLeaveWhileScarceReceiptWaitsForItsAck() = runBlocking {
+        val sending = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val acknowledged = CompletableDeferred<Unit>()
+        val queue = OutboxProcessor(
+            transaction = TestTransactions(db),
+            outbox = db.outboxDao(),
+            messages = db.messageDao(),
+            hlc = HybridLogicalClock(clock),
+            sealer = PassThroughSealer(),
+            transport = { _, frame ->
+                if (!frame.hasAck()) {
+                    acknowledged.complete(Unit)
+                    respond(frame)
+                } else {
+                    sending.complete(Unit)
+                    release.await()
+                    serverFrame { }
+                }
+            },
+            clock = clock,
+            dispatchers = SingleAetherDispatchers(Dispatchers.Unconfined),
+            config = OutboxConfig(batchSize = 1),
+            scarce = { true },
+        )
+        val chat = newChat()
+        queue.enqueueReceipt(AckBatch.Kind.READ, chat.id, Ulid.parse(Fixtures.PEER), listOf(fx.ulids.next()))
+        val flush = async(Dispatchers.Default) { queue.drain() }
+        withTimeout(5_000) { sending.await() }
+        val next = fx.outgoing(chat.id, "another")
+        queue.enqueueMessage(next, listOf(Fixtures.PEER), "another".toByteArray())
+        withTimeout(5_000) { acknowledged.await() }
+        assertTrue(!flush.isCompleted)
+        release.complete(Unit)
+        assertEquals(2, flush.await())
+        assertEquals(0, db.outboxDao().observePendingCount().first())
+    }
+
+    @Test
     fun aFlushStoppedHalfWayLeavesItsMessageForTheNextPass() = runBlocking {
         val sending = CompletableDeferred<Unit>()
         var stuck = true

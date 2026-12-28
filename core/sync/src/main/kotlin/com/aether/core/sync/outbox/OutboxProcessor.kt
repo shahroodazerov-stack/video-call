@@ -115,7 +115,7 @@ class OutboxProcessor(
     private val discoverDevices: suspend (userId: String, count: Int) -> List<DeviceAddress> = { _, _ -> emptyList() },
 ) {
     private val wake = Channel<Unit>(Channel.CONFLATED)
-    private val receiptWake = Channel<Unit>(Channel.CONFLATED)
+    private val companionWake = Channel<Unit>(Channel.CONFLATED)
     private val drainLock = Mutex()
     private val _sessionsNeeded =
         MutableSharedFlow<List<DeviceAddress>>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
@@ -300,7 +300,7 @@ class OutboxProcessor(
     /** Signals that rows may be ready (new row, link regained, session established). */
     fun wake() {
         wake.trySend(Unit)
-        receiptWake.trySend(Unit)
+        companionWake.trySend(Unit)
     }
 
     /** Link regained: retry everything now rather than waiting out backoff. */
@@ -407,20 +407,29 @@ class OutboxProcessor(
     /** One sealing unit: a single row, or a run of rows merged into a burst envelope. `null` payload = corrupt row. */
     private class SealUnit(val members: List<OutboxEntity>, val payload: OutboxPayload?)
 
-    /** One extra durable receipt, never a second text. Both children finish before drain releases its lock. */
+    /** One data claim and one receipt at most. A slow reply on either lane must not lock the other. */
     private suspend fun processWithReceipt(batch: List<OutboxEntity>): Int = coroutineScope {
-        if (batch.size != 1 || !scarce() || isReceipt(batch.single())) return@coroutineScope process(batch)
-        val sending = async(start = CoroutineStart.UNDISPATCHED) { process(batch) }
+        if (batch.size != 1 || !scarce()) return@coroutineScope process(batch)
+        var active = batch.single()
+        var sending = async(start = CoroutineStart.UNDISPATCHED) { process(batch) }
         var completed = 0
-        while (!sending.isCompleted && linkUp()) {
-            val receipt = claimReceipt()
-            if (receipt != null) {
-                completed = process(listOf(receipt))
-                break
-            }
-            select<Unit> {
-                sending.onAwait { }
-                receiptWake.onReceive { }
+        while (!sending.isCompleted && linkUp() && scarce()) {
+            val companion = claimCompanion(isReceipt(active))
+            if (companion == null) {
+                select<Unit> {
+                    sending.onAwait { }
+                    companionWake.onReceive { }
+                }
+            } else {
+                val second = async(start = CoroutineStart.UNDISPATCHED) { process(listOf(companion)) }
+                select<Unit> {
+                    sending.onAwait {
+                        completed += it
+                        active = companion
+                        sending = second
+                    }
+                    second.onAwait { completed += it }
+                }
             }
         }
         sending.await() + completed
@@ -428,9 +437,14 @@ class OutboxProcessor(
 
     private fun isReceipt(row: OutboxEntity): Boolean = row.kind in RECEIPT_KINDS
 
-    private suspend fun claimReceipt(): OutboxEntity? = withContext(dispatchers.io) {
+    private suspend fun claimCompanion(receiptActive: Boolean): OutboxEntity? = withContext(dispatchers.io) {
         val time = now()
-        val row = outbox.firstDueOfKinds(time, RECEIPT_KINDS) ?: return@withContext null
+        val row = if (receiptActive) {
+            // Preserve ordinary priority, FIFO and the single reviewed check-in hint.
+            outbox.ready(time, 1).firstOrNull()?.takeUnless(::isReceipt)
+        } else {
+            outbox.firstDueOfKinds(time, RECEIPT_KINDS)
+        } ?: return@withContext null
         if (outbox.reserveLocal(row.id, row.payload, time) == 0) return@withContext null
         outbox.get(row.id)
     }
