@@ -380,6 +380,23 @@ class OutboxProcessorTest {
     }
 
     @Test
+    fun scarceDeliveryCanPassAFreshReadButCannotStarveAnOlderOne() = runBlocking {
+        val chat = newChat().id
+        val sender = Ulid.parse(Fixtures.PEER)
+        scarcePath = true
+        respond = { serverFrame { } }
+        for (age in listOf(0L, 300_000L)) {
+            processor.enqueueReceipt(AckBatch.Kind.READ, chat, sender, listOf(fx.ulids.next()))
+            clock.advanceBy(age)
+            processor.enqueueReceipt(AckBatch.Kind.DELIVERED, chat, sender, listOf(fx.ulids.next()))
+            assertEquals(2, processor.drain())
+        }
+        val delivery = AckBatch.Kind.DELIVERED
+        val read = AckBatch.Kind.READ
+        assertEquals(listOf(delivery, read, read, delivery), sent.map { it.ack.kind })
+    }
+
+    @Test
     fun queuedReadBatchesDistinguishInteriorIdsAndPeer() = runBlocking {
         val chat = newChat().id
         val sender = Ulid.parse(Fixtures.PEER)

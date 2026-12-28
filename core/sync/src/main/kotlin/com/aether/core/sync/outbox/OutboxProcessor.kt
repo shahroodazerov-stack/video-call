@@ -412,6 +412,11 @@ class OutboxProcessor(
             val limit = if (constrained) minOf(config.batchSize, CONTACT_ITEMS) else config.batchSize
             val ready = outbox.ready(time, limit)
             val first = ready.firstOrNull() ?: return@transaction emptyList()
+            if (constrained && isReceipt(first)) {
+                val next = preferredReceipt(first, time)
+                check(outbox.reserveLocal(next.id, next.payload, time) == 1)
+                return@transaction listOf(checkNotNull(outbox.get(next.id)))
+            }
             // The estimator can still look healthy on the first send after restart.
             val beforeUrgent = ready.takeWhile { it.idempotencyKey != urgent }
             val count = when {
@@ -495,13 +500,23 @@ class OutboxProcessor(
 
     private fun isReceipt(row: OutboxEntity): Boolean = row.kind in RECEIPT_KINDS
 
+    // Avoid leaving a new delivery confirmation behind several overlapping read ranges.
+    // Once the oldest due read has waited a full retry window, restore FIFO.
+    private suspend fun preferredReceipt(first: OutboxEntity, time: Instant): OutboxEntity {
+        if (first.kind == OutboxKind.DELIVERY_RECEIPT || first.createdAt <= time.minusMillis(MAX_RETRY_REPLY_MS)) {
+            return first
+        }
+        return outbox.dueOfKind(time, OutboxKind.DELIVERY_RECEIPT, 1)
+            .firstOrNull { it.priority == first.priority } ?: first
+    }
+
     private suspend fun claimCompanion(receiptActive: Boolean): OutboxEntity? = withContext(dispatchers.io) {
         val time = now()
         val row = if (receiptActive) {
             // Preserve ordinary priority, FIFO and the single reviewed check-in hint.
             outbox.ready(time, 1).firstOrNull()?.takeUnless(::isReceipt)
         } else {
-            outbox.firstDueOfKinds(time, RECEIPT_KINDS)
+            outbox.firstDueOfKinds(time, RECEIPT_KINDS)?.let { preferredReceipt(it, time) }
         } ?: return@withContext null
         if (outbox.reserveLocal(row.id, row.payload, time) == 0) return@withContext null
         outbox.get(row.id)
