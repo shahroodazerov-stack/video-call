@@ -32,11 +32,13 @@ object HeartbeatPolicy {
 
     /** Leave time for queued DATA and a return flight on the same ordered stream. */
     internal fun streamBudget(normal: Long, protocol: String, constrained: Boolean, visible: Boolean): Long =
-        if (constrained && visible && (protocol == "h3" || protocol == "WEBSOCKET")) {
+        if (constrained && visible && protocol in orderedStreams) {
             maxOf(normal, 2 * SURVIVAL_OR_DOZE_MILLIS)
         } else {
             normal
         }
+
+    private val orderedStreams = setOf("h3", "WEBSOCKET", "aether-relay/1")
 
     private const val SETTLE_ROUND_TRIPS = 4L
 

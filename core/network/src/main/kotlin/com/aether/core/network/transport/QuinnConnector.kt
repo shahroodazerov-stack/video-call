@@ -93,7 +93,14 @@ internal class QuinnSession(
 
     private val ws = kind == TransportKind.WEBSOCKET
     override val dedicatedQuic: Boolean get() = !ws
-    override val negotiatedProtocol = if (ws) "WEBSOCKET" else "h3"
+    @Volatile
+    private var direct = false
+    override val negotiatedProtocol: String
+        get() = when {
+            direct -> "aether-relay/1"
+            ws -> "WEBSOCKET"
+            else -> "h3"
+        }
     override val incoming: ReceiveChannel<ByteArray> get() = frames
     override val isOpen: Boolean get() = !closed.get() && waiting == null
 
@@ -148,6 +155,12 @@ internal class QuinnSession(
         val bearer = checkNotNull(token)
         token = null
         return if (active()) "Bearer $bearer".toByteArray() else byteArrayOf()
+    }
+
+    fun directReady(): Boolean {
+        check(ws)
+        direct = true
+        return ready()
     }
 
     fun ready(): Boolean {

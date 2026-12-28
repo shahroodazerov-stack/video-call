@@ -9,6 +9,7 @@ use tokio_tungstenite::tungstenite::{
     client::IntoClientRequest, protocol::WebSocketConfig, Error, Message,
 };
 
+const DIRECT: &[u8] = b"aether-relay/1";
 const FRAME: usize = 256 << 10;
 const PROTOCOL: &str = "aether.relay.v1";
 
@@ -54,7 +55,7 @@ pub(super) async fn connect(
         .with_protocol_versions(&[&rustls::version::TLS13])?
         .with_root_certificates(roots)
         .with_no_client_auth();
-    tls.alpn_protocols = vec![b"http/1.1".to_vec()];
+    tls.alpn_protocols = vec![DIRECT.to_vec(), b"http/1.1".to_vec()];
     let host = url.host().ok_or("host")?.trim_matches(['[', ']']);
     let name = rustls::pki_types::ServerName::try_from(host.to_owned())?;
     let socket = if addr.is_ipv4() {
@@ -70,7 +71,8 @@ pub(super) async fn connect(
         .connect(name, tcp)
         .await?;
     let verified = stream.get_ref().1;
-    if verified.alpn_protocol() != Some(b"http/1.1") {
+    let compact = verified.alpn_protocol() == Some(DIRECT);
+    if !compact && verified.alpn_protocol() != Some(b"http/1.1") {
         return Err("ALPN".into());
     }
     let mut bearer = header::HeaderValue::from_bytes(
@@ -80,6 +82,11 @@ pub(super) async fn connect(
         return Err("missing auth".into());
     }
     bearer.set_sensitive(true);
+    if compact {
+        #[cfg(any(target_os = "android", target_os = "linux"))]
+        let _ = thin_stream(stream.get_ref().0);
+        return direct(stream, bearer.as_bytes(), outbound, listener).await;
+    }
     let authority = url.authority().ok_or("authority")?;
     let mut request = format!("wss://{authority}/v1/relay/ws").into_client_request()?;
     request.headers_mut().insert(header::AUTHORIZATION, bearer);
@@ -137,4 +144,111 @@ async fn kernel_accepts_thin_stream_option_on_established_loopback() {
         .unwrap();
     let (_peer, _) = listener.accept().await.unwrap();
     thin_stream(&client).unwrap();
+}
+
+// One bounded preface, then the same uint32 big-endian frames as the H3 relay.
+// Do not reconnect using a different protocol after a refusal.
+async fn direct<T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin>(
+    mut stream: T,
+    auth: &[u8],
+    mut outbound: mpsc::Receiver<Bytes>,
+    listener: &mut impl Listener,
+) -> Result<i32> {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    if !(8..=4096).contains(&auth.len()) {
+        return Err("authorization length".into());
+    }
+    let mut prefix = Vec::with_capacity(auth.len() + 2);
+    prefix.extend_from_slice(&(auth.len() as u16).to_be_bytes());
+    prefix.extend_from_slice(auth);
+    stream.write_all(&prefix).await?;
+    drop(prefix);
+    stream.flush().await?;
+    let status = http::StatusCode::from_u16(stream.read_u16().await?)?;
+    if status != http::StatusCode::OK {
+        return Ok(status.as_u16().into());
+    }
+    listener.direct_ready()?;
+    let (mut reader, mut writer) = tokio::io::split(stream);
+    let send = async {
+        while let Some(data) = outbound.recv().await {
+            if !(1..=FRAME).contains(&data.len()) {
+                return Err("frame too large".into());
+            }
+            let mut bytes = Vec::with_capacity(4 + data.len());
+            bytes.extend_from_slice(&(data.len() as u32).to_be_bytes());
+            bytes.extend_from_slice(&data);
+            writer.write_all(&bytes).await?;
+            writer.flush().await?;
+        }
+        Ok::<i32, Box<dyn std::error::Error>>(0)
+    };
+    let receive = async {
+        loop {
+            let n = reader.read_u32().await? as usize;
+            if !(1..=FRAME).contains(&n) {
+                return Err("invalid frame".into());
+            }
+            let mut frame = vec![0; n];
+            reader.read_exact(&mut frame).await?;
+            listener.receive(&frame)?;
+        }
+    };
+    tokio::select! {r=send=>r,r=receive=>r}
+}
+
+#[cfg(test)]
+#[tokio::test]
+async fn direct_preface_and_frame_bounds() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    #[derive(Default)]
+    struct Sink {
+        ready: bool,
+        frames: usize,
+    }
+    impl Listener for Sink {
+        fn authorize(
+            &mut self,
+            _: &[rustls::pki_types::CertificateDer<'static>],
+        ) -> Result<Vec<u8>> {
+            unreachable!()
+        }
+        fn ready(&mut self) -> Result<()> {
+            self.ready = true;
+            Ok(())
+        }
+        fn receive(&mut self, data: &[u8]) -> Result<()> {
+            assert_eq!(data, [1, 2, 3]);
+            self.frames += 1;
+            Ok(())
+        }
+    }
+    for status in [401u16, 200] {
+        let (client, mut server) = tokio::io::duplex(128);
+        let mut sink = Sink::default();
+        let (tx, rx) = mpsc::channel(1);
+        tx.send(Bytes::from_static(&[1, 2, 3])).await.unwrap();
+        let job = tokio::spawn(async move {
+            let mut preface = [0; 16];
+            server.read_exact(&mut preface).await.unwrap();
+            assert_eq!(&preface, b"\x00\x0eBearer fixture");
+            server.write_u16(status).await.unwrap();
+            if status == 200 {
+                let mut frame = [0; 7];
+                server.read_exact(&mut frame).await.unwrap();
+                assert_eq!(frame, [0, 0, 0, 3, 1, 2, 3]);
+                server.write_all(&frame).await.unwrap();
+                server.write_u32(u32::MAX).await.unwrap();
+            }
+        });
+        let result = direct(client, b"Bearer fixture", rx, &mut sink).await;
+        job.await.unwrap();
+        assert_eq!(sink.ready, status == 200);
+        assert_eq!(sink.frames, usize::from(status == 200));
+        if status == 200 {
+            assert_eq!(result.unwrap_err().to_string(), "invalid frame")
+        } else {
+            assert_eq!(result.unwrap(), 401)
+        }
+    }
 }

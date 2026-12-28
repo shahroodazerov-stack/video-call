@@ -40,6 +40,10 @@ impl Drop for Registration {
 trait Listener {
     fn authorize(&mut self, chain: &[CertificateDer<'static>]) -> Result<Vec<u8>>;
     fn ready(&mut self) -> Result<()>;
+    #[cfg(feature = "native-ws")]
+    fn direct_ready(&mut self) -> Result<()> {
+        self.ready()
+    }
     fn receive(&mut self, bytes: &[u8]) -> Result<()>;
 }
 
@@ -185,6 +189,17 @@ impl Listener for Android<'_, '_> {
         if !self
             .env
             .call_method(&self.callback, "ready", "()Z", &[])?
+            .z()?
+        {
+            return Err("cancelled".into());
+        }
+        Ok(())
+    }
+    #[cfg(feature = "native-ws")]
+    fn direct_ready(&mut self) -> Result<()> {
+        if !self
+            .env
+            .call_method(&self.callback, "directReady", "()Z", &[])?
             .z()?
         {
             return Err("cancelled".into());

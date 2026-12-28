@@ -100,6 +100,7 @@ class HeartbeatControllerTest {
     fun constrainedHttp3HasOneProbeAndADeadlineEvenWithContinualProgress() = runTest {
         val budget = HeartbeatPolicy.streamBudget(120_000L, "h3", true, true)
         assertEquals(220_000L, budget)
+        assertEquals(budget, HeartbeatPolicy.streamBudget(120_000L, "aether-relay/1", true, true))
         assertEquals(budget, HeartbeatPolicy.streamBudget(120_000L, "WEBSOCKET", true, true))
         assertEquals(20_000L, HeartbeatPolicy.streamBudget(20_000L, "WEBSOCKET", false, true))
         assertEquals(120_000L, HeartbeatPolicy.streamBudget(120_000L, "h2", true, true))

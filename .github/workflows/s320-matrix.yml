@@ -16,6 +16,7 @@ jobs:
     outputs:
       assignments: ${{ steps.plan.outputs.assignments }}
       contact_probes: ${{ steps.plan.outputs.contact_probes }}
+      direct_tls: ${{ steps.plan.outputs.native_ws }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -155,6 +156,7 @@ jobs:
       - name: Run
         env:
           AETHER_H3_CONTACT_PROBES: ${{ needs.build.outputs.contact_probes }}
+          AETHER_DIRECT_TLS: ${{ needs.build.outputs.direct_tls }}
           S320_DISPOSABLE: "yes"
           S320_KIND: ${{ matrix.kind || 'warm' }}
           S320_BACKLOG: ${{ matrix.kind == 'backlog' && '1' || '0' }}
