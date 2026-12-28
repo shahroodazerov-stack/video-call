@@ -148,6 +148,19 @@ With B impaired, each warm assignment first reported a heartbeat disconnect betw
 - [Restart diagnostic](https://github.com/shahroodazerov-stack/video-call/actions/runs/52189765139) queued 21 texts including the urgent check-in plus a 300,000-byte upload. The process restarted at 23.575 seconds. The outage lasted 302.374 seconds. All 460 observed packets during recovery were gateway TCP. No expected text appeared by 1,800 seconds and the controller timed out waiting for the downloaded digest after restoring healthy service.
 - [Single-radio diagnostic](https://github.com/shahroodazerov-stack/video-call/actions/runs/52193257628) failed provisioning before the workload. See the [redacted companion measurements](companions-e3274f2.json). None of these observations fills a missing matrix slot.
 
+## Later transport diagnostics
+
+The [trial ledger](transport-pilots.json) has per-direction replay totals, revisions and archive digests. Each row used seed 32001 and rotation 0. Both warm trials used WebSocket, matched two gateway identifiers and checked both histories after reopening. They used different builds and neither trace contained DNS, so these observations cannot isolate the effect of portal settings or heartbeat changes.
+
+| GitHub run | Impaired | Change | Display seconds | Receipt seconds |
+|---|---|---|---|---|
+| [52196773535](https://github.com/shahroodazerov-stack/video-call/actions/runs/52196773535) | A cold | Omit redundant test root from chain | First commit timeout | Missing |
+| [52198450123](https://github.com/shahroodazerov-stack/video-call/actions/runs/52198450123) | A cold | Smaller TCP segments on constrained retry | First commit timeout | Missing |
+| [52200393845](https://github.com/shahroodazerov-stack/video-call/actions/runs/52200393845) | B warm | OS portal probes disabled before provisioning | 23.421, 93.123 | 29.938, 153.660 |
+| [52200831162](https://github.com/shahroodazerov-stack/video-call/actions/runs/52200831162) | B warm | Ordinary system networking and bounded idle probe | 23.566, 101.321 | 82.206, 136.631 |
+
+Both cold trials timed out at the shared 20-minute deadline with no matching mailbox marker. The second trace included 576-byte packets on retry. Transmitting smaller segments alone did not recover the session. Separate [checkpoint measurements](NOTE-CHECKPOINTS.md) describe the voice-note recovery tests. [Full regressions](https://github.com/shahroodazerov-stack/video-call/actions/runs/52200682949) passed at 198714c and [module checks](https://github.com/shahroodazerov-stack/video-call/actions/runs/52201615941) passed at 0f3fcd2. Later builds require separate verification.
+
 ## Open
 
 No candidate meets the software gate. Re-run the entire matrix with new holdouts after transport recovery, verify both reopened histories, and retain all cold, backlog, privacy, companion and release evidence.
