@@ -36,8 +36,10 @@ abstract class OutboxDao {
         """
         SELECT * FROM outbox WHERE state IN (1, 4) AND next_attempt_at <= :now
         ORDER BY priority ASC,
-            CASE WHEN attempts = 0 AND idempotency_key =
-                (SELECT value FROM db_meta WHERE `key` = 'outbox.urgent')
+            CASE WHEN (attempts = 0 OR (attempts = 1 AND
+                (last_error_code IS NULL OR last_error_code IN ('IO', 'TIMEOUT'))))
+                AND idempotency_key = (SELECT value FROM db_meta WHERE `key` = 'outbox.urgent'
+                    AND updated_at BETWEEN :now - 3599999 AND :now)
             THEN 0 ELSE 1 END, id ASC LIMIT :limit
         """,
     )
@@ -52,7 +54,10 @@ abstract class OutboxDao {
     )
     abstract suspend fun firstDueOfKinds(now: Instant, kinds: List<OutboxKind>): OutboxEntity?
 
-    /** One bounded hint. Older check-ins remain queued in FIFO order. Never change the relay identity. */
+    /**
+     * One hour from enqueue for the first claim and at most one transport retry or crash reset.
+     * Older items stay queued in ordinary order. Never change the relay identity, due time or priority lane.
+     */
     @Query("INSERT OR REPLACE INTO db_meta (`key`, value, updated_at) VALUES ('outbox.urgent', :operation, :at)")
     abstract suspend fun preferCheckIn(operation: String, at: Instant)
 

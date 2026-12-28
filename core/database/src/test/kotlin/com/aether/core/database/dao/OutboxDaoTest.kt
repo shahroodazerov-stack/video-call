@@ -26,6 +26,40 @@ class OutboxDaoTest {
     fun tearDown() = db.close()
 
     @Test
+    fun checkInSurvivesOneInterruptedClaimWithoutStarvingOlderText() = runTest {
+        db.chatDao().insert(chat)
+        val ordinary = data.outbox(chat.id, OutboxPriority.P1_TEXT_MESSAGES)
+        val urgent = data.outbox(chat.id, OutboxPriority.P1_TEXT_MESSAGES)
+        val now = data.now()
+        outbox.enqueue(ordinary)
+        outbox.enqueue(urgent)
+        outbox.preferCheckIn(urgent.idempotencyKey, now)
+        assertEquals(urgent.id, outbox.claim(now, 1).single().id)
+        outbox.resetInFlight(now.plusSeconds(60))
+        assertEquals(urgent.id, outbox.claim(now.plusSeconds(60), 1).single().id)
+        outbox.scheduleRetry(urgent.id, now.plusSeconds(90), "TIMEOUT", now.plusSeconds(60))
+        assertEquals(ordinary.id, outbox.ready(now.plusSeconds(90), 1).single().id)
+    }
+
+    @Test
+    fun checkInDoesNotBypassSignalBackoffOrSelectionAge() = runTest {
+        db.chatDao().insert(chat)
+        val ordinary = data.outbox(chat.id, OutboxPriority.P1_TEXT_MESSAGES)
+        val urgent = data.outbox(chat.id, OutboxPriority.P1_TEXT_MESSAGES)
+        val signal = data.outbox(null, OutboxPriority.P0_CALL_SIGNALING, OutboxKind.CALL_SIGNAL)
+        val now = data.now()
+        listOf(ordinary, urgent, signal).forEach { outbox.enqueue(it) }
+        outbox.preferCheckIn(urgent.idempotencyKey, now)
+        assertEquals(listOf(signal.id, urgent.id), outbox.claim(now, 2).map { it.id })
+        outbox.scheduleRetry(urgent.id, now.plusSeconds(10), "IO", now)
+        assertEquals(ordinary.id, outbox.ready(now, 1).single().id)
+        assertEquals(urgent.id, outbox.ready(now.plusSeconds(10), 1).single().id)
+        assertEquals(ordinary.id, outbox.ready(now.plusSeconds(3600), 1).single().id)
+        outbox.preferCheckIn(urgent.idempotencyKey, now.plusSeconds(7200))
+        assertEquals(ordinary.id, outbox.ready(now.plusSeconds(3600), 1).single().id)
+    }
+
+    @Test
     fun drainsByLaneThenUlidAndClaimsAtomically() = runTest {
         db.chatDao().insert(chat)
         val media = data.outbox(chat.id, OutboxPriority.P3_MEDIA_AND_BACKUP)

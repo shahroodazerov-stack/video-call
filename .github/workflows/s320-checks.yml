@@ -37,7 +37,7 @@ jobs:
       - name: Verify Robolectric Android dependencies
         run: bash scripts/s320_robolectric.sh
       - run: scripts/gradle_retry.sh verifyModuleBoundaries :app:assembleDebug :app:assembleDebugAndroidTest
-      - run: scripts/gradle_retry.sh :core:network:testDebugUnitTest :core:sync:testDebugUnitTest :core:media:testDebugUnitTest :feature:chat:testDebugUnitTest --continue
+      - run: scripts/gradle_retry.sh :core:database:testDebugUnitTest :core:network:testDebugUnitTest :core:sync:testDebugUnitTest :core:media:testDebugUnitTest :feature:chat:testDebugUnitTest --continue
       - name: Synthetic codec byte and CPU results
         run: |
           grep -hoE 'CODEC_COST [a-z]+( -?[0-9]+){6}' core/network/build/test-results/testDebugUnitTest/*CheckInCodecCostTest.xml
