@@ -258,8 +258,11 @@ class NetworkQualityEstimator(
     /** One round-trip sample (ping/pong, request → first byte, QUIC smoothed RTT). */
     fun recordRtt(millis: Long) = synchronized(lock) {
         if (millis < 0 || !link.usable) return@synchronized
+        val time = now()
+        // A fresh pong must not revive the EWMA of an expired slow path.
+        if (!fresh(lastRttAt, time, config.rttStaleMillis)) rtt.reset()
         rtt.add(millis.toDouble())
-        lastRttAt = now()
+        lastRttAt = time
         evaluateLocked()
     }
 
@@ -268,6 +271,7 @@ class NetworkQualityEstimator(
      * slower: this only corrects an estimate that is too high, and a far-away peer never makes the link look bad.
      */
     fun recordRttUpperBound(millis: Long) = synchronized(lock) {
+        if (!fresh(lastRttAt, now(), config.rttStaleMillis)) return@synchronized
         if ((rtt.value ?: return@synchronized) > millis) recordRtt(millis)
     }
 

@@ -240,6 +240,21 @@ class NetworkQualityEstimatorTest {
     }
 
     @Test
+    fun recoveredPongDoesNotReviveExpiredScarcity() {
+        nqe.onLinkChanged(link())
+        nqe.recordRtt(160_000)
+        assertTrue(nqe.scarce())
+        clock.advanceBy(91_000)
+        nqe.recordRttUpperBound(20_000)
+        assertFalse(nqe.scarce())
+        nqe.recordRtt(40)
+        assertEquals(40.0, nqe.metrics.value.rttMillis)
+        assertFalse(nqe.scarce())
+        nqe.recordRtt(80)
+        assertEquals(50.0, nqe.metrics.value.rttMillis)
+    }
+
+    @Test
     fun overlappingRepliesBoundRetriesWithoutInventingThroughput() {
         nqe.onLinkChanged(link())
         clock.advanceBy(60_000)
