@@ -118,7 +118,7 @@ private fun PlayNote(read: () -> ByteArray) {
                     failed = false
                     try {
                         withContext(Dispatchers.IO) {
-                            play(context, checkNotNull(LowRateVoice.decode(read())))
+                            playExperimentalNote(context, checkNotNull(LowRateVoice.decode(read())))
                         }
                     } catch (e: CancellationException) {
                         throw e
@@ -134,7 +134,9 @@ private fun PlayNote(read: () -> ByteArray) {
     if (failed) Text(stringResource(R.string.note_unavailable))
 }
 
-private suspend fun play(context: Context, samples: ShortArray) = coroutineScope {
+/** Playback of already verified, decoded low-rate notes. */
+suspend fun playExperimentalNote(context: Context, samples: ShortArray) = coroutineScope {
+    require(samples.size in 1..480_000)
     val manager = checkNotNull(context.getSystemService(AudioManager::class.java))
     val attrs = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()

@@ -1,0 +1,84 @@
+name: S320 offline Android speech
+on:
+  push:
+    branches: [feature/aether-320bps]
+    paths: ['.github/workflows/s320-offline.yml', 'tools/320bps/codec/android/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  GRADLE_OPTS: -Dorg.gradle.daemon=false
+  SYSTEM_IMAGE: system-images;android-34;default;x86_64
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v5
+      - uses: actions/checkout@v5
+        with:
+          repository: drowe67/codec2
+          ref: 06d4c11e699b0351765f10398abb4f663a984f36
+          path: upstream
+          persist-credentials: false
+      - name: Package debug codec and test entry point
+        run: |
+          bash tools/320bps/codec/build.sh upstream "$RUNNER_TEMP/native"
+          mkdir -p app/src/debug/kotlin/com/aether/app/e2e
+          cp tools/320bps/codec/android/SpeechServices.kt app/src/debug/kotlin/com/aether/app/e2e/
+          cp tools/320bps/codec/android/OfflineSpeechTest.kt app/src/androidTest/kotlin/com/aether/app/e2e/
+          scripts/gradle_retry.sh -Paether.codec2Dir="$RUNNER_TEMP/native/jniLibs" :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Prepare synthetic clips and pinned offline models
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq espeak-ng sox
+          python3 tools/320bps/codec/android/prepare.py
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Start disposable API 34 emulator
+        run: |
+          set -euo pipefail
+          # avdmanager and the emulator disagree on the default place on GitHub's runners.
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
+          yes | "$sdk/sdkmanager" --install "$SYSTEM_IMAGE" emulator platform-tools > /dev/null || true
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          for port in 5554; do
+            echo no | "$sdk/avdmanager" create avd --force --name "phone$port" --package "$SYSTEM_IMAGE" --device pixel_6
+            nohup "$ANDROID_HOME/emulator/emulator" -avd "phone$port" -port "$port" -memory 3072 -cores 2 -no-window \
+              -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none -camera-front emulated > "$RUNNER_TEMP/emulator-$port.log" 2>&1 &
+          done
+          for port in 5554; do
+            timeout 600 adb -s "emulator-$port" wait-for-device || { cat "$RUNNER_TEMP/emulator-$port.log"; exit 1; }
+            timeout 600 bash -c "until [ \"\$(adb -s emulator-$port shell getprop sys.boot_completed | tr -d '\r')\" = 1 ]; do sleep 3; done"
+            for scale in window_animation_scale transition_animation_scale animator_duration_scale; do
+              adb -s "emulator-$port" shell settings put global "$scale" 0
+            done
+          done
+      - name: Run on the disconnected emulator
+        run: |
+          set -euo pipefail
+          app=com.aether.messenger.debug
+          adb shell cmd connectivity airplane-mode enable
+          adb shell svc wifi disable
+          adb shell svc data disable
+          adb install -t app/build/outputs/apk/debug/app-debug.apk
+          adb install -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          adb shell run-as "$app" mkdir -p files
+          tar -C fixture -cf - . | adb shell -T run-as "$app" tar -C files -xf -
+          timeout 600 adb shell am instrument -w -e class com.aether.app.e2e.OfflineSpeechTest \
+            "$app.test/androidx.test.runner.AndroidJUnitRunner" | tee "$RUNNER_TEMP/measurement.txt"
+          adb shell run-as "$app" cat files/speech-results.txt
+          grep -F 'OK (1 test)' "$RUNNER_TEMP/measurement.txt"
