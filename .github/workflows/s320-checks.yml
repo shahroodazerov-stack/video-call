@@ -38,3 +38,6 @@ jobs:
         run: bash scripts/s320_robolectric.sh
       - run: scripts/gradle_retry.sh verifyModuleBoundaries :app:assembleDebug :app:assembleDebugAndroidTest
       - run: scripts/gradle_retry.sh :core:network:testDebugUnitTest :core:sync:testDebugUnitTest :core:media:testDebugUnitTest :feature:chat:testDebugUnitTest --continue
+      - name: Check transport and sync formatting and static analysis
+        if: always()
+        run: scripts/gradle_retry.sh :core:network:ktlintCheck :core:sync:ktlintCheck :core:network:detekt :core:sync:detekt --continue

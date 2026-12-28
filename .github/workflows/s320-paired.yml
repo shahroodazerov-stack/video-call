@@ -81,8 +81,8 @@ jobs:
         env:
           S320_DISPOSABLE: "yes"
           S320_ROLE: "0"
-          S320_COLD: "1"
-          S320_COUNT: "2"
+          S320_COLD: "0"
+          S320_COUNT: "32"
           S320_ROTATION: "0"
           TWO_PHONES_LOGS: ${{ runner.temp }}/two-phones
           LIVEKIT_SERVER: ${{ runner.temp }}/livekit-server
@@ -92,7 +92,7 @@ jobs:
       - name: Record attempt
         if: always()
         env:
-          EXPECTED: "2"
+          EXPECTED: "32"
           OUTCOME: ${{ job.status }}
         run: python3 tools/320bps/attempt.py "$RUNNER_TEMP/two-phones" "$EXPECTED" "$OUTCOME"
       - name: Upload logs
