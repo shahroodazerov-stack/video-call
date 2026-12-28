@@ -8,7 +8,8 @@ bash scripts/verify_320.sh quick
 bash scripts/verify_320.sh calibrate
 bash scripts/verify_320.sh voice
 bash scripts/verify_320.sh score /path/to/unpacked-diagnostic "$TESTED_SHA"
-bash scripts/verify_320.sh verify /path/to/manifest.json
+bash scripts/verify_320.sh bundle /path/to/evidence /path/to/new-bundle
+bash scripts/verify_320.sh verify /path/to/new-bundle/manifest.json
 ```
 
 The score command audits one diagnostic. Verify checks the current Git SHA and a separate eight-run evidence bundle. Never use a successful diagnostic exit as software certification. The attempt.json artifact keeps missing latencies null and records incomplete latency as infinite. A missing log, report or binary fails verification. There is no conversion from a two-message diagnostic to a qualifying bundle.
@@ -19,7 +20,15 @@ The score command audits one diagnostic. Verify checks the current Git SHA and a
 - Paired diagnostic builds two API 34 emulators and a disposable gateway. Only these runners receive test trust configuration. The NFQUEUE adapter requires the Android test kernel to support netfilter queues and both IP families. Its local stream carries packet identifiers, direction, length and verdict. It never exports IP payloads. Rule cleanup runs on exit and the runner is discarded. Never run the original two-phone setup on a personal device. It clears test data.
 - Each direction uses an independent aggregate FIFO. Charge transmitted bytes before random loss. A blackout drops every pending and propagating packet. Clocks start when the shaper is activated. The host calibration does not verify the kernel, bypass paths or device clock error. The adapter rejects excessive IP lengths and treats missing queues as a hard diagnostic failure.
 - The controller sends generated input only to the sender. The app launches a foreground conversation, uses accessibility input and clicks Send. It observes receipt status while incoming text is compared independently by digest on the receiving surface. Both processes restart to check history. The controller verifies the prepared sender draft separately. It starts the timer before signalling the Send tap. Check-ins use the attachment sheet and validate the timestamped words before submission. Structured aggregate reporting needs the entire scored interval.
-- The software matrix runs eight warm rotations and two cold pairs. The cold jobs force-stop both apps after provisioning and apply S320 before restart. The workflow uses one frozen binary set for all roles. A matrix launched to diagnose a pilot failure earns no automatic qualification. On the feature branch a qualification-request JSON containing the prior head in the parent field triggers the workflow. The workflow assigns holdout seeds independently after building. Store artifacts externally before expiry. Each interrupted job must be restarted with a new attempt ID. A change to app, gateway or harness needs a new complete run.
+- The software matrix runs eight warm rotations, two cold pairs and one offline restart with a backlog. The cold jobs force-stop both apps after provisioning and apply S320 before restart. The workflow uses one frozen binary set for all roles. A matrix launched to diagnose a pilot failure earns no automatic qualification. On the feature branch a qualification-request JSON containing the prior head in the parent field triggers the workflow. The workflow assigns holdout seeds independently after building. Store artifacts externally before expiry. Each interrupted job must be restarted with a new attempt ID. A change to app, gateway or harness needs a new complete run.
+
+## Evidence layout
+
+The full matrix request uses `{"parent":"<previous SHA>","mode":"full"}`. The separate mode `backlog-diagnostic` runs only the restart companion. Both use the same immutable candidate archive. Unpack it outside the checkout and verify `binary.sha256`. Copy `freeze.json` to the evidence directory. Copy the unmodified app APK, test APK, server and queue adapter to files called `apk`, `harness`, `gateway` and `adapter` there. Use one subdirectory numbered 0 through 7 for each corresponding unpacked warm artifact. Keep the per-run `provenance.json`, observer JSON, controller observations and `s320/` files together. A successful worker compares the gateway marker against both device records and reopens each history. Missing independent records fail the bundle.
+
+The Rust feature `aether-relay/software-observer` is off by default. On Linux the test launcher creates a private socket path under the disposable work directory. No receiver subscribes to that socket from Android. Only the local observer receives a synthetic envelope ID, which it hashes before retention. Timestamps are host-monotonic observations after mailbox storage and include local scheduling delay.
+
+Each run also needs `reports/<gate>.json` for the independently measured gates listed in `contract.json`. The current workflows do not produce all those reports. Never fill missing reports from assertions, copy results between candidates or infer route isolation from queue statistics. A missing duration or rejected kernel verdict invalidates the trace. Keep raw service logs and signing material out of the repository.
 
 ## Speech
 

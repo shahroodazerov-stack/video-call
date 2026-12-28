@@ -2,7 +2,7 @@
 
 The estimator preserves fractional kbit/s and separately tracks acknowledged relay payload bits per second. It ignores idle intervals and overlapping observations. Three samples totaling at least 256 bytes qualify. Samples expire with the path and throughput freshness window. A sub-kbit/s sample or RTT at least four seconds selects conservative handling. This measures useful payload including reply latency. It cannot separate uplink and downlink capacity.
 
-On scarce reconnects one TLS WebSocket starts first. A transport failure may fall back to QUIC, while authorization failures propagate. A scarce path limits new outbox claims to one row and serializes text dispatch. Heartbeat waits are bounded between 45 and 120 seconds there. The gateway keeps its existing resource limits. A tus upload over 1,024 bytes yields through the transient error path at a chunk boundary. The server requires a complete encrypted chunk on each PATCH. No new partial object format has shipped.
+On scarce reconnects one TLS WebSocket starts first. A transport failure may fall back to QUIC, while authorization failures propagate. A scarce path limits new outbox claims to one row and serializes text dispatch. Heartbeat waits are bounded between 45 and 120 seconds there. The gateway retains its connection and per-network admission limits. A tus upload over 1,024 bytes yields through the transient error path at a chunk boundary. The server requires a complete encrypted chunk on each PATCH. No new partial object format has shipped.
 
 A check-in starts as an exact draft, including the local UTC selection time. The user reviews and sends it as ordinary encrypted text. No remote phrase catalog is required. Only an unchanged standalone direct check-in receives the local priority hint. A single SQLCipher metadata slot points to its existing idempotency key. The hint only applies to the first attempt and cannot outrank higher priority lanes. All ordinary queue rows remain intact.
 
@@ -14,4 +14,15 @@ Rollback requires no protocol or database migration. Use the original branch and
 
 ## Stalled connection setup
 
-A heartbeat timeout or an unsuccessful setup lasting at least eight seconds signals a possible stall. The hint expires after the throughput staleness window and is cleared on a route change. The preferred TLS connector for constrained paths clones the existing OkHttp stack. Its configured connect, read, write and call budgets are 90, 180, 90 and 240 seconds respectively. WebSocket upgrade behavior may supersede the call timeout. No gateway liveness timer was relaxed. The session preference is explicit, does not survive exit and cannot supply measured throughput.
+A heartbeat timeout or an unsuccessful setup lasting at least eight seconds signals a possible stall. The hint expires after the throughput staleness window and is cleared on a route change. The preferred TLS connector for constrained paths clones the existing OkHttp stack. Its configured connect, read, write and call budgets are 90, 180, 90 and 240 seconds respectively. WebSocket upgrade behavior may supersede the call timeout. The gateway's relay idle timer and first-request deadlines remain unchanged. The session preference is explicit, does not survive exit and cannot supply measured throughput.
+
+
+## TLS setup and recovery
+
+The TCP listener still requires a parsed ClientHello within the original setup window. A ClientHello that consumes at least one quarter of that window may receive one final-flight extension if the ordinary handshake deadline expires. The additional window is at most four times the original timeout and never exceeds 120 seconds. The listener reserves no more than one such slot per 64 connections, capped at eight. There is no waiting list. Shutdown cancels outstanding handshakes. The change does not affect QUIC.
+
+On Android 10 and later the WebSocket connector can request the kernel's thin-stream retry policy when sending over an established constrained connection. A subsequent healthy send clears the request. Unsupported kernels keep normal TCP behavior. This hint cannot change the shaper, the gateway or the peer's retransmission schedule.
+
+An independent due-receipt lookup skips an occupied page of text claims. The durable send timer uses the larger of measured reply latency and estimated frame service time, with room for three such windows up to 270 seconds. It retains the normal 90-second baseline when observations are absent. Estimates use the protobuf size before framing and do not claim an IP byte count. There is no renewal during a send.
+
+Uploads require the returned PATCH offset to equal the prior offset plus the ciphertext length. A conflict invokes HEAD reconciliation. Only an exact chunk boundary or the end of the object can mark a chunk complete. Repeated session loss and non-progress are bounded. Partial encrypted ranges within a chunk remain unsupported.

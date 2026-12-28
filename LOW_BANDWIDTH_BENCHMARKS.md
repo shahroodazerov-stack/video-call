@@ -18,7 +18,14 @@ Targets come from the definition-of-done matrix in [`docs/MASTER_PROMPT.md`](doc
 
 ---
 
-The [S320 software experiments](docs/320bps/STATE.md) measure a separate profile at 320 bit/s. Frame size alone does not establish IP throughput, latency or receipt delivery.
+The [S320 experiments](docs/320bps/RESULTS.md) use a separate profile with 320 bit/s per direction at the impaired emulator's IP boundary, 5 seconds of base RTT, 25% independent packet loss and a 15-second outage every minute. These are paired Android and Rust diagnostics on synthetic messages. No live speech or reliability claim follows from them.
+
+| Build and scope | English display | Persian display | Corresponding sender confirmations | Reopened histories |
+|---|---:|---:|---:|---|
+| [0f22d3c, two texts](https://github.com/shahroodazerov-stack/video-call/actions/runs/52187606049) | 28.803 s | 98.307 s | 38.423 s, 270.007 s | Both matched |
+| [548597a, two texts with mailbox observer](https://github.com/shahroodazerov-stack/video-call/actions/runs/52187846715) | 29.662 s | 90.161 s | 39.518 s, 192.703 s | Both matched |
+
+Both pilots used seed 32001 with the same impaired role. They cannot establish a p95 for the full workload. The [earlier eight-run matrix](docs/320bps/matrix-70f0c10.json) failed. Ten of 256 assigned items displayed before the controllers stopped. Missing items count as infinite latency.
 
 ## 1. Text messages
 

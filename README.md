@@ -152,7 +152,7 @@ Measured results, each linked to the test that produces it, are in **[`LOW_BANDW
 - ThumbHash placeholders of 19–24 bytes; media in exactly 65,536-byte encrypted chunks that resume at chunk granularity, including through a 2G link emulator.
 - 2G calls negotiate 8 kbps Opus with FEC, DTX and RED, dropping to a 6 kbps floor when the degradation FSM protects audio.
 - The v2 fixture measures 81.4 bytes per message in a five-message burst and 160–190 bytes for one isolated frame. The isolated frame exceeds the 140-byte target. Full IP cost includes more than this fixture.
-- [S320 software experiments](docs/320bps/STATE.md) are unverified. No live call or delivery guarantee at 320 bit/s.
+- [320 bit/s experiments](docs/320bps/RESULTS.md) have delivered two-way English and Persian texts on emulators. The full workload remains unverified. Do not rely on delivery deadlines or live calling at this rate.
 - The phase-195 smoke flow passes 10/10 steps through a real-time 32 kbps / 800 ms RTT / 25 % loss link with blackouts.
 
 ## Technology
