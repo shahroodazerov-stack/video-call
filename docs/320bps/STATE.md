@@ -13,8 +13,8 @@
 | 2 | Relay acknowledgements, stale estimates, constrained TLS-first selection and optional session text priority | Directional budgets, cold handshakes, path changes and retry measurements |
 | 3 | One outbox claim on scarce links, bounded scheduler and pending receipt accounting | Unseen texts and receipt latency under loss, restart and competition |
 | 4 | Attachment sheet offers six bilingual check-ins as timestamped editable text | Urgent priority under competition, localization review, expiry and measured delivery |
-| 5 | Bounded JNI, optional debug native build, voice review and protected document playback | Android playback tests, impaired checkpoint recovery, license packaging and quality |
-| 6 | Voice recording review can use installed Vosk models to create editable text | Android offline recognition and correction after synthetic host tests |
+| 5 | Bounded JNI, optional debug native build, voice review and protected document playback | Paired delivery and playback, impaired checkpoint recovery, license packaging and quality |
+| 6 | Voice recording review can use installed Vosk models to create editable text | Composer correction and impaired send after [local Android recognition](offline-android.md) |
 | 7 | Explicit Nearby code confirmation, peer checks and durable outbox retry | Revocation, offline handoff, reconciliation and backlog suite |
 | 8 | Workload generator, independent observation and negative audit tests | Rendered and reopened message evidence, full trace audit and all eight runs plus companion checks |
 
@@ -43,6 +43,8 @@ Both cold assignments and the backlog worker also failed on the second matrix. T
 [Checkpoint tests](NOTE-CHECKPOINTS.md) cover opt-in staging and request costs. [Software checks](https://github.com/shahroodazerov-stack/video-call/actions/runs/52200393810) passed on 46d63d9 including Android client interruption tests. [Gateway tests](https://github.com/shahroodazerov-stack/video-call/actions/runs/52200682949) passed on 198714c including four authenticated range sizes. No impaired playback result yet.
 
 The [latest diagnostic ledger](RESULTS.md#later-transport-diagnostics) includes both successful two-item warm B runs, failed cold starts and [short contacts](contact-daccb4f.json). Companion runs have distinct profile identifiers. A qualification bundle requires matching profile and assignment data at arming and completion. The [software checks](https://github.com/shahroodazerov-stack/video-call/actions/runs/52203749658) passed on daccb4f, including the per-device Nearby limits and duplicate reconciliation fixture. That fixture uses an in-memory bearer and plaintext test opener. It cannot establish Android radio or production encryption behavior.
+
+A later healthy candidate failed Wi-Fi handover. The [side-by-side control](https://github.com/shahroodazerov-stack/video-call/actions/runs/52211673406) compares the same checks at the frozen base and a later revision. The [recovery comparison](https://github.com/shahroodazerov-stack/video-call/actions/runs/52208439147) is a five-assignment diagnostic. It cannot replace the full matrix.
 
 ## Reproduce
 

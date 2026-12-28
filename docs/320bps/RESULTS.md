@@ -176,6 +176,20 @@ The [four companion assignments](https://github.com/shahroodazerov-stack/video-c
 
 Short uses 15 seconds online and 300 seconds offline. A single packet arriving at the start needs 25 ms per IP byte plus 2.5 seconds of propagation. At 500 bytes it reaches the exact blackout boundary and is discarded. At most 499 bytes can arrive in that window even before random loss. A complete 839-byte gateway IP packet seen on Clean320 would require 23.475 seconds including propagation. Neither short run produced enough evidence for a recipient receipt.
 
+### Extended warm diagnostics and passive sensing
+
+The [ledger](transport-pilots.json) includes three later 32-item attempts. Each failed with missing items counted as infinite latency. No attempt reached the final receipt and reopen audit. The rows come from separate builds.
+
+| Run | Impaired | Portal probes | Submitted | Matched displays | First missing commit |
+|---|---|---|---:|---:|---:|
+| [52202919457](https://github.com/shahroodazerov-stack/video-call/actions/runs/52202919457) | A | Disabled | 7 | 6 | 7 |
+| [52203749664](https://github.com/shahroodazerov-stack/video-call/actions/runs/52203749664) | A | Normal | 6 | 5 | 6 |
+| [52203619173](https://github.com/shahroodazerov-stack/video-call/actions/runs/52203619173) | B | Normal | 5 | 4 | 5 |
+
+Each impaired session reported a heartbeat failure after 17 to 21 minutes. The first check-in displayed after 191.774, 207.981 and 327.931 seconds respectively, each above the 180-second check-in limit. A [cold retry](https://github.com/shahroodazerov-stack/video-call/actions/runs/52205619669) with no independent registered-session health probe recorded 234 gateway TCP packets and no first mailbox match. Five extended handshakes failed.
+
+[Android offline speech](offline-android.md) passed locally. The [healthy candidate](https://github.com/shahroodazerov-stack/video-call/actions/runs/52208483495) failed the network switch assertion. A fresh picture arrived while the call still reported RECONNECTING. The other side timed out waiting for the unmute. All other reported stages passed.
+
 ## Open
 
 No candidate meets the software gate. Re-run the entire matrix with new holdouts after transport recovery, verify both reopened histories, and retain all cold, backlog, privacy, companion and release evidence.

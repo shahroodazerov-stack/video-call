@@ -409,6 +409,361 @@
         "rotation": 0,
         "count": 2,
         "cold": true
+      },
+      "gateway_setup_counts_both_clients": {
+        "accepted": 33,
+        "hello": 7,
+        "negotiated": 3,
+        "headers": 2,
+        "failed": 30,
+        "extended": 4
+      }
+    },
+    {
+      "run": 52203619173,
+      "sha": "926760836a7ed63c96fb017ecd368b6d20d55e39",
+      "artifact_id": 18014573026,
+      "digest": "sha256:8f3cfe41ea9f1fcf20e10593f472ee310d52150710f163d898a6b2d62bdda5ac",
+      "types": {
+        "gateway_tcp": 510
+      },
+      "counts": {
+        "abort_receipt": 5,
+        "armed": 1,
+        "clicked": 5,
+        "commit": 4,
+        "prepared": 5,
+        "relay": 10,
+        "sender_status": 5,
+        "shown": 4,
+        "stored": 5,
+        "submit": 5,
+        "warmup": 1
+      },
+      "step_outcome": "failure",
+      "display_ms": [
+        23637,
+        216761,
+        135888,
+        327931
+      ],
+      "gateway_ms": [
+        388,
+        215984,
+        369,
+        326853,
+        160
+      ],
+      "matched_ids": 4,
+      "mailbox_events": 9,
+      "receipt_ms": [],
+      "diagnostic_ack": [
+        81203,
+        256779,
+        506926,
+        480715,
+        null
+      ],
+      "protocol": [
+        [
+          "WEBSOCKET",
+          "WEBSOCKET"
+        ]
+      ],
+      "reopened_both": false,
+      "ip": {
+        "up": {
+          "service_ns": 670614171208,
+          "bytes": {
+            "delivered": 14204,
+            "blackout": 27111,
+            "random": 6209,
+            "cancelled": 80
+          },
+          "packets": 234
+        },
+        "down": {
+          "service_ns": 528366474885,
+          "bytes": {
+            "delivered": 12625,
+            "random": 5086,
+            "blackout": 23149,
+            "cancelled": 40
+          },
+          "packets": 276
+        }
+      },
+      "assignment": {
+        "portal_probe_diagnostic": false,
+        "gateway_chain": "direct_leaf",
+        "phrase_pilot": false,
+        "numeric_diagnostic": false,
+        "seed": 32001,
+        "role": 1,
+        "rotation": 4,
+        "count": 32,
+        "cold": false
+      },
+      "gateway_setup_counts_both_clients": {
+        "accepted": 24,
+        "failed": 23,
+        "hello": 1,
+        "extended": 1
+      }
+    },
+    {
+      "run": 52202919457,
+      "sha": "fae0997d4d91132af688dc56625159431928c9d0",
+      "artifact_id": 18014887438,
+      "digest": "sha256:4ae129893993b48591e68eba95d55af01827eddc199ed39849d2cd443f467daf",
+      "types": {
+        "gateway_tcp": 653
+      },
+      "counts": {
+        "abort_receipt": 7,
+        "armed": 1,
+        "clicked": 7,
+        "commit": 6,
+        "prepared": 7,
+        "relay": 14,
+        "sender_status": 7,
+        "shown": 6,
+        "stored": 7,
+        "submit": 7,
+        "warmup": 1
+      },
+      "step_outcome": "failure",
+      "display_ms": [
+        29213,
+        95010,
+        246829,
+        191774,
+        123717,
+        307951
+      ],
+      "gateway_ms": [
+        27776,
+        809,
+        246203,
+        499,
+        122842,
+        374,
+        null
+      ],
+      "matched_ids": 6,
+      "mailbox_events": 6,
+      "receipt_ms": [],
+      "diagnostic_ack": [
+        38843,
+        194444,
+        296097,
+        197994,
+        165717,
+        351324,
+        null
+      ],
+      "protocol": [
+        [
+          "WEBSOCKET",
+          "WEBSOCKET"
+        ]
+      ],
+      "reopened_both": false,
+      "ip": {
+        "up": {
+          "service_ns": 529056769597,
+          "bytes": {
+            "delivered": 13031,
+            "blackout": 16279,
+            "random": 4206
+          },
+          "packets": 295
+        },
+        "down": {
+          "service_ns": 600758111641,
+          "bytes": {
+            "delivered": 14604,
+            "random": 6099,
+            "blackout": 19848,
+            "overflow": 1173
+          },
+          "packets": 358
+        }
+      },
+      "assignment": {
+        "portal_probe_diagnostic": true,
+        "gateway_chain": "direct_leaf",
+        "phrase_pilot": false,
+        "numeric_diagnostic": false,
+        "seed": 32001,
+        "role": 0,
+        "rotation": 0,
+        "count": 32,
+        "cold": false
+      }
+    },
+    {
+      "run": 52203749664,
+      "sha": "daccb4f3ceafa56fd50807937ddbcd3029fdc553",
+      "artifact_id": 18016180035,
+      "digest": "sha256:7ec4e097f5c114c0432d8fb5021331296f186737989c6a2fd54e48e26a95771c",
+      "types": {
+        "gateway_tcp": 518,
+        "dns": 106
+      },
+      "counts": {
+        "abort_receipt": 6,
+        "armed": 1,
+        "clicked": 6,
+        "commit": 5,
+        "prepared": 6,
+        "relay": 12,
+        "sender_status": 6,
+        "shown": 5,
+        "stored": 6,
+        "submit": 6,
+        "warmup": 1
+      },
+      "step_outcome": "failure",
+      "display_ms": [
+        29258,
+        98593,
+        253008,
+        207981,
+        66821
+      ],
+      "gateway_ms": [
+        27828,
+        488,
+        252210,
+        486,
+        66192,
+        487
+      ],
+      "matched_ids": 5,
+      "mailbox_events": 6,
+      "receipt_ms": [],
+      "diagnostic_ack": [
+        38402,
+        210570,
+        302000,
+        235860,
+        124801,
+        null
+      ],
+      "protocol": [
+        [
+          "WEBSOCKET",
+          "WEBSOCKET"
+        ]
+      ],
+      "reopened_both": false,
+      "ip": {
+        "up": {
+          "service_ns": 463629179168,
+          "bytes": {
+            "delivered": 11717,
+            "random": 4042,
+            "blackout": 14227,
+            "cancelled": 550
+          },
+          "packets": 310
+        },
+        "down": {
+          "service_ns": 576382419737,
+          "bytes": {
+            "delivered": 13303,
+            "random": 6205,
+            "blackout": 21736,
+            "overflow": 2346,
+            "cancelled": 2256
+          },
+          "packets": 314
+        }
+      },
+      "assignment": {
+        "profile": "S320",
+        "portal_probe_diagnostic": false,
+        "gateway_chain": "direct_leaf",
+        "phrase_pilot": false,
+        "numeric_diagnostic": false,
+        "seed": 32001,
+        "role": 0,
+        "rotation": 0,
+        "count": 32,
+        "cold": false
+      }
+    },
+    {
+      "run": 52205619669,
+      "sha": "e416cf21932461b08744a1d2e963dcea40b8023c",
+      "artifact_id": 18016185869,
+      "digest": "sha256:35c2ec35cade1d5e5d020f13d64caf421eca1b4e436fd1a39d6018d1705fd5d7",
+      "types": {
+        "gateway_tcp": 234
+      },
+      "counts": {
+        "abort_receipt": 1,
+        "armed": 1,
+        "clicked": 1,
+        "prepared": 1,
+        "relay": 2,
+        "sender_status": 1,
+        "stored": 1,
+        "submit": 1
+      },
+      "step_outcome": "failure",
+      "display_ms": [],
+      "gateway_ms": [
+        null
+      ],
+      "matched_ids": 0,
+      "mailbox_events": 0,
+      "receipt_ms": [],
+      "diagnostic_ack": [
+        null
+      ],
+      "protocol": [],
+      "reopened_both": false,
+      "ip": {
+        "up": {
+          "service_ns": 268181651610,
+          "bytes": {
+            "delivered": 7137,
+            "random": 2833,
+            "blackout": 6474
+          },
+          "packets": 108
+        },
+        "down": {
+          "service_ns": 395266926585,
+          "bytes": {
+            "delivered": 7635,
+            "random": 4134,
+            "blackout": 19061
+          },
+          "packets": 126
+        }
+      },
+      "assignment": {
+        "profile": "S320",
+        "portal_probe_diagnostic": false,
+        "gateway_chain": "direct_leaf",
+        "phrase_pilot": false,
+        "numeric_diagnostic": false,
+        "seed": 32001,
+        "role": 0,
+        "rotation": 0,
+        "count": 2,
+        "cold": true
+      },
+      "gateway_setup_counts_both_clients": {
+        "accepted": 11,
+        "hello": 7,
+        "negotiated": 2,
+        "headers": 2,
+        "extended": 5,
+        "failed": 9
       }
     }
   ]
