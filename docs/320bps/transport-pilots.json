@@ -1270,6 +1270,164 @@
         "headers": 1,
         "ws": 1
       }
+    },
+    {
+      "run": 52218772336,
+      "sha": "bec0ed5a26928d4c41b58ce5d593bdfdf710045e",
+      "artifact_id": 18021735801,
+      "digest": "sha256:8fa93e3079f9506f11d4a333b9b9e6912aaee4bbebb30635776da1aa44f85bcf",
+      "types": {
+        "gateway_tcp": 173
+      },
+      "counts": {
+        "abort_receipt": 1,
+        "armed": 1,
+        "clicked": 1,
+        "prepared": 1,
+        "relay": 2,
+        "sender_status": 1,
+        "stored": 1,
+        "submit": 1
+      },
+      "step_outcome": "failure",
+      "display_ms": [],
+      "gateway_ms": [
+        1424
+      ],
+      "matched_ids": 0,
+      "mailbox_events": 1,
+      "receipt_ms": [],
+      "diagnostic_ack": [
+        null
+      ],
+      "protocol": [],
+      "reopened_both": false,
+      "ip": {
+        "up": {
+          "service_ns": 277204910624,
+          "bytes": {
+            "delivered": 6367,
+            "blackout": 8602,
+            "random": 3344
+          },
+          "packets": 93
+        },
+        "down": {
+          "service_ns": 178865161562,
+          "bytes": {
+            "delivered": 4934,
+            "random": 880,
+            "blackout": 7049
+          },
+          "packets": 80
+        }
+      },
+      "assignment": {
+        "wifi_only": false,
+        "profile": "S320",
+        "portal_probe_diagnostic": false,
+        "gateway_chain": "direct_leaf",
+        "phrase_pilot": false,
+        "numeric_diagnostic": false,
+        "seed": 32001,
+        "role": 1,
+        "rotation": 0,
+        "count": 2,
+        "cold": true
+      },
+      "gateway_setup_counts_both_clients": {
+        "accepted": 9,
+        "hello": 4,
+        "negotiated": 3,
+        "full_retry": 2,
+        "p384": 3,
+        "headers": 2,
+        "ws": 1,
+        "resumed": 1,
+        "other_request": 1,
+        "extended": 2,
+        "failed": 6,
+        "delayed_headers": 1
+      }
+    },
+    {
+      "run": 52219081844,
+      "sha": "505df86cc8c9a4ec63a6d12cb289fd594f7f9381",
+      "artifact_id": 18022075472,
+      "digest": "sha256:7eb5ab2c33251a0e80cd8533f31f0536311aad63383c71b58adf62d64629a45e",
+      "types": {
+        "gateway_tcp": 11400,
+        "other": 2,
+        "dns": 254
+      },
+      "counts": {
+        "abort_receipt": 1,
+        "armed": 1,
+        "clicked": 1,
+        "prepared": 1,
+        "relay": 2,
+        "sender_status": 1,
+        "stored": 1,
+        "submit": 1
+      },
+      "step_outcome": "failure",
+      "display_ms": [],
+      "gateway_ms": [
+        null
+      ],
+      "matched_ids": 0,
+      "mailbox_events": 0,
+      "receipt_ms": [],
+      "diagnostic_ack": [
+        null
+      ],
+      "protocol": [],
+      "reopened_both": false,
+      "ip": {
+        "up": {
+          "service_ns": 436902197722,
+          "bytes": {
+            "delivered": 10919,
+            "blackout": 5268163,
+            "random": 3344
+          },
+          "packets": 11509
+        },
+        "down": {
+          "service_ns": 374123535378,
+          "bytes": {
+            "delivered": 8833,
+            "random": 3773,
+            "blackout": 13819
+          },
+          "packets": 147
+        }
+      },
+      "assignment": {
+        "wifi_only": false,
+        "profile": "S320",
+        "portal_probe_diagnostic": false,
+        "gateway_chain": "direct_leaf",
+        "phrase_pilot": false,
+        "numeric_diagnostic": false,
+        "seed": 32001,
+        "role": 0,
+        "rotation": 0,
+        "count": 2,
+        "cold": true
+      },
+      "gateway_setup_counts_both_clients": {
+        "accepted": 8,
+        "hello": 2,
+        "negotiated": 2,
+        "full_retry": 2,
+        "p384": 2,
+        "headers": 2,
+        "ws": 2,
+        "failed": 5,
+        "extended": 1,
+        "delayed_headers": 1
+      }
     }
   ]
 }

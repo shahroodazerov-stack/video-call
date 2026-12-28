@@ -25,14 +25,14 @@ class RelaySocketFactoryTest {
     }
 
     @Test
-    fun constrainedSetupRequestsRetriesBeforeTlsAndClearsThemOnRecovery() {
+    fun constrainedSetupLeavesRetriesAloneUntilEstablishedTraffic() {
         val changes = mutableListOf<Pair<Boolean, Boolean>>()
         val factory = RelaySocketFactory(SocketFactory.getDefault(), true, segment = {}) { socket, enabled ->
             changes.add(socket.isConnected to enabled)
         }
         ServerSocket(0).use { server ->
             factory.createSocket().use { socket ->
-                assertEquals(listOf(false to true), changes)
+                assertEquals(emptyList<Pair<Boolean, Boolean>>(), changes)
                 socket.connect(java.net.InetSocketAddress("127.0.0.1", server.localPort))
                 server.accept().use {
                     factory.update(true)
@@ -41,7 +41,7 @@ class RelaySocketFactoryTest {
                 }
             }
         }
-        assertEquals(listOf(false to true, true to false), changes)
+        assertEquals(listOf(true to true, true to false), changes)
     }
 
     @Test

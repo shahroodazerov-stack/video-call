@@ -206,6 +206,12 @@ The [controlled comparison](https://github.com/shahroodazerov-stack/video-call/a
 
 [Warm B 52217037102](https://github.com/shahroodazerov-stack/video-call/actions/runs/52217037102) matched six of 32 displays. The slowest observed text took 533.458 s and the slower check-in took 227.902 s. Item seven reached the gateway in 153 ms but timed out before display. The relay reported a heartbeat timeout at 1,318.108 s. A reconnect started at 1,359.733 s, resumed TLS at about 1,581.8 s and reached the gateway WebSocket handler at 1,649.8 s. The first 302-byte downlink packet at that time was randomly lost. Android entered retry at 1,659.736 s. The trial did not reach the final receipt or reopen checks. The next experiment retains bounded per-operation waits and leaves a larger total allowance for the HTTP response.
 
+## Startup traffic
+
+[Cold B 52218772336](https://github.com/shahroodazerov-stack/video-call/actions/runs/52218772336) showed no first-request push marker. The gateway stored item one in 1.424 s. The impaired device did not display it. A delayed handshake completed at 404.9 s but no subsequent HTTP request completed before timeout.
+
+[Cold A 52219081844](https://github.com/shahroodazerov-stack/video-call/actions/runs/52219081844) tested thin-stream retries before connecting. Both upgrades reached the server. No scored mailbox event matched. The trace included 11,400 gateway TCP packets. The uplink offered 250 packets of 288 bytes per second during seconds 46–59, all during a blackout. This is offered traffic, not delivered throughput. The experiment fails the bounded-retry requirement. The cause is not isolated. Remove the pre-connect retry hint and check subsequent traces before considering this resolved.
+
 ## Open
 
 No candidate meets the software gate. Re-run the entire matrix with new holdouts after transport recovery, verify both reopened histories, and retain all cold, backlog, privacy, companion and release evidence.
