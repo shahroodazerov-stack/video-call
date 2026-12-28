@@ -70,6 +70,34 @@ def peak_offered(trace, queue):
     return dict(packets=packets, bytes=volume)
 
 
+def traffic_breakdown(trace, frames, displayed):
+    """Offered IP bytes include drops and retransmissions, even on failed runs."""
+    from collections import defaultdict
+    flows = defaultdict(Counter)
+    seen = set()
+    offered = 0
+    for row in sorted(trace, key=lambda x:x['arrival']):
+        size = row['size']
+        offered += size
+        direction = 'up' if row['token'][0] == 320 else 'down'
+        flow = row.get('flow', 0)
+        stat = flows[f'{direction}/{flow}']
+        stat['offered'] += size
+        stat[row.get('tcp', 'unknown')] += size
+        if row.get('span'):
+            key = (direction, flow, row['span'])
+            if key in seen:
+                stat['repeated_data'] += size
+            seen.add(key)
+    classes = defaultdict(Counter)
+    for row in frames:
+        stat = classes['{session}/{direction}/{kind}'.format(**row)]
+        stat['protobuf_bytes'] += row['protobuf_bytes']
+        stat['frames'] += 1
+    return dict(ip_by_direction_flow=flows, gateway_by_session_direction_kind=classes,
+                offered_ip_bytes=offered, offered_per_display=offered/displayed if displayed else None)
+
+
 def record(root, expected, outcome):
     folder = root/'s320'
     folder.mkdir(exist_ok=True,parents=True)
@@ -86,7 +114,7 @@ def record(root, expected, outcome):
             if e['token'][0]==q:
                 sizes[e['cause']] += e['size']
         totals[direction] = dict(sizes)
-    paths = [folder/name for name in ['ip.jsonl','mailbox.jsonl','setup.jsonl','progress.jsonl','summary.json','duration.ns']]
+    paths = [folder/name for name in ['ip.jsonl','mailbox.jsonl','frames.jsonl','setup.jsonl','progress.jsonl','summary.json','duration.ns']]
     paths.extend([root/'observations.jsonl',root/'builds.sha256'])
     paths.extend(root/(name+'.json') for name in ('sender','gateway_log','recipient','reopened_log'))
     missing = sorted(set(range(expected))-delivered)
@@ -99,6 +127,7 @@ def record(root, expected, outcome):
                   incomplete_latency='infinite' if missing else None, ip_bytes_by_verdict=totals,
                   artifacts={str(p.relative_to(root)):hashlib.sha256(p.read_bytes()).hexdigest()
                              for p in paths if p.is_file()})
+    report['traffic'] = traffic_breakdown(trace, lines(folder/'frames.jsonl'), len(delivered))
     report['peak_offered_one_second'] = {
         'up': peak_offered(trace, 320), 'down': peak_offered(trace, 321)
     }
