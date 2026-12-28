@@ -56,6 +56,8 @@ The [control](https://github.com/shahroodazerov-stack/video-call/actions/runs/52
 
 [Software checks 52251303359](https://github.com/shahroodazerov-stack/video-call/actions/runs/52251303359) passed on ef63fa2. [Calibration 52254379658](https://github.com/shahroodazerov-stack/video-call/actions/runs/52254379658) passed after adding flow and repeated-range ordinals. The speech review and experimental voice delivery workflows are outside the text qualification matrix. In 2eac510 the cold invocation also started forwarding the assigned rotation instead of always passing zero. The current cold B rotation 4 selects the same initial English/Persian pair as rotation 0. Earlier metadata still describes the actual invoked rotation.
 
+[Healthy candidate 52251303246](https://github.com/shahroodazerov-stack/video-call/actions/runs/52251303246) passed on ef63fa2 with the initial WebSocket segment bound, including the handover, group, backup, photo and device stages. This predates the revised outbox concurrency. The [offline speech repeat](offline-android.md#repeat-on-369d60b) also passed with nonzero recognition errors in all four samples.
+
 ## Additional diagnostics
 
 The optional rate-diagnostic request runs two alternating texts on each of Original2G, Severe, Extreme and Experimental with an independent replay of their serialization, propagation, loss and outage settings. This is characterization only. The contact-diagnostic request covers Short and Clean320, each warm and cold. The full mode retains its eleven assignments. The separate healthy regression suite uses an unrestricted link.

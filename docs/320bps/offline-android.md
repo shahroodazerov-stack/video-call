@@ -22,3 +22,7 @@ fa-noise ASR ref=9 words=9 edits=5 cpuMs=1293 wallMs=1346 pssKiB=492750
 Word edit counts use whitespace tokenization and the synthetic reference. English had five edits in 12 words in each variant. Persian had two edits in nine words in quiet and five in nine with noise. The noise variant also changed the synthetic voice. These four samples cannot isolate a noise effect or predict human intelligibility. The transcript must remain editable and require review.
 
 This establishes local operation only. The run did not demonstrate network delivery, audible quality, human understanding, production model installation, battery impact, release licensing or correction through the composer.
+
+## Repeat on 369d60b
+
+[Offline Android 52254014731](https://github.com/shahroodazerov-stack/video-call/actions/runs/52254014731) passed on the disposable API 34 emulator. Word-level edit distance was 5/12 for English quiet, 7/12 for English with the alternate voice and noise, 2/9 for Persian quiet and 4/9 for Persian with the alternate voice and noise. ASR wall times in that order were 1288, 1245, 1212 and 879 ms. The app process reported 428266 to 491242 KiB PSS at sampling. These are samples, not peak model memory. Retain both runs. Recognition varied across repetitions.
