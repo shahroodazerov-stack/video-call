@@ -111,7 +111,7 @@ def bottleneck(phone, seed, output, calibration=False, duration=None):
             q, uid = e['token']
             proc.stdin.write(f"{q} {uid} {int(cause=='delivered')}\n")
             proc.stdin.flush()
-            print(json.dumps(dict(e, cause=cause, verdict=now,traffic=classes.pop((q,uid)))), file=output, flush=True)
+            print(json.dumps(dict(e, cause=cause, verdict=now,**classes.pop((q,uid)))), file=output, flush=True)
 
         # A separate thread keeps ADB observation latency out of packet scheduling.
         import threading
@@ -132,8 +132,10 @@ def bottleneck(phone, seed, output, calibration=False, duration=None):
                             buf += chunk
                             while b'\n' in buf:
                                 line, buf = buf.split(b'\n', 1)
-                                q, uid, size, category = map(int, line.split())
-                                classes[q,uid] = ('other','dns','gateway_tcp','gateway_udp')[category]
+                                q, uid, size, category, flow, kind, span = map(int, line.split())
+                                classes[q,uid] = dict(traffic=('other','dns','gateway_tcp','gateway_udp')[category],
+                                                      flow=flow, span=span,
+                                                      tcp=('unknown','syn','reset','fin','control','data')[kind])
                                 links[q].offer(time.monotonic_ns()-start, size, (q, uid), emit)
                         for link in links.values():
                             link.advance(time.monotonic_ns()-start, emit)

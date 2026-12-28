@@ -41,6 +41,41 @@ static void message(int q, int type, int attr, const void *value, int size) {
     }
 }
 
+/* Ephemeral ordinals for IPv4 gateway TCP on the isolated single-client path.
+ * A repeated range is a diagnostic hint. Resegmentation and port reuse make
+ * this unsuitable for deduplication or for awarding successful delivery. */
+static unsigned int flows[65536], next_flow, next_range;
+static struct {
+    unsigned int flow, queue, sequence, size, ordinal;
+} recent[256];
+
+static void classify_tcp(const unsigned char *tcp, unsigned int bytes, unsigned int queue,
+                         unsigned int *flow, unsigned int *kind, unsigned int *range) {
+    unsigned int hdr = (tcp[12] >> 4) * 4;
+    if (hdr < 20 || bytes < hdr) return;
+    int i = queue == 320 ? 0 : 2;
+    unsigned int port = tcp[i]*256 + tcp[i+1];
+    if (!flows[port]) flows[port] = ++next_flow;
+    *flow = flows[port];
+    if (tcp[13] & 2) { *kind = 1; return; }
+    if (tcp[13] & 4) { *kind = 2; return; }
+    if (tcp[13] & 1) { *kind = 3; return; }
+    if (bytes == hdr) { *kind = 4; return; }
+    *kind = 5;
+    unsigned int seq;
+    memcpy(&seq, tcp + 4, sizeof(seq));
+    unsigned int slot = (ntohl(seq) ^ (*flow * 31u) ^ queue) % 256;
+    if (recent[slot].flow != *flow || recent[slot].queue != queue ||
+        recent[slot].sequence != seq || recent[slot].size != bytes - hdr) {
+        recent[slot].flow = *flow;
+        recent[slot].queue = queue;
+        recent[slot].sequence = seq;
+        recent[slot].size = bytes - hdr;
+        recent[slot].ordinal = ++next_range;
+    }
+    *range = recent[slot].ordinal;
+}
+
 static void packet(void) {
     static unsigned char buf[8192];
     int n = recv(fd, buf, sizeof(buf), 0);
@@ -55,7 +90,7 @@ static void packet(void) {
         if (h->nlmsg_type != ((NFNL_SUBSYS_QUEUE << 8) | NFQNL_MSG_PACKET)) fail("unexpected event");
         struct nfgenmsg *g = NLMSG_DATA(h);
         int left = (int)h->nlmsg_len - NLMSG_LENGTH(sizeof(*g));
-        unsigned int id=0, len=0;
+        unsigned int id=0, len=0, flow=0, kind=0, range=0;
         int found=0, category=0;
         for (unsigned char *p=(void *)(g+1); left >= (int)sizeof(struct nlattr);) {
             struct nlattr *a=(void *)p;
@@ -72,6 +107,8 @@ static void packet(void) {
                         int src=v[off]*256+v[off+1], dst=v[off+2]*256+v[off+3];
                         if (src==53 || dst==53) category=1;
                         else if (src==8443 || dst==8443) category=v[9]==6 ? 2 : 3;
+                        if (category==2 && off+20<=size && off+20<=(int)len && !(v[6]&63) && !v[7])
+                            classify_tcp(v+off,len-off,ntohs(g->res_id),&flow,&kind,&range);
                     }
                 }
                 if (v[0]>>4==6 && size>=40) len=40+v[4]*256+v[5];
@@ -80,7 +117,7 @@ static void packet(void) {
             p+=NLA_ALIGN(a->nla_len);
         }
         if (!found || len<20 || len>1500) fail("invalid IP length or offload");
-        printf("%u %u %u %d\n",ntohs(g->res_id),ntohl(id),len,category);
+        printf("%u %u %u %d %u %u %u\n",ntohs(g->res_id),ntohl(id),len,category,flow,kind,range);
     }
 }
 
