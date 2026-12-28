@@ -68,6 +68,10 @@ The [Go, Rust and Android suite](https://github.com/shahroodazerov-stack/video-c
 
 [Software checks 52259897456](https://github.com/shahroodazerov-stack/video-call/actions/runs/52259897456) passed on 2d4680c, including the device-bound certificate restart tests, timeout policy, and two real session fixtures using an in-memory Nearby transport. Confirmed trust was withdrawn in each fixture. No radio test is claimed. [Voice retry 52258624959](https://github.com/shahroodazerov-stack/video-call/actions/runs/52258624959) found the note metadata at 28.110 s and reopened it at 32.435 s but the HTTP/2 SETTINGS preface failed. No full trace duration or verified playback.
 
+[Warm A 52258679295](https://github.com/shahroodazerov-stack/video-call/actions/runs/52258679295) displayed five messages. The sixth reached the gateway in 519 ms and missed the impaired recipient deadline. Both check-ins exceeded 180 seconds. The packet accounting and denominators are in [flow diagnostics](flow-pilots.json). A same-sized repeat during sync suggests additional downlink cost. The frame observer records lengths, not delivery IDs, so it cannot by itself prove the exact identity of a repeated frame.
+
+[Note 52262489379](https://github.com/shahroodazerov-stack/video-call/actions/runs/52262489379) reopened the attachment row at 31.945 s and failed while establishing TLS at 99.920 s. Delivery of playable audio remains unverified. Full [IP replay totals](note-fc2931f.json) include cancelled packets. [Software checks 52262489439](https://github.com/shahroodazerov-stack/video-call/actions/runs/52262489439) passed for fc2931f with early stall detection, read filtering and the isolated media retry.
+
 ## Additional diagnostics
 
 The optional rate-diagnostic request runs two alternating texts on each of Original2G, Severe, Extreme and Experimental with an independent replay of their serialization, propagation, loss and outage settings. This is characterization only. The contact-diagnostic request covers Short and Clean320, each warm and cold. The full mode retains its eleven assignments. The separate healthy regression suite uses an unrestricted link.
