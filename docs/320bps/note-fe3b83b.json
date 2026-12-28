@@ -1,0 +1,96 @@
+{
+  "layer": "emulator",
+  "run": 52266590315,
+  "artifact": "sha256:574956da8742cb2e5029e854c651beb9b31af0863f68c0a22e0e2e7acd04ab97",
+  "profile": "S320",
+  "seed": 32001,
+  "receiver": "B",
+  "status": "failed",
+  "elapsed_ms": {
+    "send": 0,
+    "queued": 312,
+    "noteMessage": 27652,
+    "replay_failed": 327504
+  },
+  "ip": {
+    "up": {
+      "service_ns": 92267307578,
+      "bytes": {
+        "delivered": 2299,
+        "blackout": 2367,
+        "random": 766,
+        "cancelled": 722
+      },
+      "packets": 45
+    },
+    "down": {
+      "service_ns": 106932978410,
+      "bytes": {
+        "delivered": 3103,
+        "blackout": 4347,
+        "overflow": 949,
+        "random": 347
+      },
+      "packets": 45
+    }
+  },
+  "setup": [
+    {
+      "stage": "accepted",
+      "gateway_ms": 186
+    },
+    {
+      "stage": "hello",
+      "gateway_ms": 195
+    },
+    {
+      "stage": "negotiated",
+      "gateway_ms": 691
+    },
+    {
+      "stage": "resumed",
+      "gateway_ms": 691
+    },
+    {
+      "stage": "p384",
+      "gateway_ms": 691
+    },
+    {
+      "stage": "headers",
+      "gateway_ms": 714
+    },
+    {
+      "stage": "other_request",
+      "gateway_ms": 714
+    },
+    {
+      "stage": "relay_wake",
+      "gateway_ms": 20962
+    },
+    {
+      "stage": "accepted",
+      "gateway_ms": 33015
+    },
+    {
+      "stage": "failed",
+      "gateway_ms": 63016
+    },
+    {
+      "stage": "accepted",
+      "gateway_ms": 68893
+    },
+    {
+      "stage": "hello",
+      "gateway_ms": 95919
+    },
+    {
+      "stage": "extended",
+      "gateway_ms": 98894
+    },
+    {
+      "stage": "failed",
+      "gateway_ms": 308894
+    }
+  ],
+  "result": null
+}
