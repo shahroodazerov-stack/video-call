@@ -122,7 +122,7 @@ object RelayModule {
         )
         // Debug transport comparison. Use one transport throughout, including
         // provisioning, so a previous QUIC session cannot overlap TCP on restart.
-        if (nativeWs) return AetherTransportSocket(null, constrained, clock)
+        if (nativeWs && !BuildConfig.ADAPTIVE_TLS) return AetherTransportSocket(null, constrained, clock)
         val startup = if (preferred is QuinnConnector) GatewayStartup.forOrigin(ordinary, config.apiBaseUrl) else null
         return AetherTransportSocket(
             deferLargeHandshake = preferred is QuinnConnector,

@@ -13,3 +13,9 @@ For a synthetic fixture the preface is `00 0e` followed by ASCII `Bearer fixture
 ## Validation and rollback
 
 Run `cargo test --workspace --locked` in backend-rs and `cargo test --locked --all-features` in native/relay-h3. Tests cover the preface, denial, invalid lengths, malformed input, legacy negotiation and verification errors. Confirm actual use with a direct_tls observation and matched IDs in the emulator artifact. Disable the listener flag to return to WebSocket on the next negotiation. Omit native_ws to remove the debug path entirely. Never pool this comparison with another configuration.
+
+## Startup comparisons
+
+The static native TCP comparison uses a fresh TLS verifier and asks for zero session tickets (RFC 9149). A slow-path listener can honor this because the next process cannot reuse these tickets. Linux thin linear retries are requested on the client only with a positive measured TCP RTT of at least one second and an RTO at least as large. The 896-byte requested MSS is an upper bound for comparing one-segment interactive writes. Neither setting controls the emulator's TCP proxy.
+
+For the adaptive comparison the same debug APK contains both paths. Ordinary startup uses the existing QUIC preference. Passive gateway activity or a slow origin connection can select the constrained connector. Existing proxy policy, token handling and certificate checks still apply. The choice has no input from the workload, device role, schedule or seed. Use the adaptive_tls request flag for restart, backlog or recovery diagnostics. Omitting it restores the previous selection. The conventional TLS connector remains disabled for release. Do not infer a pass from results on different APKs.

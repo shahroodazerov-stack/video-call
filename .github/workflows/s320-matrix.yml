@@ -52,10 +52,12 @@ jobs:
           bash native/relay-h3/build-android.sh "$RUNNER_TEMP/quinn" x86_64
       - name: Build the app and its test
         env:
+          ADAPTIVE_TLS: ${{ steps.plan.outputs.adaptive_tls }}
           TRANSPORT: ${{ steps.plan.outputs.transport }}
           AETHER_NATIVE_WS: ${{ steps.plan.outputs.native_ws }}
         run: |
           flags=()
+          if [[ "$ADAPTIVE_TLS" == true ]]; then flags+=("-Paether.adaptiveTls=true"); fi
           if [[ "$AETHER_NATIVE_WS" == true ]]; then flags+=("-Paether.nativeWs=true"); fi
           if [[ "$TRANSPORT" == quinn ]]; then flags+=("-Paether.h3NativeDir=$RUNNER_TEMP/quinn"); fi
           scripts/gradle_retry.sh "${flags[@]}" :app:assembleDebug :app:assembleDebugAndroidTest
