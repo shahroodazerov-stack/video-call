@@ -26,6 +26,7 @@ class AetherTransportSocket(
     private val fallbackDelayMillis: Long = DEFAULT_FALLBACK_DELAY_MS,
     private val quicPenaltyMillis: Long = DEFAULT_QUIC_PENALTY_MS,
     private val slowFallback: FrameConnector = fallback,
+    private val deferLargeHandshake: Boolean = false,
     private val startupStalled: suspend (Long) -> Boolean = { false },
 ) {
     private val lock = Any()
@@ -40,10 +41,17 @@ class AetherTransportSocket(
         if (!scarce && startupStalled(networkId)) return@supervisorScope slowFallback.connect(bearerToken)
         // Avoid a competing Initial on paths where even a single handshake is expensive.
         if (scarce) {
+            val began = clock.monotonicNanos()
             try {
                 return@supervisorScope tls.connect(bearerToken)
             } catch (error: TransportException) {
                 if (error is TransportUnauthorizedException) throw error
+                // A long failed handshake can leave TCP bytes queued on the path. Give
+                // the relay loop control of backoff before sending a new QUIC flight.
+                // A fast refusal still permits an immediate change of transport.
+                if (deferLargeHandshake && (clock.monotonicNanos() - began) / NANOS_PER_MILLI >= fallbackDelayMillis) {
+                    throw error
+                }
                 return@supervisorScope quic.connect(bearerToken)
             }
         }

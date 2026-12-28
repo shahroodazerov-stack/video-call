@@ -39,6 +39,25 @@ class AetherTransportSocketTest {
     private suspend fun TestScope.connect(socket: AetherTransportSocket) = socket.connect("token", networkId = 1)
 
     @Test
+    fun stalledScarceTlsReturnsToBackoffButFastRefusalCanUseQuic() = runTest {
+        val primary = FakeConnector(TransportKind.HTTP3_STREAM, 1)
+        fun candidate(elapsed: Long): AetherTransportSocket {
+            val tls = object : FrameConnector {
+                override val kind = TransportKind.WEBSOCKET
+                override suspend fun connect(bearerToken: String): FrameConnection {
+                    clock.advanceBy(elapsed)
+                    throw TransportUnavailableException("unavailable")
+                }
+            }
+            return AetherTransportSocket(primary, tls, clock, fallbackDelayMillis = 12_000, deferLargeHandshake = true)
+        }
+        assertThrows<TransportUnavailableException> { candidate(12_000).connect("token", 1, scarce = true) }
+        assertEquals(0, primary.attempts)
+        candidate(50).connect("token", 1, scarce = true).close("done")
+        assertEquals(1, primary.attempts)
+    }
+
+    @Test
     fun sameRunningCallUsesOnlySlowTlsAndDoesNotRetryRejectedCredentials() = runTest {
         val call = Any()
         val guard = GatewayStartup({ listOf(call) })
