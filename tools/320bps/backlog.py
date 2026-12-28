@@ -6,6 +6,7 @@ import time
 from pathlib import Path
 from verify import LIMIT, trace as audit_trace
 from observer import gateway
+from boundary import verify_app
 from paired import APP, PHONES, NS, adb, bottleneck, read, validate, wait_for
 
 
@@ -75,7 +76,8 @@ def run(folder):
             trace = stack.enter_context((folder/'ip.jsonl').open('x'))
             duration = stack.enter_context((folder/'duration.ns').open('x'))
             # Install queues before lifting the outage. Measure from shaper activation.
-            restored,stop = stack.enter_context(bottleneck(a,32001,trace,duration=duration))
+            restored,stop = stack.enter_context(bottleneck(a,32001,trace,duration=duration,
+                                                            counter_path=folder/'boundary.json'))
             stack.enter_context(gateway(folder,restored))
         urgent_late = False
         while len(times)<21:
@@ -100,6 +102,7 @@ def run(folder):
             time.sleep(.25)
     packets = [json.loads(row) for row in (folder/'ip.jsonl').read_bytes().splitlines()]
     audit = audit_trace(packets,32001,int((folder/'duration.ns').read_text()))
+    verify_app(json.loads((folder/'boundary.json').read_bytes()), packets)
     log('healthy_restored')
     try:
         downloaded = wait_for(b,'downloaded',time.monotonic_ns()+600*NS)
@@ -128,6 +131,38 @@ def run(folder):
         raise TimeoutError('backlog or check-in deadline')
 
 
+def verify_deadlines(summary, events):
+    """Check the independent progress file before crediting an impaired drain."""
+    prefix = ['blocked','queued','stopped','restarted','restoring']
+    if [row['event'] for row in events[:5]] != prefix or any(
+            a['elapsed_ms'] > b['elapsed_ms'] for a,b in zip(events,events[1:])):
+        raise ValueError('restart sequence')
+    if events[1]['unique'] != 21 or events[1]['bulk'] is not True:
+        raise ValueError('incomplete offline queue')
+    if events[4]['offline_ms'] != summary['offline_ms'] or summary['offline_ms'] < LIMIT['outage']:
+        raise ValueError('short outage')
+    times = {}
+    restored = False
+    for event in events[5:]:
+        kind = event['event']
+        if kind == 'healthy_restored' and not restored:
+            restored = True
+        elif kind == 'observed':
+            i = event['index']
+            ms = event['latency_ms']
+            if restored or type(i) is not int or i not in range(21) or i in times:
+                raise ValueError('invalid or repeated observation')
+            if type(ms) is not int or not 0 < ms <= LIMIT['urgent' if i == 20 else 'backlog20']:
+                raise ValueError('missed deadline')
+            times[i] = ms
+        elif not restored or kind in ('duplicate','deadline','urgent_timeout','healthy_restored'):
+            raise ValueError('invalid drain event')
+    if not restored or len(times)!=21 or [times[i] for i in range(21)]!=summary['ordinary_ms']+[summary['urgent_ms']]:
+        raise ValueError('unobserved delivery')
+    if summary['media_digest_ok'] is not True or summary['reopened_both'] is not True:
+        raise ValueError('missing media or histories')
+
+
 def check_histories(expected, histories):
     if len(expected)!=21 or len(set(expected))!=21 or len(histories)!=2:
         raise ValueError('missing expected fixture or endpoint')
@@ -151,6 +186,12 @@ if __name__=='__main__':
             check_histories(read(PHONES[0],'expected').split(','),
                             [read(phone,'history').split(',') for phone in PHONES])
             result['reopened_both'] = True
+            if result['status'] == 'diagnostic':
+                events = [json.loads(line) for line in path.with_suffix('.jsonl').read_bytes().splitlines()]
+                verify_deadlines(result, events)
+        except Exception:
+            result['status'] = 'failed'
+            raise
         finally:
             if not result['reopened_both']:
                 result['status'] = 'failed'

@@ -359,14 +359,15 @@ class Incomplete(unittest.TestCase):
         def marker(phone, name):
             return {'bulk':'digest','pending':str(now),'incoming':expected if now>=550*NS else ''}.get(name,'')
         @contextmanager
-        def shape(phone, seed, trace, duration):
+        def shape(phone, seed, trace, duration, counter_path):
+            counter_path.write_text('[]')
             start = now
             yield start,Event()
             print(now-start,file=duration)
         with tempfile.TemporaryDirectory() as tmp, patch.multiple(backlog, validate=lambda:None,
                 offline=lambda phone:nullcontext(), gateway=lambda *args:nullcontext(), read=marker, adb=lambda *args:None, bottleneck=shape,
                 wait_for=lambda phone,key,*args:expected if key=='expected' else 'digest',
-                audit_trace=lambda *args:{}), patch('backlog.time') as clock:
+                audit_trace=lambda *args:{},verify_app=lambda counters,packets:self.assertEqual(counters,[])), patch('backlog.time') as clock:
             clock.monotonic_ns.side_effect = lambda:now
             clock.sleep.side_effect = advance
             folder = Path(tmp)/'s320'
