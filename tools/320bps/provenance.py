@@ -11,6 +11,10 @@ from verify import C, DIGEST, ROOT, require
 
 def profile():
     kind = os.environ.get('S320_KIND','warm')
+    rates = {'original-warm':'Original2G', 'severe-warm':'Severe',
+             'extreme-warm':'Extreme', 'experimental-warm':'Experimental'}
+    if kind in rates:
+        return rates[kind]
     if kind in ('short-warm','short-cold'):
         return 'Short'
     if kind in ('clean-warm','clean-cold'):

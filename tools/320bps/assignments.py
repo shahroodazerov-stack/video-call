@@ -12,6 +12,9 @@ def assignments(mode):
     backlog = [dict(role=0,rotation=0,seed=fixed[0],kind='backlog')]
     if mode == 'recovery-diagnostic':
         return [warm[0],warm[4],*cold,*backlog]
+    if mode == 'rate-diagnostic':
+        return [dict(role=0,rotation=0,seed=fixed[0],kind=kind)
+                for kind in ('original-warm','severe-warm','extreme-warm','experimental-warm')]
     if mode == 'contact-diagnostic':
         return [dict(role=0,rotation=0,seed=fixed[0],kind=kind)
                 for kind in ('short-warm','short-cold','clean-warm','clean-cold')]

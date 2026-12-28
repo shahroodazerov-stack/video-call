@@ -88,11 +88,21 @@ def trace(rows, seed, duration_ns):
 def companion_trace(rows, seed, duration_ns, profile):
     if profile == 'Short':
         return _replay(rows, seed, duration_ns, 315, 15, .25, False)
+    # Independent constants in ns per IP byte and one-way propagation ns.
+    diagnostic = {
+        'Original2G': (60, 45, .25, 250000, 400000000),
+        'Severe': (None, None, .30, 1000000, 750000000),
+        'Extreme': (None, None, .35, 4000000, 1500000000),
+        'Experimental': (None, None, .10, 250000000, 5000000000),
+    }
+    if profile in diagnostic:
+        cycle, online, loss, cost, delay = diagnostic[profile]
+        return _replay(rows, seed, duration_ns, cycle, online, loss, False, cost, delay)
     require(profile == 'Clean320','unknown companion link')
     return _replay(rows, seed, duration_ns, None, None, 0, False)
 
 
-def _replay(rows, seed, duration_ns, cycle, online, loss, require_delivery):
+def _replay(rows, seed, duration_ns, cycle, online, loss, require_delivery, byte_ns=25000000, delay_ns=2500000000):
     import random
     from collections import deque
     result = {}
@@ -122,8 +132,8 @@ def _replay(rows, seed, duration_ns, cycle, online, loss, require_delivery):
                 cause = 'overflow'
             else:
                 start = queue[-1][0] if queue else t
-                end = min(cutoff, start + size * 25000000)
-                due = end + 2500000000
+                end = min(cutoff, start + size * byte_ns)
+                due = end + delay_ns
                 require((start, end, due) == (e['start'], e['end'], e['due']), 'serialization')
                 queue.append((end, size))
                 used += size

@@ -1,6 +1,6 @@
 # S320 software run
 
-**In progress.** The operator changed scope to software only. No physical device gate. Use two separate Android emulators and the real Rust gateway. Zero qualifying runs. The first frozen software matrix failed. Never count a shorter diagnostic as a scored run.
+**In progress.** The operator changed scope to software only. No physical device gate. Use two separate Android emulators and the real Rust gateway. Zero qualifying runs. Both frozen software matrices failed. Never count a shorter diagnostic as a scored run.
 
 - [Baseline](BASELINE.md) on f44409cc0233ac4a90f25edcc29d91a4929e07ea. The GitHub push event filter subsequently found successful Aether CI 52103951204. Pinned paired control workflow run 52143858368 builds that exact base.
 - Frozen contract SHA-256 834095651d62ae2ceffaedcbc403836bd2ecc6a22a4b4ac5fd403be6bb00ed97. Source brief SHA-256 2214515bdab8a2af9b24e7d17492df55911601bec7e9d37ad25e017487559044. Private path and run index stay outside Git.
@@ -49,6 +49,10 @@ The [control](https://github.com/shahroodazerov-stack/video-call/actions/runs/52
 ## Current recovery evidence
 
 [52232164542](backlog-52232164542.json) passed post-restoration attachment digest, history order and exactly-once checks after missing all impaired deadlines. Reproduce with the backlog diagnostic request. [Results](RESULTS.md#recovery-history-and-control-traffic) lists regression builds. The current TCP experiment checks a socket that was still connecting four seconds into startup and only retains the extended setup budget if that same socket connected. Compare the clean and impaired paths. No certification claim.
+
+## Additional diagnostics
+
+The optional rate-diagnostic request runs two alternating texts on each of Original2G, Severe, Extreme and Experimental with an independent replay of their serialization, propagation, loss and outage settings. This is characterization only. The contact-diagnostic request covers Short and Clean320, each warm and cold. The full mode retains its eleven assignments. The separate healthy regression suite uses an unrestricted link.
 
 ## Reproduce
 

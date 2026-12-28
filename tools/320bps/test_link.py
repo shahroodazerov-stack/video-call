@@ -33,6 +33,34 @@ class Scheduler(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     trace(rows,32001,320*NS)
 
+    def test_rate_diagnostics_are_separate(self):
+        import os
+        from unittest.mock import patch
+        from assignments import assignments
+        from provenance import profile
+        from verify import companion_trace, trace
+        modes = assignments('rate-diagnostic')
+        self.assertEqual(len(modes), 4)
+        for assignment, name, millis in zip(modes, ('Original2G','Severe','Extreme','Experimental'),
+                                             (100,400,1600,100000), strict=True):
+            with patch.dict(os.environ, S320_KIND=assignment['kind']):
+                self.assertEqual(profile(), name)
+            events = []
+            def record(event, cause, when):
+                events.append(dict(event,cause=cause,verdict=when))
+            for q, direction in [(320,'up'),(321,'down')]:
+                link = Link(32001,direction,name)
+                link.offer(0,400,(q,1),record)
+                link.advance(link.queue[0]['due'],record)
+            result = companion_trace(events,32001,110*NS,name)
+            for direction in ('up','down'):
+                self.assertEqual(result[direction]['service_ns'], millis*1000000)
+            with self.assertRaises(ValueError):
+                trace(events,32001,110*NS)
+            events[0]['due'] -= 1
+            with self.assertRaises(ValueError):
+                companion_trace(events,32001,110*NS,name)
+
     def test_blackout(self):
         for t in (32, 42, 43, 50):
             self.link.offer(t * NS, 420, t, self.emit)
