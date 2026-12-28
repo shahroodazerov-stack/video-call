@@ -924,6 +924,269 @@
           "packets": 242
         }
       }
+    },
+    {
+      "run": 52272875453,
+      "artifact_id": 18043655304,
+      "digest": "sha256:2dedfb0d5e09c8be707eaf65eebd5b1b83ca7ba82b899ee123eed60c79b2ce52",
+      "sha": "0c75dea9edfc29cc71eb7fa4d9437fa1e5cba163",
+      "types": {
+        "gateway_tcp": 240
+      },
+      "counts": {
+        "abort_receipt": 4,
+        "armed": 1,
+        "clicked": 4,
+        "commit": 3,
+        "prepared": 4,
+        "relay": 8,
+        "sender_status": 4,
+        "shown": 3,
+        "stored": 4,
+        "submit": 4,
+        "warmup": 1
+      },
+      "step_outcome": "failure",
+      "display_ms": [
+        26811,
+        88807,
+        62000
+      ],
+      "gateway_ms": [
+        25855,
+        441,
+        61440,
+        436
+      ],
+      "matched_ids": 3,
+      "mailbox_events": 6,
+      "receipt_ms": [],
+      "diagnostic_ack": [
+        37205,
+        97195,
+        121153,
+        null
+      ],
+      "protocol": [
+        [
+          "WEBSOCKET",
+          "WEBSOCKET"
+        ]
+      ],
+      "reopened_both": false,
+      "assignment": {
+        "cold": false,
+        "count": 32,
+        "gateway_chain": "direct_leaf",
+        "numeric_diagnostic": false,
+        "phrase_pilot": false,
+        "portal_probe_diagnostic": false,
+        "profile": "S320",
+        "receipt_observer": 2,
+        "role": 0,
+        "rotation": 0,
+        "seed": 32001,
+        "speech_review": false,
+        "wifi_only": false
+      },
+      "gateway_setup_counts_both_clients": {
+        "relay_wake": 4,
+        "relay_read_end": 1,
+        "relay_end": 1,
+        "accepted": 3,
+        "failed": 2,
+        "hello": 1,
+        "extended": 1,
+        "negotiated": 1,
+        "full_retry": 1,
+        "p384": 1,
+        "delayed_headers": 1,
+        "headers": 1,
+        "ws": 1
+      },
+      "peak_offered_one_second": {
+        "down": {
+          "bytes": 1169,
+          "packets": 4
+        },
+        "up": {
+          "bytes": 798,
+          "packets": 5
+        }
+      },
+      "assigned_latency": {
+        "A": {
+          "expected": 16,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 2,
+            "unsubmitted": 14
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "A/checkin": {
+          "expected": 4,
+          "median_ms": "infinite",
+          "outcomes": {
+            "unsubmitted": 4
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "A/en": {
+          "expected": 6,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 1,
+            "unsubmitted": 5
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "A/fa": {
+          "expected": 6,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 1,
+            "unsubmitted": 5
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "A/text": {
+          "expected": 12,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 2,
+            "unsubmitted": 10
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "B": {
+          "expected": 16,
+          "median_ms": "infinite",
+          "outcomes": {
+            "no_commit": 1,
+            "shown": 1,
+            "unsubmitted": 14
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "B/checkin": {
+          "expected": 4,
+          "median_ms": "infinite",
+          "outcomes": {
+            "no_commit": 1,
+            "unsubmitted": 3
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "B/en": {
+          "expected": 6,
+          "median_ms": "infinite",
+          "outcomes": {
+            "unsubmitted": 6
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "B/fa": {
+          "expected": 6,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 1,
+            "unsubmitted": 5
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "B/text": {
+          "expected": 12,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 1,
+            "unsubmitted": 11
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "all": {
+          "expected": 32,
+          "median_ms": "infinite",
+          "outcomes": {
+            "no_commit": 1,
+            "shown": 3,
+            "unsubmitted": 28
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "checkin": {
+          "expected": 8,
+          "median_ms": "infinite",
+          "outcomes": {
+            "no_commit": 1,
+            "unsubmitted": 7
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "en": {
+          "expected": 12,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 1,
+            "unsubmitted": 11
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "fa": {
+          "expected": 12,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 2,
+            "unsubmitted": 10
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "text": {
+          "expected": 24,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 3,
+            "unsubmitted": 21
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        }
+      },
+      "ip": {
+        "up": {
+          "service_ns": 307513680640,
+          "bytes": {
+            "delivered": 8892,
+            "blackout": 6847,
+            "random": 1832
+          },
+          "packets": 106
+        },
+        "down": {
+          "service_ns": 371784539403,
+          "bytes": {
+            "delivered": 8524,
+            "random": 2496,
+            "blackout": 15863,
+            "cancelled": 2200
+          },
+          "packets": 134
+        }
+      }
     }
   ]
 }

@@ -354,7 +354,9 @@ class RelayClient(
                 val token = tokens.token(forceRefresh)
                 val begin = clock.monotonicNanos()
                 started = begin
-                socket.connect(token, link.networkId, estimator.scarce(link.networkId)).also {
+                estimator.duringSetup(link.networkId) {
+                    socket.connect(token, link.networkId, estimator.scarce(link.networkId))
+                }.also {
                     val elapsed = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(clock.monotonicNanos() - begin)
                     estimator.recordRelaySetup(link.networkId, elapsed)
                 }

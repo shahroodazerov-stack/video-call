@@ -1,6 +1,7 @@
 package com.aether.core.network.nqe
 
 import com.aether.core.common.time.FakeClock
+import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -59,6 +60,41 @@ class NetworkQualityEstimatorTest {
         assertFalse(nqe.scarce())
         nqe.recordRelaySetup(1, 240_000)
         nqe.onLinkChanged(link(2))
+        assertFalse(nqe.scarce())
+    }
+
+    @Test
+    fun liveSetupSurvivesAnExpiredStallWithoutManufacturingThroughput() = runTest {
+        nqe.onLinkChanged(link())
+        nqe.duringSetup(1) {
+            clock.advanceBy(7_999)
+            assertFalse(nqe.scarce())
+            clock.advanceBy(1)
+            assertTrue(nqe.scarce())
+            clock.advanceBy(240_000)
+            assertTrue(nqe.scarce())
+            assertNull(nqe.relayBitsPerSecond())
+            assertFalse(nqe.scarce(2))
+        }
+        assertFalse(nqe.scarce())
+    }
+
+    @Test
+    fun setupHintClearsOnRouteChangeAndFailure() = runTest {
+        nqe.onLinkChanged(link())
+        val failed = runCatching {
+            nqe.duringSetup(1) {
+                clock.advanceBy(10_000)
+                nqe.onLinkChanged(link(2))
+                assertFalse(nqe.scarce())
+                nqe.duringSetup(2) {
+                    clock.advanceBy(10_000)
+                    assertTrue(nqe.scarce())
+                    error("setup interrupted")
+                }
+            }
+        }
+        assertTrue(failed.exceptionOrNull() is IllegalStateException)
         assertFalse(nqe.scarce())
     }
 

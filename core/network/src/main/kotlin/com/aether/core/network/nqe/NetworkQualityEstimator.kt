@@ -57,6 +57,9 @@ class NetworkQualityEstimator(
     private var lastAckAt: Long? = null
     private var measuredAt: Long? = null
     private var stalledAt: Long? = null
+    private class Setup(val started: Long)
+
+    private var pendingSetup: Setup? = null
     private var setupAt: Long? = null
     private var setupMillis = 0L
     private var slowReplyAt: Long? = null
@@ -88,6 +91,21 @@ class NetworkQualityEstimator(
         if (link.usable && link.networkId == networkId) stalledAt = now()
     }
 
+    /** Scope the live setup hint to one attempt. A slow handshake can outlive the previous stall sample. */
+    internal suspend fun <T> duringSetup(networkId: Long, connect: suspend () -> T): T {
+        val attempt = Setup(now())
+        synchronized(lock) {
+            if (link.usable && link.networkId == networkId) pendingSetup = attempt
+        }
+        try {
+            return connect()
+        } finally {
+            synchronized(lock) {
+                if (pendingSetup === attempt) pendingSetup = null
+            }
+        }
+    }
+
     /** Completed setup is a scheduling hint, never a payload rate or a ping observation. */
     fun recordRelaySetup(networkId: Long, elapsedMillis: Long) = synchronized(lock) {
         if (link.usable && link.networkId == networkId && elapsedMillis >= 0L) {
@@ -103,7 +121,8 @@ class NetworkQualityEstimator(
         val time = now()
         val slow = (relayBitsPerSecond() ?: Double.MAX_VALUE) < SCARCE_BPS
         val delayed = fresh(lastRttAt, time, config.rttStaleMillis) && (rtt.value ?: 0.0) >= LONG_RTT_MS
-        val stalled = fresh(stalledAt, time, config.throughputStaleMillis) || slowReply(time) > 0
+        val connecting = pendingSetup?.let { time - it.started >= SLOW_SETUP_MS } == true
+        val stalled = connecting || fresh(stalledAt, time, config.throughputStaleMillis) || slowReply(time) > 0
         link.usable && link.networkId == networkId && (manual.value || slow || delayed || stalled || recentSetup(time) > 0L)
     }
 
@@ -221,6 +240,7 @@ class NetworkQualityEstimator(
     fun onLinkChanged(snapshot: LinkSnapshot) = synchronized(lock) {
         if (snapshot.networkId != link.networkId || !snapshot.usable) {
             resetAcknowledgements()
+            pendingSetup = null
             setupAt = null
             stalledAt = null
             slowReplyAt = null
