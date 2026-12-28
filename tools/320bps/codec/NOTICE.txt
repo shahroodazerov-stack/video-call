@@ -1,0 +1,24 @@
+Codec 2 speech codec
+
+This experimental build dynamically links libcodec2.so. The JNI adapter
+libaether_note.so uses its public interface. Codec 2 was developed by
+David Rowe and contributors. The codec2.c implementation is copyright
+(C) 2010 David Rowe. Additional file-level notices remain in the source.
+
+The library is provided under the GNU Lesser General Public License
+version 2.1, without warranty. See the accompanying COPYING file.
+
+Upstream revision
+https://github.com/drowe67/codec2/tree/06d4c11e699b0351765f10398abb4f663a984f36
+
+The native build generates a separate rebuild directory with source,
+license, NDK version, checksums, build script and adapter. To rebuild,
+verify SHA256SUMS, unpack codec2.tar.gz, make any desired changes,
+set ANDROID_NDK_HOME to the recorded NDK version and run
+bash relink.sh codec2 /path/to/new-output
+from the rebuild directory on Linux with CMake and Git installed.
+The resulting jniLibs directory contains separate shared objects for
+each ABI. The Aether debug build accepts -Paether.codec2Dir with its
+absolute path. A compatible replacement libcodec2.so may be linked in
+place of the original library. Rebuild and sign the app with your own
+debug key for testing on a separate test profile.

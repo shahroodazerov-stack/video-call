@@ -35,6 +35,15 @@ jobs:
           cp tools/320bps/codec/android/SpeechServices.kt app/src/debug/kotlin/com/aether/app/e2e/
           cp tools/320bps/codec/android/OfflineSpeechTest.kt app/src/androidTest/kotlin/com/aether/app/e2e/
           scripts/gradle_retry.sh -Paether.codec2Dir="$RUNNER_TEMP/native/jniLibs" :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Verify native notices and source materials
+        run: |
+          (cd "$RUNNER_TEMP/native/rebuild" && sha256sum -c SHA256SUMS)
+          bash -n "$RUNNER_TEMP/native/rebuild/relink.sh"
+          grep -q '^for abi in ' "$RUNNER_TEMP/native/rebuild/relink.sh"
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          unzip -p "$apk" assets/third-party/codec2/COPYING | cmp - upstream/COPYING
+          unzip -p "$apk" assets/third-party/codec2/NOTICE.txt | cmp - tools/320bps/codec/NOTICE.txt
+          tar -xOf "$RUNNER_TEMP/native/rebuild/codec2.tar.gz" codec2/src/codec2.c | cmp - upstream/src/codec2.c
       - name: Prepare synthetic clips and pinned offline models
         run: |
           sudo apt-get update -qq
