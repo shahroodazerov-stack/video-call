@@ -134,10 +134,10 @@ impl Bus {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         let key = (user, device);
         let flags = Arc::new(Flags::default());
-        let contact_probes = transport.as_ref().is_some_and(|t| t.contact_probes);
+        let slow_path = transport.as_ref().is_some_and(|t| t.contact_probes);
         let sub = Subscriber { id, transport, tx, flags: flags.clone() };
         self.shard(&key).lock().unwrap_or_else(|e| e.into_inner()).entry(key).or_default().push(sub);
-        Subscription { bus: self.clone(), key, id, flags, rx, contact_probes }
+        Subscription { bus: self.clone(), key, id, flags, rx, slow_path }
     }
 
     /// Number of live subscriptions (tests and metrics).
@@ -151,7 +151,7 @@ impl Bus {
 
 /// A live subscription; unregisters on drop.
 pub struct Subscription {
-    pub(crate) contact_probes: bool,
+    pub(crate) slow_path: bool,
     bus: Arc<Bus>,
     key: Key,
     id: u64,
@@ -250,8 +250,8 @@ mod tests {
         let _same = bus.subscribe_transport(u, 1, handle(4));
         let current = bus.subscribe_transport(u, 1, handle(4));
         let _future = bus.subscribe_transport(u, 1, handle(5));
-        assert!(old.contact_probes);
-        assert!(!legacy.contact_probes);
+        assert!(old.slow_path);
+        assert!(!legacy.slow_path);
         old.retire_older();
         assert_eq!(closed.load(Ordering::Relaxed), 0);
         current.retire_older();

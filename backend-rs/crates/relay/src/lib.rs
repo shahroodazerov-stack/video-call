@@ -192,7 +192,8 @@ impl Relay {
     fn admit(&self, req: &Request) -> Result<(Principal, bus::Subscription), Response> {
         let p = self.authenticate(req)?;
         let transport = req.extensions().get::<aether_core::http::DedicatedRelay>().cloned();
-        let live = self.bus.subscribe_transport(p.user_id, p.device_id, transport);
+        let mut live = self.bus.subscribe_transport(p.user_id, p.device_id, transport);
+        live.slow_path |= req.extensions().get::<aether_core::http::DelayedRelayHandshake>().is_some();
         self.authenticate(req)?;
         Ok((p, live))
     }

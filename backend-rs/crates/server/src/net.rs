@@ -227,6 +227,12 @@ pub async fn serve<H: Handler>(
                 async move {
                     let mut req = req.map(boxed);
                     req.extensions_mut().insert(RemoteAddr(peer));
+                    if limits.delayed_hello
+                        && first_deadline > limits.header_timeout
+                        && req.uri().path() == "/v1/relay/ws"
+                    {
+                        req.extensions_mut().insert(aether_core::http::DelayedRelayHandshake);
+                    }
                     let mut resp = handler.handle(req).await;
                     if let Some(v) = &limits.alt_svc {
                         resp.headers_mut().insert(http::header::ALT_SVC, v.clone());

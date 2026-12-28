@@ -316,6 +316,11 @@ fn form_decode(s: &str) -> Option<Cow<'_, str>> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RemoteAddr(pub std::net::SocketAddr);
 
+/// Set only by the opt-in TCP listener after a measured slow TLS negotiation.
+/// A client header cannot request this additional idle budget.
+#[derive(Clone, Copy)]
+pub struct DelayedRelayHandshake;
+
 /// Local transport handle for a connection explicitly dedicated to a replaceable relay.
 /// The id is assigned by the transport and is never taken from a header.
 #[derive(Clone)]

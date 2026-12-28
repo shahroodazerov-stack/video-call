@@ -30,9 +30,13 @@ object HeartbeatPolicy {
         return maxOf(base, budget.coerceIn(CELLULAR_MILLIS, SURVIVAL_OR_DOZE_MILLIS))
     }
 
-    /** Leave time for queued DATA and a return flight on the same ordered HTTP/3 stream. */
+    /** Leave time for queued DATA and a return flight on the same ordered stream. */
     internal fun streamBudget(normal: Long, protocol: String, constrained: Boolean, visible: Boolean): Long =
-        if (constrained && visible && protocol == "h3") maxOf(normal, 2 * SURVIVAL_OR_DOZE_MILLIS) else normal
+        if (constrained && visible && (protocol == "h3" || protocol == "WEBSOCKET")) {
+            maxOf(normal, 2 * SURVIVAL_OR_DOZE_MILLIS)
+        } else {
+            normal
+        }
 
     private const val SETTLE_ROUND_TRIPS = 4L
 

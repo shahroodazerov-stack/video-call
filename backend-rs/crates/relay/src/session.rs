@@ -153,7 +153,7 @@ pub(crate) struct Session<'a> {
     budget: Bucket,
     /// When this session last heard from the device.
     heard: Instant,
-    contact_probes: bool,
+    slow_path: bool,
     /// When the oldest stored delivery since then was written; `None` while there is nothing to confirm (or the device
     /// was already woken about it).
     unconfirmed: Option<Instant>,
@@ -161,8 +161,8 @@ pub(crate) struct Session<'a> {
     quiet_presence: Option<Instant>,
 }
 
-// An inbound frame can already be in flight at the wake deadline. On a dedicated
-// probe session, avoid reopening optional traffic on the first such frame. A new
+// An inbound frame can already be in flight at the wake deadline. On a slow
+// relay session, avoid reopening optional traffic on the first such frame. A new
 // unanswered delivery restarts the interval, unrelated inbound data never does.
 fn still_quiet(wake: Instant, heard: Instant, now: Instant) -> bool {
     heard <= wake || now.saturating_duration_since(wake) < std::time::Duration::from_secs(120)
@@ -274,7 +274,7 @@ pub(crate) async fn run(relay: &Relay, p: Principal, mut live: Subscription, mut
         scratch: Vec::new(),
         budget,
         heard: Instant::now(),
-        contact_probes: live.contact_probes && relay.liveness.get().is_none(),
+        slow_path: live.slow_path && relay.liveness.get().is_none(),
         unconfirmed: None,
         quiet_presence: None,
     };
@@ -304,7 +304,7 @@ pub(crate) async fn run(relay: &Relay, p: Principal, mut live: Subscription, mut
         if matches!(ev, Event::In(_)) {
             s.heard = Instant::now();
             s.unconfirmed = None;
-            if !s.contact_probes {
+            if !s.slow_path {
                 s.quiet_presence = None;
             }
         }
@@ -413,7 +413,7 @@ impl Session<'_> {
     /// When silence from the device next means something.
     fn deadline(&self) -> Instant {
         let l = self.relay.liveness();
-        let idle = self.heard + relay_idle(l.idle, self.contact_probes);
+        let idle = self.heard + relay_idle(l.idle, self.slow_path);
         self.unconfirmed.map_or(idle, |t| idle.min(t + l.ack_wait))
     }
 
@@ -421,7 +421,7 @@ impl Session<'_> {
     /// unanswered, so the device is woken by push too and the session stays (a slow link may still get there).
     fn silent(&mut self) -> Result<(), End> {
         self.unconfirmed = None;
-        if self.heard.elapsed() >= relay_idle(self.relay.liveness().idle, self.contact_probes) {
+        if self.heard.elapsed() >= relay_idle(self.relay.liveness().idle, self.slow_path) {
             observe_session(b"relay_idle");
             return Err(End::Transport(None, false));
         }
