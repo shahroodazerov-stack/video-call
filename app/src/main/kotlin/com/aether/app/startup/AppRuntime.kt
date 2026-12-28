@@ -19,6 +19,7 @@ import com.aether.core.network.nqe.ConnectivityMonitor
 import com.aether.core.network.nqe.NetworkQualityEstimator
 import com.aether.core.network.relay.AppVisibility
 import com.aether.core.network.relay.RelayClient
+import com.aether.core.network.scheduler.CallActivity
 import com.aether.core.network.scheduler.PriorityFrameScheduler
 import com.aether.core.sync.account.AccountManager
 import com.aether.core.sync.account.AccountState
@@ -74,6 +75,7 @@ class AppRuntime @Inject constructor(
     private val push: Lazy<PushManager>,
     private val notifications: Lazy<NotificationDispatcher>,
     private val calls: Lazy<CallManager>,
+    private val callActivity: CallActivity,
     private val stories: Lazy<StoryRuntime>,
     private val workScheduler: Lazy<SyncWorkScheduler>,
     private val channels: NotificationChannelManager,
@@ -95,10 +97,11 @@ class AppRuntime @Inject constructor(
         estimator.start(scope)
         // A registered session already measures relay replies and idle pongs. A separate
         // health check would open another TLS connection during cold start and recovery.
-        val probeWhileSigningIn = combine(visibility.foreground, accounts.state) { visible, account ->
-            visible && account is AccountState.Unregistered
+        // Calls also need path observations while the relay migrates to a new network.
+        val probeAllowed = combine(visibility.foreground, accounts.state, callActivity.active) { visible, account, calling ->
+            visible && (calling || account is AccountState.Unregistered)
         }
-        ActiveRttProber(estimator, rttProbe, clock).start(scope, probeWhileSigningIn)
+        ActiveRttProber(estimator, rttProbe, clock).start(scope, probeAllowed)
         bandwidth.start(scope)
         scope.launch(dispatchers.io) { keepNotificationChannelsInSync() }
         scope.launch(dispatchers.io) { sweepMediaLeftovers() }

@@ -24,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        revision: [control, candidate]
+        revision: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["control","candidate"]' || '["candidate"]') }}
     name: Healthy two-emulator suite (${{ matrix.revision }})
     runs-on: ubuntu-latest
     timeout-minutes: 75
