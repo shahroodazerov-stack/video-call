@@ -402,8 +402,38 @@ class OutboxProcessor(
     }
 
     private suspend fun claim(): List<OutboxEntity> = withContext(dispatchers.io) {
-        // Bound new sealing work without splitting previously persisted ciphertext on retries.
-        outbox.claim(now(), if (scarce()) 1 else config.batchSize)
+        val time = now()
+        if (!scarce()) return@withContext outbox.claim(time, config.batchSize)
+        // Select and reserve one compatible unit under the same database snapshot.
+        // Never wait for a batch or pull an urgent item into a larger envelope.
+        transaction {
+            val ready = outbox.ready(time, minOf(config.batchSize, CONTACT_ITEMS))
+            val first = ready.firstOrNull() ?: return@transaction emptyList()
+            val count = if (first.kind != OutboxKind.MESSAGE || first.idempotencyKey == outbox.preferredCheckIn(time)) {
+                1
+            } else {
+                contactCount(ready)
+            }
+            outbox.claim(time, count)
+        }
+    }
+
+    private fun contactCount(ready: List<OutboxEntity>): Int {
+        val first = ready.first()
+        if (!config.bursts || first.chatId == null || first.attempts != 0) return 1
+        val contents = mutableListOf<ByteArray>()
+        for (row in ready) {
+            if (row.kind != OutboxKind.MESSAGE || row.chatId != first.chatId || row.attempts != 0) break
+            if (row.nextAttemptAt > row.createdAt) break
+            val payload = decode(row) as? OutboxPayload.Envelope ?: break
+            if (payload.onlyDevice != 0 || payload.senderKeyDistribution != null) break
+            if (payload.deliverAtMillis != 0L || payload.groupId != null || payload.recipients.size != 1) break
+            if (EnvelopeBurst.encodedSize(contents + payload.content) > CONTACT_CONTENT_BYTES) break
+            contents.add(payload.content)
+        }
+        if (contents.size < 2) return 1
+        // Use exactly the existing route, expiry, sync and flag compatibility rules.
+        return units(ready.take(contents.size)).first().members.size
     }
 
     private sealed interface Prepared {
@@ -424,8 +454,8 @@ class OutboxProcessor(
 
     /** One data claim and one receipt at most. A slow reply on either lane must not lock the other. */
     private suspend fun processWithReceipt(batch: List<OutboxEntity>): Int = coroutineScope {
-        if (batch.size != 1 || !scarce()) return@coroutineScope process(batch)
-        var active = batch.single()
+        if (!scarce() || (batch.size > 1 && units(batch).size != 1)) return@coroutineScope process(batch)
+        var active = batch.first()
         var sending = async(start = CoroutineStart.UNDISPATCHED) { process(batch) }
         var completed = 0
         while (!sending.isCompleted && linkUp() && scarce()) {
@@ -716,6 +746,8 @@ class OutboxProcessor(
         const val MAX_IDS_PER_ACK = 1_000
         const val MAX_EXPONENT = 20
         const val MIN_WAIT_MS = 10L
+        const val CONTACT_ITEMS = 4
+        const val CONTACT_CONTENT_BYTES = 512
         const val FAILED_PASS_PAUSE_MS = 5_000L
     }
 }

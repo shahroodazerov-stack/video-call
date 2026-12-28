@@ -145,6 +145,26 @@ class OutboxProcessorTest {
     }
 
     @Test
+    fun scarceBurstsKeepUrgentSeparateAndRespectContentAndCountLimits() = runBlocking {
+        val chat = newChat()
+        scarcePath = true
+        val ids = listOf(10, 10, 10, 10, 300, 300, 12).map { size ->
+            val bundle = fx.outgoing(chat.id, "queued")
+            processor.enqueueMessage(bundle, listOf(Fixtures.PEER), ByteArray(size) { 1 })
+            bundle.message.id
+        }
+        db.outboxDao().preferCheckIn("msg:${ids.last()}", Instant.ofEpochMilli(clock.nowMillis()))
+        assertEquals(7, processor.drain())
+        assertEquals(4, sent.size)
+        assertEquals(ids.last().toByteString(), sent.first().send.id)
+        val grouped = sent[1].send
+        assertEquals(EnvelopeBurst.burstId(ids.take(4)).toByteString(), grouped.id)
+        assertEquals(ids.take(4), EnvelopeBurst.decode(grouped.ciphertext.toByteArray()).map { it.id })
+        assertEquals(ids[4].toByteString(), sent[2].send.id)
+        assertEquals(ids[5].toByteString(), sent[3].send.id)
+    }
+
+    @Test
     fun burstsSplitOnRecipientChange() = runBlocking {
         val chat = newChat()
         val recipients = listOf(Fixtures.PEER, Fixtures.PEER, Fixtures.SELF, Fixtures.PEER)

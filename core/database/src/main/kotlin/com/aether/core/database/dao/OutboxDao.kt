@@ -64,6 +64,9 @@ abstract class OutboxDao {
     @Query("UPDATE outbox SET state = 2, attempts = attempts + 1, updated_at = :at WHERE id IN (:ids) AND state IN (1, 4)")
     protected abstract suspend fun markInFlight(ids: List<Ulid>, at: Instant): Int
 
+    @Query("SELECT value FROM db_meta WHERE `key` = 'outbox.urgent' AND updated_at BETWEEN :now - 3599999 AND :now")
+    abstract suspend fun preferredCheckIn(now: Instant): String?
+
     /** Atomically takes up to [limit] ready entries and marks them IN_FLIGHT. */
     @Transaction
     open suspend fun claim(now: Instant, limit: Int): List<OutboxEntity> {
