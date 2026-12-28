@@ -36,7 +36,7 @@ class OkHttpWebSocketConnector(
             .header("Authorization", "Bearer $bearerToken")
             .header("Sec-WebSocket-Protocol", RelayProtocol.SUBPROTOCOL)
             .build()
-        val sockets = RelaySocketFactory(client.socketFactory)
+        val sockets = RelaySocketFactory(client.socketFactory, constrainedSetup = scarce())
         val connection = WebSocketFrameConnection { sockets.update(scarce()) }
         val listener = connection.listener(
             onOpen = { if (cont.isActive) cont.resume(connection) },

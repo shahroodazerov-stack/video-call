@@ -19,11 +19,15 @@ import javax.net.SocketFactory
  */
 internal class RelaySocketFactory(
     private val delegate: SocketFactory,
+    private val constrainedSetup: Boolean = false,
+    private val segment: (Socket) -> Unit = ::boundSegment,
     private val tune: (Socket, Boolean) -> Unit = ::linearRetries,
 ) : SocketFactory() {
     private val sockets = WeakHashMap<Socket, Boolean>()
 
     private fun track(socket: Socket): Socket = synchronized(sockets) {
+        // Only before connect can the local receive MSS be advertised in the SYN.
+        if (constrainedSetup && !socket.isConnected && !socket.isClosed) segment(socket)
         sockets[socket] = false
         socket
     }
@@ -52,18 +56,27 @@ internal class RelaySocketFactory(
 
 // Linux UAPI <linux/tcp.h>. Android's OsConstants does not expose this optional setting.
 private const val TCP_THIN_LINEAR_TIMEOUTS = 16
+private const val TCP_MAXSEG = 2
+private const val CONSERVATIVE_SEGMENT = 536
 
-private fun linearRetries(socket: Socket, enabled: Boolean) {
+private fun boundSegment(socket: Socket) = setTcpOption(socket, TCP_MAXSEG, CONSERVATIVE_SEGMENT)
+
+private fun linearRetries(socket: Socket, enabled: Boolean) = setTcpOption(socket, TCP_THIN_LINEAR_TIMEOUTS, if (enabled) 1 else 0)
+
+private fun setTcpOption(socket: Socket, option: Int, value: Int) {
     // Older Android releases can share descriptor ownership with the caller.
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
     try {
+        // SocketFactory can return a lazy socket. Reading its buffer size creates the
+        // underlying descriptor without binding, sending a packet or choosing a route.
+        if (!socket.isConnected && socket.receiveBufferSize <= 0) return
         // fromSocket duplicates the descriptor. Closing the duplicate leaves OkHttp's socket open.
         ParcelFileDescriptor.fromSocket(socket)?.use { descriptor ->
-            Os.setsockoptInt(descriptor.fileDescriptor, OsConstants.IPPROTO_TCP, TCP_THIN_LINEAR_TIMEOUTS, if (enabled) 1 else 0)
+            Os.setsockoptInt(descriptor.fileDescriptor, OsConstants.IPPROTO_TCP, option, value)
         }
     } catch (_: ErrnoException) {
-        SafeLogger.d("RelaySocket") { "Kernel declined thin stream hint" }
+        SafeLogger.d("RelaySocket") { "Kernel declined TCP hint" }
     } catch (_: IOException) {
-        SafeLogger.d("RelaySocket") { "Socket unavailable for thin stream hint" }
+        SafeLogger.d("RelaySocket") { "Socket unavailable for TCP hint" }
     }
 }

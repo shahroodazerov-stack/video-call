@@ -13,7 +13,7 @@ env:
 
 jobs:
   two-phones:
-    name: Cold transport with direct private trust anchor
+    name: Cold transport with constrained TCP segments
     runs-on: ubuntu-latest
     timeout-minutes: 100
     steps:

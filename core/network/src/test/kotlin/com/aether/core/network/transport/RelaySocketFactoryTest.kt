@@ -7,6 +7,19 @@ import org.junit.jupiter.api.Test
 
 class RelaySocketFactoryTest {
     @Test
+    fun requestSmallerSegmentsOnlyBeforeAConstrainedConnect() {
+        val changes = mutableListOf<Boolean>()
+        for (constrained in listOf(false, true)) {
+            val factory = RelaySocketFactory(SocketFactory.getDefault(), constrained, segment = { changes.add(it.isConnected) })
+            factory.createSocket().use { socket ->
+                assertEquals(false, socket.isBound)
+                assertEquals(false, socket.isClosed)
+            }
+        }
+        assertEquals(listOf(false), changes)
+    }
+
+    @Test
     fun hintsFollowScarcityOnlyOnOpenSockets() {
         val changes = mutableListOf<Boolean>()
         val factory = RelaySocketFactory(SocketFactory.getDefault()) { _, enabled -> changes.add(enabled) }
