@@ -13,9 +13,9 @@ env:
 
 jobs:
   two-phones:
-    name: Cold B with gateway setup observations
+    name: Warm A full workload diagnostic without OS portal probes
     runs-on: ubuntu-latest
-    timeout-minutes: 100
+    timeout-minutes: 360
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
@@ -66,6 +66,13 @@ jobs:
           for port in 5554 5556; do
             timeout 600 adb -s "emulator-$port" wait-for-device || { cat "$RUNNER_TEMP/emulator-$port.log"; exit 1; }
             timeout 600 bash -c "until [ \"\$(adb -s emulator-$port shell getprop sys.boot_completed | tr -d '\r')\" = 1 ]; do sleep 3; done"
+            # Disposable diagnostic only. Suppress OS portal checks before app provisioning.
+            # All DNS packets, including system traffic, still enter the aggregate shaper.
+            adb -s "emulator-$port" shell settings put global captive_portal_mode 0
+            adb -s "emulator-$port" reboot
+            timeout 600 adb -s "emulator-$port" wait-for-device
+            timeout 600 bash -c "until [ \"\$(adb -s emulator-$port shell getprop sys.boot_completed | tr -d '\\r')\" = 1 ]; do sleep 3; done"
+            test "$(adb -s "emulator-$port" shell settings get global captive_portal_mode | tr -d '\r')" = 0
             for scale in window_animation_scale transition_animation_scale animator_duration_scale; do
               adb -s "emulator-$port" shell settings put global "$scale" 0
             done
@@ -80,8 +87,10 @@ jobs:
       - name: Run
         env:
           S320_DISPOSABLE: "yes"
-          S320_ROLE: "1"
-          S320_COLD: "1"
+          S320_ROLE: "0"
+          S320_COLD: "0"
+          S320_COUNT: "32"
+          S320_PORTAL_DIAGNOSTIC: "1"
           TWO_PHONES_LOGS: ${{ runner.temp }}/two-phones
           LIVEKIT_SERVER: ${{ runner.temp }}/livekit-server
         run: bash scripts/verify_320.sh paired
@@ -90,7 +99,7 @@ jobs:
       - name: Record attempt
         if: always()
         env:
-          EXPECTED: "2"
+          EXPECTED: "32"
           OUTCOME: ${{ job.status }}
         run: python3 tools/320bps/attempt.py "$RUNNER_TEMP/two-phones" "$EXPECTED" "$OUTCOME"
       - name: Upload logs
