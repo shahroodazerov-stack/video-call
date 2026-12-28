@@ -63,7 +63,10 @@ internal class RelaySocketFactory(
 // Linux UAPI <linux/tcp.h>. Android's OsConstants does not expose this optional setting.
 private const val TCP_THIN_LINEAR_TIMEOUTS = 16
 private const val TCP_MAXSEG = 2
-private const val CONSERVATIVE_SEGMENT = 536
+// Allow a typical authenticated upgrade to fit in one segment while bounding
+// serialization of a single lost record below a full Ethernet-sized packet.
+// The kernel still applies the peer MSS and path MTU.
+private const val CONSERVATIVE_SEGMENT = 896
 
 private fun boundSegment(socket: Socket) = setTcpOption(socket, TCP_MAXSEG, CONSERVATIVE_SEGMENT)
 
