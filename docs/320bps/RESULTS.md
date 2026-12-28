@@ -198,6 +198,10 @@ In the [transport ledger](transport-pilots.json), cold A run 52210040597 saw 213
 
 The [controlled comparison](https://github.com/shahroodazerov-stack/video-call/actions/runs/52211673406) passed on the merged base and failed both candidate switch checks. On dc8b53b, active measurements resume for calls, while registered messaging still uses passive timing. The [healthy suite](https://github.com/shahroodazerov-stack/video-call/actions/runs/52214900544) passed including both switches.
 
+## Cold session establishment
+
+[Cold A 52214378221](https://github.com/shahroodazerov-stack/video-call/actions/runs/52214378221) recorded 215 gateway TCP packets with no matching mailbox event. The final handshake completed at 1,104.8 s. [Cold B 52216871183](https://github.com/shahroodazerov-stack/video-call/actions/runs/52216871183) recorded 201 gateway TCP packets and two other packets. Its first item reached the gateway in 491 ms. Across both clients the gateway recorded four completed negotiations including one resumed at 823.5 s. Only the two early connections supplied request headers. Neither assignment displayed the first item by 1,200 s. The [ledger](transport-pilots.json) includes aggregate setup counters. Both runs predate the push withdrawal cache.
+
 ## Open
 
 No candidate meets the software gate. Re-run the entire matrix with new holdouts after transport recovery, verify both reopened histories, and retain all cold, backlog, privacy, companion and release evidence.
