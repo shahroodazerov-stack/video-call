@@ -35,6 +35,7 @@ import kotlin.random.Random
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
@@ -470,32 +471,34 @@ class OutboxProcessor(
     /** One sealing unit: a single row, or a run of rows merged into a burst envelope. `null` payload = corrupt row. */
     private class SealUnit(val members: List<OutboxEntity>, val payload: OutboxPayload?)
 
-    /** One data claim and one receipt at most. A slow reply on either lane must not lock the other. */
+    /** A stalled read update cannot hold a delivery confirmation or interactive text behind its reply. */
     private suspend fun processWithReceipt(batch: List<OutboxEntity>): Int = coroutineScope {
         if (!scarce() || (batch.size > 1 && units(batch).size != 1)) return@coroutineScope process(batch)
-        var active = batch.first()
-        var sending = async(start = CoroutineStart.UNDISPATCHED) { process(batch) }
+        // A null key owns the single ordinary lane. One request per receipt class at most.
+        val active = mutableMapOf<OutboxKind?, Deferred<Int>>()
+        fun launchClaim(rows: List<OutboxEntity>) {
+            val lane = rows.first().takeIf(::isReceipt)?.kind
+            check(lane !in active)
+            active[lane] = async(start = CoroutineStart.UNDISPATCHED) { process(rows) }
+        }
+        launchClaim(batch)
         var completed = 0
-        while (!sending.isCompleted && linkUp() && scarce()) {
-            val companion = claimCompanion(isReceipt(active))
-            if (companion == null) {
-                select<Unit> {
-                    sending.onAwait { }
-                    companionWake.onReceive { }
-                }
+        while (active.isNotEmpty() && linkUp() && scarce()) {
+            val row = if (active.values.any { it.isCompleted }) null else claimCompanion(active.keys)
+            if (row != null) {
+                launchClaim(listOf(row))
             } else {
-                val second = async(start = CoroutineStart.UNDISPATCHED) { process(listOf(companion)) }
-                select<Unit> {
-                    sending.onAwait {
-                        completed += it
-                        active = companion
-                        sending = second
-                    }
-                    second.onAwait { completed += it }
+                val result = select<Pair<OutboxKind?, Int>?> {
+                    active.forEach { (lane, task) -> task.onAwait { lane to it } }
+                    companionWake.onReceive { null }
+                }
+                if (result != null) {
+                    active.remove(result.first)
+                    completed += result.second
                 }
             }
         }
-        sending.await() + completed
+        completed + active.values.sumOf { it.await() }
     }
 
     private fun isReceipt(row: OutboxEntity): Boolean = row.kind in RECEIPT_KINDS
@@ -510,13 +513,13 @@ class OutboxProcessor(
             .firstOrNull { it.priority == first.priority } ?: first
     }
 
-    private suspend fun claimCompanion(receiptActive: Boolean): OutboxEntity? = withContext(dispatchers.io) {
+    private suspend fun claimCompanion(active: Set<OutboxKind?>): OutboxEntity? = withContext(dispatchers.io) {
         val time = now()
-        val row = if (receiptActive) {
-            // Preserve ordinary priority, FIFO and the single reviewed check-in hint.
-            outbox.ready(time, 1).firstOrNull()?.takeUnless(::isReceipt)
-        } else {
-            outbox.firstDueOfKinds(time, RECEIPT_KINDS)?.let { preferredReceipt(it, time) }
+        val ordinary = if (null !in active) outbox.ready(time, 1).firstOrNull()?.takeUnless(::isReceipt) else null
+        val row = ordinary ?: when {
+            OutboxKind.DELIVERY_RECEIPT in active -> null
+            OutboxKind.READ_RECEIPT in active -> outbox.dueOfKind(time, OutboxKind.DELIVERY_RECEIPT, 1).firstOrNull()
+            else -> outbox.firstDueOfKinds(time, RECEIPT_KINDS)?.let { preferredReceipt(it, time) }
         } ?: return@withContext null
         if (outbox.reserveLocal(row.id, row.payload, time) == 0) return@withContext null
         outbox.get(row.id)

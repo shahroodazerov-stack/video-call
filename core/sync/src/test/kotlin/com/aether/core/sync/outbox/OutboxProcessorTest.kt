@@ -572,10 +572,11 @@ class OutboxProcessorTest {
     }
 
     @Test
-    fun textCanLeaveWhileScarceReceiptWaitsForItsAck() = runBlocking {
+    fun deliveryAndTextCanLeaveWhileScarceReadWaitsForItsAck() = runBlocking {
         val sending = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
         val acknowledged = CompletableDeferred<Unit>()
+        val delivered = CompletableDeferred<Unit>()
         val queue = OutboxProcessor(
             transaction = TestTransactions(db),
             outbox = db.outboxDao(),
@@ -586,6 +587,9 @@ class OutboxProcessorTest {
                 if (!frame.hasAck()) {
                     acknowledged.complete(Unit)
                     respond(frame)
+                } else if (frame.ack.kind == AckBatch.Kind.DELIVERED) {
+                    delivered.complete(Unit)
+                    serverFrame { }
                 } else {
                     sending.complete(Unit)
                     release.await()
@@ -601,12 +605,14 @@ class OutboxProcessorTest {
         queue.enqueueReceipt(AckBatch.Kind.READ, chat.id, Ulid.parse(Fixtures.PEER), listOf(fx.ulids.next()))
         val flush = async(Dispatchers.Default) { queue.drain() }
         withTimeout(5_000) { sending.await() }
+        queue.enqueueReceipt(AckBatch.Kind.DELIVERED, chat.id, Ulid.parse(Fixtures.PEER), listOf(fx.ulids.next()))
+        withTimeout(5_000) { delivered.await() }
         val next = fx.outgoing(chat.id, "another")
         queue.enqueueMessage(next, listOf(Fixtures.PEER), "another".toByteArray())
         withTimeout(5_000) { acknowledged.await() }
         assertTrue(!flush.isCompleted)
         release.complete(Unit)
-        assertEquals(2, flush.await())
+        assertEquals(3, flush.await())
         assertEquals(0, db.outboxDao().observePendingCount().first())
     }
 
