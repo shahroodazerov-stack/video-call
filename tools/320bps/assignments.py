@@ -43,15 +43,18 @@ if __name__=='__main__':
     adaptive = request.get('adaptive_tls', False)
     if type(adaptive) is not bool or (adaptive and (not probes or native_ws)):
         raise ValueError('adaptive TLS requires the native contact transport and excludes forced TCP')
-    if adaptive and request.get('mode') not in ('restart-diagnostic', 'backlog-diagnostic', 'recovery-diagnostic', 'warm-diagnostic'):
-        raise ValueError('adaptive comparison requires a warm, restart, backlog or recovery diagnostic')
+    mode = request.get('mode', 'full')
+    if adaptive and mode not in ('restart-diagnostic', 'backlog-diagnostic', 'recovery-diagnostic', 'warm-diagnostic', 'full'):
+        raise ValueError('adaptive TLS requires a warm, restart, backlog, recovery or full matrix')
     print('adaptive_tls='+json.dumps(adaptive))
     records = request.get('records', False)
-    combined = adaptive and request.get('mode') in ('restart-diagnostic', 'backlog-diagnostic', 'recovery-diagnostic')
+    combined = adaptive and mode in ('restart-diagnostic', 'backlog-diagnostic', 'recovery-diagnostic', 'full')
+    if mode == 'full' and adaptive and not records:
+        raise ValueError('integrated adaptive matrix requires ordered records')
     if type(records) is not bool or (records and (not probes or native_ws)):
         raise ValueError('coded records require QUIC with contact probes')
     if records and request.get('mode') != 'warm-diagnostic' and not combined:
-        raise ValueError('restart with coded records requires the adaptive diagnostic build')
+        raise ValueError('restart with coded records requires the adaptive build')
     native_ws = native_ws or adaptive
     print('records='+json.dumps(records))
     print('native_ws='+json.dumps(native_ws))

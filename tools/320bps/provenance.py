@@ -44,7 +44,9 @@ def record():
     request = json.loads((ROOT/'qualification-request.json').read_bytes())
     return dict(candidate=os.environ['GITHUB_SHA'],contract=DIGEST,base=C['base'],binaries=binaries(),
                 transport_build=request.get('transport','default'), contact_probes=request.get('contact_probes',False),
-                records=request.get("records",False),native_ws=request.get('native_ws',False))
+                records=request.get("records",False),native_ws=request.get('native_ws',False),
+                adaptive_tls=request.get('adaptive_tls',False),
+                native_tls_compiled=request.get('adaptive_tls',False) or request.get('native_ws',False))
 
 
 def freeze():
