@@ -202,6 +202,19 @@ Android checks on 2a3ad69 and e6fefa9 failed a new overlap test. Its fixture def
 * 52348713908 missed the entire impaired backlog. 52349531329 displayed the urgent item at 398.901 seconds, missed ordinary delivery and timed out on post-recovery download. Neither qualifies.
 * Changes awaiting paired evidence include bounded merging of compatible ACKs, delivery preference with read aging, independent delivery during a blocked read, and checking for a measured TCP RTT after authentication. Keep debug conventional TLS measurements separate from release evidence.
 
+## Both warm directions completed on the same APK
+
+[Run 52358601611](https://github.com/shahroodazerov-stack/video-call/actions/runs/52358601611) on 55eb298 negotiated aether-relay-rs/1 on both ends. Both assignments matched the app boundary, replayed the IP trace, showed all 32 messages, confirmed all 32 recipient receipts and reopened both histories. The [diagnostic ledger](latest-software.json) lists the archives and SHA-256 digests under paced-warm0 and paced-warm4. Each rotation used one fixed seed. This is a failed diagnostic pair.
+
+| Rotation | Text p95 (s) | Check-in p95 (s) | Worst display (s) | Worst receipt (s) | Result |
+|---|---:|---:|---:|---:|---|
+| 0 | 187.015 | 114.140 | 219.886 | 310.717 | All warm diagnostic checks passed |
+| 4 | 168.887 | 184.221 | 184.221 | 361.839 | Check-in p95 failed |
+
+In rotation 4 the check-in at index 13 was submitted at 1415.000 s. The gateway saw the same mailbox ID at 1230.820 and 1523.389 s, before the new check-in arrived at 1598 s. The earlier submission at 1158 s had a confirmed recipient receipt at 1403.838 s, after the 240 s initial reply window. The subsequent build uses the existing 270 s upper bound on dedicated sends. This changes retry scheduling only. The 180 s check-in and 900 s recipient thresholds remain unchanged.
+
+Other diagnostics on previous builds showed 32 and 4 messages in run 52356215786 and 32 and 20 in 52357689894. Neither pair passed. Restart trials 52352607510, 52353538503, 52358464522 and 52360116652 did not meet the urgent and backlog deadlines. The latter two also missed the post-recovery download deadline. Host and Android checks passed on 7b13aef, 15444df and c34b1a1.
+
 ## Additional diagnostics
 
 The optional rate-diagnostic request runs two alternating texts on each of Original2G, Severe, Extreme and Experimental with an independent replay of their serialization, propagation, loss and outage settings. This is characterization only. The contact-diagnostic request covers Short and Clean320, each warm and cold. The full mode retains its eleven assignments. The separate healthy regression suite uses an unrestricted link.
