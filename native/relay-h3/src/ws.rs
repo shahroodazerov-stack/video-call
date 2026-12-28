@@ -13,14 +13,6 @@ const DIRECT: &[u8] = b"aether-relay/1";
 const FRAME: usize = 256 << 10;
 const PROTOCOL: &str = "aether.relay.v1";
 
-// Use the kernel's bounded linear retry policy for sparse interactive writes
-// only after protocol negotiation. A kernel without this option retains its
-// normal backoff. Never change global settings or the TLS handshake.
-#[cfg(any(target_os = "android", target_os = "linux"))]
-fn thin_stream(socket: &tokio::net::TcpStream) -> std::io::Result<()> {
-    socket2::SockRef::from(socket).set_tcp_thin_linear_timeouts(true)
-}
-
 pub(super) async fn connect(
     addr: SocketAddr,
     url: Uri,
@@ -66,8 +58,8 @@ pub(super) async fn connect(
     }
     bearer.set_sensitive(true);
     if compact {
-        #[cfg(any(target_os = "android", target_os = "linux"))]
-        let _ = thin_stream(stream.get_ref().0);
+        // Keep normal Android TCP backoff. Thin-stream recovery coincided
+        // with repeated same-range sends at kernel tick frequency during outages.
         return direct(stream, bearer.as_bytes(), outbound, listener).await;
     }
     let authority = url.authority().ok_or("authority")?;
@@ -96,8 +88,6 @@ pub(super) async fn connect(
     {
         return Err("missing subprotocol".into());
     }
-    #[cfg(any(target_os = "android", target_os = "linux"))]
-    let _ = thin_stream(ws.get_ref().get_ref().0);
     listener.ready()?;
     loop {
         tokio::select! {
@@ -116,17 +106,6 @@ pub(super) async fn connect(
         }
     }
     Ok(0)
-}
-
-#[cfg(all(test, target_os = "linux"))]
-#[tokio::test]
-async fn kernel_accepts_thin_stream_option_on_established_loopback() {
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let client = tokio::net::TcpStream::connect(listener.local_addr().unwrap())
-        .await
-        .unwrap();
-    let (_peer, _) = listener.accept().await.unwrap();
-    thin_stream(&client).unwrap();
 }
 
 // One bounded preface, then the same uint32 big-endian frames as the H3 relay.

@@ -203,7 +203,7 @@ pub async fn serve<H: Handler>(
             // A WebSocket upgrade detaches the authenticated stream from hyper.
             let (first_deadline, _header_slot) = header_budget(limits.header_timeout, began.elapsed(), &slow_flights);
             if tls.get_ref().1.alpn_protocol() == Some(crate::direct::ALPN) {
-                // Mirror the native client's bounded thin-stream retries. The kernel
+                // Use bounded thin-stream retries on this Linux gateway socket. The kernel
                 // decides per flight. Keep ordinary TLS and HTTP sockets unchanged.
                 #[cfg(target_os = "linux")]
                 let _ = socket2::SockRef::from(tls.get_ref().0).set_tcp_thin_linear_timeouts(true);
