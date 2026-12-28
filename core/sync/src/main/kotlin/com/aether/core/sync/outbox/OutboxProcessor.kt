@@ -113,7 +113,7 @@ class OutboxProcessor(
     private val onDeviceGone: (suspend (DeviceAddress) -> Unit)? = null,
     private val scarce: () -> Boolean = { false },
     private val replyBudget: (Int, Long) -> Long = { _, baseline -> baseline },
-    private val dedicatedQuic: () -> Boolean = { false },
+    private val dedicatedRelay: () -> Boolean = { false },
     private val watchReplies: () -> (() -> Boolean)? = { null },
     /** The relay counted this many devices for a recipient: returns those of them we did not know yet. */
     private val discoverDevices: suspend (userId: String, count: Int) -> List<DeviceAddress> = { _, _ -> emptyList() },
@@ -409,18 +409,20 @@ class OutboxProcessor(
         transaction {
             val ready = outbox.ready(time, minOf(config.batchSize, CONTACT_ITEMS))
             val first = ready.firstOrNull() ?: return@transaction emptyList()
-            val count = if (first.kind != OutboxKind.MESSAGE || first.idempotencyKey == outbox.preferredCheckIn(time)) {
+            val urgent = outbox.preferredCheckIn(time)
+            val count = if (first.kind != OutboxKind.MESSAGE || first.idempotencyKey == urgent) {
                 1
             } else {
-                contactCount(ready)
+                contactCount(ready.takeWhile { it.idempotencyKey != urgent })
             }
             outbox.claim(time, count)
         }
     }
 
     private fun contactContent(first: OutboxEntity, row: OutboxEntity): ByteArray? {
-        if (row.kind != OutboxKind.MESSAGE || row.chatId != first.chatId || row.attempts != 0) return null
-        if (row.nextAttemptAt > row.createdAt) return null
+        if (row.kind != OutboxKind.MESSAGE || row.chatId != first.chatId || row.attempts != first.attempts) return null
+        if (row.attempts == 0 && row.nextAttemptAt > row.createdAt) return null
+        if (row.attempts > 0 && row.lastErrorCode !in setOf(OutboxErrors.IO, OutboxErrors.TIMEOUT)) return null
         val payload = decode(row) as? OutboxPayload.Envelope ?: return null
         return payload.content.takeIf {
             payload.onlyDevice == 0 && payload.senderKeyDistribution == null &&
@@ -430,7 +432,7 @@ class OutboxProcessor(
 
     private fun contactCount(ready: List<OutboxEntity>): Int {
         val first = ready.first()
-        if (!config.bursts || first.chatId == null || first.attempts != 0) return 1
+        if (!config.bursts || first.chatId == null) return 1
         val contents = mutableListOf<ByteArray>()
         for (row in ready) {
             val content = contactContent(first, row) ?: break
@@ -661,7 +663,7 @@ class OutboxProcessor(
         val baseline = retryReplyWindow(config.sendTimeoutMillis, entry.lastErrorCode, entry.attempts)
         val budget = initialReplyWindow(
             replyBudget(frame.serializedSize, baseline),
-            frame.hasSend() && dedicatedQuic(),
+            frame.hasSend() && dedicatedRelay(),
         )
         val progress = if (frame.hasSend()) watchReplies() else null
         val reply = awaitDurableReply(budget, { progress?.invoke() == true && scarce() }) {

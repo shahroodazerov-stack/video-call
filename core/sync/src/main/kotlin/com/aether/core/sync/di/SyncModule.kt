@@ -115,7 +115,10 @@ object OutboxModule {
         },
         scarce = { estimator.scarce() },
         replyBudget = estimator::relayBudgetMillis,
-        dedicatedQuic = { relay.session.value?.connection?.dedicatedQuic == true },
+        dedicatedRelay = {
+            val connection = relay.session.value?.connection
+            connection?.dedicatedQuic == true || connection?.negotiatedProtocol == "aether-relay/1"
+        },
         watchReplies = { relay.session.value?.watchReplies() },
         linkUp = { relay.session.value?.isOpen == true },
         onDeviceGone = { devices.revoke(it.userId, it.deviceId, Instant.ofEpochMilli(clock.nowMillis())) },

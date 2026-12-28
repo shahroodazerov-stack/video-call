@@ -180,6 +180,28 @@ class OutboxProcessorTest {
     }
 
     @Test
+    fun scarceBurstRetriesRetainTheOrderedMemberIds() = runBlocking {
+        val chat = newChat()
+        scarcePath = true
+        val ids = List(4) { index ->
+            val bundle = fx.outgoing(chat.id, "retry $index")
+            processor.enqueueMessage(bundle, listOf(Fixtures.PEER), "retry $index".toByteArray())
+            bundle.message.id
+        }
+        val ok = respond
+        respond = { throw IOException("lost reply") }
+        assertEquals(0, processor.drain())
+        respond = ok
+        clock.advanceBy(10_000)
+        assertEquals(4, processor.drain())
+        assertEquals(2, sent.size)
+        for (frame in sent) {
+            assertEquals(EnvelopeBurst.burstId(ids).toByteString(), frame.send.id)
+            assertEquals(ids, EnvelopeBurst.decode(frame.send.ciphertext.toByteArray()).map { it.id })
+        }
+    }
+
+    @Test
     fun transientFailureRetriesWithTheSameEnvelopeId() = runBlocking {
         val chat = newChat()
         val bundle = fx.outgoing(chat.id, "retry me")

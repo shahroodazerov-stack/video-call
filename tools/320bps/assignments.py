@@ -38,8 +38,8 @@ if __name__=='__main__':
     if type(probes) is not bool or (probes and transport != 'quinn'):
         raise ValueError('contact probes require the native transport')
     native_ws = request.get('native_ws', False)
-    if type(native_ws) is not bool or (native_ws and (transport != 'quinn' or request.get('mode') not in ('restart-diagnostic', 'warm-diagnostic'))):
-        raise ValueError('native TCP comparison requires a warm or restart diagnostic')
+    if type(native_ws) is not bool or (native_ws and (transport != 'quinn' or request.get('mode') not in ('restart-diagnostic', 'warm-diagnostic', 'backlog-diagnostic'))):
+        raise ValueError('native TCP comparison requires a warm, restart or backlog diagnostic')
     records = request.get('records',False)
     if type(records) is not bool or (records and (not probes or native_ws or request.get('mode') != 'warm-diagnostic')):
         raise ValueError('coded records are limited to native warm diagnostics')
