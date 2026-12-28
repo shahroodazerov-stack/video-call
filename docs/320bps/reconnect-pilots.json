@@ -417,6 +417,94 @@
         "relay_idle": 1,
         "relay_end": 1
       }
+    },
+    {
+      "run": 52228804933,
+      "sha": "2f4e260e373441a0e7b54d69ee836bf880cf62e3",
+      "artifact_id": 18024467950,
+      "digest": "sha256:a6658b73f06a39258fc8d13bd8924b4e6e31d87bfb89e96d0603b202f73f8cf6",
+      "types": {
+        "gateway_tcp": 216
+      },
+      "counts": {
+        "abort_receipt": 1,
+        "armed": 1,
+        "clicked": 1,
+        "prepared": 1,
+        "relay": 2,
+        "sender_status": 1,
+        "stored": 1,
+        "submit": 1
+      },
+      "step_outcome": "failure",
+      "display_ms": [],
+      "gateway_ms": [
+        null
+      ],
+      "matched_ids": 0,
+      "mailbox_events": 0,
+      "receipt_ms": [],
+      "diagnostic_ack": [
+        null
+      ],
+      "protocol": [],
+      "reopened_both": false,
+      "ip": {
+        "up": {
+          "service_ns": 279646652824,
+          "bytes": {
+            "delivered": 7507,
+            "blackout": 5984,
+            "random": 1810
+          },
+          "packets": 89
+        },
+        "down": {
+          "service_ns": 443204977454,
+          "bytes": {
+            "delivered": 8148,
+            "random": 3830,
+            "blackout": 25169
+          },
+          "packets": 127
+        }
+      },
+      "assignment": {
+        "wifi_only": false,
+        "profile": "S320",
+        "portal_probe_diagnostic": false,
+        "gateway_chain": "direct_leaf",
+        "phrase_pilot": false,
+        "numeric_diagnostic": false,
+        "seed": 32001,
+        "role": 0,
+        "rotation": 0,
+        "count": 2,
+        "cold": true
+      },
+      "peak_offered_one_second": {
+        "up": {
+          "packets": 3,
+          "bytes": 808
+        },
+        "down": {
+          "packets": 3,
+          "bytes": 921
+        }
+      },
+      "gateway_setup_counts_both_clients": {
+        "accepted": 8,
+        "hello": 5,
+        "negotiated": 3,
+        "full_retry": 2,
+        "p384": 3,
+        "headers": 1,
+        "ws": 1,
+        "extended": 4,
+        "failed": 5,
+        "delayed_headers": 2,
+        "resumed": 1
+      }
     }
   ]
 }

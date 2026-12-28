@@ -30,3 +30,5 @@ An independent due-receipt lookup skips an occupied page of text claims. The dur
 Uploads require the returned PATCH offset to equal the prior offset plus the ciphertext length. A conflict invokes HEAD reconciliation. Only an exact chunk boundary or the end of the object can mark a chunk complete. Repeated session loss and non-progress are bounded. Partial encrypted ranges within a chunk remain unsupported.
 
 On a scarce reattachment, the outbox still expedites immediately. The client waits for the first decrease in pending rows or a maximum of 30 seconds before requesting an explicit cursor page. An empty queue proceeds immediately. The server's live mailbox drain and the Android delivery reader remain active throughout. An unavailable queue count falls back to normal paging.
+
+When the initial TCP handshake input consumes at least a quarter of the configured setup window, the server caps new TLS 1.3 tickets at one for that connection. Disabled tickets stay disabled. Normal TCP and QUIC settings stay unchanged. A slow client can retain one ticket for a future connection. A second concurrent connection may need a full handshake.

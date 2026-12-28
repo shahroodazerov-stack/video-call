@@ -276,6 +276,16 @@ fn observe(stage: &'static [u8]) {
 #[cfg(not(all(feature = "software-observer", target_os = "linux")))]
 fn observe(_: &'static [u8]) {}
 
+/// Limit post-handshake traffic on a slow TCP path. Keep the configured ticket
+/// service and lifetime, and never enable tickets on a listener that disabled them.
+fn flight_config(acceptor: &TlsAcceptor, delayed: bool) -> Arc<rustls::ServerConfig> {
+    let mut config = acceptor.config().clone();
+    if delayed && config.send_tls13_tickets > 1 {
+        Arc::make_mut(&mut config).send_tls13_tickets = 1;
+    }
+    config
+}
+
 async fn handshake(
     acceptor: &TlsAcceptor,
     mut tcp: TcpStream,
@@ -293,7 +303,7 @@ async fn handshake(
     let accepted = timeout_at(deadline, hello).await.ok()?.ok()?;
     observe(b"hello");
     let delayed = start.elapsed() >= timeout / 4;
-    let mut flight = accepted.into_stream(acceptor.config().clone());
+    let mut flight = accepted.into_stream(flight_config(acceptor, delayed));
     match timeout_at(deadline, &mut flight).await {
         Ok(result) => result.ok(),
         Err(_) if delayed => {
@@ -387,6 +397,19 @@ mod tests {
         let stalled = handshake(&acceptor, tcp, Duration::from_millis(100), &pool);
         assert!(tokio::time::timeout(Duration::from_millis(400), stalled).await.unwrap().is_none());
         assert_eq!(pool.available_permits(), 1);
+    }
+
+    #[test]
+    fn delayed_flight_limits_extra_tickets_without_mutating_shared_configuration() {
+        let id = crate::tls::Identity::load(None, None, &[]).unwrap();
+        let mut config = crate::tls::server_config(&id, &[b"http/1.1"]).unwrap();
+        let acceptor = TlsAcceptor::from(config.clone());
+        assert_eq!(flight_config(&acceptor, true).send_tls13_tickets, 1);
+        assert!(Arc::ptr_eq(&flight_config(&acceptor, false), &config));
+        assert_eq!(config.send_tls13_tickets, 2);
+        Arc::make_mut(&mut config).send_tls13_tickets = 0;
+        let disabled = TlsAcceptor::from(config);
+        assert_eq!(flight_config(&disabled, true).send_tls13_tickets, 0);
     }
 
     #[tokio::test]
