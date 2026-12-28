@@ -117,6 +117,29 @@ Each row below is a separate two-emulator debug build on seed 32001. All duratio
 
 The independent Rust observer matched both IDs in 52187846715. Mailbox acceptance came 28,584 ms and 700 ms after the respective Send actions. The second message then took another 89,461 ms to display. In 52188297507 both clients negotiated HTTP/2. The kernel rejected a queue verdict before completion, so the recorded packet prefix cannot establish rate compliance. No HTTP/3 claim follows from this run.
 
+## Second frozen software matrix
+
+[Run 52190434479](https://github.com/shahroodazerov-stack/video-call/actions/runs/52190434479) on e3274f2 failed all eight warm assignments. Of 256 assigned items, 21 were submitted. Thirteen displayed correctly before termination and 243 are missing for acceptance. Nine sender receipt markers were recovered on abort. These are partial observations and do not satisfy the confirmation or reopening gate. One holdout lost its kernel queue. Its trace is invalid. Seven other traces replayed. The [ledger](matrix-e3274f2.json) records null mailbox observations where no matching gateway event was captured. A missing marker alone cannot diagnose packet loss.
+
+| Impaired | Seed | Submitted | Displayed | Display delays in seconds |
+|---|---:|---:|---:|---|
+| A | 32001 | 6 | 5 | 28.700, 100.132, 257.874, 377.301, 68.744 |
+| A | 32002 | 4 | 3 | 24.801, 203.026, 427.162 |
+| A | 32003 | 3 | 2 | 115.256, 69.465 |
+| A | 210502575360407 | 2 | 1 | 36.999 |
+| B | 32001 | 2 | 1 | 20.865 |
+| B | 32002 | 2 | 1 | 25.651 |
+| B | 32003 | 1 | 0 | — |
+| B | 258421906249695 | 1 | 0 | — |
+
+The fourth item of the first assignment was a check-in. It reached the Rust mailbox after 420 ms and displayed after 377,301 ms, beyond the check-in p95 ceiling. The sixth reached the mailbox in 257 ms but had no matching recipient commit by the deadline. In the opposite role, seed 32001 showed the first text, then recorded no matching mailbox observation for the reply.
+
+### Separate companion diagnostics
+
+- [Bilingual pilot](https://github.com/shahroodazerov-stack/video-call/actions/runs/52193172613) on 5596238 showed the English and Persian check-ins in 30.599 and 94.810 seconds. The two sender confirmations took 40.642 and 193.381 seconds. Both histories matched after reopening. The regenerated [kernel calibration](https://github.com/shahroodazerov-stack/video-call/actions/runs/52193172641) had no early packet in the four-packet probe.
+- [Restart diagnostic](https://github.com/shahroodazerov-stack/video-call/actions/runs/52189765139) queued 21 texts including the urgent check-in plus a 300,000-byte upload. The process restarted at 23.575 seconds. The outage lasted 302.374 seconds. All 460 observed packets during recovery were gateway TCP. No expected text appeared by 1,800 seconds and the controller timed out waiting for the downloaded digest after restoring healthy service.
+- [Single-radio diagnostic](https://github.com/shahroodazerov-stack/video-call/actions/runs/52193257628) failed provisioning before the workload. See the [redacted companion measurements](companions-e3274f2.json). None of these observations fills a missing matrix slot.
+
 ## Open
 
 No candidate meets the software gate. Re-run the entire matrix with new holdouts after transport recovery, verify both reopened histories, and retain all cold, backlog, privacy, companion and release evidence.

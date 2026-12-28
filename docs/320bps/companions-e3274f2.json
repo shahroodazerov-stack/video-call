@@ -1,0 +1,212 @@
+{
+  "scope": "Separate diagnostics on different revisions, excluded from matrix scores",
+  "checkin": {
+    "run": 52193172613,
+    "sha": "5596238a833c51e9c575ab8fd160347e2030942c",
+    "artifact_id": 18010172346,
+    "digest": "sha256:7cdcd1546fa1284d461f29c9353d7bff7e1ef4e307f99d689ff0824ccbe4c61b",
+    "types": {
+      "gateway_tcp": 123
+    },
+    "counts": {
+      "armed": 1,
+      "clicked": 2,
+      "commit": 2,
+      "confirmed": 2,
+      "pending": 4,
+      "prepared": 2,
+      "receipt_path": 4,
+      "relay": 4,
+      "sender_status": 2,
+      "shown": 2,
+      "stored": 2,
+      "submit": 2,
+      "warmup": 1
+    },
+    "step_outcome": "success",
+    "display_ms": [
+      30599,
+      94810
+    ],
+    "gateway_ms": [
+      29722,
+      417
+    ],
+    "matched_ids": 2,
+    "mailbox_events": 2,
+    "receipt_ms": [
+      40642,
+      193381
+    ],
+    "diagnostic_ack": [],
+    "protocol": [
+      [
+        "WEBSOCKET",
+        "WEBSOCKET"
+      ]
+    ],
+    "reopened_both": true,
+    "ip": {
+      "up": {
+        "service_ns": 105174587624,
+        "bytes": {
+          "delivered": 2908,
+          "random": 716,
+          "blackout": 2249,
+          "cancelled": 60
+        },
+        "packets": 48
+      },
+      "down": {
+        "service_ns": 162354288984,
+        "bytes": {
+          "delivered": 4141,
+          "random": 222,
+          "blackout": 11952,
+          "overflow": 1188,
+          "cancelled": 307
+        },
+        "packets": 75
+      }
+    }
+  },
+  "calibration": {
+    "run": 52193172641,
+    "service_ms": [
+      10000,
+      30000
+    ],
+    "late_ns": [
+      3562896,
+      1395530,
+      4250600,
+      2033537
+    ]
+  },
+  "backlog": {
+    "run": 52189765139,
+    "error": "TimeoutError: downloaded",
+    "records": {
+      "18010816592": {
+        "name": "s320-backlog-0-1",
+        "digest": "sha256:3c06e4f467424fb3e4132418314c034274c9e9eef7191408d23b7768b89e1c5e",
+        "provenance": {
+          "base": "f44409cc0233ac4a90f25edcc29d91a4929e07ea",
+          "binaries": {
+            "adapter": {
+              "sha256": "4bfe770b1aae2c4654db8dbc04c66a9df9c657bdbee73025ce693cf2deb96999"
+            },
+            "apk": {
+              "sha256": "7183b7d32b0ffe8947bf79dcc90df29d03bd9246f83070507e5b17b980391fa2"
+            },
+            "gateway": {
+              "sha256": "b9afd616ef5fe04f4da680635600bafca2654eee9fb7252b7c788203e25c6d59"
+            },
+            "harness": {
+              "sha256": "d2917246d70131c3f93a31a23a11c08de70690aa58edf280821b8e078c4a9c26"
+            }
+          },
+          "candidate": "5b2764b8b585d46cce3662848a5940d77284aa25",
+          "contract": "834095651d62ae2ceffaedcbc403836bd2ecc6a22a4b4ac5fd403be6bb00ed97",
+          "draw_ms": 1798415675708,
+          "endpoints": [
+            "emulator",
+            "emulator"
+          ],
+          "id": "52189765139-1-backlog-0",
+          "profile": "S320",
+          "seed": 32001
+        },
+        "duration_ns": 1800246602130,
+        "items": [],
+        "backlog": [
+          {
+            "event": "blocked",
+            "elapsed_ms": 0
+          },
+          {
+            "event": "queued",
+            "elapsed_ms": 9526,
+            "unique": 21,
+            "bulk": true
+          },
+          {
+            "event": "stopped",
+            "elapsed_ms": 14603
+          },
+          {
+            "event": "restarted",
+            "elapsed_ms": 23575
+          },
+          {
+            "event": "restoring",
+            "elapsed_ms": 302375,
+            "offline_ms": 302374
+          },
+          {
+            "event": "urgent_timeout",
+            "elapsed_ms": 542855
+          },
+          {
+            "event": "deadline",
+            "elapsed_ms": 2102846,
+            "missing": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20
+            ]
+          },
+          {
+            "event": "healthy_restored",
+            "elapsed_ms": 2102982
+          }
+        ],
+        "traffic": {
+          "gateway_tcp": 460
+        },
+        "audit": {
+          "up": {
+            "service_ns": 345558091962,
+            "bytes": {
+              "delivered": 10092,
+              "blackout": 6877,
+              "random": 2644
+            },
+            "packets": 231
+          },
+          "down": {
+            "service_ns": 241380259035,
+            "bytes": {
+              "delivered": 6369,
+              "random": 2405,
+              "blackout": 3410
+            },
+            "packets": 229
+          }
+        }
+      }
+    }
+  },
+  "cellular_only": {
+    "run": 52193257628,
+    "error": "Both sign-up code requests failed before impairment"
+  }
+}

@@ -36,6 +36,8 @@ The gateway regression job [52190042536](https://github.com/shahroodazerov-stack
 
 The [second full matrix](https://github.com/shahroodazerov-stack/video-call/actions/runs/52190434479) is pinned to e3274f2b5fa1592e9f8ac8e322d6ac8a021c9b7e. The [isolated backlog diagnostic](https://github.com/shahroodazerov-stack/video-call/actions/runs/52189765139) uses a different revision. Later tus offset validation, due receipt lookup and measured reply budgets require a new candidate before qualification.
 
+The second matrix failed all eight warm assignments. The [ledger](matrix-e3274f2.json) preserves the assignment and partial mailbox measurements. A separate bilingual pilot passed. The isolated backlog retry recorded no matching display within the deadline. In [regressions 52190042536](https://github.com/shahroodazerov-stack/video-call/actions/runs/52190042536), Android, Go and Rust passed at 2382bcb. The later [module checks](https://github.com/shahroodazerov-stack/video-call/actions/runs/52191045320) passed at ddc3842. Neither result covers subsequent revisions.
+
 ## Reproduce
 
 Use `bash scripts/verify_320.sh quick` for host checks. For a new matrix, set the parent in `tools/320bps/qualification-request.json` to the exact current branch tip and commit that request on the candidate. Each worker checks the build hashes before drawing seeds. Never combine assignments from different revisions. The software workflow requires disposable emulators and a private test gateway. No deployment or merge is part of these tests.
