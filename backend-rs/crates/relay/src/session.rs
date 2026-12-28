@@ -269,6 +269,7 @@ pub(crate) async fn run(relay: &Relay, p: Principal, mut live: Subscription, mut
         unconfirmed: None,
         quiet_presence: false,
     };
+    let mut first_frame = true;
     let mut catchup = Some(Catchup { after: 0, sent: 0 });
     let end = loop {
         if *stop.borrow() {
@@ -303,7 +304,14 @@ pub(crate) async fn run(relay: &Relay, p: Principal, mut live: Subscription, mut
             Event::Stop => Err(Box::pin(s.restarting(&mut conn)).await),
             Event::Live(None) => Err(End::Transport(None, false)),
             Event::Silent => s.silent(),
-            Event::In(Inbound::Frame(raw)) => Box::pin(s.on_frame(&mut conn, &raw)).await.map_err(End::from),
+            Event::In(Inbound::Frame(raw)) => {
+                let result = Box::pin(s.on_frame(&mut conn, &raw)).await.map_err(End::from);
+                if first_frame && result.is_ok() && !live.revoked() {
+                    first_frame = false;
+                    live.retire_older();
+                }
+                result
+            }
             Event::In(Inbound::Ping(p)) => Box::pin(s.pong(&mut conn, &p)).await.map_err(End::from),
             Event::In(Inbound::End(reply)) => {
                 observe_session(b"relay_read_end");

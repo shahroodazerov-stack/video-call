@@ -191,7 +191,8 @@ impl Relay {
     /// registration that replaced the device in between either fails that check or finds the session to revoke.
     fn admit(&self, req: &Request) -> Result<(Principal, bus::Subscription), Response> {
         let p = self.authenticate(req)?;
-        let live = self.bus.subscribe(p.user_id, p.device_id);
+        let transport = req.extensions().get::<aether_core::http::DedicatedRelay>().cloned();
+        let live = self.bus.subscribe_transport(p.user_id, p.device_id, transport);
         self.authenticate(req)?;
         Ok((p, live))
     }

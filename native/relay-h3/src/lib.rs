@@ -103,6 +103,7 @@ async fn relay(
     let _driver =
         tokio::spawn(async move { std::future::poll_fn(|cx| driver.poll_close(cx)).await });
     let req = Request::post(url)
+        .header("aether-relay-mode", "dedicated-v1")
         .header(header::CONTENT_TYPE, "application/vnd.aether.frames")
         .header(header::AUTHORIZATION, authorization)
         .body(())?;
@@ -344,6 +345,7 @@ mod tests {
                     };
                     let (req, mut s) = req.resolve_request().await.unwrap();
                     assert_eq!(req.method(), http::Method::POST);
+                    assert_eq!(req.headers()["aether-relay-mode"], "dedicated-v1");
                     assert_eq!(req.headers()[header::AUTHORIZATION], "Bearer fixture");
                     sent.send(()).await.unwrap();
                     s.send_response(http::Response::new(())).await.unwrap();

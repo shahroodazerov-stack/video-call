@@ -316,6 +316,14 @@ fn form_decode(s: &str) -> Option<Cow<'_, str>> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RemoteAddr(pub std::net::SocketAddr);
 
+/// Local transport handle for a connection explicitly dedicated to a replaceable relay.
+/// The id is assigned by the transport and is never taken from a header.
+#[derive(Clone)]
+pub struct DedicatedRelay {
+    pub id: usize,
+    pub retire: std::sync::Arc<dyn Fn() + Send + Sync>,
+}
+
 /// The unit per-network limits count: the IPv4 address (also when IPv4-mapped) or the IPv6 /64 (one subscriber's
 /// prefix). `None` for loopback, which a co-located proxy or load test shares and limits therefore exempt.
 pub fn network_key(ip: std::net::IpAddr) -> Option<[u8; 9]> {
