@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Test
 
 class RelaySocketFactoryTest {
     @Test
-    fun requestSmallerSegmentsOnlyBeforeAConstrainedConnect() {
+    fun requestSegmentsOnlyBeforeConnectingEitherRelayRoute() {
         val changes = mutableListOf<Boolean>()
         for (constrained in listOf(false, true)) {
             val factory = RelaySocketFactory(
@@ -21,7 +21,7 @@ class RelaySocketFactoryTest {
                 assertEquals(false, socket.isClosed)
             }
         }
-        assertEquals(listOf(false), changes)
+        assertEquals(listOf(false, false), changes)
     }
 
     @Test

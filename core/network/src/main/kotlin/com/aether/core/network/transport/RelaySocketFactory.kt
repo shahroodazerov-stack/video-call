@@ -19,15 +19,15 @@ import javax.net.SocketFactory
  */
 internal class RelaySocketFactory(
     private val delegate: SocketFactory,
-    private val constrainedSetup: Boolean = false,
-    private val segment: (Socket) -> Unit = ::boundSegment,
+    constrainedSetup: Boolean = false,
+    private val segment: (Socket) -> Unit = if (constrainedSetup) ::boundSegment else ::interactiveSegment,
     private val tune: (Socket, Boolean) -> Unit = ::linearRetries,
 ) : SocketFactory() {
     private val sockets = WeakHashMap<Socket, Boolean>()
 
     private fun track(socket: Socket): Socket = synchronized(sockets) {
         // Only before connect can the local receive MSS be advertised in the SYN.
-        if (constrainedSetup && !socket.isConnected && !socket.isClosed) segment(socket)
+        if (!socket.isConnected && !socket.isClosed) segment(socket)
         sockets[socket] = false
         socket
     }
@@ -66,6 +66,12 @@ private const val TCP_MAXSEG = 2
 // serialization of a single lost record below a full Ethernet-sized packet.
 // The kernel still applies the peer MSS and path MTU.
 private const val CONSERVATIVE_SEGMENT = 896
+
+// Initial WebSocket connections may outlive the original healthy path. Limit
+// the size of one TCP retransmission on this interactive transport only.
+private const val INTERACTIVE_SEGMENT = 536
+
+private fun interactiveSegment(socket: Socket) = setTcpOption(socket, TCP_MAXSEG, INTERACTIVE_SEGMENT)
 
 private fun boundSegment(socket: Socket) = setTcpOption(socket, TCP_MAXSEG, CONSERVATIVE_SEGMENT)
 

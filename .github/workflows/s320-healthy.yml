@@ -1,4 +1,4 @@
-name: S320 healthy candidate regression
+name: S320 healthy candidate regression with bounded relay segments
 
 # Two installs of the app on two emulators against the Rust gateway: texting with ticks, calls both ways, messages and
 # calls that arrive while the app is not running, and moving to a new phone with a backup (scripts/run_two_phones.sh).
