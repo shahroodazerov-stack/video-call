@@ -2,7 +2,7 @@ name: S320 emulator link calibration
 on:
   push:
     branches: [feature/aether-320bps]
-    paths: ['.github/workflows/s320-calibrate.yml', 'tools/320bps/check_route.py']
+    paths: ['.github/workflows/s320-calibrate.yml', 'tools/320bps/check_route.py', 'tools/320bps/paired.py', 'tools/320bps/queue.c']
   workflow_dispatch:
 permissions:
   contents: read

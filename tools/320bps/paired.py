@@ -69,9 +69,11 @@ def bottleneck(phone, seed, output, calibration=False, duration=None):
     try:
         if proc.stdout.readline().strip() != 'READY':
             raise RuntimeError('NFQUEUE unavailable, refusing unshaped run')
+        # Keep Android's normal filter chains downstream of the measurement hook.
+        # A queue verdict resumes at the next hook rather than the next iptables rule.
         def queue(tool, chain, match, number):
             rule = [chain, *match, '-j', 'NFQUEUE', '--queue-num', str(number)]
-            adb(phone, 'shell', tool, '-I', *rule)
+            adb(phone, 'shell', tool, '-t', 'mangle', '-I', *rule)
             rules.append((tool, rule))
 
         if calibration:
@@ -90,7 +92,7 @@ def bottleneck(phone, seed, output, calibration=False, duration=None):
                     # disabled must never be admitted as a scored WAN run.
                     for proto in ('tcp','udp'):
                         rule = ['INPUT','-p',proto,'--sport','53','-j','DROP']
-                        adb(phone,'shell',tool,'-I',*rule)
+                        adb(phone,'shell',tool,'-t','mangle','-I',*rule)
                         rules.append((tool,rule))
                     continue
                 for protocol in ('tcp','udp'):
@@ -99,7 +101,6 @@ def bottleneck(phone, seed, output, calibration=False, duration=None):
             # Include kernel-generated control packets that can lose UID attribution after close.
             queue('iptables','OUTPUT',['-d','10.0.2.2'],320)
             queue('iptables','INPUT',['-s','10.0.2.2'],321)
-            # NF_ACCEPT resumes at the next hook, not at the next rule in this table.
         start = time.monotonic_ns()
         profile = 'Clean320' if calibration else 'S320'
         links = {320: Link(seed, 'up', profile), 321: Link(seed, 'down', profile)}
@@ -156,10 +157,11 @@ def bottleneck(phone, seed, output, calibration=False, duration=None):
     finally:
         for tool, rule in reversed(rules):
             try:
-                adb(phone, 'shell', tool, '-D', *rule)
+                adb(phone, 'shell', tool, '-t', 'mangle', '-D', *rule)
             except subprocess.SubprocessError:
                 print('rule cleanup failed, discard emulator', file=sys.stderr)
-        proc.stdin.close()
+        with contextlib.suppress(BrokenPipeError):
+            proc.stdin.close()
         try:
             proc.wait(5)
         except subprocess.TimeoutExpired:
