@@ -193,6 +193,23 @@ class RelayClientTest {
     }
 
     @Test
+    fun periodicFetchOnlyYieldsToBusyForegroundSessions() = runTest {
+        val gateway = ScriptedGateway(backgroundScope)
+        val visible = MutableStateFlow(true)
+        val relay = client(gateway, FakeConnectivity(FakeConnectivity.wifi(1)), foreground = visible)
+        assertTrue(!relay.deferPeriodicFetch())
+        relay.start(backgroundScope)
+        val live = requireNotNull(relay.session.first { it != null })
+        gateway.swallow = true
+        val request = live.dispatch(sendFrame(1))
+        advanceTimeBy(8_001)
+        assertTrue(relay.deferPeriodicFetch())
+        visible.value = false
+        assertTrue(!relay.deferPeriodicFetch())
+        request.cancel()
+    }
+
+    @Test
     fun foregroundWorkerDoesNotRaceAnOutstandingHeartbeat() = runTest {
         val gateway = ScriptedGateway(backgroundScope)
         val relay = client(gateway, FakeConnectivity(FakeConnectivity.wifi(1)), foreground = MutableStateFlow(true))

@@ -246,6 +246,14 @@ class RelayClient(
         wake.trySend(Unit)
     }
 
+    /** Only periodic polling can yield. Push, reattachment and manual sync still run immediately. */
+    fun deferPeriodicFetch(): Boolean {
+        val live = session.value ?: return false
+        if (!foreground.value || !live.isOpen) return false
+        return live.awaitingReplyFor(PENDING_STALL_MS) ||
+            (estimator.scarce() && live.recentlyReceived(FOREGROUND_ACTIVITY_MS))
+    }
+
     private suspend fun answers(live: RelaySession, timeoutMillis: Long): Boolean {
         val ping = ClientFrame.newBuilder().setPing(Ping.newBuilder().setClientTs(clock.nowMillis())).build()
         return withTimeoutOrNull(timeoutMillis) {
