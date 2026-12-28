@@ -3,6 +3,7 @@ package com.aether.core.media.transfer.download
 import java.net.SocketTimeoutException
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertThrows
@@ -40,6 +41,8 @@ class SmallDownloadTest {
     fun retryBudgetsAreLocal() {
         val client = OkHttpClient()
         val retry = client.slowDownload()
+        assertEquals(listOf(Protocol.HTTP_1_1), retry.protocols)
+        assertEquals(listOf(Protocol.HTTP_2, Protocol.HTTP_1_1), client.protocols)
         assertEquals(90_000, retry.connectTimeoutMillis)
         assertEquals(240_000, retry.readTimeoutMillis)
         assertEquals(480_000, retry.callTimeoutMillis)

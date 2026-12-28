@@ -6,6 +6,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
 
 private const val SMALL_OBJECT_BYTES = 1_024L
 private const val RETRY_PAUSE_MS = 2_000L
@@ -29,6 +30,11 @@ internal suspend fun retrySmallDownload(
 
 // Each client retains its own origin, trust configuration, credentials policy and connection pool.
 internal fun OkHttpClient.slowDownload(): OkHttpClient = newBuilder()
+    .apply {
+        // A new H2 connection requires a SETTINGS exchange and idle ping
+        // responses. Avoid those on this single-object recovery request only.
+        if (Protocol.HTTP_1_1 in this@slowDownload.protocols) protocols(listOf(Protocol.HTTP_1_1))
+    }
     .connectTimeout(CONNECT_SECONDS, TimeUnit.SECONDS)
     .readTimeout(READ_SECONDS, TimeUnit.SECONDS)
     .writeTimeout(CONNECT_SECONDS, TimeUnit.SECONDS)
