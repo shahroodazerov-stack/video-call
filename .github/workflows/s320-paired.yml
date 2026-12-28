@@ -13,9 +13,9 @@ env:
 
 jobs:
   two-phones:
-    name: Cold B on production TLS defaults and extended header admission
+    name: Warm B without duplicate foreground worker probes
     runs-on: ubuntu-latest
-    timeout-minutes: 100
+    timeout-minutes: 360
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
@@ -81,9 +81,9 @@ jobs:
         env:
           S320_DISPOSABLE: "yes"
           S320_ROLE: "1"
-          S320_COLD: "1"
-          S320_COUNT: "2"
-          S320_ROTATION: "0"
+          S320_COLD: "0"
+          S320_COUNT: "32"
+          S320_ROTATION: "4"
           TWO_PHONES_LOGS: ${{ runner.temp }}/two-phones
           LIVEKIT_SERVER: ${{ runner.temp }}/livekit-server
         run: bash scripts/verify_320.sh paired
@@ -92,7 +92,7 @@ jobs:
       - name: Record attempt
         if: always()
         env:
-          EXPECTED: "2"
+          EXPECTED: "32"
           OUTCOME: ${{ job.status }}
         run: python3 tools/320bps/attempt.py "$RUNNER_TEMP/two-phones" "$EXPECTED" "$OUTCOME"
       - name: Upload logs

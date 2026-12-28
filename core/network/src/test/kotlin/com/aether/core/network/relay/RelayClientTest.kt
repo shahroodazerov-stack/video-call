@@ -193,6 +193,27 @@ class RelayClientTest {
     }
 
     @Test
+    fun foregroundWorkerDoesNotRaceAnOutstandingHeartbeat() = runTest {
+        val gateway = ScriptedGateway(backgroundScope)
+        val relay = client(gateway, FakeConnectivity(FakeConnectivity.wifi(1)), foreground = MutableStateFlow(true))
+        relay.start(backgroundScope)
+        val first = relay.session.first { it != null }
+        relay.request(sendFrame(1))
+        gateway.swallow = true
+        advanceTimeBy(36_000)
+        runCurrent()
+        val sent = gateway.received.size
+        assertTrue(sent >= 2)
+        relay.revive()
+        runCurrent()
+        assertEquals(sent, gateway.received.size)
+        assertEquals(first, relay.session.value)
+        advanceTimeBy(101_000)
+        runCurrent()
+        assertTrue(gateway.pipes.size >= 2, "silence still reaches the original heartbeat deadline")
+    }
+
+    @Test
     fun activeForegroundWakeUsesRecentInboundProgressOnly() = runTest {
         val gateway = ScriptedGateway(backgroundScope)
         val visible = MutableStateFlow(true)

@@ -220,7 +220,8 @@ class RelayClient(
 
     /**
      * For a phone that was woken up (a push, a background job): its connection may have died unnoticed while it slept.
-     * An open session has [PROBE_MS] to answer a ping and is replaced if it does not; without one, the next attempt
+     * A sleeping phone uses the background probe limit. A foreground worker defers to recent path progress and
+     * gives a probe the same budget as its heartbeat. Without a session the next attempt
      * starts now instead of after the backoff. Returns once that is decided, not once connected ([session]).
      */
     suspend fun revive() {
@@ -228,8 +229,14 @@ class RelayClient(
         if (live != null && live.isOpen) {
             // A worker can wake concurrently with an active foreground conversation. Only a
             // successfully decoded inbound frame is evidence that the remote path was alive.
-            if (foreground.value && live.recentlyReceived(FOREGROUND_ACTIVITY_MS)) return
-            val budget = if (estimator.scarce(currentLink.networkId)) MIN_SCARCE_PONG_MS else PROBE_MS
+            val active = foreground.value
+            val window = if (live.awaitingReplyFor(0L)) HeartbeatPolicy.SURVIVAL_OR_DOZE_MILLIS else FOREGROUND_ACTIVITY_MS
+            if (active && live.recentlyReceived(window)) return
+            val budget = when {
+                active -> HeartbeatPolicy.SURVIVAL_OR_DOZE_MILLIS
+                estimator.scarce(currentLink.networkId) -> MIN_SCARCE_PONG_MS
+                else -> PROBE_MS
+            }
             if (answers(live, budget) || (foreground.value && live.recentlyReceived(budget))) return
             SafeLogger.i(TAG) { "connection did not survive sleep; re-attaching" }
         }
