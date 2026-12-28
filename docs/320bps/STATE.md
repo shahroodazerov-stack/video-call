@@ -18,6 +18,10 @@
 | 7 | Explicit Nearby code confirmation, peer checks and durable outbox retry | Software handoff and revocation tested. Full offline reconciliation and impaired backlog remain open |
 | 8 | Workload generator, independent observation and negative audit tests | Rendered and reopened message evidence, full trace audit and all eight runs plus companion checks |
 
+## First complete warm history, December 28
+
+[Run 52340616131](https://github.com/shahroodazerov-stack/video-call/actions/runs/52340616131), e9f52d1, HTTP/3 role A. All 32 submissions matched visible messages and receipts. Both histories reopened. The trace and counters reconciled. Text p95 was 173.270 s, worst 178.590 s. Receipt p95 was 454.858 s, worst 617.508 s. The check-in at zero-based index 20 arrived in 182.224 s after a blackout drop and two random losses. This missed 180 s, so **the run failed**. The paired role B showed only 3/32 before losing its QUIC session. No pooling. See [role A evidence](first-complete-warm.json).
+
 ## December 28 checkpoint at 17:34 UTC
 
 [Warm results](warm-trials.json) and [restart results](restart-trials.json) include artifact hashes, individual observations and dropped traffic. No qualifying assignment yet.

@@ -1,0 +1,96 @@
+{
+  "boundary": "matched",
+  "counts": {
+    "armed": 1,
+    "clicked": 32,
+    "commit": 32,
+    "confirmed": 32,
+    "pending": 64,
+    "prepared": 32,
+    "receipt_path": 64,
+    "relay": 64,
+    "sender_status": 32,
+    "shown": 32,
+    "stored": 32,
+    "submit": 32,
+    "warmup": 1
+  },
+  "display_ms": [
+    39234,
+    35231,
+    21709,
+    132315,
+    57347,
+    107563,
+    40120,
+    44296,
+    42347,
+    75714,
+    71564,
+    78625,
+    63217,
+    65150,
+    109905,
+    91362,
+    92556,
+    78613,
+    22369,
+    87548,
+    182224,
+    178590,
+    41207,
+    173270,
+    97162,
+    156371,
+    124312,
+    126137,
+    58330,
+    125974,
+    54300,
+    167161
+  ],
+  "id": "52340616131-1-warm-0",
+  "ip": {
+    "down": {
+      "bytes": {
+        "blackout": 36714,
+        "cancelled": 138,
+        "delivered": 47501,
+        "random": 17293
+      },
+      "packets": 1059,
+      "service_ns": 1799510235699
+    },
+    "up": {
+      "bytes": {
+        "blackout": 32006,
+        "cancelled": 63,
+        "delivered": 46389,
+        "random": 15793
+      },
+      "packets": 1022,
+      "service_ns": 1721047961262
+    }
+  },
+  "p95_ms": {
+    "checkin": 182224,
+    "text": 173270
+  },
+  "peak": {
+    "down": {
+      "bytes": 976,
+      "packets": 9
+    },
+    "up": {
+      "bytes": 914,
+      "packets": 10
+    }
+  },
+  "protocol": "h3",
+  "reopen": true,
+  "score": "failed",
+  "sha": "e9f52d1f21833d64d07084a106aab65806c418f8",
+  "sha256": "c71c4e13f49a9d2f97b1e6ebe8d3b1b2313f29765ca9394b4abed65c28739c7e",
+  "source": "github-actions-artifact-18074617775.zip",
+  "status": "failure"
+}
