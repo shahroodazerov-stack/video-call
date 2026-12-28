@@ -18,9 +18,9 @@
 | 7 | Explicit Nearby code confirmation, peer checks and durable outbox retry | Software handoff and revocation tested. Full offline reconciliation and impaired backlog remain open |
 | 8 | Workload generator, independent observation and negative audit tests | Rendered and reopened message evidence, full trace audit and all eight runs plus companion checks |
 
-## December 28 checkpoint at 16:29 UTC
+## December 28 checkpoint at 16:48 UTC
 
-See the [stream trial ledger](stream-trials.json). All timings below are from software diagnostics on two separate emulators with real Android clients and the Rust gateway. Branch through 4f398b5, base f44409c. No whole-matrix pass.
+See the [stream trial ledger](stream-trials.json). All timings below are from software diagnostics on two separate emulators with real Android clients and the Rust gateway. Branch through e3770fe, base f44409c. No whole-matrix pass.
 
 **Cold pair.** [Run 52329392216](https://github.com/shahroodazerov-stack/video-call/actions/runs/52329392216) on a613abd passed both cold roles with identical gateway, app, test and adapter hashes. With established identities and durable sessions, each role used two full TLS negotiations and two WebSocket upgrades. No transport resumption was observed. This is a debug native build, with conventional TLS provider limitations described below. Replaying the packet lists independently reproduced the FIFO charges and random losses, and both kernel counts matched. The summary confirms both histories reopened on each assignment. Times are seconds from impairment activation.
 
@@ -32,6 +32,8 @@ See the [stream trial ledger](stream-trials.json). All timings below are from so
 A had extra relay events. Two unique visible IDs matched on both roles. This run does not demonstrate registration, token expiry, or a release configuration. It preceded the experimental TLS preface. Earlier WebSocket-only d13782b showed one message per role, with urgent backlog 283.239 s and 0/20 ordinary by deadline. 8dbf3d6 showed zero and one respectively, with 0/21 on backlog. Both eventually recovered all 21 items and the digest. On 2a3ad69 urgent took 436.201 s with no ordinary items by deadline. These remain failures.
 
 The same a613abd build lost the urgent deadline and all 20 ordinary deadlines under backlog. The trace recorded 302.294 seconds offline. The first authenticated socket reached the gateway, then went idle during retries. All 21 messages, both histories and the media digest were verified after restoration. See the separate [ordered recovery experiment](ORDERED-RECORDS.md) for the warm path.
+
+The two-item check-in pilot [52336993226](https://github.com/shahroodazerov-stack/video-call/actions/runs/52336993226) ran with the bilingual chooser on 6929b20. Both IDs matched, both histories reopened and packet counters reconciled. Display delays were 86.679 s and 146.069 s. Receipt delays were 194.954 s and 197.216 s. The pilot cannot certify all eight check-ins in an assignment.
 
 **Warm.** 077ec5e A displayed 24/32 and matched the next commit but did not observe its bubble. [daeb9ec](https://github.com/shahroodazerov-stack/video-call/actions/runs/52320742599) A displayed 29/32 over one HTTP/3 session per client, then timed out choosing a Persian check-in. Both A traces reconciled. Three unobserved deliveries on daeb9ec imply infinite p95 across the full set. Its slowest completed text took 411.878 s and a check-in took 241.780 s. Neither build passed role B warmup. Changes after these runs sequence setup, follow new rows at the live edge and pair the two languages in the check-in catalog. The two subsequent two-message smoke tests passed, including receipts and reopen. They cannot replace the eight warm trials.
 
