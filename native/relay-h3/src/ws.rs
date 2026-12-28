@@ -38,7 +38,7 @@ pub(super) async fn connect(
         TcpSocket::new_v6()?
     };
     #[cfg(any(target_os = "android", target_os = "linux"))]
-    let _ = socket2::SockRef::from(&socket).set_tcp_mss(896);
+    let _ = socket2::SockRef::from(&socket).set_tcp_mss(400);
     let tcp = tokio::time::timeout(Duration::from_secs(90), socket.connect(addr)).await??;
     tcp.set_nodelay(true)?;
     let stream = tokio_rustls::TlsConnector::from(Arc::new(tls))

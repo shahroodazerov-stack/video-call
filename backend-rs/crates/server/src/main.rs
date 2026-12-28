@@ -283,6 +283,7 @@ async fn run(
     // One per-network count for both transports: a host cannot double its share by mixing TCP and QUIC.
     let per_network = peers::PeerLimit::new(cfg.max_connections_per_network);
     let mut limits = net::Limits {
+        delayed_hello: cfg.http3 && cfg.h3_contact_probes,
         max_connections: cfg.max_connections,
         per_network: per_network.clone(),
         ..net::Limits::default()

@@ -8,7 +8,7 @@
 //! * admission is a semaphore: past `max_connections` new connections wait in the kernel backlog instead of
 //!   consuming memory; past its network's share (`per_network`) a connection is closed at once, so one host
 //!   cannot hold every slot;
-//! * initial TLS input keeps its hard deadline. A shared pool bounds additional time for a delayed
+//! * initial TLS input has a hard deadline. A shared pool bounds additional time for a delayed
 //!   TLS flight and for request headers after a demonstrably slow negotiation.
 
 use aether_core::http::{RemoteAddr, Request, Response, boxed};
@@ -34,6 +34,8 @@ pub struct Limits {
     pub max_connections: usize,
     /// Deadline for the TLS handshake and the first request's headers.
     pub header_timeout: Duration,
+    /// On the opt-in dual transport listener, reserve a few slots for late first flights.
+    pub delayed_hello: bool,
     /// HTTP/2 concurrent streams per connection (a relay session holds one long-lived stream).
     pub h2_max_streams: u32,
     /// HTTP/2 per-stream receive window.
@@ -56,6 +58,7 @@ impl Default for Limits {
             max_connections: 100_000,
             per_network: crate::peers::PeerLimit::new(crate::peers::DEFAULT_PER_NETWORK),
             header_timeout: Duration::from_secs(30),
+            delayed_hello: false,
             h2_max_streams: 256,
             h2_stream_window: 256 << 10,
             h2_conn_window: 1 << 20,
@@ -166,7 +169,7 @@ pub async fn serve<H: Handler>(
             let began = tokio::time::Instant::now();
             observe(b"accepted");
             let negotiated = tokio::select! {
-                result = handshake(&acceptor, tcp, limits.header_timeout, &slow_flights) => result,
+                result = handshake(&acceptor, tcp, limits.header_timeout, &slow_flights, limits.delayed_hello) => result,
                 _ = stopping.changed() => return,
             };
             drop(stopping);
@@ -291,16 +294,31 @@ async fn handshake(
     mut tcp: TcpStream,
     timeout: Duration,
     slow_flights: &Semaphore,
+    allow_late_hello: bool,
 ) -> Option<tokio_rustls::server::TlsStream<TcpStream>> {
     use tokio::time::{Instant, timeout_at};
 
     let start = Instant::now();
     let deadline = start + timeout;
-    if !timeout_at(deadline, starts_with_tls(&mut tcp)).await.ok()? {
-        return None;
-    }
-    let hello = tokio_rustls::LazyConfigAcceptor::new(rustls::server::Acceptor::default(), tcp);
-    let accepted = timeout_at(deadline, hello).await.ok()?.ok()?;
+    let hello = async move {
+        if !starts_with_tls(&mut tcp).await {
+            return None;
+        }
+        tokio_rustls::LazyConfigAcceptor::new(rustls::server::Acceptor::default(), tcp).await.ok()
+    };
+    tokio::pin!(hello);
+    // Preserve the in-progress parser. Never queue for admission, allocate additional
+    // connections or reset the absolute handshake cutoff after a late ClientHello.
+    let accepted = match timeout_at(deadline, &mut hello).await {
+        Ok(accepted) => accepted?,
+        Err(_) if allow_late_hello => {
+            let _slot = slow_flights.try_acquire().ok()?;
+            observe(b"late_hello");
+            let extra = timeout.saturating_mul(3).min(Duration::from_secs(90));
+            timeout_at(deadline + extra, hello).await.ok()??
+        }
+        Err(_) => return None,
+    };
     observe(b"hello");
     let delayed = start.elapsed() >= timeout / 4;
     let mut flight = accepted.into_stream(flight_config(acceptor, delayed));
@@ -394,7 +412,7 @@ mod tests {
         client.write_all(&[0x16]).await.unwrap();
         let pool = Semaphore::new(1);
         let acceptor = TlsAcceptor::from(tls);
-        let stalled = handshake(&acceptor, tcp, Duration::from_millis(100), &pool);
+        let stalled = handshake(&acceptor, tcp, Duration::from_millis(100), &pool, false);
         assert!(tokio::time::timeout(Duration::from_millis(400), stalled).await.unwrap().is_none());
         assert_eq!(pool.available_permits(), 1);
     }
@@ -425,7 +443,7 @@ mod tests {
             .with_no_client_auth();
         let connector = tokio_rustls::TlsConnector::from(Arc::new(client));
         let acceptor = TlsAcceptor::from(tls);
-        for slots in [0, 1] {
+        for (slots, late) in [(0, false), (1, false), (0, true), (1, true)] {
             let listener = bind("127.0.0.1:0".parse().unwrap()).unwrap();
             let tcp = TcpStream::connect(listener.local_addr().unwrap()).await.unwrap();
             let (server, _) = listener.accept().await.unwrap();
@@ -434,7 +452,7 @@ mod tests {
             let (mut inbound, mut outbound) = tcp.into_split();
             let (mut from_client, mut to_client) = tokio::io::split(pipe);
             let forward = tokio::spawn(async move {
-                tokio::time::sleep(Duration::from_millis(250)).await;
+                tokio::time::sleep(Duration::from_millis(if late { 750 } else { 250 })).await;
                 let _ = tokio::io::copy(&mut from_client, &mut outbound).await;
             });
             let reverse = tokio::spawn(async move {
@@ -444,7 +462,7 @@ mod tests {
             let name = rustls::pki_types::ServerName::try_from("localhost").unwrap();
             let attempt = tokio::spawn(connector.connect(name, client));
             let pool = Semaphore::new(slots);
-            let result = handshake(&acceptor, server, Duration::from_millis(500), &pool).await;
+            let result = handshake(&acceptor, server, Duration::from_millis(500), &pool, late).await;
             assert_eq!(result.is_some(), slots == 1);
             assert_eq!(pool.available_permits(), slots);
             forward.abort();
