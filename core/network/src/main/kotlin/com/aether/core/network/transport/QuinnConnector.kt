@@ -159,7 +159,8 @@ internal class QuinnSession(
     }
 
     fun directReady(): Boolean {
-        check(ws)
+        // The TLS and dedicated QUIC ALPNs share this callback. The
+        // connector kind still determines framing and the protocol label.
         direct = true
         return ready()
     }

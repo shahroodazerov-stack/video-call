@@ -16,6 +16,7 @@ jobs:
     outputs:
       assignments: ${{ steps.plan.outputs.assignments }}
       contact_probes: ${{ steps.plan.outputs.contact_probes }}
+      records: ${{ steps.plan.outputs.records }}
       direct_tls: ${{ steps.plan.outputs.native_ws == 'true' || steps.plan.outputs.records == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
@@ -161,6 +162,7 @@ jobs:
           S320_DISPOSABLE: "yes"
           S320_KIND: ${{ matrix.kind || 'warm' }}
           S320_BACKLOG: ${{ matrix.kind == 'backlog' && '1' || '0' }}
+          S320_EXPECT_RECORDS: ${{ needs.build.outputs.records }}
           S320_COUNT: ${{ (matrix.kind && matrix.kind != 'backlog') && '2' || '32' }}
           S320_COLD: ${{ endsWith(matrix.kind, 'cold') && '1' || '0' }}
           S320_ROLE: ${{ matrix.role }}
