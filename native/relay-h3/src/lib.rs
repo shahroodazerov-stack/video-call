@@ -520,7 +520,7 @@ mod tests {
                     .negotiated_key_exchange_group()
                     .unwrap()
                     .name(),
-                rustls::NamedGroup::secp384r1
+                rustls::NamedGroup::X25519MLKEM768
             );
             assert_eq!(
                 client.get_ref().1.handshake_kind(),

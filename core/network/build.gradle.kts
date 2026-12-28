@@ -11,10 +11,9 @@ android {
     defaultConfig.buildConfigField("boolean", "QUINN_RELAY", (quinnDir != null).toString())
     val nativeWs = quinnDir != null && providers.gradleProperty("aether.nativeWs").orNull == "true"
     val adaptive = nativeWs && providers.gradleProperty("aether.adaptiveTls").orNull == "true"
-    defaultConfig.buildConfigField("boolean", "ADAPTIVE_TLS", "false")
-    buildTypes.getByName("debug").buildConfigField("boolean", "ADAPTIVE_TLS", adaptive.toString())
-    defaultConfig.buildConfigField("boolean", "NATIVE_WS", "false")
-    buildTypes.getByName("debug").buildConfigField("boolean", "NATIVE_WS", nativeWs.toString())
+    // Explicitly packaged transport only. Trust roots and endpoints still belong to the app variant.
+    defaultConfig.buildConfigField("boolean", "ADAPTIVE_TLS", adaptive.toString())
+    defaultConfig.buildConfigField("boolean", "NATIVE_WS", nativeWs.toString())
     if (quinnDir != null) sourceSets.getByName("main").jniLibs.srcDir(quinnDir)
 }
 

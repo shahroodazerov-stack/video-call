@@ -40,13 +40,15 @@ jobs:
       - name: Build opt-in native library for both supported 64-bit targets
         env:
           AETHER_H3_CONTACT_PROBES: "true"
+          AETHER_NATIVE_WS: "true"
+          AETHER_RECORDS: "true"
         run: |
           for abi in arm64-v8a x86_64; do
             bash native/relay-h3/build-android.sh "$RUNNER_TEMP/quinn" "$abi"
           done
       # No signing secrets here: the release variant falls back to the debug key so the APK can be installed.
       - name: Assemble release APK and App Bundle
-        run: scripts/gradle_retry.sh -Paether.h3NativeDir="$RUNNER_TEMP/quinn" :app:assembleRelease :app:bundleRelease
+        run: scripts/gradle_retry.sh -Paether.h3NativeDir="$RUNNER_TEMP/quinn" -Paether.nativeWs=true -Paether.adaptiveTls=true :app:assembleRelease :app:bundleRelease
       - name: Verify the distributed native binaries and callback names
         run: |
           for abi in arm64-v8a x86_64; do
@@ -63,7 +65,7 @@ jobs:
         run: python3 scripts/check_apk_size.py --aab app/build/outputs/bundle/release/app-release.aab
       - name: Per-ABI APKs
         run: |
-          ./gradlew :app:assembleRelease -Paether.abiSplits=true -Paether.h3NativeDir="$RUNNER_TEMP/quinn"
+          ./gradlew :app:assembleRelease -Paether.abiSplits=true -Paether.h3NativeDir="$RUNNER_TEMP/quinn" -Paether.nativeWs=true -Paether.adaptiveTls=true
           python3 scripts/check_apk_size.py
       - name: Check release separation and record digests
         run: |
@@ -87,6 +89,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
+      AETHER_NATIVE_WS: ${{ matrix.revision == 'candidate' && 'true' || 'false' }}
+      AETHER_RECORDS: ${{ matrix.revision == 'candidate' && 'true' || 'false' }}
+      AETHER_DIRECT_TLS: ${{ matrix.revision == 'candidate' && 'true' || 'false' }}
       AETHER_H3_CONTACT_PROBES: ${{ matrix.revision == 'candidate' && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@v5
@@ -121,7 +126,7 @@ jobs:
           flags=()
           if [[ "$AETHER_H3_CONTACT_PROBES" == true ]]; then
             bash native/relay-h3/build-android.sh "$RUNNER_TEMP/quinn" x86_64
-            flags+=("-Paether.h3NativeDir=$RUNNER_TEMP/quinn")
+            flags+=("-Paether.h3NativeDir=$RUNNER_TEMP/quinn" -Paether.nativeWs=true -Paether.adaptiveTls=true)
           fi
           scripts/gradle_retry.sh "${flags[@]}" :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Baseline wire fixtures
