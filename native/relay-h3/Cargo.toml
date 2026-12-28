@@ -9,9 +9,10 @@ crate-type = ["cdylib", "rlib"]
 
 [features]
 contact-probes = []
-native-ws = ["dep:tokio-rustls", "dep:socket2", "dep:tokio-tungstenite", "dep:futures-util"]
+native-ws = ["dep:libc", "dep:tokio-rustls", "dep:socket2", "dep:tokio-tungstenite", "dep:futures-util"]
 
 [dependencies]
+libc = { version = "0.2", optional = true }
 bytes = "1"
 h3 = "0.0.9"
 h3-quinn = "0.0.12"

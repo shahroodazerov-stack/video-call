@@ -12,6 +12,31 @@ use tokio_tungstenite::tungstenite::{
 const FRAME: usize = 256 << 10;
 const PROTOCOL: &str = "aether.relay.v1";
 
+// Use the kernel's bounded linear retry policy for sparse interactive writes
+// only after WebSocket negotiation. A kernel without this option retains its
+// normal backoff. Never change global settings or the TLS handshake.
+#[cfg(any(target_os = "android", target_os = "linux"))]
+fn thin_stream(socket: &tokio::net::TcpStream) -> std::io::Result<()> {
+    use std::os::fd::AsRawFd;
+    let enabled: libc::c_int = 1;
+    // SAFETY: the borrowed socket and initialized integer outlive this synchronous
+    // setsockopt call, which copies exactly one integer and retains no pointer.
+    let rc = unsafe {
+        libc::setsockopt(
+            socket.as_raw_fd(),
+            libc::IPPROTO_TCP,
+            libc::TCP_THIN_LINEAR_TIMEOUTS,
+            std::ptr::addr_of!(enabled).cast(),
+            std::mem::size_of_val(&enabled) as libc::socklen_t,
+        )
+    };
+    if rc == 0 {
+        Ok(())
+    } else {
+        Err(std::io::Error::last_os_error())
+    }
+}
+
 pub(super) async fn connect(
     addr: SocketAddr,
     url: Uri,
@@ -81,6 +106,8 @@ pub(super) async fn connect(
     {
         return Err("missing subprotocol".into());
     }
+    #[cfg(any(target_os = "android", target_os = "linux"))]
+    let _ = thin_stream(ws.get_ref().get_ref().0);
     listener.ready()?;
     loop {
         tokio::select! {
@@ -99,4 +126,15 @@ pub(super) async fn connect(
         }
     }
     Ok(0)
+}
+
+#[cfg(all(test, target_os = "linux"))]
+#[tokio::test]
+async fn kernel_accepts_thin_stream_option_on_established_loopback() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let client = tokio::net::TcpStream::connect(listener.local_addr().unwrap())
+        .await
+        .unwrap();
+    let (_peer, _) = listener.accept().await.unwrap();
+    thin_stream(&client).unwrap();
 }
