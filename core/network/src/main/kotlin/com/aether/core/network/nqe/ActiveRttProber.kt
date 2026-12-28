@@ -58,7 +58,7 @@ class ActiveRttProber(
     fun start(scope: CoroutineScope, foreground: Flow<Boolean> = flowOf(true)): Job = scope.launch {
         foreground.distinctUntilChanged().collectLatest { visible ->
             while (visible && isActive) {
-                if (estimator.needsRttProbe()) probeOnce()
+                if (!estimator.scarce() && estimator.needsRttProbe()) probeOnce()
                 delay(intervalMillis)
             }
         }

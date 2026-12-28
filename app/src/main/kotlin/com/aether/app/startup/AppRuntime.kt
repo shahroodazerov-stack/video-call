@@ -93,7 +93,12 @@ class AppRuntime @Inject constructor(
         connectivity.start()
         doze.start()
         estimator.start(scope)
-        ActiveRttProber(estimator, rttProbe, clock).start(scope, visibility.foreground)
+        // A registered session already measures relay replies and idle pongs. A separate
+        // health check would open another TLS connection during cold start and recovery.
+        val probeWhileSigningIn = combine(visibility.foreground, accounts.state) { visible, account ->
+            visible && account is AccountState.Unregistered
+        }
+        ActiveRttProber(estimator, rttProbe, clock).start(scope, probeWhileSigningIn)
         bandwidth.start(scope)
         scope.launch(dispatchers.io) { keepNotificationChannelsInSync() }
         scope.launch(dispatchers.io) { sweepMediaLeftovers() }
