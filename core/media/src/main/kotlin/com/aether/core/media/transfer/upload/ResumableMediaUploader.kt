@@ -8,6 +8,7 @@ import com.aether.core.common.time.Clock
 import com.aether.core.common.wipe
 import com.aether.core.crypto.media.EncryptedChunk
 import com.aether.core.database.dao.AttachmentDao
+import com.aether.core.database.dao.OutboxDao
 import com.aether.core.database.entity.AttachmentEntity
 import com.aether.core.database.model.ChunkState
 import com.aether.core.database.model.TransferState
@@ -15,6 +16,7 @@ import com.aether.core.database.model.toImmutableBytes
 import com.aether.core.media.transfer.MediaChunking
 import com.aether.core.media.transfer.tus.TusClient
 import com.aether.core.media.transfer.tus.TusException
+import com.aether.core.media.voice.LowRateVoice
 import com.aether.core.network.nqe.NetworkQualityEstimator
 import java.io.File
 import java.io.IOException
@@ -82,6 +84,15 @@ class ResumableMediaUploader @Inject constructor(
     @Inject
     lateinit var estimator: NetworkQualityEstimator
 
+    @Inject
+    lateinit var outbox: OutboxDao
+
+    private suspend fun yieldToMessages() {
+        if (::outbox.isInitialized && outbox.ready(now(), 1).isNotEmpty()) {
+            throw MediaUploadException("waiting for queued messages", permanent = false)
+        }
+    }
+
     private fun yieldBulk(bytes: Long) {
         if (bytes > INTERACTIVE_LIMIT && ::estimator.isInitialized && estimator.scarce()) {
             throw MediaUploadException("waiting for sufficient bandwidth", permanent = false)
@@ -109,7 +120,8 @@ class ResumableMediaUploader @Inject constructor(
         val length = file.length()
         if (length > MediaChunking.MAX_PLAINTEXT_BYTES) throw MediaUploadException("file exceeds 2 GiB", permanent = true)
 
-        yieldBulk(length)
+        val note = entity.mimeType == LowRateVoice.MIME && length in 1L..LowRateVoice.MAX_BYTES.toLong()
+        if (note && ::estimator.isInitialized && estimator.scarce()) yieldToMessages() else yieldBulk(length)
         if (entity.mediaKey == null || entity.sha256 == null) {
             val sha = sha256(file)
             dedupCandidate(entity, sha, length)?.let { return adoptDuplicate(entity, it, sha) }
@@ -121,7 +133,7 @@ class ResumableMediaUploader @Inject constructor(
                 updatedAt = now(),
             )
             dao.upsert(entity)
-        } else if (entity.sizeBytes != length) {
+        } else if (entity.sizeBytes != length || !sha256(file).contentEquals(checkNotNull(entity.sha256).toByteArray())) {
             throw MediaUploadException("local file changed after encryption keys were fixed", permanent = true)
         }
 
@@ -140,7 +152,7 @@ class ResumableMediaUploader @Inject constructor(
                     if (pending.isEmpty()) break
                     val indices = pending.map { it.chunkIndex }
                     progress.attempt(indices.first())
-                    val step = sendBatch(attachmentId, url, raf, key, length, totalChunks, indices, totalCipher, onProgress)
+                    val step = sendBatch(attachmentId, url, raf, key, length, totalChunks, indices, totalCipher, note, onProgress)
                     when (step) {
                         Step.CONTINUE -> progress.completedBatch()
                         Step.RETRY_CHUNK -> Unit
@@ -197,15 +209,25 @@ class ResumableMediaUploader @Inject constructor(
         totalChunks: Long,
         indices: List<Int>,
         totalCipher: Long,
+        note: Boolean,
         onProgress: (Long, Long) -> Unit,
     ): Step {
         for (index in indices) {
-            yieldBulk(length)
+            val checkpoint = note && ::estimator.isInitialized && estimator.scarce()
+            if (!checkpoint) yieldBulk(length)
             val chunk = encrypt(raf, key, index.toLong(), length, totalChunks)
             dao.markChunk(id, index, ChunkState.IN_FLIGHT, null, now())
             try {
                 val offset = MediaChunking.wireOffset(index.toLong())
-                val next = tus.patch(url, offset, chunk.ciphertext, chunk.sha256)
+                val resumed = if (checkpoint) {
+                    tus.checkpoint(url, chunk.ciphertext, chunk.sha256) { yieldToMessages() }
+                } else {
+                    null
+                }
+                val next = resumed ?: run {
+                    yieldBulk(length)
+                    tus.patch(url, offset, chunk.ciphertext, chunk.sha256)
+                }
                 if (next != offset + chunk.ciphertext.size) {
                     dao.markChunk(id, index, ChunkState.PENDING, null, now())
                     return Step.RECONCILE

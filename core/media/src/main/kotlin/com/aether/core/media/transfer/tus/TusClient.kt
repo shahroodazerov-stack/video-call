@@ -88,6 +88,12 @@ class TusClient @Inject constructor(private val api: MediaTransferApi) {
         }
     }
 
+    internal suspend fun checkpoint(uploadUrl: String, chunk: ByteArray, digest: ByteArray, beforePart: suspend () -> Unit): Long? {
+        require(isUploadUrl(uploadUrl))
+        return CheckpointUpload { request -> api.authenticatedClient.newCall(request).execute() }
+            .send(uploadUrl, chunk, digest, beforePart)
+    }
+
     fun terminate(uploadUrl: String) {
         val request = Request.Builder().url(uploadUrl).header(TUS_RESUMABLE, TUS_VERSION).delete().build()
         execute(request) { response -> if (response.code != 204 && response.code != 404) throw error(response) }
