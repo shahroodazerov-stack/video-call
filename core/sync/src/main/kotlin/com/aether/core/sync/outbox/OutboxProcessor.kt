@@ -114,6 +114,7 @@ class OutboxProcessor(
     private val onDeviceGone: (suspend (DeviceAddress) -> Unit)? = null,
     private val scarce: () -> Boolean = { false },
     private val replyBudget: (Int, Long) -> Long = { _, baseline -> baseline },
+    private val segmentedRelay: () -> Boolean = { false },
     private val dedicatedRelay: () -> Boolean = { false },
     private val watchReplies: () -> (() -> Boolean)? = { null },
     /** The relay counted this many devices for a recipient: returns those of them we did not know yet. */
@@ -410,7 +411,9 @@ class OutboxProcessor(
         transaction {
             val urgent = outbox.preferredCheckIn(time)
             if (!constrained && urgent == null) return@transaction outbox.claim(time, config.batchSize)
-            val limit = if (constrained) minOf(config.batchSize, CONTACT_ITEMS) else config.batchSize
+            val segmented = constrained && segmentedRelay()
+            val maxItems = if (segmented) STREAM_ITEMS else CONTACT_ITEMS
+            val limit = if (constrained) minOf(config.batchSize, maxItems) else config.batchSize
             val ready = outbox.ready(time, limit)
             val first = ready.firstOrNull() ?: return@transaction emptyList()
             if (constrained && isReceipt(first)) {
@@ -424,7 +427,7 @@ class OutboxProcessor(
                 beforeUrgent.isEmpty() -> 1
                 !constrained -> beforeUrgent.size
                 first.kind != OutboxKind.MESSAGE -> 1
-                else -> contactCount(beforeUrgent)
+                else -> contactCount(beforeUrgent, if (segmented) STREAM_CONTENT_BYTES else CONTACT_CONTENT_BYTES)
             }
             outbox.claim(time, count)
         }
@@ -441,13 +444,13 @@ class OutboxProcessor(
         }
     }
 
-    private fun contactCount(ready: List<OutboxEntity>): Int {
+    private fun contactCount(ready: List<OutboxEntity>, maxBytes: Int): Int {
         val first = ready.first()
         if (!config.bursts || first.chatId == null) return 1
         val contents = mutableListOf<ByteArray>()
         for (row in ready) {
             val content = contactContent(first, row) ?: break
-            if (EnvelopeBurst.encodedSize(contents + content) > CONTACT_CONTENT_BYTES) break
+            if (EnvelopeBurst.encodedSize(contents + content) > maxBytes) break
             contents.add(content)
         }
         if (contents.size < 2) return 1
@@ -812,6 +815,10 @@ class OutboxProcessor(
         const val MIN_WAIT_MS = 10L
         const val CONTACT_ACK_IDS = 16
         const val CONTACT_ACK_ROWS = 8
+        // TCP can repair individual segments. Amortize the sealed envelope and
+        // reply for ready backlog only. Never wait for more items to arrive.
+        const val STREAM_ITEMS = 32
+        const val STREAM_CONTENT_BYTES = 2_048
         const val CONTACT_ITEMS = 4
         const val CONTACT_CONTENT_BYTES = 512
         const val FAILED_PASS_PAUSE_MS = 5_000L

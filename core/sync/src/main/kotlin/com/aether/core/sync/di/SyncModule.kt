@@ -115,6 +115,7 @@ object OutboxModule {
         },
         scarce = { estimator.scarce() },
         replyBudget = estimator::relayBudgetMillis,
+        segmentedRelay = { relay.session.value?.connection?.negotiatedProtocol == "aether-relay/1" },
         dedicatedRelay = {
             val connection = relay.session.value?.connection
             connection?.dedicatedQuic == true || connection?.negotiatedProtocol == "aether-relay/1"

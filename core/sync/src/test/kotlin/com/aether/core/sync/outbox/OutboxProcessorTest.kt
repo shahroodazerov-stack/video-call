@@ -84,6 +84,7 @@ class OutboxProcessorTest {
     private var untrusted: Set<String> = emptySet()
 
     private var scarcePath = false
+    private var segmented = false
     private val processor = OutboxProcessor(
         transaction = TestTransactions(db),
         outbox = db.outboxDao(),
@@ -98,6 +99,7 @@ class OutboxProcessorTest {
         dispatchers = SingleAetherDispatchers(Dispatchers.Unconfined),
         receiptDelayMillis = { 5_000L },
         scarce = { scarcePath },
+        segmentedRelay = { segmented },
         random = Random(1),
     )
 
@@ -162,6 +164,25 @@ class OutboxProcessorTest {
         assertEquals(ids.take(4), EnvelopeBurst.decode(grouped.ciphertext.toByteArray()).map { it.id })
         assertEquals(ids[4].toByteString(), sent[2].send.id)
         assertEquals(ids[5].toByteString(), sent[3].send.id)
+    }
+
+    @Test
+    fun directStreamAmortizesReadyBacklogAfterUrgentAndPreservesMemberOrder() = runBlocking {
+        val chat = newChat()
+        scarcePath = true
+        segmented = true
+        val ids = List(35) {
+            val message = fx.outgoing(chat.id, "queued")
+            processor.enqueueMessage(message, listOf(Fixtures.PEER), ByteArray(16) { 1 })
+            message.message.id
+        }
+        db.outboxDao().preferCheckIn("msg:${ids.last()}", Instant.ofEpochMilli(clock.nowMillis()))
+        assertEquals(ids.size, processor.drain())
+        assertEquals(3, sent.size)
+        assertEquals(ids.last().toByteString(), sent.first().send.id)
+        val batches = sent.drop(1).map { EnvelopeBurst.decode(it.send.ciphertext.toByteArray()).map { item -> item.id } }
+        assertEquals(listOf(32, 2), batches.map { it.size })
+        assertEquals(ids.dropLast(1), batches.flatten())
     }
 
     @Test
