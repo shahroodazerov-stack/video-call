@@ -381,6 +381,7 @@ struct Startup {
     inner: tokio::net::TcpStream,
     starting: bool,
     pause: Option<Pin<Box<tokio::time::Sleep>>>,
+    holds: u8,
 }
 impl Startup {
     fn new(inner: tokio::net::TcpStream, starting: bool) -> Self {
@@ -388,6 +389,7 @@ impl Startup {
             inner,
             starting,
             pause: None,
+            holds: 0,
         }
     }
 }
@@ -423,8 +425,23 @@ impl AsyncWrite for Startup {
             std::task::ready!(wait.as_mut().poll(cx));
             self.pause = None;
         }
-        let result = Pin::new(&mut self.inner).poll_write(cx, &data[..data.len().min(512)]);
-        if matches!(result,Poll::Ready(Ok(n)) if n>0) {
+        #[cfg(any(target_os = "android", target_os = "linux"))]
+        if let Some(sample) = info(&self.inner) {
+            // Use the same measured RTT and RTO guard as post-authentication
+            // writes. Leave room for the kernel to repair previous segments.
+            let _ = socket2::SockRef::from(&self.inner)
+                .set_tcp_thin_linear_timeouts(linear_candidate(&sample));
+            if sample[6] >= 2 && self.holds < 40 {
+                self.holds += 1;
+                let mut timer = Box::pin(tokio::time::sleep(Duration::from_secs(1)));
+                if timer.as_mut().poll(cx).is_pending() {
+                    self.pause = Some(timer);
+                    return Poll::Pending;
+                }
+            }
+        }
+        let result = Pin::new(&mut self.inner).poll_write(cx, &data[..data.len().min(384)]);
+        if matches!(result, Poll::Ready(Ok(n)) if n > 0) {
             self.pause = Some(Box::pin(tokio::time::sleep(Duration::from_secs(7))));
         }
         result
@@ -447,15 +464,15 @@ async fn delayed_startup_bounds_first_write_only() {
     let (mut peer, _) = listener.accept().await.unwrap();
     let mut client = Startup::new(tcp, true);
     let bytes = [42; 1536];
-    assert_eq!(client.write(&bytes).await.unwrap(), 512);
+    assert_eq!(client.write(&bytes).await.unwrap(), 384);
     assert!(
-        tokio::time::timeout(Duration::from_millis(50), client.write(&bytes[512..]))
+        tokio::time::timeout(Duration::from_millis(50), client.write(&bytes[384..]))
             .await
             .is_err()
     );
     peer.write_u8(1).await.unwrap();
     assert_eq!(client.read_u8().await.unwrap(), 1);
-    tokio::time::timeout(Duration::from_secs(1), client.write_all(&bytes[512..]))
+    tokio::time::timeout(Duration::from_secs(1), client.write_all(&bytes[384..]))
         .await
         .unwrap()
         .unwrap();
