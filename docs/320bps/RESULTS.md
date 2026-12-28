@@ -212,6 +212,10 @@ The [controlled comparison](https://github.com/shahroodazerov-stack/video-call/a
 
 [Cold A 52219081844](https://github.com/shahroodazerov-stack/video-call/actions/runs/52219081844) tested thin-stream retries before connecting. Both upgrades reached the server. No scored mailbox event matched. The trace included 11,400 gateway TCP packets. The uplink offered 250 packets of 288 bytes per second during seconds 46–59, all during a blackout. This is offered traffic, not delivered throughput. The experiment fails the bounded-retry requirement. The cause is not isolated. Remove the pre-connect retry hint and check subsequent traces before considering this resolved.
 
+## Restart and restoration
+
+[Backlog 52216871120](backlog-52216871120.json) retained the pending messages through force-stop and a 302.237 s outage. Zero of 21 messages appeared by the end of S320. After healthy service returned the sender connected and the outbox drained from 21 to zero. All 21 expected text hashes were present at the ten-minute recovery snapshot. There was no photo or digest. This does not verify ordering, reopened history or duplicate-free reception. A later experiment measures the attachment row separately and changes the WorkManager backoff for uploads from exponential to linear with the same 30 s base. Its effect on recovery and prolonged outages requires measurement.
+
 ## Open
 
 No candidate meets the software gate. Re-run the entire matrix with new holdouts after transport recovery, verify both reopened histories, and retain all cold, backlog, privacy, companion and release evidence.

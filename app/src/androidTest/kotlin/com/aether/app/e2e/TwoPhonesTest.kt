@@ -333,6 +333,7 @@ class TwoPhonesTest {
         val photo = PreparedAttachment(AttachmentKind.IMAGE, "image/jpeg", file.path, file.length(), width = 640, height = 480)
         val bulk = app.messages().send(chat, OutgoingContent.Media(listOf(photo), caption = "fixture-$run"))
         bulk.pendingUploads.forEach { app.uploads().enqueue(it) }
+        marker("bulkMessage", bulk.messageId.toString())
         ids.add(bulk.messageId)
         val urgent = "Please reply. (${java.time.Instant.now()})"
         ids.add(app.messages().checkIn(chat, urgent).messageId)
@@ -382,6 +383,20 @@ class TwoPhonesTest {
                             if (file.length() < 16_384) file.appendText("$elapsed $count\n")
                         }
                     }
+                    val transfer = if (isAnna) launch {
+                        val id = Ulid.parse(markerFile("bulkMessage").readText())
+                        var last = ""
+                        app.messageDao().observe(id).collect { row ->
+                            val status = row?.message?.status?.name ?: "Absent"
+                            val state = row?.attachments?.singleOrNull()?.transferState?.name ?: "Absent"
+                            val value = (status + "With" + state).replace("_", "")
+                            val file = markerFile("drainMedia")
+                            if (last != value && file.length() < 16_384) {
+                                file.appendText("${SystemClock.elapsedRealtime() - started} $value\n")
+                                last = value
+                            }
+                        }
+                    } else null
                     val deliveries = if (isAnna) {
                         checkPending()
                         marker("restarted", "1")
@@ -417,6 +432,7 @@ class TwoPhonesTest {
                     while (!markerFile("finish").exists()) delay(250)
                     connections.cancel()
                     depth.cancel()
+                    transfer?.cancel()
                     deliveries?.cancel()
                 }
             }

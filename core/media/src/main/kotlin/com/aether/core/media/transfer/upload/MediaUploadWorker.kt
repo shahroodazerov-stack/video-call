@@ -24,7 +24,7 @@ import kotlinx.coroutines.CancellationException
 /**
  * Runs [ResumableMediaUploader] for one attachment under WorkManager, so uploads survive process death, reboots and
  * 2G drops: every retry resumes from the exact last acknowledged chunk recorded in Room. Network failures retry with
- * exponential backoff (30 s → 5 h cap); permanent failures end the work and leave the row `FAILED`.
+ * linear backoff (30 s per attempt, WorkManager cap); permanent failures end the work and leave the row `FAILED`.
  */
 @HiltWorker
 class MediaUploadWorker @AssistedInject constructor(
@@ -76,7 +76,9 @@ class MediaUploadScheduler @Inject constructor(@ApplicationContext private val c
         val request = OneTimeWorkRequestBuilder<MediaUploadWorker>()
             .setInputData(workDataOf(MediaUploadWorker.KEY_ATTACHMENT_ID to attachmentId.toString()))
             .setConstraints(constraints)
-            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, BACKOFF_SECONDS, TimeUnit.SECONDS)
+            // Policy deferrals share this counter with network errors. Keep increasing the delay
+            // without turning a few yields to interactive traffic into hours of inactivity.
+            .setBackoffCriteria(BackoffPolicy.LINEAR, BACKOFF_SECONDS, TimeUnit.SECONDS)
             .addTag(TAG_UPLOAD)
             .build()
         workManager.enqueueUniqueWork(MediaUploadWorker.uniqueName(attachmentId), ExistingWorkPolicy.KEEP, request)

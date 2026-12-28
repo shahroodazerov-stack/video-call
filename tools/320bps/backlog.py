@@ -109,7 +109,8 @@ def run(folder):
         log('after_recovery',matched=sum(h in rows for h in expected),
             photo=read(b,'photoArrived')=='1',digest_seen=bool(read(b,'downloaded')))
         for index,phone in enumerate(PHONES):
-            for name in ('drainState','drainDepth'):
+            fields = ('drainState','drainDepth') + (('drainMedia',) if index==0 else ())
+            for name in fields:
                 values = read(phone,name).splitlines()
                 if any(len(v.split())!=2 or not v.split()[0].isdecimal() or not v.split()[1].isalnum() for v in values):
                     raise ValueError('invalid recovery marker')

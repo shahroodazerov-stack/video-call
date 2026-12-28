@@ -1,0 +1,225 @@
+{
+  "run": 52216871120,
+  "qualification": false,
+  "trials": [
+    {
+      "artifact_id": "18020684491",
+      "outcome": "failure",
+      "name": "s320-backlog-0-1",
+      "digest": "sha256:9b1d9dc5ee6235378da7023a06af9a71bb66ceae38caac650f23edbd0f6d196d",
+      "provenance": {
+        "base": "f44409cc0233ac4a90f25edcc29d91a4929e07ea",
+        "binaries": {
+          "adapter": {
+            "sha256": "4bfe770b1aae2c4654db8dbc04c66a9df9c657bdbee73025ce693cf2deb96999"
+          },
+          "apk": {
+            "sha256": "e95531a30721cf3474a24223cf191fcc14b354d179959112c2fbaa5912f6d3ad"
+          },
+          "gateway": {
+            "sha256": "df7eee5da57279362cbee072e2132fbcb6189bb04e0a13da371ca33a68320659"
+          },
+          "harness": {
+            "sha256": "a49408f6f397a118a30393c963dc29a5c0f37889e040689297f8c92daca8f2f9"
+          }
+        },
+        "candidate": "cc0dda49d2220a5a36a94c56a86ad7fd9bd7c7dd",
+        "contract": "834095651d62ae2ceffaedcbc403836bd2ecc6a22a4b4ac5fd403be6bb00ed97",
+        "draw_ms": 1798429221177,
+        "endpoints": [
+          "emulator",
+          "emulator"
+        ],
+        "id": "52216871120-1-backlog-0",
+        "profile": "S320",
+        "seed": 32001
+      },
+      "setup": {
+        "accepted": 9,
+        "hello": 2,
+        "extended": 2,
+        "failed": 8,
+        "negotiated": 1,
+        "full_retry": 1,
+        "p384": 1,
+        "delayed_headers": 1,
+        "headers": 1,
+        "ws": 1
+      },
+      "reopened": false,
+      "duration_ns": 1800141003680,
+      "items": [],
+      "backlog": [
+        {
+          "event": "blocked",
+          "elapsed_ms": 0
+        },
+        {
+          "event": "queued",
+          "elapsed_ms": 7150,
+          "unique": 21,
+          "bulk": true
+        },
+        {
+          "event": "stopped",
+          "elapsed_ms": 12213
+        },
+        {
+          "event": "restarted",
+          "elapsed_ms": 19486
+        },
+        {
+          "event": "restoring",
+          "elapsed_ms": 302237,
+          "offline_ms": 302237
+        },
+        {
+          "event": "urgent_timeout",
+          "elapsed_ms": 542476
+        },
+        {
+          "event": "deadline",
+          "elapsed_ms": 2102538,
+          "missing": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20
+          ]
+        },
+        {
+          "event": "healthy_restored",
+          "elapsed_ms": 2102686
+        },
+        {
+          "event": "after_recovery",
+          "elapsed_ms": 2702977,
+          "matched": 21,
+          "photo": false,
+          "digest_seen": false
+        },
+        {
+          "event": "drainState",
+          "elapsed_ms": 2702989,
+          "endpoint": 0,
+          "transitions": [
+            "4 Connecting",
+            "17189 WaitingToRetry",
+            "17892 Connecting",
+            "107977 WaitingToRetry",
+            "108938 Connecting",
+            "199031 WaitingToRetry",
+            "200669 Connecting",
+            "290760 WaitingToRetry",
+            "291709 Connecting",
+            "591712 WaitingToRetry",
+            "592850 CircuitOpen",
+            "621712 Connecting",
+            "672319 WaitingToRetry",
+            "674278 CircuitOpen",
+            "732320 Connecting",
+            "786287 WaitingToRetry",
+            "786996 CircuitOpen",
+            "906287 Connecting",
+            "958915 WaitingToRetry",
+            "958916 CircuitOpen",
+            "1198915 Connecting",
+            "1218927 WaitingToRetry",
+            "1219561 CircuitOpen",
+            "1518927 Connecting",
+            "1571585 WaitingToRetry",
+            "1572755 CircuitOpen",
+            "1871585 Connecting",
+            "1912129 WaitingToRetry",
+            "1912130 CircuitOpen",
+            "2212129 Connecting",
+            "2212649 Connected"
+          ]
+        },
+        {
+          "event": "drainDepth",
+          "elapsed_ms": 2703002,
+          "endpoint": 0,
+          "transitions": [
+            "7 21",
+            "2212654 21",
+            "2213396 20",
+            "2213409 17",
+            "2213421 12",
+            "2213435 11",
+            "2213441 10",
+            "2213450 9",
+            "2213462 8",
+            "2213477 7",
+            "2213488 6",
+            "2213500 5",
+            "2213525 4",
+            "2213531 3",
+            "2213538 2",
+            "2213544 1",
+            "2213554 0"
+          ]
+        },
+        {
+          "event": "drainState",
+          "elapsed_ms": 2703013,
+          "endpoint": 1,
+          "transitions": [
+            "5 Connected"
+          ]
+        },
+        {
+          "event": "drainDepth",
+          "elapsed_ms": 2703024,
+          "endpoint": 1,
+          "transitions": [
+            "17 0",
+            "2213709 1",
+            "2213748 1",
+            "2213969 0"
+          ]
+        }
+      ],
+      "traffic": {
+        "gateway_tcp": 175
+      },
+      "audit": {
+        "up": {
+          "service_ns": 239773558398,
+          "bytes": {
+            "delivered": 6077,
+            "blackout": 5293,
+            "random": 2409
+          },
+          "packets": 91
+        },
+        "down": {
+          "service_ns": 202777428045,
+          "bytes": {
+            "delivered": 5054,
+            "random": 1616,
+            "blackout": 5322
+          },
+          "packets": 84
+        }
+      }
+    }
+  ]
+}
