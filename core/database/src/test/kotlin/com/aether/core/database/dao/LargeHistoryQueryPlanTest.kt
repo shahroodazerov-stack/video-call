@@ -10,6 +10,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * Queries that run on every chat open, read receipt or incoming message must not read a chat's whole history: with a
@@ -18,7 +19,8 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class LargeHistoryQueryPlanTest {
     private val data = TestData()
-    private val statements = mutableListOf<String>()
+    // Room may log invalidation queries while planOf scans the recorded SQL.
+    private val statements = CopyOnWriteArrayList<String>()
     private val db: AetherDatabase = TestDatabases.inMemoryWithQueryLog(data.clock) { statements += it }
     private val chatId = data.ulid()
 
