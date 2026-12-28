@@ -139,6 +139,25 @@ The restart experiment on d8290f9 uses a debug-only native WebSocket with a conv
 
 The idle experiment on 03c2383 and the first reply budget on 252aa97 have separate warm assignments. On 077ec5e the dedicated client and gateway limit outstanding QUIC stream data on high RTT writes. Run `cd native/relay-h3 && cargo run --locked --example contact -- --windows` to screen this choice. One run at 820 bytes with a synthetic 260-byte return and five-second probes completed 15 of 16 simulated sequences with 850 bytes of send credit versus 1 of 16 at 65536. Completed-item p95 was 266.975 seconds with limited credit. Outcomes vary between executions. This lab uses fixed windows, approximate queues and no app. It cannot prove delivery. On e0edde6 a long failed native scarce TLS attempt returns to relay backoff before another transport attempt. A quick refusal can still fall back. No passing certification or change to the frozen contract.
 
+### Dedicated stream and restart evidence through 15:10 UTC
+
+The [contact ledger](contact-diagnostics.json) records artifacts and latency arrays separately for each build. Runs are diagnostics only. Never pool them. The merged base remains f44409c. No software certification.
+
+| Run | Observations |
+|---|---|
+| [52307918602](https://github.com/shahroodazerov-stack/video-call/actions/runs/52307918602) | Debug-only native WebSocket on slow fallback. Neither cold role displayed a message. Backlog urgent 325.589 seconds, ordinary 1/20 in time, then all 21, attachment digest and reopened histories after restoration. |
+| [52309605381](https://github.com/shahroodazerov-stack/video-call/actions/runs/52309605381) | 03c2383 warm A 3/32, B 12/32. B had a verdict 3.177 ms after cutoff on a packet due 0.622 ms before it. Independent replay rejected it despite matching packet totals. |
+| [52311804579](https://github.com/shahroodazerov-stack/video-call/actions/runs/52311804579) | 252aa97 warm A 3/32, B 1/32. Both independent packet counts failed. |
+| [52312602673](https://github.com/shahroodazerov-stack/video-call/actions/runs/52312602673) | 077ec5e warm B never passed unshaped read receipt setup. No impairment credit. |
+| [52314809227](https://github.com/shahroodazerov-stack/video-call/actions/runs/52314809227) | 2a3ad69 cold A 0/2, B 1/2 in 807.744 s. A missing stage name stopped mailbox observation. No trustworthy full setup attribution. Fixed the observer on ef1ee70. |
+| [52316607070](https://github.com/shahroodazerov-stack/video-call/actions/runs/52316607070) | 874f843f, two displays 36.414 and 41.958 s. |
+| [52317506659](https://github.com/shahroodazerov-stack/video-call/actions/runs/52317506659) | e6fefa9, two displays 326.414 and 155.755 s. First exceeded the free-text p95 threshold. |
+| [52319026242](https://github.com/shahroodazerov-stack/video-call/actions/runs/52319026242) | 562e9cb, two displays 35.785 and 40.613 s, receipts 99.860 and 99.771 s. |
+
+All three short runs used h3, matched IDs, confirmed receipts, reopened histories and reconciled kernel counts. Each had more mailbox events than submitted messages. The newest test includes clock-based packet waits. Reproduction uses `bash scripts/verify_320.sh quick` (34 checks), the paired emulator workflow and the same matrix request on each original parent. Calibration passed on runs 52316607122, 52317506791 and 52319026343. None of these changes relaxes the verifier.
+
+Android checks on 2a3ad69 and e6fefa9 failed a new overlap test. Its fixture deferred the initial receipt and never exercised accepted-read expiry. de22954 selects immediate submission and checks the drain before advancing time. daeb9ec tests a longer first wait even when pre-send observations are healthy. d13782b isolates debug-only WebSocket startup across restart. Qualification remains blocked by incomplete delivery, timing, independent trace and companion gates.
+
 ## Additional diagnostics
 
 The optional rate-diagnostic request runs two alternating texts on each of Original2G, Severe, Extreme and Experimental with an independent replay of their serialization, propagation, loss and outage settings. This is characterization only. The contact-diagnostic request covers Short and Clean320, each warm and cold. The full mode retains its eleven assignments. The separate healthy regression suite uses an unrestricted link.
