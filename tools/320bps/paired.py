@@ -1,6 +1,8 @@
 """Dedicated disposable GitHub Actions emulators only. Does not change host networking."""
 import base64
 import contextlib
+from concurrent.futures import ThreadPoolExecutor
+import threading
 import datetime
 import hashlib
 import json
@@ -114,7 +116,6 @@ def bottleneck(phone, seed, output, calibration=False, duration=None):
             print(json.dumps(dict(e, cause=cause, verdict=now,**classes.pop((q,uid)))), file=output, flush=True)
 
         # A separate thread keeps ADB observation latency out of packet scheduling.
-        import threading
         stop = threading.Event()
         errors = []
 
@@ -202,6 +203,40 @@ def preserve_receipts(pending, checkpoint):
         raise
 
 
+@contextlib.contextmanager
+def receipt_observers():
+    """Read only sender-side markers. Never wake or drive the recipient."""
+    closing = threading.Event()
+    pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix='receipt')
+    try:
+        yield pool, closing
+    finally:
+        closing.set()
+        pool.shutdown(wait=True, cancel_futures=True)
+
+
+def observe_receipt(source, index, start, sent, clicked, cold, stop, closing):
+    deadline = 1500000 if cold else sent + 900000
+    until = start + deadline * 1000000
+    while not closing.is_set() and not stop.is_set() and time.monotonic_ns() <= until:
+        value = read(source, 'ack'+str(index))
+        observed = time.monotonic_ns()
+        if value:
+            # Charge the later of host observation and the conservative Android
+            # upper bound. An adb call that crosses the deadline cannot qualify.
+            if not value.isascii() or not value.isdecimal() or observed > until:
+                raise ValueError('invalid or late receipt')
+            at = (observed - start + 999999) // 1000000
+            device = int(value)
+            upper = max(at, clicked + device)
+            if upper > deadline or at < clicked or clicked < sent:
+                raise ValueError('inconsistent receipt')
+            return dict(index=index, receipt_ms=upper-sent, observed_ms=at,
+                        clicked_ms=clicked, device_ms=device)
+        closing.wait(1)
+    raise TimeoutError('ack'+str(index))
+
+
 def run(out, role, seed, rotation, count):
     validate()
     if not (role in (0,1) and 0 <= rotation < 8 and count in (2,32)):
@@ -222,8 +257,8 @@ def run(out, role, seed, rotation, count):
         with (out/'progress.jsonl').open('a') as log:
             print(json.dumps(fields),file=log)
     pending = {}
-    with (out/'duration.ns').open('x') as duration, (out/'ip.jsonl').open('x') as trace, bottleneck(PHONES[role],seed,trace,duration=duration) as (start, stop), gateway(out, start), preserve_receipts(pending, checkpoint):
-        checkpoint(event='armed',speech_review=speech_review,wifi_only=os.getenv('S320_WIFI_ONLY')=='1',profile=assigned_profile(),portal_probe_diagnostic=os.getenv('S320_PORTAL_DIAGNOSTIC')=='1',gateway_chain=os.getenv('S320_GATEWAY_CHAIN','unknown'),phrase_pilot=phrases_only,numeric_diagnostic=os.getenv('S320_NUMERIC_DIAGNOSTIC')=='1',seed=seed,role=role,rotation=rotation,count=count,cold=cold,
+    with (out/'duration.ns').open('x') as duration, (out/'ip.jsonl').open('x') as trace, bottleneck(PHONES[role],seed,trace,duration=duration) as (start, stop), gateway(out, start), preserve_receipts(pending, checkpoint), receipt_observers() as (pool, closing):
+        checkpoint(event='armed',receipt_observer=2,speech_review=speech_review,wifi_only=os.getenv('S320_WIFI_ONLY')=='1',profile=assigned_profile(),portal_probe_diagnostic=os.getenv('S320_PORTAL_DIAGNOSTIC')=='1',gateway_chain=os.getenv('S320_GATEWAY_CHAIN','unknown'),phrase_pilot=phrases_only,numeric_diagnostic=os.getenv('S320_NUMERIC_DIAGNOSTIC')=='1',seed=seed,role=role,rotation=rotation,count=count,cold=cold,
                    candidate=os.environ['GITHUB_SHA'],utc=datetime.datetime.now(datetime.timezone.utc).isoformat())
         if not cold:
             checkpoint(event='warmup',protocol=[read(phone,'protocol') for phone in PHONES],setup_ms=[int(read(phone,'warmup')) for phone in PHONES])
@@ -277,6 +312,7 @@ def run(out, role, seed, rotation, count):
                 value = wait_for(source,stage+str(i),min(limit,time.monotonic_ns()+60*NS),stop)
                 if stage == 'clicked':
                     clicked = elapsed()
+                    confirmations.append(pool.submit(observe_receipt, source, i, start, sent, clicked, cold, stop, closing))
                     checkpoint(event=stage,index=i,at_ms=clicked)
                 else:
                     checkpoint(event=stage,index=i,at_ms=elapsed(),id=value)
@@ -298,13 +334,10 @@ def run(out, role, seed, rotation, count):
             checkpoint(event='shown',index=i,at_ms=shown_at,visible=shown,id=read(target,'peerid'+str(i)))
             print(json.dumps(dict(index=i, sender=sender, language=lang, length=len(text),
                                   send_ms=sent, observed_commit_ms=commit, shown_ms=shown_at, digest=expected)), flush=True)
-            confirmations.append((i,source,sent,clicked))
-        for i, source, sent, clicked in confirmations:
-            limit = start+1500*NS if cold else start+(sent+900000)*1000000
+        for i, confirmation in enumerate(confirmations):
             try:
-                # Android starts its clock between controller submission and observing clicked.
-                # Use the conservative upper endpoint of that interval, including ADB delay.
-                latency = clicked - sent + int(wait_for(source, 'ack'+str(i), limit, stop))
+                evidence = confirmation.result()
+                latency = evidence['receipt_ms']
             finally:
                 for endpoint,phone in enumerate(PHONES):
                     transitions = read(phone,'connections').splitlines()
@@ -313,14 +346,12 @@ def run(out, role, seed, rotation, count):
                     changes = read(phone,'depth').splitlines()
                     checkpoint(event='pending',index=i,endpoint=endpoint,changes=changes)
                     print('Outbox depth',endpoint,changes[-20:],file=sys.stderr,flush=True)
-            if (not cold and latency > 900000) or (cold and elapsed()>1500000):
-                raise ValueError('late receipt')
-            checkpoint(event='confirmed',index=i,latency_ms=latency)
+            checkpoint(event='confirmed',index=i,latency_ms=latency,observed_ms=evidence['observed_ms'])
             del pending[i]
-            print(json.dumps(dict(index=i, receipt_ms=latency)), flush=True)
+            print(json.dumps(evidence), flush=True)
 
     (out/'summary.json').write_text(json.dumps(dict(
-        wifi_only=os.getenv('S320_WIFI_ONLY')=='1',profile=assigned_profile(),portal_probe_diagnostic=os.getenv('S320_PORTAL_DIAGNOSTIC')=='1',
+        receipt_observer=2, wifi_only=os.getenv('S320_WIFI_ONLY')=='1',profile=assigned_profile(),portal_probe_diagnostic=os.getenv('S320_PORTAL_DIAGNOSTIC')=='1',
         role=role, seed=seed, rotation=rotation, count=count, cold=cold, phrase_pilot=phrases_only, numeric_diagnostic=os.getenv('S320_NUMERIC_DIAGNOSTIC')=='1', duration_ns=int((out/'duration.ns').read_text()),
         candidate=os.environ['GITHUB_SHA'], contract=hashlib.sha256((ROOT/'contract.json').read_bytes()).hexdigest())))
     for phone in PHONES:

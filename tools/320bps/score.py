@@ -21,6 +21,7 @@ def score(folder, candidate):
     manifest = json.loads((folder/'s320/summary.json').read_bytes())
     require(manifest['contract'] == DIGEST and manifest['candidate'] == candidate, 'revision drift')
     require(manifest['reopened_both'] is True, 'missing restart')
+    require(manifest.get('receipt_observer') == 2, 'missing concurrent receipt evidence')
     count = manifest['count']
     cold = manifest.get('cold',False)
     require(count in (2,32) and (not cold or count==2), 'unexpected denominator')
@@ -47,7 +48,12 @@ def score(folder, candidate):
             require(row['shown_ms'] <= LIMIT['cold_pair'], 'late cold pair')
         latency = row['shown_ms']-row['send_ms']
         deadline = LIMIT['cold_pair'] + LIMIT['cold_receipts_extra'] - row['send_ms'] if cold else LIMIT['receipt']
-        require(0 <= confirm['receipt_ms'] <= deadline, 'missing or late receipt')
+        require(all(type(confirm.get(k)) is int and confirm[k] >= 0 for k in
+                    ('receipt_ms','clicked_ms','observed_ms','device_ms')), 'missing receipt timestamps')
+        upper = max(confirm['observed_ms'], confirm['clicked_ms'] + confirm['device_ms'])
+        require(row['send_ms'] <= confirm['clicked_ms'] <= confirm['observed_ms'] and
+                upper * 1000000 <= manifest['duration_ns'] and
+                upper - row['send_ms'] == confirm['receipt_ms'] <= deadline, 'missing or late receipt')
         ack.append(confirm['receipt_ms'])
         lang = row['language']
         require(lang in ('en','fa','checkin'), 'language')

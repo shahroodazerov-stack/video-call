@@ -187,12 +187,13 @@ class Independent(unittest.TestCase):
                 rows.append(dict(index=i,sender=sender,language=lang,length=len(text),
                                  digest=hashlib.sha256(text.encode()).hexdigest(),
                                  send_ms=t,observed_commit_ms=t+100,shown_ms=t+101))
-            rows.extend(dict(index=i,receipt_ms=103) for i in range(32))
+            rows.extend(dict(index=i,receipt_ms=103,clicked_ms=rows[i]['send_ms']+1,
+                             observed_ms=rows[i]['send_ms']+103,device_ms=101) for i in range(32))
             def save(path, data):
                 path.write_text(''.join(json.dumps(row)+'\n' for row in data))
             save(root/'observations.jsonl', rows)
             meta = dict(seed=32001,role=0,count=32,rotation=0,contract=DIGEST,
-                        candidate='a'*40,reopened_both=True,duration_ns=1920*NS)
+                        candidate='a'*40,reopened_both=True,receipt_observer=2,duration_ns=1920*NS)
             (root/'s320/summary.json').write_text(json.dumps(meta))
             events = []
             for q,direction in [(320,'up'),(321,'down')]:
@@ -206,6 +207,10 @@ class Independent(unittest.TestCase):
             result = score(root,'a'*40)
             self.assertEqual(result['by_group']['text']['n'],24)
             self.assertEqual(result['status'],'diagnostic')
+            rows[32]['observed_ms'] += 900001
+            save(root/'observations.jsonl',rows)
+            with self.assertRaisesRegex(ValueError,'late receipt'):
+                score(root,'a'*40)
             save(root/'observations.jsonl',rows[:-1])
             with self.assertRaisesRegex(ValueError,'missing observations'):
                 score(root,'a'*40)

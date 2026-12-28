@@ -70,3 +70,11 @@ The scheduler's admission check may precede a long reconnect. At the final relay
 ## Receipt routing
 
 A fast reader may still be writing to a slow recipient. Apply the same five-minute accepted READ filter on both sides. Keep the healthy batching delay. Distinguish queued batches by kind, chat, original sender and SHA-256 of all sorted distinct fixed-width message IDs. For example, batches (a,b,d) and (a,c,d) formerly shared the same first, last and count. Existing pending rows retain their keys and drain normally. A new submission during upgrade can repeat an old receipt. The server and receiver must continue to tolerate repeats.
+
+## Controller receipt observer v2
+
+The previous controller started reading ack0 after the entire submission loop. A receipt visible at 20 s for a send at 1 s was rejected if the final display happened at 1200 s, because wait_for did no read after 901 s. The reproducer in test_receipt_window.py exercises both implementations.
+
+After each Send click, a bounded observer pool reads only the sender's existing receipt marker. The controller never feeds the observations to the traffic generator or changes the next offset. It collects results in order. Charge the later of host observation rounded up and the click observation plus Android elapsed time. Reject reads finishing after the original deadline. Contention can conservatively overestimate latency. Aborting stops observers before the shaper is torn down.
+
+The independent score requires receipt_observer version 2 and recomputes every upper bound. No legacy result is promoted. Re-run both roles, all seeds, the cold pair tests and controls under v2. The contract, offsets and impairment schedule have not changed.
