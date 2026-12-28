@@ -21,6 +21,8 @@ interface HeartbeatEnvironment {
 
     fun inboundProgress(window: Long): Boolean = false
 
+    fun allowFinalWindow(): Boolean = false
+
     val networkId: Long
 
     /** Sends a Ping and suspends until its Pong; returns false (or throws) when the connection failed. */
@@ -84,7 +86,7 @@ class HeartbeatController(
         }
     }
 
-    /** Allow one extra window on verified inbound progress. Never post a duplicate ping. */
+    /** Extend only on fresh inbound progress in each preceding window. Never post a duplicate ping. */
     private suspend fun awaitPong(interval: Long, timeout: Long): Boolean = coroutineScope {
         val probe = async {
             try {
@@ -100,7 +102,13 @@ class HeartbeatController(
             // A real frame crossed the link while the probe was outstanding. The old
             // healthy RTT can now be stale. Re-evaluate once without a second ping.
             val remaining = env.pongBudget(interval)
-            withTimeoutOrNull(remaining) { probe.await() } == true
+            val second = withTimeoutOrNull(remaining) { probe.await() }
+            if (second != null) return@coroutineScope second
+            // On a slow path a second inbound frame can precede the pong on the same
+            // ordered stream. Require new progress and cap total scheduled waiting.
+            if (!env.allowFinalWindow() || !env.inboundProgress(remaining)) return@coroutineScope false
+            val grace = minOf(remaining, MAX_PONG_WAIT_MS - timeout - remaining)
+            grace > 0 && withTimeoutOrNull(grace) { probe.await() } == true
         } finally {
             probe.cancel()
         }
@@ -109,6 +117,7 @@ class HeartbeatController(
     private fun nowMillis(): Long = clock.monotonicNanos() / NANOS_PER_MILLI
 
     private companion object {
+        const val MAX_PONG_WAIT_MS = 330_000L
         const val TAG = "Heartbeat"
         const val NANOS_PER_MILLI = 1_000_000L
     }

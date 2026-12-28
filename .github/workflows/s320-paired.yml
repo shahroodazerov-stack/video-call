@@ -13,7 +13,7 @@ env:
 
 jobs:
   two-phones:
-    name: Cold A after a slow successful connection
+    name: Cold A with progress-aware final heartbeat wait
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:

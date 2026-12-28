@@ -97,6 +97,35 @@ class HeartbeatControllerTest {
     }
 
     @Test
+    fun scarceProgressCanSaveTheSameProbeButCannotRenewForever() = runTest {
+        for (secondFrame in listOf(false, true)) {
+            var probes = 0
+            var observations = 0
+            var dead = false
+            val env = object : HeartbeatEnvironment {
+                override val networkId = 1L
+                override fun baseInterval() = 25_000L
+                override fun pongBudget(interval: Long) = 120_000L
+                override fun allowFinalWindow() = true
+                override fun inboundProgress(window: Long) = ++observations == 1 || secondFrame
+                override suspend fun ping(): Boolean {
+                    probes++
+                    delay(400_000)
+                    return true
+                }
+            }
+            val hb = HeartbeatController(env, NatTimeoutProber(), SchedulerClock(testScheduler), onDead = { dead = true })
+            hb.start(this)
+            advanceTimeBy(265_001)
+            assertEquals(!secondFrame, dead)
+            advanceTimeBy(90_000)
+            assertTrue(dead)
+            assertEquals(1, probes)
+            assertEquals(2, observations)
+        }
+    }
+
+    @Test
     fun inboundProgressBuysOneWindowOnTheSameProbe() = runTest {
         var dead = false
         var attempts = 0

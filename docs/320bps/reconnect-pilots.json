@@ -1267,6 +1267,104 @@
       "gateway_setup_counts_both_clients": {
         "relay_wake": 2
       }
+    },
+    {
+      "run": 52245051313,
+      "sha": "2149c79f0c3af8dd58387f95f432b21e3ff5c652",
+      "artifact_id": 18031786008,
+      "digest": "sha256:308c823539ce1e55ffd2f1ee56a20878bb0c1a65fb2026d4986ad034937d350b",
+      "types": {
+        "gateway_tcp": 186
+      },
+      "counts": {
+        "abort_receipt": 2,
+        "armed": 1,
+        "clicked": 2,
+        "commit": 1,
+        "prepared": 2,
+        "relay": 4,
+        "sender_status": 2,
+        "shown": 1,
+        "stored": 2,
+        "submit": 2
+      },
+      "step_outcome": "failure",
+      "display_ms": [
+        512037
+      ],
+      "gateway_ms": [
+        511148,
+        566
+      ],
+      "matched_ids": 1,
+      "mailbox_events": 2,
+      "receipt_ms": [],
+      "diagnostic_ack": [
+        547758,
+        null
+      ],
+      "protocol": [],
+      "reopened_both": false,
+      "ip": {
+        "up": {
+          "service_ns": 283656479486,
+          "bytes": {
+            "delivered": 7067,
+            "blackout": 4048,
+            "random": 2595
+          },
+          "packets": 75
+        },
+        "down": {
+          "service_ns": 415869520766,
+          "bytes": {
+            "delivered": 8796,
+            "random": 3937,
+            "blackout": 20926
+          },
+          "packets": 111
+        }
+      },
+      "assignment": {
+        "wifi_only": false,
+        "profile": "S320",
+        "portal_probe_diagnostic": false,
+        "gateway_chain": "direct_leaf",
+        "phrase_pilot": false,
+        "numeric_diagnostic": false,
+        "seed": 32001,
+        "role": 0,
+        "rotation": 0,
+        "count": 2,
+        "cold": true
+      },
+      "peak_offered_one_second": {
+        "up": {
+          "packets": 3,
+          "bytes": 750
+        },
+        "down": {
+          "packets": 7,
+          "bytes": 996
+        }
+      },
+      "gateway_setup_counts_both_clients": {
+        "accepted": 6,
+        "hello": 5,
+        "negotiated": 4,
+        "full_retry": 3,
+        "p384": 4,
+        "headers": 4,
+        "ws": 3,
+        "extended": 3,
+        "delayed_headers": 2,
+        "relay_wake": 3,
+        "failed": 1,
+        "resumed": 1,
+        "other_request": 1,
+        "relay_read_end": 2,
+        "relay_end": 2
+      }
     }
   ]
 }

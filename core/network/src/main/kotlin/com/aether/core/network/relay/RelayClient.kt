@@ -431,6 +431,8 @@ class RelayClient(
 
                 override fun inboundProgress(window: Long) = session.recentlyReceived(window)
 
+                override fun allowFinalWindow() = estimator.scarce(link.networkId)
+
                 override val networkId = link.networkId
                 override suspend fun ping(): Boolean = session.request(
                     ClientFrame.newBuilder().setPing(Ping.newBuilder().setClientTs(clock.nowMillis())).build(),
