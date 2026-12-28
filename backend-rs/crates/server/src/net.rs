@@ -212,6 +212,7 @@ pub async fn serve<H: Handler>(
                     observe(b"headers");
                     observe(match req.uri().path() {
                         "/healthz" => b"health",
+                        "/v1/devices/self/push" => b"push",
                         "/v1/relay/ws" => b"ws",
                         "/v1/relay/stream" => b"stream",
                         _ => b"other_request",
