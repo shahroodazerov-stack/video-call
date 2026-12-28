@@ -138,8 +138,10 @@ async fn connection<H: Handler>(
     limits: &Limits,
     mut stop: watch::Receiver<bool>,
 ) {
+    crate::net::observe(b"quic_initial");
     let setup = async {
         let conn = incoming.await.ok()?;
+        crate::net::observe(b"quic_negotiated");
         let peer = conn.remote_address();
         let Some(slot) = limits.per_network.admit(peer.ip()) else {
             limits.gauge.refused_network();
@@ -157,6 +159,7 @@ async fn connection<H: Handler>(
     // Transient futures are boxed so they do not inflate the task, which lives as long as the connection: an idle
     // phone then costs the connection state, not the largest future it ever awaited.
     let Ok(Some((mut h3, peer, _slot))) = Box::pin(tokio::time::timeout(limits.header_timeout, setup)).await else {
+        crate::net::observe(b"quic_setup_failed");
         return;
     };
     let mut stopping = *stop.borrow();
@@ -185,6 +188,11 @@ async fn connection<H: Handler>(
         tokio::spawn(async move {
             let resolve = Box::pin(tokio::time::timeout(header_timeout, resolver.resolve_request()));
             let Ok(Ok((req, stream))) = resolve.await else { return };
+            #[cfg(all(feature = "software-observer", target_os = "linux"))]
+            crate::net::observe(match req.uri().path() {
+                "/v1/relay/stream" => b"h3_stream",
+                _ => b"h3_other",
+            });
             respond(&*handler, req, stream, peer).await;
         });
     }

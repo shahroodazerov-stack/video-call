@@ -264,7 +264,7 @@ fn header_budget(
 
 /// Payload-free aggregate timings on disposable Linux runners. No client address or connection ID.
 #[cfg(all(feature = "software-observer", target_os = "linux"))]
-fn observe(stage: &'static [u8]) {
+pub(crate) fn observe(stage: &'static [u8]) {
     if let Some(path) = std::env::var_os("S320_OBSERVER")
         && let Ok(socket) = std::os::unix::net::UnixDatagram::unbound()
         && socket.set_nonblocking(true).is_ok()
@@ -274,7 +274,7 @@ fn observe(stage: &'static [u8]) {
 }
 
 #[cfg(not(all(feature = "software-observer", target_os = "linux")))]
-fn observe(_: &'static [u8]) {}
+pub(crate) fn observe(_: &'static [u8]) {}
 
 /// Limit post-handshake traffic on a slow TCP path. Keep the configured ticket
 /// service and lifetime, and never enable tickets on a listener that disabled them.
