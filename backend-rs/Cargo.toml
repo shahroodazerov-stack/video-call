@@ -39,7 +39,7 @@ http-body-util = "0.1"
 hyper = { version = "1", features = ["http1", "http2", "server"] }
 hyper-util = { version = "0.1", features = ["tokio", "server-auto", "server-graceful", "http1", "http2"] }
 rcgen = { version = "0.14", default-features = false, features = ["pem"] }
-rustls = { version = "0.23", default-features = false, features = ["std", "logging"] }
+rustls = { version = "0.23", default-features = false, features = ["std", "logging", "zlib"] }
 rustls-graviola = "0.4"
 # HTTP/3: quinn on tokio with its *ring* rustls backend (the only QUIC crypto quinn-proto integrates).
 quinn = { version = "0.11", default-features = false, features = ["runtime-tokio", "rustls-ring", "log"] }

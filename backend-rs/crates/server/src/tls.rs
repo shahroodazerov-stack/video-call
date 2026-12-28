@@ -341,11 +341,13 @@ mod tests {
         use rustls::{HandshakeKind, NamedGroup};
         // Android 14 offered X25519 first and required a retry. Exercise that path
         // and the single-flight path without constraining the server provider.
-        mobile_handshake(NamedGroup::X25519, HandshakeKind::FullWithHelloRetryRequest);
-        mobile_handshake(NamedGroup::secp384r1, HandshakeKind::Full);
+        mobile_handshake(NamedGroup::X25519, HandshakeKind::FullWithHelloRetryRequest, false);
+        let plain = mobile_handshake(NamedGroup::secp384r1, HandshakeKind::Full, false);
+        let compressed = mobile_handshake(NamedGroup::secp384r1, HandshakeKind::Full, true);
+        assert!(compressed < plain, "expected smaller certificate flight, got {compressed} vs {plain}");
     }
 
-    fn mobile_handshake(initial: rustls::NamedGroup, expected: rustls::HandshakeKind) {
+    fn mobile_handshake(initial: rustls::NamedGroup, expected: rustls::HandshakeKind, compress: bool) -> usize {
         use rustls::{ClientConfig, ClientConnection, NamedGroup, RootCertStore, ServerConnection};
         use std::sync::Arc;
 
@@ -360,11 +362,15 @@ mod tests {
         assert_eq!(mobile.kx_groups.len(), 3);
         let mut roots = RootCertStore::empty();
         roots.add(id.certificate().leaf()).unwrap();
-        let client = ClientConfig::builder_with_provider(Arc::new(mobile))
+        let mut client = ClientConfig::builder_with_provider(Arc::new(mobile))
             .with_safe_default_protocol_versions()
             .unwrap()
             .with_root_certificates(roots)
             .with_no_client_auth();
+        if !compress {
+            client.cert_decompressors.clear();
+        }
+        let mut server_bytes = 0;
         let mut client = ClientConnection::new(Arc::new(client), "localhost".try_into().unwrap()).unwrap();
         let mut flights = 0;
         while client.is_handshaking() || server.is_handshaking() {
@@ -385,6 +391,7 @@ mod tests {
             while server.wants_write() {
                 server.write_tls(&mut flight).unwrap();
             }
+            server_bytes += flight.len();
             flights += 1;
             let mut input = flight.as_slice();
             while !input.is_empty() {
@@ -395,6 +402,7 @@ mod tests {
         assert!(!client.is_handshaking() && !server.is_handshaking());
         assert_eq!(server.handshake_kind(), Some(expected));
         assert_eq!(flights, if expected == rustls::HandshakeKind::Full { 1 } else { 2 });
+        server_bytes
     }
 
     #[test]
