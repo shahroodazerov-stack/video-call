@@ -190,6 +190,14 @@ Each impaired session reported a heartbeat failure after 17 to 21 minutes. The f
 
 [Android offline speech](offline-android.md) passed locally. The [healthy candidate](https://github.com/shahroodazerov-stack/video-call/actions/runs/52208483495) failed the network switch assertion. A fresh picture arrived while the call still reported RECONNECTING. The other side timed out waiting for the unmute. All other reported stages passed.
 
+## Recovery and handover
+
+[Five recovery diagnostics](recovery-d7a67c4.json) ran on d7a67c4. Warm A failed the healthy read precondition before shaping and has no valid latency sample. Warm B showed its first item in 23.357 s, then lost connectivity and missed item two. Neither cold pair recorded a first display. The healthy sender in cold B reached the gateway in 777 ms. The backlog test recorded zero texts at 30 minutes and timed out checking the attachment after restoration. That build did not independently observe download progress.
+
+In the [transport ledger](transport-pilots.json), cold A run 52210040597 saw 213 gateway TCP packets. One negotiation took about 517 s and no scored mailbox event matched. Cold B run 52213285627 reached the gateway in 714 ms but never showed the message. Wi-Fi-only warm B run 52212302332 recorded zero DNS packets and 287 gateway TCP packets. Five of 32 scheduled items displayed in 25.515, 144.762, 68.447, 76.642 and 277.074 seconds. The check-in exceeded its deadline. The relay reconnected around 1,101 s after a wake failure around 911 s, but the sixth display still missed 600 s. Missing items remain infinite. No result here qualifies.
+
+The [controlled comparison](https://github.com/shahroodazerov-stack/video-call/actions/runs/52211673406) passed on the merged base and failed both candidate switch checks. On dc8b53b, active measurements resume for calls, while registered messaging still uses passive timing. The [healthy suite](https://github.com/shahroodazerov-stack/video-call/actions/runs/52214900544) passed including both switches.
+
 ## Open
 
 No candidate meets the software gate. Re-run the entire matrix with new holdouts after transport recovery, verify both reopened histories, and retain all cold, backlog, privacy, companion and release evidence.

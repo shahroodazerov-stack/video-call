@@ -1,0 +1,402 @@
+{
+  "run": 52208439147,
+  "qualification": false,
+  "trials": [
+    {
+      "artifact_id": "18016031946",
+      "outcome": "failure",
+      "name": "s320-warm-0-1",
+      "digest": "sha256:c242d49e555040bfa2be960102016238d72c3c2be9614e1994e93076b4034bc9",
+      "provenance": {
+        "base": "f44409cc0233ac4a90f25edcc29d91a4929e07ea",
+        "binaries": {
+          "adapter": {
+            "sha256": "4bfe770b1aae2c4654db8dbc04c66a9df9c657bdbee73025ce693cf2deb96999"
+          },
+          "apk": {
+            "sha256": "a8a640bde82b895a57493b501c31e0e375b41abf45159569426a291b85d623f3"
+          },
+          "gateway": {
+            "sha256": "9af037fbfcdedf467ce7ecac6eac77e72a6b3dd41cc1551b3805ed761a654484"
+          },
+          "harness": {
+            "sha256": "ba3683f117a6e7d5fa3f9e8f5cd88f9e5a8af779340b5e1ad98cf18a6db67590"
+          }
+        },
+        "candidate": "d7a67c425abbe14660f28075f815952916588aca",
+        "contract": "834095651d62ae2ceffaedcbc403836bd2ecc6a22a4b4ac5fd403be6bb00ed97",
+        "draw_ms": 1798425194095,
+        "endpoints": [
+          "emulator",
+          "emulator"
+        ],
+        "id": "52208439147-1-warm-0",
+        "profile": "S320",
+        "seed": 32001
+      },
+      "setup": {},
+      "reopened": false,
+      "duration_ns": 0,
+      "items": [],
+      "backlog": [],
+      "traffic": {}
+    },
+    {
+      "artifact_id": "18016541714",
+      "outcome": "failure",
+      "name": "s320-warm-4-1",
+      "digest": "sha256:1cca1d433243ea469d70193bee3a8892f51c70ced92fc2843d20fbe35ec70359",
+      "provenance": {
+        "base": "f44409cc0233ac4a90f25edcc29d91a4929e07ea",
+        "binaries": {
+          "adapter": {
+            "sha256": "4bfe770b1aae2c4654db8dbc04c66a9df9c657bdbee73025ce693cf2deb96999"
+          },
+          "apk": {
+            "sha256": "a8a640bde82b895a57493b501c31e0e375b41abf45159569426a291b85d623f3"
+          },
+          "gateway": {
+            "sha256": "9af037fbfcdedf467ce7ecac6eac77e72a6b3dd41cc1551b3805ed761a654484"
+          },
+          "harness": {
+            "sha256": "ba3683f117a6e7d5fa3f9e8f5cd88f9e5a8af779340b5e1ad98cf18a6db67590"
+          }
+        },
+        "candidate": "d7a67c425abbe14660f28075f815952916588aca",
+        "contract": "834095651d62ae2ceffaedcbc403836bd2ecc6a22a4b4ac5fd403be6bb00ed97",
+        "draw_ms": 1798425205196,
+        "endpoints": [
+          "emulator",
+          "emulator"
+        ],
+        "id": "52208439147-1-warm-4",
+        "profile": "S320",
+        "seed": 32001
+      },
+      "setup": {
+        "accepted": 3,
+        "failed": 3
+      },
+      "reopened": false,
+      "duration_ns": 663244655889,
+      "items": [
+        {
+          "i": 0,
+          "display_ms": 23357,
+          "receipt_ms": null,
+          "mailbox_ms": 300,
+          "display_id_match": true,
+          "abort_snapshot_ms": 29630
+        },
+        {
+          "i": 1,
+          "display_ms": null,
+          "receipt_ms": null,
+          "mailbox_ms": null,
+          "display_id_match": false,
+          "abort_snapshot_ms": null
+        }
+      ],
+      "backlog": [],
+      "traffic": {
+        "gateway_tcp": 145,
+        "dns": 386
+      },
+      "audit": {
+        "up": {
+          "service_ns": 346958856925,
+          "bytes": {
+            "delivered": 10044,
+            "blackout": 11767,
+            "random": 2948
+          },
+          "packets": 334
+        },
+        "down": {
+          "service_ns": 386508193868,
+          "bytes": {
+            "delivered": 9283,
+            "random": 3938,
+            "blackout": 20298
+          },
+          "packets": 197
+        }
+      }
+    },
+    {
+      "artifact_id": "18017067232",
+      "outcome": "failure",
+      "name": "s320-cold-0-1",
+      "digest": "sha256:2009733aaa4c550b614006e57ef312bea04ebaaf94ae4ab8b0e80ea66aa34cf9",
+      "provenance": {
+        "base": "f44409cc0233ac4a90f25edcc29d91a4929e07ea",
+        "binaries": {
+          "adapter": {
+            "sha256": "4bfe770b1aae2c4654db8dbc04c66a9df9c657bdbee73025ce693cf2deb96999"
+          },
+          "apk": {
+            "sha256": "a8a640bde82b895a57493b501c31e0e375b41abf45159569426a291b85d623f3"
+          },
+          "gateway": {
+            "sha256": "9af037fbfcdedf467ce7ecac6eac77e72a6b3dd41cc1551b3805ed761a654484"
+          },
+          "harness": {
+            "sha256": "ba3683f117a6e7d5fa3f9e8f5cd88f9e5a8af779340b5e1ad98cf18a6db67590"
+          }
+        },
+        "candidate": "d7a67c425abbe14660f28075f815952916588aca",
+        "contract": "834095651d62ae2ceffaedcbc403836bd2ecc6a22a4b4ac5fd403be6bb00ed97",
+        "draw_ms": 1798425207752,
+        "endpoints": [
+          "emulator",
+          "emulator"
+        ],
+        "id": "52208439147-1-cold-0",
+        "profile": "S320",
+        "seed": 32001
+      },
+      "setup": {
+        "accepted": 10,
+        "hello": 7,
+        "negotiated": 2,
+        "headers": 2,
+        "extended": 5,
+        "failed": 8
+      },
+      "reopened": false,
+      "duration_ns": 1200350859194,
+      "items": [
+        {
+          "i": 0,
+          "display_ms": null,
+          "receipt_ms": null,
+          "mailbox_ms": null,
+          "display_id_match": false,
+          "abort_snapshot_ms": null
+        }
+      ],
+      "backlog": [],
+      "traffic": {
+        "gateway_tcp": 199
+      },
+      "audit": {
+        "up": {
+          "service_ns": 269093815332,
+          "bytes": {
+            "delivered": 5898,
+            "random": 2924,
+            "blackout": 6544
+          },
+          "packets": 102
+        },
+        "down": {
+          "service_ns": 253255402601,
+          "bytes": {
+            "delivered": 4891,
+            "random": 1008,
+            "blackout": 13718
+          },
+          "packets": 97
+        }
+      }
+    },
+    {
+      "artifact_id": "18017006664",
+      "outcome": "failure",
+      "name": "s320-cold-4-1",
+      "digest": "sha256:59925194600acbd5e7e3c31441d8275cb3c47786608370196982a4f134dae3c1",
+      "provenance": {
+        "base": "f44409cc0233ac4a90f25edcc29d91a4929e07ea",
+        "binaries": {
+          "adapter": {
+            "sha256": "4bfe770b1aae2c4654db8dbc04c66a9df9c657bdbee73025ce693cf2deb96999"
+          },
+          "apk": {
+            "sha256": "a8a640bde82b895a57493b501c31e0e375b41abf45159569426a291b85d623f3"
+          },
+          "gateway": {
+            "sha256": "9af037fbfcdedf467ce7ecac6eac77e72a6b3dd41cc1551b3805ed761a654484"
+          },
+          "harness": {
+            "sha256": "ba3683f117a6e7d5fa3f9e8f5cd88f9e5a8af779340b5e1ad98cf18a6db67590"
+          }
+        },
+        "candidate": "d7a67c425abbe14660f28075f815952916588aca",
+        "contract": "834095651d62ae2ceffaedcbc403836bd2ecc6a22a4b4ac5fd403be6bb00ed97",
+        "draw_ms": 1798425230330,
+        "endpoints": [
+          "emulator",
+          "emulator"
+        ],
+        "id": "52208439147-1-cold-4",
+        "profile": "S320",
+        "seed": 32001
+      },
+      "setup": {
+        "accepted": 10,
+        "hello": 8,
+        "negotiated": 5,
+        "headers": 2,
+        "extended": 6,
+        "failed": 5
+      },
+      "reopened": false,
+      "duration_ns": 1200204146303,
+      "items": [
+        {
+          "i": 0,
+          "display_ms": null,
+          "receipt_ms": null,
+          "mailbox_ms": 777,
+          "display_id_match": false,
+          "abort_snapshot_ms": null
+        }
+      ],
+      "backlog": [],
+      "traffic": {
+        "gateway_tcp": 283
+      },
+      "audit": {
+        "up": {
+          "service_ns": 400847310294,
+          "bytes": {
+            "delivered": 8837,
+            "random": 2944,
+            "blackout": 13341
+          },
+          "packets": 129
+        },
+        "down": {
+          "service_ns": 488089078131,
+          "bytes": {
+            "delivered": 9799,
+            "random": 5543,
+            "blackout": 20129
+          },
+          "packets": 154
+        }
+      }
+    },
+    {
+      "artifact_id": "18018501559",
+      "outcome": "failure",
+      "name": "s320-backlog-0-1",
+      "digest": "sha256:ee46900ef47152c798966dc7279df04d7a609a220454045314452c5791aff4ae",
+      "provenance": {
+        "base": "f44409cc0233ac4a90f25edcc29d91a4929e07ea",
+        "binaries": {
+          "adapter": {
+            "sha256": "4bfe770b1aae2c4654db8dbc04c66a9df9c657bdbee73025ce693cf2deb96999"
+          },
+          "apk": {
+            "sha256": "a8a640bde82b895a57493b501c31e0e375b41abf45159569426a291b85d623f3"
+          },
+          "gateway": {
+            "sha256": "9af037fbfcdedf467ce7ecac6eac77e72a6b3dd41cc1551b3805ed761a654484"
+          },
+          "harness": {
+            "sha256": "ba3683f117a6e7d5fa3f9e8f5cd88f9e5a8af779340b5e1ad98cf18a6db67590"
+          }
+        },
+        "candidate": "d7a67c425abbe14660f28075f815952916588aca",
+        "contract": "834095651d62ae2ceffaedcbc403836bd2ecc6a22a4b4ac5fd403be6bb00ed97",
+        "draw_ms": 1798425511961,
+        "endpoints": [
+          "emulator",
+          "emulator"
+        ],
+        "id": "52208439147-1-backlog-0",
+        "profile": "S320",
+        "seed": 32001
+      },
+      "setup": {},
+      "reopened": false,
+      "duration_ns": 1800071118258,
+      "items": [],
+      "backlog": [
+        {
+          "event": "blocked",
+          "elapsed_ms": 0
+        },
+        {
+          "event": "queued",
+          "elapsed_ms": 9487,
+          "unique": 21,
+          "bulk": true
+        },
+        {
+          "event": "stopped",
+          "elapsed_ms": 14753
+        },
+        {
+          "event": "restarted",
+          "elapsed_ms": 23460
+        },
+        {
+          "event": "restoring",
+          "elapsed_ms": 302387,
+          "offline_ms": 302387
+        },
+        {
+          "event": "urgent_timeout",
+          "elapsed_ms": 542618
+        },
+        {
+          "event": "deadline",
+          "elapsed_ms": 2102671,
+          "missing": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20
+          ]
+        },
+        {
+          "event": "healthy_restored",
+          "elapsed_ms": 2102821
+        }
+      ],
+      "traffic": {
+        "gateway_tcp": 132,
+        "dns": 269
+      },
+      "audit": {
+        "up": {
+          "service_ns": 331739771932,
+          "bytes": {
+            "delivered": 9227,
+            "blackout": 7960,
+            "random": 3204
+          },
+          "packets": 259
+        },
+        "down": {
+          "service_ns": 328173839264,
+          "bytes": {
+            "delivered": 6545,
+            "random": 4118,
+            "blackout": 12106
+          },
+          "packets": 142
+        }
+      }
+    }
+  ]
+}
