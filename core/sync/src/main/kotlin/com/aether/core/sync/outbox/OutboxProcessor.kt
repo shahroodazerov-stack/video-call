@@ -28,7 +28,9 @@ import com.aether.core.proto.wire.ackBatch
 import com.aether.core.proto.wire.clientFrame
 import com.aether.core.sync.crdt.HybridLogicalClock
 import java.io.IOException
+import java.security.MessageDigest
 import java.time.Instant
+import java.util.Base64
 import kotlin.random.Random
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -256,20 +258,24 @@ class OutboxProcessor(
             AckBatch.Kind.READ, AckBatch.Kind.PLAYED -> OutboxKind.READ_RECEIPT
             else -> OutboxKind.DELIVERY_RECEIPT
         }
-        val unseen = if (kind == AckBatch.Kind.READ && scarce()) {
+        val unseen = if (kind == AckBatch.Kind.READ) {
             recentReads.remaining(chatId, senderUser, messageIds)
         } else {
             messageIds
         }
         if (unseen.isEmpty()) return false
         val sorted = unseen.distinct().sorted()
+        // Two overlapping batches can have equal endpoints and cardinality but different interior IDs.
+        val digest = MessageDigest.getInstance("SHA-256")
+        sorted.forEach { digest.update(it.toBytes()) }
+        val batchKey = Base64.getEncoder().encodeToString(digest.digest())
         val entry = entry(
             kind = outboxKind,
             priority = OutboxPriority.P2_RECEIPTS_AND_PRESENCE,
             chatId = null,
             target = sorted.first(),
             payload = OutboxPayload.Receipt(kind.number, chatId, senderUser, sorted),
-            idempotencyKey = "rcpt:${kind.number}:$chatId:${sorted.first()}:${sorted.last()}:${sorted.size}",
+            idempotencyKey = "rcpt:${kind.number}:$chatId:$senderUser:$batchKey",
             notBefore = Instant.ofEpochMilli(clock.nowMillis() + if (scarce()) 0L else receiptDelayMillis()),
         )
         return enqueue(entry)

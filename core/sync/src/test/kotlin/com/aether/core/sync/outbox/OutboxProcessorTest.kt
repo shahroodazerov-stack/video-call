@@ -299,6 +299,37 @@ class OutboxProcessorTest {
     }
 
     @Test
+    fun queuedReadBatchesDistinguishInteriorIdsAndPeer() = runBlocking {
+        val chat = newChat().id
+        val sender = Ulid.parse(Fixtures.PEER)
+        val ids = List(4) { fx.ulids.next() }.sorted()
+        val first = ids - ids[1]
+        val second = ids - ids[2]
+        suspend fun queue(peer: Ulid, batch: List<Ulid>) =
+            processor.enqueueReceipt(AckBatch.Kind.READ, chat, peer, batch)
+        assertTrue(queue(sender, first))
+        assertTrue(queue(sender, second))
+        assertTrue(queue(fx.ulids.next(), first))
+        assertTrue(!queue(sender, first.reversed()))
+        assertEquals(3, db.outboxDao().observePendingCount().first())
+    }
+
+    @Test
+    fun healthyReaderDoesNotRepeatAcceptedReadToASlowPeer() = runBlocking {
+        val chat = newChat().id
+        val sender = Ulid.parse(Fixtures.PEER)
+        val ids = List(2) { fx.ulids.next() }
+        respond = { serverFrame { } }
+        for (batch in listOf(ids.take(1), ids)) {
+            assertTrue(processor.enqueueReceipt(AckBatch.Kind.READ, chat, sender, batch))
+            clock.advanceBy(5_000)
+            processor.drain()
+        }
+        assertEquals(2, sent.size)
+        assertEquals(ids.drop(1), WireIds.unpackIds(sent.last().ack.messageIds))
+    }
+
+    @Test
     fun skipOnlyPreviouslyAcceptedReadsOnTheSameScarceRoute() = runBlocking {
         val chat = newChat().id
         val sender = Ulid.parse(Fixtures.PEER)
