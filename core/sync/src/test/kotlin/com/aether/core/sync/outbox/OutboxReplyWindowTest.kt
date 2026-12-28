@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test
 
 class OutboxReplyWindowTest {
     @Test
-    fun lateFirstReplyNeedsNoDuplicateOnSlowDedicatedStream() = runTest {
+    fun lateFirstReplyNeedsNoDuplicateOnDedicatedStream() = runTest {
         val reply = ServerFrame.getDefaultInstance()
         val budget = initialReplyWindow(90_000, true)
         assertEquals(reply, awaitDurableReply(budget, { false }) {

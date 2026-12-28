@@ -115,10 +115,7 @@ object OutboxModule {
         },
         scarce = { estimator.scarce() },
         replyBudget = estimator::relayBudgetMillis,
-        slowDedicatedStream = {
-            relay.session.value?.connection?.dedicatedQuic == true &&
-                (estimator.scarce() || estimator.needsRttProbe())
-        },
+        dedicatedQuic = { relay.session.value?.connection?.dedicatedQuic == true },
         watchReplies = { relay.session.value?.watchReplies() },
         linkUp = { relay.session.value?.isOpen == true },
         onDeviceGone = { devices.revoke(it.userId, it.deviceId, Instant.ofEpochMilli(clock.nowMillis())) },
