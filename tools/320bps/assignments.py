@@ -10,6 +10,9 @@ def assignments(mode):
             for r in range(2) for i,seed in enumerate([*fixed,0])]
     cold = [dict(role=r,rotation=4*r,seed=fixed[0],kind='cold') for r in range(2)]
     backlog = [dict(role=0,rotation=0,seed=fixed[0],kind='backlog')]
+    if mode == 'contact-diagnostic':
+        return [dict(role=0,rotation=0,seed=fixed[0],kind=kind)
+                for kind in ('short-warm','short-cold','clean-warm','clean-cold')]
     if mode == 'backlog-diagnostic':
         return backlog
     if mode != 'full':

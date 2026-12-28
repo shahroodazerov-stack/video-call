@@ -9,6 +9,16 @@ import time
 from verify import C, DIGEST, ROOT, require
 
 
+def profile():
+    kind = os.environ.get('S320_KIND','warm')
+    if kind in ('short-warm','short-cold'):
+        return 'Short'
+    if kind in ('clean-warm','clean-cold'):
+        return 'Clean320'
+    require(kind in ('warm','cold','backlog'), 'unknown workload')
+    return 'S320'
+
+
 def identity():
     return '-'.join(os.environ[k] for k in ('GITHUB_RUN_ID','GITHUB_RUN_ATTEMPT','S320_KIND','S320_ROTATION'))
 
@@ -44,7 +54,7 @@ def assign(folder):
     seed = int(os.environ['FIXED']) or 100000+secrets.randbits(48)
     draw = time.time_ns()//1000000
     require(draw>when,'assignment clock')
-    data.update(id=identity(),profile='S320',seed=seed,draw_ms=draw,endpoints=['emulator','emulator'])
+    data.update(id=identity(),profile=profile(),seed=seed,draw_ms=draw,endpoints=['emulator','emulator'])
     (folder/'provenance.json').write_text(json.dumps(data,sort_keys=True))
     print(seed)
 

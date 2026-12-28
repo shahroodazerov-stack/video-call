@@ -81,7 +81,18 @@ def audit(data, candidate):
 
 
 def trace(rows, seed, duration_ns):
-    """Recompute service and loss independently of the live scheduler."""
+    """Only this fixed replay is eligible for S320 qualification."""
+    return _replay(rows, seed, duration_ns, 60, 45, .25, True)
+
+
+def companion_trace(rows, seed, duration_ns, profile):
+    if profile == 'Short':
+        return _replay(rows, seed, duration_ns, 315, 15, .25, False)
+    require(profile == 'Clean320','unknown companion link')
+    return _replay(rows, seed, duration_ns, None, None, 0, False)
+
+
+def _replay(rows, seed, duration_ns, cycle, online, loss, require_delivery):
     import random
     from collections import deque
     result = {}
@@ -102,7 +113,7 @@ def trace(rows, seed, duration_ns):
             size, t, when = e['size'], e['arrival'], e['verdict']
             require(all(type(x) is int for x in (size, t, when)), 'invalid IP event')
             require(20 <= size <= 1500 and 0 <= t <= when <= duration_ns, 'IP bounds')
-            cutoff = t // 60000000000 * 60000000000 + 45000000000
+            cutoff = (t // (cycle*10**9) * cycle + online)*10**9 if cycle else float('inf')
             while queue and queue[0][0] <= t:
                 used -= queue.popleft()[1]
             if t >= cutoff:
@@ -121,7 +132,7 @@ def trace(rows, seed, duration_ns):
                     cause = 'cancelled'
                 elif end >= cutoff:
                     cause = 'blackout'
-                elif rng.random() < .25:
+                elif rng.random() < loss:
                     cause = 'random'
                 elif due >= cutoff and duration_ns >= cutoff:
                     cause = 'blackout'
@@ -136,7 +147,7 @@ def trace(rows, seed, duration_ns):
                     delivered += size
             require(e['cause'] == cause, 'loss accounting')
             totals[cause] += size
-        require(delivered > 0 and charged <= duration_ns, 'no useful traffic or overspend')
+        require((not require_delivery or delivered > 0) and charged <= duration_ns, 'no useful traffic or overspend')
         result[direction] = dict(service_ns=charged, bytes=dict(totals), packets=len(events))
     return result
 

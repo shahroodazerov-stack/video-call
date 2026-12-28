@@ -13,7 +13,7 @@ env:
 
 jobs:
   two-phones:
-    name: Warm B full workload with normal system networking
+    name: Warm A full workload with normal system networking
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
@@ -80,10 +80,10 @@ jobs:
       - name: Run
         env:
           S320_DISPOSABLE: "yes"
-          S320_ROLE: "1"
+          S320_ROLE: "0"
           S320_COLD: "0"
           S320_COUNT: "32"
-          S320_ROTATION: "4"
+          S320_ROTATION: "0"
           TWO_PHONES_LOGS: ${{ runner.temp }}/two-phones
           LIVEKIT_SERVER: ${{ runner.temp }}/livekit-server
         run: bash scripts/verify_320.sh paired

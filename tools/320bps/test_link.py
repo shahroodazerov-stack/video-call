@@ -12,6 +12,27 @@ class Scheduler(unittest.TestCase):
     def emit(self, e, cause, now):
         self.events.append((e, cause, now))
 
+    def test_short_contacts_do_not_score_as_s320(self):
+        from verify import companion_trace, trace
+        for profile in ('Short','Clean320'):
+            rows = []
+            def record(event, cause, when):
+                rows.append(dict(event,cause=cause,verdict=when))
+            for q,direction in ((320,'up'),(321,'down')):
+                link = Link(32001,direction,profile)
+                link.offer(0, 500, (q,1), record)
+                link.advance(15*NS, record)
+                link.offer(20*NS, 100, (q,2), record)
+                link.advance(25*NS, record)
+                link.offer(315*NS, 100, (q,3), record)
+                link.advance(320*NS, record)
+            result = companion_trace(rows,32001,320*NS,profile)
+            self.assertEqual(result['up']['service_ns'], (15 if profile=='Short' else 17.5)*NS)
+            if profile=='Short':
+                self.assertEqual(result['up']['bytes']['blackout'], 600)
+                with self.assertRaises(ValueError):
+                    trace(rows,32001,320*NS)
+
     def test_blackout(self):
         for t in (32, 42, 43, 50):
             self.link.offer(t * NS, 420, t, self.emit)
@@ -177,10 +198,12 @@ class Incomplete(unittest.TestCase):
 
     def test_only_attested_warm_profiles_are_eligible(self):
         from bundle import require_warm
-        meta = dict(cold=False, numeric_diagnostic=False, phrase_pilot=False, portal_probe_diagnostic=False,
+        meta = dict(profile="S320",cold=False, numeric_diagnostic=False, phrase_pilot=False, portal_probe_diagnostic=False,
                     candidate='a'*40, count=32, role=1, rotation=4, seed=32001)
         armed = dict(meta,event='armed')
         require_warm(meta, armed, 4)
+        with self.assertRaises(ValueError):
+            require_warm(dict(meta,profile='Short'), dict(armed,profile='Short'), 4)
         for key in ('cold','numeric_diagnostic','phrase_pilot','portal_probe_diagnostic'):
             with self.assertRaises(ValueError):
                 require_warm(dict(meta, **{key:True}), armed, 4)

@@ -22,6 +22,7 @@ def add(path, dest):
 
 
 def require_warm(meta, armed, rotation):
+    require(meta.get('profile') == armed.get('profile') == 'S320', 'wrong impairment')
     require(armed.get('event') == 'armed', 'missing initial assignment')
     for name in ('cold','numeric_diagnostic','phrase_pilot','portal_probe_diagnostic'):
         require(meta.get(name) is False and armed.get(name) is False, 'diagnostic or missing '+name)

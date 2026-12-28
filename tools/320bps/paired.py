@@ -12,6 +12,7 @@ import subprocess
 import sys
 import time
 from observer import gateway, correlate
+from provenance import profile as assigned_profile
 from link import Link, NS, ROOT, CONTRACT
 
 APP = 'com.aether.messenger.debug'
@@ -102,7 +103,7 @@ def bottleneck(phone, seed, output, calibration=False, duration=None):
             queue('iptables','OUTPUT',['-d','10.0.2.2'],320)
             queue('iptables','INPUT',['-s','10.0.2.2'],321)
         start = time.monotonic_ns()
-        profile = 'Clean320' if calibration else 'S320'
+        profile = 'Clean320' if calibration else assigned_profile()
         links = {320: Link(seed, 'up', profile), 321: Link(seed, 'down', profile)}
 
         classes = {}
@@ -217,7 +218,7 @@ def run(out, role, seed, rotation, count):
             print(json.dumps(fields),file=log)
     pending = {}
     with (out/'duration.ns').open('x') as duration, (out/'ip.jsonl').open('x') as trace, bottleneck(PHONES[role],seed,trace,duration=duration) as (start, stop), gateway(out, start), preserve_receipts(pending, checkpoint):
-        checkpoint(event='armed',portal_probe_diagnostic=os.getenv('S320_PORTAL_DIAGNOSTIC')=='1',gateway_chain=os.getenv('S320_GATEWAY_CHAIN','unknown'),phrase_pilot=phrases_only,numeric_diagnostic=os.getenv('S320_NUMERIC_DIAGNOSTIC')=='1',seed=seed,role=role,rotation=rotation,count=count,cold=cold,
+        checkpoint(event='armed',profile=assigned_profile(),portal_probe_diagnostic=os.getenv('S320_PORTAL_DIAGNOSTIC')=='1',gateway_chain=os.getenv('S320_GATEWAY_CHAIN','unknown'),phrase_pilot=phrases_only,numeric_diagnostic=os.getenv('S320_NUMERIC_DIAGNOSTIC')=='1',seed=seed,role=role,rotation=rotation,count=count,cold=cold,
                    candidate=os.environ['GITHUB_SHA'],utc=datetime.datetime.now(datetime.timezone.utc).isoformat())
         if not cold:
             checkpoint(event='warmup',protocol=[read(phone,'protocol') for phone in PHONES],setup_ms=[int(read(phone,'warmup')) for phone in PHONES])
@@ -306,7 +307,7 @@ def run(out, role, seed, rotation, count):
             print(json.dumps(dict(index=i, receipt_ms=latency)), flush=True)
 
     (out/'summary.json').write_text(json.dumps(dict(
-        portal_probe_diagnostic=os.getenv('S320_PORTAL_DIAGNOSTIC')=='1',
+        profile=assigned_profile(),portal_probe_diagnostic=os.getenv('S320_PORTAL_DIAGNOSTIC')=='1',
         role=role, seed=seed, rotation=rotation, count=count, cold=cold, phrase_pilot=phrases_only, numeric_diagnostic=os.getenv('S320_NUMERIC_DIAGNOSTIC')=='1', duration_ns=int((out/'duration.ns').read_text()),
         candidate=os.environ['GITHUB_SHA'], contract=hashlib.sha256((ROOT/'contract.json').read_bytes()).hexdigest())))
     for phone in PHONES:

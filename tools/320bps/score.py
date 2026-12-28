@@ -4,7 +4,7 @@ import hashlib
 import json
 import sys
 from pathlib import Path
-from verify import percentile, require, trace, DIGEST, LIMIT
+from verify import percentile, require, trace, companion_trace, DIGEST, LIMIT
 
 
 def stats(series):
@@ -66,10 +66,13 @@ def score(folder, candidate):
         for kind in ('text','checkin'):
             if percentile(by_group[kind],.95) > LIMIT[kind+'_p95']:
                 failures.append(dict(reason=kind+' p95'))
-    return dict(layer='emulator', status='failed' if failures else 'diagnostic',
+    profile = manifest.get('profile','S320')
+    replay = trace(packets,manifest['seed'],manifest['duration_ns']) if profile == 'S320' else companion_trace(
+        packets,manifest['seed'],manifest['duration_ns'],profile)
+    return dict(layer='emulator', profile=profile, status='failed' if failures else 'diagnostic',
                 candidate=candidate, seed=manifest['seed'], role=manifest['role'], failures=failures,
                 by_group={k:stats(v) for k,v in by_group.items()}, receipt=stats(ack),
-                ip=trace(packets,manifest['seed'],manifest['duration_ns']),
+                ip=replay,
                 artifacts={name:hashlib.sha256((folder/name).read_bytes()).hexdigest()
                            for name in ('s320/summary.json','s320/ip.jsonl','observations.jsonl')})
 

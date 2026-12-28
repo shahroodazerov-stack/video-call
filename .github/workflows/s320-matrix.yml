@@ -37,7 +37,7 @@ jobs:
           workspaces: backend-rs
       - name: Build the gateway
         working-directory: backend-rs
-        run: cargo build --release --locked -p aether-server --features aether-relay/software-observer
+        run: cargo build --release --locked -p aether-server --features software-observer
       - name: Build the app and its test
         run: scripts/gradle_retry.sh :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Compile emulator adapter
@@ -138,8 +138,8 @@ jobs:
           S320_DISPOSABLE: "yes"
           S320_KIND: ${{ matrix.kind || 'warm' }}
           S320_BACKLOG: ${{ matrix.kind == 'backlog' && '1' || '0' }}
-          S320_COUNT: ${{ matrix.kind == 'cold' && '2' || '32' }}
-          S320_COLD: ${{ matrix.kind == 'cold' && '1' || '0' }}
+          S320_COUNT: ${{ (matrix.kind && matrix.kind != 'backlog') && '2' || '32' }}
+          S320_COLD: ${{ endsWith(matrix.kind, 'cold') && '1' || '0' }}
           S320_ROLE: ${{ matrix.role }}
           S320_ROTATION: ${{ matrix.rotation }}
           TWO_PHONES_LOGS: ${{ runner.temp }}/two-phones
@@ -153,7 +153,7 @@ jobs:
       - name: Record attempt
         if: always() && matrix.kind != 'backlog'
         env:
-          EXPECTED: ${{ matrix.kind == 'cold' && '2' || '32' }}
+          EXPECTED: ${{ (matrix.kind && matrix.kind != 'backlog') && '2' || '32' }}
           OUTCOME: ${{ job.status }}
         run: python3 tools/320bps/attempt.py "$RUNNER_TEMP/two-phones" "$EXPECTED" "$OUTCOME"
       - name: Upload logs
