@@ -2917,6 +2917,201 @@
         "accepted": 3,
         "failed": 3
       }
+    },
+    {
+      "run": 52223516630,
+      "sha": "4a770acea7d0cd32c41b33e9a4b73ab84abefb8c",
+      "artifact_id": 18021184977,
+      "digest": "sha256:28c9a661a9d7459be59fc5eda2d1cd781c0ffa0fe099c3dec36e1866d899f8a8",
+      "types": {
+        "gateway_tcp": 11465,
+        "dns": 253
+      },
+      "counts": {
+        "armed": 1,
+        "clicked": 2,
+        "commit": 2,
+        "confirmed": 2,
+        "pending": 4,
+        "prepared": 2,
+        "receipt_path": 4,
+        "relay": 4,
+        "sender_status": 2,
+        "shown": 2,
+        "stored": 2,
+        "submit": 2
+      },
+      "step_outcome": "success",
+      "display_ms": [
+        720415,
+        185678
+      ],
+      "gateway_ms": [
+        1230,
+        185046
+      ],
+      "matched_ids": 2,
+      "mailbox_events": 2,
+      "receipt_ms": [
+        796083,
+        239377
+      ],
+      "diagnostic_ack": [],
+      "protocol": [],
+      "reopened_both": true,
+      "ip": {
+        "up": {
+          "service_ns": 467898381269,
+          "bytes": {
+            "delivered": 12927,
+            "blackout": 3252181,
+            "random": 3826,
+            "cancelled": 667
+          },
+          "packets": 11549
+        },
+        "down": {
+          "service_ns": 390951816538,
+          "bytes": {
+            "delivered": 9243,
+            "random": 4039,
+            "blackout": 19015,
+            "cancelled": 472
+          },
+          "packets": 169
+        }
+      },
+      "assignment": {
+        "wifi_only": false,
+        "profile": "S320",
+        "portal_probe_diagnostic": false,
+        "gateway_chain": "direct_leaf",
+        "phrase_pilot": false,
+        "numeric_diagnostic": false,
+        "seed": 32001,
+        "role": 1,
+        "rotation": 0,
+        "count": 2,
+        "cold": true
+      },
+      "peak_offered_one_second": {
+        "up": {
+          "packets": 256,
+          "bytes": 72846
+        },
+        "down": {
+          "packets": 6,
+          "bytes": 1327
+        }
+      },
+      "gateway_setup_counts_both_clients": {
+        "accepted": 8,
+        "hello": 4,
+        "negotiated": 3,
+        "full_retry": 2,
+        "p384": 3,
+        "headers": 3,
+        "ws": 2,
+        "resumed": 1,
+        "other_request": 1,
+        "extended": 2,
+        "failed": 5,
+        "delayed_headers": 1
+      }
+    },
+    {
+      "run": 52224587101,
+      "sha": "2b6df764ddd240af937512286f2e5017d34d7ab4",
+      "artifact_id": 18021279229,
+      "digest": "sha256:4638328c8e94aed244dd157707695918138e59f168ff85303ec4345f60670f84",
+      "types": {
+        "gateway_tcp": 115
+      },
+      "counts": {
+        "armed": 1,
+        "clicked": 2,
+        "commit": 2,
+        "confirmed": 2,
+        "pending": 4,
+        "prepared": 2,
+        "receipt_path": 4,
+        "relay": 4,
+        "sender_status": 2,
+        "shown": 2,
+        "stored": 2,
+        "submit": 2,
+        "warmup": 1
+      },
+      "step_outcome": "success",
+      "display_ms": [
+        28646,
+        97278
+      ],
+      "gateway_ms": [
+        27783,
+        254
+      ],
+      "matched_ids": 2,
+      "mailbox_events": 2,
+      "receipt_ms": [
+        39648,
+        211472
+      ],
+      "diagnostic_ack": [],
+      "protocol": [
+        [
+          "WEBSOCKET",
+          "WEBSOCKET"
+        ]
+      ],
+      "reopened_both": true,
+      "ip": {
+        "up": {
+          "service_ns": 102516191133,
+          "bytes": {
+            "delivered": 2778,
+            "random": 503,
+            "blackout": 1984,
+            "cancelled": 104
+          },
+          "packets": 40
+        },
+        "down": {
+          "service_ns": 168486815342,
+          "bytes": {
+            "delivered": 3656,
+            "random": 1101,
+            "blackout": 13504,
+            "overflow": 1276,
+            "cancelled": 550
+          },
+          "packets": 75
+        }
+      },
+      "assignment": {
+        "wifi_only": false,
+        "profile": "S320",
+        "portal_probe_diagnostic": false,
+        "gateway_chain": "direct_leaf",
+        "phrase_pilot": false,
+        "numeric_diagnostic": false,
+        "seed": 32001,
+        "role": 0,
+        "rotation": 0,
+        "count": 2,
+        "cold": false
+      },
+      "peak_offered_one_second": {
+        "up": {
+          "packets": 2,
+          "bytes": 814
+        },
+        "down": {
+          "packets": 5,
+          "bytes": 1345
+        }
+      },
+      "gateway_setup_counts_both_clients": {}
     }
   ]
 }

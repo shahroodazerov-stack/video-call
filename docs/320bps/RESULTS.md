@@ -220,6 +220,12 @@ The [controlled comparison](https://github.com/shahroodazerov-stack/video-call/a
 
 The first 17 [transport diagnostics](transport-pilots.json) recorded at most six offered uplink packets in any rolling second. Cold A 52219081844 and [warm A 52220322359](https://github.com/shahroodazerov-stack/video-call/actions/runs/52220322359) reached 252 and 255 respectively with the pre-connect retry hint. These counts include packets dropped immediately. The latter test showed five of 32 messages before item six timed out. Both observed check-ins were under 180 s, but missing items keep the p95 infinite. The first disconnect was at 863.627 s, before the burst at 885 s. The burst cannot explain the original disconnect. The hint was removed at 151cd38. Reports include rolling packet and byte maxima, which need not coincide. The impairment limits and delivery deadlines are unchanged.
 
+## First completed cold diagnostic
+
+[Cold B 52223516630](https://github.com/shahroodazerov-stack/video-call/actions/runs/52223516630) on 4a770ac displayed the first item at 734.235 s and the reply at 920.552 s after arming. Send-to-display took 720.415 s and 185.678 s respectively. Sender receipt latencies were 796.083 s and 239.377 s. The observer matched both mailbox ids and both histories reopened correctly. The two clients together recorded two full handshakes with a retry and one resumption. The impaired client connected around 633.831 s. This is a provisioned account test. Its peak of 256 offered uplink packets in one second disqualifies that revision for bounded retries.
+
+[Warm B 52222482338](https://github.com/shahroodazerov-stack/video-call/actions/runs/52222482338) also retained the hint and peaked at 251 uplink packets in one second. Four of 32 displayed. [Warm A 52224587101](https://github.com/shahroodazerov-stack/video-call/actions/runs/52224587101) on 2b6df76 after removal matched both diagnostic messages in 28.646 and 97.278 s. Both receipts and reopened histories passed. The peak was two uplink packets per second and the relay never reconnected. Neither test substitutes for the scored workload.
+
 ## Open
 
 No candidate meets the software gate. Re-run the entire matrix with new holdouts after transport recovery, verify both reopened histories, and retain all cold, backlog, privacy, companion and release evidence.
