@@ -42,6 +42,8 @@ Both cold assignments and the backlog worker also failed on the second matrix. T
 
 [Checkpoint tests](NOTE-CHECKPOINTS.md) cover opt-in staging and request costs. [Software checks](https://github.com/shahroodazerov-stack/video-call/actions/runs/52200393810) passed on 46d63d9 including Android client interruption tests. [Gateway tests](https://github.com/shahroodazerov-stack/video-call/actions/runs/52200682949) passed on 198714c including four authenticated range sizes. No impaired playback result yet.
 
+The [latest diagnostic ledger](RESULTS.md#later-transport-diagnostics) includes both successful two-item warm B runs, failed cold starts and [short contacts](contact-daccb4f.json). Companion runs have distinct profile identifiers. A qualification bundle requires matching profile and assignment data at arming and completion. The [software checks](https://github.com/shahroodazerov-stack/video-call/actions/runs/52203749658) passed on daccb4f, including the per-device Nearby limits and duplicate reconciliation fixture. That fixture uses an in-memory bearer and plaintext test opener. It cannot establish Android radio or production encryption behavior.
+
 ## Reproduce
 
 Use `bash scripts/verify_320.sh quick` for host checks. For a new matrix, set the parent in `tools/320bps/qualification-request.json` to the exact current branch tip and commit that request on the candidate. Each worker checks the build hashes before drawing seeds. Never combine assignments from different revisions. The software workflow requires disposable emulators and a private test gateway. No deployment or merge is part of these tests.

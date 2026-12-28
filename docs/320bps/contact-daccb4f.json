@@ -1,0 +1,384 @@
+{
+  "workflow_run": 52203749688,
+  "qualification": false,
+  "assignments": [
+    {
+      "artifact_id": 18014047027,
+      "name": "s320-clean-warm-0-1",
+      "digest": "sha256:0a137137d7d64fe51ebf76f78660630471ca6090eba72935f0863fb8dbae45b5",
+      "provenance": {
+        "base": "f44409cc0233ac4a90f25edcc29d91a4929e07ea",
+        "binaries": {
+          "adapter": {
+            "sha256": "4bfe770b1aae2c4654db8dbc04c66a9df9c657bdbee73025ce693cf2deb96999"
+          },
+          "apk": {
+            "sha256": "c3be1cc0294d75a87334621126c486ffe9a72925aee02af6218702f627c682cd"
+          },
+          "gateway": {
+            "sha256": "9af037fbfcdedf467ce7ecac6eac77e72a6b3dd41cc1551b3805ed761a654484"
+          },
+          "harness": {
+            "sha256": "525be7a3cb7a12ef22c68ef0119aeeaa388e7b9cd6f8536c564754b3d6c0522a"
+          }
+        },
+        "candidate": "daccb4f3ceafa56fd50807937ddbcd3029fdc553",
+        "contract": "834095651d62ae2ceffaedcbc403836bd2ecc6a22a4b4ac5fd403be6bb00ed97",
+        "draw_ms": 1798422594503,
+        "endpoints": [
+          "emulator",
+          "emulator"
+        ],
+        "id": "52203749688-1-clean-warm-0",
+        "profile": "Clean320",
+        "seed": 32001
+      },
+      "reopened": true,
+      "contacts": [],
+      "counts": {
+        "armed": 1,
+        "clicked": 2,
+        "commit": 2,
+        "confirmed": 2,
+        "pending": 4,
+        "prepared": 2,
+        "receipt_path": 4,
+        "relay": 4,
+        "sender_status": 2,
+        "shown": 2,
+        "stored": 2,
+        "submit": 2,
+        "warmup": 1
+      },
+      "setup": {
+        "accepted": 2,
+        "failed": 1
+      },
+      "duration_ns": 220097415051,
+      "items": [
+        {
+          "i": 0,
+          "display_ms": 28998,
+          "receipt_ms": 39795,
+          "mailbox_ms": 27760,
+          "display_id_match": true,
+          "abort_snapshot_ms": null
+        },
+        {
+          "i": 1,
+          "display_ms": 48904,
+          "receipt_ms": 157125,
+          "mailbox_ms": 543,
+          "display_id_match": true,
+          "abort_snapshot_ms": null
+        }
+      ],
+      "backlog": [],
+      "traffic": {
+        "gateway_tcp": 138
+      },
+      "audit": {
+        "up": {
+          "service_ns": 157641267548,
+          "bytes": {
+            "delivered": 6193,
+            "cancelled": 160
+          },
+          "packets": 60
+        },
+        "down": {
+          "service_ns": 206195857226,
+          "bytes": {
+            "delivered": 8054,
+            "cancelled": 1834
+          },
+          "packets": 78
+        }
+      },
+      "outcome": "pair_passed"
+    },
+    {
+      "artifact_id": 18015075589,
+      "name": "s320-short-warm-0-1",
+      "digest": "sha256:6a3f006e81c4c7f041922bf2e33c6d52ff993f67cfd344eb9d17dde1866f9112",
+      "provenance": {
+        "base": "f44409cc0233ac4a90f25edcc29d91a4929e07ea",
+        "binaries": {
+          "adapter": {
+            "sha256": "4bfe770b1aae2c4654db8dbc04c66a9df9c657bdbee73025ce693cf2deb96999"
+          },
+          "apk": {
+            "sha256": "c3be1cc0294d75a87334621126c486ffe9a72925aee02af6218702f627c682cd"
+          },
+          "gateway": {
+            "sha256": "9af037fbfcdedf467ce7ecac6eac77e72a6b3dd41cc1551b3805ed761a654484"
+          },
+          "harness": {
+            "sha256": "525be7a3cb7a12ef22c68ef0119aeeaa388e7b9cd6f8536c564754b3d6c0522a"
+          }
+        },
+        "candidate": "daccb4f3ceafa56fd50807937ddbcd3029fdc553",
+        "contract": "834095651d62ae2ceffaedcbc403836bd2ecc6a22a4b4ac5fd403be6bb00ed97",
+        "draw_ms": 1798422581545,
+        "endpoints": [
+          "emulator",
+          "emulator"
+        ],
+        "id": "52203749688-1-short-warm-0",
+        "profile": "Short",
+        "seed": 32001
+      },
+      "reopened": false,
+      "contacts": [
+        {
+          "start_s": 0,
+          "up": 218,
+          "down": 174,
+          "commits": 0,
+          "mailbox": 0
+        },
+        {
+          "start_s": 315,
+          "up": 40,
+          "down": 276,
+          "commits": 0,
+          "mailbox": 0
+        }
+      ],
+      "counts": {
+        "abort_receipt": 1,
+        "armed": 1,
+        "clicked": 1,
+        "prepared": 1,
+        "relay": 2,
+        "sender_status": 1,
+        "stored": 1,
+        "submit": 1,
+        "warmup": 1
+      },
+      "setup": {},
+      "duration_ns": 603076452514,
+      "items": [
+        {
+          "i": 0,
+          "display_ms": null,
+          "receipt_ms": null,
+          "mailbox_ms": null,
+          "display_id_match": false,
+          "abort_snapshot_ms": null
+        }
+      ],
+      "backlog": [],
+      "traffic": {
+        "gateway_tcp": 139,
+        "dns": 350
+      },
+      "audit": {
+        "up": {
+          "service_ns": 13425073020,
+          "bytes": {
+            "delivered": 258,
+            "blackout": 38769
+          },
+          "packets": 404
+        },
+        "down": {
+          "service_ns": 15532168278,
+          "bytes": {
+            "delivered": 450,
+            "random": 67,
+            "blackout": 8738
+          },
+          "packets": 85
+        }
+      },
+      "outcome": "first_commit_timeout"
+    },
+    {
+      "artifact_id": 18014193566,
+      "name": "s320-clean-cold-0-1",
+      "digest": "sha256:6ee075428cddbc8487c91a1c0ec48d18ede23466cd943422b3a9b7f816147fd7",
+      "provenance": {
+        "base": "f44409cc0233ac4a90f25edcc29d91a4929e07ea",
+        "binaries": {
+          "adapter": {
+            "sha256": "4bfe770b1aae2c4654db8dbc04c66a9df9c657bdbee73025ce693cf2deb96999"
+          },
+          "apk": {
+            "sha256": "c3be1cc0294d75a87334621126c486ffe9a72925aee02af6218702f627c682cd"
+          },
+          "gateway": {
+            "sha256": "9af037fbfcdedf467ce7ecac6eac77e72a6b3dd41cc1551b3805ed761a654484"
+          },
+          "harness": {
+            "sha256": "525be7a3cb7a12ef22c68ef0119aeeaa388e7b9cd6f8536c564754b3d6c0522a"
+          }
+        },
+        "candidate": "daccb4f3ceafa56fd50807937ddbcd3029fdc553",
+        "contract": "834095651d62ae2ceffaedcbc403836bd2ecc6a22a4b4ac5fd403be6bb00ed97",
+        "draw_ms": 1798422572731,
+        "endpoints": [
+          "emulator",
+          "emulator"
+        ],
+        "id": "52203749688-1-clean-cold-0",
+        "profile": "Clean320",
+        "seed": 32001
+      },
+      "reopened": false,
+      "contacts": [],
+      "counts": {
+        "abort_receipt": 1,
+        "armed": 1,
+        "clicked": 1,
+        "prepared": 1,
+        "relay": 2,
+        "sender_status": 1,
+        "stored": 1,
+        "submit": 1
+      },
+      "setup": {
+        "accepted": 32,
+        "hello": 5,
+        "negotiated": 3,
+        "headers": 2,
+        "failed": 29,
+        "extended": 2
+      },
+      "duration_ns": 0,
+      "items": [
+        {
+          "i": 0,
+          "display_ms": null,
+          "receipt_ms": null,
+          "mailbox_ms": null,
+          "display_id_match": false,
+          "abort_snapshot_ms": null
+        }
+      ],
+      "backlog": [],
+      "traffic": {
+        "gateway_tcp": 632,
+        "dns": 514
+      },
+      "outcome": "invalid_queue_closed"
+    },
+    {
+      "artifact_id": 18013833568,
+      "name": "s320-short-cold-0-1",
+      "digest": "sha256:f8606d24ef6db40f50ed18bade393bf463b0da56a70a377a88f242f3973e821b",
+      "provenance": {
+        "base": "f44409cc0233ac4a90f25edcc29d91a4929e07ea",
+        "binaries": {
+          "adapter": {
+            "sha256": "4bfe770b1aae2c4654db8dbc04c66a9df9c657bdbee73025ce693cf2deb96999"
+          },
+          "apk": {
+            "sha256": "c3be1cc0294d75a87334621126c486ffe9a72925aee02af6218702f627c682cd"
+          },
+          "gateway": {
+            "sha256": "9af037fbfcdedf467ce7ecac6eac77e72a6b3dd41cc1551b3805ed761a654484"
+          },
+          "harness": {
+            "sha256": "525be7a3cb7a12ef22c68ef0119aeeaa388e7b9cd6f8536c564754b3d6c0522a"
+          }
+        },
+        "candidate": "daccb4f3ceafa56fd50807937ddbcd3029fdc553",
+        "contract": "834095651d62ae2ceffaedcbc403836bd2ecc6a22a4b4ac5fd403be6bb00ed97",
+        "draw_ms": 1798422590083,
+        "endpoints": [
+          "emulator",
+          "emulator"
+        ],
+        "id": "52203749688-1-short-cold-0",
+        "profile": "Short",
+        "seed": 32001
+      },
+      "reopened": false,
+      "contacts": [
+        {
+          "start_s": 0,
+          "up": 240,
+          "down": 132,
+          "commits": 0,
+          "mailbox": 0
+        },
+        {
+          "start_s": 315,
+          "up": 210,
+          "down": 135,
+          "commits": 0,
+          "mailbox": 0
+        },
+        {
+          "start_s": 630,
+          "up": 0,
+          "down": 0,
+          "commits": 0,
+          "mailbox": 0
+        },
+        {
+          "start_s": 945,
+          "up": 0,
+          "down": 0,
+          "commits": 0,
+          "mailbox": 0
+        }
+      ],
+      "counts": {
+        "abort_receipt": 1,
+        "armed": 1,
+        "clicked": 1,
+        "prepared": 1,
+        "relay": 2,
+        "sender_status": 1,
+        "stored": 1,
+        "submit": 1
+      },
+      "setup": {
+        "accepted": 6,
+        "hello": 3,
+        "negotiated": 3,
+        "headers": 2,
+        "failed": 3
+      },
+      "duration_ns": 1200341943104,
+      "items": [
+        {
+          "i": 0,
+          "display_ms": null,
+          "receipt_ms": null,
+          "mailbox_ms": null,
+          "display_id_match": false,
+          "abort_snapshot_ms": null
+        }
+      ],
+      "backlog": [],
+      "traffic": {
+        "gateway_tcp": 138,
+        "dns": 563
+      },
+      "audit": {
+        "up": {
+          "service_ns": 16320107775,
+          "bytes": {
+            "delivered": 450,
+            "blackout": 44224,
+            "random": 60
+          },
+          "packets": 634
+        },
+        "down": {
+          "service_ns": 10842270449,
+          "bytes": {
+            "delivered": 267,
+            "random": 44,
+            "blackout": 2863
+          },
+          "packets": 67
+        }
+      },
+      "outcome": "first_commit_timeout"
+    }
+  ]
+}

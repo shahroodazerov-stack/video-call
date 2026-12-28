@@ -161,6 +161,21 @@ The [trial ledger](transport-pilots.json) has per-direction replay totals, revis
 
 Both cold trials timed out at the shared 20-minute deadline with no matching mailbox marker. The second trace included 576-byte packets on retry. Transmitting smaller segments alone did not recover the session. Separate [checkpoint measurements](NOTE-CHECKPOINTS.md) describe the voice-note recovery tests. [Full regressions](https://github.com/shahroodazerov-stack/video-call/actions/runs/52200682949) passed at 198714c and [module checks](https://github.com/shahroodazerov-stack/video-call/actions/runs/52201615941) passed at 0f3fcd2. Later builds require separate verification.
 
+### Cold setup and short contacts
+
+[Cold A](https://github.com/shahroodazerov-stack/video-call/actions/runs/52201615959) on 0f3fcd2 timed out on the first commit after 423 gateway TCP packets. The one-flight rustls client compatibility test did not predict Android delivery. [Cold B](https://github.com/shahroodazerov-stack/video-call/actions/runs/52202451271) on 8e5daeb reached the mailbox in 974 ms, but also missed the first commit. Across both clients the disposable gateway observer counted 33 accepted sockets, seven parsed ClientHellos, four extended deadlines, three completed negotiations, two first request headers and 30 handshake failures. The markers carry no endpoint identity.
+
+The [four companion assignments](https://github.com/shahroodazerov-stack/video-call/actions/runs/52203749688) used identical binaries from daccb4f, impaired A, seed 32001 and two assigned items each. See the [per-window measurements](contact-daccb4f.json). IP throughput includes operating-system DNS. The contact counts below are for observed mailbox or recipient commit progress.
+
+| Profile | Start | Result |
+|---|---|---|
+| Clean320 | Warm | Both displayed in 28.998 and 48.904 seconds. Confirmations took 39.795 and 157.125 seconds. Both reopened. |
+| Clean320 | Cold | Invalid trace. Kernel queue closed with no completed duration. No matching commit recorded. |
+| Short | Warm | 0 of 2 windows made message progress. Both passed some IP bytes. |
+| Short | Cold | 0 of 4 windows made message progress. Only the first two passed any IP bytes. |
+
+Short uses 15 seconds online and 300 seconds offline. A single packet arriving at the start needs 25 ms per IP byte plus 2.5 seconds of propagation. At 500 bytes it reaches the exact blackout boundary and is discarded. At most 499 bytes can arrive in that window even before random loss. A complete 839-byte gateway IP packet seen on Clean320 would require 23.475 seconds including propagation. Neither short run produced enough evidence for a recipient receipt.
+
 ## Open
 
 No candidate meets the software gate. Re-run the entire matrix with new holdouts after transport recovery, verify both reopened histories, and retain all cold, backlog, privacy, companion and release evidence.
