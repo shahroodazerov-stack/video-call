@@ -43,10 +43,11 @@ pub(super) async fn exchange(
             listener.receive(&buf[..n])?;
         }
     };
+    tokio::pin!(receive);
     tokio::select! {
-    r=aether_records::pump(&conn,tx,rx,link)=>r?,
+    r=aether_records::pump(&conn,tx,rx,link)=>{ r?; receive.await?; },
     r=send=>r?,
-    r=receive=>r?,
+    r=&mut receive=>r?,
     }
     Ok(0)
 }

@@ -545,4 +545,98 @@ mod tests {
             assert!(result.is_err() && !p.ready);
         }
     }
+
+    #[cfg(feature = "records")]
+    #[tokio::test]
+    async fn records_wait_for_stream_prefix_and_ack_duplicates_once_delivered() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        let id = rcgen::generate_simple_self_signed(vec!["localhost".to_owned()]).unwrap();
+        let leaf = id.cert.der().clone();
+        let key = rustls::pki_types::PrivatePkcs8KeyDer::from(id.signing_key.serialize_der());
+        let provider = Arc::new(rustls::crypto::CryptoProvider {
+            cipher_suites: vec![rustls::crypto::ring::cipher_suite::TLS13_AES_128_GCM_SHA256],
+            ..rustls::crypto::aws_lc_rs::default_provider()
+        });
+        let mut cfg = rustls::ServerConfig::builder_with_provider(provider)
+            .with_protocol_versions(&[&rustls::version::TLS13])
+            .unwrap()
+            .with_no_client_auth()
+            .with_single_cert(vec![leaf.clone()], key.into())
+            .unwrap();
+        cfg.alpn_protocols = vec![aether_records::ALPN.to_vec()];
+        let server = quinn::ServerConfig::with_crypto(Arc::new(
+            quinn::crypto::rustls::QuicServerConfig::try_from(cfg).unwrap(),
+        ));
+        let ep = quinn::Endpoint::server(server, "127.0.0.1:0".parse().unwrap()).unwrap();
+        let addr = ep.local_addr().unwrap();
+        let mut roots = rustls::RootCertStore::empty();
+        roots.add(leaf).unwrap();
+
+        let server = tokio::spawn(async move {
+            let conn = ep.accept().await.unwrap().await.unwrap();
+            let (mut tx, mut rx) = conn.accept_bi().await.unwrap();
+            let mut auth = vec![0; usize::from(rx.read_u16().await.unwrap())];
+            rx.read_exact(&mut auth).await.unwrap();
+            assert_eq!(auth, b"Bearer fixture");
+            tx.write_u16(200).await.unwrap();
+            let mut sent = [0; 4];
+            rx.read_exact(&mut sent).await.unwrap();
+            assert_eq!(&sent, b"test");
+            // Systematic shards, sent out of order before the stream prefix.
+            let part = |i: u8| {
+                let mut b = Vec::from(3u64.to_be_bytes());
+                b.extend_from_slice(&360u16.to_be_bytes());
+                b.push(i);
+                b.extend_from_slice(&[i; 120]);
+                Bytes::from(b)
+            };
+            for i in [2, 1, 1, 0] {
+                conn.send_datagram(part(i)).unwrap();
+            }
+            assert!(
+                tokio::time::timeout(Duration::from_millis(100), conn.read_datagram())
+                    .await
+                    .is_err()
+            );
+            tx.write_all(b"one").await.unwrap();
+            assert_eq!(
+                conn.read_datagram().await.unwrap().as_ref(),
+                &363u64.to_be_bytes()
+            );
+            conn.send_datagram(part(0)).unwrap();
+            assert_eq!(
+                conn.read_datagram().await.unwrap().as_ref(),
+                &363u64.to_be_bytes()
+            );
+            tx.write_all(b"end").await.unwrap();
+            tx.finish().unwrap();
+            let _ = conn.closed().await;
+        });
+        let url = format!("https://localhost:{}/v1/relay/stream", addr.port())
+            .parse()
+            .unwrap();
+        let mut listener = Probe {
+            called: Default::default(),
+            ready: false,
+            data: vec![],
+            allow: true,
+        };
+        let (tx, rx) = mpsc::channel(1);
+        tx.send(Bytes::from_static(b"test")).await.unwrap();
+        tokio::time::timeout(
+            Duration::from_secs(5),
+            relay(addr, url, roots, rx, &mut listener),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        let mut expected = b"one".to_vec();
+        for i in 0..3 {
+            expected.extend_from_slice(&[i; 120]);
+        }
+        expected.extend_from_slice(b"end");
+        assert_eq!(listener.data, expected);
+        server.await.unwrap();
+    }
 }
