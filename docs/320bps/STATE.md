@@ -58,6 +58,10 @@ The [control](https://github.com/shahroodazerov-stack/video-call/actions/runs/52
 
 [Healthy candidate 52251303246](https://github.com/shahroodazerov-stack/video-call/actions/runs/52251303246) passed on ef63fa2 with the initial WebSocket segment bound, including the handover, group, backup, photo and device stages. This predates the revised outbox concurrency. The [offline speech repeat](offline-android.md#repeat-on-369d60b) also passed with nonzero recognition errors in all four samples.
 
+[Warm A 52251303459](https://github.com/shahroodazerov-stack/video-call/actions/runs/52251303459) showed six of 32 messages. The two check-ins took 232.356 s and 183.950 s. No seventh mailbox event before timeout. The packet ledger includes all 239 DNS packets. They first appeared in minute 29, after the first missed check-in deadline. The session ended during the seventh send. Sender states were only read during failure handling. See the [reconnect ledger](reconnect-pilots.json).
+
+[Experimental note 52255467375](https://github.com/shahroodazerov-stack/video-call/actions/runs/52255467375) failed. The impaired receiver observed the attachment row after 27.511 s, was force-stopped at 27.550 s and found the row after relaunch at 31.513 s. The download hit a 20 s connection timeout. There is no verified media digest, playback or complete trace duration. The private diagnostic upload has SHA-256 59965174fd186e27bb58508b5e2757838665b3be63a7c74ee016f625ba51930d. Later drivers signal replay failure to the controller before exiting so it can finish packet accounting.
+
 ## Additional diagnostics
 
 The optional rate-diagnostic request runs two alternating texts on each of Original2G, Severe, Extreme and Experimental with an independent replay of their serialization, propagation, loss and outage settings. This is characterization only. The contact-diagnostic request covers Short and Clean320, each warm and cold. The full mode retains its eleven assignments. The separate healthy regression suite uses an unrestricted link.

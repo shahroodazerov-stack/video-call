@@ -182,7 +182,11 @@ if [[ "${S320_DISPOSABLE:-}" == yes ]]; then
       sleep 1
     done
     wait "$second" || true  # recipient deliberately stopped after attachment commit
-    stage softwareNote ben "$ben" "-e noteReplay 1"
+    if ! stage softwareNote ben "$ben" "-e noteReplay 1"; then
+      touch "$logs/s320/replay-failed"
+      wait "$controller" || true
+      exit 1
+    fi
     wait "$controller"
     wait "$first"
     [[ -f "$logs/s320/note.json" ]]

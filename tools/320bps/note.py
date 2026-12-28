@@ -5,7 +5,7 @@ import sys
 import time
 
 from observer import gateway
-from paired import APP, PHONES, NS, adb, bottleneck, validate, wait_for
+from paired import APP, PHONES, NS, adb, bottleneck, read, validate, wait_for
 from verify import require, trace
 
 
@@ -26,9 +26,18 @@ def run(out):
             return elapsed
 
         def marker(name):
-            value = wait_for(recipient,name,start+1800*NS,stop)
-            checkpoint(name)
-            return value
+            while time.monotonic_ns() < start+1800*NS:
+                if (out/'replay-failed').exists():
+                    checkpoint('replay_failed')
+                    raise RuntimeError('recipient stage failed')
+                if stop.is_set():
+                    raise RuntimeError('packet pump stopped')
+                value = read(recipient,name)
+                if value:
+                    checkpoint(name)
+                    return value
+                time.sleep(.25)
+            raise TimeoutError(name)
 
         checkpoint('send')
         adb(sender,'shell','run-as',APP,'touch','files/s320-noteSend')
