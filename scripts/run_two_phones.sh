@@ -98,6 +98,16 @@ prepare() {
 prepare "$anna"
 prepare "$ben"
 
+# Optional diagnostic with no second radio to hand over to. Configure before
+# account setup. Leave validation, DNS, app network selection and shaping intact.
+if [[ "${GITHUB_ACTIONS:-}" == true && "${S320_DISPOSABLE:-}" == yes && "${S320_CELLULAR_ONLY:-}" == 1 ]]; then
+  for phone in "$anna" "$ben"; do
+    [[ "$(adb -s "$phone" shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]]
+    adb -s "$phone" shell svc data enable
+    adb -s "$phone" shell svc wifi disable
+  done
+fi
+
 run_id="$(openssl rand -hex 4)"
 alphabet=0123456789abcdefghjkmnpqrstvwxyz
 recovery_key=""

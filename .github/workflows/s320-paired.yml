@@ -13,7 +13,7 @@ env:
 
 jobs:
   two-phones:
-    name: AOSP check-in and mailbox diagnostic
+    name: Single-radio AOSP text and mailbox diagnostic
     runs-on: ubuntu-latest
     timeout-minutes: 100
     steps:
@@ -80,7 +80,7 @@ jobs:
       - name: Run
         env:
           S320_DISPOSABLE: "yes"
-          S320_PHRASE_PILOT: "1"
+          S320_CELLULAR_ONLY: "1"
           TWO_PHONES_LOGS: ${{ runner.temp }}/two-phones
           LIVEKIT_SERVER: ${{ runner.temp }}/livekit-server
         run: bash scripts/verify_320.sh paired
