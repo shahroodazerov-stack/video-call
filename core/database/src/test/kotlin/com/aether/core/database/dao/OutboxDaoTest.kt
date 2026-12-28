@@ -62,6 +62,24 @@ class OutboxDaoTest {
     }
 
     @Test
+    fun interruptedSecondAttemptGetsOneLastTurnAfterBackoff() = runTest {
+        db.chatDao().insert(chat)
+        val older = data.outbox(chat.id, OutboxPriority.P1_TEXT_MESSAGES)
+        val urgent = data.outbox(chat.id, OutboxPriority.P1_TEXT_MESSAGES)
+        val now = data.now()
+        outbox.enqueue(older)
+        outbox.enqueue(urgent)
+        outbox.preferCheckIn(urgent.idempotencyKey, now)
+        for ((index, error) in listOf("TIMEOUT", "IO", "IO").withIndex()) {
+            val at = now.plusSeconds(index * 60L)
+            assertEquals(urgent.id, outbox.claim(at, 1).single().id)
+            outbox.scheduleRetry(urgent.id, at.plusSeconds(60), error, at)
+            assertEquals(older.id, outbox.ready(at.plusSeconds(59), 1).single().id)
+        }
+        assertEquals(older.id, outbox.ready(now.plusSeconds(180), 1).single().id)
+    }
+
+    @Test
     fun checkInDoesNotBypassSignalBackoffOrSelectionAge() = runTest {
         db.chatDao().insert(chat)
         val ordinary = data.outbox(chat.id, OutboxPriority.P1_TEXT_MESSAGES)
