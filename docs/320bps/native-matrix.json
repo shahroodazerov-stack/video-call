@@ -1,0 +1,1834 @@
+{
+  "layer": "emulator",
+  "classification": "diagnostic",
+  "description": "Independent S320 IP replay for completed artifacts. Gateway setup counts cover both clients. An abort receipt is diagnostic only. The backlog summary uses a separate script. Missing items never qualify.",
+  "trials": [
+    {
+      "run": 52289268221,
+      "name": "s320-cold-0-1",
+      "artifact_id": 18050831450,
+      "digest": "sha256:c51a1d1ff7e18cb68cf2516370299bf31aa14517989b2bf833a99589ce666fa2",
+      "sha": "e07a8aa3470cb3343cf212682462527cf414ac15",
+      "types": {
+        "gateway_udp": 50,
+        "gateway_tcp": 136,
+        "other": 1,
+        "dns": 155
+      },
+      "counts": {
+        "abort_receipt": 1,
+        "armed": 1,
+        "clicked": 1,
+        "prepared": 1,
+        "relay": 2,
+        "sender_status": 1,
+        "stored": 1,
+        "submit": 1
+      },
+      "step_outcome": "failure",
+      "display_ms": [],
+      "gateway_ms": [
+        null
+      ],
+      "matched_ids": 0,
+      "mailbox_events": 0,
+      "receipt_ms": [],
+      "diagnostic_ack": [
+        null
+      ],
+      "protocol": [],
+      "reopened_both": false,
+      "assignment": {
+        "cold": true,
+        "count": 2,
+        "gateway_chain": "direct_leaf",
+        "numeric_diagnostic": false,
+        "phrase_pilot": false,
+        "portal_probe_diagnostic": false,
+        "profile": "S320",
+        "receipt_observer": 2,
+        "role": 0,
+        "rotation": 0,
+        "seed": 32001,
+        "speech_review": false,
+        "wifi_only": false
+      },
+      "gateway_setup_counts_both_clients": {
+        "accepted": 5,
+        "hello": 2,
+        "quic_initial": 3,
+        "quic_negotiated": 1,
+        "negotiated": 2,
+        "full_retry": 2,
+        "p384": 2,
+        "h3_stream": 1,
+        "failed": 3,
+        "quic_setup_failed": 2,
+        "extended": 1,
+        "delayed_headers": 1,
+        "relay_read_end": 1,
+        "relay_end": 2,
+        "headers": 1,
+        "ws": 1,
+        "relay_wake": 1,
+        "relay_idle": 1
+      },
+      "peak_offered_one_second": {
+        "down": {
+          "bytes": 881,
+          "packets": 4
+        },
+        "up": {
+          "bytes": 2796,
+          "packets": 7
+        }
+      },
+      "ip": {
+        "up": {
+          "service_ns": 455207191088,
+          "bytes": {
+            "delivered": 8055,
+            "blackout": 31473,
+            "overflow": 36907,
+            "random": 2410
+          },
+          "packets": 243
+        },
+        "down": {
+          "service_ns": 267348882385,
+          "bytes": {
+            "delivered": 6169,
+            "random": 2457,
+            "blackout": 9804
+          },
+          "packets": 99
+        }
+      },
+      "boundary": {
+        "status": "reconciled",
+        "counts": [
+          {
+            "tool": "ip6tables",
+            "chain": "INPUT",
+            "queue": 321,
+            "rules": 2,
+            "packets": 0,
+            "ip_bytes": 0
+          },
+          {
+            "tool": "ip6tables",
+            "chain": "OUTPUT",
+            "queue": 320,
+            "rules": 3,
+            "packets": 0,
+            "ip_bytes": 0
+          },
+          {
+            "tool": "iptables",
+            "chain": "INPUT",
+            "queue": 321,
+            "rules": 3,
+            "packets": 99,
+            "ip_bytes": 18430
+          },
+          {
+            "tool": "iptables",
+            "chain": "OUTPUT",
+            "queue": 320,
+            "rules": 4,
+            "packets": 243,
+            "ip_bytes": 78845
+          }
+        ],
+        "build": {
+          "adapter": {
+            "sha256": "bcb3593dc22c5e355a42b5f729fc0dd112ad974b4d608739c0e6509842356ce3"
+          },
+          "apk": {
+            "sha256": "38802f237c5c96c3f27e7449399b6fe7f626bc9db04b22e002f1785b62eb6bc5"
+          },
+          "gateway": {
+            "sha256": "0fa364aefd980261c923dc0cb57baccd93a9f4ebe41026043a0469173aa181bc"
+          },
+          "harness": {
+            "sha256": "c793ebe398b61aad75dd36018efbf3d243cc7f8d3b290d1a3e9af6d455afb71d"
+          }
+        }
+      }
+    },
+    {
+      "run": 52289268221,
+      "name": "s320-cold-4-1",
+      "artifact_id": 18050991573,
+      "digest": "sha256:e862873a65b1fb82172427e25f15cb0451b911ba0d7bf21be75375ea5676474a",
+      "sha": "e07a8aa3470cb3343cf212682462527cf414ac15",
+      "types": {
+        "gateway_udp": 122,
+        "other": 31,
+        "gateway_tcp": 154
+      },
+      "counts": {
+        "abort_receipt": 1,
+        "armed": 1,
+        "clicked": 1,
+        "prepared": 1,
+        "relay": 2,
+        "sender_status": 1,
+        "stored": 1,
+        "submit": 1
+      },
+      "step_outcome": "failure",
+      "display_ms": [],
+      "gateway_ms": [
+        614
+      ],
+      "matched_ids": 0,
+      "mailbox_events": 1,
+      "receipt_ms": [],
+      "diagnostic_ack": [
+        null
+      ],
+      "protocol": [],
+      "reopened_both": false,
+      "assignment": {
+        "cold": true,
+        "count": 2,
+        "gateway_chain": "direct_leaf",
+        "numeric_diagnostic": false,
+        "phrase_pilot": false,
+        "portal_probe_diagnostic": false,
+        "profile": "S320",
+        "receipt_observer": 2,
+        "role": 1,
+        "rotation": 4,
+        "seed": 32001,
+        "speech_review": false,
+        "wifi_only": false
+      },
+      "gateway_setup_counts_both_clients": {
+        "quic_initial": 6,
+        "quic_negotiated": 1,
+        "h3_stream": 1,
+        "relay_wake": 1,
+        "quic_setup_failed": 5,
+        "accepted": 4,
+        "hello": 2,
+        "extended": 2,
+        "relay_read_end": 2,
+        "relay_end": 2,
+        "failed": 4
+      },
+      "peak_offered_one_second": {
+        "down": {
+          "bytes": 1005,
+          "packets": 3
+        },
+        "up": {
+          "bytes": 3264,
+          "packets": 4
+        }
+      },
+      "ip": {
+        "up": {
+          "service_ns": 435969222623,
+          "bytes": {
+            "delivered": 11363,
+            "blackout": 31862,
+            "overflow": 27736,
+            "random": 1926
+          },
+          "packets": 143
+        },
+        "down": {
+          "service_ns": 439258407638,
+          "bytes": {
+            "delivered": 8401,
+            "random": 5508,
+            "blackout": 17160
+          },
+          "packets": 164
+        }
+      },
+      "boundary": {
+        "status": "reconciled",
+        "counts": [
+          {
+            "tool": "ip6tables",
+            "chain": "INPUT",
+            "queue": 321,
+            "rules": 2,
+            "packets": 0,
+            "ip_bytes": 0
+          },
+          {
+            "tool": "ip6tables",
+            "chain": "OUTPUT",
+            "queue": 320,
+            "rules": 3,
+            "packets": 0,
+            "ip_bytes": 0
+          },
+          {
+            "tool": "iptables",
+            "chain": "INPUT",
+            "queue": 321,
+            "rules": 3,
+            "packets": 164,
+            "ip_bytes": 31069
+          },
+          {
+            "tool": "iptables",
+            "chain": "OUTPUT",
+            "queue": 320,
+            "rules": 4,
+            "packets": 143,
+            "ip_bytes": 72887
+          }
+        ],
+        "build": {
+          "adapter": {
+            "sha256": "bcb3593dc22c5e355a42b5f729fc0dd112ad974b4d608739c0e6509842356ce3"
+          },
+          "apk": {
+            "sha256": "38802f237c5c96c3f27e7449399b6fe7f626bc9db04b22e002f1785b62eb6bc5"
+          },
+          "gateway": {
+            "sha256": "0fa364aefd980261c923dc0cb57baccd93a9f4ebe41026043a0469173aa181bc"
+          },
+          "harness": {
+            "sha256": "c793ebe398b61aad75dd36018efbf3d243cc7f8d3b290d1a3e9af6d455afb71d"
+          }
+        }
+      }
+    },
+    {
+      "run": 52289268221,
+      "name": "s320-backlog-0-1",
+      "artifact_id": 18051072927,
+      "digest": "sha256:c7a768221e3783089bf14db0b7e46ba0330f4ce186a88fc40b87084f4d88ff44",
+      "status": "failed",
+      "offline_ms": 302525,
+      "urgent_ms": 344632,
+      "ordinary_ms": [
+        881502,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "media_digest_ok": true,
+      "ip": {
+        "up": {
+          "service_ns": 493558858280,
+          "bytes": {
+            "delivered": 11407,
+            "blackout": 26011,
+            "random": 4175,
+            "overflow": 6140
+          },
+          "packets": 117
+        },
+        "down": {
+          "service_ns": 383704539581,
+          "bytes": {
+            "delivered": 9452,
+            "random": 3498,
+            "blackout": 11132
+          },
+          "packets": 129
+        }
+      },
+      "reopened_both": true,
+      "sha": "e07a8aa3470cb3343cf212682462527cf414ac15",
+      "binaries": {
+        "adapter": {
+          "sha256": "bcb3593dc22c5e355a42b5f729fc0dd112ad974b4d608739c0e6509842356ce3"
+        },
+        "apk": {
+          "sha256": "38802f237c5c96c3f27e7449399b6fe7f626bc9db04b22e002f1785b62eb6bc5"
+        },
+        "gateway": {
+          "sha256": "0fa364aefd980261c923dc0cb57baccd93a9f4ebe41026043a0469173aa181bc"
+        },
+        "harness": {
+          "sha256": "c793ebe398b61aad75dd36018efbf3d243cc7f8d3b290d1a3e9af6d455afb71d"
+        }
+      },
+      "restored": [
+        {
+          "event": "healthy_restored",
+          "elapsed_ms": 2102954
+        }
+      ],
+      "recovery": [
+        {
+          "event": "after_recovery",
+          "elapsed_ms": 2349216,
+          "matched": 21,
+          "photo": true,
+          "digest_seen": true
+        }
+      ]
+    },
+    {
+      "run": 52294194700,
+      "name": "s320-warm-0-1",
+      "artifact_id": 18053581088,
+      "digest": "sha256:4ce6267c3d8caf99483b052cf98f08a0784b7766fb9b5da9fd25cac1eb66fa71",
+      "sha": "d65868525c51b3e238519b4159963d8634e282a3",
+      "types": {
+        "gateway_udp": 571,
+        "gateway_tcp": 151
+      },
+      "counts": {
+        "abort_receipt": 11,
+        "armed": 1,
+        "clicked": 11,
+        "commit": 10,
+        "prepared": 11,
+        "relay": 22,
+        "sender_status": 11,
+        "shown": 10,
+        "stored": 11,
+        "submit": 11,
+        "warmup": 1
+      },
+      "step_outcome": "failure",
+      "display_ms": [
+        39477,
+        34911,
+        77008,
+        69349,
+        125431,
+        60380,
+        40711,
+        115074,
+        160870,
+        521665
+      ],
+      "gateway_ms": [
+        38606,
+        447,
+        76343,
+        227,
+        124433,
+        179,
+        39814,
+        565,
+        160027,
+        285,
+        null
+      ],
+      "matched_ids": 10,
+      "mailbox_events": 12,
+      "receipt_ms": [],
+      "diagnostic_ack": [
+        93887,
+        92945,
+        85590,
+        131406,
+        168889,
+        68398,
+        174248,
+        null,
+        621406,
+        null,
+        null
+      ],
+      "protocol": [
+        [
+          "h3",
+          "h3"
+        ]
+      ],
+      "reopened_both": false,
+      "assignment": {
+        "cold": false,
+        "count": 32,
+        "gateway_chain": "direct_leaf",
+        "numeric_diagnostic": false,
+        "phrase_pilot": false,
+        "portal_probe_diagnostic": false,
+        "profile": "S320",
+        "receipt_observer": 2,
+        "role": 0,
+        "rotation": 0,
+        "seed": 32001,
+        "speech_review": false,
+        "wifi_only": false
+      },
+      "gateway_setup_counts_both_clients": {
+        "relay_wake": 8,
+        "accepted": 2,
+        "hello": 2,
+        "extended": 2,
+        "negotiated": 2,
+        "full_retry": 1,
+        "p384": 2,
+        "delayed_headers": 2,
+        "headers": 1,
+        "ws": 1,
+        "relay_read_end": 2,
+        "relay_end": 3,
+        "relay_idle": 1,
+        "resumed": 1
+      },
+      "peak_offered_one_second": {
+        "down": {
+          "bytes": 1445,
+          "packets": 9
+        },
+        "up": {
+          "bytes": 2456,
+          "packets": 10
+        }
+      },
+      "assigned_latency": {
+        "A": {
+          "expected": 16,
+          "median_ms": "infinite",
+          "outcomes": {
+            "no_commit": 1,
+            "shown": 5,
+            "unsubmitted": 10
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "A/checkin": {
+          "expected": 4,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 1,
+            "unsubmitted": 3
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "A/en": {
+          "expected": 6,
+          "median_ms": "infinite",
+          "outcomes": {
+            "no_commit": 1,
+            "shown": 2,
+            "unsubmitted": 3
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "A/fa": {
+          "expected": 6,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 2,
+            "unsubmitted": 4
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "A/text": {
+          "expected": 12,
+          "median_ms": "infinite",
+          "outcomes": {
+            "no_commit": 1,
+            "shown": 4,
+            "unsubmitted": 7
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "B": {
+          "expected": 16,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 5,
+            "unsubmitted": 11
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "B/checkin": {
+          "expected": 4,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 1,
+            "unsubmitted": 3
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "B/en": {
+          "expected": 6,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 2,
+            "unsubmitted": 4
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "B/fa": {
+          "expected": 6,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 2,
+            "unsubmitted": 4
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "B/text": {
+          "expected": 12,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 4,
+            "unsubmitted": 8
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "all": {
+          "expected": 32,
+          "median_ms": "infinite",
+          "outcomes": {
+            "no_commit": 1,
+            "shown": 10,
+            "unsubmitted": 21
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "checkin": {
+          "expected": 8,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 2,
+            "unsubmitted": 6
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "en": {
+          "expected": 12,
+          "median_ms": "infinite",
+          "outcomes": {
+            "no_commit": 1,
+            "shown": 4,
+            "unsubmitted": 7
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "fa": {
+          "expected": 12,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 4,
+            "unsubmitted": 8
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "text": {
+          "expected": 24,
+          "median_ms": "infinite",
+          "outcomes": {
+            "no_commit": 1,
+            "shown": 8,
+            "unsubmitted": 15
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        }
+      },
+      "ip": {
+        "up": {
+          "service_ns": 669071209648,
+          "bytes": {
+            "delivered": 17405,
+            "random": 4994,
+            "blackout": 17374,
+            "cancelled": 3246,
+            "overflow": 2456
+          },
+          "packets": 345
+        },
+        "down": {
+          "service_ns": 782670688343,
+          "bytes": {
+            "delivered": 18935,
+            "random": 7693,
+            "blackout": 25346
+          },
+          "packets": 377
+        }
+      },
+      "boundary": {
+        "status": "reconciled",
+        "counts": [
+          {
+            "tool": "ip6tables",
+            "chain": "INPUT",
+            "queue": 321,
+            "rules": 2,
+            "packets": 0,
+            "ip_bytes": 0
+          },
+          {
+            "tool": "ip6tables",
+            "chain": "OUTPUT",
+            "queue": 320,
+            "rules": 3,
+            "packets": 0,
+            "ip_bytes": 0
+          },
+          {
+            "tool": "iptables",
+            "chain": "INPUT",
+            "queue": 321,
+            "rules": 3,
+            "packets": 377,
+            "ip_bytes": 51974
+          },
+          {
+            "tool": "iptables",
+            "chain": "OUTPUT",
+            "queue": 320,
+            "rules": 4,
+            "packets": 345,
+            "ip_bytes": 45475
+          }
+        ],
+        "build": {
+          "adapter": {
+            "sha256": "bcb3593dc22c5e355a42b5f729fc0dd112ad974b4d608739c0e6509842356ce3"
+          },
+          "apk": {
+            "sha256": "eaa687c0c76c4f419dc29448f9f6a66d70fa169c1ae5c7a1b9aec103fe3833c6"
+          },
+          "gateway": {
+            "sha256": "e29662d606f7fac80679666277c88e6d2cbddc4a1047b2e59490ba0a313f625a"
+          },
+          "harness": {
+            "sha256": "4a274e1cb1df58dc4bae4548629af4f55a159fbd540562b6047dd6c8d88c184a"
+          }
+        }
+      }
+    },
+    {
+      "run": 52294194700,
+      "name": "s320-warm-4-1",
+      "artifact_id": 18050593985,
+      "digest": "sha256:c3b9233f1b7035df4f1db4c466bb3a3b0f4e6af414e477f460801a4c1645548f",
+      "sha": "d65868525c51b3e238519b4159963d8634e282a3",
+      "types": {
+        "gateway_udp": 613,
+        "gateway_tcp": 63,
+        "other": 9
+      },
+      "counts": {
+        "abort_receipt": 9,
+        "armed": 1,
+        "clicked": 9,
+        "commit": 8,
+        "prepared": 9,
+        "relay": 18,
+        "sender_status": 9,
+        "shown": 8,
+        "stored": 9,
+        "submit": 9,
+        "warmup": 1
+      },
+      "step_outcome": "failure",
+      "display_ms": [
+        36235,
+        73118,
+        199591,
+        58463,
+        178520,
+        69399,
+        112341,
+        164858
+      ],
+      "gateway_ms": [
+        230,
+        72643,
+        130,
+        57990,
+        144,
+        68631,
+        154,
+        164162,
+        130
+      ],
+      "matched_ids": 8,
+      "mailbox_events": 9,
+      "receipt_ms": [],
+      "diagnostic_ack": [
+        132617,
+        87097,
+        310308,
+        137057,
+        248588,
+        186332,
+        null,
+        null,
+        null
+      ],
+      "protocol": [
+        [
+          "h3",
+          "h3"
+        ]
+      ],
+      "reopened_both": false,
+      "assignment": {
+        "cold": false,
+        "count": 32,
+        "gateway_chain": "direct_leaf",
+        "numeric_diagnostic": false,
+        "phrase_pilot": false,
+        "portal_probe_diagnostic": false,
+        "profile": "S320",
+        "receipt_observer": 2,
+        "role": 1,
+        "rotation": 4,
+        "seed": 32001,
+        "speech_review": false,
+        "wifi_only": false
+      },
+      "gateway_setup_counts_both_clients": {
+        "relay_wake": 5,
+        "accepted": 2,
+        "failed": 2,
+        "relay_idle": 1,
+        "relay_end": 1,
+        "hello": 1,
+        "extended": 1
+      },
+      "peak_offered_one_second": {
+        "down": {
+          "bytes": 1196,
+          "packets": 7
+        },
+        "up": {
+          "bytes": 2456,
+          "packets": 9
+        }
+      },
+      "assigned_latency": {
+        "A": {
+          "expected": 16,
+          "median_ms": "infinite",
+          "outcomes": {
+            "no_commit": 1,
+            "shown": 4,
+            "unsubmitted": 11
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "A/checkin": {
+          "expected": 4,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 1,
+            "unsubmitted": 3
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "A/en": {
+          "expected": 6,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 2,
+            "unsubmitted": 4
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "A/fa": {
+          "expected": 6,
+          "median_ms": "infinite",
+          "outcomes": {
+            "no_commit": 1,
+            "shown": 1,
+            "unsubmitted": 4
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "A/text": {
+          "expected": 12,
+          "median_ms": "infinite",
+          "outcomes": {
+            "no_commit": 1,
+            "shown": 3,
+            "unsubmitted": 8
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "B": {
+          "expected": 16,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 4,
+            "unsubmitted": 12
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "B/checkin": {
+          "expected": 4,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 1,
+            "unsubmitted": 3
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "B/en": {
+          "expected": 6,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 1,
+            "unsubmitted": 5
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "B/fa": {
+          "expected": 6,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 2,
+            "unsubmitted": 4
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "B/text": {
+          "expected": 12,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 3,
+            "unsubmitted": 9
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "all": {
+          "expected": 32,
+          "median_ms": "infinite",
+          "outcomes": {
+            "no_commit": 1,
+            "shown": 8,
+            "unsubmitted": 23
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "checkin": {
+          "expected": 8,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 2,
+            "unsubmitted": 6
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "en": {
+          "expected": 12,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 3,
+            "unsubmitted": 9
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "fa": {
+          "expected": 12,
+          "median_ms": "infinite",
+          "outcomes": {
+            "no_commit": 1,
+            "shown": 3,
+            "unsubmitted": 8
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "text": {
+          "expected": 24,
+          "median_ms": "infinite",
+          "outcomes": {
+            "no_commit": 1,
+            "shown": 6,
+            "unsubmitted": 17
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        }
+      },
+      "ip": {
+        "up": {
+          "service_ns": 595277452867,
+          "bytes": {
+            "delivered": 14234,
+            "random": 4112,
+            "blackout": 25209,
+            "overflow": 14736
+          },
+          "packets": 349
+        },
+        "down": {
+          "service_ns": 590571688163,
+          "bytes": {
+            "delivered": 13750,
+            "random": 4089,
+            "blackout": 22573
+          },
+          "packets": 336
+        }
+      },
+      "boundary": {
+        "status": "reconciled",
+        "counts": [
+          {
+            "tool": "ip6tables",
+            "chain": "INPUT",
+            "queue": 321,
+            "rules": 2,
+            "packets": 0,
+            "ip_bytes": 0
+          },
+          {
+            "tool": "ip6tables",
+            "chain": "OUTPUT",
+            "queue": 320,
+            "rules": 3,
+            "packets": 0,
+            "ip_bytes": 0
+          },
+          {
+            "tool": "iptables",
+            "chain": "INPUT",
+            "queue": 321,
+            "rules": 3,
+            "packets": 336,
+            "ip_bytes": 40412
+          },
+          {
+            "tool": "iptables",
+            "chain": "OUTPUT",
+            "queue": 320,
+            "rules": 4,
+            "packets": 349,
+            "ip_bytes": 58291
+          }
+        ],
+        "build": {
+          "adapter": {
+            "sha256": "bcb3593dc22c5e355a42b5f729fc0dd112ad974b4d608739c0e6509842356ce3"
+          },
+          "apk": {
+            "sha256": "eaa687c0c76c4f419dc29448f9f6a66d70fa169c1ae5c7a1b9aec103fe3833c6"
+          },
+          "gateway": {
+            "sha256": "e29662d606f7fac80679666277c88e6d2cbddc4a1047b2e59490ba0a313f625a"
+          },
+          "harness": {
+            "sha256": "4a274e1cb1df58dc4bae4548629af4f55a159fbd540562b6047dd6c8d88c184a"
+          }
+        }
+      }
+    },
+    {
+      "run": 52294194700,
+      "name": "s320-cold-0-1",
+      "artifact_id": 18051736816,
+      "digest": "sha256:af6db41427fa50906114eed7879732d6c68a315a66074d59b9195e655daed35c",
+      "sha": "d65868525c51b3e238519b4159963d8634e282a3",
+      "types": {
+        "gateway_udp": 109,
+        "other": 38,
+        "gateway_tcp": 143
+      },
+      "counts": {
+        "abort_receipt": 1,
+        "armed": 1,
+        "clicked": 1,
+        "prepared": 1,
+        "relay": 2,
+        "sender_status": 1,
+        "stored": 1,
+        "submit": 1
+      },
+      "step_outcome": "failure",
+      "display_ms": [],
+      "gateway_ms": [
+        null
+      ],
+      "matched_ids": 0,
+      "mailbox_events": 0,
+      "receipt_ms": [],
+      "diagnostic_ack": [
+        null
+      ],
+      "protocol": [],
+      "reopened_both": false,
+      "assignment": {
+        "cold": true,
+        "count": 2,
+        "gateway_chain": "direct_leaf",
+        "numeric_diagnostic": false,
+        "phrase_pilot": false,
+        "portal_probe_diagnostic": false,
+        "profile": "S320",
+        "receipt_observer": 2,
+        "role": 0,
+        "rotation": 0,
+        "seed": 32001,
+        "speech_review": false,
+        "wifi_only": false
+      },
+      "gateway_setup_counts_both_clients": {
+        "quic_initial": 3,
+        "quic_negotiated": 1,
+        "h3_stream": 1,
+        "relay_read_end": 2,
+        "relay_end": 2,
+        "relay_wake": 1,
+        "quic_setup_failed": 2,
+        "accepted": 4,
+        "hello": 3,
+        "extended": 3,
+        "failed": 3
+      },
+      "peak_offered_one_second": {
+        "down": {
+          "bytes": 903,
+          "packets": 4
+        },
+        "up": {
+          "bytes": 2592,
+          "packets": 3
+        }
+      },
+      "ip": {
+        "up": {
+          "service_ns": 421751546374,
+          "bytes": {
+            "delivered": 9918,
+            "blackout": 22640,
+            "overflow": 24591,
+            "random": 1757
+          },
+          "packets": 142
+        },
+        "down": {
+          "service_ns": 370032670782,
+          "bytes": {
+            "delivered": 6008,
+            "random": 3796,
+            "blackout": 20442
+          },
+          "packets": 148
+        }
+      },
+      "boundary": {
+        "status": "reconciled",
+        "counts": [
+          {
+            "tool": "ip6tables",
+            "chain": "INPUT",
+            "queue": 321,
+            "rules": 2,
+            "packets": 0,
+            "ip_bytes": 0
+          },
+          {
+            "tool": "ip6tables",
+            "chain": "OUTPUT",
+            "queue": 320,
+            "rules": 3,
+            "packets": 0,
+            "ip_bytes": 0
+          },
+          {
+            "tool": "iptables",
+            "chain": "INPUT",
+            "queue": 321,
+            "rules": 3,
+            "packets": 148,
+            "ip_bytes": 30246
+          },
+          {
+            "tool": "iptables",
+            "chain": "OUTPUT",
+            "queue": 320,
+            "rules": 4,
+            "packets": 142,
+            "ip_bytes": 58906
+          }
+        ],
+        "build": {
+          "adapter": {
+            "sha256": "bcb3593dc22c5e355a42b5f729fc0dd112ad974b4d608739c0e6509842356ce3"
+          },
+          "apk": {
+            "sha256": "eaa687c0c76c4f419dc29448f9f6a66d70fa169c1ae5c7a1b9aec103fe3833c6"
+          },
+          "gateway": {
+            "sha256": "e29662d606f7fac80679666277c88e6d2cbddc4a1047b2e59490ba0a313f625a"
+          },
+          "harness": {
+            "sha256": "4a274e1cb1df58dc4bae4548629af4f55a159fbd540562b6047dd6c8d88c184a"
+          }
+        }
+      }
+    },
+    {
+      "run": 52294194700,
+      "name": "s320-cold-4-1",
+      "artifact_id": 18052276355,
+      "digest": "sha256:ed50872d95faacab6896c1840a56f9f53b0351c2c864b810f122a24acb606090",
+      "sha": "d65868525c51b3e238519b4159963d8634e282a3",
+      "types": {
+        "gateway_udp": 107,
+        "other": 32,
+        "gateway_tcp": 166
+      },
+      "counts": {
+        "abort_receipt": 1,
+        "armed": 1,
+        "clicked": 1,
+        "prepared": 1,
+        "relay": 2,
+        "sender_status": 1,
+        "stored": 1,
+        "submit": 1
+      },
+      "step_outcome": "failure",
+      "display_ms": [],
+      "gateway_ms": [
+        679
+      ],
+      "matched_ids": 0,
+      "mailbox_events": 1,
+      "receipt_ms": [],
+      "diagnostic_ack": [
+        null
+      ],
+      "protocol": [],
+      "reopened_both": false,
+      "assignment": {
+        "cold": true,
+        "count": 2,
+        "gateway_chain": "direct_leaf",
+        "numeric_diagnostic": false,
+        "phrase_pilot": false,
+        "portal_probe_diagnostic": false,
+        "profile": "S320",
+        "receipt_observer": 2,
+        "role": 1,
+        "rotation": 4,
+        "seed": 32001,
+        "speech_review": false,
+        "wifi_only": false
+      },
+      "gateway_setup_counts_both_clients": {
+        "quic_initial": 3,
+        "quic_negotiated": 1,
+        "h3_stream": 1,
+        "relay_read_end": 2,
+        "relay_end": 2,
+        "relay_wake": 2,
+        "quic_setup_failed": 2,
+        "accepted": 4,
+        "hello": 3,
+        "extended": 3,
+        "failed": 3,
+        "negotiated": 1,
+        "full_retry": 1,
+        "p384": 1,
+        "delayed_headers": 1,
+        "headers": 1,
+        "ws": 1
+      },
+      "peak_offered_one_second": {
+        "down": {
+          "bytes": 1431,
+          "packets": 2
+        },
+        "up": {
+          "bytes": 2547,
+          "packets": 3
+        }
+      },
+      "ip": {
+        "up": {
+          "service_ns": 410833860274,
+          "bytes": {
+            "delivered": 8618,
+            "blackout": 26645,
+            "overflow": 22980,
+            "random": 2981
+          },
+          "packets": 152
+        },
+        "down": {
+          "service_ns": 389165340597,
+          "bytes": {
+            "delivered": 8068,
+            "random": 2477,
+            "blackout": 24076
+          },
+          "packets": 153
+        }
+      },
+      "boundary": {
+        "status": "reconciled",
+        "counts": [
+          {
+            "tool": "ip6tables",
+            "chain": "INPUT",
+            "queue": 321,
+            "rules": 2,
+            "packets": 0,
+            "ip_bytes": 0
+          },
+          {
+            "tool": "ip6tables",
+            "chain": "OUTPUT",
+            "queue": 320,
+            "rules": 3,
+            "packets": 0,
+            "ip_bytes": 0
+          },
+          {
+            "tool": "iptables",
+            "chain": "INPUT",
+            "queue": 321,
+            "rules": 3,
+            "packets": 153,
+            "ip_bytes": 34621
+          },
+          {
+            "tool": "iptables",
+            "chain": "OUTPUT",
+            "queue": 320,
+            "rules": 4,
+            "packets": 152,
+            "ip_bytes": 61224
+          }
+        ],
+        "build": {
+          "adapter": {
+            "sha256": "bcb3593dc22c5e355a42b5f729fc0dd112ad974b4d608739c0e6509842356ce3"
+          },
+          "apk": {
+            "sha256": "eaa687c0c76c4f419dc29448f9f6a66d70fa169c1ae5c7a1b9aec103fe3833c6"
+          },
+          "gateway": {
+            "sha256": "e29662d606f7fac80679666277c88e6d2cbddc4a1047b2e59490ba0a313f625a"
+          },
+          "harness": {
+            "sha256": "4a274e1cb1df58dc4bae4548629af4f55a159fbd540562b6047dd6c8d88c184a"
+          }
+        }
+      }
+    },
+    {
+      "run": 52294194700,
+      "name": "s320-backlog-0-1",
+      "artifact_id": 18053278756,
+      "digest": "sha256:0fc632c3472873a70c587b08016d797808188197dc7e0c50b2831678ea444dd1",
+      "status": "failed",
+      "offline_ms": 302427,
+      "urgent_ms": 277751,
+      "ordinary_ms": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "media_digest_ok": true,
+      "ip": {
+        "up": {
+          "service_ns": 514421244896,
+          "bytes": {
+            "delivered": 9773,
+            "blackout": 37407,
+            "random": 5406,
+            "overflow": 27766
+          },
+          "packets": 148
+        },
+        "down": {
+          "service_ns": 350293198982,
+          "bytes": {
+            "delivered": 7539,
+            "random": 2666,
+            "blackout": 14705
+          },
+          "packets": 103
+        }
+      },
+      "reopened_both": true,
+      "sha": "d65868525c51b3e238519b4159963d8634e282a3",
+      "binaries": {
+        "adapter": {
+          "sha256": "bcb3593dc22c5e355a42b5f729fc0dd112ad974b4d608739c0e6509842356ce3"
+        },
+        "apk": {
+          "sha256": "eaa687c0c76c4f419dc29448f9f6a66d70fa169c1ae5c7a1b9aec103fe3833c6"
+        },
+        "gateway": {
+          "sha256": "e29662d606f7fac80679666277c88e6d2cbddc4a1047b2e59490ba0a313f625a"
+        },
+        "harness": {
+          "sha256": "4a274e1cb1df58dc4bae4548629af4f55a159fbd540562b6047dd6c8d88c184a"
+        }
+      },
+      "restored": [
+        {
+          "event": "healthy_restored",
+          "elapsed_ms": 2102906
+        }
+      ],
+      "recovery": [
+        {
+          "event": "after_recovery",
+          "elapsed_ms": 2352124,
+          "matched": 21,
+          "photo": true,
+          "digest_seen": true
+        }
+      ]
+    },
+    {
+      "run": 52297506764,
+      "name": "s320-cold-0-1",
+      "artifact_id": 18055650003,
+      "digest": "sha256:0496caf887192410668edabdfaec5015e2c954b1df83de6f6a7e5e54455c354b",
+      "sha": "8176ddaf4eab9336471e8f2847e91b71b8481560",
+      "types": {
+        "gateway_udp": 115,
+        "other": 36,
+        "gateway_tcp": 116
+      },
+      "counts": {
+        "abort_receipt": 1,
+        "armed": 1,
+        "clicked": 1,
+        "prepared": 1,
+        "relay": 2,
+        "sender_status": 1,
+        "stored": 1,
+        "submit": 1
+      },
+      "step_outcome": "failure",
+      "display_ms": [],
+      "gateway_ms": [
+        null
+      ],
+      "matched_ids": 0,
+      "mailbox_events": 0,
+      "receipt_ms": [],
+      "diagnostic_ack": [
+        null
+      ],
+      "protocol": [],
+      "reopened_both": false,
+      "assignment": {
+        "cold": true,
+        "count": 2,
+        "gateway_chain": "direct_leaf",
+        "numeric_diagnostic": false,
+        "phrase_pilot": false,
+        "portal_probe_diagnostic": false,
+        "profile": "S320",
+        "receipt_observer": 2,
+        "role": 0,
+        "rotation": 0,
+        "seed": 32001,
+        "speech_review": false,
+        "wifi_only": false
+      },
+      "gateway_setup_counts_both_clients": {
+        "quic_initial": 4,
+        "quic_negotiated": 1,
+        "h3_stream": 1,
+        "relay_read_end": 2,
+        "relay_end": 3,
+        "relay_wake": 2,
+        "quic_setup_failed": 3,
+        "accepted": 3,
+        "hello": 1,
+        "extended": 1,
+        "negotiated": 1,
+        "full_retry": 1,
+        "p384": 1,
+        "delayed_headers": 1,
+        "headers": 1,
+        "ws": 1,
+        "relay_idle": 1,
+        "failed": 2
+      },
+      "peak_offered_one_second": {
+        "down": {
+          "bytes": 943,
+          "packets": 9
+        },
+        "up": {
+          "bytes": 3013,
+          "packets": 4
+        }
+      },
+      "ip": {
+        "up": {
+          "service_ns": 358846656406,
+          "bytes": {
+            "delivered": 7825,
+            "blackout": 18946,
+            "overflow": 28627,
+            "random": 3557
+          },
+          "packets": 123
+        },
+        "down": {
+          "service_ns": 296213777173,
+          "bytes": {
+            "delivered": 6135,
+            "random": 3289,
+            "blackout": 11311
+          },
+          "packets": 144
+        }
+      },
+      "boundary": {
+        "status": "reconciled",
+        "counts": [
+          {
+            "tool": "ip6tables",
+            "chain": "INPUT",
+            "queue": 321,
+            "rules": 2,
+            "packets": 0,
+            "ip_bytes": 0
+          },
+          {
+            "tool": "ip6tables",
+            "chain": "OUTPUT",
+            "queue": 320,
+            "rules": 3,
+            "packets": 0,
+            "ip_bytes": 0
+          },
+          {
+            "tool": "iptables",
+            "chain": "INPUT",
+            "queue": 321,
+            "rules": 3,
+            "packets": 144,
+            "ip_bytes": 20735
+          },
+          {
+            "tool": "iptables",
+            "chain": "OUTPUT",
+            "queue": 320,
+            "rules": 4,
+            "packets": 123,
+            "ip_bytes": 58955
+          }
+        ],
+        "build": {
+          "adapter": {
+            "sha256": "bcb3593dc22c5e355a42b5f729fc0dd112ad974b4d608739c0e6509842356ce3"
+          },
+          "apk": {
+            "sha256": "6204f1aabcc06c49051c8dc95e01a7e2632c09608065905db4512a3e292314f4"
+          },
+          "gateway": {
+            "sha256": "e29662d606f7fac80679666277c88e6d2cbddc4a1047b2e59490ba0a313f625a"
+          },
+          "harness": {
+            "sha256": "a9df2430e89d5f162111c6fbe9e846c8ec09baebcacf2933b48d0bed3be1e57c"
+          }
+        }
+      }
+    },
+    {
+      "run": 52297506764,
+      "name": "s320-cold-4-1",
+      "artifact_id": 18053880963,
+      "digest": "sha256:5061d3c90b7ddedf901ca193906ec89ee2299973203911fa6a281a953c875f52",
+      "sha": "8176ddaf4eab9336471e8f2847e91b71b8481560",
+      "types": {
+        "gateway_udp": 104,
+        "other": 26,
+        "gateway_tcp": 148,
+        "dns": 262
+      },
+      "counts": {
+        "abort_receipt": 1,
+        "armed": 1,
+        "clicked": 1,
+        "prepared": 1,
+        "relay": 2,
+        "sender_status": 1,
+        "stored": 1,
+        "submit": 1
+      },
+      "step_outcome": "failure",
+      "display_ms": [],
+      "gateway_ms": [
+        758
+      ],
+      "matched_ids": 0,
+      "mailbox_events": 1,
+      "receipt_ms": [],
+      "diagnostic_ack": [
+        null
+      ],
+      "protocol": [],
+      "reopened_both": false,
+      "assignment": {
+        "cold": true,
+        "count": 2,
+        "gateway_chain": "direct_leaf",
+        "numeric_diagnostic": false,
+        "phrase_pilot": false,
+        "portal_probe_diagnostic": false,
+        "profile": "S320",
+        "receipt_observer": 2,
+        "role": 1,
+        "rotation": 4,
+        "seed": 32001,
+        "speech_review": false,
+        "wifi_only": false
+      },
+      "gateway_setup_counts_both_clients": {
+        "quic_initial": 3,
+        "quic_negotiated": 1,
+        "h3_stream": 1,
+        "relay_read_end": 2,
+        "relay_end": 2,
+        "relay_wake": 2,
+        "quic_setup_failed": 2,
+        "accepted": 6,
+        "failed": 5,
+        "hello": 1,
+        "extended": 1,
+        "negotiated": 1,
+        "full_retry": 1,
+        "p384": 1,
+        "delayed_headers": 1,
+        "headers": 1,
+        "ws": 1
+      },
+      "peak_offered_one_second": {
+        "down": {
+          "bytes": 1327,
+          "packets": 4
+        },
+        "up": {
+          "bytes": 2600,
+          "packets": 5
+        }
+      },
+      "ip": {
+        "up": {
+          "service_ns": 530414697764,
+          "bytes": {
+            "delivered": 12863,
+            "blackout": 32190,
+            "overflow": 21020,
+            "random": 3563
+          },
+          "packets": 320
+        },
+        "down": {
+          "service_ns": 439636762669,
+          "bytes": {
+            "delivered": 10487,
+            "random": 3320,
+            "blackout": 24378
+          },
+          "packets": 220
+        }
+      },
+      "boundary": {
+        "status": "reconciled",
+        "counts": [
+          {
+            "tool": "ip6tables",
+            "chain": "INPUT",
+            "queue": 321,
+            "rules": 2,
+            "packets": 0,
+            "ip_bytes": 0
+          },
+          {
+            "tool": "ip6tables",
+            "chain": "OUTPUT",
+            "queue": 320,
+            "rules": 3,
+            "packets": 0,
+            "ip_bytes": 0
+          },
+          {
+            "tool": "iptables",
+            "chain": "INPUT",
+            "queue": 321,
+            "rules": 3,
+            "packets": 220,
+            "ip_bytes": 38185
+          },
+          {
+            "tool": "iptables",
+            "chain": "OUTPUT",
+            "queue": 320,
+            "rules": 4,
+            "packets": 320,
+            "ip_bytes": 69636
+          }
+        ],
+        "build": {
+          "adapter": {
+            "sha256": "bcb3593dc22c5e355a42b5f729fc0dd112ad974b4d608739c0e6509842356ce3"
+          },
+          "apk": {
+            "sha256": "6204f1aabcc06c49051c8dc95e01a7e2632c09608065905db4512a3e292314f4"
+          },
+          "gateway": {
+            "sha256": "e29662d606f7fac80679666277c88e6d2cbddc4a1047b2e59490ba0a313f625a"
+          },
+          "harness": {
+            "sha256": "a9df2430e89d5f162111c6fbe9e846c8ec09baebcacf2933b48d0bed3be1e57c"
+          }
+        }
+      }
+    },
+    {
+      "run": 52297506764,
+      "name": "s320-backlog-0-1",
+      "artifact_id": 18054718792,
+      "digest": "sha256:55a26b5a45729bbbc169f666d3801cc95b4f1f4eaf8a20593bafd9d1cb7487f5",
+      "status": "failed",
+      "offline_ms": 302420,
+      "urgent_ms": 337998,
+      "ordinary_ms": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "media_digest_ok": true,
+      "ip": {
+        "up": {
+          "service_ns": 458087964022,
+          "bytes": {
+            "delivered": 9148,
+            "blackout": 26038,
+            "random": 2996,
+            "overflow": 12280
+          },
+          "packets": 129
+        },
+        "down": {
+          "service_ns": 372944853294,
+          "bytes": {
+            "delivered": 6934,
+            "random": 4121,
+            "blackout": 16933
+          },
+          "packets": 137
+        }
+      },
+      "reopened_both": true,
+      "sha": "8176ddaf4eab9336471e8f2847e91b71b8481560",
+      "binaries": {
+        "adapter": {
+          "sha256": "bcb3593dc22c5e355a42b5f729fc0dd112ad974b4d608739c0e6509842356ce3"
+        },
+        "apk": {
+          "sha256": "6204f1aabcc06c49051c8dc95e01a7e2632c09608065905db4512a3e292314f4"
+        },
+        "gateway": {
+          "sha256": "e29662d606f7fac80679666277c88e6d2cbddc4a1047b2e59490ba0a313f625a"
+        },
+        "harness": {
+          "sha256": "a9df2430e89d5f162111c6fbe9e846c8ec09baebcacf2933b48d0bed3be1e57c"
+        }
+      },
+      "restored": [
+        {
+          "event": "healthy_restored",
+          "elapsed_ms": 2102863
+        }
+      ],
+      "recovery": [
+        {
+          "event": "after_recovery",
+          "elapsed_ms": 2349736,
+          "matched": 21,
+          "photo": true,
+          "digest_seen": true
+        }
+      ]
+    }
+  ]
+}

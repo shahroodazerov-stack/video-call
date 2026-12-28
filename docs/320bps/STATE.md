@@ -114,6 +114,20 @@ Use transport quinn and boolean contact_probes true in the matrix request to opt
 
 [4a7b179, run 52290170155](https://github.com/shahroodazerov-stack/video-call/actions/runs/52290170155) gave the optional client up to 12 seconds before racing a second handshake. Explicit errors can still fall back immediately. Initial and current warm protocols were h3 for both apps. Both reported accepted. Impaired A used 210 gateway UDP and 12 other packets including drops. The 93 up and 129 down events matched 9,422 and 10,474 IP bytes at the kernel. No timed gateway TCP. Displays at 35.975 and 87.143 s, sender indications at 146.604 and 155.683 s. Both reopened. Three mailbox events for two items. This was **two probes only**, before the dedicated-session cleanup. It is not a 32-item pass. [32857fc gateway tests](https://github.com/shahroodazerov-stack/video-call/actions/runs/52290549077/job/161712769689) passed both idle and replacement tests.
 
+## Extended native diagnostics
+
+See the [native matrix ledger](native-matrix.json) for attempt IDs, artifact digests, per-item timings, packet-loss classifications, counter snapshots and build digests. Diagnostics from different builds cannot be combined for qualification.
+
+| Build and run | Warm | Cold | Backlog |
+|---|---|---|---|
+| [e07a8aa](https://github.com/shahroodazerov-stack/video-call/actions/runs/52289268221) | Not assigned | No displays in either role | Urgent 344.632 s, 1/20 ordinary in time |
+| [d658685](https://github.com/shahroodazerov-stack/video-call/actions/runs/52294194700) | h3 on all four instances. A 10/32, B 8/32 | No displays in either role | Urgent 277.751 s, 0/20 ordinary in time |
+| [8176dda](https://github.com/shahroodazerov-stack/video-call/actions/runs/52297506764) | Not assigned | Passive startup check missed overlapping flights, neither role displayed a message | Urgent 337.998 s, 0/20 ordinary in time |
+
+All three backlogs eventually matched 21 items, the attachment digest and both histories after healthy service returned. They failed the impaired deadlines. All eight completed warm/cold packet lists reconciled with their kernel counters. Neither warm session passed. Both left h3 on a heartbeat timeout. A’s tenth display alone took 521.665 seconds. The full denominator has infinite p95 for both classes on each run. The last six receipt observations on B and eight on A were collected on abort, with no complete reopened history. The sender-visible receipt gate stays open.
+
+[767efd2 healthy and release](https://github.com/shahroodazerov-stack/video-call/actions/runs/52294455958) passed the real Android call and recovery workflow. The test-signed R8 release retained the two JNI classes, exact x86_64 and arm64-v8a .so files, and the original three application ABIs. ARM64 weighed 22.93 MB with the optional H3 client. The 16 KB page alignment check covered 20 libraries. The 32-bit ARM variant still uses the platform path. No signing or publication with production credentials.
+
 ## Additional diagnostics
 
 The optional rate-diagnostic request runs two alternating texts on each of Original2G, Severe, Extreme and Experimental with an independent replay of their serialization, propagation, loss and outage settings. This is characterization only. The contact-diagnostic request covers Short and Clean320, each warm and cold. The full mode retains its eleven assignments. The separate healthy regression suite uses an unrestricted link.
