@@ -13,6 +13,9 @@ import okhttp3.Request
 
 /** Fetches one 64 KiB ciphertext chunk of a remote object. Blocking. */
 fun interface ChunkFetcher {
+    /** Optional one-shot fallback for an explicit small download. Never used for prefetch. */
+    fun afterTimeout(): ChunkFetcher? = null
+
     fun fetch(mediaId: String, index: Long, chunkCount: Long, ciphertextLength: Long): ByteArray
 }
 
@@ -27,6 +30,15 @@ class RangeChunkFetcher @Inject constructor(
     private val clock: Clock,
 ) : ChunkFetcher {
     private val urls = ConcurrentHashMap<String, SignedMediaUrl>()
+
+    override fun afterTimeout(): ChunkFetcher {
+        val backing = api
+        val retry = object : MediaTransferApi by backing {
+            override val authenticatedClient = backing.authenticatedClient.slowDownload()
+            override val downloadClient = backing.downloadClient.slowDownload()
+        }
+        return RangeChunkFetcher(retry, TusClient(retry), clock)
+    }
 
     override fun fetch(mediaId: String, index: Long, chunkCount: Long, ciphertextLength: Long): ByteArray {
         require(index in 0 until chunkCount) { "chunk out of range" }

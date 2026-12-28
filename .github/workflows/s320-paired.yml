@@ -13,7 +13,7 @@ env:
 
 jobs:
   two-phones:
-    name: Experimental note with impaired receiver restart
+    name: Impaired note restart with bounded small object timeout retry
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:

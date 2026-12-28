@@ -74,7 +74,7 @@ class ResumableMediaDownloader @Inject constructor(
                         for (chunk in pending) {
                             ensureActive()
                             val plaintext = try {
-                                reader.read(spec, chunk.chunkIndex.toLong())
+                                reader.download(spec, chunk.chunkIndex.toLong())
                             } catch (e: TusException) {
                                 if (!e.isGone) throw e
                                 part.delete()
