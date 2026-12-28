@@ -143,5 +143,5 @@ object RelayModule {
 }
 
 private const val SLOW_CONNECT_SECONDS = 90L
-private const val SLOW_READ_SECONDS = 180L
-private const val SLOW_SETUP_SECONDS = 240L
+private const val SLOW_READ_SECONDS = 240L
+private const val SLOW_SETUP_SECONDS = 300L

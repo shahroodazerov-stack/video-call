@@ -27,7 +27,9 @@ def gateway(folder, origin):
                     except socket.timeout:
                         continue
                     when = (time.monotonic_ns()-origin)//1000000
-                    if raw in (b'accepted', b'hello', b'extended', b'negotiated', b'failed', b'headers'):
+                    if raw in (b'accepted', b'hello', b'extended', b'negotiated', b'failed', b'headers',
+                               b'full', b'full_retry', b'resumed', b'x25519', b'p256', b'p384', b'other_group',
+                               b'health', b'ws', b'stream', b'other_request'):
                         print(json.dumps(dict(stage=raw.decode('ascii'),gateway_ms=when)),file=stages,flush=True)
                         continue
                     if not re.fullmatch(rb'[0-7][0-9A-HJKMNP-TV-Z]{25}', raw):

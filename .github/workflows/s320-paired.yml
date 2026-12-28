@@ -13,7 +13,7 @@ env:
 
 jobs:
   two-phones:
-    name: Cold A with passive registered-session latency sensing
+    name: Cold A with bounded final flight and negotiation observations
     runs-on: ubuntu-latest
     timeout-minutes: 100
     steps:

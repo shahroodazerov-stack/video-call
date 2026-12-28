@@ -177,6 +177,23 @@ pub async fn serve<H: Handler>(
             // hyper's header timeout covers HTTP/1.1 only: an HTTP/2 peer that sends its preface and then nothing but
             // PING replies would hold its slot for ever.
             observe(b"negotiated");
+            #[cfg(all(feature = "software-observer", target_os = "linux"))]
+            {
+                let connection = tls.get_ref().1;
+                observe(match connection.handshake_kind() {
+                    Some(rustls::HandshakeKind::Resumed) => b"resumed",
+                    Some(rustls::HandshakeKind::FullWithHelloRetryRequest) => b"full_retry",
+                    _ => b"full",
+                });
+                if let Some(group) = connection.negotiated_key_exchange_group() {
+                    observe(match group.name() {
+                        rustls::NamedGroup::X25519 => b"x25519",
+                        rustls::NamedGroup::secp256r1 => b"p256",
+                        rustls::NamedGroup::secp384r1 => b"p384",
+                        _ => b"other_group",
+                    });
+                }
+            }
             let first_deadline = limits.header_timeout;
             let requested = Arc::new(AtomicBool::new(false));
             let seen = requested.clone();
@@ -184,6 +201,12 @@ pub async fn serve<H: Handler>(
                 #[cfg(all(feature = "software-observer", target_os = "linux"))]
                 if !seen.load(Ordering::Relaxed) {
                     observe(b"headers");
+                    observe(match req.uri().path() {
+                        "/healthz" => b"health",
+                        "/v1/relay/ws" => b"ws",
+                        "/v1/relay/stream" => b"stream",
+                        _ => b"other_request",
+                    });
                 }
                 seen.store(true, Ordering::Relaxed);
                 let handler = handler.clone();
@@ -253,7 +276,9 @@ async fn handshake(
             // connection and network slots. Never queue for an extension or renew it.
             let _slot = slow_flights.try_acquire().ok()?;
             observe(b"extended");
-            let grace = timeout.saturating_mul(4).min(Duration::from_secs(120));
+            // A delayed negotiation may need another flight before certificate validation.
+            // Keep one hard four-minute total bound at the default timeout.
+            let grace = timeout.saturating_mul(7).min(Duration::from_secs(210));
             timeout_at(deadline + grace, flight).await.ok()?.ok()
         }
         Err(_) => None,
@@ -365,7 +390,7 @@ mod tests {
                 let _ = tokio::io::copy(&mut from_client, &mut outbound).await;
             });
             let reverse = tokio::spawn(async move {
-                tokio::time::sleep(Duration::from_millis(800)).await;
+                tokio::time::sleep(Duration::from_millis(2800)).await;
                 let _ = tokio::io::copy(&mut inbound, &mut to_client).await;
             });
             let name = rustls::pki_types::ServerName::try_from("localhost").unwrap();
