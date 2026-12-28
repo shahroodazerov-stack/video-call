@@ -18,7 +18,11 @@ export "CC_$key=$cc" "AR_$key=$bin/llvm-ar"
 export "CARGO_TARGET_${key^^}_LINKER=$cc"
 export "CARGO_TARGET_${key^^}_RUSTFLAGS=-C link-arg=-Wl,-z,max-page-size=16384"
 export CARGO_TARGET_DIR="$out/../h3-target"
-cargo build --locked --release --target "$target"
+features=()
+if [[ "${AETHER_H3_CONTACT_PROBES:-false}" == true ]]; then
+  features=(--features contact-probes)
+fi
+cargo build --locked --release "${features[@]}" --target "$target"
 mkdir -p "$out/$2"
 cp "$CARGO_TARGET_DIR/$target/release/libaether_h3.so" "$out/$2/"
 "$bin/llvm-readelf" --dyn-syms --wide "$out/$2/libaether_h3.so" > "$out/../h3-exports"

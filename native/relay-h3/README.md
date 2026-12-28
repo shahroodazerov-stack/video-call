@@ -34,3 +34,9 @@ bytes=820 keep=[10, 10] full=12/16 n=453 completed_median_ms=74825 completed_p95
 bytes=820 keep=[5, 5] full=12/16 n=456 completed_median_ms=77450 completed_p95_ms=277600 offered/completed=5770
 bytes=820 keep=[4, 4] full=11/16 n=454 completed_median_ms=67875 completed_p95_ms=244239 offered/completed=6238
 ```
+
+### Dedicated listener comparison
+
+Set `AETHER_H3_CONTACT_PROBES=true` both when invoking build-android.sh and on the private server process to compare five-second Quinn keep-alives. The Android switch compiles the contact-probes feature into the optional library. Both defaults stay off. Rebuild without the flag and restart the gateway with it unset to revert. This uses standard encrypted QUIC PINGs, with no changes to relay framing or client credentials.
+
+The server switch affects **every** HTTP/3 session on this listener. Use a dedicated gateway. Existing header and connection limits still apply. A separate stream-activity check closes a peer after a full idle sampling interval without inbound STREAM frames, even if it answers PINGs. This can take up to two intervals from the last frame. Frame activity includes retransmissions, conveys no delivery status and cannot renew an outbox deadline. This version can spend bandwidth on idle sessions and healthy peers. It is unsuitable for general deployment pending traffic, battery and resource measurements.

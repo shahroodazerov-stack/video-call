@@ -117,6 +117,8 @@ pub struct Config {
     pub max_connections_per_network: u32,
     /// Serve HTTP/3 on UDP `http_addr` (`AETHER_HTTP3`, default true).
     pub http3: bool,
+    /// Opt in only on dedicated intermittent-link listeners. Affects every H3 connection.
+    pub h3_contact_probes: bool,
     /// Built-in TURN relay: UDP+TCP listen address (`AETHER_TURN_LISTEN`, e.g. `:3478`; empty disables it).
     pub turn_listen: Option<SocketAddr>,
     /// TURN-over-TLS listen address (`AETHER_TURN_TLS_LISTEN`, e.g. `:5349`; uses the gateway certificate).
@@ -196,6 +198,7 @@ impl std::fmt::Debug for Config {
             .field("data_dir", &self.data_dir)
             .field("workers", &self.workers)
             .field("http3", &self.http3)
+            .field("h3_contact_probes", &self.h3_contact_probes)
             .field("turn_listen", &self.turn_listen)
             .finish_non_exhaustive()
     }
@@ -471,6 +474,8 @@ pub fn load_from(get: impl Fn(&str) -> String) -> Result<Config, ConfigError> {
         h3_max_connections,
         max_connections_per_network,
         http3,
+        h3_contact_probes: parse_bool(&or("AETHER_H3_CONTACT_PROBES", "false"))
+            .map_err(|e| err("AETHER_H3_CONTACT_PROBES", e))?,
         turn_listen,
         turn_tls_listen,
         turn_realm: or("AETHER_TURN_REALM", "aether"),

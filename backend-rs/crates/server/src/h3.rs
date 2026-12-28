@@ -4,7 +4,7 @@
 //! lost packet stalls only its own stream.
 //!
 //! Resource posture, matching the TCP listener:
-//! * no server keep-alive: the phone's adaptive heartbeat decides when its radio wakes; the idle timeout (the
+//! * by default no server keep-alive: the phone's adaptive heartbeat decides when its radio wakes; the idle timeout (the
 //!   lower of ours and Cronet's 300 s) reaps silent peers;
 //! * small flow-control windows (a relay stream carries kilobytes), few concurrent streams, datagrams off;
 //! * admission by a semaphore: past `max_connections`, new handshakes are refused instead of buffered.
@@ -29,6 +29,8 @@ const H3_EXCESSIVE_LOAD: u32 = 0x107;
 pub struct Limits {
     /// Concurrent QUIC connections admitted.
     pub max_connections: usize,
+    /// Dedicated intermittent-link listener only. Never use PING as evidence of application progress.
+    pub contact_probes: bool,
     /// Idle timeout we advertise (the effective one is the lower of both peers').
     pub idle_timeout: Duration,
     /// Deadline for the handshake plus the first request's headers.
@@ -50,6 +52,7 @@ impl Default for Limits {
     fn default() -> Self {
         Limits {
             max_connections: 100_000,
+            contact_probes: false,
             idle_timeout: Duration::from_secs(300),
             header_timeout: Duration::from_secs(30),
             // quinn pre-allocates state for every stream the peer may open, so this is memory per connection. A phone
@@ -72,7 +75,7 @@ pub fn bind(
     let mut transport = quinn::TransportConfig::default();
     transport
         .max_idle_timeout(quinn::IdleTimeout::try_from(limits.idle_timeout).ok())
-        .keep_alive_interval(None)
+        .keep_alive_interval(limits.contact_probes.then_some(Duration::from_secs(5)))
         .max_concurrent_bidi_streams(limits.max_streams.into())
         // HTTP/3 needs the client's control and two QPACK streams; nothing else is accepted.
         .max_concurrent_uni_streams(4u32.into())
@@ -151,14 +154,14 @@ async fn connection<H: Handler>(
         let h3 = h3::server::builder()
             .max_field_section_size(16 << 10)
             .send_grease(false)
-            .build::<_, Bytes>(h3_quinn::Connection::new(conn))
+            .build::<_, Bytes>(h3_quinn::Connection::new(conn.clone()))
             .await
             .ok()?;
-        Some((h3, peer, slot))
+        Some((h3, peer, slot, conn))
     };
     // Transient futures are boxed so they do not inflate the task, which lives as long as the connection: an idle
     // phone then costs the connection state, not the largest future it ever awaited.
-    let Ok(Some((mut h3, peer, _slot))) = Box::pin(tokio::time::timeout(limits.header_timeout, setup)).await else {
+    let Ok(Some((mut h3, peer, _slot, conn))) = Box::pin(tokio::time::timeout(limits.header_timeout, setup)).await else {
         crate::net::observe(b"quic_setup_failed");
         return;
     };
@@ -167,10 +170,25 @@ async fn connection<H: Handler>(
         let _ = Box::pin(h3.shutdown(0)).await;
     }
     // A peer that opens no request is closed, however diligently it keeps the connection alive.
+    // A reachable idle peer can ACK QUIC probes indefinitely. Bound the time without
+    // inbound stream traffic separately. Header deadlines and admission still apply.
+    let mut streams = conn.stats().frame_rx.stream;
+    let idle = tokio::time::sleep(limits.idle_timeout);
+    tokio::pin!(idle);
     let mut requested = false;
     loop {
         let resolver = tokio::select! {
             () = tokio::time::sleep(limits.header_timeout), if !requested => return,
+            () = &mut idle, if limits.contact_probes => {
+                let current = conn.stats().frame_rx.stream;
+                if current == streams {
+                    conn.close(0u32.into(), b"idle stream");
+                    return;
+                }
+                streams = current;
+                idle.as_mut().reset(tokio::time::Instant::now() + limits.idle_timeout);
+                continue;
+            }
             r = Box::pin(h3.accept()) => match r {
                 Ok(Some(r)) => r,
                 // Closed by the peer, idle timeout, GOAWAY completed, or a protocol error.

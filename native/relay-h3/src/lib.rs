@@ -72,6 +72,8 @@ async fn relay(
     let config = quinn::crypto::rustls::QuicClientConfig::try_from(tls)?;
     let mut config = quinn::ClientConfig::new(Arc::new(config));
     let mut transport = quinn::TransportConfig::default();
+    #[cfg(feature = "contact-probes")]
+    transport.keep_alive_interval(Some(Duration::from_secs(5)));
     transport
         .max_idle_timeout(Some(Duration::from_secs(300).try_into()?))
         .mtu_discovery_config(None)

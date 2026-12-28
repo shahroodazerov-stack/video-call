@@ -8,12 +8,13 @@ permissions:
   contents: read
 
 env:
+  AETHER_H3_CONTACT_PROBES: "true"
   GRADLE_OPTS: -Dorg.gradle.daemon=false
   SYSTEM_IMAGE: system-images;android-34;default;x86_64
 
 jobs:
   two-phones:
-    name: Warm A over the optional native HTTP3 relay
+    name: Warm A with bilateral QUIC contact probes
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
