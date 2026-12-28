@@ -64,6 +64,25 @@ class RelaySocketFactoryTest {
     }
 
     @Test
+    fun scarceWritesDoNotWaitForTinyControlAcksAndRestoreTheDelegateSetting() {
+        val factory = RelaySocketFactory(SocketFactory.getDefault(), segment = {}) { _, _ -> }
+        ServerSocket(0).use { server ->
+            for (original in listOf(false, true)) {
+                factory.createSocket().use { socket ->
+                    socket.tcpNoDelay = original
+                    socket.connect(java.net.InetSocketAddress("127.0.0.1", server.localPort))
+                    server.accept().use {
+                        factory.update(true)
+                        assertEquals(true, socket.tcpNoDelay)
+                        factory.update(false)
+                        assertEquals(original, socket.tcpNoDelay)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
     fun hintsFollowScarcityOnlyOnOpenSockets() {
         val changes = mutableListOf<Boolean>()
         val factory = RelaySocketFactory(SocketFactory.getDefault()) { _, enabled -> changes.add(enabled) }

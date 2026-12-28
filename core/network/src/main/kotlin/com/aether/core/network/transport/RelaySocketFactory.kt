@@ -23,12 +23,14 @@ internal class RelaySocketFactory(
     private val segment: (Socket) -> Unit = if (constrainedSetup) ::boundSegment else ::interactiveSegment,
     private val tune: (Socket, Boolean) -> Unit = ::linearRetries,
 ) : SocketFactory() {
-    private val sockets = WeakHashMap<Socket, Boolean>()
+    private class State(var scarce: Boolean = false, var restoreNagle: Boolean = false)
+
+    private val sockets = WeakHashMap<Socket, State>()
 
     private fun track(socket: Socket): Socket = synchronized(sockets) {
         // Only before connect can the local receive MSS be advertised in the SYN.
         if (!socket.isConnected && !socket.isClosed) segment(socket)
-        sockets[socket] = false
+        sockets[socket] = State()
         socket
     }
 
@@ -40,9 +42,27 @@ internal class RelaySocketFactory(
     fun update(scarce: Boolean) = synchronized(sockets) {
         for (entry in sockets.entries) {
             val socket = entry.key
-            if (!socket.isConnected || socket.isClosed || entry.value == scarce) continue
+            val state = entry.value
+            if (!socket.isConnected || socket.isClosed || state.scarce == scarce) continue
             tune(socket, scarce)
-            entry.setValue(scarce)
+            updateDelay(socket, state, scarce)
+            state.scarce = scarce
+        }
+    }
+
+    // An interactive reply can be smaller than one segment. Do not leave it
+    // waiting on an unrelated small control write for an entire slow RTT.
+    private fun updateDelay(socket: Socket, state: State, scarce: Boolean) {
+        try {
+            if (scarce && !socket.tcpNoDelay) {
+                socket.tcpNoDelay = true
+                state.restoreNagle = true
+            } else if (!scarce && state.restoreNagle) {
+                socket.tcpNoDelay = false
+                state.restoreNagle = false
+            }
+        } catch (_: IOException) {
+            SafeLogger.d("RelaySocket") { "Unable to adjust TCP delay" }
         }
     }
 
