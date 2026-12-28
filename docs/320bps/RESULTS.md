@@ -250,6 +250,10 @@ The first 17 [transport diagnostics](transport-pilots.json) recorded at most six
 
 [Cold A 52233984738](https://github.com/shahroodazerov-stack/video-call/actions/runs/52233984738) missed the first mailbox event. Only the healthy side completed negotiation. [Wi-Fi Google APIs 52235591262](https://github.com/shahroodazerov-stack/video-call/actions/runs/52235591262) failed the conversation accessibility precondition before arming, with a system window active. It contributes no transport sample. [Full regressions 52235708879](https://github.com/shahroodazerov-stack/video-call/actions/runs/52235708879) passed on 4672886. [Software checks 52236995770](https://github.com/shahroodazerov-stack/video-call/actions/runs/52236995770) passed on 14f6dfc, including check-in catalog stability, midnight contact time and one-way mailbox deletion assertions.
 
+## Repeated mailbox events
+
+[Warm A 52235708891](https://github.com/shahroodazerov-stack/video-call/actions/runs/52235708891) showed three of 32 messages. The third appeared in 245.186 s. The gateway observed the same third identifier at 442.460, 624.735, 753.757 and 815.841 s. These are four observer events for a single logical message. The fourth recipient commit timed out. No final reopened audit ran. The [trial ledger](reconnect-pilots.json) reports first gateway times and separate event counts.
+
 ## Open
 
 No candidate meets the software gate. Re-run the entire matrix with new holdouts after transport recovery, verify both reopened histories, and retain all cold, backlog, privacy, companion and release evidence.

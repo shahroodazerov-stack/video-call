@@ -446,7 +446,7 @@ class OutboxProcessor(
                 if (item !is Prepared.Frames) return@map null
                 // UNDISPATCHED: each send enters the scheduler queue before the next row's, preserving ULID order.
                 item.frames.map { frame ->
-                    async(start = CoroutineStart.UNDISPATCHED) { sendOne(item.members.first().priority, frame) }
+                    async(start = CoroutineStart.UNDISPATCHED) { sendOne(item.members.first(), frame) }
                 }
             }.map { pending -> pending?.map { it.await() } }
         }
@@ -592,9 +592,10 @@ class OutboxProcessor(
         class Fail(val code: String, val permanent: Boolean, val retryAfterMillis: Long?) : Outcome
     }
 
-    private suspend fun sendOne(priority: OutboxPriority, frame: ClientFrame): Outcome = try {
-        val budget = replyBudget(frame.serializedSize, config.sendTimeoutMillis)
-        val reply = withTimeoutOrNull(budget) { transport.send(priority, frame) }
+    private suspend fun sendOne(entry: OutboxEntity, frame: ClientFrame): Outcome = try {
+        val baseline = retryReplyWindow(config.sendTimeoutMillis, entry.lastErrorCode, entry.attempts)
+        val budget = replyBudget(frame.serializedSize, baseline)
+        val reply = withTimeoutOrNull(budget) { transport.send(entry.priority, frame) }
         when (reply) {
             null -> Outcome.Fail(OutboxErrors.TIMEOUT, permanent = false, retryAfterMillis = null)
             else -> deviceGone(frame, reply) ?: classify(reply)
@@ -680,3 +681,15 @@ class OutboxProcessor(
         const val FAILED_PASS_PAUSE_MS = 5_000L
     }
 }
+
+/**
+ * A timeout is evidence that the previous wait was insufficient even after path samples expire.
+ * Give only the affected row more time on its next attempt. Never renew an in-flight timer.
+ */
+internal fun retryReplyWindow(normal: Long, lastError: String?, attempts: Int): Long {
+    if (lastError != OutboxErrors.TIMEOUT || attempts < 2 || normal !in 1 until MAX_RETRY_REPLY_MS) return normal
+    return (normal * attempts.coerceAtMost(MAX_REPLY_FACTOR)).coerceAtMost(MAX_RETRY_REPLY_MS)
+}
+
+private const val MAX_RETRY_REPLY_MS = 270_000L
+private const val MAX_REPLY_FACTOR = 3

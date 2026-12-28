@@ -36,3 +36,5 @@ When the initial TCP handshake input consumes at least a quarter of the configur
 A check-in selection opens a confirmation with the destination and exact outgoing text. A later contact includes the UTC instant one hour after selection. Confirming inserts an editable draft. The normal send action remains separate. Catalog IDs are local. No code is substituted for user text.
 
 A scarce device may post a sequence-zero SERVER_DELIVERY after persistence. Only successful cleanup of its own mailbox omits the empty response. A failure still follows the normal error path, and an envelope still in the mailbox is acknowledged again on redelivery. Peer-facing DELIVERED and READ requests remain sequenced. This mechanism provides no sender delivery evidence by itself.
+
+After a recorded TIMEOUT the next claim of the same outbox row allows twice the normal reply wait on attempt two and three times on later attempts, capped at 270 s for the default configuration. I/O errors and gateway retry hints do not activate that extension. It does not alter delivery deadlines, acknowledge a row or reuse a recipient receipt as a relay confirmation.
