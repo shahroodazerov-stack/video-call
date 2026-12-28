@@ -110,6 +110,19 @@ object RelayModule {
         } else {
             CronetStreamConnector({ stack.cronetEngine() }, config.apiBaseUrl, executor, platform)
         }
+        val nativeWs = BuildConfig.NATIVE_WS && preferred is QuinnConnector
+        val constrained = wrap(
+            SlowWebSocket(
+                slow,
+                config,
+                pinning,
+                enabled = nativeWs,
+                scarce = { estimator.scarce() },
+            ),
+        )
+        // Debug transport comparison. Use one transport throughout, including
+        // provisioning, so a previous QUIC session cannot overlap TCP on restart.
+        if (nativeWs) return AetherTransportSocket(null, constrained, clock)
         val startup = if (preferred is QuinnConnector) GatewayStartup.forOrigin(ordinary, config.apiBaseUrl) else null
         return AetherTransportSocket(
             deferLargeHandshake = preferred is QuinnConnector,
@@ -117,15 +130,7 @@ object RelayModule {
             primary = wrap(preferred),
             fallbackDelayMillis = if (preferred is QuinnConnector) NATIVE_HEAD_START_MS else DEFAULT_HEAD_START_MS,
             fallback = wrap(OkHttpWebSocketConnector(initial, config.apiBaseUrl, budget) { estimator.scarce() }),
-            slowFallback = wrap(
-                SlowWebSocket(
-                    slow,
-                    config,
-                    pinning,
-                    enabled = BuildConfig.NATIVE_WS && preferred is QuinnConnector,
-                    scarce = { estimator.scarce() },
-                ),
-            ),
+            slowFallback = constrained,
             clock = clock,
         )
     }
