@@ -463,8 +463,11 @@ class RelayClient(
 
                 override fun inboundProgress(window: Long) = session.recentlyReceived(window)
 
-                override fun directStream() =
-                    connection.negotiatedProtocol == "aether-relay/1" && foreground.value && estimator.scarce(link.networkId)
+                override fun extendedProgressBudget() = HeartbeatPolicy.extendOnProgress(
+                    connection.negotiatedProtocol,
+                    estimator.scarce(link.networkId),
+                    foreground.value,
+                )
 
                 override fun allowFinalWindow() = estimator.scarce(link.networkId)
 

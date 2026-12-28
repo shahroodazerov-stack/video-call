@@ -132,14 +132,24 @@ class HeartbeatControllerTest {
     }
 
     @Test
-    fun progressingDirectTlsGetsOneMoreFullWindowWithoutAnotherProbe() = runTest {
+    fun onlyVisibleConstrainedDedicatedStreamsGetExtendedProgressBudget() {
+        for (protocol in listOf("h3", "aether-relay/1", "aether-relay-rs/1")) {
+            assertTrue(HeartbeatPolicy.extendOnProgress(protocol, constrained = true, visible = true))
+            assertFalse(HeartbeatPolicy.extendOnProgress(protocol, constrained = false, visible = true))
+            assertFalse(HeartbeatPolicy.extendOnProgress(protocol, constrained = true, visible = false))
+        }
+        assertFalse(HeartbeatPolicy.extendOnProgress("WEBSOCKET", constrained = true, visible = true))
+    }
+
+    @Test
+    fun progressingDedicatedStreamGetsOneMoreFullWindowWithoutAnotherProbe() = runTest {
         var probes = 0
         var dead = false
         val env = object : HeartbeatEnvironment {
             override val networkId = 1L
             override fun baseInterval() = 25_000L
             override fun pongBudget(interval: Long) = 220_000L
-            override fun directStream() = true
+            override fun extendedProgressBudget() = true
             override fun inboundProgress(window: Long) = true
             override suspend fun ping(): Boolean {
                 probes++

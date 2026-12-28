@@ -23,7 +23,7 @@ interface HeartbeatEnvironment {
 
     fun allowFinalWindow(): Boolean = false
 
-    fun directStream(): Boolean = false
+    fun extendedProgressBudget(): Boolean = false
 
     val networkId: Long
 
@@ -103,9 +103,9 @@ class HeartbeatController(
             if (!env.inboundProgress(timeout)) return@coroutineScope false
             // A real frame crossed the link while the probe was outstanding. The old
             // healthy RTT can now be stale. Re-evaluate once without a second ping.
-            // A dedicated TLS relay can spend a second full window behind an
-            // outstanding TCP gap. Require application progress before extending.
-            val cap = if (env.directStream()) DIRECT_PONG_WAIT_MS else MAX_PONG_WAIT_MS
+            // An ordered relay can spend a second full window behind an
+            // outstanding stream gap. Require application progress before extending.
+            val cap = if (env.extendedProgressBudget()) ORDERED_PONG_WAIT_MS else MAX_PONG_WAIT_MS
             val remaining = minOf(env.pongBudget(interval), cap - timeout)
             if (remaining <= 0) return@coroutineScope false
             val second = withTimeoutOrNull(remaining) { probe.await() }
@@ -123,7 +123,7 @@ class HeartbeatController(
     private fun nowMillis(): Long = clock.monotonicNanos() / NANOS_PER_MILLI
 
     private companion object {
-        const val DIRECT_PONG_WAIT_MS = 440_000L
+        const val ORDERED_PONG_WAIT_MS = 440_000L
         const val MAX_PONG_WAIT_MS = 330_000L
         const val TAG = "Heartbeat"
         const val NANOS_PER_MILLI = 1_000_000L
