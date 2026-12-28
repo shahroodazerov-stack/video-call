@@ -10,9 +10,10 @@ crate-type = ["cdylib", "rlib"]
 [features]
 contact-probes = []
 records = ["dep:aether-records","contact-probes","tokio/io-util"]
-native-ws = ["dep:tokio-rustls", "dep:socket2", "dep:tokio-tungstenite", "dep:futures-util"]
+native-ws = ["dep:libc", "dep:tokio-rustls", "dep:socket2", "dep:tokio-tungstenite", "dep:futures-util"]
 
 [dependencies]
+libc = { version = "0.2", optional = true }
 aether-records = { optional = true, path = "../../backend-rs/crates/records" }
 bytes = "1"
 h3 = "0.0.9"

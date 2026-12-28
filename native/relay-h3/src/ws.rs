@@ -64,8 +64,11 @@ pub(super) async fn connect(
     }
     bearer.set_sensitive(true);
     if compact {
-        // Keep normal Android TCP backoff. Thin-stream recovery coincided
-        // with repeated same-range sends at kernel tick frequency during outages.
+        // Never use linear retries on a socket without a measured RTT.
+        #[cfg(any(target_os = "android", target_os = "linux"))]
+        if measured_slow_path(stream.get_ref().0) {
+            let _ = socket2::SockRef::from(stream.get_ref().0).set_tcp_thin_linear_timeouts(true);
+        }
         return direct(stream, bearer.as_bytes(), outbound, listener).await;
     }
     let authority = url.authority().ok_or("authority")?;
@@ -219,4 +222,52 @@ async fn direct_preface_and_frame_bounds() {
             assert_eq!(result.unwrap(), 401)
         }
     }
+}
+
+// Linux UAPI tcp_info has a stable prefix shared with Android. Only read
+// through tcpi_rtt. A SYN or TLS retry can leave the kernel without an RTT
+// sample even after a lengthy connection setup, so elapsed time is insufficient.
+#[cfg(any(target_os = "android", target_os = "linux"))]
+fn measured_slow_path(stream: &tokio::net::TcpStream) -> bool {
+    use std::os::fd::AsRawFd;
+    let mut prefix = [0u32; 18];
+    let mut size = std::mem::size_of_val(&prefix) as libc::socklen_t;
+    // SAFETY: a live borrowed socket, a writable initialized 72-byte buffer and
+    // its exact byte length are held throughout this synchronous getsockopt.
+    let result = unsafe {
+        libc::getsockopt(
+            stream.as_raw_fd(),
+            libc::IPPROTO_TCP,
+            libc::TCP_INFO,
+            prefix.as_mut_ptr().cast(),
+            &mut size,
+        )
+    };
+    result == 0 && linear_candidate(&prefix, size)
+}
+#[cfg(any(target_os = "android", target_os = "linux"))]
+fn linear_candidate(prefix: &[u32; 18], size: libc::socklen_t) -> bool {
+    // tcpi_rto at byte 8 and tcpi_rtt at byte 68, both microseconds.
+    size as usize == std::mem::size_of_val(prefix)
+        && prefix[17] >= 1_000_000
+        && prefix[2] >= prefix[17]
+}
+
+#[cfg(all(test, target_os = "linux"))]
+#[tokio::test]
+async fn sparse_retries_require_a_real_slow_sample() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let client = tokio::net::TcpStream::connect(listener.local_addr().unwrap())
+        .await
+        .unwrap();
+    let (_peer, _) = listener.accept().await.unwrap();
+    assert!(!measured_slow_path(&client));
+    let mut example = [0; 18];
+    example[2] = 120_000_000;
+    assert!(!linear_candidate(&example, 72));
+    example[17] = 5_000_000;
+    assert!(!linear_candidate(&example, 68));
+    assert!(linear_candidate(&example, 72));
+    example[2] = 4_000;
+    assert!(!linear_candidate(&example, 72));
 }
