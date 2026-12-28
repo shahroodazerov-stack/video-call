@@ -43,7 +43,8 @@ pub(crate) fn stage(
     offset: usize,
     part: &[u8],
 ) -> Result<Step, BlobError> {
-    if total > CHUNK_SIZE || offset >= total || part.is_empty() || part.len() > MAX_PART || part.len() > total - offset {
+    if total > CHUNK_SIZE || offset >= total || part.is_empty() || part.len() > MAX_PART || part.len() > total - offset
+    {
         return Ok(Step::Invalid);
     }
     let path = blobs.path(&key(id))?;

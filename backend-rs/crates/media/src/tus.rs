@@ -185,7 +185,10 @@ impl MediaService {
             Err(r) => return r,
         };
         let mut response = with_upload(status(StatusCode::OK), &m);
-        if header(&req, "aether-checkpoint") == checkpoint::VERSION && m.received == 0 && m.total_size <= CHUNK_SIZE as i64 {
+        if header(&req, "aether-checkpoint") == checkpoint::VERSION
+            && m.received == 0
+            && m.total_size <= CHUNK_SIZE as i64
+        {
             let Some(digest) = parse_checksum(header(&req, "aether-object-checksum")) else {
                 return tus_error(400, "object_checksum", "missing object digest");
             };
@@ -235,7 +238,10 @@ impl MediaService {
         };
         let expected = (m.total_size - offset).min(CHUNK_SIZE as i64) as usize;
         let range = if req.headers().contains_key("aether-checkpoint") {
-            if header(&req, "aether-checkpoint") != checkpoint::VERSION || offset != 0 || m.total_size > CHUNK_SIZE as i64 {
+            if header(&req, "aether-checkpoint") != checkpoint::VERSION
+                || offset != 0
+                || m.total_size > CHUNK_SIZE as i64
+            {
                 return tus_error(400, "checkpoint", "unsupported checkpoint mode");
             }
             let Some(digest) = parse_checksum(header(&req, "aether-object-checksum")) else {
