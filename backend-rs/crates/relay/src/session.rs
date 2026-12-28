@@ -566,7 +566,9 @@ impl Session<'_> {
         if a.kind == ACK_SERVER_DELIVERY {
             let ids: Vec<Ulid> = a.message_ids.as_chunks::<16>().0.iter().map(|b| Ulid(*b)).collect();
             self.relay.store.ack(self.p.user_id, self.p.device_id, &ids).await?;
-            return Ok(vec![Vec::new()]);
+            // A sequence-zero post has no reply waiter. Keep sequenced confirmations
+            // and every store error on the original response path.
+            return Ok(if seq == 0 { Vec::new() } else { vec![Vec::new()] });
         }
         if a.sender_user.len() != 16 {
             return Ok(vec![error_frame(Code::BadFrame, "receipt needs sender_user", seq)]);

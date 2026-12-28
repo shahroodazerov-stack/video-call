@@ -37,6 +37,7 @@ class PriorityFrameSchedulerTest {
         /** Replies to the next this-many receipt batches with `RATE_LIMITED`. */
         var refuseReceipts = 0
         var replyDelay = 0L
+        val posted = mutableListOf<ClientFrame>()
 
         override suspend fun dispatch(frame: ClientFrame): ReplyHandle {
             written += now() to frame
@@ -54,6 +55,7 @@ class PriorityFrameSchedulerTest {
         override suspend fun request(frame: ClientFrame): ServerFrame = dispatch(frame).await()
 
         override suspend fun post(frame: ClientFrame) {
+            posted += frame
             written += now() to frame
         }
     }
@@ -243,6 +245,25 @@ class PriorityFrameSchedulerTest {
         assertTrue(sink.written.isEmpty())
         constrained = false
         assertTrue(scheduler.presence(typing))
+    }
+
+    @Test
+    fun onlyCommittedMailboxCleanupUsesOneWayPostsOnScarceLinks() = runTest {
+        val sink = RecordingSink { currentTime }
+        var scarce = true
+        val scheduler = PriorityFrameScheduler(sink, profile, call, SchedulerClock(testScheduler), scarce = { scarce })
+        scheduler.start(backgroundScope)
+        scheduler.receipt(AckBatch.Kind.SERVER_DELIVERY, ByteString.EMPTY, ByteString.EMPTY, listOf(id(1)))
+        scheduler.receipt(AckBatch.Kind.DELIVERED, id(2), id(3), listOf(id(1)))
+        advanceTimeBy(6_000)
+        assertEquals(2, sink.written.size)
+        assertEquals(AckBatch.Kind.SERVER_DELIVERY, sink.posted.single().ack.kind)
+        assertEquals(id(1), sink.posted.single().ack.messageIds)
+        scarce = false
+        scheduler.receipt(AckBatch.Kind.SERVER_DELIVERY, ByteString.EMPTY, ByteString.EMPTY, listOf(id(4)))
+        advanceTimeBy(6_000)
+        assertEquals(3, sink.written.size)
+        assertEquals(1, sink.posted.size)
     }
 
     @Test

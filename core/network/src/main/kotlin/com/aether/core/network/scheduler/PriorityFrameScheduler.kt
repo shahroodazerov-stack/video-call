@@ -301,6 +301,12 @@ class PriorityFrameScheduler(
                         this.ts = ts
                     }
                 }
+                // This acknowledges an already committed envelope. It has no peer-facing state,
+                // is exempt from the relay send budget and is repeated on mailbox redelivery.
+                if (key.kind == AckBatch.Kind.SERVER_DELIVERY && scarce()) {
+                    sink.post(frame)
+                    continue
+                }
                 val handle = sink.dispatch(frame)
                 requireNotNull(scope).launch {
                     try {
