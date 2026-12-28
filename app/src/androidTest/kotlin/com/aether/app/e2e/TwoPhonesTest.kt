@@ -163,8 +163,18 @@ class TwoPhonesTest {
                         // A separate instrumentation invocation restarts the process and loses the
                         // in-memory sender certificate. Provision it through an ordinary round trip.
                         val began = SystemClock.elapsedRealtime()
+                        // Complete a real two-way exchange before either endpoint declares
+                        // itself ready. Do not race the two process restarts or synthesize reads.
+                        suspend fun seeSetup(who: String) {
+                            val text = "setup-$who-$run"
+                            val received = awaitText(chat, text)
+                            assertEquals(peer, received.senderUserId)
+                            surface { it.text?.toString() == text && it.isVisibleToUser }
+                        }
+                        if (!isAnna) seeSetup("anna")
                         val setup = send(chat, "setup-$role-$run")
                         awaitStatus(setup, MessageStatus.READ)
+                        if (isAnna) seeSetup("ben")
                         app.outbox().pendingCount.first { it == 0 }
                         delay(10_000)
                         val current = checkNotNull(app.relay().session.value)
