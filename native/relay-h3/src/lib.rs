@@ -1,4 +1,6 @@
 //! Optional Android HTTP/3 relay. No protocol framing or credentials are persisted.
+#[cfg(feature = "native-ws")]
+mod ws;
 use bytes::{Buf, Bytes};
 use http::{header, Request};
 use jni::{
@@ -49,11 +51,18 @@ async fn relay(
     listener: &mut impl Listener,
 ) -> Result<i32> {
     if url.scheme_str() != Some("https")
-        || url.path() != "/v1/relay/stream"
+        || !matches!(url.path(), "/v1/relay/stream" | "/v1/relay/ws")
+        || url.authority().is_none_or(|a| a.as_str().contains('@'))
         || url.query().is_some()
         || url.port_u16().unwrap_or(443) != addr.port()
     {
         return Err("invalid relay endpoint".into());
+    }
+    if url.path() == "/v1/relay/ws" {
+        #[cfg(not(feature = "native-ws"))]
+        return Err("websocket feature disabled".into());
+        #[cfg(feature = "native-ws")]
+        return ws::connect(addr, url, roots, outbound, listener).await;
     }
     let host = url.host().ok_or("no host")?.trim_matches(['[', ']']);
     let crypto = Arc::new(rustls::crypto::CryptoProvider {
@@ -390,6 +399,107 @@ mod tests {
                 assert!(!p.ready);
                 assert!(observed.try_recv().is_err());
             }
+        }
+    }
+    #[cfg(feature = "native-ws")]
+    #[tokio::test(flavor = "current_thread")]
+    async fn direct_tls_ws_verifies_before_upgrade_and_keeps_binary_framing() {
+        use futures_util::{SinkExt, StreamExt};
+        use tokio_tungstenite::tungstenite::{
+            handshake::server::{Request, Response},
+            Message,
+        };
+        let id = rcgen::generate_simple_self_signed(vec!["localhost".to_owned()]).unwrap();
+        let leaf = id.cert.der().clone();
+        let key = rustls::pki_types::PrivatePkcs8KeyDer::from(id.signing_key.serialize_der());
+        let mut config = rustls::ServerConfig::builder_with_provider(Arc::new(
+            rustls_graviola::default_provider(),
+        ))
+        .with_protocol_versions(&[&rustls::version::TLS13])
+        .unwrap()
+        .with_no_client_auth()
+        .with_single_cert(vec![leaf.clone()], key.into())
+        .unwrap();
+        config.alpn_protocols = vec![b"http/1.1".to_vec()];
+        let mut roots = rustls::RootCertStore::empty();
+        roots.add(leaf).unwrap();
+        let accept = tokio_rustls::TlsAcceptor::from(Arc::new(config));
+        let tcp = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = tcp.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let (client, _) = tcp.accept().await.unwrap();
+            assert!(accept.accept(client).await.is_err());
+            let (client, _) = tcp.accept().await.unwrap();
+            let client = accept.accept(client).await.unwrap();
+            assert!(tokio_tungstenite::accept_async(client).await.is_err());
+            let (client, _) = tcp.accept().await.unwrap();
+            let client = accept.accept(client).await.unwrap();
+            assert_eq!(
+                client
+                    .get_ref()
+                    .1
+                    .negotiated_key_exchange_group()
+                    .unwrap()
+                    .name(),
+                rustls::NamedGroup::secp384r1
+            );
+            assert_eq!(
+                client.get_ref().1.handshake_kind(),
+                Some(rustls::HandshakeKind::Full)
+            );
+            let mut socket = tokio_tungstenite::accept_hdr_async(
+                client,
+                |r: &Request, mut response: Response| {
+                    assert_eq!(r.uri().path(), "/v1/relay/ws");
+                    assert_eq!(r.headers()[header::AUTHORIZATION], "Bearer fixture");
+                    assert_eq!(
+                        r.headers()[header::SEC_WEBSOCKET_PROTOCOL],
+                        "aether.relay.v1"
+                    );
+                    response.headers_mut().insert(
+                        header::SEC_WEBSOCKET_PROTOCOL,
+                        "aether.relay.v1".parse().unwrap(),
+                    );
+                    Ok(response)
+                },
+            )
+            .await
+            .unwrap();
+            let msg = socket.next().await.unwrap().unwrap();
+            assert_eq!(msg, Message::binary(vec![1, 2, 3]));
+            socket.send(msg).await.unwrap();
+            socket.close(None).await.unwrap();
+        });
+        for (host, allow) in [
+            ("other.invalid", true),
+            ("localhost", false),
+            ("localhost", true),
+        ] {
+            let url = format!("https://{host}:{}/v1/relay/ws", addr.port())
+                .parse()
+                .unwrap();
+            let mut p = Probe {
+                called: Default::default(),
+                ready: false,
+                data: vec![],
+                allow,
+            };
+            let (tx, rx) = mpsc::channel(1);
+            tx.send(Bytes::from_static(&[1, 2, 3])).await.unwrap();
+            let result = tokio::time::timeout(
+                Duration::from_secs(10),
+                relay(addr, url, roots.clone(), rx, &mut p),
+            )
+            .await
+            .unwrap();
+            assert_eq!(p.called.load(Ordering::SeqCst), host == "localhost");
+            if host == "localhost" && allow {
+                server.await.unwrap();
+                assert_eq!(result.unwrap(), 0);
+                assert_eq!(p.data, [1, 2, 3]);
+                break;
+            }
+            assert!(result.is_err() && !p.ready);
         }
     }
 }

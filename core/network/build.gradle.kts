@@ -9,6 +9,9 @@ android {
     val quinnDir = providers.gradleProperty("aether.h3NativeDir").orNull
     buildFeatures.buildConfig = true
     defaultConfig.buildConfigField("boolean", "QUINN_RELAY", (quinnDir != null).toString())
+    val nativeWs = quinnDir != null && providers.gradleProperty("aether.nativeWs").orNull == "true"
+    defaultConfig.buildConfigField("boolean", "NATIVE_WS", "false")
+    buildTypes.getByName("debug").buildConfigField("boolean", "NATIVE_WS", nativeWs.toString())
     if (quinnDir != null) sourceSets.getByName("main").jniLibs.srcDir(quinnDir)
 }
 

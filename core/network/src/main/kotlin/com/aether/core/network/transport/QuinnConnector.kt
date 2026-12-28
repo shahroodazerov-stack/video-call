@@ -40,20 +40,22 @@ object NativeRelaySetup {
 internal class QuinnConnector(
     private val config: NetworkConfig,
     private val pins: CertificatePinningPolicy,
+    override val kind: TransportKind = TransportKind.HTTP3_STREAM,
 ) : FrameConnector {
-    override val kind = TransportKind.HTTP3_STREAM
-    private val url = URI(config.url(RelayProtocol.STREAM_PATH))
+    private val ws = kind == TransportKind.WEBSOCKET
+    private val url = URI(config.url(if (ws) RelayProtocol.WEBSOCKET_PATH else RelayProtocol.STREAM_PATH))
 
     override suspend fun connect(bearerToken: String): FrameConnection =
-        withTimeoutOrNull(SETUP_MS) {
+        withTimeoutOrNull(if (ws) WS_SETUP_MS else SETUP_MS) {
             suspendCancellableCoroutine<FrameConnection> { cont ->
-                val session = QuinnSession(ids.incrementAndGet(), url.host, pins, bearerToken, cont)
+                val session = QuinnSession(ids.incrementAndGet(), url.host, pins, bearerToken, cont, kind)
                 cont.invokeOnCancellation { session.close("cancelled") }
                 workers.execute { session.run(url) }
             }
-        } ?: throw TransportUnavailableException("HTTP/3 setup timed out")
+        } ?: throw TransportUnavailableException("native relay setup timed out")
 
     companion object {
+        private const val WS_SETUP_MS = 480_000L
         private const val SETUP_MS = 90_000L
         private val ids = AtomicLong()
         private val workers = Executors.newFixedThreadPool(2) { r -> Thread(r, "aether-h3").apply { isDaemon = true } }
@@ -82,14 +84,15 @@ internal class QuinnSession(
     private val pins: CertificatePinningPolicy,
     private var token: String?,
     @Volatile private var waiting: CancellableContinuation<FrameConnection>?,
+    override val kind: TransportKind,
 ) : FrameConnection {
     private val closed = AtomicBoolean()
     private val frames = Channel<ByteArray>(128)
     private val decoder = LengthPrefixedReader(RelayProtocol.MAX_FRAME_SIZE)
     private lateinit var trust: X509TrustManager
 
-    override val kind = TransportKind.HTTP3_STREAM
-    override val negotiatedProtocol = "h3"
+    private val ws = kind == TransportKind.WEBSOCKET
+    override val negotiatedProtocol = if (ws) "WEBSOCKET" else "h3"
     override val incoming: ReceiveChannel<ByteArray> get() = frames
     override val isOpen: Boolean get() = !closed.get() && waiting == null
 
@@ -116,7 +119,7 @@ internal class QuinnSession(
             val error = if (result == 401) {
                 TransportUnauthorizedException("relay rejected the token")
             } else {
-                TransportException("HTTP/3 relay closed ($result)")
+                TransportException("native relay closed ($result)")
             }
             closed.set(true)
             frames.close(error)
@@ -155,13 +158,17 @@ internal class QuinnSession(
         return true
     }
 
-    fun receive(bytes: ByteArray): Boolean = active() && decoder.feed(bytes).all { frames.trySend(it).isSuccess }
+    fun receive(bytes: ByteArray): Boolean {
+        if (!active()) return false
+        if (ws) return bytes.size in 1..RelayProtocol.MAX_FRAME_SIZE && frames.trySend(bytes).isSuccess
+        return decoder.feed(bytes).all { frames.trySend(it).isSuccess }
+    }
 
     override suspend fun send(frame: ByteArray) {
         require(frame.isNotEmpty() && frame.size <= RelayProtocol.MAX_FRAME_SIZE)
-        if (!isOpen || !QuinnBridge.write(id, WireFrameCodec.lengthPrefix(frame))) {
+        if (!isOpen || !QuinnBridge.write(id, if (ws) frame else WireFrameCodec.lengthPrefix(frame))) {
             close("send failed")
-            throw TransportException("HTTP/3 send failed")
+            throw TransportException("native relay send failed")
         }
     }
 

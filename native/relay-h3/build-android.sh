@@ -26,6 +26,9 @@ features=()
 if [[ "${AETHER_H3_CONTACT_PROBES:-false}" == true ]]; then
   features=(--features contact-probes)
 fi
+if [[ "${AETHER_NATIVE_WS:-false}" == true ]]; then
+  features+=(--features native-ws)
+fi
 cargo build --locked --release "${features[@]}" --target "$target"
 mkdir -p "$out/$2"
 cp "$CARGO_TARGET_DIR/$target/release/libaether_h3.so" "$out/$2/"

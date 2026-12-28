@@ -23,6 +23,7 @@ jobs:
       - run: cargo fmt --all -- --check
       - run: cargo test --locked
       - run: cargo test --locked --features contact-probes
+      - run: cargo test --locked --all-features
       - run: cargo run --locked --example contact
   gateway:
     runs-on: ubuntu-latest

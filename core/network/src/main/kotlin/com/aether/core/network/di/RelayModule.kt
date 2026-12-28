@@ -32,6 +32,7 @@ import com.aether.core.network.transport.GatewayStartup
 import com.aether.core.network.transport.OkHttpWebSocketConnector
 import com.aether.core.network.transport.PlatformStreamConnector
 import com.aether.core.network.transport.QuinnConnector
+import com.aether.core.network.transport.SlowWebSocket
 import dagger.BindsOptionalOf
 import dagger.Module
 import dagger.Provides
@@ -115,7 +116,15 @@ object RelayModule {
             primary = wrap(preferred),
             fallbackDelayMillis = if (preferred is QuinnConnector) NATIVE_HEAD_START_MS else DEFAULT_HEAD_START_MS,
             fallback = wrap(OkHttpWebSocketConnector(initial, config.apiBaseUrl, budget) { estimator.scarce() }),
-            slowFallback = wrap(OkHttpWebSocketConnector(slow, config.apiBaseUrl) { estimator.scarce() }),
+            slowFallback = wrap(
+                SlowWebSocket(
+                    slow,
+                    config,
+                    pinning,
+                    enabled = BuildConfig.NATIVE_WS && preferred is QuinnConnector,
+                    scarce = { estimator.scarce() },
+                ),
+            ),
             clock = clock,
         )
     }

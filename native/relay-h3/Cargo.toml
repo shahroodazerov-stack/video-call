@@ -9,12 +9,17 @@ crate-type = ["cdylib", "rlib"]
 
 [features]
 contact-probes = []
+native-ws = ["dep:tokio-rustls", "dep:socket2", "dep:tokio-tungstenite", "dep:futures-util"]
 
 [dependencies]
 bytes = "1"
 h3 = "0.0.9"
 h3-quinn = "0.0.12"
 http = "1"
+tokio-rustls = { optional = true,  version = "0.26", default-features = false }
+socket2 = { optional = true, version="0.6",features=["all"]}
+tokio-tungstenite = { optional = true, version="0.28", default-features=false, features=["handshake"]}
+futures-util = { optional = true, version="0.3",features=["sink"]}
 jni = "0.21.1"
 quinn = { version = "0.11", default-features = false, features = ["runtime-tokio", "rustls-ring"] }
 rustls = { version = "0.23", default-features = false, features = ["std", "ring", "prefer-post-quantum"] }
@@ -29,3 +34,4 @@ strip = true
 [dev-dependencies]
 rcgen = "0.14"
 quinn-proto = { version = "0.11.19", default-features = false, features = ["rustls-ring"] }
+rustls-graviola = "0.4"
