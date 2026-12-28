@@ -2,6 +2,8 @@
     <string name="check_in">Check in · اعلام وضعیت</string>
     <string name="check_destination">Draft for %1$s</string>
     <string name="check_review">Choose the exact words you want to edit. Review the time and recipient before tapping Send. This does not contact emergency services.</string>
+    <string name="check_delay">The time records when you chose these words. Delivery can be delayed. This text has no automatic expiry. Review it again before sending.</string>
+    <string name="check_draft">Use this draft</string>
     <string name="check_time">%1$s (%2$s)</string>
     <string name="check_self_en" translatable="false">I’m safe.</string>
     <string name="check_self_fa" translatable="false">من در امان هستم.</string>
