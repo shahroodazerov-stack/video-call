@@ -6,6 +6,7 @@ import subprocess
 import time
 from paired import adb, bottleneck, PHONES
 from verify import require
+from boundary import reconcile, snapshot
 
 phone = PHONES[0]
 require(os.environ.get('GITHUB_ACTIONS') == 'true' and
@@ -19,7 +20,12 @@ with bottleneck(phone,32001,log,calibration=True) as (start,stop):
     time.sleep(1)
     result = subprocess.run(['adb','-s',phone,'shell','-T',exe],timeout=110)
     print('UDP loopback exit',result.returncode,'elapsed_ns',time.monotonic_ns()-start)
+    rules = [('iptables', [chain,'-j','NFQUEUE','--queue-num',q])
+             for chain,q in [('INPUT','321'),('OUTPUT','320')]]
+    counters = snapshot(adb, phone, rules)
+    print('Kernel counters', counters)
 events = [json.loads(line) for line in log.getvalue().splitlines()]
+reconcile(counters,events)
 for q in (320,321):
     rows = [e for e in events if e['token'][0]==q]
     require([e['size'] for e in rows]==[400,1200],'wrong lengths')
