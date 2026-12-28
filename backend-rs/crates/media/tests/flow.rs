@@ -480,3 +480,57 @@ async fn expired_uploads_leave_the_disk() {
     assert_eq!(e.svc.reap_expired(16).await.unwrap(), 1);
     assert_eq!(e.blob_count(), 0);
 }
+
+#[tokio::test]
+async fn checkpoint_resume_exposes_only_complete_media() {
+    let e = env();
+    let (_, alice) = e.user(1).await;
+    let (_, bob) = e.user(2).await;
+    let data = object(5003);
+    let checksum = |b: &[u8]| format!("sha256 {}", aether_core::b64::encode(&Sha256::digest(b)));
+    let digest = checksum(&data);
+    let head = [
+        ("tus-resumable", "1.0.0"),
+        ("aether-checkpoint", "v1"),
+        ("aether-object-checksum", digest.as_str()),
+    ];
+    for size in [256, 512, 1024, 4096] {
+        let id = e.create(&alice, data.len()).await;
+        let upload = format!("/v1/media/uploads/{id}");
+        let issue = format!("/v1/media/{id}/url");
+        for (index, part) in data.chunks(size).enumerate() {
+            let offset = (index * size).to_string();
+            let r = e.call("HEAD", &upload, Some(&alice), &head, vec![]).await;
+            assert_eq!((r.status, r.h("upload-offset")), (200, "0"));
+            assert_eq!(r.h("aether-checkpoint"), "v1");
+            assert_eq!(r.h("aether-prefix"), offset);
+            let r = e.call("POST", &issue, Some(&bob), &[], vec![]).await;
+            assert_eq!((r.status, r.code().as_str()), (409, "incomplete"));
+            let sum = checksum(part);
+            let mut h = head.to_vec();
+            h.extend([
+                ("content-type", "application/offset+octet-stream"),
+                ("upload-offset", "0"),
+                ("upload-checksum", sum.as_str()),
+                ("aether-prefix", offset.as_str()),
+            ]);
+            let r = e.call("PATCH", &upload, Some(&alice), &h, part.to_vec()).await;
+            assert_eq!(r.status, 204);
+            let end = index * size + part.len();
+            if end < data.len() {
+                assert_eq!(r.h("upload-offset"), "0");
+                assert_eq!(r.h("aether-prefix"), end.to_string());
+            } else {
+                assert_eq!(r.h("upload-offset"), data.len().to_string());
+            }
+        }
+        let r = e.call("POST", &issue, Some(&bob), &[], vec![]).await;
+        assert_eq!(r.status, 200);
+        let v: serde_json::Value = serde_json::from_slice(&r.body).unwrap();
+        let url = v["url"].as_str().unwrap().strip_prefix("https://chat.example").unwrap();
+        let full = e.call("GET", url, None, &[], vec![]).await;
+        assert_eq!(full.status, 200);
+        assert_eq!(full.body, data);
+    }
+    assert_eq!(e.blob_count(), 4);
+}
