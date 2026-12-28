@@ -236,6 +236,10 @@ The first 17 [transport diagnostics](transport-pilots.json) recorded at most six
 
 [Backlog 52224608402](backlog-52224608402.json) recorded a 302.060 s outage. After 1,800 seconds on S320 all 21 text items were missing. On healthy restoration the sender finished uploading and recorded the media message as delivered and read. The snapshot 99.437 seconds after healthy restoration contained all 21 text hashes, and the attachment digest matched. The original timeout prevented the final reopen step. Later runs preserve that failure while checking both histories and the relative order of ordinary messages after verified download.
 
+## Cold B after retry rollback
+
+[52228310687](https://github.com/shahroodazerov-stack/video-call/actions/runs/52228310687) recorded four offered uplink packets at peak in one second. The first display took 627.682 s. The reply missed the shared cold deadline. The gateway recorded an idle expiry at about 973.8 s, followed by a client heartbeat timeout. No final receipt or reopened history audit completed.
+
 ## Open
 
 No candidate meets the software gate. Re-run the entire matrix with new holdouts after transport recovery, verify both reopened histories, and retain all cold, backlog, privacy, companion and release evidence.

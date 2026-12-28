@@ -319,6 +319,104 @@
         "accepted": 2,
         "failed": 2
       }
+    },
+    {
+      "run": 52228310687,
+      "sha": "d7c8c739cfe8f66204e889b76593386b0b431f54",
+      "artifact_id": 18025236142,
+      "digest": "sha256:587bd440fdaca22674b38bfd09953e6eabe370da659b802720dfdfac86ffd01c",
+      "types": {
+        "gateway_tcp": 238
+      },
+      "counts": {
+        "abort_receipt": 2,
+        "armed": 1,
+        "clicked": 2,
+        "commit": 1,
+        "prepared": 2,
+        "relay": 4,
+        "sender_status": 2,
+        "shown": 1,
+        "stored": 2,
+        "submit": 2
+      },
+      "step_outcome": "failure",
+      "display_ms": [
+        627682
+      ],
+      "gateway_ms": [
+        1145,
+        null
+      ],
+      "matched_ids": 1,
+      "mailbox_events": 1,
+      "receipt_ms": [],
+      "diagnostic_ack": [
+        null,
+        null
+      ],
+      "protocol": [],
+      "reopened_both": false,
+      "ip": {
+        "up": {
+          "service_ns": 289990845312,
+          "bytes": {
+            "delivered": 8681,
+            "blackout": 7125,
+            "random": 1106
+          },
+          "packets": 111
+        },
+        "down": {
+          "service_ns": 388455989780,
+          "bytes": {
+            "delivered": 8028,
+            "random": 3286,
+            "blackout": 21257
+          },
+          "packets": 127
+        }
+      },
+      "assignment": {
+        "wifi_only": false,
+        "profile": "S320",
+        "portal_probe_diagnostic": false,
+        "gateway_chain": "direct_leaf",
+        "phrase_pilot": false,
+        "numeric_diagnostic": false,
+        "seed": 32001,
+        "role": 1,
+        "rotation": 0,
+        "count": 2,
+        "cold": true
+      },
+      "peak_offered_one_second": {
+        "up": {
+          "packets": 4,
+          "bytes": 750
+        },
+        "down": {
+          "packets": 2,
+          "bytes": 886
+        }
+      },
+      "gateway_setup_counts_both_clients": {
+        "accepted": 9,
+        "hello": 5,
+        "negotiated": 3,
+        "full_retry": 2,
+        "p384": 3,
+        "headers": 3,
+        "ws": 2,
+        "resumed": 1,
+        "other_request": 1,
+        "extended": 3,
+        "failed": 5,
+        "delayed_headers": 1,
+        "relay_wake": 1,
+        "relay_idle": 1,
+        "relay_end": 1
+      }
     }
   ]
 }
