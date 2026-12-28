@@ -30,6 +30,12 @@ pub(super) async fn connect(
         .with_protocol_versions(&[&rustls::version::TLS13])?
         .with_root_certificates(roots)
         .with_no_client_auth();
+    // This connector creates a fresh verifier and store for each connection.
+    // RFC 9149 avoids paying for tickets that cannot be reused by this instance.
+    tls.send_ticket_request = Some(rustls::client::TicketRequest {
+        new_session_count: 0,
+        resumption_count: 0,
+    });
     tls.alpn_protocols = vec![DIRECT.to_vec(), b"http/1.1".to_vec()];
     let host = url.host().ok_or("host")?.trim_matches(['[', ']']);
     let name = rustls::pki_types::ServerName::try_from(host.to_owned())?;

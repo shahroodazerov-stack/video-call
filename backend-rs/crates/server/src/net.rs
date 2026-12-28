@@ -301,8 +301,12 @@ pub(crate) fn observe(_: &'static [u8]) {}
 /// service and lifetime, and never enable tickets on a listener that disabled them.
 fn flight_config(acceptor: &TlsAcceptor, delayed: bool) -> Arc<rustls::ServerConfig> {
     let mut config = acceptor.config().clone();
-    if delayed && config.send_tls13_tickets > 1 {
-        Arc::make_mut(&mut config).send_tls13_tickets = 1;
+    if delayed && config.send_tls13_tickets > 0 {
+        // Honor an explicit RFC 9149 zero request. Other clients retain one
+        // usable ticket on a slow flight, bounded by the operator policy.
+        let slow = Arc::make_mut(&mut config);
+        slow.send_tls13_tickets = 1;
+        slow.max_tls13_tickets = 1;
     }
     config
 }
@@ -441,11 +445,13 @@ mod tests {
         let mut config = crate::tls::server_config(&id, &[b"http/1.1"]).unwrap();
         let acceptor = TlsAcceptor::from(config.clone());
         assert_eq!(flight_config(&acceptor, true).send_tls13_tickets, 1);
+        assert_eq!(flight_config(&acceptor, true).max_tls13_tickets, 1);
         assert!(Arc::ptr_eq(&flight_config(&acceptor, false), &config));
         assert_eq!(config.send_tls13_tickets, 2);
         Arc::make_mut(&mut config).send_tls13_tickets = 0;
         let disabled = TlsAcceptor::from(config);
         assert_eq!(flight_config(&disabled, true).send_tls13_tickets, 0);
+        assert_eq!(flight_config(&disabled, true).max_tls13_tickets, 0);
     }
 
     #[tokio::test]
