@@ -75,12 +75,12 @@ pub(super) async fn connect(
     bearer.set_sensitive(true);
     if compact {
         return direct(stream, bearer.as_bytes(), outbound, listener, |_tls| {
-            // A retransmitted SYN and ClientHello can leave the kernel without
-            // an RTT sample. Check after the authenticated round trip,
-            // before releasing any queued frames to the writer.
-            #[cfg(any(target_os = "android", target_os = "linux"))]
-            if measured_slow_path(_tls.get_ref().0) {
-                let _ = socket2::SockRef::from(_tls.get_ref().0).set_tcp_thin_linear_timeouts(true);
+            // Only observe a delayed connection. A duplicate descriptor is held
+            // by the writer task and never used to read or write application data.
+            if started.elapsed() >= Duration::from_secs(3) {
+                socket2::SockRef::from(_tls.get_ref().0).try_clone().ok()
+            } else {
+                None
             }
         })
         .await;
@@ -138,7 +138,7 @@ async fn direct<T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin>(
     auth: &[u8],
     mut outbound: mpsc::Receiver<Bytes>,
     listener: &mut impl Listener,
-    authenticated: impl FnOnce(&T),
+    authenticated: impl FnOnce(&T) -> Option<socket2::Socket>,
 ) -> Result<i32> {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     if !(8..=4096).contains(&auth.len()) {
@@ -154,7 +154,7 @@ async fn direct<T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin>(
     if status != http::StatusCode::OK {
         return Ok(status.as_u16().into());
     }
-    authenticated(&stream);
+    let monitor = authenticated(&stream);
     listener.direct_ready()?;
     let (mut reader, mut writer) = tokio::io::split(stream);
     let send = async {
@@ -165,8 +165,7 @@ async fn direct<T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin>(
             let mut bytes = Vec::with_capacity(4 + data.len());
             bytes.extend_from_slice(&(data.len() as u32).to_be_bytes());
             bytes.extend_from_slice(&data);
-            writer.write_all(&bytes).await?;
-            writer.flush().await?;
+            write_ordered(&mut writer, &bytes, monitor.as_ref()).await?;
         }
         Ok::<i32, Box<dyn std::error::Error>>(0)
     };
@@ -230,7 +229,8 @@ async fn direct_preface_and_frame_bounds() {
         });
         let mut authenticated = false;
         let result = direct(client, b"Bearer fixture", rx, &mut sink, |_| {
-            authenticated = true
+            authenticated = true;
+            None
         })
         .await;
         assert_eq!(authenticated, status == 200);
@@ -245,12 +245,77 @@ async fn direct_preface_and_frame_bounds() {
     }
 }
 
+// Limit queued bytes for a delayed, multi-segment relay write. Each chunk
+// remains inside the verified TLS session and the frame prefix is unchanged.
+// Bound all pacing pauses together, even if TCP stops making progress.
+fn write_size(length: usize, delayed: bool) -> usize {
+    if delayed && (897..=4096).contains(&length) {
+        384
+    } else {
+        length.max(1)
+    }
+}
+
+async fn write_ordered(
+    writer: &mut (impl tokio::io::AsyncWrite + Unpin),
+    bytes: &[u8],
+    monitor: Option<&socket2::Socket>,
+) -> std::io::Result<()> {
+    use tokio::io::AsyncWriteExt;
+    #[cfg(any(target_os = "android", target_os = "linux"))]
+    let mut pauses = 0;
+    for (_i, part) in bytes
+        .chunks(write_size(bytes.len(), monitor.is_some()))
+        .enumerate()
+    {
+        #[cfg(any(target_os = "android", target_os = "linux"))]
+        if let Some(socket) = monitor {
+            while _i > 0 && pauses < 48 && outstanding(socket) {
+                tokio::time::sleep(Duration::from_secs(1)).await;
+                pauses += 1;
+            }
+            // A sample can become available only after the first authenticated
+            // write. Never request linear retries on an unmeasured socket.
+            let _ = socket.set_tcp_thin_linear_timeouts(measured_slow_path(socket));
+        }
+        writer.write_all(part).await?;
+        writer.flush().await?;
+    }
+    Ok(())
+}
+
+#[cfg(any(target_os = "android", target_os = "linux"))]
+fn outstanding(socket: &socket2::Socket) -> bool {
+    // tcpi_unacked reports segments in flight. No positive application
+    // acknowledgement or delivery is inferred from these TCP counters.
+    info(socket).is_some_and(|p| p[6] != 0)
+}
+
+#[cfg(test)]
+#[tokio::test]
+async fn bounded_stream_writes_preserve_bytes_and_small_frames() {
+    assert_eq!(write_size(836, true), 836);
+    assert_eq!(write_size(1670, false), 1670);
+    assert_eq!(write_size(1670, true), 384);
+    assert_eq!(write_size(65536, true), 65536);
+    let socket = socket2::Socket::new(socket2::Domain::IPV4, socket2::Type::STREAM, None).unwrap();
+    let data = vec![17; 1670];
+    let mut output = Vec::new();
+    write_ordered(&mut output, &data, Some(&socket))
+        .await
+        .unwrap();
+    assert_eq!(output, data);
+}
+
 // Linux UAPI tcp_info has a stable prefix shared with Android. Only read
 // through tcpi_rtt. A SYN or TLS retry can leave the kernel without an RTT
 // sample even after a lengthy connection setup, so elapsed time is insufficient.
 #[cfg(any(target_os = "android", target_os = "linux"))]
-fn measured_slow_path(stream: &tokio::net::TcpStream) -> bool {
-    use std::os::fd::AsRawFd;
+fn measured_slow_path(stream: &impl std::os::fd::AsRawFd) -> bool {
+    info(stream).as_ref().is_some_and(linear_candidate)
+}
+#[cfg(any(target_os = "android", target_os = "linux"))]
+fn info(stream: &impl std::os::fd::AsRawFd) -> Option<[u32; 18]> {
     let mut prefix = [0u32; 18];
     let mut size = std::mem::size_of_val(&prefix) as libc::socklen_t;
     // SAFETY: a live borrowed socket, a writable initialized 72-byte buffer and
@@ -264,14 +329,16 @@ fn measured_slow_path(stream: &tokio::net::TcpStream) -> bool {
             &mut size,
         )
     };
-    result == 0 && linear_candidate(&prefix, size)
+    checked_info(result, size, prefix)
 }
 #[cfg(any(target_os = "android", target_os = "linux"))]
-fn linear_candidate(prefix: &[u32; 18], size: libc::socklen_t) -> bool {
+fn checked_info(result: i32, size: libc::socklen_t, prefix: [u32; 18]) -> Option<[u32; 18]> {
+    (result == 0 && size as usize == std::mem::size_of_val(&prefix)).then_some(prefix)
+}
+#[cfg(any(target_os = "android", target_os = "linux"))]
+fn linear_candidate(prefix: &[u32; 18]) -> bool {
     // tcpi_rto at byte 8 and tcpi_rtt at byte 68, both microseconds.
-    size as usize == std::mem::size_of_val(prefix)
-        && prefix[17] >= 1_000_000
-        && prefix[2] >= prefix[17]
+    prefix[17] >= 1_000_000 && prefix[2] >= prefix[17]
 }
 
 #[cfg(all(test, target_os = "linux"))]
@@ -285,10 +352,11 @@ async fn sparse_retries_require_a_real_slow_sample() {
     assert!(!measured_slow_path(&client));
     let mut example = [0; 18];
     example[2] = 120_000_000;
-    assert!(!linear_candidate(&example, 72));
+    assert!(!linear_candidate(&example));
     example[17] = 5_000_000;
-    assert!(!linear_candidate(&example, 68));
-    assert!(linear_candidate(&example, 72));
+    assert!(checked_info(0, 68, example).is_none());
+    assert!(checked_info(-1, 72, example).is_none());
+    assert!(linear_candidate(&example));
     example[2] = 4_000;
-    assert!(!linear_candidate(&example, 72));
+    assert!(!linear_candidate(&example));
 }
