@@ -158,7 +158,14 @@ pub(crate) struct Session<'a> {
     /// was already woken about it).
     unconfirmed: Option<Instant>,
     /// A stored delivery passed the wake deadline without inbound activity.
-    quiet_presence: bool,
+    quiet_presence: Option<Instant>,
+}
+
+// An inbound frame can already be in flight at the wake deadline. On a dedicated
+// probe session, avoid reopening optional traffic on the first such frame. A new
+// unanswered delivery restarts the interval, unrelated inbound data never does.
+fn still_quiet(wake: Instant, heard: Instant, now: Instant) -> bool {
+    heard <= wake || now.saturating_duration_since(wake) < std::time::Duration::from_secs(120)
 }
 
 /// Only live hints can expire in the queue. Let explicit withdrawals and activity stops through.
@@ -269,7 +276,7 @@ pub(crate) async fn run(relay: &Relay, p: Principal, mut live: Subscription, mut
         heard: Instant::now(),
         contact_probes: live.contact_probes && relay.liveness.get().is_none(),
         unconfirmed: None,
-        quiet_presence: false,
+        quiet_presence: None,
     };
     let mut first_frame = true;
     let mut catchup = Some(Catchup { after: 0, sent: 0 });
@@ -297,7 +304,9 @@ pub(crate) async fn run(relay: &Relay, p: Principal, mut live: Subscription, mut
         if matches!(ev, Event::In(_)) {
             s.heard = Instant::now();
             s.unconfirmed = None;
-            s.quiet_presence = false;
+            if !s.contact_probes {
+                s.quiet_presence = None;
+            }
         }
         // Handlers are boxed: this future lives as long as the connection, and inlined it would reserve room for the
         // deepest handler (a send through the store) in every idle session.
@@ -417,7 +426,7 @@ impl Session<'_> {
             return Err(End::Transport(None, false));
         }
         observe_session(b"relay_wake");
-        self.quiet_presence = true;
+        self.quiet_presence = Some(Instant::now());
         self.relay.wake(self.p.user_id, &[self.p.device_id]);
         Ok(())
     }
@@ -427,7 +436,9 @@ impl Session<'_> {
         if d.message_id == REVOKE_MARKER && d.frame.is_empty() {
             return Err(self.revoked(conn).await);
         }
-        if self.quiet_presence && optional_presence(&d) {
+        if self.quiet_presence.is_some_and(|wake| still_quiet(wake, self.heard, Instant::now()))
+            && optional_presence(&d)
+        {
             return Ok(());
         }
         if !self.seen.mark(&d.message_id, self.relay.clock.now_ms()) {
@@ -1072,6 +1083,18 @@ fn dedicated_idle_window_respects_explicit_bounds() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn live_hints_resume_after_recovery_and_a_bounded_quiet_period() {
+        use std::time::Duration;
+        let wake = Instant::now();
+        let heard = wake + Duration::from_secs(1);
+        let later = wake + Duration::from_secs(120);
+        assert!(still_quiet(wake, heard, heard));
+        assert!(still_quiet(wake, wake, later));
+        assert!(!still_quiet(wake, heard, later));
+        assert!(!still_quiet(wake, later, later));
+    }
 
     #[test]
     fn quiet_mode_preserves_durable_frames_activity_stops_and_control() {
