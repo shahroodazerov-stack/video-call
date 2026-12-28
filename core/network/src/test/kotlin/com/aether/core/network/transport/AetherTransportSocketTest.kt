@@ -39,6 +39,28 @@ class AetherTransportSocketTest {
     private suspend fun TestScope.connect(socket: AetherTransportSocket) = socket.connect("token", networkId = 1)
 
     @Test
+    fun sameRunningCallUsesOnlySlowTlsAndDoesNotRetryRejectedCredentials() = runTest {
+        val call = Any()
+        val guard = GatewayStartup { listOf(call) }
+        val primary = FakeConnector(TransportKind.HTTP3_STREAM, 1)
+        val ordinary = FakeConnector(TransportKind.WEBSOCKET, 1)
+        val slow = FakeConnector(TransportKind.WEBSOCKET, 1, TransportUnauthorizedException("expired"))
+        val socket = AetherTransportSocket(primary, ordinary, clock, slowFallback = slow, startupStalled = guard::stalled)
+        assertThrows<TransportUnauthorizedException> { connect(socket) }
+        assertEquals(1, slow.attempts)
+        assertEquals(0, ordinary.attempts)
+        assertEquals(0, primary.attempts)
+    }
+
+    @Test
+    fun idleOrReplacedHttpCallsCannotDelayQuicPastObservation() = runTest {
+        assertFalse(GatewayStartup { emptyList() }.stalled())
+        assertEquals(500L, currentTime)
+        assertFalse(GatewayStartup { listOf(Any()) }.stalled())
+        assertEquals(3_500L, currentTime)
+    }
+
+    @Test
     fun missingPlayProviderCanUsePlatformWithoutStartingWebSocket() = runTest {
         val platform = FakeConnector(TransportKind.HTTP3_STREAM, 10)
         val fallback = FakeConnector(TransportKind.WEBSOCKET, 5)

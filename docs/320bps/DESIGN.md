@@ -92,3 +92,9 @@ The Android system provider negotiated h2 on both endpoints in 52275168012. Make
 ## Waiting for a matched reply
 
 In 52272875453 the third ID reached the gateway three times on one session. A timeout can abandon the first request while its response is still in the ordered stream. If the same open session acknowledged at least one outstanding sequence without error since a durable envelope was submitted, and the route is now scarce, wait one additional window on the original send. Cap total waiting at 270 seconds for the standard configuration. No second dispatch occurs during this wait. A session change, unsolicited presence, an unmatched sequence or an error cannot grant an extension. A different sequence's reply only affects waiting. The actual relay reply and the peer delivery receipt retain their separate meanings.
+
+## Startup contention on the optional native build
+
+Cold roles in [52289268221](https://github.com/shahroodazerov-stack/video-call/actions/runs/52289268221) both emitted a TCP SYN and two 1,228-byte UDP datagrams near six seconds. The impaired handset offered 36,907 and 27,736 uplink bytes beyond queue capacity respectively. Both roles missed the first display within 1,200 seconds. The healthy client's H3 setup alone cannot identify the impaired client's path.
+
+Only when the native connector is available, sample the existing OkHttp dispatcher 500 ms after relay setup begins. A request to the same origin still running 2.5 s later selects one extended WebSocket attempt. The check uses object identity, creates no probe traffic and never saves a URL, token or user identifier. An unrelated long request to that origin could yield a false positive. A separate HTTP engine or a later request could be missed. The existing manual and measured scarcity controls and error propagation remain in force. Remove the startupStalled binding to roll back.

@@ -28,6 +28,7 @@ import com.aether.core.network.transport.AetherTransportSocket
 import com.aether.core.network.transport.CronetStreamConnector
 import com.aether.core.network.transport.FrameConnector
 import com.aether.core.network.transport.FrameConnectorDecorator
+import com.aether.core.network.transport.GatewayStartup
 import com.aether.core.network.transport.OkHttpWebSocketConnector
 import com.aether.core.network.transport.PlatformStreamConnector
 import com.aether.core.network.transport.QuinnConnector
@@ -108,7 +109,9 @@ object RelayModule {
         } else {
             CronetStreamConnector({ stack.cronetEngine() }, config.apiBaseUrl, executor, platform)
         }
+        val startup = if (preferred is QuinnConnector) GatewayStartup.forOrigin(ordinary, config.apiBaseUrl) else null
         return AetherTransportSocket(
+            startupStalled = { startup?.stalled() == true },
             primary = wrap(preferred),
             fallbackDelayMillis = if (preferred is QuinnConnector) NATIVE_HEAD_START_MS else DEFAULT_HEAD_START_MS,
             fallback = wrap(OkHttpWebSocketConnector(initial, config.apiBaseUrl, budget) { estimator.scarce() }),
