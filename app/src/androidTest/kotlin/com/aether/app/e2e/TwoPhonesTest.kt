@@ -3,6 +3,7 @@ package com.aether.app.e2e
 import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import android.os.PowerManager
@@ -341,7 +342,12 @@ class TwoPhonesTest {
                 }
                 repeat(node.childCount) { index -> node.getChild(index)?.let { nodes.add(it) } }
             }
-            if (match == null) delay(100)
+            if (match == null) {
+                // Re-fetch the real hierarchy after paging invalidations. Still require
+                // exact visible text from the active window before reporting display.
+                if (Build.VERSION.SDK_INT >= 34) ui.clearCache()
+                delay(100)
+            }
         }
         checkNotNull(match)
     }

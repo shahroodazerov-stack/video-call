@@ -44,6 +44,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -484,6 +485,7 @@ fun ConversationScreen(
     val hostContext = LocalContext.current
 
     InitialUnreadScroll(items, listState)
+    FollowIncoming(items, listState)
     ReadMarking(items, listState, vm)
 
     val contentActions = remember(vm, mediaHost) {
@@ -721,6 +723,28 @@ internal fun voiceRun(message: MessageUiModel, snapshot: List<TimelineItem?>): L
         i--
     }
     return run
+}
+
+/** Stable paging keys keep the old row anchored when index zero changes. Follow new
+ * arrivals only at the live edge. Preserve history position and active gestures. */
+@Composable
+private fun FollowIncoming(items: LazyPagingItems<TimelineItem>, listState: LazyListState) {
+    val current = rememberUpdatedState(items)
+    LaunchedEffect(listState) {
+        var previous: String? = null
+        snapshotFlow { (current.value.itemSnapshotList.firstOrNull() as? TimelineItem.Message)?.message }
+            .collect { newest ->
+                if (newest == null) return@collect
+                val changed = previous != null && previous != newest.id
+                previous = newest.id
+                if (
+                    changed && !newest.isOutgoing && !listState.isScrollInProgress &&
+                    listState.firstVisibleItemIndex <= TimelineMath.LIVE_EDGE_ROWS
+                ) {
+                    listState.scrollToItem(0)
+                }
+            }
+    }
 }
 
 @Composable
