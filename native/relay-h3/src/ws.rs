@@ -45,7 +45,9 @@ pub(super) async fn connect(
         TcpSocket::new_v6()?
     };
     #[cfg(any(target_os = "android", target_os = "linux"))]
-    let _ = socket2::SockRef::from(&socket).set_tcp_mss(512);
+    // Keep a typical sealed interactive write within one segment when the
+    // peer and path permit it. The kernel can negotiate a smaller MSS.
+    let _ = socket2::SockRef::from(&socket).set_tcp_mss(896);
     let tcp = tokio::time::timeout(Duration::from_secs(90), socket.connect(addr)).await??;
     tcp.set_nodelay(true)?;
     let stream = tokio_rustls::TlsConnector::from(Arc::new(tls))
