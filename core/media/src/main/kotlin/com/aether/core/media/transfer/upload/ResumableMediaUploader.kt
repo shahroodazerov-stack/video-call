@@ -3,11 +3,11 @@ package com.aether.core.media.transfer.upload
 import com.aether.core.common.dispatchers.AetherDispatchers
 import com.aether.core.common.id.Ulid
 import com.aether.core.common.log.SafeLogger
+import com.aether.core.common.media.InlineNote
 import com.aether.core.common.media.MediaRetention
 import com.aether.core.common.time.Clock
 import com.aether.core.common.wipe
 import com.aether.core.crypto.media.EncryptedChunk
-import com.aether.core.common.media.InlineNote
 import com.aether.core.database.dao.AttachmentDao
 import com.aether.core.database.dao.OutboxDao
 import com.aether.core.database.entity.AttachmentEntity

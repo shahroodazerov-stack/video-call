@@ -3,9 +3,9 @@ package com.aether.core.media.transfer.download
 import com.aether.core.common.ConstantTime
 import com.aether.core.common.dispatchers.AetherDispatchers
 import com.aether.core.common.id.Ulid
+import com.aether.core.common.media.InlineNote
 import com.aether.core.common.time.Clock
 import com.aether.core.common.wipe
-import com.aether.core.common.media.InlineNote
 import com.aether.core.database.dao.AttachmentDao
 import com.aether.core.database.model.TransferState
 import com.aether.core.media.storage.MediaWorkspace

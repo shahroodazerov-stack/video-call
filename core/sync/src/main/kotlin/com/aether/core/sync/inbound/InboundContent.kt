@@ -134,9 +134,8 @@ internal object InboundContent {
 
     private fun rememberNote(row: AttachmentEntity, wire: MediaAttachment) {
         val remote = row.remoteId ?: return
-        if (row.kind == AttachmentKind.DOCUMENT && row.mimeType == InlineNote.MIME && row.totalChunks == 1 &&
-            wire.mediaKey.size() == 32 && wire.sha256.size() == 32 && wire.inlineChunkV1.size() in 1..InlineNote.LIMIT
-        ) {
+        if (row.kind != AttachmentKind.DOCUMENT || row.mimeType != InlineNote.MIME || row.totalChunks != 1) return
+        if (wire.mediaKey.size() == 32 && wire.sha256.size() == 32 && wire.inlineChunkV1.size() in 1..InlineNote.LIMIT) {
             InlineNote.received.put(row.id, remote, row.sizeBytes, wire.inlineChunkV1.toByteArray())
         }
     }
