@@ -217,7 +217,7 @@ def run(out, role, seed, rotation, count):
             print(json.dumps(fields),file=log)
     pending = {}
     with (out/'duration.ns').open('x') as duration, (out/'ip.jsonl').open('x') as trace, bottleneck(PHONES[role],seed,trace,duration=duration) as (start, stop), gateway(out, start), preserve_receipts(pending, checkpoint):
-        checkpoint(event='armed',phrase_pilot=phrases_only,numeric_diagnostic=os.getenv('S320_NUMERIC_DIAGNOSTIC')=='1',seed=seed,role=role,rotation=rotation,count=count,cold=cold,
+        checkpoint(event='armed',gateway_chain=os.getenv('S320_GATEWAY_CHAIN','unknown'),phrase_pilot=phrases_only,numeric_diagnostic=os.getenv('S320_NUMERIC_DIAGNOSTIC')=='1',seed=seed,role=role,rotation=rotation,count=count,cold=cold,
                    candidate=os.environ['GITHUB_SHA'],utc=datetime.datetime.now(datetime.timezone.utc).isoformat())
         if not cold:
             checkpoint(event='warmup',protocol=[read(phone,'protocol') for phone in PHONES],setup_ms=[int(read(phone,'warmup')) for phone in PHONES])

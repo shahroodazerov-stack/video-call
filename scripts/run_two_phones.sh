@@ -54,6 +54,16 @@ printf 'subjectAltName=IP:10.0.2.2,IP:127.0.0.1\nbasicConstraints=CA:FALSE\nexte
 openssl x509 -req -in "$work/csr.pem" -CA "$work/ca.pem" -CAkey "$work/ca.key" -CAcreateserial -days 2 -extfile "$work/ext" \
   -out "$work/leaf.pem" 2>/dev/null
 cat "$work/leaf.pem" "$work/ca.pem" > "$work/chain.pem"
+gateway_chain="$work/chain.pem"
+if [[ "${S320_DISPOSABLE:-}" == yes && "${GITHUB_ACTIONS:-}" == true ]]; then
+  # Both endpoints already trust this root directly. There are no intermediates.
+  # Keep the full historical control unchanged and verify the same two names.
+  openssl verify -CAfile "$work/ca.pem" -purpose sslserver -verify_ip 10.0.2.2 "$work/leaf.pem"
+  openssl verify -CAfile "$work/ca.pem" -purpose sslserver -verify_ip 127.0.0.1 "$work/leaf.pem"
+  gateway_chain="$work/leaf.pem"
+  export S320_GATEWAY_CHAIN=direct_leaf
+  echo "Omitted trust anchor DER bytes: $(openssl x509 -in "$work/ca.pem" -outform DER | wc -c)"
+fi
 
 livekit_key="$(openssl rand -hex 8)"
 livekit_secret="$(openssl rand -hex 24)"
@@ -66,7 +76,7 @@ curl -sf --cacert "$work/ca.pem" https://127.0.0.1:7443/ >/dev/null || { tail -4
 
 code="$(printf '%06d' $((RANDOM * RANDOM % 1000000)))"
 AETHER_HTTP_ADDR=127.0.0.1:8443 AETHER_PUBLIC_URL=https://10.0.2.2:8443 AETHER_DATA_DIR="$work/data" \
-  AETHER_TLS_CERT="$work/chain.pem" AETHER_TLS_KEY="$work/key.pem" AETHER_DEV_OTP="$code" \
+  AETHER_TLS_CERT="$gateway_chain" AETHER_TLS_KEY="$work/key.pem" AETHER_DEV_OTP="$code" \
   AETHER_TURN_SECRET="$(openssl rand -hex 24)" AETHER_TURN_LISTEN=0.0.0.0:3478 AETHER_TURN_EXTERNAL_IP="$host_ip" \
   AETHER_TURN_URIS="turn:10.0.2.2:3478?transport=udp,turn:10.0.2.2:3478?transport=tcp" \
   AETHER_LIVEKIT_URL=wss://10.0.2.2:7443 AETHER_LIVEKIT_API_KEY="$livekit_key" AETHER_LIVEKIT_API_SECRET="$livekit_secret" \
