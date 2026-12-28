@@ -47,8 +47,11 @@ if __name__=='__main__':
         raise ValueError('adaptive comparison requires a warm, restart, backlog or recovery diagnostic')
     print('adaptive_tls='+json.dumps(adaptive))
     records = request.get('records', False)
-    if type(records) is not bool or (records and (not probes or native_ws or request.get('mode') != 'warm-diagnostic')):
-        raise ValueError('coded records require a warm comparison with QUIC enabled')
+    combined = adaptive and request.get('mode') in ('restart-diagnostic', 'backlog-diagnostic', 'recovery-diagnostic')
+    if type(records) is not bool or (records and (not probes or native_ws)):
+        raise ValueError('coded records require QUIC with contact probes')
+    if records and request.get('mode') != 'warm-diagnostic' and not combined:
+        raise ValueError('restart with coded records requires the adaptive diagnostic build')
     native_ws = native_ws or adaptive
     print('records='+json.dumps(records))
     print('native_ws='+json.dumps(native_ws))
