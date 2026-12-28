@@ -21,6 +21,15 @@ def add(path, dest):
     return dict(sha256=digest)
 
 
+def require_warm(meta, armed, rotation):
+    require(armed.get('event') == 'armed', 'missing initial assignment')
+    for name in ('cold','numeric_diagnostic','phrase_pilot','portal_probe_diagnostic'):
+        require(meta.get(name) is False and armed.get(name) is False, 'diagnostic or missing '+name)
+    for name in ('candidate','count','role','rotation','seed'):
+        require(name in meta and meta[name] == armed.get(name), 'changed assignment '+name)
+    require(meta['count']==32 and meta['rotation']==rotation and meta['role']==rotation//4, 'wrong workload')
+
+
 def assemble(source, dest, candidate):
     freeze = load(source/'freeze.json')
     require(freeze['candidate']==candidate and freeze['contract']==DIGEST and freeze['base']==C['base'], 'freeze')
@@ -31,8 +40,9 @@ def assemble(source, dest, candidate):
     for i in range(8):
         folder = source/str(i)
         meta = load(folder/'s320/summary.json')
-        require(meta['count']==32 and meta['rotation']==i and meta['role']==i//4 and
-                not meta['cold'] and not meta['numeric_diagnostic'], 'wrong workload or diagnostic')
+        progress = read_jsonl(folder/'s320/progress.jsonl')
+        require(sum(row.get('event') == 'armed' for row in progress) == 1, 'ambiguous assignment')
+        require_warm(meta, progress[0], i)
         measured = score(folder,candidate)
         require(not measured['failures'], 'failed latency')
         provenance = load(folder/'provenance.json')

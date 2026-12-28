@@ -175,6 +175,20 @@ class Incomplete(unittest.TestCase):
             self.assertIsNone(report['missing'][0]['latency_ms'])
             self.assertEqual(report['incomplete_latency'],'infinite')
 
+    def test_only_attested_warm_profiles_are_eligible(self):
+        from bundle import require_warm
+        meta = dict(cold=False, numeric_diagnostic=False, phrase_pilot=False, portal_probe_diagnostic=False,
+                    candidate='a'*40, count=32, role=1, rotation=4, seed=32001)
+        armed = dict(meta,event='armed')
+        require_warm(meta, armed, 4)
+        for key in ('cold','numeric_diagnostic','phrase_pilot','portal_probe_diagnostic'):
+            with self.assertRaises(ValueError):
+                require_warm(dict(meta, **{key:True}), armed, 4)
+            with self.assertRaises(ValueError):
+                require_warm(meta, {k:v for k,v in armed.items() if k!=key}, 4)
+        with self.assertRaises(ValueError):
+            require_warm(meta, dict(armed,seed=32003), 4)
+
     def test_bundle_does_not_publish_partial_input(self):
         from bundle import assemble
         import tempfile

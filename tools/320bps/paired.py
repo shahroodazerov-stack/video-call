@@ -306,6 +306,7 @@ def run(out, role, seed, rotation, count):
             print(json.dumps(dict(index=i, receipt_ms=latency)), flush=True)
 
     (out/'summary.json').write_text(json.dumps(dict(
+        portal_probe_diagnostic=os.getenv('S320_PORTAL_DIAGNOSTIC')=='1',
         role=role, seed=seed, rotation=rotation, count=count, cold=cold, phrase_pilot=phrases_only, numeric_diagnostic=os.getenv('S320_NUMERIC_DIAGNOSTIC')=='1', duration_ns=int((out/'duration.ns').read_text()),
         candidate=os.environ['GITHUB_SHA'], contract=hashlib.sha256((ROOT/'contract.json').read_bytes()).hexdigest())))
     for phone in PHONES:
