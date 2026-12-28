@@ -4,8 +4,8 @@ import com.aether.core.common.id.Ulid
 import com.aether.core.common.id.UlidGenerator
 import com.aether.core.common.log.SafeLogger
 import com.aether.core.network.relay.DeviceCredentials
+import com.aether.core.proto.WireIds.toByteString
 import com.aether.core.proto.wire.EncryptedMessage
-import com.aether.core.proto.wire.serverFrame
 import com.aether.core.sync.engine.SyncEngine
 import com.aether.core.sync.outbox.DeviceAddress
 import com.aether.core.sync.outbox.OutboundEnvelopeSealer
@@ -185,16 +185,28 @@ class MeshMessenger(
         } catch (_: InvalidProtocolBufferException) {
             return
         }
-        val sender = runCatching { Ulid.fromBytes(message.senderUser.toByteArray()) }.getOrNull()
-        val self = credentials.userId()
-        val addressedToUs = runCatching { Ulid.fromBytes(message.recipient.toByteArray()) }.getOrNull() == self &&
-            (message.recipientDevice == 0 || message.recipientDevice == credentials.deviceId())
-        if (sender != peer.user || message.senderDevice != peer.device || !addressedToUs) {
-            SafeLogger.w(TAG) { "mesh envelope with mismatched addressing dropped" }
-            return
+        val now = nowMillis()
+        if (message.deliverAt > now || message.expiresAt in 1L..now) return
+        if (message.recipient != credentials.userId().toByteString() || message.recipientDevice != credentials.deviceId()) return
+        val addressed = forPeer(message, peer) ?: return
+        engine.processNearby(addressed) { opened ->
+            opened.senderUser == peer.user.toString() && opened.senderDevice == peer.device && active(peer)
         }
-        // Mesh deliveries have no server mailbox row, so there is nothing to acknowledge.
-        engine.processBatch(listOf(serverFrame { deliver = message })) { }
+    }
+
+    // The production sealer omits sender fields. On an identified pairwise frame
+    // use the confirmed endpoint only to select the session. A sealed frame
+    // remains anonymous until the normal opener validates its certificate.
+    private fun forPeer(message: EncryptedMessage, peer: MeshPeer): EncryptedMessage? {
+        if (!message.senderUser.isEmpty || message.senderDevice != 0) {
+            return message.takeIf { it.senderUser == peer.user.toByteString() && it.senderDevice == peer.device }
+        }
+        return when (message.type) {
+            EncryptedMessage.Type.UNIDENTIFIED_SENDER -> message
+            EncryptedMessage.Type.PREKEY, EncryptedMessage.Type.CIPHERTEXT ->
+                message.toBuilder().setSenderUser(peer.user.toByteString()).setSenderDevice(peer.device).build()
+            else -> null
+        }
     }
 
     private suspend fun chunk(endpointId: String, frame: MeshFrame.BlobChunk) {
