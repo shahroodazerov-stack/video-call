@@ -124,7 +124,7 @@ pub async fn pump(
                             tokio::time::sleep(Duration::from_millis(400)).await;
                         }
                         conn.send_datagram_wait(p.clone()).await.map_err(io::Error::other)?;
-                        tokio::time::sleep(Duration::from_millis((p.len() as u64 + 60) * 40)).await;
+                        tokio::time::sleep(Duration::from_millis((p.len() as u64 + 61) * 34)).await;
                     }
                     Err::<(), io::Error>(INVALID.into())
                 };

@@ -90,7 +90,11 @@ async fn relay(
     let mut config = quinn::ClientConfig::new(Arc::new(config));
     let mut transport = quinn::TransportConfig::default();
     #[cfg(feature = "contact-probes")]
-    transport.keep_alive_interval(Some(Duration::from_secs(4)));
+    transport.keep_alive_interval(Some(Duration::from_secs(if cfg!(feature = "records") {
+        7
+    } else {
+        4
+    })));
     #[cfg(feature = "records")]
     transport
         .datagram_receive_buffer_size(Some(aether_records::BUFFER))

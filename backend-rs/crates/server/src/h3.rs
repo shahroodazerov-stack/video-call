@@ -31,6 +31,8 @@ pub struct Limits {
     pub max_connections: usize,
     /// Dedicated intermittent-link listener only. Never use PING as evidence of application progress.
     pub contact_probes: bool,
+    /// Whether this endpoint also advertises the coded record protocol.
+    pub records: bool,
     /// Idle timeout we advertise (the effective one is the lower of both peers').
     pub idle_timeout: Duration,
     /// Deadline for the handshake plus the first request's headers.
@@ -53,6 +55,7 @@ impl Default for Limits {
         Limits {
             max_connections: 100_000,
             contact_probes: false,
+            records: false,
             idle_timeout: Duration::from_secs(300),
             header_timeout: Duration::from_secs(30),
             // quinn pre-allocates state for every stream the peer may open, so this is memory per connection. A phone
@@ -73,9 +76,10 @@ pub fn bind(
     limits: &Limits,
 ) -> std::io::Result<quinn::Endpoint> {
     let mut transport = quinn::TransportConfig::default();
+    let probe_seconds = if limits.records { 7 } else { 4 };
     transport
         .max_idle_timeout(quinn::IdleTimeout::try_from(limits.idle_timeout).ok())
-        .keep_alive_interval(limits.contact_probes.then_some(Duration::from_secs(4)))
+        .keep_alive_interval(limits.contact_probes.then_some(Duration::from_secs(probe_seconds)))
         .max_concurrent_bidi_streams(limits.max_streams.into())
         // HTTP/3 needs the client's control and two QPACK streams; nothing else is accepted.
         .max_concurrent_uni_streams(4u32.into())
