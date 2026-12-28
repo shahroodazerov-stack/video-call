@@ -76,10 +76,12 @@ pub fn bind(
     limits: &Limits,
 ) -> std::io::Result<quinn::Endpoint> {
     let mut transport = quinn::TransportConfig::default();
-    let probe_seconds = if limits.records { 7 } else { 4 };
+    // A records listener probes after authenticated traffic has established a
+    // slow path. A dead client on a previously fast network cannot request it.
+    let fixed_probes = limits.contact_probes && !limits.records;
     transport
         .max_idle_timeout(quinn::IdleTimeout::try_from(limits.idle_timeout).ok())
-        .keep_alive_interval(limits.contact_probes.then_some(Duration::from_secs(probe_seconds)))
+        .keep_alive_interval(fixed_probes.then_some(Duration::from_secs(4)))
         .max_concurrent_bidi_streams(limits.max_streams.into())
         // HTTP/3 needs the client's control and two QPACK streams; nothing else is accepted.
         .max_concurrent_uni_streams(4u32.into())
