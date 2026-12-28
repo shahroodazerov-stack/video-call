@@ -108,6 +108,8 @@ async fn relay(
         return Err("no authorization".into());
     }
     authorization.set_sensitive(true);
+    #[cfg(feature = "contact-probes")]
+    let path = conn.clone();
     let (mut driver, mut requests) = h3::client::new(h3_quinn::Connection::new(conn)).await?;
     let _driver =
         tokio::spawn(async move { std::future::poll_fn(|cx| driver.poll_close(cx)).await });
@@ -125,6 +127,14 @@ async fn relay(
     let (mut writer, mut reader) = stream.split();
     let send = async {
         while let Some(frame) = outbound.recv().await {
+            // Bound outstanding stream data, including retransmissions queued by Quinn.
+            // Re-evaluate on each write so a recovered path gets its normal window back.
+            #[cfg(feature = "contact-probes")]
+            path.set_send_window(if path.rtt() >= Duration::from_secs(1) {
+                850
+            } else {
+                512 << 10
+            });
             writer.send_data(frame).await?;
         }
         Ok::<_, Box<dyn std::error::Error>>(())

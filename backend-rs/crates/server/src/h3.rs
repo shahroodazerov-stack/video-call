@@ -206,6 +206,7 @@ async fn connection<H: Handler>(
         let header_timeout = limits.header_timeout;
         let transport = conn.clone();
         let contact_probes = limits.contact_probes;
+        let window = u64::from(limits.conn_window);
         tokio::spawn(async move {
             let resolve = Box::pin(tokio::time::timeout(header_timeout, resolver.resolve_request()));
             let Ok(Ok((req, stream))) = resolve.await else { return };
@@ -215,23 +216,44 @@ async fn connection<H: Handler>(
                 _ => b"h3_other",
             });
             let mut req = req;
+            let mut path = None;
             if req.uri().path() == "/v1/relay/stream"
                 && req.headers().get("aether-relay-mode").is_some_and(|v| v == "dedicated-v1")
             {
+                if contact_probes && req.method() == http::Method::POST {
+                    path = Some((transport.clone(), window));
+                }
                 req.extensions_mut().insert(aether_core::http::DedicatedRelay {
                     contact_probes,
                     id: transport.stable_id(),
                     retire: Arc::new(move || transport.close(0u32.into(), b"replaced relay")),
                 });
             }
-            respond(&*handler, req, stream, peer).await;
+            respond(&*handler, req, stream, peer, path).await;
         });
     }
 }
 
+fn relay_window(normal: u64, rtt: Duration) -> u64 {
+    if rtt >= Duration::from_secs(1) { normal.min(850) } else { normal }
+}
+
+#[test]
+fn long_path_limits_do_not_increase_operator_caps() {
+    assert_eq!(relay_window(512, Duration::from_secs(3)), 512);
+    assert_eq!(relay_window(1 << 20, Duration::from_secs(3)), 850);
+    assert_eq!(relay_window(1 << 20, Duration::from_millis(90)), 1 << 20);
+}
+
 type Stream = RequestStream<h3_quinn::BidiStream<Bytes>, Bytes>;
 
-async fn respond<H: Handler>(handler: &H, req: http::Request<()>, stream: Stream, peer: SocketAddr) {
+async fn respond<H: Handler>(
+    handler: &H,
+    req: http::Request<()>,
+    stream: Stream,
+    peer: SocketAddr,
+    path: Option<(quinn::Connection, u64)>,
+) {
     let (mut send, recv) = stream.split();
     let mut req = req.map(|()| boxed(RecvBody { recv: Some(recv) }));
     req.extensions_mut().insert(RemoteAddr(peer));
@@ -247,7 +269,14 @@ async fn respond<H: Handler>(handler: &H, req: http::Request<()>, stream: Stream
         let sent = match frame {
             Ok(f) => match f.into_data() {
                 Ok(data) if data.is_empty() => Ok(()),
-                Ok(data) => send.send_data(data).await,
+                Ok(data) => {
+                    // Keep successive relay frames from merging into long retransmission trains.
+                    // This changes local write credit only, never the peer's flow-control limits.
+                    if let Some((conn, normal)) = &path {
+                        conn.set_send_window(relay_window(*normal, conn.rtt()));
+                    }
+                    send.send_data(data).await
+                }
                 Err(f) => match f.into_trailers() {
                     Ok(trailers) => send.send_trailers(trailers).await,
                     Err(_) => Ok(()),
