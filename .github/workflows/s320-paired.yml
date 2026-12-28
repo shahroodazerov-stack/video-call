@@ -13,7 +13,7 @@ env:
 
 jobs:
   two-phones:
-    name: Cold A with mobile TLS group preference
+    name: Cold B with gateway setup observations
     runs-on: ubuntu-latest
     timeout-minutes: 100
     steps:
@@ -29,7 +29,7 @@ jobs:
           workspaces: backend-rs
       - name: Build the gateway
         working-directory: backend-rs
-        run: cargo build --release --locked -p aether-server --features aether-relay/software-observer
+        run: cargo build --release --locked -p aether-server --features software-observer
       - name: Get a LiveKit server
         env:
           # The version docker-compose.yml runs; sum from the release's checksums.txt.
@@ -80,7 +80,7 @@ jobs:
       - name: Run
         env:
           S320_DISPOSABLE: "yes"
-          S320_ROLE: "0"
+          S320_ROLE: "1"
           S320_COLD: "1"
           TWO_PHONES_LOGS: ${{ runner.temp }}/two-phones
           LIVEKIT_SERVER: ${{ runner.temp }}/livekit-server

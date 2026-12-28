@@ -14,7 +14,8 @@ def gateway(folder, origin):
     path = os.environ['S320_OBSERVER']
     stopped = threading.Event()
     errors = []
-    with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sock, (folder/'mailbox.jsonl').open('x') as log:
+    with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sock, (folder/'mailbox.jsonl').open('x') as log, \
+            (folder/'setup.jsonl').open('x') as stages:
         sock.bind(path)
         sock.settimeout(.1)
 
@@ -26,6 +27,9 @@ def gateway(folder, origin):
                     except socket.timeout:
                         continue
                     when = (time.monotonic_ns()-origin)//1000000
+                    if raw in (b'accepted', b'hello', b'extended', b'negotiated', b'failed', b'headers'):
+                        print(json.dumps(dict(stage=raw.decode('ascii'),gateway_ms=when)),file=stages,flush=True)
+                        continue
                     if not re.fullmatch(rb'[0-7][0-9A-HJKMNP-TV-Z]{25}', raw):
                         raise ValueError('invalid gateway observation')
                     print(json.dumps(dict(id=hashlib.sha256(raw).hexdigest(),gateway_ms=when)),file=log,flush=True)

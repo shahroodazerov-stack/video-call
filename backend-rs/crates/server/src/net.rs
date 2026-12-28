@@ -163,21 +163,28 @@ pub async fn serve<H: Handler>(
             let _permit = permit;
             let _slot = slot;
             let _open = open;
+            observe(b"accepted");
             let negotiated = tokio::select! {
                 result = handshake(&acceptor, tcp, limits.header_timeout, &slow_flights) => result,
                 _ = stopping.changed() => return,
             };
             drop(stopping);
             let Some(tls) = negotiated else {
+                observe(b"failed");
                 limits.gauge.handshake_failed();
                 return;
             };
             // hyper's header timeout covers HTTP/1.1 only: an HTTP/2 peer that sends its preface and then nothing but
             // PING replies would hold its slot for ever.
+            observe(b"negotiated");
             let first_deadline = limits.header_timeout;
             let requested = Arc::new(AtomicBool::new(false));
             let seen = requested.clone();
             let service = service_fn(move |req: hyper::Request<Incoming>| {
+                #[cfg(all(feature = "software-observer", target_os = "linux"))]
+                if !seen.load(Ordering::Relaxed) {
+                    observe(b"headers");
+                }
                 seen.store(true, Ordering::Relaxed);
                 let handler = handler.clone();
                 let limits = limits.clone();
@@ -207,6 +214,20 @@ pub async fn serve<H: Handler>(
     let _ = tokio::time::timeout(drain, graceful.shutdown()).await;
 }
 
+/// Payload-free aggregate timings on disposable Linux runners. No client address or connection ID.
+#[cfg(all(feature = "software-observer", target_os = "linux"))]
+fn observe(stage: &'static [u8]) {
+    if let Some(path) = std::env::var_os("S320_OBSERVER")
+        && let Ok(socket) = std::os::unix::net::UnixDatagram::unbound()
+        && socket.set_nonblocking(true).is_ok()
+    {
+        let _ = socket.send_to(stage, path);
+    }
+}
+
+#[cfg(not(all(feature = "software-observer", target_os = "linux")))]
+fn observe(_: &'static [u8]) {}
+
 async fn handshake(
     acceptor: &TlsAcceptor,
     mut tcp: TcpStream,
@@ -222,6 +243,7 @@ async fn handshake(
     }
     let hello = tokio_rustls::LazyConfigAcceptor::new(rustls::server::Acceptor::default(), tcp);
     let accepted = timeout_at(deadline, hello).await.ok()?.ok()?;
+    observe(b"hello");
     let delayed = start.elapsed() >= timeout / 4;
     let mut flight = accepted.into_stream(acceptor.config().clone());
     match timeout_at(deadline, &mut flight).await {
@@ -230,6 +252,7 @@ async fn handshake(
             // A complete, late ClientHello indicates progress. Retain the original
             // connection and network slots. Never queue for an extension or renew it.
             let _slot = slow_flights.try_acquire().ok()?;
+            observe(b"extended");
             let grace = timeout.saturating_mul(4).min(Duration::from_secs(120));
             timeout_at(deadline + grace, flight).await.ok()?.ok()
         }

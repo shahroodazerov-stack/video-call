@@ -213,11 +213,15 @@ class Incomplete(unittest.TestCase):
             uid = hashlib.sha256(raw).hexdigest()
             with patch.dict(os.environ, S320_OBSERVER=endpoint), gateway(folder,time.monotonic_ns()):
                 with socket.socket(socket.AF_UNIX,socket.SOCK_DGRAM) as sock:
+                    sock.sendto(b'hello',endpoint)
                     sock.sendto(raw,endpoint)
                 for _ in range(100):
                     if (folder/'mailbox.jsonl').stat().st_size:
                         break
                     time.sleep(.01)
+            stage = json.loads((folder/'setup.jsonl').read_text())
+            self.assertEqual(set(stage), {'stage','gateway_ms'})
+            self.assertEqual(stage['stage'], 'hello')
             self.assertNotIn(raw,(folder/'mailbox.jsonl').read_bytes())
             events = [dict(event='submit',sender=0,at_ms=0),dict(event='stored',id=uid),
                       dict(event='commit',matching=True,at_ms=2000),dict(event='shown',at_ms=2001,id=uid,visible='d'),

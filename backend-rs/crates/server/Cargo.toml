@@ -14,6 +14,9 @@ workspace = true
 name = "aether-server"
 path = "src/main.rs"
 
+[features]
+software-observer = ["aether-relay/software-observer"]
+
 [dependencies]
 aether-auth = { path = "../auth" }
 aether-calls = { path = "../calls" }
