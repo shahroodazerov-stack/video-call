@@ -6,6 +6,7 @@
 
 mod backup;
 mod config;
+mod direct;
 mod h3;
 mod heap;
 mod logging;
@@ -277,7 +278,8 @@ async fn run(
     let identity =
         tls::Identity::load(cfg.tls_cert.as_deref(), cfg.tls_key.as_deref(), &[]).map_err(|e| e.to_string())?;
     identity.watch();
-    let tls = tls::server_config(&identity, &[b"h2", b"http/1.1"]).map_err(|e| e.to_string())?;
+    let protocols: &[&[u8]] = if cfg.direct_tls { &[direct::ALPN, b"h2", b"http/1.1"] } else { &[b"h2", b"http/1.1"] };
+    let tls = tls::server_config(&identity, protocols).map_err(|e| e.to_string())?;
     let listener = net::bind(cfg.http_addr).map_err(|e| format!("listen {}: {e}", cfg.http_addr))?;
     let port = listener.local_addr().map_err(|e| e.to_string())?.port();
     // One per-network count for both transports: a host cannot double its share by mixing TCP and QUIC.

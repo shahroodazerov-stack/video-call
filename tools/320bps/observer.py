@@ -31,7 +31,7 @@ def gateway(folder, origin):
                     if raw.startswith((b'<', b'>')):
                         print(json.dumps(frame_metadata(raw, when)), file=frames, flush=True)
                         continue
-                    if raw in (b'accepted', b'hello', b'late_hello', b'extended', b'negotiated', b'failed', b'headers',
+                    if raw in (b'accepted', b'hello', b'direct_tls', b'late_hello', b'extended', b'negotiated', b'failed', b'headers',
                                b'full', b'full_retry', b'resumed', b'x25519', b'p256', b'p384', b'other_group',
                                b'relay_read_end', b'relay_end', b'relay_write_error', b'relay_idle', b'relay_wake',
                                b'quic_initial', b'quic_negotiated', b'quic_setup_failed', b'h3_stream', b'h3_other',

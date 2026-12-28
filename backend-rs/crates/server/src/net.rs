@@ -172,7 +172,7 @@ pub async fn serve<H: Handler>(
                 result = handshake(&acceptor, tcp, limits.header_timeout, &slow_flights, limits.delayed_hello) => result,
                 _ = stopping.changed() => return,
             };
-            drop(stopping);
+
             let Some(tls) = negotiated else {
                 observe(b"failed");
                 limits.gauge.handshake_failed();
@@ -202,6 +202,14 @@ pub async fn serve<H: Handler>(
             // it while hyper owns the extended HTTP/1 header timer, including keep-alive.
             // A WebSocket upgrade detaches the authenticated stream from hyper.
             let (first_deadline, _header_slot) = header_budget(limits.header_timeout, began.elapsed(), &slow_flights);
+            if tls.get_ref().1.alpn_protocol() == Some(crate::direct::ALPN) {
+                tokio::select! {
+                    _ = crate::direct::serve(tls, &*handler, peer, first_deadline, _header_slot) => {},
+                    _ = stopping.changed() => {},
+                }
+                return;
+            }
+            drop(stopping);
             let mut builder = builder;
             if first_deadline > limits.header_timeout {
                 observe(b"delayed_headers");
