@@ -157,13 +157,18 @@ pub(crate) struct Session<'a> {
     /// When the oldest stored delivery since then was written; `None` while there is nothing to confirm (or the device
     /// was already woken about it).
     unconfirmed: Option<Instant>,
-    /// A stored delivery passed the wake deadline without inbound activity.
+    /// A stored delivery stalled, or passed the wake deadline without inbound activity.
     quiet_presence: Option<Instant>,
 }
 
 // An inbound frame can already be in flight at the wake deadline. On a slow
 // relay session, avoid reopening optional traffic on the first such frame. A new
 // unanswered delivery restarts the interval, unrelated inbound data never does.
+fn delayed_delivery(slow_path: bool, outstanding: Option<Instant>, now: Instant) -> bool {
+    slow_path
+        && outstanding.is_some_and(|sent| now.saturating_duration_since(sent) >= std::time::Duration::from_secs(2))
+}
+
 fn still_quiet(wake: Instant, heard: Instant, now: Instant) -> bool {
     heard <= wake || now.saturating_duration_since(wake) < std::time::Duration::from_secs(120)
 }
@@ -303,6 +308,11 @@ pub(crate) async fn run(relay: &Relay, p: Principal, mut live: Subscription, mut
         };
         if matches!(ev, Event::In(_)) {
             s.heard = Instant::now();
+            // The first reply can be followed immediately by new live hints.
+            // Preserve room for the actual read and delivery receipts.
+            if delayed_delivery(s.slow_path, s.unconfirmed, s.heard) {
+                s.quiet_presence = Some(s.heard);
+            }
             s.unconfirmed = None;
             if !s.slow_path {
                 s.quiet_presence = None;
@@ -436,7 +446,9 @@ impl Session<'_> {
         if d.message_id == REVOKE_MARKER && d.frame.is_empty() {
             return Err(self.revoked(conn).await);
         }
-        if self.quiet_presence.is_some_and(|wake| still_quiet(wake, self.heard, Instant::now()))
+        let now = Instant::now();
+        if (delayed_delivery(self.slow_path, self.unconfirmed, now)
+            || self.quiet_presence.is_some_and(|wake| still_quiet(wake, self.heard, now)))
             && optional_presence(&d)
         {
             return Ok(());
@@ -1083,6 +1095,17 @@ fn dedicated_idle_window_respects_explicit_bounds() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_slow_sessions_with_an_unanswered_delivery_suppress_early_hints() {
+        use std::time::Duration;
+        let sent = Instant::now();
+        let now = sent + Duration::from_secs(2);
+        assert!(!delayed_delivery(false, Some(sent), now));
+        assert!(!delayed_delivery(true, None, now));
+        assert!(!delayed_delivery(true, Some(sent), sent + Duration::from_millis(1999)));
+        assert!(delayed_delivery(true, Some(sent), now));
+    }
 
     #[test]
     fn live_hints_resume_after_recovery_and_a_bounded_quiet_period() {
