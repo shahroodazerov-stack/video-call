@@ -124,36 +124,7 @@ pub async fn records<H: Handler>(
     let (app, link) = tokio::io::duplex(8192);
     tokio::select! {
     r=aether_records::pump(conn,send,recv,link)=>r,
-    ()=probe_slow_records(conn)=>Ok(()),
     r=forward(app,tx,response)=>r,
-    }
-}
-
-// An ACK for offset zero cannot advance the sender's watch (initially zero).
-// It is an ack-eliciting datagram, never evidence of application progress.
-// Keep it out of the queue when there is already useful work to transmit.
-fn should_probe(rtt: Duration, quiet: Duration, space: usize) -> bool {
-    rtt >= Duration::from_secs(1) && quiet >= Duration::from_secs(7) && space == aether_records::BUFFER
-}
-
-async fn probe_slow_records(conn: &quinn::Connection) {
-    let counts = || {
-        let stats = conn.stats();
-        (stats.udp_tx.datagrams, stats.udp_rx.datagrams)
-    };
-    let mut last = counts();
-    let mut idle = tokio::time::Instant::now();
-    loop {
-        let interval = if conn.rtt() < Duration::from_secs(1) { 7 } else { 1 };
-        tokio::time::sleep(Duration::from_secs(interval)).await;
-        let current = counts();
-        if current != last {
-            last = current;
-            idle = tokio::time::Instant::now();
-        } else if should_probe(conn.rtt(), idle.elapsed(), conn.datagram_send_buffer_space()) {
-            let _ = timeout(Duration::from_millis(100), conn.send_datagram_wait(Bytes::from_static(&[0; 8]))).await;
-            idle = tokio::time::Instant::now();
-        }
     }
 }
 
@@ -191,17 +162,6 @@ async fn forward<T: AsyncRead + AsyncWrite + Unpin>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn idle_fast_or_queued_sessions_do_not_probe() {
-        let space = aether_records::BUFFER;
-        let idle = Duration::from_secs(7);
-        let slow = Duration::from_secs(2);
-        assert!(!should_probe(Duration::from_millis(80), idle, space));
-        assert!(!should_probe(slow, Duration::from_secs(6), space));
-        assert!(!should_probe(slow, idle, space - 1));
-        assert!(should_probe(slow, idle, space));
-    }
-
     struct Echo;
     impl Handler for Echo {
         async fn handle(&self, req: aether_core::http::Request) -> aether_core::http::Response {

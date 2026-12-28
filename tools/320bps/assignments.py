@@ -10,6 +10,8 @@ def assignments(mode):
             for r in range(2) for i,seed in enumerate([*fixed,0])]
     cold = [dict(role=r,rotation=4*r,seed=fixed[0],kind='cold') for r in range(2)]
     backlog = [dict(role=0,rotation=0,seed=fixed[0],kind='backlog')]
+    if mode == 'stall-diagnostic':
+        return [warm[2],warm[4]]
     if mode == 'warm-diagnostic':
         return [warm[0],warm[4]]
     if mode == 'restart-diagnostic':
@@ -44,11 +46,11 @@ if __name__=='__main__':
     if type(adaptive) is not bool or (adaptive and (not probes or native_ws)):
         raise ValueError('adaptive TLS requires the native contact transport and excludes forced TCP')
     mode = request.get('mode', 'full')
-    if adaptive and mode not in ('restart-diagnostic', 'backlog-diagnostic', 'recovery-diagnostic', 'warm-diagnostic', 'full'):
+    if adaptive and mode not in ('stall-diagnostic', 'restart-diagnostic', 'backlog-diagnostic', 'recovery-diagnostic', 'warm-diagnostic', 'full'):
         raise ValueError('adaptive TLS requires a warm, restart, backlog, recovery or full matrix')
     print('adaptive_tls='+json.dumps(adaptive))
     records = request.get('records', False)
-    combined = adaptive and mode in ('restart-diagnostic', 'backlog-diagnostic', 'recovery-diagnostic', 'full')
+    combined = adaptive and mode in ('stall-diagnostic', 'restart-diagnostic', 'backlog-diagnostic', 'recovery-diagnostic', 'full')
     if mode == 'full' and adaptive and not records:
         raise ValueError('integrated adaptive matrix requires ordered records')
     if type(records) is not bool or (records and (not probes or native_ws)):

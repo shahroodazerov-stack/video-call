@@ -76,9 +76,9 @@ pub fn bind(
     limits: &Limits,
 ) -> std::io::Result<quinn::Endpoint> {
     let mut transport = quinn::TransportConfig::default();
-    // A records listener probes after authenticated traffic has established a
-    // slow path. A dead client on a previously fast network cannot request it.
-    let fixed_probes = limits.contact_probes && !limits.records;
+    // Let QUIC schedule probes even when application datagrams are stalled
+    // behind its congestion window. Only enabled on the opt-in listener.
+    let fixed_probes = limits.contact_probes;
     transport
         .max_idle_timeout(quinn::IdleTimeout::try_from(limits.idle_timeout).ok())
         .keep_alive_interval(fixed_probes.then_some(Duration::from_secs(4)))

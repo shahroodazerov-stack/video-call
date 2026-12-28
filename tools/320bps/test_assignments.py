@@ -14,3 +14,7 @@ class FullAssignmentTest(unittest.TestCase):
             self.assertEqual([row['seed'] for row in warm], [*CONTRACT['fixed_seeds'], 0])
         self.assertEqual([row['role'] for row in plan if row.get('kind') == 'cold'], [0, 1])
         self.assertEqual([row['role'] for row in plan if row.get('kind') == 'backlog'], [0])
+
+    def test_stall_diagnostic(self):
+        full = assignments('full')
+        self.assertEqual(assignments('stall-diagnostic'), [full[2], full[4]])

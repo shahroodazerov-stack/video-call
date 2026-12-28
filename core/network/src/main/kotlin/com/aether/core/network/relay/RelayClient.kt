@@ -247,7 +247,12 @@ class RelayClient(
             val active = foreground.value
             val window = if (live.awaitingReplyFor(0L)) HeartbeatPolicy.SURVIVAL_OR_DOZE_MILLIS else FOREGROUND_ACTIVITY_MS
             if (active && live.recentlyReceived(window)) return
+            // A foreground worker can wake on the first send, before the first
+            // slow RTT is observable. Keep its single probe behind the ordered
+            // data for the same bounded window as a stalled heartbeat.
             val budget = when {
+                active && live.connection.negotiatedProtocol == "aether-relay-rs/1" ->
+                    2 * HeartbeatPolicy.SURVIVAL_OR_DOZE_MILLIS
                 active -> HeartbeatPolicy.SURVIVAL_OR_DOZE_MILLIS
                 estimator.scarce(currentLink.networkId) -> MIN_SCARCE_PONG_MS
                 else -> PROBE_MS

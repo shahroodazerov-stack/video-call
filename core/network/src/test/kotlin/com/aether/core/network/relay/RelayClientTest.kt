@@ -47,6 +47,7 @@ class RelayClientTest {
         val tokens = mutableListOf<String>()
         var failures = mutableListOf<Exception>()
         var swallow = false
+        var records = false
 
         override suspend fun connect(bearerToken: String): FrameConnection {
             tokens += bearerToken
@@ -56,7 +57,10 @@ class RelayClientTest {
             scope.launch {
                 runCatching { serve(pipe) }
             }
-            return pipe.client
+            if (!records) return pipe.client
+            return object : FrameConnection by pipe.client {
+                override val negotiatedProtocol = "aether-relay-rs/1"
+            }
         }
 
         private suspend fun serve(pipe: LocalFramePipe) {
@@ -248,6 +252,26 @@ class RelayClientTest {
         advanceTimeBy(101_000)
         runCurrent()
         assertTrue(gateway.pipes.size >= 2, "silence still reaches the original heartbeat deadline")
+    }
+
+    @Test
+    fun foregroundWakeWaitsForTheOrderedRecordsProbe() = runTest {
+        val gateway = ScriptedGateway(backgroundScope).apply { records = true }
+        val relay = client(gateway, FakeConnectivity(), foreground = MutableStateFlow(true))
+        relay.start(backgroundScope)
+        val first = relay.session.first { it != null }
+        gateway.swallow = true
+        val worker = backgroundScope.launch { relay.revive() }
+        runCurrent()
+        val probe = gateway.received.single()
+        advanceTimeBy(115_000)
+        assertTrue(worker.isActive)
+        assertEquals(first, relay.session.value)
+        val answer = serverFrame { pong = pong { clientTs = probe.ping.clientTs } }
+        gateway.pipes.single().server.send(RawTestCodec.encodeServer(answer.toBuilder().addAckSeq(probe.seq).build()))
+        runCurrent()
+        assertTrue(worker.isCompleted)
+        assertEquals(first, relay.session.value)
     }
 
     @Test
