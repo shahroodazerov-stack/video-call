@@ -232,7 +232,7 @@ pub fn server_config(id: &Identity, alpn: &[&[u8]]) -> Result<Arc<ServerConfig>,
 /// layer comes from *ring*, whose TLS 1.3 suites carry the QUIC packet- and header-protection hooks that graviola's
 /// do not (and quinn's rustls integration is bound to *ring* anyway). 0-RTT stays off, as in the Go gateway:
 /// replayable early data is not worth one round trip on a long-lived relay connection.
-pub fn quic_config(id: &Identity) -> Result<quinn::crypto::rustls::QuicServerConfig, TlsError> {
+pub fn quic_config(id: &Identity, records: bool) -> Result<quinn::crypto::rustls::QuicServerConfig, TlsError> {
     use rustls::crypto::ring::cipher_suite;
     let provider = Arc::new(rustls::crypto::CryptoProvider {
         cipher_suites: vec![
@@ -247,6 +247,9 @@ pub fn quic_config(id: &Identity) -> Result<quinn::crypto::rustls::QuicServerCon
         .with_no_client_auth()
         .with_cert_resolver(id.certificate());
     cfg.alpn_protocols = vec![b"h3".to_vec()];
+    if records {
+        cfg.alpn_protocols.insert(0, aether_records::ALPN.to_vec());
+    }
     cfg.ticketer = rustls::crypto::ring::Ticketer::new()?;
     cfg.session_storage = Arc::new(rustls::server::NoServerSessionStorage {});
     cfg.send_tls13_tickets = 2;
@@ -411,7 +414,7 @@ mod tests {
         let id = super::Identity::load(None, None, &["example.test".into()]).unwrap();
         let cfg = super::server_config(&id, &[b"h2", b"http/1.1"]);
         assert!(cfg.is_ok(), "{:?}", cfg.err());
-        assert!(super::quic_config(&id).is_ok());
+        assert!(super::quic_config(&id, false).is_ok());
     }
 
     #[test]

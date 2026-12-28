@@ -10,6 +10,7 @@ use std::{
     io,
     net::SocketAddr,
     pin::Pin,
+    sync::Arc,
     task::{Context, Poll},
     time::Duration,
 };
@@ -55,17 +56,7 @@ pub async fn serve<T: AsyncRead + AsyncWrite + Unpin, H: Handler>(
     let slow = slot.is_some();
     drop(slot);
     observe(b"direct_tls");
-    let (tx, rx) = mpsc::channel(1);
-    let mut req = http::Request::post("/v1/relay/stream")
-        .header(http::header::CONTENT_TYPE, "application/vnd.aether.frames")
-        .header(http::header::AUTHORIZATION, auth)
-        .body(boxed(Input(rx)))
-        .map_err(|_| io::ErrorKind::InvalidData)?;
-    req.extensions_mut().insert(RemoteAddr(peer));
-    if slow {
-        req.extensions_mut().insert(DelayedRelayHandshake);
-    }
-    let response = timeout(limit, handler.handle(req)).await?;
+    let (tx, response) = admit(handler, peer, limit, auth, slow, None).await?;
     let status = response.status();
     timeout(WRITE, async {
         tls.write_u16(status.as_u16()).await?;
@@ -75,6 +66,73 @@ pub async fn serve<T: AsyncRead + AsyncWrite + Unpin, H: Handler>(
     if status != http::StatusCode::OK {
         return Ok(());
     }
+    forward(tls, tx, response).await
+}
+
+async fn admit<H: Handler>(
+    handler: &H,
+    peer: SocketAddr,
+    limit: Duration,
+    auth: http::HeaderValue,
+    slow: bool,
+    dedicated: Option<aether_core::http::DedicatedRelay>,
+) -> io::Result<(mpsc::Sender<Bytes>, aether_core::http::Response)> {
+    let (tx, rx) = mpsc::channel(1);
+    let mut req = http::Request::post("/v1/relay/stream")
+        .header(http::header::CONTENT_TYPE, "application/vnd.aether.frames")
+        .header(http::header::AUTHORIZATION, auth)
+        .body(boxed(Input(rx)))
+        .map_err(|_| io::ErrorKind::InvalidData)?;
+    req.extensions_mut().insert(RemoteAddr(peer));
+    if let Some(transport) = dedicated {
+        req.extensions_mut().insert(transport);
+    }
+    if slow {
+        req.extensions_mut().insert(DelayedRelayHandshake);
+    }
+    let response = timeout(limit, handler.handle(req)).await?;
+    Ok((tx, response))
+}
+
+pub async fn records<H: Handler>(
+    conn: &quinn::Connection,
+    handler: &H,
+    peer: SocketAddr,
+    limit: Duration,
+) -> io::Result<()> {
+    let (mut send, recv, auth) = timeout(limit, async {
+        let (send, mut recv) = conn.accept_bi().await?;
+        let auth = credentials(&mut recv).await?;
+        Ok::<_, io::Error>((send, recv, auth))
+    })
+    .await??;
+    observe(b"quic_records");
+    let path = conn.clone();
+    let dedicated = aether_core::http::DedicatedRelay {
+        contact_probes: true,
+        id: path.stable_id(),
+        retire: Arc::new(move || path.close(0u32.into(), b"replaced relay")),
+    };
+    let (tx, response) = admit(handler, peer, limit, auth, false, Some(dedicated)).await?;
+    let status = response.status();
+    timeout(limit, send.write_u16(status.as_u16())).await??;
+    if status != http::StatusCode::OK {
+        send.finish().map_err(io::Error::other)?;
+        let _ = timeout(limit, send.stopped()).await;
+        return Ok(());
+    }
+    let (app, link) = tokio::io::duplex(8192);
+    tokio::select! {
+    r=aether_records::pump(conn,send,recv,link)=>r,
+    r=forward(app,tx,response)=>r,
+    }
+}
+
+async fn forward<T: AsyncRead + AsyncWrite + Unpin>(
+    tls: T,
+    tx: mpsc::Sender<Bytes>,
+    response: aether_core::http::Response,
+) -> io::Result<()> {
     let mut body = response.into_body();
     let (mut reader, mut writer) = tokio::io::split(tls);
     let input = async {

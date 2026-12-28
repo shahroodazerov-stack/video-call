@@ -34,7 +34,7 @@ def gateway(folder, origin):
                     if raw in (b'accepted', b'hello', b'direct_tls', b'late_hello', b'extended', b'negotiated', b'failed', b'headers',
                                b'full', b'full_retry', b'resumed', b'x25519', b'p256', b'p384', b'other_group',
                                b'relay_read_end', b'relay_end', b'relay_write_error', b'relay_idle', b'relay_wake',
-                               b'quic_initial', b'quic_negotiated', b'quic_setup_failed', b'h3_stream', b'h3_other',
+                               b'quic_records', b'quic_initial', b'quic_negotiated', b'quic_setup_failed', b'h3_stream', b'h3_other',
                                b'health', b'push', b'ws', b'stream', b'other_request', b'delayed_headers'):
                         print(json.dumps(dict(stage=raw.decode('ascii'),gateway_ms=when)),file=stages,flush=True)
                         continue

@@ -1,4 +1,6 @@
 //! Optional Android HTTP/3 relay. No protocol framing or credentials are persisted.
+#[cfg(feature = "records")]
+mod records;
 #[cfg(feature = "native-ws")]
 mod ws;
 use bytes::{Buf, Bytes};
@@ -40,7 +42,7 @@ impl Drop for Registration {
 trait Listener {
     fn authorize(&mut self, chain: &[CertificateDer<'static>]) -> Result<Vec<u8>>;
     fn ready(&mut self) -> Result<()>;
-    #[cfg(feature = "native-ws")]
+    #[cfg(any(feature = "records", feature = "native-ws"))]
     fn direct_ready(&mut self) -> Result<()> {
         self.ready()
     }
@@ -82,11 +84,17 @@ async fn relay(
         .with_root_certificates(roots)
         .with_no_client_auth();
     tls.alpn_protocols = vec![b"h3".to_vec()];
+    #[cfg(feature = "records")]
+    tls.alpn_protocols.insert(0, aether_records::ALPN.to_vec());
     let config = quinn::crypto::rustls::QuicClientConfig::try_from(tls)?;
     let mut config = quinn::ClientConfig::new(Arc::new(config));
     let mut transport = quinn::TransportConfig::default();
     #[cfg(feature = "contact-probes")]
     transport.keep_alive_interval(Some(Duration::from_secs(5)));
+    #[cfg(feature = "records")]
+    transport
+        .datagram_receive_buffer_size(Some(aether_records::BUFFER))
+        .datagram_send_buffer_size(aether_records::BUFFER);
     transport
         .max_idle_timeout(Some(Duration::from_secs(300).try_into()?))
         .mtu_discovery_config(None)
@@ -112,6 +120,16 @@ async fn relay(
         return Err("no authorization".into());
     }
     authorization.set_sensitive(true);
+    #[cfg(feature = "records")]
+    if conn
+        .handshake_data()
+        .and_then(|h| h.downcast::<quinn::crypto::rustls::HandshakeData>().ok())
+        .and_then(|h| h.protocol)
+        .as_deref()
+        == Some(aether_records::ALPN)
+    {
+        return records::exchange(conn, authorization.as_bytes(), outbound, listener).await;
+    }
     #[cfg(feature = "contact-probes")]
     let path = conn.clone();
     let (mut driver, mut requests) = h3::client::new(h3_quinn::Connection::new(conn)).await?;
@@ -195,7 +213,7 @@ impl Listener for Android<'_, '_> {
         }
         Ok(())
     }
-    #[cfg(feature = "native-ws")]
+    #[cfg(any(feature = "records", feature = "native-ws"))]
     fn direct_ready(&mut self) -> Result<()> {
         if !self
             .env

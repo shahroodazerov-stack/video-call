@@ -6,7 +6,7 @@
 //! Resource posture, matching the TCP listener:
 //! * by default no server keep-alive: the phone's adaptive heartbeat decides when its radio wakes; the idle timeout (the
 //!   lower of ours and Cronet's 300 s) reaps silent peers;
-//! * small flow-control windows (a relay stream carries kilobytes), few concurrent streams, datagrams off;
+//! * small flow-control windows (a relay stream carries kilobytes), few concurrent streams, datagrams off by default;
 //! * admission by a semaphore: past `max_connections`, new handshakes are refused instead of buffered.
 
 use crate::net::Handler;
@@ -82,7 +82,8 @@ pub fn bind(
         .stream_receive_window(limits.stream_window.into())
         .receive_window(limits.conn_window.into())
         .send_window(u64::from(limits.conn_window))
-        .datagram_receive_buffer_size(None)
+        .datagram_receive_buffer_size(limits.contact_probes.then_some(aether_records::BUFFER))
+        .datagram_send_buffer_size(aether_records::BUFFER)
         // A connection keeps a transmit buffer sized for its largest GSO batch for life; relay traffic is small
         // frames, so one datagram per send keeps that buffer at one MTU.
         .enable_segmentation_offload(false);
@@ -151,19 +152,37 @@ async fn connection<H: Handler>(
             conn.close(quinn::VarInt::from_u32(H3_EXCESSIVE_LOAD), b"too many connections from this network");
             return None;
         };
+        if limits.contact_probes
+            && conn
+                .handshake_data()
+                .and_then(|h| h.downcast::<quinn::crypto::rustls::HandshakeData>().ok())
+                .and_then(|h| h.protocol)
+                .as_deref()
+                == Some(aether_records::ALPN)
+        {
+            return Some((None, peer, slot, conn));
+        }
         let h3 = h3::server::builder()
             .max_field_section_size(16 << 10)
             .send_grease(false)
             .build::<_, Bytes>(h3_quinn::Connection::new(conn.clone()))
             .await
             .ok()?;
-        Some((h3, peer, slot, conn))
+        Some((Some(h3), peer, slot, conn))
     };
     // Transient futures are boxed so they do not inflate the task, which lives as long as the connection: an idle
     // phone then costs the connection state, not the largest future it ever awaited.
-    let Ok(Some((mut h3, peer, _slot, conn))) = Box::pin(tokio::time::timeout(limits.header_timeout, setup)).await
-    else {
+    let Ok(Some((h3, peer, _slot, conn))) = Box::pin(tokio::time::timeout(limits.header_timeout, setup)).await else {
         crate::net::observe(b"quic_setup_failed");
+        return;
+    };
+    let Some(mut h3) = h3 else {
+        if !*stop.borrow() {
+            tokio::select! {
+            _=crate::direct::records(&conn,&*handler,peer,limits.header_timeout)=>{},
+            _=stop.changed()=>{},
+            }
+        }
         return;
     };
     let mut stopping = *stop.borrow();
@@ -384,7 +403,8 @@ mod tests {
     async fn pings_alone_cannot_keep_idle_streams_open() {
         let id = crate::tls::Identity::load(None, None, &[]).unwrap();
         let limits = Limits { contact_probes: true, idle_timeout: Duration::from_secs(9), ..Limits::default() };
-        let endpoint = bind("127.0.0.1:0".parse().unwrap(), crate::tls::quic_config(&id).unwrap(), &limits).unwrap();
+        let endpoint =
+            bind("127.0.0.1:0".parse().unwrap(), crate::tls::quic_config(&id, false).unwrap(), &limits).unwrap();
         let addr = endpoint.local_addr().unwrap();
         let (_stop, rx) = watch::channel(false);
         let server = tokio::spawn(serve(endpoint, Arc::new(Echo), limits, rx, Duration::from_secs(2)));
@@ -406,7 +426,8 @@ mod tests {
     async fn requests_and_full_duplex_streams_over_http3() {
         let id = crate::tls::Identity::load(None, None, &[]).unwrap();
         let limits = Limits::default();
-        let endpoint = bind("127.0.0.1:0".parse().unwrap(), crate::tls::quic_config(&id).unwrap(), &limits).unwrap();
+        let endpoint =
+            bind("127.0.0.1:0".parse().unwrap(), crate::tls::quic_config(&id, false).unwrap(), &limits).unwrap();
         let addr = endpoint.local_addr().unwrap();
         let (stop_tx, stop_rx) = watch::channel(false);
         let server = tokio::spawn(serve(endpoint, Arc::new(Echo), limits, stop_rx, Duration::from_secs(2)));

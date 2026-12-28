@@ -300,7 +300,7 @@ async fn run(
             ..h3::Limits::default()
         };
         quic_gauge = Some(h3_limits.gauge.clone());
-        let crypto = tls::quic_config(&identity).map_err(|e| e.to_string())?;
+        let crypto = tls::quic_config(&identity, cfg.h3_contact_probes && cfg.direct_tls).map_err(|e| e.to_string())?;
         let addr = std::net::SocketAddr::new(cfg.http_addr.ip(), port);
         let endpoint = h3::bind(addr, crypto, &h3_limits).map_err(|e| format!("listen udp {addr}: {e}"))?;
         // Advertised on every TCP response (Go `AltSvc`), so clients without a QUIC hint upgrade on first contact.

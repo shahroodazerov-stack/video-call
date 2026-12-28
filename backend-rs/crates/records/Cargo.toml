@@ -1,0 +1,17 @@
+[package]
+name = "aether-records"
+description = "Bounded loss recovery for the optional dedicated QUIC relay"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+bytes.workspace = true
+quinn.workspace = true
+reed-solomon-erasure = { version = "6", default-features = false }
+tokio.workspace = true

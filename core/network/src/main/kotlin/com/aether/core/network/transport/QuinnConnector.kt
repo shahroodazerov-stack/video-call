@@ -97,6 +97,7 @@ internal class QuinnSession(
     private var direct = false
     override val negotiatedProtocol: String
         get() = when {
+            direct && !ws -> "aether-relay-rs/1"
             direct -> "aether-relay/1"
             ws -> "WEBSOCKET"
             else -> "h3"

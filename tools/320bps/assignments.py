@@ -40,6 +40,10 @@ if __name__=='__main__':
     native_ws = request.get('native_ws', False)
     if type(native_ws) is not bool or (native_ws and (transport != 'quinn' or request.get('mode') not in ('restart-diagnostic', 'warm-diagnostic'))):
         raise ValueError('native TCP comparison requires a warm or restart diagnostic')
+    records = request.get('records',False)
+    if type(records) is not bool or (records and (not probes or native_ws or request.get('mode') != 'warm-diagnostic')):
+        raise ValueError('coded records are limited to native warm diagnostics')
+    print('records='+json.dumps(records))
     print('native_ws='+json.dumps(native_ws))
     print('contact_probes='+json.dumps(probes))
     print('transport='+transport)

@@ -21,6 +21,7 @@ software-observer = ["aether-relay/software-observer"]
 socket2 = { version = "0.6.7", features = ["all"] }
 
 [dependencies]
+aether-records = { path = "../records" }
 aether-auth = { path = "../auth" }
 aether-calls = { path = "../calls" }
 aether-core.workspace = true

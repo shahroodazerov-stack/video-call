@@ -38,7 +38,7 @@ object HeartbeatPolicy {
             normal
         }
 
-    private val orderedStreams = setOf("h3", "WEBSOCKET", "aether-relay/1")
+    private val orderedStreams = setOf("h3", "WEBSOCKET", "aether-relay/1", "aether-relay-rs/1")
 
     private const val SETTLE_ROUND_TRIPS = 4L
 

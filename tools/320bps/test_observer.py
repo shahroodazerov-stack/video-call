@@ -21,7 +21,7 @@ class FrameObservation(unittest.TestCase):
                 frame_metadata(invalid, 0)
 
     def test_quic_stages_cannot_become_mailbox_events(self):
-        stages = ['direct_tls','late_hello','quic_initial','quic_negotiated','quic_setup_failed','h3_stream','h3_other']
+        stages = ['direct_tls','late_hello','quic_records','quic_initial','quic_negotiated','quic_setup_failed','h3_stream','h3_other']
         with tempfile.TemporaryDirectory() as temp:
             folder = Path(temp)
             address = str(folder/'observer')

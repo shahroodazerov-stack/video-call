@@ -16,7 +16,7 @@ jobs:
     outputs:
       assignments: ${{ steps.plan.outputs.assignments }}
       contact_probes: ${{ steps.plan.outputs.contact_probes }}
-      direct_tls: ${{ steps.plan.outputs.native_ws }}
+      direct_tls: ${{ steps.plan.outputs.native_ws == 'true' || steps.plan.outputs.records == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -44,6 +44,7 @@ jobs:
         if: steps.plan.outputs.transport == 'quinn'
         env:
           AETHER_H3_CONTACT_PROBES: ${{ steps.plan.outputs.contact_probes }}
+          AETHER_RECORDS: ${{ steps.plan.outputs.records }}
           AETHER_NATIVE_WS: ${{ steps.plan.outputs.native_ws }}
         run: |
           cargo test --locked --manifest-path native/relay-h3/Cargo.toml
