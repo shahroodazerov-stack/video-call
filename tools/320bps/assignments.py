@@ -43,13 +43,13 @@ if __name__=='__main__':
     adaptive = request.get('adaptive_tls', False)
     if type(adaptive) is not bool or (adaptive and (not probes or native_ws)):
         raise ValueError('adaptive TLS requires the native contact transport and excludes forced TCP')
-    if adaptive and request.get('mode') not in ('restart-diagnostic', 'backlog-diagnostic', 'recovery-diagnostic'):
-        raise ValueError('adaptive comparison requires a restart, backlog or recovery diagnostic')
+    if adaptive and request.get('mode') not in ('restart-diagnostic', 'backlog-diagnostic', 'recovery-diagnostic', 'warm-diagnostic'):
+        raise ValueError('adaptive comparison requires a warm, restart, backlog or recovery diagnostic')
     print('adaptive_tls='+json.dumps(adaptive))
-    native_ws = native_ws or adaptive
-    records = request.get('records',False)
+    records = request.get('records', False)
     if type(records) is not bool or (records and (not probes or native_ws or request.get('mode') != 'warm-diagnostic')):
-        raise ValueError('coded records are limited to native warm diagnostics')
+        raise ValueError('coded records require a warm comparison with QUIC enabled')
+    native_ws = native_ws or adaptive
     print('records='+json.dumps(records))
     print('native_ws='+json.dumps(native_ws))
     print('contact_probes='+json.dumps(probes))

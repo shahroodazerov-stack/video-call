@@ -14,10 +14,16 @@ class OutboxReplyWindowTest {
         val reply = ServerFrame.getDefaultInstance()
         val budget = initialReplyWindow(90_000, true)
         assertEquals(reply, awaitDurableReply(budget, { false }) {
-            delay(205_000)
+            delay(250_000)
             reply
         })
-        assertEquals(240_000L, budget)
+        assertEquals(250_000L, currentTime)
+        assertEquals(270_000L, budget)
+        assertNull(awaitDurableReply(budget, { true }) {
+            delay(280_000)
+            reply
+        })
+        assertEquals(520_000L, currentTime)
         assertEquals(90_000L, initialReplyWindow(90_000, false))
         assertEquals(270_000L, initialReplyWindow(270_000, true))
         assertEquals(0L, initialReplyWindow(0, true))

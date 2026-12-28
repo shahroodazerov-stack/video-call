@@ -835,10 +835,10 @@ internal fun retryReplyWindow(normal: Long, lastError: String?, attempts: Int): 
 }
 
 // A healthy setup sample can outlive a path change. A timed-out waiter cannot
-// retract bytes already queued on the dedicated QUIC stream. Avoid
-// serializing a second envelope behind the first. Session loss still fails immediately.
+// retract bytes already queued on an ordered stream. Reserve the existing
+// durable reply ceiling for dedicated sends. Session loss still fails immediately.
 internal fun initialReplyWindow(budget: Long, dedicatedSend: Boolean): Long =
-    if (dedicatedSend && budget in 1L until 240_000L) 240_000L else budget
+    if (dedicatedSend && budget in 1L until MAX_RETRY_REPLY_MS) MAX_RETRY_REPLY_MS else budget
 
 /** Keep the original send alive for one extra window only after genuine same-session progress. */
 internal suspend fun awaitDurableReply(
