@@ -90,7 +90,7 @@ internal object StealthCrypto {
             z3 = tz
         }
         k.fill(0)
-        val result = x2.multiply(z2.modPow(P.subtract(BigInteger.TWO), P)).mod(P)
+        val result = x2.multiply(z2.modPow(P.subtract(BigInteger.valueOf(2L)), P)).mod(P)
         return toLittleEndian32(result)
     }
 

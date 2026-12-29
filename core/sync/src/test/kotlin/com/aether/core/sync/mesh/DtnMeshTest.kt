@@ -266,9 +266,53 @@ class DtnMeshTest {
             assertTrue(meshA.sendDtn(msg) is MeshSendResult.Carried)
             eventually("carrier received DTN bundle over native TCP socket") { dtnClient.size() == 1 }
             assertFalse(dtnClient.isSeen(fx.ulids.next()))
+            assertFalse(client.send("unknown-endpoint", byteArrayOf(1, 2, 3)))
+            assertFalse(client.send(endpoint!!, ByteArray(0)))
+            assertNull(client.connectBluetooth("00:11:22:33:44:55"))
         } finally {
             client.stop()
             server.stop()
         }
+    }
+
+    @Test
+    fun dtnStoreEnforcesFifoByteAndCountCapsExpiryAndDeduplication(): Unit = runBlocking {
+        val store = DtnStore(maxBundles = 2, maxTotalBytes = 100, maxBundleBytes = 64, maxSeenIds = 4)
+        val b1 = DtnBundle(fx.ulids.next(), charlieId, 1, expiresAtMillis = 5000L, hopCount = 0, maxHops = 3, ByteArray(40) { 1 })
+        val b2 = DtnBundle(fx.ulids.next(), charlieId, 1, expiresAtMillis = 5000L, hopCount = 0, maxHops = 3, ByteArray(40) { 2 })
+        val b3 = DtnBundle(fx.ulids.next(), charlieId, 1, expiresAtMillis = 9000L, hopCount = 0, maxHops = 3, ByteArray(40) { 3 })
+
+        assertTrue(store.admit(b1, nowMillis = 1000L))
+        assertFalse("duplicate bundle id rejected", store.admit(b1, nowMillis = 1000L))
+        assertTrue(store.admit(b2, nowMillis = 1000L))
+        assertEquals(2, store.size())
+        assertEquals(80, store.totalBytes())
+
+        // Adding b3 evicts oldest (b1) due to maxBundles & maxTotalBytes
+        assertTrue(store.admit(b3, nowMillis = 1000L))
+        assertEquals(2, store.size())
+        assertEquals(80, store.totalBytes())
+        assertEquals(2, store.bundlesForPeer("peer-1", nowMillis = 1000L).size)
+        store.markSentTo(b2.bundleId, "peer-1")
+        assertEquals(1, store.bundlesForPeer("peer-1", nowMillis = 1000L).size)
+
+        // Advancing past b2's expiry evicts b2 automatically
+        assertEquals(1, store.bundlesForPeer("peer-2", nowMillis = 6000L).size)
+        assertEquals(1, store.size())
+
+        // Invalid shapes / expired / exhausted hops rejected
+        assertFalse(store.admit(DtnBundle(fx.ulids.next(), charlieId, 1, 1000L, 0, 2, ByteArray(10)), nowMillis = 1000L))
+        assertFalse(store.admit(DtnBundle(fx.ulids.next(), charlieId, 1, 9000L, 2, 2, ByteArray(10)), nowMillis = 1000L))
+        assertFalse(store.admit(DtnBundle(fx.ulids.next(), charlieId, 1, 9000L, 0, 2, ByteArray(0)), nowMillis = 1000L))
+        assertFalse(store.admit(DtnBundle(fx.ulids.next(), charlieId, 1, 9000L, 0, 2, ByteArray(65)), nowMillis = 1000L))
+
+        // MeshFrame.decode rejects malformed DTN frames cleanly
+        assertNull(MeshFrame.decode(byteArrayOf()))
+        assertNull(MeshFrame.decode(byteArrayOf(MeshFrame.DTN_BUNDLE, 1, 2, 3)))
+        assertNull(MeshFrame.decode(byteArrayOf(99, 1, 2, 3)))
+
+        store.clear()
+        assertEquals(0, store.size())
+        assertEquals(0, store.totalBytes())
     }
 }

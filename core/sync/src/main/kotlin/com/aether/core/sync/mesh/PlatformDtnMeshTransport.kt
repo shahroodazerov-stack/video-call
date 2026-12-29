@@ -78,7 +78,11 @@ class PlatformDtnMeshTransport(
         tcpServer = null
         runCatching { btServer?.close() }
         btServer = null
-        runCatching { p2pChannel?.close() }
+        runCatching {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O_MR1) {
+                p2pChannel?.close()
+            }
+        }
         p2pChannel = null
         links.values.forEach { it.close() }
         links.clear()
