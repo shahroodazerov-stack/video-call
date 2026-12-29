@@ -126,6 +126,10 @@ abstract class IntegrationModule {
         fun provideNetworkConfig(): NetworkConfig = NetworkConfig(
             apiBaseUrl = BuildConfig.AETHER_API_URL,
             userAgent = "Aether-Android/${BuildConfig.VERSION_NAME}",
+            stealthBridges = BuildConfig.AETHER_STEALTH_BRIDGES
+                .split(',', ' ', '\n', '\r', '\t')
+                .map(String::trim)
+                .filter(String::isNotEmpty),
         )
 
         /** GIF search goes through the configured privacy proxy only; unset disables GIF search. */

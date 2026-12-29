@@ -37,6 +37,29 @@ pub enum Role {
     Standby,
     /// The third box of a pair that takes over by itself: it only says which gateway may be active.
     Witness,
+    /// Replaceable stealth edge bridge (REALITY TLS 1.3 + CDN WebSocket fronting) forwarding to a hidden origin or next hop.
+    Bridge,
+}
+
+/// Stealth TLS 1.3 REALITY + CDN fronting listener settings.
+#[derive(Clone)]
+pub struct StealthConfig {
+    pub listen: Option<SocketAddr>,
+    pub static_secret: [u8; 32],
+    pub short_ids: Vec<[u8; 4]>,
+    pub cover_snis: Vec<String>,
+    pub cover_origin: String,
+    pub cdn_path: Option<String>,
+    pub bucket_padding: bool,
+}
+
+/// Upstream hop target for `AETHER_ROLE=bridge`.
+#[derive(Clone)]
+pub struct BridgeUpstreamConfig {
+    pub addr: String,
+    pub pubkey: [u8; 32],
+    pub short_id: [u8; 4],
+    pub cover_sni: String,
 }
 
 /// A pair of gateways, one active and one standby.
@@ -189,6 +212,10 @@ pub struct Config {
     pub metrics_addr: Option<SocketAddr>,
     /// Log filter (`AETHER_LOG`, default `info`).
     pub log: String,
+    /// Stealth REALITY TLS 1.3 + CDN fronting listener settings.
+    pub stealth: StealthConfig,
+    /// Upstream hop target when `AETHER_ROLE=bridge`.
+    pub bridge_upstream: Option<BridgeUpstreamConfig>,
 }
 
 impl std::fmt::Debug for Config {
@@ -304,7 +331,10 @@ pub fn load_from(get: impl Fn(&str) -> String) -> Result<Config, ConfigError> {
         "turn" => Role::Turn,
         "standby" => Role::Standby,
         "witness" => Role::Witness,
-        other => return Err(err("AETHER_ROLE", format!("unknown value {other:?} (gateway|turn|standby|witness)"))),
+        "bridge" => Role::Bridge,
+        other => {
+            return Err(err("AETHER_ROLE", format!("unknown value {other:?} (gateway|turn|standby|witness|bridge)")));
+        }
     };
     let db_durability = match or("AETHER_DB_DURABILITY", "immediate").as_str() {
         "immediate" => Durability::Immediate,
@@ -434,6 +464,44 @@ pub fn load_from(get: impl Fn(&str) -> String) -> Result<Config, ConfigError> {
         return Err(ConfigError("AETHER_ROLE=standby needs AETHER_REPLICATION_PEER".into()));
     }
 
+    let stealth_listen = opt_addr("AETHER_STEALTH_LISTEN")?;
+    let stealth_secret = seed32(&get("AETHER_STEALTH_SECRET")).map_err(|e| err("AETHER_STEALTH_SECRET", e))?;
+    let short_id_strs = list(&or("AETHER_STEALTH_SHORT_IDS", "01020304"));
+    let mut short_ids = Vec::with_capacity(short_id_strs.len());
+    for s in short_id_strs {
+        short_ids.push(parse_short_id(&s).map_err(|e| err("AETHER_STEALTH_SHORT_IDS", e))?);
+    }
+    let cover_snis = list(&get("AETHER_STEALTH_COVER_SNIS"));
+    let cover_origin = or("AETHER_STEALTH_COVER_ORIGIN", "127.0.0.1:443");
+    let cdn_path = Some(get("AETHER_STEALTH_CDN_PATH")).filter(|s| !s.is_empty());
+    let bucket_padding =
+        parse_bool(&or("AETHER_STEALTH_BUCKET_PADDING", "true")).map_err(|e| err("AETHER_STEALTH_BUCKET_PADDING", e))?;
+    let stealth = StealthConfig {
+        listen: stealth_listen,
+        static_secret: stealth_secret,
+        short_ids,
+        cover_snis,
+        cover_origin,
+        cdn_path,
+        bucket_padding,
+    };
+    let bridge_upstream = {
+        let addr = get("AETHER_BRIDGE_UPSTREAM_ADDR");
+        if addr.is_empty() {
+            if role == Role::Bridge {
+                return Err(ConfigError("AETHER_ROLE=bridge needs AETHER_BRIDGE_UPSTREAM_ADDR".into()));
+            }
+            None
+        } else {
+            let pubkey_raw = get("AETHER_BRIDGE_UPSTREAM_PUBKEY");
+            let pubkey = seed32_required(&pubkey_raw).map_err(|e| err("AETHER_BRIDGE_UPSTREAM_PUBKEY", e))?;
+            let short_id = parse_short_id(&or("AETHER_BRIDGE_UPSTREAM_SHORT_ID", "01020304"))
+                .map_err(|e| err("AETHER_BRIDGE_UPSTREAM_SHORT_ID", e))?;
+            let cover_sni = or("AETHER_BRIDGE_UPSTREAM_SNI", "cdn.jsdelivr.net");
+            Some(BridgeUpstreamConfig { addr, pubkey, short_id, cover_sni })
+        }
+    };
+
     Ok(Config {
         role,
         replication,
@@ -505,7 +573,30 @@ pub fn load_from(get: impl Fn(&str) -> String) -> Result<Config, ConfigError> {
         media_quota_bytes,
         backup_quota_bytes,
         log: or("AETHER_LOG", "info"),
+        stealth,
+        bridge_upstream,
     })
+}
+
+fn parse_short_id(s: &str) -> Result<[u8; 4], String> {
+    if s.len() != 8 {
+        return Err("short_id must be 8 hex chars".into());
+    }
+    let mut out = [0u8; 4];
+    for (i, slot) in out.iter_mut().enumerate() {
+        *slot = u8::from_str_radix(&s[i * 2..i * 2 + 2], 16).map_err(|_| "invalid hex in short_id".to_owned())?;
+    }
+    Ok(out)
+}
+
+fn seed32_required(v: &str) -> Result<[u8; 32], String> {
+    if v.is_empty() {
+        return Err("must be set".into());
+    }
+    let k = b64::decode_std(v)
+        .or_else(|_| base64::Engine::decode(&base64::engine::general_purpose::URL_SAFE_NO_PAD, v))
+        .map_err(|e| e.to_string())?;
+    <[u8; 32]>::try_from(k.as_slice()).map_err(|_| "must be 32 bytes".to_owned())
 }
 
 /// Go `list`: split on commas, trim, drop empty items.

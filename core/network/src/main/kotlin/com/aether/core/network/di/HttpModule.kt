@@ -10,6 +10,10 @@ import com.aether.core.network.http.HttpRttProbe
 import com.aether.core.network.http.NetworkConfig
 import com.aether.core.network.http.OkHttpClientFactory
 import com.aether.core.network.metering.BandwidthMeter
+import com.aether.core.network.stealth.BridgeDescriptor
+import com.aether.core.network.stealth.BridgePool
+import com.aether.core.network.stealth.PinnedDohResolver
+import com.aether.core.network.transport.StealthConnector
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -20,6 +24,7 @@ import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import javax.inject.Qualifier
 import javax.inject.Singleton
+import okhttp3.Dns
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 
@@ -62,11 +67,54 @@ object HttpModule {
 
     @Provides
     @Singleton
+    fun providePinnedDohResolver(clock: Clock): PinnedDohResolver =
+        PinnedDohResolver(nowMillis = clock::nowMillis)
+
+    @Provides
+    @Singleton
+    fun provideBridgePool(config: NetworkConfig, clock: Clock): BridgePool {
+        val nowSeconds = clock.nowMillis() / MILLIS_PER_SECOND
+        val initial = config.stealthBridges.mapNotNull { uri ->
+            runCatching { BridgeDescriptor.parseUri(uri, nowSeconds) }.getOrNull()
+        }
+        return BridgePool(
+            clock = clock,
+            initialBridges = initial,
+            initialEnabled = config.stealthEnabledByDefault || initial.isNotEmpty(),
+        )
+    }
+
+    @Provides
+    @Singleton
+    fun provideStealthConnector(
+        pool: BridgePool,
+        doh: PinnedDohResolver,
+        clock: Clock,
+    ): StealthConnector = StealthConnector(
+        pool = pool,
+        doh = doh,
+        nowSeconds = { clock.nowMillis() / MILLIS_PER_SECOND },
+    )
+
+    @Provides
+    @Singleton
     fun provideOkHttpClient(
         pinning: CertificatePinningPolicy,
+        pool: BridgePool,
+        doh: PinnedDohResolver,
         @AppInterceptors interceptors: Set<@JvmSuppressWildcards Interceptor>,
         @NetworkInterceptors networkInterceptors: Set<@JvmSuppressWildcards Interceptor>,
-    ): OkHttpClient = OkHttpClientFactory.create(pinning, interceptors.toList(), networkInterceptors.toList())
+    ): OkHttpClient = OkHttpClientFactory.create(
+        pinning = pinning,
+        interceptors = interceptors.toList(),
+        networkInterceptors = networkInterceptors.toList(),
+    ) {
+        dns(
+            Dns { hostname ->
+                if (pool.stealthEnabled) doh.lookup(hostname) else Dns.SYSTEM.lookup(hostname)
+            },
+        )
+    }
 
     @Provides
     @Singleton
@@ -88,8 +136,19 @@ object HttpModule {
         okHttp: OkHttpClient,
         @CronetCallbacks executor: Executor,
         meter: BandwidthMeter,
-    ): AetherHttpStack = AetherHttpStack(CronetEngineSource { factory.createOrNull() }, okHttp, executor, meter)
+        pool: BridgePool,
+        stealthConnector: StealthConnector,
+    ): AetherHttpStack = AetherHttpStack(
+        cronetSource = CronetEngineSource { factory.createOrNull() },
+        okHttp = okHttp,
+        cronetExecutor = executor,
+        meter = meter,
+        stealthPool = pool,
+        stealthConnector = stealthConnector,
+    )
 
     @Provides
     fun provideHttpRttProbe(stack: AetherHttpStack, config: NetworkConfig): HttpRttProbe = HttpRttProbe(stack, config)
+
+    private const val MILLIS_PER_SECOND = 1_000L
 }

@@ -5,6 +5,7 @@
 //! accepting, then drain in-flight requests for at most ten seconds.
 
 mod backup;
+mod bridge;
 mod config;
 mod direct;
 mod h3;
@@ -74,6 +75,7 @@ fn main() -> ExitCode {
         config::Role::Gateway | config::Role::Standby => runtime.block_on(run_pair(cfg)),
         config::Role::Turn => runtime.block_on(run_turn(cfg)),
         config::Role::Witness => runtime.block_on(run_witness(cfg)),
+        config::Role::Bridge => runtime.block_on(run_bridge(cfg)),
     };
     // Background tasks (heap trimming, sweepers) are abandoned rather than awaited.
     runtime.shutdown_timeout(Duration::from_millis(200));
@@ -391,9 +393,40 @@ async fn run(
         serve_metrics(addr, sources, stop_rx.clone());
     }
 
+    let stealth = if let Some(addr) = cfg.stealth.listen {
+        let stealth_listener = net::bind(addr).map_err(|e| format!("listen stealth {addr}: {e}"))?;
+        let sk = aether_stealth::x25519::SecretKey::from_bytes(cfg.stealth.static_secret);
+        let pk_b64 = base64::Engine::encode(&base64::engine::general_purpose::URL_SAFE_NO_PAD, sk.public_key().0);
+        tracing::info!(%addr, pubkey = %pk_b64, cover = %cfg.stealth.cover_origin, "stealth gateway listener ready");
+        let stealth_cfg = bridge::StealthListenerConfig {
+            reality: aether_stealth::reality::RealityServerConfig {
+                static_secret: sk,
+                allowed_short_ids: cfg.stealth.short_ids.clone(),
+                allowed_snis: cfg.stealth.cover_snis.clone(),
+                cover_origin: cfg.stealth.cover_origin.clone(),
+                bucket_padding: cfg.stealth.bucket_padding,
+                replay_cache: aether_stealth::reality::ReplayCache::new(),
+            },
+            cdn_path: cfg.stealth.cdn_path.clone(),
+            max_connections: cfg.max_connections,
+            per_network: limits.per_network.clone(),
+        };
+        Some(tokio::spawn(bridge::serve_gateway_stealth(
+            stealth_listener,
+            stealth_cfg,
+            app.clone(),
+            stop_rx.clone(),
+        )))
+    } else {
+        None
+    };
+
     let transports = if quic.is_some() { "h3/udp, h2+ws/tcp" } else { "h2+ws/tcp" };
     tracing::info!(addr = %cfg.http_addr, workers = cfg.workers, transports, "gateway listening");
     net::serve(listener, tokio_rustls::TlsAcceptor::from(tls), app, limits, stop_rx, DRAIN).await;
+    if let Some(s) = stealth {
+        let _ = s.await;
+    }
     if let Some(q) = quic {
         let _ = q.await;
     }
@@ -413,6 +446,57 @@ async fn run(
         return Err("database I/O failure (disk full?); exiting so the service manager restarts the gateway".into());
     }
     closed
+}
+
+/// `AETHER_ROLE=bridge`: replaceable stealth edge node (REALITY TLS 1.3 + CDN WebSocket fronting)
+/// forwarding authenticated tunnels to the hidden origin gateway or a second foreign bridge hop.
+async fn run_bridge(cfg: config::Config) -> Result<(), String> {
+    let Some(up) = cfg.bridge_upstream else {
+        return Err("AETHER_ROLE=bridge needs AETHER_BRIDGE_UPSTREAM_ADDR".into());
+    };
+    let addr = cfg.stealth.listen.unwrap_or(cfg.http_addr);
+    let listener = net::bind(addr).map_err(|e| format!("listen bridge {addr}: {e}"))?;
+    let sk = aether_stealth::x25519::SecretKey::from_bytes(cfg.stealth.static_secret);
+    let pk_b64 = base64::Engine::encode(&base64::engine::general_purpose::URL_SAFE_NO_PAD, sk.public_key().0);
+    let stealth_cfg = bridge::StealthListenerConfig {
+        reality: aether_stealth::reality::RealityServerConfig {
+            static_secret: sk,
+            allowed_short_ids: cfg.stealth.short_ids.clone(),
+            allowed_snis: cfg.stealth.cover_snis.clone(),
+            cover_origin: cfg.stealth.cover_origin.clone(),
+            bucket_padding: cfg.stealth.bucket_padding,
+            replay_cache: aether_stealth::reality::ReplayCache::new(),
+        },
+        cdn_path: cfg.stealth.cdn_path.clone(),
+        max_connections: cfg.max_connections,
+        per_network: peers::PeerLimit::new(cfg.max_connections_per_network),
+    };
+    let hop = bridge::BridgeHopTarget {
+        addr: up.addr.clone(),
+        client_cfg: aether_stealth::reality::RealityClientConfig {
+            cover_sni: up.cover_sni,
+            bridge_public_key: aether_stealth::x25519::PublicKey(up.pubkey),
+            short_id: up.short_id,
+            flags: aether_stealth::reality::FLAG_BUCKET_PADDING,
+            resume_hint: [0; 6],
+            bucket_padding: cfg.stealth.bucket_padding,
+        },
+    };
+    let (stop_tx, stop_rx) = watch::channel(false);
+    tokio::spawn(async move {
+        wait_for_signal().await;
+        tracing::info!("bridge shutting down");
+        let _ = stop_tx.send(true);
+    });
+    tracing::info!(
+        %addr,
+        pubkey = %pk_b64,
+        cover = %cfg.stealth.cover_origin,
+        upstream = %up.addr,
+        "stealth bridge listening"
+    );
+    bridge::serve_edge_bridge(listener, stealth_cfg, hop, stop_rx).await;
+    Ok(())
 }
 
 /// `AETHER_ROLE=turn`: the STUN/TURN relay alone, until SIGINT/SIGTERM.
