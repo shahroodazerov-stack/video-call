@@ -73,7 +73,7 @@ impl Default for Limits {
             h2_keepalive: Duration::from_secs(30),
             http1_max_buf: 64 << 10,
             h2_max_send_buf: 64 << 10,
-            tls_buffer_limit: Some(32 << 10),
+            tls_buffer_limit: None,
             socket_buf_bytes: None,
             alt_svc: None,
             gauge: Arc::default(),
@@ -207,7 +207,9 @@ pub async fn serve<H: Handler>(
                 limits.gauge.handshake_failed();
                 return;
             };
-            tls.get_mut().1.set_buffer_limit(limits.tls_buffer_limit);
+            if let Some(limit) = limits.tls_buffer_limit {
+                tls.get_mut().1.set_buffer_limit(Some(limit));
+            }
             // hyper's header timeout covers HTTP/1.1 only: an HTTP/2 peer that sends its preface and then nothing but
             // PING replies would hold its slot for ever.
             observe(b"negotiated");

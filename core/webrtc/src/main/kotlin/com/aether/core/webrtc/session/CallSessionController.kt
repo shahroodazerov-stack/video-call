@@ -419,6 +419,7 @@ class CallSessionController(
     // ---------------------------------------------------------------------------------------------- signals
 
     fun onSignal(signal: CallSignal) = launch {
+        SafeLogger.d(TAG) { "rx signal=${signal.payloadCase} phase=${state.value.phase}" }
         when (signal.payloadCase) {
             CallSignal.PayloadCase.OFFER -> onRemoteOffer(signal)
             CallSignal.PayloadCase.ANSWER -> onRemoteAnswer(signal)
@@ -642,6 +643,7 @@ class CallSessionController(
     private fun onIceState(ice: IceLinkState) {
         link = ice
         val phase = state.value.phase
+        SafeLogger.d(TAG) { "ice state=$ice phase=$phase" }
         if (phase == CallPhase.ENDED) return
         when (ice) {
             IceLinkState.CONNECTED -> {
@@ -826,6 +828,7 @@ class CallSessionController(
             .build()
         try {
             deps.transport.send(signal)
+            SafeLogger.d(TAG) { "tx signal=${signal.payloadCase}" }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

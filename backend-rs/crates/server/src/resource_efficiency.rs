@@ -265,17 +265,24 @@ fn micro_profile_and_bridge_role_apply_tight_resource_defaults() {
     assert_eq!(cfg.stealth_replay_pool_bytes, 256 << 10);
     assert_eq!(cfg.heap_trim_interval, crate::heap::MICRO_TRIM_INTERVAL);
 
+    // Standard profile leaves rustls default TLS buffers untouched unless explicitly capped.
+    let std_cfg = config::load_from(|_| String::new()).unwrap();
+    assert_eq!(std_cfg.profile, Profile::Standard);
+    assert_eq!(std_cfg.tls_buffer_limit, None);
+
     // Explicit overrides win over micro defaults.
     let override_env: HashMap<&str, &str> = HashMap::from([
         ("AETHER_PROFILE", "micro"),
         ("AETHER_HTTP3", "true"),
         ("AETHER_WORKERS", "2"),
         ("AETHER_SINGLE_THREAD", "false"),
+        ("AETHER_TLS_BUFFER_LIMIT_KB", "32"),
     ]);
     let ov = config::load_from(|k| override_env.get(k).copied().unwrap_or_default().to_owned()).unwrap();
     assert!(ov.http3);
     assert_eq!(ov.workers, 2);
     assert!(!ov.single_thread);
+    assert_eq!(ov.tls_buffer_limit, Some(32 << 10));
 
     // Bridge role defaults to single-thread reactor even without AETHER_PROFILE=micro.
     let bridge_env: HashMap<&str, &str> = HashMap::from([

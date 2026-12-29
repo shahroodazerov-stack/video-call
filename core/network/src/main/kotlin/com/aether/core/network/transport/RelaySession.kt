@@ -198,8 +198,12 @@ class RelaySession(
             answered = true
         }
         if (answered || frame.bodyCase == ServerFrame.BodyCase.BODY_NOT_SET) return
-        if (frame.hasError() && frame.error.code == ServerError.Code.SERVER_RESTARTING) {
-            restartSpreadMillis = frame.error.retryAfterMs.toLong() and UINT_MASK
+        if (frame.hasError()) {
+            if (frame.error.code == ServerError.Code.SERVER_RESTARTING) {
+                restartSpreadMillis = frame.error.retryAfterMs.toLong() and UINT_MASK
+            } else {
+                SafeLogger.w(TAG) { "unsolicited server error: ${frame.error.code}" }
+            }
         }
         streams.route(frame)
     }

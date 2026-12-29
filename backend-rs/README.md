@@ -98,9 +98,9 @@ Gateway-only knobs:
 | `AETHER_WORKERS` | 2 (1 in `micro` / `bridge`) | Async worker threads. Raise together with the unit's `CPUAffinity`. |
 | `AETHER_BLOCKING_THREADS` | 4 (2 in `micro`) | File-I/O pool ceiling; idle threads exit after 10 s. |
 | `AETHER_DB_CACHE_MB` | 32 (2 in `micro`) | Storage page cache. |
-| `AETHER_TLS_BUFFER_LIMIT` | 16384 (4096 in `micro`) | Per-connection `rustls` send/recv buffer cap in bytes. |
-| `AETHER_SOCKET_BUF_BYTES` | (OS default; 16384 in `micro`) | Per-socket `SO_SNDBUF`/`SO_RCVBUF` cap in bytes when set. |
-| `AETHER_STEALTH_REPLAY_POOL_BYTES` | 16 MiB (256 KiB in `micro`) | Global byte ceiling across all hibernated stealth `ResumableStore` sessions. |
+| `AETHER_TLS_BUFFER_LIMIT_KB` | 0 / rustls default (8 in `micro`) | Per-connection `rustls` send/recv buffer cap in KiB (`0` leaves rustls's default untouched). |
+| `AETHER_SOCKET_BUF_KB` | 0 / OS default (16 in `micro`) | Per-socket `SO_SNDBUF`/`SO_RCVBUF` cap in KiB when non-zero. |
+| `AETHER_STEALTH_REPLAY_POOL_KB` | 16384 (256 in `micro`) | Global ceiling in KiB across all hibernated stealth `ResumableStore` sessions. |
 | `AETHER_DB_DURABILITY` | `immediate` | `eventual` batches fsyncs: ~15 % less CPU per message, but a power cut can lose the last second of acknowledged writes. |
 | `AETHER_MAX_CONNECTIONS` | 100000 | Per listener (TCP and QUIC). |
 | `AETHER_H3_MAX_CONNECTIONS` | 40000 (at most `AETHER_MAX_CONNECTIONS`) | QUIC connections. An idle QUIC session costs about 4× a WebSocket one (46 vs 11 KiB, see *Measured cost*); past the cap new QUIC handshakes are refused and phones fall back to the WebSocket at once (and stay on it on that network for 5 min). 40 000 QUIC plus 100 000 WebSocket sessions is about 2.9 GiB, inside the unit's `MemoryHigh=3G`. |

@@ -44,19 +44,20 @@ class DeferredInitializer @Inject constructor(
 ) {
     fun start(scope: CoroutineScope) {
         installCoil()
+        val initialEco = MemoryTrimCoordinator.isLowRamDevice(context) || MemoryTrimCoordinator.isPowerSaveMode(context)
+        AetherDatabaseMemory.ecoBudgetEnabled = initialEco
+        MemoryTrimRegistry.setEcoMode(initialEco)
         scope.launch(dispatchers.default) {
             StartupTrace.measureStep("runtime") { runtime.get().start(scope) }
+        }
+        scope.launch(dispatchers.io) {
+            StartupTrace.measureStep("sqlcipher") { warmDatabase() }
         }
         scope.launch(dispatchers.io) {
             val prefs = runCatching { stealthPreferences.preferences.first() }.getOrDefault(StealthPreferencesRepository.DEFAULT)
             val eco = MemoryTrimCoordinator.resolveEcoActive(context, prefs)
             AetherDatabaseMemory.ecoBudgetEnabled = eco
             MemoryTrimRegistry.setEcoMode(eco)
-            StartupTrace.measureStep("sqlcipher") { warmDatabase() }
-        }
-        scope.launch(dispatchers.io) {
-            val prefs = runCatching { stealthPreferences.preferences.first() }.getOrDefault(StealthPreferencesRepository.DEFAULT)
-            val eco = MemoryTrimCoordinator.resolveEcoActive(context, prefs)
             if (!eco && !prefs.stealthEnabled && !prefs.iranBlackoutMode) {
                 StartupTrace.measureStep("cronet") { installCronetProvider() }
             }
