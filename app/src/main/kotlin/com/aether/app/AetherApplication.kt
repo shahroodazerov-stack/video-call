@@ -6,6 +6,7 @@ import androidx.work.Configuration
 import com.aether.app.di.ApplicationScope
 import com.aether.app.platform.AppLock
 import com.aether.app.startup.DeferredInitializer
+import com.aether.app.startup.MemoryTrimCoordinator
 import com.aether.app.startup.PushSetup
 import com.aether.app.startup.StartupTrace
 import com.aether.core.crypto.applock.AppLockLifecycleObserver
@@ -34,13 +35,33 @@ class AetherApplication : Application(), Configuration.Provider {
     @Inject
     lateinit var appLock: AppLock
 
+    @Inject
+    lateinit var memoryTrimCoordinator: MemoryTrimCoordinator
+
     override fun onCreate() {
         StartupTrace.measureOnCreate {
             super.onCreate()
             PushSetup.initialize(this)
             appLock.start(securityPreferences.preferences.map { it.appLock }, applicationScope)
             AppLockLifecycleObserver(appLock.engine).install()
+            memoryTrimCoordinator.installProcessLifecycleObserver(applicationScope)
             deferredInitializer.start(applicationScope)
+        }
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (::memoryTrimCoordinator.isInitialized) {
+            memoryTrimCoordinator.onAndroidTrimMemory(level, applicationScope)
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onLowMemory() {
+        @Suppress("DEPRECATION")
+        super.onLowMemory()
+        if (::memoryTrimCoordinator.isInitialized) {
+            memoryTrimCoordinator.onLowMemory(applicationScope)
         }
     }
 

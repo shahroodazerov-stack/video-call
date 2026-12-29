@@ -2,9 +2,12 @@ package com.aether.core.designsystem.wallpaper
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
+import com.aether.core.common.memory.MemoryTrimLevel
+import com.aether.core.common.memory.MemoryTrimRegistry
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -27,5 +30,9 @@ class MeshSnapshotCacheTest {
         assertSame(first, second)
         val pixels = first.toPixelMap()
         assertNotEquals("mesh must not be a flat fill", pixels[0, 0], pixels[31, 47])
+
+        MemoryTrimRegistry.trim(MemoryTrimLevel.UI_HIDDEN)
+        val afterTrim = MeshSnapshotCache.obtain(key, colors, dispatcher)
+        assertNotSame("memory trim must evict cached mesh snapshots", first, afterTrim)
     }
 }

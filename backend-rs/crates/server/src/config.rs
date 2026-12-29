@@ -25,6 +25,17 @@ pub enum Durability {
     Eventual,
 }
 
+/// Resource profile (`AETHER_PROFILE=standard|micro`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Profile {
+    /// Default multi-core gateway profile.
+    Standard,
+    /// Ultra-lean profile for 128–512 MiB VPS nodes and replaceable stealth edge bridges:
+    /// single-thread Tokio runtime, 2 MiB redb cache, HTTP/3 off by default, clamped 16 KiB socket
+    /// buffers, 4 KiB TLS buffer limit, and a 256 KiB global stealth replay pool.
+    Micro,
+}
+
 /// What this process runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Role {
@@ -216,12 +227,26 @@ pub struct Config {
     pub stealth: StealthConfig,
     /// Upstream hop target when `AETHER_ROLE=bridge`.
     pub bridge_upstream: Option<BridgeUpstreamConfig>,
+    /// Resource profile (`AETHER_PROFILE=standard|micro`).
+    pub profile: Profile,
+    /// Run Tokio on a single-thread `current_thread` reactor (`AETHER_SINGLE_THREAD`).
+    pub single_thread: bool,
+    /// Per-connection rustls internal buffer limit (`AETHER_TLS_BUFFER_LIMIT_KB`, 0 disables).
+    pub tls_buffer_limit: Option<usize>,
+    /// Optional TCP `SO_RCVBUF`/`SO_SNDBUF` clamp (`AETHER_SOCKET_BUF_KB`, 0 leaves OS defaults).
+    pub socket_buf_bytes: Option<usize>,
+    /// Global stealth blackout-resumption replay pool ceiling (`AETHER_STEALTH_REPLAY_POOL_KB`).
+    pub stealth_replay_pool_bytes: usize,
+    /// Interval for adaptive heap trimming checks (`heap::TRIM_INTERVAL` vs `heap::MICRO_TRIM_INTERVAL`).
+    pub heap_trim_interval: Duration,
 }
 
 impl std::fmt::Debug for Config {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         // Secrets are deliberately omitted.
         f.debug_struct("Config")
+            .field("profile", &self.profile)
+            .field("single_thread", &self.single_thread)
             .field("http_addr", &self.http_addr)
             .field("public_url", &self.public_url)
             .field("data_dir", &self.data_dir)
@@ -322,10 +347,12 @@ pub fn load_from(get: impl Fn(&str) -> String) -> Result<Config, ConfigError> {
     let http_addr = parse_addr(&or("AETHER_HTTP_ADDR", ":8443")).map_err(|e| err("AETHER_HTTP_ADDR", e))?;
 
     // Rust gateway knobs.
-    let workers = usize_or(&get("AETHER_WORKERS"), 2, 1, 64).map_err(|e| err("AETHER_WORKERS", e))?;
-    let blocking_threads =
-        usize_or(&get("AETHER_BLOCKING_THREADS"), 4, 1, 512).map_err(|e| err("AETHER_BLOCKING_THREADS", e))?;
-    let db_cache_mb = usize_or(&get("AETHER_DB_CACHE_MB"), 32, 1, 65_536).map_err(|e| err("AETHER_DB_CACHE_MB", e))?;
+    let profile = match or("AETHER_PROFILE", "standard").as_str() {
+        "standard" => Profile::Standard,
+        "micro" => Profile::Micro,
+        other => return Err(err("AETHER_PROFILE", format!("unknown value {other:?} (standard|micro)"))),
+    };
+    let is_micro = profile == Profile::Micro;
     let role = match or("AETHER_ROLE", "gateway").as_str() {
         "gateway" => Role::Gateway,
         "turn" => Role::Turn,
@@ -336,6 +363,16 @@ pub fn load_from(get: impl Fn(&str) -> String) -> Result<Config, ConfigError> {
             return Err(err("AETHER_ROLE", format!("unknown value {other:?} (gateway|turn|standby|witness|bridge)")));
         }
     };
+    let workers = usize_or(&get("AETHER_WORKERS"), if is_micro || role == Role::Bridge { 1 } else { 2 }, 1, 64)
+        .map_err(|e| err("AETHER_WORKERS", e))?;
+    let default_single_thread =
+        if is_micro || (role == Role::Bridge && get("AETHER_WORKERS").is_empty()) { "true" } else { "false" };
+    let single_thread =
+        parse_bool(&or("AETHER_SINGLE_THREAD", default_single_thread)).map_err(|e| err("AETHER_SINGLE_THREAD", e))?;
+    let blocking_threads = usize_or(&get("AETHER_BLOCKING_THREADS"), if is_micro { 2 } else { 4 }, 1, 512)
+        .map_err(|e| err("AETHER_BLOCKING_THREADS", e))?;
+    let db_cache_mb = usize_or(&get("AETHER_DB_CACHE_MB"), if is_micro { 2 } else { 32 }, 1, 65_536)
+        .map_err(|e| err("AETHER_DB_CACHE_MB", e))?;
     let db_durability = match or("AETHER_DB_DURABILITY", "immediate").as_str() {
         "immediate" => Durability::Immediate,
         "eventual" => Durability::Eventual,
@@ -343,13 +380,26 @@ pub fn load_from(get: impl Fn(&str) -> String) -> Result<Config, ConfigError> {
     };
     let max_connections = usize_or(&get("AETHER_MAX_CONNECTIONS"), 100_000, 16, 10_000_000)
         .map_err(|e| err("AETHER_MAX_CONNECTIONS", e))?;
-    let h3_max_connections = usize_or(&get("AETHER_H3_MAX_CONNECTIONS"), 40_000, 16, 10_000_000)
-        .map_err(|e| err("AETHER_H3_MAX_CONNECTIONS", e))?
-        .min(max_connections);
+    let h3_max_connections =
+        usize_or(&get("AETHER_H3_MAX_CONNECTIONS"), if is_micro { 4_000 } else { 40_000 }, 16, 10_000_000)
+            .map_err(|e| err("AETHER_H3_MAX_CONNECTIONS", e))?
+            .min(max_connections);
     let max_connections_per_network =
         usize_or(&get("AETHER_MAX_CONNECTIONS_PER_NETWORK"), crate::peers::DEFAULT_PER_NETWORK as usize, 0, 10_000_000)
             .map_err(|e| err("AETHER_MAX_CONNECTIONS_PER_NETWORK", e))? as u32;
-    let http3 = parse_bool(&or("AETHER_HTTP3", "true")).map_err(|e| err("AETHER_HTTP3", e))?;
+    let http3 =
+        parse_bool(&or("AETHER_HTTP3", if is_micro { "false" } else { "true" })).map_err(|e| err("AETHER_HTTP3", e))?;
+    let tls_buffer_limit_kb = usize_or(&get("AETHER_TLS_BUFFER_LIMIT_KB"), if is_micro { 4 } else { 16 }, 0, 1024)
+        .map_err(|e| err("AETHER_TLS_BUFFER_LIMIT_KB", e))?;
+    let tls_buffer_limit = (tls_buffer_limit_kb > 0).then_some(tls_buffer_limit_kb << 10);
+    let socket_buf_kb = usize_or(&get("AETHER_SOCKET_BUF_KB"), if is_micro { 16 } else { 0 }, 0, 4096)
+        .map_err(|e| err("AETHER_SOCKET_BUF_KB", e))?;
+    let socket_buf_bytes = (socket_buf_kb > 0).then_some(socket_buf_kb << 10);
+    let stealth_replay_pool_bytes =
+        usize_or(&get("AETHER_STEALTH_REPLAY_POOL_KB"), if is_micro { 256 } else { 16_384 }, 16, 1 << 20)
+            .map_err(|e| err("AETHER_STEALTH_REPLAY_POOL_KB", e))?
+            << 10;
+    let heap_trim_interval = if is_micro { crate::heap::MICRO_TRIM_INTERVAL } else { crate::heap::TRIM_INTERVAL };
     let backup_dir = Some(get("AETHER_BACKUP_DIR")).filter(|d| !d.is_empty()).map(PathBuf::from);
     let backup_key = match get("AETHER_BACKUP_KEY") {
         v if v.is_empty() => None,
@@ -575,6 +625,12 @@ pub fn load_from(get: impl Fn(&str) -> String) -> Result<Config, ConfigError> {
         log: or("AETHER_LOG", "info"),
         stealth,
         bridge_upstream,
+        profile,
+        single_thread,
+        tls_buffer_limit,
+        socket_buf_bytes,
+        stealth_replay_pool_bytes,
+        heap_trim_interval,
     })
 }
 

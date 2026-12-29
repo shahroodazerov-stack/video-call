@@ -73,7 +73,7 @@ fun AetherBottomSheet(
     BoxWithConstraints(modifier.fillMaxSize()) {
         val heightPx = with(LocalDensity.current) { maxHeight.toPx() }.coerceAtLeast(1f)
         val progress = { (state.currentFraction / state.minVisibleDetent.fraction).coerceIn(0f, 1f) }
-        val hazeState = LocalAetherHazeState.current
+        val hazeState = if (AetherTheme.ecoMode) null else LocalAetherHazeState.current
         val dismissLabel = stringResource(R.string.aether_sheet_dismiss)
         Box(
             Modifier

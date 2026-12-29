@@ -31,6 +31,12 @@ val LocalAetherWallpaper = staticCompositionLocalOf { WallpaperSettings() }
 /** User chat-text scale (Theme Studio slider), applied by chat bubbles on top of the system font scale. */
 val LocalAetherChatTextScale = staticCompositionLocalOf { ThemePreferences.DEFAULT_CHAT_TEXT_SCALE }
 
+/**
+ * Ultra-Lean / Eco rendering mode: freezes continuous 30 fps wallpaper shader loops, skips real-time
+ * `Haze` / `RenderEffect` blur FBOs and noise texture shaders, and keeps GPU/CPU idle cost near zero.
+ */
+val LocalAetherEcoMode = staticCompositionLocalOf { false }
+
 /** Accessors for the current Aether design tokens, mirroring `MaterialTheme`. */
 object AetherTheme {
     val colors: AetherColorScheme
@@ -60,6 +66,10 @@ object AetherTheme {
     val chatTextScale: Float
         @Composable @ReadOnlyComposable
         get() = LocalAetherChatTextScale.current
+
+    val ecoMode: Boolean
+        @Composable @ReadOnlyComposable
+        get() = LocalAetherEcoMode.current
 }
 
 /** Picks the default palette for the system dark/light mode. */

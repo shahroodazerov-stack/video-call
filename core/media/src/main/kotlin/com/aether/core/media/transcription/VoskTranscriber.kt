@@ -2,6 +2,9 @@ package com.aether.core.media.transcription
 
 import com.aether.core.common.dispatchers.AetherDispatchers
 import com.aether.core.common.log.SafeLogger
+import com.aether.core.common.memory.MemoryTrimLevel
+import com.aether.core.common.memory.MemoryTrimRegistry
+import com.aether.core.common.memory.MemoryTrimmable
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -15,14 +18,18 @@ import org.vosk.Recognizer
 /**
  * [Transcriber] backed by Vosk (Kaldi) small models. Audio is decoded with the platform codec, resampled to 16 kHz
  * mono and streamed into the recognizer on the default dispatcher; nothing leaves the device. The loaded [Model] is
- * cached for the last language used (~70 MB RAM), released by [release].
+ * cached for the last language used (~70 MB RAM), released automatically on [onTrimMemory] or [release].
  */
 @Singleton
 class VoskTranscriber @Inject constructor(
     private val models: TranscriptionModelManager,
     private val dispatchers: AetherDispatchers,
-) : Transcriber {
+) : Transcriber, MemoryTrimmable {
     private var loaded: Pair<String, Model>? = null
+
+    init {
+        MemoryTrimRegistry.register(this)
+    }
 
     override val supportedLanguages: Set<String> get() = models.models.mapTo(mutableSetOf()) { it.language }
 
@@ -65,6 +72,10 @@ class VoskTranscriber @Inject constructor(
     fun release() {
         loaded?.second?.close()
         loaded = null
+    }
+
+    override fun onTrimMemory(level: MemoryTrimLevel) {
+        release()
     }
 
     @Synchronized

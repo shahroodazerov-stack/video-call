@@ -636,4 +636,12 @@
     <string name="settings_stealth_packs_section">Offline AI packs &amp; nearby P2P sharing</string>
     <string name="settings_stealth_packs_footer">Share installed Persian/English speech, offline TTS and Face-Mesh packs with nearby phones over Bluetooth or Wi-Fi Direct during blackouts (SHA-256 verified, zero Play Services).</string>
     <string name="settings_stealth_pack_size_mb">%1$.1f MB</string>
+    <string name="settings_stealth_eco_section">Ultra-lean RAM &amp; CPU (Eco mode)</string>
+    <string name="settings_stealth_eco_footer">Freezes live mesh animations, disables frosted-glass blur layers, tightens image and database caches, and skips optional Chromium networking to keep RAM and battery minimal.</string>
+    <string name="settings_stealth_eco_auto">Automatic</string>
+    <string name="settings_stealth_eco_auto_summary">Turns on automatically on low-RAM phones, Battery Saver, Stealth Mode or Iran Blackout Mode</string>
+    <string name="settings_stealth_eco_on">Always on</string>
+    <string name="settings_stealth_eco_on_summary">Minimum RAM, CPU and battery usage on every screen</string>
+    <string name="settings_stealth_eco_off">Off</string>
+    <string name="settings_stealth_eco_off_summary">Full frosted glass, live mesh wallpaper and standard caches</string>
 </resources>

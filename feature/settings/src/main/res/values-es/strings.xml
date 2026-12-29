@@ -621,4 +621,12 @@
     <string name="settings_stealth_packs_section">Paquetes de IA sin conexión y envío P2P cercano</string>
     <string name="settings_stealth_packs_footer">Comparte paquetes instalados de voz persa/inglés, TTS sin conexión y malla facial con teléfonos cercanos por Bluetooth o Wi-Fi Direct durante apagones (SHA-256, sin Play Services).</string>
     <string name="settings_stealth_pack_size_mb">%1$.1f MB</string>
+    <string name="settings_stealth_eco_section">Modo ligero de RAM y CPU (Eco)</string>
+    <string name="settings_stealth_eco_footer">Congela animaciones de malla, desactiva desenfoques de vidrio, reduce cachés de imágenes y base de datos y omite la red Chromium opcional para minimizar RAM y batería.</string>
+    <string name="settings_stealth_eco_auto">Automático</string>
+    <string name="settings_stealth_eco_auto_summary">Se activa automáticamente en teléfonos con poca RAM, ahorro de batería, modo sigiloso o apagón</string>
+    <string name="settings_stealth_eco_on">Siempre activado</string>
+    <string name="settings_stealth_eco_on_summary">Consumo mínimo de RAM, CPU y batería en todas las pantallas</string>
+    <string name="settings_stealth_eco_off">Desactivado</string>
+    <string name="settings_stealth_eco_off_summary">Vidrio esmerilado completo, fondo animado y cachés estándar</string>
 </resources>

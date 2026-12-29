@@ -69,6 +69,19 @@ impl Default for Limits {
     }
 }
 
+impl Limits {
+    /// Compact QUIC limits for memory-constrained deployments when HTTP/3 is explicitly enabled.
+    pub fn micro() -> Self {
+        Limits {
+            idle_timeout: Duration::from_secs(120),
+            max_streams: 4,
+            stream_window: 32 << 10,
+            conn_window: 128 << 10,
+            ..Self::default()
+        }
+    }
+}
+
 /// Opens the QUIC endpoint on `addr` (dual-stack wildcard falls back to IPv4 like the TCP side).
 pub fn bind(
     addr: SocketAddr,

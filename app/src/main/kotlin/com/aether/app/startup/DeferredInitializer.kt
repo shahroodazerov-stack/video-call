@@ -8,22 +8,29 @@ import coil3.memory.MemoryCache
 import coil3.request.crossfade
 import com.aether.core.common.dispatchers.AetherDispatchers
 import com.aether.core.common.log.SafeLogger
+import com.aether.core.common.memory.MemoryTrimRegistry
 import com.aether.core.database.AetherDatabase
+import com.aether.core.database.AetherDatabaseMemory
+import com.aether.core.database.prefs.StealthPreferencesRepository
 import com.google.android.gms.net.CronetProviderInstaller
 import dagger.Lazy
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import okio.Path.Companion.toOkioPath
 
 /**
- * Off-main-thread warm-up (Phase 019). Each step is lazy and idempotent:
- * - SQLCipher: loads the native library and opens the encrypted database (passphrase unwrapped from the
- *   Keystore on this background thread) so the first screen query does not pay that cost.
- * - Coil: registers a singleton loader factory; the loader itself is built on first image request.
- * - Cronet: installs/updates the Play Services Cronet provider asynchronously (OkHttp is used until ready).
+ * Off-main-thread warm-up (Phase 019) tuned for low RAM and fast cold start:
+ * - SQLCipher: loads the native library and opens the encrypted database with bounded page caches.
+ * - Coil: registers a tightly capped singleton loader (6% heap, max 16 MB; 4 MB on low-RAM/Eco)
+ *   built lazily on first image request and wired into [MemoryTrimCoordinator].
+ * - Cronet: skipped entirely in Stealth / Iran Blackout / Eco mode (avoiding loading the Play
+ *   Services Chromium native stack when OkHttp/Stealth is active), and delayed past first frame
+ *   otherwise so cold-start RAM and CPU stay minimal.
  * - WorkManager: initialised on demand through [androidx.work.Configuration.Provider] in the Application.
  * - [AppRuntime]: network sensing now; relay/sync/calls once the account record says this device is registered.
  */
@@ -33,6 +40,8 @@ class DeferredInitializer @Inject constructor(
     private val database: Lazy<AetherDatabase>,
     private val dispatchers: AetherDispatchers,
     private val runtime: Lazy<AppRuntime>,
+    private val stealthPreferences: StealthPreferencesRepository,
+    private val memoryTrimCoordinator: MemoryTrimCoordinator,
 ) {
     fun start(scope: CoroutineScope) {
         installCoil()
@@ -40,29 +49,46 @@ class DeferredInitializer @Inject constructor(
             StartupTrace.measureStep("runtime") { runtime.get().start(scope) }
         }
         scope.launch(dispatchers.io) {
+            val prefs = runCatching { stealthPreferences.preferences.first() }.getOrDefault(StealthPreferencesRepository.DEFAULT)
+            val eco = MemoryTrimCoordinator.resolveEcoActive(context, prefs)
+            AetherDatabaseMemory.ecoBudgetEnabled = eco
+            MemoryTrimRegistry.setEcoMode(eco)
             StartupTrace.measureStep("sqlcipher") { warmDatabase() }
-        }
-        scope.launch(dispatchers.io) {
-            StartupTrace.measureStep("cronet") { installCronetProvider() }
+            if (!eco && !prefs.stealthEnabled && !prefs.iranBlackoutMode) {
+                // Delay Chromium/Cronet provider install past cold start so first frame & idle RSS stay lean.
+                delay(CRONET_DEFER_MILLIS)
+                StartupTrace.measureStep("cronet") { installCronetProvider() }
+            }
         }
     }
 
     private fun warmDatabase() {
-        runCatching { database.get().openHelper.writableDatabase }
-            .onFailure { SafeLogger.e(StartupTrace.TAG, it) { "database warm-up failed" } }
+        runCatching {
+            database.get().openHelper.writableDatabase
+            memoryTrimCoordinator.markDatabaseInitialized()
+        }.onFailure { SafeLogger.e(StartupTrace.TAG, it) { "database warm-up failed" } }
     }
 
     private fun installCoil() {
         SingletonImageLoader.setSafe { ctx ->
+            memoryTrimCoordinator.markCoilInitialized()
+            val lowRam = MemoryTrimCoordinator.isLowRamDevice(ctx) || AetherDatabaseMemory.ecoBudgetEnabled
+            val maxHeapBytes = Runtime.getRuntime().maxMemory()
+            val targetMemBytes = if (lowRam) {
+                ECO_MEMORY_CACHE_BYTES
+            } else {
+                (maxHeapBytes * MEMORY_CACHE_PERCENT).toLong().coerceIn(MIN_MEMORY_CACHE_BYTES, MAX_MEMORY_CACHE_BYTES)
+            }
+            val targetDiskBytes = if (lowRam) ECO_DISK_CACHE_BYTES else STANDARD_DISK_CACHE_BYTES
             ImageLoader.Builder(ctx)
-                .memoryCache { MemoryCache.Builder().maxSizePercent(ctx, MEMORY_CACHE_PERCENT).build() }
+                .memoryCache { MemoryCache.Builder().maxSizeBytes(targetMemBytes).build() }
                 .diskCache {
                     DiskCache.Builder()
                         .directory(ctx.cacheDir.resolve("coil").toOkioPath())
-                        .maxSizeBytes(DISK_CACHE_BYTES)
+                        .maxSizeBytes(targetDiskBytes)
                         .build()
                 }
-                .crossfade(true)
+                .crossfade(!lowRam)
                 .build()
         }
     }
@@ -73,8 +99,13 @@ class DeferredInitializer @Inject constructor(
         }
     }
 
-    private companion object {
-        const val MEMORY_CACHE_PERCENT = 0.2
-        const val DISK_CACHE_BYTES = 128L * 1024 * 1024
+    companion object {
+        const val MEMORY_CACHE_PERCENT = 0.06
+        const val MIN_MEMORY_CACHE_BYTES = 4L * 1024 * 1024
+        const val MAX_MEMORY_CACHE_BYTES = 16L * 1024 * 1024
+        const val ECO_MEMORY_CACHE_BYTES = 4L * 1024 * 1024
+        const val STANDARD_DISK_CACHE_BYTES = 32L * 1024 * 1024
+        const val ECO_DISK_CACHE_BYTES = 8L * 1024 * 1024
+        private const val CRONET_DEFER_MILLIS = 3_000L
     }
 }

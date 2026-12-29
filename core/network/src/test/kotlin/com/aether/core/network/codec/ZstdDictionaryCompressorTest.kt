@@ -1,5 +1,7 @@
 package com.aether.core.network.codec
 
+import com.aether.core.common.memory.MemoryTrimLevel
+import com.aether.core.common.memory.MemoryTrimRegistry
 import com.aether.core.proto.wire.content
 import com.google.protobuf.CodedOutputStream
 import java.io.ByteArrayOutputStream
@@ -159,6 +161,30 @@ class ZstdDictionaryCompressorTest {
             assertEquals(0, loads)
             repeat(3) { lazy.decode(lazy.encode(fixtureBursts()[it])) }
             assertEquals(1, loads)
+        }
+    }
+
+    @Test
+    fun `native contexts are pooled across bursts and released on memory trim`() {
+        val bursts = fixtureBursts()
+        ZstdDictionaryCompressor(source).use { pooled ->
+            bursts.forEach { burst ->
+                val frame = pooled.encode(burst)
+                assertArrayEquals(burst, pooled.decode(frame))
+            }
+            // Sequential encode/decode reuses one compress + one decompress context instead of 800 allocations.
+            assertEquals(2, pooled.totalContextsCreated())
+            assertEquals(2, pooled.pooledContextCount())
+
+            // Memory trim releases all idle native contexts back to the OS immediately.
+            MemoryTrimRegistry.trim(MemoryTrimLevel.UI_HIDDEN)
+            assertEquals(0, pooled.pooledContextCount())
+
+            // Oversized payload (> 16 KiB) still works cleanly without retaining an expanded context.
+            val oversized = "hello aether blackout resilience test ".repeat(600).encodeToByteArray()
+            val bigFrame = pooled.encode(oversized)
+            assertArrayEquals(oversized, pooled.decode(bigFrame))
+            assertEquals(0, pooled.pooledContextCount())
         }
     }
 }

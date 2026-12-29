@@ -44,6 +44,14 @@ pub struct Limits {
     pub h2_conn_window: u32,
     /// HTTP/2 PING interval used to detect dead peers (and keep NAT bindings open).
     pub h2_keepalive: Duration,
+    /// HTTP/1.1 per-connection maximum buffer size.
+    pub http1_max_buf: usize,
+    /// HTTP/2 per-connection maximum send buffer size.
+    pub h2_max_send_buf: usize,
+    /// Per-connection rustls plaintext/ciphertext buffer cap (`set_buffer_limit`).
+    pub tls_buffer_limit: Option<usize>,
+    /// Optional kernel TCP `SO_RCVBUF`/`SO_SNDBUF` clamp for micro/edge profiles.
+    pub socket_buf_bytes: Option<usize>,
     /// Optional `Alt-Svc` value advertising HTTP/3.
     pub alt_svc: Option<http::HeaderValue>,
     /// Connections one network may hold (shared with the QUIC listener, so both transports count together).
@@ -63,8 +71,28 @@ impl Default for Limits {
             h2_stream_window: 256 << 10,
             h2_conn_window: 1 << 20,
             h2_keepalive: Duration::from_secs(30),
+            http1_max_buf: 32 << 10,
+            h2_max_send_buf: 32 << 10,
+            tls_buffer_limit: Some(16 << 10),
+            socket_buf_bytes: None,
             alt_svc: None,
             gauge: Arc::default(),
+        }
+    }
+}
+
+impl Limits {
+    /// Ultra-lean buffer & flow-control windows for `AETHER_PROFILE=micro` (128–512 MiB VPS nodes).
+    pub fn micro() -> Self {
+        Limits {
+            h2_max_streams: 32,
+            h2_stream_window: 32 << 10,
+            h2_conn_window: 128 << 10,
+            http1_max_buf: 16 << 10,
+            h2_max_send_buf: 16 << 10,
+            tls_buffer_limit: Some(4 << 10),
+            socket_buf_bytes: Some(16 << 10),
+            ..Self::default()
         }
     }
 }
@@ -119,7 +147,7 @@ pub async fn serve<H: Handler>(
         .timer(TokioTimer::new())
         .header_read_timeout(limits.header_timeout)
         .keep_alive(true)
-        .max_buf_size(64 << 10);
+        .max_buf_size(limits.http1_max_buf);
     builder
         .http2()
         .timer(TokioTimer::new())
@@ -128,7 +156,7 @@ pub async fn serve<H: Handler>(
         .initial_connection_window_size(limits.h2_conn_window)
         .adaptive_window(false)
         .max_frame_size(16 << 10)
-        .max_send_buf_size(64 << 10)
+        .max_send_buf_size(limits.h2_max_send_buf)
         .max_header_list_size(16 << 10)
         .keep_alive_interval(Some(limits.h2_keepalive))
         .keep_alive_timeout(Duration::from_secs(20));
@@ -154,6 +182,7 @@ pub async fn serve<H: Handler>(
             continue;
         };
         let _ = tcp.set_nodelay(true);
+        aether_stealth::tune_socket_buffers(&tcp, limits.socket_buf_bytes);
         let acceptor = acceptor.clone();
         let handler = handler.clone();
         let limits = limits.clone();
@@ -173,11 +202,12 @@ pub async fn serve<H: Handler>(
                 _ = stopping.changed() => return,
             };
 
-            let Some(tls) = negotiated else {
+            let Some(mut tls) = negotiated else {
                 observe(b"failed");
                 limits.gauge.handshake_failed();
                 return;
             };
+            tls.get_mut().1.set_buffer_limit(limits.tls_buffer_limit);
             // hyper's header timeout covers HTTP/1.1 only: an HTTP/2 peer that sends its preface and then nothing but
             // PING replies would hold its slot for ever.
             observe(b"negotiated");

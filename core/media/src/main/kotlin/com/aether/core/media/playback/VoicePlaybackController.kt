@@ -14,6 +14,9 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import com.aether.core.common.dispatchers.AetherDispatchers
 import com.aether.core.common.log.SafeLogger
+import com.aether.core.common.memory.MemoryTrimLevel
+import com.aether.core.common.memory.MemoryTrimRegistry
+import com.aether.core.common.memory.MemoryTrimmable
 import com.aether.core.designsystem.audio.PlaybackSpeed
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -43,7 +46,7 @@ class VoicePlaybackController @Inject constructor(
     @ApplicationContext private val context: Context,
     private val dataSourceFactory: AetherMediaDataSource.Factory,
     dispatchers: AetherDispatchers,
-) {
+) : MemoryTrimmable {
     private val scope = CoroutineScope(SupervisorJob() + dispatchers.main)
     private val _state = MutableStateFlow(VoicePlaybackState())
     val state: StateFlow<VoicePlaybackState> = _state.asStateFlow()
@@ -51,6 +54,18 @@ class VoicePlaybackController @Inject constructor(
     private var player: ExoPlayer? = null
     private var ticker: Job? = null
     private val router by lazy { ProximityAudioRouter(context, ::onRoute) }
+
+    init {
+        MemoryTrimRegistry.register(this)
+    }
+
+    override fun onTrimMemory(level: MemoryTrimLevel) {
+        scope.launch {
+            if (level == MemoryTrimLevel.CRITICAL || !_state.value.isPlaying) {
+                release()
+            }
+        }
+    }
 
     private val listener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {

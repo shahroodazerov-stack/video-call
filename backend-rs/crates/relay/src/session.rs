@@ -407,7 +407,7 @@ impl Session<'_> {
         if r.is_err() {
             observe_session(b"relay_write_error");
         }
-        if self.scratch.capacity() > 64 << 10 {
+        if self.scratch.capacity() > 2048 {
             self.scratch = Vec::new();
         }
         r

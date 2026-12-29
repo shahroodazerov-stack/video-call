@@ -4,10 +4,37 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.Serializable
 
 /**
- * Persisted censorship-resistance and blackout networking preferences (Milestone 3).
+ * Ultra-Lean / Eco rendering and memory budget policy.
  *
- * Stored via DataStore in `:core:database` so `:app` hydrates `BridgePool` at startup and
- * `:feature:settings` (and onboarding) can configure bridges before registration.
+ * - [AUTO]: enables automatically on low-RAM devices, OS Battery Saver, or Stealth / Iran Blackout Mode.
+ * - [ON]: always active (0-tick static wallpapers, no real-time Haze blur FBOs, tightest caches).
+ * - [OFF]: always use full animations and blur regardless of power/network profile.
+ */
+@Serializable
+enum class EcoMode {
+    AUTO,
+    ON,
+    OFF,
+}
+
+object EcoModePolicy {
+    fun isEcoActive(
+        mode: EcoMode,
+        isLowRamDevice: Boolean,
+        isPowerSaveMode: Boolean,
+        stealthOrBlackout: Boolean,
+    ): Boolean = when (mode) {
+        EcoMode.ON -> true
+        EcoMode.OFF -> false
+        EcoMode.AUTO -> isLowRamDevice || isPowerSaveMode || stealthOrBlackout
+    }
+}
+
+/**
+ * Persisted censorship-resistance, ultra-low calling, and Eco mode preferences.
+ *
+ * Stored via DataStore in `:core:database` so `:app` hydrates `BridgePool` and Eco rendering at startup
+ * and `:feature:settings` (and onboarding) can configure bridges before registration.
  */
 @Serializable
 data class StealthPreferences(
@@ -19,6 +46,7 @@ data class StealthPreferences(
     val constantCadenceCover: Boolean = false,
     val autoPlaySemanticTts: Boolean = false,
     val preferTalkingHeadVideo: Boolean = true,
+    val ecoMode: EcoMode = EcoMode.AUTO,
 )
 
 class StealthPreferencesRepository(private val store: JsonPreferencesStore<StealthPreferences>) {
@@ -56,6 +84,10 @@ class StealthPreferencesRepository(private val store: JsonPreferencesStore<Steal
 
     suspend fun setPreferTalkingHeadVideo(enabled: Boolean) {
         store.update { it.copy(preferTalkingHeadVideo = enabled) }
+    }
+
+    suspend fun setEcoMode(mode: EcoMode) {
+        store.update { it.copy(ecoMode = mode) }
     }
 
     suspend fun addBridgeUri(uri: String) {

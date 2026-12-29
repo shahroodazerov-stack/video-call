@@ -68,9 +68,13 @@ object MeshRendering {
 data class MeshSnapshotKey(val colors: List<Int>, val width: Int, val height: Int, val timeSeconds: Float)
 
 /** Process-wide LRU of static mesh frames so re-entering a chat never re-renders its wallpaper. */
-object MeshSnapshotCache {
-    private const val MAX_ENTRIES = 6
+object MeshSnapshotCache : com.aether.core.common.memory.MemoryTrimmable {
+    private const val MAX_ENTRIES = 3
     private val cache = LruCache<MeshSnapshotKey, ImageBitmap>(MAX_ENTRIES)
+
+    init {
+        com.aether.core.common.memory.MemoryTrimRegistry.register(this)
+    }
 
     fun get(key: MeshSnapshotKey): ImageBitmap? = cache.get(key)
 
@@ -79,6 +83,10 @@ object MeshSnapshotCache {
     }
 
     fun clear() = cache.evictAll()
+
+    override fun onTrimMemory(level: com.aether.core.common.memory.MemoryTrimLevel) {
+        clear()
+    }
 
     /** Renders (off the main thread) or returns the cached frame. */
     suspend fun obtain(key: MeshSnapshotKey, colors: List<Color>, dispatcher: CoroutineDispatcher): ImageBitmap =
@@ -130,8 +138,8 @@ private class MeshShader {
 
 /**
  * Procedural animated mesh-gradient wallpaper for chats and call screens. Uses an AGSL shader on API 33+, a Canvas
- * fallback below, and a cached static snapshot when [lowPower] is set or the user prefers reduced motion. Drift is
- * throttled to 30 fps, keeping GPU cost negligible.
+ * fallback below, a cached static snapshot when [lowPower] is set or the user prefers reduced motion, and a
+ * zero-tick / zero-bitmap linear gradient when [AetherTheme.ecoMode] is active.
  */
 @Composable
 fun AetherMeshGradient(
@@ -141,6 +149,13 @@ fun AetherMeshGradient(
     lowPower: Boolean = false,
     snapshotDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
+    if (AetherTheme.ecoMode) {
+        val brush = remember(colors) {
+            Brush.verticalGradient(listOf(colors.first(), colors.last()))
+        }
+        Canvas(modifier) { drawRect(brush) }
+        return
+    }
     val mode = MeshRendering.mode(Build.VERSION.SDK_INT, animate, lowPower, AetherTheme.motion.reducedMotion)
     if (mode == MeshRenderMode.StaticSnapshot) {
         StaticMesh(modifier, colors, snapshotDispatcher)

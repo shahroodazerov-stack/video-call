@@ -49,4 +49,23 @@ class DatabaseConfigurationTest {
         assertEquals(AetherDatabase.VERSION, version)
         assertTrue(TestDatabases.context.assets.list("com.aether.core.database.AetherDatabase")!!.contains("$version.json"))
     }
+
+    @Test
+    fun boundedCacheSizeAndShrinkMemoryWork() {
+        val sqlite = db.openHelper.writableDatabase
+        AetherDatabaseMemory.applyConnectionPragmas(sqlite, eco = false)
+        val standardCache = sqlite.query("PRAGMA cache_size").use { c ->
+            c.moveToFirst()
+            c.getInt(0)
+        }
+        assertEquals(AetherDatabaseMemory.STANDARD_CACHE_SIZE_KIB, standardCache)
+
+        AetherDatabaseMemory.applyConnectionPragmas(sqlite, eco = true)
+        val ecoCache = sqlite.query("PRAGMA cache_size").use { c ->
+            c.moveToFirst()
+            c.getInt(0)
+        }
+        assertEquals(AetherDatabaseMemory.ECO_CACHE_SIZE_KIB, ecoCache)
+        assertTrue(AetherDatabaseMemory.shrinkMemory(sqlite))
+    }
 }
