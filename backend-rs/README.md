@@ -119,7 +119,17 @@ Gateway-only knobs:
 | `AETHER_PREKEY_FETCH_PER_TARGET_HOURLY`, `AETHER_PREKEY_FETCH_HOURLY` | 20, 600 | Pre-key bundle fetches (`GET /v1/keys/{user}/{device}`) an account may make per hour of one other user, and of anyone (token buckets). Every fetch consumes a one-time pre-key, so without the cap one account could drain a user's supply and push every new session onto the signed pre-key. Over a limit the fetch answers 429 `rate_limited` with `Retry-After`, consumes nothing, and the app waits that long before asking again. Fetching one's own devices is free. |
 | `AETHER_MEDIA_QUOTA_MIB`, `AETHER_BACKUP_QUOTA_MIB` | 4096, 2048 | Per-account storage quotas: declared bytes of unexpired media uploads (uploads expire after 30 days, and an hourly pass deletes the expired ones and their chunk files, logged as `media: removed expired uploads`) and bytes of backup objects (a replaced object's old size does not count; `DELETE /v1/backup/objects/{name}` frees space, and the app deletes the chunks and manifests of all but its two newest backup generations after each backup). Past either, the upload or `PUT` gets 413 `quota_exceeded` before anything is kept. 0 disables either. With the mailbox quota and `AETHER_DB_MIN_FREE_MIB`, no single account can fill the disk. History-transfer chunks are also capped at 1 GiB per account (they expire after 24 h); past it the chunk `PUT` gets 413 `quota_exceeded`. |
 | `AETHER_METRICS_ADDR` | (off) | Plain-HTTP `GET /metrics` (Prometheus text), e.g. `127.0.0.1:9464`. No authentication: keep it on loopback or a VPN. |
+| `AETHER_LAPTOP_STANDBY` | `auto` | `auto` \| `on` \| `off`. Holds an OS sleep/standby wake lock (Win32 `PowerCreateRequest` / `PowerSetRequest` on Windows; `systemd-inhibit` on Linux) and monitors battery/thermals across every role. In `auto` mode it activates only when a system battery is detected (inert on desktops and VPS nodes). |
+| `AETHER_MIN_BATTERY_PCT` | `20` (0–95) | When discharging on battery at or below this charge percentage, releases the wake lock immediately, sends `SERVER_RESTARTING` to clients, flushes `redb`, and exits cleanly (`0`) before hibernation/power loss. `0` disables automatic battery shutdown. |
+| `AETHER_POWER_POLL_SECS` | `15` (5–300) | Battery, thermal, and forced-suspend clock-jump polling interval in seconds. |
 | `AETHER_LOG` | `info` | A level, or per-crate filters such as `warn,aether_relay=debug`. |
+
+## Running on a laptop (Windows 10/11 & Linux closed-lid standby)
+
+`aether-server` builds and runs natively on **Windows 10/11** (`aether-server.exe`) as well as Linux, and includes a built-in laptop standby supervisor (`crates/server/src/power.rs`) with zero extra dependencies:
+
+- **Windows 10/11 host kit ([`deploy/windows/README.md`](deploy/windows/README.md)):** Windows enforces its lid-close power policy before app wake requests, so run [`deploy/windows/setup-laptop-server.ps1`](deploy/windows/setup-laptop-server.ps1) once from an Administrator PowerShell. It saves your current power plan, activates a dedicated `"Aether Laptop Server"` scheme (Lid Close = Do Nothing, Sleep/Hibernate = Never, Modern Standby network connectivity = Enabled, Wi-Fi Max Performance, NIC power-off disabled, Max CPU 80% AC / 60% DC for safe closed-lid thermals), and optionally installs a hidden boot Scheduled Task (`-InstallTask`) and firewall rules (`-OpenFirewall`). Undo everything in one command with [`deploy/windows/restore-laptop-power.ps1`](deploy/windows/restore-laptop-power.ps1).
+- **Runtime protection (all roles):** While running on a laptop, `aether-server` acquires a process-scoped Win32 wake request (`"Aether server active"` in `powercfg /requests`) or Linux `systemd-inhibit` lock, gracefully drains and flushes `redb` when battery on DC reaches `AETHER_MIN_BATTERY_PCT` (or on critical Linux thermal trips), and recovers from forced OS suspend jumps by re-asserting the wake lock and trimming freed heap.
 
 ## Scaling out
 
@@ -199,7 +209,9 @@ atomic loads and two `/proc` reads):
 - push wake-ups by outcome and queue depth;
 - TURN allocations, relayed bytes and packets, drops, authentication failures;
 - backups: time and duration of the last success, failures;
-- replication: standbys attached (active box), connected and seconds since the last frame (standby).
+- replication: standbys attached (active box), connected and seconds since the last frame (standby);
+- laptop standby power guard: `aether_power_wake_lock_active`, `aether_power_on_ac`, `aether_power_battery_percent`,
+  `aether_power_suspend_recoveries_total`, and `aether_power_battery_shutdowns_total`.
 
 `deploy/prometheus-alerts.yml` holds ready rules; the units also set `WatchdogSec`, so a hung gateway restarts by
 itself.

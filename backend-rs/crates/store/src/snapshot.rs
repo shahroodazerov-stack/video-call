@@ -39,6 +39,7 @@ impl Store {
         let _ = std::fs::remove_file(&partial);
         let copied = self.copy_into(&partial).and_then(|stats| {
             std::fs::rename(&partial, dest).map_err(StoreError::io)?;
+            #[cfg(unix)]
             if let Some(dir) = dest.parent().filter(|d| !d.as_os_str().is_empty()) {
                 std::fs::File::open(dir).and_then(|d| d.sync_all()).map_err(StoreError::io)?;
             }

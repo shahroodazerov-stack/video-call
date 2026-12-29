@@ -7,7 +7,6 @@
 use graviola::aead::XChaCha20Poly1305;
 use std::fs::{File, OpenOptions};
 use std::io::{self, Read, Write};
-use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 
 const CHUNK: usize = 1 << 20;
@@ -31,7 +30,14 @@ fn fill(from: &mut File, buf: &mut [u8]) -> io::Result<usize> {
 }
 
 fn create(path: &Path) -> io::Result<File> {
-    OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(path)
+    let mut opts = OpenOptions::new();
+    opts.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    opts.open(path)
 }
 
 /// Writes `from` to `to`, sealed under `name`.

@@ -107,3 +107,18 @@ jobs:
       - name: Gateway log
         if: always()
         run: cat "$RUNNER_TEMP/gateway.log"
+
+  windows:
+    name: Windows clippy & tests
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend-rs
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked

@@ -47,9 +47,38 @@ impl SpaceGuard {
 }
 
 /// Bytes available to unprivileged writers on the file system holding `dir`.
+#[cfg(unix)]
 pub(crate) fn free_bytes(dir: &std::path::Path) -> Option<u64> {
     let st = rustix::fs::statvfs(dir).ok()?;
     Some(st.f_bavail.saturating_mul(st.f_frsize))
+}
+
+/// Bytes available to unprivileged writers on the file system holding `dir` (Windows `GetDiskFreeSpaceExW`).
+#[cfg(windows)]
+#[allow(unsafe_code)]
+pub(crate) fn free_bytes(dir: &std::path::Path) -> Option<u64> {
+    use std::os::windows::ffi::OsStrExt;
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetDiskFreeSpaceExW(
+            lp_directory_name: *const u16,
+            lp_free_bytes_available_to_caller: *mut u64,
+            lp_total_number_of_bytes: *mut u64,
+            lp_total_number_of_free_bytes: *mut u64,
+        ) -> i32;
+    }
+    let target = if dir.as_os_str().is_empty() { std::path::Path::new(".") } else { dir };
+    let wide: Vec<u16> = target.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+    let mut avail = 0u64;
+    // SAFETY: `wide` is a NUL-terminated UTF-16 path and `avail` is a valid aligned out-pointer;
+    // kernel32 writes only to `avail` and accepts null pointers for the two unused out-parameters.
+    let ok = unsafe { GetDiskFreeSpaceExW(wide.as_ptr(), &mut avail, std::ptr::null_mut(), std::ptr::null_mut()) };
+    (ok != 0).then_some(avail)
+}
+
+#[cfg(not(any(unix, windows)))]
+pub(crate) fn free_bytes(_dir: &std::path::Path) -> Option<u64> {
+    None
 }
 
 /// Writer counters (see [`crate::StoreStats`]).

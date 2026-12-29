@@ -4,16 +4,18 @@
 //! queued and commits none of it.
 
 use aether_store::Store;
-use std::os::linux::net::SocketAddrExt;
-use std::os::unix::net::{SocketAddr, UnixDatagram};
 use std::sync::OnceLock;
-use std::time::Duration;
 
 /// The open database, once there is one.
 pub static STORE: OnceLock<Store> = OnceLock::new();
 
-/// Pings the service manager for as long as the process is healthy; does nothing without `WatchdogSec=`.
+/// Pings the service manager for as long as the process is healthy; does nothing without `WatchdogSec=` (or off Linux).
+#[cfg(target_os = "linux")]
 pub async fn run() {
+    use std::os::linux::net::SocketAddrExt;
+    use std::os::unix::net::{SocketAddr, UnixDatagram};
+    use std::time::Duration;
+
     let interval = std::env::var("WATCHDOG_USEC").ok().and_then(|v| v.parse().ok()).map(Duration::from_micros);
     let (Some(interval), Ok(path)) = (interval, std::env::var("NOTIFY_SOCKET")) else { return };
     let addr = match path.strip_prefix('@') {
@@ -41,3 +43,7 @@ pub async fn run() {
         }
     }
 }
+
+/// Non-Linux platforms do not have systemd `NOTIFY_SOCKET`; no-op with zero idle wakeups.
+#[cfg(not(target_os = "linux"))]
+pub async fn run() {}

@@ -64,7 +64,11 @@ impl Blobs {
         if let Some(f) = self.on_change.get()
             && let Some(key) = path.strip_prefix(&self.root).ok().and_then(Path::to_str)
         {
-            f(key.to_owned(), removed);
+            #[cfg(windows)]
+            let key = key.replace('\\', "/");
+            #[cfg(not(windows))]
+            let key = key.to_owned();
+            f(key, removed);
         }
     }
 
@@ -120,10 +124,12 @@ impl Blobs {
         std::fs::create_dir_all(dir)?;
         let tmp = self.tmp_path(dir);
         let res = (|| {
-            let mut f = std::fs::File::create(&tmp)?;
-            f.write_all(data)?;
-            if self.sync {
-                f.sync_data()?;
+            {
+                let mut f = std::fs::File::create(&tmp)?;
+                f.write_all(data)?;
+                if self.sync {
+                    f.sync_data()?;
+                }
             }
             std::fs::rename(&tmp, path)
         })();

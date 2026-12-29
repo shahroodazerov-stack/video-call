@@ -114,15 +114,35 @@ pub fn step_down(data_dir: &Path) -> io::Result<()> {
 /// Writes a file readable by its owner only, atomically.
 pub(crate) fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
     use std::io::Write;
-    use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
     let dir = path.parent().unwrap_or(Path::new("."));
-    std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
+    }
+    #[cfg(not(unix))]
+    {
+        std::fs::create_dir_all(dir)?;
+    }
     let tmp = path.with_extension("tmp");
-    let mut f = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&tmp)?;
-    f.write_all(bytes)?;
-    f.sync_all()?;
+    let mut opts = std::fs::OpenOptions::new();
+    opts.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    {
+        let mut f = opts.open(&tmp)?;
+        f.write_all(bytes)?;
+        f.sync_all()?;
+    }
     std::fs::rename(&tmp, path)?;
-    std::fs::File::open(dir)?.sync_all()
+    #[cfg(unix)]
+    {
+        std::fs::File::open(dir)?.sync_all()?;
+    }
+    Ok(())
 }
 
 #[derive(Serialize, Deserialize)]
@@ -767,9 +787,19 @@ async fn session(cfg: &Config, peer: &Peer, progress: &Progress) -> Result<(), S
                 replica = Some(
                     blocking(move || {
                         r.apply(&[], Some(pos)).map_err(|e| e.to_string())?;
-                        // The open file follows its rename.
-                        std::fs::rename(&side, &db).map_err(|e| e.to_string())?;
-                        Ok(r)
+                        #[cfg(windows)]
+                        {
+                            // Windows forbids renaming a file with an open handle.
+                            drop(r);
+                            std::fs::rename(&side, &db).map_err(|e| e.to_string())?;
+                            Ok(Arc::new(Replica::open(&db).map_err(|e| e.to_string())?))
+                        }
+                        #[cfg(not(windows))]
+                        {
+                            // The open file follows its rename.
+                            std::fs::rename(&side, &db).map_err(|e| e.to_string())?;
+                            Ok(r)
+                        }
                     })
                     .await?,
                 );

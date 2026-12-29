@@ -36,6 +36,17 @@ pub enum Profile {
     Micro,
 }
 
+/// Laptop standby wake-lock & battery-guard policy (`AETHER_LAPTOP_STANDBY=auto|on|off`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LaptopStandbyMode {
+    /// Activate automatically whenever a system battery is detected (default; inert on desktops/VPS).
+    Auto,
+    /// Always hold the OS sleep/standby wake lock and run the power supervisor.
+    On,
+    /// Never hold an OS wake lock or run the battery/suspend guard.
+    Off,
+}
+
 /// What this process runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Role {
@@ -239,6 +250,12 @@ pub struct Config {
     pub stealth_replay_pool_bytes: usize,
     /// Interval for adaptive heap trimming checks (`heap::TRIM_INTERVAL` vs `heap::MICRO_TRIM_INTERVAL`).
     pub heap_trim_interval: Duration,
+    /// Laptop standby wake-lock & battery-guard policy (`AETHER_LAPTOP_STANDBY`, default `auto`).
+    pub laptop_standby: LaptopStandbyMode,
+    /// Minimum DC battery percentage before graceful shutdown (`AETHER_MIN_BATTERY_PCT`, default `20`; `0` disables).
+    pub min_battery_pct: u8,
+    /// Power/battery polling & suspend-jump check interval (`AETHER_POWER_POLL_SECS`, default `15`, `5..=300`).
+    pub power_poll_interval: Duration,
 }
 
 impl std::fmt::Debug for Config {
@@ -247,6 +264,7 @@ impl std::fmt::Debug for Config {
         f.debug_struct("Config")
             .field("profile", &self.profile)
             .field("single_thread", &self.single_thread)
+            .field("laptop_standby", &self.laptop_standby)
             .field("http_addr", &self.http_addr)
             .field("public_url", &self.public_url)
             .field("data_dir", &self.data_dir)
@@ -551,6 +569,17 @@ pub fn load_from(get: impl Fn(&str) -> String) -> Result<Config, ConfigError> {
             Some(BridgeUpstreamConfig { addr, pubkey, short_id, cover_sni })
         }
     };
+    let laptop_standby = match or("AETHER_LAPTOP_STANDBY", "auto").as_str() {
+        "auto" => LaptopStandbyMode::Auto,
+        "on" => LaptopStandbyMode::On,
+        "off" => LaptopStandbyMode::Off,
+        other => return Err(err("AETHER_LAPTOP_STANDBY", format!("unknown value {other:?} (auto|on|off)"))),
+    };
+    let min_battery_pct =
+        usize_or(&get("AETHER_MIN_BATTERY_PCT"), 20, 0, 95).map_err(|e| err("AETHER_MIN_BATTERY_PCT", e))? as u8;
+    let power_poll_secs =
+        usize_or(&get("AETHER_POWER_POLL_SECS"), 15, 5, 300).map_err(|e| err("AETHER_POWER_POLL_SECS", e))?;
+    let power_poll_interval = Duration::from_secs(power_poll_secs as u64);
 
     Ok(Config {
         role,
@@ -631,6 +660,9 @@ pub fn load_from(get: impl Fn(&str) -> String) -> Result<Config, ConfigError> {
         socket_buf_bytes,
         stealth_replay_pool_bytes,
         heap_trim_interval,
+        laptop_standby,
+        min_battery_pct,
+        power_poll_interval,
     })
 }
 
@@ -947,5 +979,35 @@ mod tests {
         let t = load(&[("AETHER_ROLE", "turn"), ("AETHER_TURN_LISTEN", "0.0.0.0:3478"), ("AETHER_TURN_SECRET", "s")])
             .unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(t.role, Role::Turn);
+    }
+
+    #[test]
+    fn laptop_standby_settings() {
+        let def = load(&[]).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(def.laptop_standby, LaptopStandbyMode::Auto);
+        assert_eq!(def.min_battery_pct, 20);
+        assert_eq!(def.power_poll_interval, Duration::from_secs(15));
+
+        let on =
+            load(&[("AETHER_LAPTOP_STANDBY", "on"), ("AETHER_MIN_BATTERY_PCT", "0"), ("AETHER_POWER_POLL_SECS", "5")])
+                .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(on.laptop_standby, LaptopStandbyMode::On);
+        assert_eq!(on.min_battery_pct, 0);
+        assert_eq!(on.power_poll_interval, Duration::from_secs(5));
+
+        let off = load(&[
+            ("AETHER_LAPTOP_STANDBY", "off"),
+            ("AETHER_MIN_BATTERY_PCT", "95"),
+            ("AETHER_POWER_POLL_SECS", "300"),
+        ])
+        .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(off.laptop_standby, LaptopStandbyMode::Off);
+        assert_eq!(off.min_battery_pct, 95);
+        assert_eq!(off.power_poll_interval, Duration::from_secs(300));
+
+        assert!(load(&[("AETHER_LAPTOP_STANDBY", "always")]).is_err());
+        assert!(load(&[("AETHER_MIN_BATTERY_PCT", "96")]).is_err());
+        assert!(load(&[("AETHER_POWER_POLL_SECS", "4")]).is_err());
+        assert!(load(&[("AETHER_POWER_POLL_SECS", "301")]).is_err());
     }
 }
