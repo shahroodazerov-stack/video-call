@@ -1,6 +1,8 @@
 package com.aether.feature.settings.network
 
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -15,6 +17,7 @@ import com.aether.core.network.nqe.NetworkProfile
 import com.aether.core.network.relay.ConnectionState
 import com.aether.feature.settings.R
 import com.aether.feature.settings.ui.SettingsInfoRow
+import com.aether.feature.settings.ui.SettingsNavigationRow
 import com.aether.feature.settings.ui.SettingsPrimaryButton
 import com.aether.feature.settings.ui.SettingsScreenScaffold
 import com.aether.feature.settings.ui.SettingsSection
@@ -22,16 +25,36 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 @Composable
-fun NetworkLabRoute(onBack: () -> Unit, viewModel: NetworkLabViewModel = hiltViewModel()) {
+fun NetworkLabRoute(
+    onBack: () -> Unit,
+    onOpenStealthBridges: () -> Unit = {},
+    viewModel: NetworkLabViewModel = hiltViewModel(),
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    NetworkLabScreen(state, onProbe = viewModel::runProbes, onBack = onBack)
+    NetworkLabScreen(state, onProbe = viewModel::runProbes, onOpenStealthBridges = onOpenStealthBridges, onBack = onBack)
 }
 
 /** Live network diagnostics: the adaptive profile, what it is computed from, the relay link and a manual probe. */
 @Composable
-fun NetworkLabScreen(state: NetworkLabUi, onProbe: () -> Unit, onBack: () -> Unit) {
+fun NetworkLabScreen(
+    state: NetworkLabUi,
+    onProbe: () -> Unit,
+    onBack: () -> Unit,
+    onOpenStealthBridges: () -> Unit = {},
+) {
     val unknown = stringResource(R.string.settings_network_lab_unknown)
     SettingsScreenScaffold(title = stringResource(R.string.settings_root_network_lab), onBack = onBack) {
+        item(key = "stealth") {
+            SettingsSection(title = null) {
+                SettingsNavigationRow(
+                    title = stringResource(R.string.settings_stealth_title),
+                    summary = stringResource(R.string.settings_stealth_summary),
+                    icon = Icons.Filled.Lock,
+                    onClick = onOpenStealthBridges,
+                    modifier = Modifier.testTag("network-lab-stealth-bridges"),
+                )
+            }
+        }
         item(key = "profile") {
             SettingsSection(title = null, footer = stringResource(R.string.settings_network_lab_footer)) {
                 SettingsInfoRow(

@@ -18,6 +18,7 @@ import com.aether.feature.settings.privacy.PrivacyDashboardRoute
 import com.aether.feature.settings.report.ReportRoute
 import com.aether.feature.settings.root.SettingsRootRoute
 import com.aether.feature.settings.security.SecurityCenterRoute
+import com.aether.feature.settings.stealth.StealthBridgesRoute
 import com.aether.feature.settings.storage.StorageDashboardRoute
 import com.aether.feature.settings.theme.ThemeStudioRoute
 
@@ -72,7 +73,15 @@ fun NavGraphBuilder.settingsGraph(navigator: AetherNavigator) {
         SettingsEnvironment { AccessibilityRoute(onBack = navigator::back) }
     }
     composable<AetherDestination.NetworkLab> {
-        SettingsEnvironment { NetworkLabRoute(onBack = navigator::back) }
+        SettingsEnvironment {
+            NetworkLabRoute(
+                onBack = navigator::back,
+                onOpenStealthBridges = { navigator.navigate(AetherDestination.StealthBridges) },
+            )
+        }
+    }
+    composable<AetherDestination.StealthBridges> {
+        SettingsEnvironment { StealthBridgesRoute(onBack = navigator::back) }
     }
     composable<AetherDestination.Report> {
         SettingsEnvironment { ReportRoute(onBack = navigator::back) }
