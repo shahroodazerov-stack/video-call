@@ -49,5 +49,5 @@ pub fn tune_socket_buffers(stream: &TcpStream, buf_bytes: Option<usize>) {
         let _ = sock.set_send_buffer_size(bytes);
     }
     #[cfg(not(any(target_os = "linux", target_os = "android")))]
-    let _ = bytes;
+    let _ = (stream, bytes);
 }
