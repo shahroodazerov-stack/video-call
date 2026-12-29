@@ -22,11 +22,54 @@ object LowRateVoice {
         }
     }
 
-    enum class Mode(val code: Int) { LOW(8), HIGH(4) }
+    enum class Mode(val code: Int, val bytesPerFrame: Int, val nominalBps: Int) {
+        ULTRA_LOW(10, 3, 450),
+        LOW(8, 4, 700),
+        HIGH(4, 7, 1300),
+    }
+
+    const val FRAME_SAMPLES: Int = 320
 
     private external fun pack(mode: Int, pcm: ShortArray): ByteArray?
 
     private external fun unpack(mode: Int, samples: Int, data: ByteArray): ShortArray?
+
+    private external fun streamOpen(mode: Int): Long
+
+    private external fun streamEncode(handle: Long, pcm: ShortArray): ByteArray?
+
+    private external fun streamDecode(handle: Long, data: ByteArray): ShortArray?
+
+    private external fun streamClose(handle: Long)
+
+    /** Stateful live-streaming Codec2 handle for 8 kHz mono 40 ms (`320`-sample) frames. */
+    class Stream internal constructor(val mode: Mode, private var handle: Long) : AutoCloseable {
+        @Synchronized
+        fun encodeFrames(pcm: ShortArray): ByteArray? {
+            if (handle == 0L || pcm.isEmpty() || pcm.size % FRAME_SAMPLES != 0) return null
+            return streamEncode(handle, pcm)
+        }
+
+        @Synchronized
+        fun decodeFrames(encoded: ByteArray): ShortArray? {
+            if (handle == 0L || encoded.isEmpty() || encoded.size % mode.bytesPerFrame != 0) return null
+            return streamDecode(handle, encoded)
+        }
+
+        @Synchronized
+        override fun close() {
+            if (handle != 0L) {
+                streamClose(handle)
+                handle = 0L
+            }
+        }
+    }
+
+    fun openStream(mode: Mode): Stream? {
+        if (!available) return null
+        val h = streamOpen(mode.code)
+        return if (h != 0L) Stream(mode, h) else null
+    }
 
     suspend fun encode(file: File, mode: Mode): ByteArray? {
         if (!available) return null

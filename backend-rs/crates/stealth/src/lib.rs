@@ -11,6 +11,7 @@
 //!   sender, REST/media HTTP proxy, TCP-tunneled TURN) with a 64 KiB replay ring buffer.
 //! * [`descriptor`]: signed `aether-bridge://v1/...` URI codec for zero-leak bridge rotation.
 
+pub mod call;
 pub mod cdn;
 pub mod descriptor;
 pub mod mux;

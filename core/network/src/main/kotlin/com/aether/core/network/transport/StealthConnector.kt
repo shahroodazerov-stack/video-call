@@ -9,7 +9,9 @@ import com.aether.core.network.http.HttpResponse
 import com.aether.core.network.stealth.BridgeDescriptor
 import com.aether.core.network.stealth.BridgeMode
 import com.aether.core.network.stealth.BridgePool
+import com.aether.core.network.stealth.CallMediaPacket
 import com.aether.core.network.stealth.PinnedDohResolver
+import com.aether.core.network.stealth.StealthCallChannel
 import com.aether.core.network.stealth.StealthCrypto
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
@@ -32,8 +34,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -72,7 +78,8 @@ data class SealedSubmitResult(val status: Int) {
  *  - Multi-bridge failover via [BridgePool]
  *  - Mid-stream blackout resumption across TCP drops and bridge switches via `(originSessionId, lastRxSeq)`
  *  - Multiplexed unauthenticated sealed-sender submission (`POST /v1/messages/sealed` without Authorization)
- *  - Multiplexed REST/media HTTP proxying ([StealthHttpClient]) so zero non-stealth sockets leave the device.
+ *  - Multiplexed REST/media HTTP proxying ([StealthHttpClient]) so zero non-stealth sockets leave the device
+ *  - Ephemeral drop-stale real-time call channel (`MuxKind::CallMedia`, [StealthCallChannel]).
  */
 class StealthConnector(
     private val pool: BridgePool,
@@ -80,8 +87,14 @@ class StealthConnector(
     private val socketFactory: SocketFactory = SocketFactory.getDefault(),
     private val nowSeconds: () -> Long = { System.currentTimeMillis() / 1_000L },
     private val bucketPadding: Boolean = true,
-) : FrameConnector {
+) : FrameConnector, StealthCallChannel {
     override val kind: TransportKind = TransportKind.WEBSOCKET
+
+    private val incomingCallFlow = MutableSharedFlow<CallMediaPacket>(
+        extraBufferCapacity = 32,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
+    override val incomingPackets: Flow<CallMediaPacket> = incomingCallFlow.asSharedFlow()
 
     @Volatile
     private var activeSession: JvmStealthSession? = null
@@ -112,6 +125,11 @@ class StealthConnector(
                         lastOriginSessionId = sid
                         lastRxSeq = rxSeq
                     },
+                    onCallMedia = { raw ->
+                        runCatching { CallMediaPacket.decode(raw) }.onSuccess { pkt ->
+                            incomingCallFlow.tryEmit(pkt)
+                        }
+                    },
                 )
                 session.open(
                     bearerToken = bearerToken,
@@ -131,6 +149,11 @@ class StealthConnector(
         }
     }
 
+    override suspend fun sendPacket(packet: CallMediaPacket): Boolean {
+        val live = activeSession?.takeIf { it.isOpen } ?: return false
+        return live.sendCallMedia(packet.encode())
+    }
+
     /** Submits a 1:1 `UNIDENTIFIED_SENDER` envelope over the unauthenticated stealth channel (no Bearer token). */
     suspend fun sendUnauthenticatedSealed(accessKey: ByteArray, protobufEnvelope: ByteArray): SealedSubmitResult {
         val live = activeSession?.takeIf { it.isOpen }
@@ -139,7 +162,7 @@ class StealthConnector(
         }
         val bridge = pool.selectNext() ?: throw TransportUnavailableException("no stealth bridge for sealed send")
         val resolvedIp = resolveBridgeIp(bridge)
-        val ephemeral = JvmStealthSession(bridge, resolvedIp, socketFactory, nowSeconds, bucketPadding) { _, _ -> }
+        val ephemeral = JvmStealthSession(bridge, resolvedIp, socketFactory, nowSeconds, bucketPadding, { _, _ -> })
         return try {
             ephemeral.open(bearerToken = null, resumeSessionId = null, resumeLastRxSeq = 0)
             ephemeral.sendUnauthSealed(accessKey, protobufEnvelope)
@@ -156,7 +179,7 @@ class StealthConnector(
         }
         val bridge = pool.selectNext() ?: throw TransportUnavailableException("no stealth bridge for http")
         val resolvedIp = resolveBridgeIp(bridge)
-        val ephemeral = JvmStealthSession(bridge, resolvedIp, socketFactory, nowSeconds, bucketPadding) { _, _ -> }
+        val ephemeral = JvmStealthSession(bridge, resolvedIp, socketFactory, nowSeconds, bucketPadding, { _, _ -> })
         return try {
             ephemeral.open(bearerToken = null, resumeSessionId = null, resumeLastRxSeq = 0)
             ephemeral.executeHttp(request)
@@ -208,6 +231,7 @@ internal class JvmStealthSession(
     private val nowSeconds: () -> Long,
     private val bucketPadding: Boolean,
     private val onProgress: (originSessionId: ByteArray, lastRxSeq: Int) -> Unit,
+    private val onCallMedia: (ByteArray) -> Unit = {},
 ) : FrameConnection {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val closed = AtomicBoolean(false)
@@ -338,6 +362,16 @@ internal class JvmStealthSession(
         return withTimeout(RPC_TIMEOUT_MS) { deferred.await() }
     }
 
+    suspend fun sendCallMedia(payload: ByteArray): Boolean {
+        if (!isOpen) return false
+        return runCatching {
+            withContext(Dispatchers.IO) {
+                sendMuxFrame(MUX_CALL_MEDIA, 0, rxSeq.get(), payload)
+            }
+            true
+        }.getOrDefault(false)
+    }
+
     override fun close(reason: String) {
         if (!closed.compareAndSet(false, true)) return
         val err = TransportException("stealth closed: $reason")
@@ -371,6 +405,7 @@ internal class JvmStealthSession(
                                 }
                             }
                         }
+                        MUX_CALL_MEDIA -> onCallMedia(mux.payload)
                         MUX_UNAUTH_SEALED_RESP -> if (mux.payload.size >= 4) {
                             val reqId = readU16(mux.payload, 0)
                             val status = readU16(mux.payload, 2)
@@ -642,6 +677,7 @@ internal class JvmStealthSession(
         private const val MUX_RESUME_RESP = 0x0A
         private const val MUX_PING = 0x0C
         private const val MUX_PONG = 0x0D
+        private const val MUX_CALL_MEDIA = 0x0E
         private const val CONNECT_TIMEOUT_MS = 90_000
         private const val HANDSHAKE_TIMEOUT_MS = 120_000
         private const val RPC_TIMEOUT_MS = 180_000L

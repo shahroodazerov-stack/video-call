@@ -16,6 +16,9 @@ data class StealthPreferences(
     val foregroundKeepalive: Boolean = false,
     val unauthenticatedSealedSender: Boolean = true,
     val bridgeUris: List<String> = emptyList(),
+    val constantCadenceCover: Boolean = false,
+    val autoPlaySemanticTts: Boolean = false,
+    val preferTalkingHeadVideo: Boolean = true,
 )
 
 class StealthPreferencesRepository(private val store: JsonPreferencesStore<StealthPreferences>) {
@@ -41,6 +44,18 @@ class StealthPreferencesRepository(private val store: JsonPreferencesStore<Steal
 
     suspend fun setUnauthenticatedSealedSender(enabled: Boolean) {
         store.update { it.copy(unauthenticatedSealedSender = enabled) }
+    }
+
+    suspend fun setConstantCadenceCover(enabled: Boolean) {
+        store.update { it.copy(constantCadenceCover = enabled) }
+    }
+
+    suspend fun setAutoPlaySemanticTts(enabled: Boolean) {
+        store.update { it.copy(autoPlaySemanticTts = enabled) }
+    }
+
+    suspend fun setPreferTalkingHeadVideo(enabled: Boolean) {
+        store.update { it.copy(preferTalkingHeadVideo = enabled) }
     }
 
     suspend fun addBridgeUri(uri: String) {

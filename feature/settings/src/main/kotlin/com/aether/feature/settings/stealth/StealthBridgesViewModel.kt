@@ -8,6 +8,7 @@ import com.aether.core.database.prefs.StealthPreferencesRepository
 import com.aether.core.network.relay.RelayClient
 import com.aether.core.network.stealth.BridgeMode
 import com.aether.core.network.stealth.BridgePool
+import com.aether.core.sync.mesh.OfflineAiPackCatalog
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.collections.immutable.ImmutableList
@@ -17,6 +18,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -36,17 +38,40 @@ data class BridgeItemUi(
 )
 
 @Immutable
+data class OfflinePackItemUi(
+    val id: String,
+    val title: String,
+    val categoryLabel: String,
+    val sizeMb: Float,
+)
+
+@Immutable
 data class StealthBridgesUiState(
     val stealthEnabled: Boolean = false,
     val iranBlackoutMode: Boolean = false,
     val forceRelayCalls: Boolean = false,
     val unauthenticatedSealedSender: Boolean = true,
     val foregroundKeepalive: Boolean = false,
+    val constantCadenceCover: Boolean = false,
+    val autoPlaySemanticTts: Boolean = false,
+    val preferTalkingHeadVideo: Boolean = true,
     val bridges: ImmutableList<BridgeItemUi> = persistentListOf(),
+    val offlinePacks: ImmutableList<OfflinePackItemUi> = defaultPackItems(),
     val uriInput: String = "",
     val invalidUri: Boolean = false,
     val importedBridgeId: String? = null,
-)
+) {
+    companion object {
+        fun defaultPackItems(): ImmutableList<OfflinePackItemUi> = OfflineAiPackCatalog.packs.map { spec ->
+            OfflinePackItemUi(
+                id = spec.id,
+                title = spec.title,
+                categoryLabel = spec.kind.label,
+                sizeMb = spec.expectedBytes.toFloat() / (1024f * 1024f),
+            )
+        }.toImmutableList()
+    }
+}
 
 @HiltViewModel
 class StealthBridgesViewModel internal constructor(
@@ -71,7 +96,11 @@ class StealthBridgesViewModel internal constructor(
 
     private val draft = MutableStateFlow(DraftState())
 
-    val state: StateFlow<StealthBridgesUiState> = combine(pool.state, draft) { stealth, ui ->
+    val state: StateFlow<StealthBridgesUiState> = combine(
+        pool.state,
+        prefs.preferences.onStart { emit(StealthPreferencesRepository.DEFAULT) },
+        draft,
+    ) { stealth, stored, ui ->
         val now = clock.nowMillis()
         StealthBridgesUiState(
             stealthEnabled = stealth.stealthEnabled,
@@ -79,6 +108,9 @@ class StealthBridgesViewModel internal constructor(
             forceRelayCalls = stealth.forceRelayCalls,
             unauthenticatedSealedSender = stealth.unauthenticatedSealedSender,
             foregroundKeepalive = stealth.foregroundKeepalive,
+            constantCadenceCover = stored.constantCadenceCover,
+            autoPlaySemanticTts = stored.autoPlaySemanticTts,
+            preferTalkingHeadVideo = stored.preferTalkingHeadVideo,
             bridges = stealth.bridges.map { h ->
                 BridgeItemUi(
                     id = h.descriptor.id,
@@ -94,6 +126,7 @@ class StealthBridgesViewModel internal constructor(
                     latencyMillis = h.lastLatencyMillis,
                 )
             }.toImmutableList(),
+            offlinePacks = StealthBridgesUiState.defaultPackItems(),
             uriInput = ui.uriInput,
             invalidUri = ui.invalidUri,
             importedBridgeId = ui.importedBridgeId,
@@ -128,6 +161,18 @@ class StealthBridgesViewModel internal constructor(
     fun setUnauthenticatedSealedSender(enabled: Boolean) {
         pool.setUnauthenticatedSealedSender(enabled)
         viewModelScope.launch { prefs.setUnauthenticatedSealedSender(enabled) }
+    }
+
+    fun setConstantCadenceCover(enabled: Boolean) {
+        viewModelScope.launch { prefs.setConstantCadenceCover(enabled) }
+    }
+
+    fun setAutoPlaySemanticTts(enabled: Boolean) {
+        viewModelScope.launch { prefs.setAutoPlaySemanticTts(enabled) }
+    }
+
+    fun setPreferTalkingHeadVideo(enabled: Boolean) {
+        viewModelScope.launch { prefs.setPreferTalkingHeadVideo(enabled) }
     }
 
     fun importBridge() {

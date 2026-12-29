@@ -626,4 +626,14 @@
     <string name="settings_stealth_status_cooldown">Cooldown (%1$d failed)</string>
     <string name="settings_stealth_status_ready">Ready</string>
     <string name="settings_stealth_remove_bridge">Remove bridge</string>
+    <string name="settings_stealth_ultralow_section">Ultra-low-bandwidth calling (320 b/s – 25 kbps)</string>
+    <string name="settings_stealth_talking_head">Talking-Head Face-Mesh video (1.2 – 4 kbps)</string>
+    <string name="settings_stealth_talking_head_summary">Animate a cached encrypted portrait with live lip, blink and head motion when pixel video is impossible</string>
+    <string name="settings_stealth_semantic_tts">Speak 320 b/s Semantic Speech offline</string>
+    <string name="settings_stealth_semantic_tts_summary">Synthesize incoming 320 b/s Persian and English transcripts using on-device offline TTS alongside live captions</string>
+    <string name="settings_stealth_constant_cover">Constant-cadence traffic cover (≥ 4 kbps)</string>
+    <string name="settings_stealth_constant_cover_summary">Emit bucket-padded cover frames during speech pauses when bandwidth allows, hiding talking rhythm from DPI</string>
+    <string name="settings_stealth_packs_section">Offline AI packs &amp; nearby P2P sharing</string>
+    <string name="settings_stealth_packs_footer">Share installed Persian/English speech, offline TTS and Face-Mesh packs with nearby phones over Bluetooth or Wi-Fi Direct during blackouts (SHA-256 verified, zero Play Services).</string>
+    <string name="settings_stealth_pack_size_mb">%1$.1f MB</string>
 </resources>

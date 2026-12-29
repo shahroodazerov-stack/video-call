@@ -115,6 +115,8 @@ fun ActiveCallScreen(
     inPip: Boolean = false,
     video: CallVideoSlots = CallVideoSlots(),
     watchPanel: (@Composable (Modifier) -> Unit)? = null,
+    ultraLow: UltraLowCallUiModel? = null,
+    ultraLowActions: UltraLowCallActions = UltraLowCallActions.NoOp,
 ) {
     var sheet by rememberSaveable { mutableStateOf(CallSheet.NONE) }
     val sheetState = rememberAetherSheetState()
@@ -146,6 +148,13 @@ fun ActiveCallScreen(
                 Spacer(Modifier.weight(0.6f))
                 CenteredIdentity(model)
                 Spacer(Modifier.weight(1f))
+            }
+            if (ultraLow != null && ultraLow.active) {
+                UltraLowCallOverlay(
+                    model = ultraLow,
+                    actions = ultraLowActions,
+                    modifier = Modifier.padding(vertical = 6.dp),
+                )
             }
             if (watchPanel != null) {
                 watchPanel(Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
