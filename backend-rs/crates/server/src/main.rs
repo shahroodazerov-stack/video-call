@@ -22,6 +22,8 @@ mod tls;
 mod watchdog;
 mod wellknown;
 mod witness;
+#[cfg(test)]
+mod iran_stealth_320bps_e2e;
 
 use aether_core::http::{Request, Response};
 use aether_core::router::Router;
