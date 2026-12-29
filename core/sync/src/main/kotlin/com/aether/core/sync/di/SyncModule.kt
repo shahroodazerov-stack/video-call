@@ -80,7 +80,24 @@ object OutboxModule {
     )
 
     @Provides
-    fun provideOutboxTransport(scheduler: PriorityFrameScheduler): OutboxTransport = SchedulerOutboxTransport(scheduler)
+    @Singleton
+    fun provideDeliveryKeyDirectory(): com.aether.core.sync.outbox.DeliveryKeyDirectory =
+        com.aether.core.sync.outbox.DeliveryKeyDirectory()
+
+    @Provides
+    fun provideOutboxTransport(
+        scheduler: PriorityFrameScheduler,
+        pool: com.aether.core.network.stealth.BridgePool,
+        stealth: com.aether.core.network.transport.StealthConnector,
+        deliveryKeys: com.aether.core.sync.outbox.DeliveryKeyDirectory,
+        clock: Clock,
+    ): OutboxTransport = com.aether.core.sync.outbox.StealthOutboxTransport(
+        delegate = SchedulerOutboxTransport(scheduler),
+        pool = pool,
+        stealth = stealth,
+        deliveryKeys = deliveryKeys,
+        nowMillis = clock::nowMillis,
+    )
 
     @Provides
     @Singleton

@@ -29,6 +29,9 @@ interface FrameConnection {
     /** The native dedicated QUIC stream keeps retransmitting a queued write until session loss. */
     val dedicatedQuic: Boolean get() = false
 
+    /** True when this connection resumed an existing parked origin relay session across a blackout drop. */
+    val resumed: Boolean get() = false
+
     /** A partial record is only a liveness hint for the bounded foreground heartbeat. */
     fun receivingRecord(windowMillis: Long): Boolean = false
 

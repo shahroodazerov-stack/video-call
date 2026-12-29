@@ -79,4 +79,7 @@
     <string name="notification_mark_read">Marquer comme lu</string>
     <string name="app_lock_title">Aether est verrouillé</string>
     <string name="app_lock_unlock">Déverrouiller</string>
+    <string name="stealth_keepalive_channel_name">Connexion furtive</string>
+    <string name="stealth_keepalive_title">Relais furtif actif</string>
+    <string name="stealth_keepalive_body">Maintien d’un pont chiffré ouvert sans services push.</string>
 </resources>

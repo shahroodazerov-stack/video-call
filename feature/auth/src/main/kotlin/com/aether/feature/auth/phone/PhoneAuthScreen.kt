@@ -74,6 +74,8 @@ object PhoneAuthTestTags {
     const val CONTINUE = "auth-continue"
     const val PASSKEY_CREATE = "auth-passkey-create"
     const val PASSKEY_RECOVER = "auth-passkey-recover"
+    const val ANONYMOUS_CREATE = "auth-anonymous-create"
+    const val STEALTH_BRIDGES = "auth-stealth-bridges"
     const val PICKER = "auth-country-picker"
     const val PICKER_SEARCH = "auth-country-search"
     const val CODE = "auth-code"
@@ -99,6 +101,8 @@ class PhoneAuthActions(
     val onRecoverWithPasskey: () -> Unit,
     val onEnrollPasskey: () -> Unit,
     val onSkipEnrollment: () -> Unit,
+    val onCreateAnonymousAccount: (() -> Unit)? = null,
+    val onOpenStealthBridges: (() -> Unit)? = null,
 )
 
 @Composable
@@ -228,6 +232,21 @@ private fun PhoneStep(state: PhoneAuthUiState, actions: PhoneAuthActions, onOpen
         enabled = !state.busy,
         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(PhoneAuthTestTags.PASSKEY_RECOVER),
     ) { Text(stringResource(R.string.auth_passkey_recover), color = colors.accent) }
+    actions.onCreateAnonymousAccount?.let { createAnonymous ->
+        OutlinedButton(
+            onClick = createAnonymous,
+            enabled = !state.busy,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag(PhoneAuthTestTags.ANONYMOUS_CREATE),
+            shape = RoundedCornerShape(28.dp),
+        ) { Text(stringResource(R.string.auth_anonymous_create), color = colors.ink) }
+    }
+    actions.onOpenStealthBridges?.let { openBridges ->
+        TextButton(
+            onClick = openBridges,
+            enabled = !state.busy,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(PhoneAuthTestTags.STEALTH_BRIDGES),
+        ) { Text(stringResource(R.string.auth_stealth_bridges), color = colors.inkSecondary) }
+    }
     PrivacyPolicyLink(stringResource(com.aether.core.designsystem.R.string.aether_privacy_policy_url))
 }
 

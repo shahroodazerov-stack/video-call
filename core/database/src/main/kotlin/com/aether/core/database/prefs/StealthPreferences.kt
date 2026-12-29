@@ -1,0 +1,79 @@
+package com.aether.core.database.prefs
+
+import kotlinx.coroutines.flow.Flow
+import kotlinx.serialization.Serializable
+
+/**
+ * Persisted censorship-resistance and blackout networking preferences (Milestone 3).
+ *
+ * Stored via DataStore in `:core:database` so `:app` hydrates `BridgePool` at startup and
+ * `:feature:settings` (and onboarding) can configure bridges before registration.
+ */
+@Serializable
+data class StealthPreferences(
+    val stealthEnabled: Boolean = false,
+    val iranBlackoutMode: Boolean = false,
+    val foregroundKeepalive: Boolean = false,
+    val unauthenticatedSealedSender: Boolean = true,
+    val bridgeUris: List<String> = emptyList(),
+)
+
+class StealthPreferencesRepository(private val store: JsonPreferencesStore<StealthPreferences>) {
+    val preferences: Flow<StealthPreferences> = store.data
+
+    suspend fun setStealthEnabled(enabled: Boolean) {
+        store.update { it.copy(stealthEnabled = enabled) }
+    }
+
+    suspend fun setIranBlackoutMode(enabled: Boolean) {
+        store.update { current ->
+            current.copy(
+                iranBlackoutMode = enabled,
+                stealthEnabled = if (enabled) true else current.stealthEnabled,
+                foregroundKeepalive = if (enabled) true else current.foregroundKeepalive,
+            )
+        }
+    }
+
+    suspend fun setForegroundKeepalive(enabled: Boolean) {
+        store.update { it.copy(foregroundKeepalive = enabled) }
+    }
+
+    suspend fun setUnauthenticatedSealedSender(enabled: Boolean) {
+        store.update { it.copy(unauthenticatedSealedSender = enabled) }
+    }
+
+    suspend fun addBridgeUri(uri: String) {
+        val clean = uri.trim()
+        if (clean.isEmpty()) return
+        store.update { current ->
+            val updated = (current.bridgeUris.filterNot { it == clean } + clean).takeLast(MAX_BRIDGES)
+            current.copy(bridgeUris = updated)
+        }
+    }
+
+    suspend fun removeBridgeUri(uri: String) {
+        val clean = uri.trim()
+        store.update { current -> current.copy(bridgeUris = current.bridgeUris.filterNot { it == clean }) }
+    }
+
+    suspend fun replaceBridgeUris(uris: List<String>) {
+        store.update { it.copy(bridgeUris = uris.map(String::trim).filter(String::isNotEmpty).distinct().takeLast(MAX_BRIDGES)) }
+    }
+
+    companion object {
+        const val FILE_NAME = "stealth_preferences.json"
+        const val TAG = "StealthPrefs"
+        const val MAX_BRIDGES = 32
+        val DEFAULT = StealthPreferences()
+
+        val sanitize: (StealthPreferences) -> StealthPreferences = { prefs ->
+            val cleanUris = prefs.bridgeUris
+                .map(String::trim)
+                .filter { it.startsWith("aether-bridge://v1/") }
+                .distinct()
+                .takeLast(MAX_BRIDGES)
+            prefs.copy(bridgeUris = cleanUris)
+        }
+    }
+}

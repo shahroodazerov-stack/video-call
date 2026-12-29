@@ -423,6 +423,7 @@ class RelayClient(
     private suspend fun runSession(connection: FrameConnection, link: LinkSnapshot) = coroutineScope {
         currentLink = link
         hurry.set(false)
+        if (!connection.resumed) codec.resetSession()
         lateinit var heartbeat: HeartbeatController
         val progressed = AtomicBoolean(false)
         val session = RelaySession(

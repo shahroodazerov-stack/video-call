@@ -12,6 +12,7 @@
 mod budget;
 mod bus;
 mod calls;
+pub mod compact;
 mod conn;
 mod pb;
 mod session;
@@ -22,14 +23,19 @@ pub mod ws;
 pub use budget::SendLimits;
 
 use aether_codec::Codec;
-use aether_core::http::{ApiError, Request, Response, boxed, text};
+use aether_core::b64;
+use aether_core::http::{ApiError, Request, Response, boxed, protobuf, read_body, text};
 use aether_core::{Authenticator, Clock, Principal, Router, Ulid};
+use aether_proto::Message;
+use aether_proto::wire;
 use aether_store::Store;
 use http::StatusCode;
 use http::header::{self, HeaderValue};
+use sha2::{Digest, Sha256};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
+use subtle::ConstantTimeEq;
 use tokio::sync::watch;
 
 pub use bus::{Bus, Delivery, REVOKE_MARKER};
@@ -249,6 +255,115 @@ impl Relay {
         r
     }
 
+    /// Signal-style unauthenticated sealed-sender submission (`POST /v1/messages/sealed`).
+    ///
+    /// Rejects any `Authorization` header so the gateway never learns who sent the message.
+    /// Delivery spam is prevented via a per-recipient salted delivery access key (`x-aether-delivery-key`),
+    /// verified in constant time. The envelope must be `UNIDENTIFIED_SENDER` with empty sender fields.
+    async fn serve_unauth_sealed(self: Arc<Self>, req: Request) -> Response {
+        let (parts, req_body) = req.into_parts();
+        if parts.headers.contains_key(header::AUTHORIZATION) {
+            return ApiError::new(
+                StatusCode::BAD_REQUEST,
+                "sealed_rejects_auth",
+                "unauthenticated endpoint rejects Authorization",
+            )
+            .into_response();
+        }
+        let provided_key = match parts
+            .headers
+            .get("x-aether-delivery-key")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|s| b64::decode_url(s.trim()).ok())
+        {
+            Some(k) if (16..=64).contains(&k.len()) => k,
+            _ => {
+                return ApiError::new(
+                    StatusCode::UNAUTHORIZED,
+                    "unauthorized",
+                    "missing or invalid delivery access key",
+                )
+                .into_response();
+            }
+        };
+        let body = match read_body(&parts.headers, req_body, MAX_FRAME).await {
+            Ok(b) => b,
+            Err(_) => return ApiError::invalid("sealed body unreadable or too large").into_response(),
+        };
+        let Ok(m) = wire::EncryptedMessage::decode(body.as_ref()) else {
+            return ApiError::invalid("malformed EncryptedMessage").into_response();
+        };
+        if m.r#type != session::TYPE_UNIDENTIFIED_SENDER
+            || !m.sender_user.is_empty()
+            || m.sender_device != 0
+            || !m.fanout_recipients.is_empty()
+            || m.id.len() != 16
+            || m.recipient.len() != 16
+            || m.ciphertext.is_empty()
+            || m.ciphertext.len() > session::MAX_CIPHERTEXT
+            || m.recipient_device > session::MAX_DEVICE
+        {
+            return ApiError::invalid("sealed envelope constraints violated").into_response();
+        }
+        let mut rec_bytes = [0u8; 16];
+        rec_bytes.copy_from_slice(&m.recipient);
+        let recipient = Ulid(rec_bytes);
+        let mut id_bytes = [0u8; 16];
+        id_bytes.copy_from_slice(&m.id);
+        let id = Ulid(id_bytes);
+
+        let stored = match self.store.get_delivery_key(recipient) {
+            Ok(Some(v)) => v,
+            Ok(None) => {
+                return ApiError::new(StatusCode::UNAUTHORIZED, "unauthorized", "recipient has no delivery access key")
+                    .into_response();
+            }
+            Err(_) => return ApiError::internal().into_response(),
+        };
+        let mut hasher = Sha256::new();
+        hasher.update(&stored[..16]);
+        hasher.update(&provided_key);
+        let digest = hasher.finalize();
+        if !bool::from(digest.as_slice().ct_eq(&stored[16..48])) {
+            return ApiError::new(StatusCode::UNAUTHORIZED, "unauthorized", "invalid delivery access key")
+                .into_response();
+        }
+
+        let now = self.clock.now_ms();
+        let Some(expires_at) = session::expiry_of(m.expires_at, now) else {
+            return ApiError::invalid("envelope already expired").into_response();
+        };
+        let devices = match self.devices_of(recipient, m.recipient_device as u8, None) {
+            Ok(d) if !d.is_empty() => d,
+            Ok(_) => return ApiError::not_found().into_response(),
+            Err(_) => return ApiError::internal().into_response(),
+        };
+        let frame = session::deliver_frame(Some(&body), &m, &[2, 3, 8], None, now as u64);
+        let deliver_at = if m.deliver_at > 0 { m.deliver_at as i64 } else { 0 };
+        let (msg_id, deliver_at) =
+            if m.flags & session::FLAG_EPHEMERAL != 0 { (Ulid([0; 16]), 0) } else { (id, deliver_at) };
+        let (live, queued) = match self.route(recipient, &devices, msg_id, frame, deliver_at, expires_at).await {
+            Ok(Some(counts)) => counts,
+            Ok(None) => {
+                return ApiError::new(StatusCode::TOO_MANY_REQUESTS, "mailbox_full", "recipient mailbox full")
+                    .into_response();
+            }
+            Err(_) => return ApiError::internal().into_response(),
+        };
+        let registered = match m.recipient_device {
+            0 => 0,
+            _ => self.devices_of(recipient, 0, None).map_or(0, |d| d.len() as u32),
+        };
+        let receipt = wire::ServerReceipt {
+            message_id: m.id,
+            server_ts: now as u64,
+            delivered_devices: live,
+            queued_devices: queued,
+            recipient_devices: registered,
+        };
+        protobuf(StatusCode::ACCEPTED, receipt.encode_to_vec())
+    }
+
     async fn run(self: Arc<Self>, p: Principal, live: bus::Subscription, conn: conn::Conn) {
         self.online.fetch_add(1, Ordering::Relaxed);
         session::run(&self, p, live, conn).await;
@@ -268,4 +383,121 @@ pub fn routes(relay: &Arc<Relay>, router: &mut Router) {
     router.route("GET /v1/relay/ws", move |req, _| r.clone().serve_ws(req));
     let r = relay.clone();
     router.route("POST /v1/relay/stream", move |req, _| r.clone().serve_stream(req));
+    let r = relay.clone();
+    router.route("POST /v1/messages/sealed", move |req, _| r.clone().serve_unauth_sealed(req));
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod sealed_sender_tests {
+    use super::*;
+    use aether_core::http::full;
+    use aether_store::{Device, Registration, User};
+    use bytes::Bytes;
+    use http_body_util::BodyExt;
+
+    #[tokio::test]
+    async fn unauth_sealed_rejects_authorization_verifies_key_and_strips_sender() {
+        let clock = Clock::manual(1_750_000_000_000);
+        let store = Store::open_temporary(clock.clone()).unwrap();
+        let recipient = Ulid::new();
+        let reg = Registration {
+            user: User {
+                id: recipient,
+                phone_hash: None,
+                passkey_credential_id: None,
+                passkey_public_key: None,
+                passkey_sign_count: 0,
+                registration_lock: None,
+                created_at: 0,
+            },
+            identity_key: vec![1u8; 32],
+            identity_agreement: None,
+            primary: Device {
+                user_id: recipient,
+                device_id: 1,
+                auth_key: vec![2u8; 32],
+                registration_id: 42,
+                encrypted_name: b"phone".to_vec(),
+                created_at: 0,
+                last_seen_at: 0,
+                push: None,
+            },
+        };
+        store.register_anonymous(reg).await.unwrap();
+
+        let access_key = b"iran-stealth-delivery-key-32byte";
+        let salt = [0x5Au8; 16];
+        let mut h = Sha256::new();
+        h.update(salt);
+        h.update(access_key);
+        let digest = h.finalize();
+        let mut stored = [0u8; 48];
+        stored[..16].copy_from_slice(&salt);
+        stored[16..].copy_from_slice(&digest);
+        store.set_delivery_key(recipient, stored).await.unwrap();
+
+        let tokens = Arc::new(aether_core::Tokens::new(&[3; 32], "t", Duration::from_secs(60), clock.clone()));
+        let authn = Authenticator::new(tokens, Arc::new(store.clone()));
+        let relay = Relay::new(store.clone(), authn, clock.clone(), TurnConfig::default());
+        let mut router = Router::new();
+        routes(&relay, &mut router);
+
+        let msg_id = Ulid::new();
+        let env = wire::EncryptedMessage {
+            id: Bytes::copy_from_slice(&msg_id.0),
+            recipient: Bytes::copy_from_slice(&recipient.0),
+            recipient_device: 1,
+            r#type: session::TYPE_UNIDENTIFIED_SENDER,
+            ciphertext: Bytes::from_static(b"sealed-sender-pqxdh-ciphertext"),
+            ..Default::default()
+        };
+        let env_bytes = env.encode_to_vec();
+        let key_b64 = b64::encode_url(access_key);
+
+        // 1. Rejects any Authorization header (400).
+        let req_with_auth = http::Request::builder()
+            .method("POST")
+            .uri("/v1/messages/sealed")
+            .header("authorization", "Bearer leak-me")
+            .header("x-aether-delivery-key", &key_b64)
+            .body(full(Bytes::from(env_bytes.clone())))
+            .unwrap();
+        let resp_auth = router.dispatch(req_with_auth).await;
+        assert_eq!(resp_auth.status(), StatusCode::BAD_REQUEST);
+
+        // 2. Rejects wrong delivery key (401).
+        let req_bad_key = http::Request::builder()
+            .method("POST")
+            .uri("/v1/messages/sealed")
+            .header("x-aether-delivery-key", b64::encode_url(b"wrong-delivery-key-0000000000000"))
+            .body(full(Bytes::from(env_bytes.clone())))
+            .unwrap();
+        let resp_bad = router.dispatch(req_bad_key).await;
+        assert_eq!(resp_bad.status(), StatusCode::UNAUTHORIZED);
+
+        // 3. Accepts valid delivery key with ZERO Authorization header -> 202 + ServerReceipt + mailbox row with zero sender!
+        let req_ok = http::Request::builder()
+            .method("POST")
+            .uri("/v1/messages/sealed")
+            .header("x-aether-delivery-key", &key_b64)
+            .body(full(Bytes::from(env_bytes)))
+            .unwrap();
+        let resp_ok = router.dispatch(req_ok).await;
+        assert_eq!(resp_ok.status(), StatusCode::ACCEPTED);
+        let receipt_bytes = resp_ok.into_body().collect().await.unwrap().to_bytes();
+        let rcpt = wire::ServerReceipt::decode(receipt_bytes).unwrap();
+        assert_eq!(rcpt.message_id.as_ref(), &msg_id.0);
+        assert_eq!(rcpt.queued_devices, 1);
+
+        let pending = store.pending(recipient, 1, 0, clock.now_ms(), 10).unwrap();
+        assert_eq!(pending.len(), 1);
+        let sf = wire::ServerFrame::decode(pending[0].payload.clone()).unwrap();
+        let Some(wire::server_frame::Body::Deliver(delivered)) = sf.body else {
+            panic!("expected Deliver frame");
+        };
+        assert!(delivered.sender_user.is_empty(), "sender_user must be empty");
+        assert_eq!(delivered.sender_device, 0, "sender_device must be 0");
+        assert_eq!(delivered.ciphertext.as_ref(), b"sealed-sender-pqxdh-ciphertext");
+    }
 }

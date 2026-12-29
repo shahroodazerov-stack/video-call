@@ -21,6 +21,8 @@
     <string name="auth_or">o</string>
     <string name="auth_passkey_create">Crear una cuenta con una llave de acceso</string>
     <string name="auth_passkey_recover">Iniciar sesión con una llave de acceso existente</string>
+    <string name="auth_anonymous_create">Continuar sin número de teléfono</string>
+    <string name="auth_stealth_bridges">Sigilo y puentes</string>
     <string name="auth_country_search">Buscar países</string>
     <string name="auth_country_close">Cerrar</string>
     <string name="auth_country_empty">Ningún país coincide con «%1$s»</string>

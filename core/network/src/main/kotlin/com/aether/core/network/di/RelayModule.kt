@@ -24,6 +24,7 @@ import com.aether.core.network.relay.RelayClient
 import com.aether.core.network.report.ReportClient
 import com.aether.core.network.scheduler.CallActivity
 import com.aether.core.network.scheduler.PriorityFrameScheduler
+import com.aether.core.network.stealth.BridgePool
 import com.aether.core.network.transport.AetherTransportSocket
 import com.aether.core.network.transport.CronetStreamConnector
 import com.aether.core.network.transport.FrameConnector
@@ -33,6 +34,7 @@ import com.aether.core.network.transport.OkHttpWebSocketConnector
 import com.aether.core.network.transport.PlatformStreamConnector
 import com.aether.core.network.transport.QuinnConnector
 import com.aether.core.network.transport.SlowWebSocket
+import com.aether.core.network.transport.StealthConnector
 import dagger.BindsOptionalOf
 import dagger.Module
 import dagger.Provides
@@ -83,8 +85,12 @@ object RelayModule {
         clock: Clock,
         decorator: Optional<FrameConnectorDecorator>,
         estimator: NetworkQualityEstimator,
+        bridgePool: BridgePool,
+        stealthConnector: StealthConnector,
     ): AetherTransportSocket {
         val wrap = { c: FrameConnector -> decorator.map { it.decorate(c) }.orElse(c) }
+        val stealth = wrap(stealthConnector)
+        val useStealth = { bridgePool.stealthEnabled }
         // Clone the verified client, preserving its certificate policy and route settings.
         val slow = stack.okHttp.newBuilder()
             .connectTimeout(SLOW_CONNECT_SECONDS, TimeUnit.SECONDS)
@@ -122,7 +128,15 @@ object RelayModule {
         )
         // Debug transport comparison. Use one transport throughout, including
         // provisioning, so a previous QUIC session cannot overlap TCP on restart.
-        if (nativeWs && !BuildConfig.ADAPTIVE_TLS) return AetherTransportSocket(null, constrained, clock)
+        if (nativeWs && !BuildConfig.ADAPTIVE_TLS) {
+            return AetherTransportSocket(
+                primary = null,
+                fallback = constrained,
+                clock = clock,
+                stealthConnector = stealth,
+                useStealth = useStealth,
+            )
+        }
         val adaptive = nativeWs && BuildConfig.ADAPTIVE_TLS
         val startup = if (preferred is QuinnConnector) {
             GatewayStartup.forOrigin(ordinary, config.apiBaseUrl, passiveOnly = adaptive)
@@ -143,6 +157,8 @@ object RelayModule {
             fallback = wrap(OkHttpWebSocketConnector(initial, config.apiBaseUrl, budget) { estimator.scarce() }),
             slowFallback = constrained,
             clock = clock,
+            stealthConnector = stealth,
+            useStealth = useStealth,
         )
     }
 

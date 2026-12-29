@@ -23,6 +23,9 @@ interface RelayFrameCodec {
     fun encodeClient(frame: ClientFrame): ByteArray
 
     fun decodeServer(frame: ByteArray): ServerFrame
+
+    /** Resets per-session compact alias tables when a fresh (non-resumed) relay session begins. */
+    fun resetSession() = Unit
 }
 
 /** The connection dropped before the server acknowledged a request; it is safe to resend (sends are idempotent). */

@@ -22,6 +22,7 @@ socket2 = { version = "0.6.7", features = ["all"] }
 
 [dependencies]
 aether-records = { path = "../records" }
+aether-stealth = { path = "../stealth" }
 aether-auth = { path = "../auth" }
 aether-calls = { path = "../calls" }
 aether-core.workspace = true
@@ -32,6 +33,7 @@ aether-preview = { path = "../preview" }
 aether-relay = { path = "../relay" }
 aether-store = { path = "../store" }
 aether-turn = { path = "../turn" }
+base64.workspace = true
 bytes.workspace = true
 http.workspace = true
 http-body-util.workspace = true
@@ -56,5 +58,9 @@ tracing.workspace = true
 tracing-subscriber.workspace = true
 
 [dev-dependencies]
+aether-codec = { path = "../codec" }
+aether-proto.workspace = true
+ed25519-dalek.workspace = true
+prost.workspace = true
 sha2.workspace = true
 tempfile = "3"

@@ -28,8 +28,14 @@ fun interface WireStatsListener {
  */
 class WireFrameCodec(
     private val compressor: ZstdDictionaryCompressor,
-    private val stats: WireStatsListener? = null,
+    private val stats: WireStatsListener?,
+    private val compact: CompactRelayCodec,
+    private val compactEnabled: () -> Boolean,
 ) : RelayFrameCodec {
+    constructor(
+        compressor: ZstdDictionaryCompressor,
+        stats: WireStatsListener? = null,
+    ) : this(compressor, stats, CompactRelayCodec(), { false })
     /** Serializes [message] into one codec frame. */
     fun encode(message: MessageLite): ByteArray {
         val raw = message.toByteArray()
@@ -49,12 +55,37 @@ class WireFrameCodec(
         return raw
     }
 
-    override fun encodeClient(frame: ClientFrame): ByteArray = encode(frame)
+    override fun encodeClient(frame: ClientFrame): ByteArray {
+        if (compactEnabled()) {
+            val encoded = compact.encodeClient(frame)
+            if (encoded != null) {
+                stats?.onFrame(outbound = true, rawBytes = frame.serializedSize, wireBytes = encoded.size)
+                return encoded
+            }
+        }
+        return encode(frame)
+    }
 
-    override fun decodeServer(frame: ByteArray): ServerFrame = parse(frame, ServerFrame::parseFrom)
+    override fun decodeServer(frame: ByteArray): ServerFrame {
+        if (frame.isNotEmpty() && frame[0] == FrameHeader.HEADER_COMPACT_V1) {
+            val parsed = compact.decodeServer(frame) ?: throw TransportException("malformed compact server frame")
+            stats?.onFrame(outbound = false, rawBytes = parsed.serializedSize, wireBytes = frame.size)
+            return parsed
+        }
+        return parse(frame, ServerFrame::parseFrom)
+    }
+
+    override fun resetSession() {
+        compact.reset()
+    }
 
     /** Server-side decoding of client frames (in-process gateways, tests, local mesh peers). */
-    fun decodeClient(frame: ByteArray): ClientFrame = parse(frame, ClientFrame::parseFrom)
+    fun decodeClient(frame: ByteArray): ClientFrame {
+        if (frame.isNotEmpty() && frame[0] == FrameHeader.HEADER_COMPACT_V1) {
+            return compact.decodeClient(frame) ?: throw TransportException("malformed compact client frame")
+        }
+        return parse(frame, ClientFrame::parseFrom)
+    }
 
     private inline fun <T> parse(frame: ByteArray, parser: (ByteArray) -> T): T = try {
         parser(decodePayload(frame))

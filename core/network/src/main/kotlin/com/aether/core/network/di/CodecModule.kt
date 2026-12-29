@@ -2,10 +2,13 @@ package com.aether.core.network.di
 
 import android.content.Context
 import com.aether.core.network.codec.AssetZstdDictionarySource
+import com.aether.core.network.codec.CompactRelayCodec
 import com.aether.core.network.codec.WireFrameCodec
 import com.aether.core.network.codec.WireStatsListener
 import com.aether.core.network.codec.ZstdDictionaryCompressor
 import com.aether.core.network.codec.ZstdDictionarySource
+import com.aether.core.network.nqe.NetworkQualityEstimator
+import com.aether.core.network.stealth.BridgePool
 import dagger.BindsOptionalOf
 import dagger.Module
 import dagger.Provides
@@ -39,6 +42,15 @@ object CodecModule {
 
     @Provides
     @Singleton
-    fun provideWireFrameCodec(compressor: ZstdDictionaryCompressor, stats: Optional<WireStatsListener>): WireFrameCodec =
-        WireFrameCodec(compressor, stats.orElse(null))
+    fun provideWireFrameCodec(
+        compressor: ZstdDictionaryCompressor,
+        stats: Optional<WireStatsListener>,
+        bridgePool: BridgePool,
+        estimator: NetworkQualityEstimator,
+    ): WireFrameCodec = WireFrameCodec(
+        compressor = compressor,
+        stats = stats.orElse(null),
+        compact = CompactRelayCodec(),
+        compactEnabled = { bridgePool.stealthEnabled || estimator.scarce() },
+    )
 }

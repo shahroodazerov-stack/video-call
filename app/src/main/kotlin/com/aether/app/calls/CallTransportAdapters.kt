@@ -168,8 +168,11 @@ class RoomGroupCallDirectory @Inject constructor(
     }
 }
 
-/** "Protect IP address in calls" (Privacy dashboard) → relay-only ICE for 1:1, group and push-to-talk calls. */
+/** "Protect IP address in calls" (Privacy dashboard) or Stealth Mode → relay-only ICE for 1:1, group and push-to-talk calls. */
 @Singleton
-class PreferenceCallPrivacyPolicy @Inject constructor(private val privacy: PrivacyPreferencesRepository) : CallPrivacyPolicy {
-    override suspend fun relayOnly(): Boolean = privacy.protectIpAddressInCalls.first()
+class PreferenceCallPrivacyPolicy @Inject constructor(
+    private val privacy: PrivacyPreferencesRepository,
+    private val bridgePool: com.aether.core.network.stealth.BridgePool,
+) : CallPrivacyPolicy {
+    override suspend fun relayOnly(): Boolean = bridgePool.forceRelayCalls || privacy.protectIpAddressInCalls.first()
 }

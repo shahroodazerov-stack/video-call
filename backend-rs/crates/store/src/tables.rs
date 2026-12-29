@@ -89,10 +89,11 @@ pub(crate) enum T {
     CallLinks,
     CallLinksByUser,
     HistoryUsage,
+    DeliveryKeys,
 }
 
 /// Number of tables.
-pub(crate) const COUNT: usize = T::HistoryUsage as usize + 1;
+pub(crate) const COUNT: usize = T::DeliveryKeys as usize + 1;
 
 /// Definitions, in [`T`] order.
 pub(crate) const DEFS: [Def; COUNT] = [
@@ -135,6 +136,7 @@ pub(crate) const DEFS: [Def; COUNT] = [
     TableDefinition::new("call_links"),
     TableDefinition::new("call_links_by_user"),
     TableDefinition::new("history_usage"),
+    TableDefinition::new("delivery_keys"),
 ];
 
 /// The definition of `t`.

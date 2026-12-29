@@ -115,6 +115,7 @@ sealed interface AetherDestination {
     @Serializable data object Accessibility : AetherDestination
     @Serializable data object Diagnostics : AetherDestination
     @Serializable data object NetworkLab : AetherDestination
+    @Serializable data object StealthBridges : AetherDestination
 
     /**
      * Reports (and blocks) [userId]. With [messageId] that message goes with the report, with only [chatId] their last

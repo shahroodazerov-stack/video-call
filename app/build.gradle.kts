@@ -135,6 +135,10 @@ android {
         // Verified App Links (Phase 179) live on the WebAuthn relying-party domain, which already serves assetlinks.json.
         manifestPlaceholders["appLinkHost"] = providers.gradleProperty("aether.rpId").get()
         buildConfigField("String", "AETHER_GIF_PROXY_URL", "\"${providers.gradleProperty("aether.gifProxyUrl").getOrElse("")}\"")
+        val stealthBridges = releaseSetting("aether.stealthBridges", "AETHER_STEALTH_BRIDGES")
+            .replace("\\", "\\\\")
+            .replace("\"", "\\\"")
+        buildConfigField("String", "AETHER_STEALTH_BRIDGES", "\"$stealthBridges\"")
         // Set with -Paether.privacyPolicyUrl or AETHER_PRIVACY_POLICY_URL; Google Play requires the link inside the app.
         releaseSetting("aether.privacyPolicyUrl", "AETHER_PRIVACY_POLICY_URL")
             .takeIf { it.isNotEmpty() }

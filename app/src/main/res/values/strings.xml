@@ -78,4 +78,7 @@
     <string name="notification_mark_read">Mark as read</string>
     <string name="app_lock_title">Aether is locked</string>
     <string name="app_lock_unlock">Unlock</string>
+    <string name="stealth_keepalive_channel_name">Stealth connection</string>
+    <string name="stealth_keepalive_title">Stealth relay active</string>
+    <string name="stealth_keepalive_body">Keeping an encrypted bridge open without push services.</string>
 </resources>

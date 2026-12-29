@@ -91,4 +91,7 @@
     <string name="notification_mark_read">وضع علامة كمقروءة</string>
     <string name="app_lock_title">Aether مقفل</string>
     <string name="app_lock_unlock">فتح القفل</string>
+    <string name="stealth_keepalive_channel_name">الاتصال المتخفي</string>
+    <string name="stealth_keepalive_title">الترحيل المتخفي نشط</string>
+    <string name="stealth_keepalive_body">الحفاظ على جسر مشفّر مفتوح بدون خدمات الدفع.</string>
 </resources>

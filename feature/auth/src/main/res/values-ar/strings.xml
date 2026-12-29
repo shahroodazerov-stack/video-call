@@ -21,6 +21,8 @@
     <string name="auth_or">أو</string>
     <string name="auth_passkey_create">إنشاء حساب بمفتاح مرور</string>
     <string name="auth_passkey_recover">تسجيل الدخول بمفتاح مرور موجود</string>
+    <string name="auth_anonymous_create">المتابعة بدون رقم هاتف</string>
+    <string name="auth_stealth_bridges">التخفي والجسور</string>
     <string name="auth_country_search">البحث عن بلد</string>
     <string name="auth_country_close">إغلاق</string>
     <string name="auth_country_empty">لا يوجد بلد يطابق «%1$s»</string>

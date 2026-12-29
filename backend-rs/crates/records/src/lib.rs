@@ -1,8 +1,10 @@
 //! Ordered bytes on one dedicated QUIC connection. Only one coded record in
 //! each direction can be outstanding. An ACK releases transport credit only.
 //! No plaintext, keys, or identities are retained across connections.
+mod gf256;
+
 use bytes::{Buf, BufMut, Bytes, BytesMut};
-use reed_solomon_erasure::galois_8::ReedSolomon;
+use gf256::ReedSolomon;
 use std::{io, time::Duration};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt, DuplexStream},

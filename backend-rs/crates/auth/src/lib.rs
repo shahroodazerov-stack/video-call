@@ -23,7 +23,7 @@ use std::sync::{Arc, OnceLock, RwLock};
 use std::time::Duration;
 
 pub use error::Error;
-pub use handlers::{routes, wire_bundle};
+pub use handlers::{ANONYMOUS_POW_DIFFICULTY_BITS, routes, solve_anonymous_pow, verify_anonymous_pow, wire_bundle};
 
 /// A boxed, sendable future.
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;

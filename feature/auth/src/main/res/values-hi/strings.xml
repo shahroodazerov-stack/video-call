@@ -21,6 +21,8 @@
     <string name="auth_or">या</string>
     <string name="auth_passkey_create">पासकी से खाता बनाएँ</string>
     <string name="auth_passkey_recover">मौजूदा पासकी से साइन इन करें</string>
+    <string name="auth_anonymous_create">फ़ोन नंबर के बिना जारी रखें</string>
+    <string name="auth_stealth_bridges">स्टेल्थ और ब्रिज</string>
     <string name="auth_country_search">देश खोजें</string>
     <string name="auth_country_close">बंद करें</string>
     <string name="auth_country_empty">“%1$s” से कोई देश मेल नहीं खाता</string>

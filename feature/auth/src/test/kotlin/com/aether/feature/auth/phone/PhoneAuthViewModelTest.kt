@@ -247,4 +247,18 @@ class PhoneAuthViewModelTest {
         assertEquals(AuthExit.ProfileSetup, vm.exit.first())
         assertEquals(listOf("enroll"), repository.passkeyCalls)
     }
+
+    @Test
+    fun anonymousAccountExitsToProfileSetupAndMapsErrors() = test {
+        val vm = viewModel()
+        repository.anonymousFailure = IOException("blackout")
+        vm.createAnonymousAccount()
+        assertEquals(AuthError.Network, vm.state.value.error)
+        assertFalse(vm.state.value.busy)
+
+        repository.anonymousFailure = null
+        vm.createAnonymousAccount()
+        assertEquals(AuthExit.ProfileSetup, vm.exit.first())
+        assertEquals(2, repository.anonymousCalls)
+    }
 }

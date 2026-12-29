@@ -29,11 +29,16 @@ class AetherTransportSocket(
     private val deferLargeHandshake: Boolean = false,
     private val startupProbe: FrameConnector? = null,
     private val startupStalled: suspend (Long) -> Boolean = { false },
+    private val stealthConnector: FrameConnector? = null,
+    private val useStealth: () -> Boolean = { false },
 ) {
     private val lock = Any()
     private val primaryBrokenUntil = HashMap<Long, Long>()
 
     suspend fun connect(bearerToken: String, networkId: Long = 0, scarce: Boolean = false): FrameConnection = supervisorScope {
+        if (stealthConnector != null && useStealth()) {
+            return@supervisorScope stealthConnector.connect(bearerToken)
+        }
         val quic = primary
         val tls = if (scarce) slowFallback else fallback
         if (quic == null || primaryPenalized(networkId)) return@supervisorScope tls.connect(bearerToken)

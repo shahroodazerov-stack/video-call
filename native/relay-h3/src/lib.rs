@@ -1,6 +1,7 @@
-//! Optional Android HTTP/3 relay. No protocol framing or credentials are persisted.
+//! Optional Android HTTP/3 and stealth TCP/443 relay. No protocol framing or credentials are persisted.
 #[cfg(feature = "records")]
 mod records;
+pub mod stealth;
 #[cfg(feature = "native-ws")]
 mod ws;
 use bytes::{Buf, Bytes};

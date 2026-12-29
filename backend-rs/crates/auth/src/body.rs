@@ -70,6 +70,12 @@ with_registration!(PasskeyLoginFinish {
 });
 with_registration!(DeviceAdd {});
 with_registration!(DeviceLink { code: B64 });
+with_registration!(AnonymousRegister {
+    challenge: B64,
+    pow_nonce: u64,
+    username: Option<String>,
+    delivery_key: B64,
+});
 
 #[derive(Deserialize, Default)]
 #[serde(deny_unknown_fields, default)]

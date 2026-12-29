@@ -75,4 +75,7 @@
     <string name="notification_mark_read">पढ़ा हुआ चिह्नित करें</string>
     <string name="app_lock_title">Aether लॉक है</string>
     <string name="app_lock_unlock">अनलॉक करें</string>
+    <string name="stealth_keepalive_channel_name">स्टेल्थ कनेक्शन</string>
+    <string name="stealth_keepalive_title">स्टेल्थ रिले सक्रिय</string>
+    <string name="stealth_keepalive_body">पुश सेवाओं के बिना एन्क्रिप्टेड ब्रिज खुला रखा जा रहा है।</string>
 </resources>

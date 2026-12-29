@@ -2,6 +2,7 @@ package com.aether.app.startup
 
 import android.content.Context
 import androidx.work.WorkManager
+import com.aether.app.net.StealthKeepaliveService
 import com.aether.app.platform.PlatformSurfaces
 import com.aether.core.common.dispatchers.AetherDispatchers
 import com.aether.core.common.log.SafeLogger
@@ -10,6 +11,7 @@ import com.aether.core.crypto.identity.IdentityStore
 import com.aether.core.crypto.prekey.PreKeyReplenishWorker
 import com.aether.core.database.dao.ChatDao
 import com.aether.core.database.prefs.NotificationPreferencesRepository
+import com.aether.core.database.prefs.StealthPreferencesRepository
 import com.aether.core.media.autodownload.IncomingMediaWatcher
 import com.aether.core.media.cache.MediaCacheManager
 import com.aether.core.network.heartbeat.AndroidDozeMonitor
@@ -21,6 +23,7 @@ import com.aether.core.network.relay.AppVisibility
 import com.aether.core.network.relay.RelayClient
 import com.aether.core.network.scheduler.CallActivity
 import com.aether.core.network.scheduler.PriorityFrameScheduler
+import com.aether.core.network.stealth.BridgePool
 import com.aether.core.sync.account.AccountManager
 import com.aether.core.sync.account.AccountState
 import com.aether.core.sync.chat.IdentityChangePolicy
@@ -57,6 +60,7 @@ import kotlinx.coroutines.launch
  * device is registered and is torn down on sign-out (the per-session scope is cancelled by `collectLatest`).
  */
 @Singleton
+@Suppress("LongParameterList")
 class AppRuntime @Inject constructor(
     @ApplicationContext private val context: Context,
     private val dispatchers: AetherDispatchers,
@@ -80,6 +84,8 @@ class AppRuntime @Inject constructor(
     private val workScheduler: Lazy<SyncWorkScheduler>,
     private val channels: NotificationChannelManager,
     private val notificationPreferences: NotificationPreferencesRepository,
+    private val stealthPreferences: StealthPreferencesRepository,
+    private val bridgePool: BridgePool,
     private val chats: ChatDao,
     private val platformSurfaces: Lazy<PlatformSurfaces>,
     private val transparency: Lazy<KeyTransparencyMonitor>,
@@ -95,11 +101,13 @@ class AppRuntime @Inject constructor(
         connectivity.start()
         doze.start()
         estimator.start(scope)
+        scope.launch(dispatchers.io) { keepStealthPreferencesInSync() }
+        scope.launch(dispatchers.io) { keepStealthKeepaliveInSync() }
         // A registered session already measures relay replies and idle pongs. A separate
         // health check would open another TLS connection during cold start and recovery.
         // Calls also need path observations while the relay migrates to a new network.
         val probeAllowed = combine(visibility.foreground, accounts.state, callActivity.active) { visible, account, calling ->
-            visible && (calling || account is AccountState.Unregistered)
+            visible && !bridgePool.stealthEnabled && (calling || account is AccountState.Unregistered)
         }
         ActiveRttProber(estimator, rttProbe, clock).start(scope, probeAllowed)
         bandwidth.start(scope)
@@ -110,6 +118,31 @@ class AppRuntime @Inject constructor(
                 .map { it is AccountState.Registered }
                 .distinctUntilChanged()
                 .collectLatest { registered -> if (registered) runRegisteredSession() }
+        }
+    }
+
+    private suspend fun keepStealthPreferencesInSync() {
+        stealthPreferences.preferences.collect { prefs ->
+            bridgePool.setIranBlackoutMode(prefs.iranBlackoutMode)
+            bridgePool.setStealthEnabled(prefs.stealthEnabled || prefs.iranBlackoutMode)
+            bridgePool.setForegroundKeepalive(prefs.foregroundKeepalive || prefs.iranBlackoutMode)
+            bridgePool.setUnauthenticatedSealedSender(prefs.unauthenticatedSealedSender)
+            prefs.bridgeUris.forEach { uri ->
+                runCatching { bridgePool.importBridgeUri(uri) }
+            }
+        }
+    }
+
+    private suspend fun keepStealthKeepaliveInSync() {
+        val registeredFlow = accounts.state.map { it is AccountState.Registered }.distinctUntilChanged()
+        combine(stealthPreferences.preferences, registeredFlow) { prefs, registered ->
+            registered && (prefs.foregroundKeepalive || prefs.iranBlackoutMode)
+        }.distinctUntilChanged().collect { shouldKeepAlive ->
+            if (shouldKeepAlive) {
+                StealthKeepaliveService.start(context)
+            } else {
+                StealthKeepaliveService.stop(context)
+            }
         }
     }
 

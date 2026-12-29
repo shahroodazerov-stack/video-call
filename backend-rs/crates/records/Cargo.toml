@@ -13,5 +13,4 @@ workspace = true
 [dependencies]
 bytes.workspace = true
 quinn.workspace = true
-reed-solomon-erasure = { version = "6", default-features = false }
 tokio.workspace = true

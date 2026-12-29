@@ -19,6 +19,10 @@ data class NetworkConfig(
     val linkPreviewProxyUrl: String? = null,
     /** Explicit deployment opt-in. The platform can negotiate HTTP/2 even with a QUIC hint. */
     val platformRelay: Boolean = false,
+    /** Pre-seeded signed `aether-bridge://v1/...` URIs for censorship-resistant Stealth Mode. */
+    val stealthBridges: List<String> = emptyList(),
+    /** Whether Stealth Mode starts enabled before user preferences override it. */
+    val stealthEnabledByDefault: Boolean = false,
 ) {
     init {
         require(apiBaseUrl.startsWith("https://")) { "the gateway is only reachable over TLS" }

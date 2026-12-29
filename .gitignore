@@ -21,6 +21,7 @@ keystore.properties
 # Backend
 backend/bin/
 backend/.env
+native/relay-h3/target/
 *.test
 coverage.out
 # OS / misc

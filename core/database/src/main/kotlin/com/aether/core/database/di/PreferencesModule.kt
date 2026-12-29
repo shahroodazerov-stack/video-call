@@ -17,6 +17,8 @@ import com.aether.core.database.prefs.PrivacyPreferences
 import com.aether.core.database.prefs.PrivacyPreferencesRepository
 import com.aether.core.database.prefs.SecurityPreferences
 import com.aether.core.database.prefs.SecurityPreferencesRepository
+import com.aether.core.database.prefs.StealthPreferences
+import com.aether.core.database.prefs.StealthPreferencesRepository
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -158,6 +160,23 @@ object PreferencesModule {
             defaultValue = AccessibilityPreferencesRepository.DEFAULT,
             scope = scope,
             tag = AccessibilityPreferencesRepository.TAG,
+        ),
+    )
+
+    @Provides
+    @Singleton
+    fun provideStealthPreferences(
+        @ApplicationContext context: Context,
+        @PreferencesScope scope: CoroutineScope,
+    ): StealthPreferencesRepository = StealthPreferencesRepository(
+        JsonPreferencesStore.create(
+            context = context,
+            fileName = StealthPreferencesRepository.FILE_NAME,
+            serializer = StealthPreferences.serializer(),
+            defaultValue = StealthPreferencesRepository.DEFAULT,
+            scope = scope,
+            tag = StealthPreferencesRepository.TAG,
+            sanitize = StealthPreferencesRepository.sanitize,
         ),
     )
 }

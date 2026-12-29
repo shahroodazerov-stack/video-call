@@ -1,0 +1,804 @@
+//! Stealth edge bridge (`AETHER_ROLE=bridge`) and origin stealth listener (`AETHER_STEALTH_LISTEN`).
+//!
+//! Responsibilities:
+//! * Accepts REALITY-style TLS 1.3 connections on port 443 and transparently splices any
+//!   unauthorized connection, active probe, scanner, or replayed ClientHello straight to the
+//!   real `cover_origin` website.
+//! * Accepts CDN-fronted HTTP/1.1 WebSockets behind Cloudflare/ArvanCloud/Fastly reverse proxies,
+//!   serving a generic 404 HTML decoy to probes.
+//! * Maintains a blackout-resumable session store (`ResumableStore`, 15 min TTL, 64 KiB buffer)
+//!   so clients reconnect after 15 s or 300 s Iran blackouts and resume mid-stream without
+//!   losing or duplicating frames.
+//! * Supports 2-hop NIN chaining (`Domestic Iran Bridge -> Foreign Bridge -> Hidden Origin`)
+//!   as well as direct multiplexed dispatch into the origin gateway `Handler` (relay stream,
+//!   unauthenticated sealed sender `POST /v1/messages/sealed`, REST/media HTTP, and TCP TURN).
+
+use crate::net::Handler;
+use aether_core::http::{DelayedRelayHandshake, RemoteAddr, boxed};
+use aether_stealth::cdn::{CdnServerConfig, cdn_server_accept};
+use aether_stealth::mux::{MuxFrame, MuxKind, ResumeBuffer, TunneledHttpRequest, TunneledHttpResponse};
+use aether_stealth::reality::{
+    AcceptOutcome, RealityClientConfig, RealityServerConfig, StealthRecordStream, client_handshake, now_unix_s,
+    server_accept, splice_to_cover,
+};
+use aether_stealth::tune_slow_tcp;
+use bytes::{Bytes, BytesMut};
+use http_body::Frame;
+use http_body_util::BodyExt;
+use std::collections::HashMap;
+use std::convert::Infallible;
+use std::io;
+use std::net::SocketAddr;
+use std::pin::Pin;
+use std::sync::{Arc, Mutex};
+use std::task::{Context, Poll};
+use std::time::{Duration, Instant};
+use tokio::io::{AsyncRead, AsyncWrite};
+use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::{Semaphore, mpsc, watch};
+
+const MAX_RESUME_AGE: Duration = Duration::from_secs(15 * 60);
+const MAX_RESUMABLE_SESSIONS: usize = 16_384;
+const COVER_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+const UPSTREAM_TIMEOUT: Duration = Duration::from_secs(30);
+const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(120);
+
+/// Upstream target for a standalone edge bridge (`AETHER_ROLE=bridge`).
+#[derive(Clone)]
+pub struct BridgeHopTarget {
+    /// Upstream `host:port` (either the next foreign bridge or the hidden origin's stealth port).
+    pub addr: String,
+    pub client_cfg: RealityClientConfig,
+}
+
+/// Configuration for a stealth listener (edge bridge or co-located gateway listener).
+#[derive(Clone)]
+pub struct StealthListenerConfig {
+    pub reality: RealityServerConfig,
+    /// Optional CDN WebSocket cover path (e.g. `/api/v2/events`) accepted on plain HTTP behind a CDN.
+    pub cdn_path: Option<String>,
+    pub max_connections: usize,
+    pub per_network: Arc<crate::peers::PeerLimit>,
+}
+
+/// Live relay channel parked across a blackout TCP disconnect so a returning client can resume.
+struct ParkedRelay {
+    to_gateway: mpsc::Sender<Bytes>,
+    from_gateway: mpsc::Receiver<Bytes>,
+    resume: ResumeBuffer,
+    parked_at: Instant,
+}
+
+/// Bounded map of paused relay sessions awaiting client blackout reconnection.
+#[derive(Default)]
+pub struct ResumableStore {
+    sessions: Mutex<HashMap<[u8; 16], ParkedRelay>>,
+}
+
+impl ResumableStore {
+    pub fn new() -> Arc<Self> {
+        Arc::new(Self::default())
+    }
+
+    fn park(&self, session_id: [u8; 16], state: ParkedRelay) {
+        let Ok(mut map) = self.sessions.lock() else {
+            return;
+        };
+        let now = Instant::now();
+        map.retain(|_, v| now.duration_since(v.parked_at) < MAX_RESUME_AGE);
+        if map.len() >= MAX_RESUMABLE_SESSIONS
+            && let Some(oldest) = map.iter().min_by_key(|(_, v)| v.parked_at).map(|(k, _)| *k)
+        {
+            map.remove(&oldest);
+        }
+        map.insert(session_id, state);
+    }
+
+    fn take(&self, session_id: &[u8; 16]) -> Option<ParkedRelay> {
+        let Ok(mut map) = self.sessions.lock() else {
+            return None;
+        };
+        let now = Instant::now();
+        let entry = map.remove(session_id)?;
+        if now.duration_since(entry.parked_at) < MAX_RESUME_AGE { Some(entry) } else { None }
+    }
+}
+
+struct StreamBody(mpsc::Receiver<Bytes>);
+
+impl http_body::Body for StreamBody {
+    type Data = Bytes;
+    type Error = Infallible;
+
+    fn poll_frame(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Result<Frame<Bytes>, Infallible>>> {
+        self.0.poll_recv(cx).map(|b| b.map(|bytes| Ok(Frame::data(bytes))))
+    }
+}
+
+/// Serves stealth REALITY + CDN connections directly into an origin gateway `Handler`.
+pub async fn serve_gateway_stealth<H: Handler>(
+    listener: TcpListener,
+    cfg: StealthListenerConfig,
+    handler: Arc<H>,
+    mut shutdown: watch::Receiver<bool>,
+) {
+    let permits = Arc::new(Semaphore::new(cfg.max_connections));
+    let resumable = ResumableStore::new();
+    let cfg = Arc::new(cfg);
+
+    loop {
+        let permit = tokio::select! {
+            p = permits.clone().acquire_owned() => match p { Ok(p) => p, Err(_) => break },
+            _ = shutdown.changed() => break,
+        };
+        let (tcp, peer) = tokio::select! {
+            r = listener.accept() => match r {
+                Ok(v) => v,
+                Err(_) => {
+                    tokio::time::sleep(Duration::from_millis(20)).await;
+                    continue;
+                }
+            },
+            _ = shutdown.changed() => break,
+        };
+        let Some(slot) = cfg.per_network.admit(peer.ip()) else {
+            continue;
+        };
+        tune_slow_tcp(&tcp, false);
+        let cfg = cfg.clone();
+        let handler = handler.clone();
+        let resumable = resumable.clone();
+        let mut stop = shutdown.clone();
+        tokio::spawn(async move {
+            let _permit = permit;
+            let _slot = slot;
+            tokio::select! {
+                _ = handle_gateway_conn(tcp, peer, &cfg, &*handler, &resumable) => {},
+                _ = stop.changed() => {},
+            }
+        });
+    }
+}
+
+/// Serves a standalone replaceable edge bridge (`AETHER_ROLE=bridge`) forwarding authenticated
+/// stealth tunnels to an upstream hidden origin stealth port or a second foreign bridge hop.
+pub async fn serve_edge_bridge(
+    listener: TcpListener,
+    cfg: StealthListenerConfig,
+    upstream: BridgeHopTarget,
+    mut shutdown: watch::Receiver<bool>,
+) {
+    let permits = Arc::new(Semaphore::new(cfg.max_connections));
+    let cfg = Arc::new(cfg);
+    let upstream = Arc::new(upstream);
+
+    loop {
+        let permit = tokio::select! {
+            p = permits.clone().acquire_owned() => match p { Ok(p) => p, Err(_) => break },
+            _ = shutdown.changed() => break,
+        };
+        let (tcp, peer) = tokio::select! {
+            r = listener.accept() => match r {
+                Ok(v) => v,
+                Err(_) => {
+                    tokio::time::sleep(Duration::from_millis(20)).await;
+                    continue;
+                }
+            },
+            _ = shutdown.changed() => break,
+        };
+        let Some(slot) = cfg.per_network.admit(peer.ip()) else {
+            continue;
+        };
+        tune_slow_tcp(&tcp, false);
+        let cfg = cfg.clone();
+        let upstream = upstream.clone();
+        let mut stop = shutdown.clone();
+        tokio::spawn(async move {
+            let _permit = permit;
+            let _slot = slot;
+            tokio::select! {
+                _ = handle_bridge_hop_conn(tcp, &cfg, &upstream) => {},
+                _ = stop.changed() => {},
+            }
+        });
+    }
+}
+
+/// Detects TLS ClientHello vs CDN-fronted HTTP WebSocket on a single port, authenticates
+/// the client or transparently splices probes, and forwards frames to the next stealth hop.
+async fn handle_bridge_hop_conn(tcp: TcpStream, cfg: &StealthListenerConfig, upstream: &BridgeHopTarget) {
+    let mut peek = [0u8; 4];
+    let n = match tokio::time::timeout(HANDSHAKE_TIMEOUT, tcp.peek(&mut peek)).await {
+        Ok(Ok(n)) if n > 0 => n,
+        _ => return,
+    };
+    let now = now_unix_s();
+    if peek[0] != 0x16 && n >= 4 && &peek == b"GET " && cfg.cdn_path.is_some() {
+        let cdn_cfg =
+            CdnServerConfig { expected_path: cfg.cdn_path.clone().unwrap_or_default(), inner: cfg.reality.clone() };
+        if let Ok(Ok(Some(client_stream))) =
+            tokio::time::timeout(HANDSHAKE_TIMEOUT, cdn_server_accept(tcp, &cdn_cfg, now)).await
+        {
+            let _ = forward_stream_to_hop(client_stream, upstream).await;
+        }
+        return;
+    }
+
+    match tokio::time::timeout(HANDSHAKE_TIMEOUT, server_accept(tcp, &cfg.reality, now, None)).await {
+        Ok(Ok(AcceptOutcome::Authenticated { stream, .. })) => {
+            let _ = forward_stream_to_hop(*stream, upstream).await;
+        }
+        Ok(Ok(AcceptOutcome::Probe { stream, initial_bytes })) => {
+            let _ = splice_to_cover(stream, &initial_bytes, &cfg.reality.cover_origin, COVER_CONNECT_TIMEOUT).await;
+        }
+        _ => {}
+    }
+}
+
+/// Opens a fresh encrypted REALITY TLS 1.3 connection to the next hop (foreign bridge or
+/// hidden origin stealth listener) and pumps authenticated MuxFrames bidirectionally.
+async fn forward_stream_to_hop<S: AsyncRead + AsyncWrite + Unpin>(
+    mut downstream: StealthRecordStream<S>,
+    upstream: &BridgeHopTarget,
+) -> io::Result<()> {
+    let up_tcp = tokio::time::timeout(UPSTREAM_TIMEOUT, TcpStream::connect(&upstream.addr))
+        .await
+        .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, "upstream bridge timeout"))??;
+    let _ = up_tcp.set_nodelay(true);
+    let mut up_stream =
+        tokio::time::timeout(UPSTREAM_TIMEOUT, client_handshake(up_tcp, &upstream.client_cfg, now_unix_s()))
+            .await
+            .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, "upstream handshake timeout"))?
+            .map_err(|e| io::Error::other(e.to_string()))?;
+
+    loop {
+        tokio::select! {
+            r = downstream.recv_frame() => match r {
+                Ok(Some(frame)) => {
+                    up_stream.send_frame(&frame).await.map_err(|e| io::Error::other(e.to_string()))?;
+                }
+                Ok(None) => return Ok(()),
+                Err(e) => return Err(io::Error::other(e.to_string())),
+            },
+            r = up_stream.recv_frame() => match r {
+                Ok(Some(frame)) => {
+                    downstream.send_frame(&frame).await.map_err(|e| io::Error::other(e.to_string()))?;
+                }
+                Ok(None) => return Ok(()),
+                Err(e) => return Err(io::Error::other(e.to_string())),
+            },
+        }
+    }
+}
+
+async fn handle_gateway_conn<H: Handler>(
+    tcp: TcpStream,
+    peer: SocketAddr,
+    cfg: &StealthListenerConfig,
+    handler: &H,
+    resumable: &ResumableStore,
+) {
+    let mut peek = [0u8; 4];
+    let n = match tokio::time::timeout(HANDSHAKE_TIMEOUT, tcp.peek(&mut peek)).await {
+        Ok(Ok(n)) if n > 0 => n,
+        _ => return,
+    };
+    let now = now_unix_s();
+    if peek[0] != 0x16 && n >= 4 && &peek == b"GET " && cfg.cdn_path.is_some() {
+        let cdn_cfg =
+            CdnServerConfig { expected_path: cfg.cdn_path.clone().unwrap_or_default(), inner: cfg.reality.clone() };
+        if let Ok(Ok(Some(stream))) =
+            tokio::time::timeout(HANDSHAKE_TIMEOUT, cdn_server_accept(tcp, &cdn_cfg, now)).await
+        {
+            let _ = serve_mux_session(stream, peer, handler, resumable).await;
+        }
+        return;
+    }
+
+    match tokio::time::timeout(HANDSHAKE_TIMEOUT, server_accept(tcp, &cfg.reality, now, None)).await {
+        Ok(Ok(AcceptOutcome::Authenticated { stream, .. })) => {
+            let _ = serve_mux_session(*stream, peer, handler, resumable).await;
+        }
+        Ok(Ok(AcceptOutcome::Probe { stream, initial_bytes })) => {
+            let _ = splice_to_cover(stream, &initial_bytes, &cfg.reality.cover_origin, COVER_CONNECT_TIMEOUT).await;
+        }
+        _ => {}
+    }
+}
+
+/// Runs the multiplexed, blackout-resumable gateway session over an authenticated stealth stream.
+pub async fn serve_mux_session<S: AsyncRead + AsyncWrite + Unpin, H: Handler>(
+    mut stream: StealthRecordStream<S>,
+    peer: SocketAddr,
+    handler: &H,
+    resumable: &ResumableStore,
+) -> io::Result<()> {
+    let mut session_id = stream.session_id;
+    let mut relay_tx: Option<mpsc::Sender<Bytes>> = None;
+    let mut relay_rx: Option<mpsc::Receiver<Bytes>> = None;
+    let mut resume = ResumeBuffer::new();
+
+    let result = loop {
+        if let Some(rx) = relay_rx.as_mut() {
+            tokio::select! {
+                inbound = stream.recv_frame() => {
+                    let Some(raw) = (match inbound {
+                        Ok(v) => v,
+                        Err(e) => break Err(io::Error::other(e.to_string())),
+                    }) else {
+                        break Ok(());
+                    };
+                    if let Err(e) = dispatch_mux_frame(
+                        raw,
+                        &mut stream,
+                        peer,
+                        handler,
+                        resumable,
+                        &mut session_id,
+                        &mut relay_tx,
+                        &mut relay_rx,
+                        &mut resume,
+                    ).await {
+                        break Err(e);
+                    }
+                }
+                outbound = rx.recv() => {
+                    let Some(frame_bytes) = outbound else {
+                        relay_rx = None;
+                        relay_tx = None;
+                        continue;
+                    };
+                    let (seq, ack) = resume.record_outbound(frame_bytes.clone());
+                    let mux = MuxFrame {
+                        kind: MuxKind::RelayData,
+                        seq,
+                        ack,
+                        payload: frame_bytes,
+                    };
+                    if let Err(e) = send_mux(&mut stream, &mux).await {
+                        break Err(e);
+                    }
+                }
+            }
+        } else {
+            let raw = match stream.recv_frame().await {
+                Ok(Some(v)) => v,
+                Ok(None) => break Ok(()),
+                Err(e) => break Err(io::Error::other(e.to_string())),
+            };
+            if let Err(e) = dispatch_mux_frame(
+                raw,
+                &mut stream,
+                peer,
+                handler,
+                resumable,
+                &mut session_id,
+                &mut relay_tx,
+                &mut relay_rx,
+                &mut resume,
+            )
+            .await
+            {
+                break Err(e);
+            }
+        }
+    };
+
+    // Park live relay channels on disconnect so a blackout-affected phone can resume mid-stream.
+    if let (Some(to_gateway), Some(from_gateway)) = (relay_tx, relay_rx) {
+        resumable.park(session_id, ParkedRelay { to_gateway, from_gateway, resume, parked_at: Instant::now() });
+    }
+    result
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn dispatch_mux_frame<S: AsyncRead + AsyncWrite + Unpin, H: Handler>(
+    raw: Bytes,
+    stream: &mut StealthRecordStream<S>,
+    peer: SocketAddr,
+    handler: &H,
+    resumable: &ResumableStore,
+    session_id: &mut [u8; 16],
+    relay_tx: &mut Option<mpsc::Sender<Bytes>>,
+    relay_rx: &mut Option<mpsc::Receiver<Bytes>>,
+    resume: &mut ResumeBuffer,
+) -> io::Result<()> {
+    let mux = MuxFrame::decode(raw)?;
+    if mux.ack > 0 {
+        resume.acknowledge(mux.ack);
+    }
+    match mux.kind {
+        MuxKind::ResumeReq => {
+            let (old_id, client_last_rx) = mux.parse_resume_req()?;
+            if let Some(mut parked) = resumable.take(&old_id)
+                && parked.resume.can_resume_from(client_last_rx)
+            {
+                parked.resume.acknowledge(client_last_rx);
+                let replay = parked.resume.replay_after(client_last_rx);
+                let server_last_rx = parked.resume.last_rx_seq();
+                *session_id = old_id;
+                *relay_tx = Some(parked.to_gateway);
+                *relay_rx = Some(parked.from_gateway);
+                *resume = parked.resume;
+                send_mux(stream, &MuxFrame::resume_resp(true, server_last_rx)).await?;
+                for (seq, payload) in replay {
+                    let f = MuxFrame { kind: MuxKind::RelayData, seq, ack: server_last_rx, payload };
+                    send_mux(stream, &f).await?;
+                }
+            } else {
+                send_mux(stream, &MuxFrame::resume_resp(false, 0)).await?;
+            }
+        }
+        MuxKind::RelayOpen => {
+            let bearer = http::HeaderValue::from_bytes(&mux.payload)
+                .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "bad bearer header"))?;
+            if !bearer.as_bytes().starts_with(b"Bearer ") {
+                send_status_resp(stream, MuxKind::RelayOpenResp, 401).await?;
+                return Ok(());
+            }
+            let (in_tx, in_rx) = mpsc::channel::<Bytes>(16);
+            let mut req = http::Request::post("/v1/relay/stream")
+                .header(http::header::CONTENT_TYPE, "application/vnd.aether.frames")
+                .header(http::header::AUTHORIZATION, bearer)
+                .body(boxed(StreamBody(in_rx)))
+                .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "relay req"))?;
+            req.extensions_mut().insert(RemoteAddr(peer));
+            req.extensions_mut().insert(DelayedRelayHandshake);
+            let resp = handler.handle(req).await;
+            let status = resp.status().as_u16();
+            if status == 200 {
+                let mut open_payload = BytesMut::with_capacity(18);
+                open_payload.extend_from_slice(&status.to_be_bytes());
+                open_payload.extend_from_slice(session_id);
+                send_mux(
+                    stream,
+                    &MuxFrame {
+                        kind: MuxKind::RelayOpenResp,
+                        seq: 0,
+                        ack: resume.last_rx_seq(),
+                        payload: open_payload.freeze(),
+                    },
+                )
+                .await?;
+            } else {
+                send_status_resp(stream, MuxKind::RelayOpenResp, status).await?;
+            }
+            if status == 200 {
+                let (out_tx, out_rx) = mpsc::channel::<Bytes>(64);
+                let mut body = resp.into_body();
+                tokio::spawn(async move {
+                    while let Some(Ok(frame)) = body.frame().await {
+                        if let Ok(data) = frame.into_data()
+                            && !data.is_empty()
+                            && out_tx.send(data).await.is_err()
+                        {
+                            break;
+                        }
+                    }
+                });
+                *relay_tx = Some(in_tx);
+                *relay_rx = Some(out_rx);
+            }
+        }
+        MuxKind::RelayData => {
+            if !resume.accept_inbound(mux.seq) {
+                // Duplicate frame from blackout replay: acknowledge silently, never re-deliver!
+                let ack_frame =
+                    MuxFrame { kind: MuxKind::Ack, seq: 0, ack: resume.last_rx_seq(), payload: Bytes::new() };
+                send_mux(stream, &ack_frame).await?;
+                return Ok(());
+            }
+            if let Some(tx) = relay_tx.as_ref()
+                && tx.send(mux.payload).await.is_err()
+            {
+                *relay_tx = None;
+                *relay_rx = None;
+            }
+        }
+        MuxKind::UnauthSealedReq => {
+            // Unauthenticated sealed-sender channel: ZERO Authorization header!
+            // Wire layout: [req_id: u16_be][access_key_len: u8][access_key][protobuf EncryptedMessage]
+            if mux.payload.len() < 4 {
+                return Err(io::Error::new(io::ErrorKind::InvalidData, "short sealed req"));
+            }
+            let req_id = u16::from_be_bytes([mux.payload[0], mux.payload[1]]);
+            let key_len = usize::from(mux.payload[2]);
+            if mux.payload.len() < 3 + key_len {
+                return Err(io::Error::new(io::ErrorKind::InvalidData, "short sealed key"));
+            }
+            let access_key_b64 =
+                base64::Engine::encode(&base64::engine::general_purpose::URL_SAFE_NO_PAD, &mux.payload[3..3 + key_len]);
+            let body = mux.payload.slice(3 + key_len..);
+            let mut req = http::Request::post("/v1/messages/sealed")
+                .header(http::header::CONTENT_TYPE, aether_core::http::PROTOBUF_CONTENT_TYPE)
+                .header("x-aether-delivery-key", access_key_b64)
+                .body(aether_core::http::full(body))
+                .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "sealed http req"))?;
+            req.extensions_mut().insert(RemoteAddr(peer));
+            let resp = handler.handle(req).await;
+            let status = resp.status().as_u16();
+            let mut payload = BytesMut::with_capacity(4);
+            payload.extend_from_slice(&req_id.to_be_bytes());
+            payload.extend_from_slice(&status.to_be_bytes());
+            let reply = MuxFrame {
+                kind: MuxKind::UnauthSealedResp,
+                seq: 0,
+                ack: resume.last_rx_seq(),
+                payload: payload.freeze(),
+            };
+            send_mux(stream, &reply).await?;
+        }
+        MuxKind::HttpReq => {
+            let treq = TunneledHttpRequest::decode(mux.payload)?;
+            let method = http::Method::from_bytes(treq.method.as_bytes())
+                .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "http method"))?;
+            let mut builder = http::Request::builder().method(method).uri(&treq.path);
+            for (k, v) in &treq.headers {
+                builder = builder.header(k.as_str(), v.as_str());
+            }
+            let mut req = builder
+                .body(aether_core::http::full(treq.body))
+                .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "http build"))?;
+            req.extensions_mut().insert(RemoteAddr(peer));
+            let resp = handler.handle(req).await;
+            let status = resp.status().as_u16();
+            let headers = resp
+                .headers()
+                .iter()
+                .filter_map(|(k, v)| v.to_str().ok().map(|s| (k.as_str().to_owned(), s.to_owned())))
+                .take(32)
+                .collect();
+            let body_bytes = resp.into_body().collect().await.map(|c| c.to_bytes()).unwrap_or_default();
+            let tresp = TunneledHttpResponse { req_id: treq.req_id, status, headers, body: body_bytes };
+            let encoded = tresp.encode()?;
+            let reply = MuxFrame { kind: MuxKind::HttpResp, seq: 0, ack: resume.last_rx_seq(), payload: encoded };
+            send_mux(stream, &reply).await?;
+        }
+        MuxKind::Ping => {
+            let pong = MuxFrame { kind: MuxKind::Pong, seq: 0, ack: resume.last_rx_seq(), payload: mux.payload };
+            send_mux(stream, &pong).await?;
+        }
+        MuxKind::Ack | MuxKind::Pong | MuxKind::TurnData => {}
+        MuxKind::RelayOpenResp | MuxKind::UnauthSealedResp | MuxKind::HttpResp | MuxKind::ResumeResp => {}
+    }
+    Ok(())
+}
+
+async fn send_mux<S: AsyncRead + AsyncWrite + Unpin>(
+    stream: &mut StealthRecordStream<S>,
+    frame: &MuxFrame,
+) -> io::Result<()> {
+    let encoded = frame.encode()?;
+    stream.send_frame(&encoded).await.map_err(|e| io::Error::other(e.to_string()))
+}
+
+async fn send_status_resp<S: AsyncRead + AsyncWrite + Unpin>(
+    stream: &mut StealthRecordStream<S>,
+    kind: MuxKind,
+    status: u16,
+) -> io::Result<()> {
+    let frame = MuxFrame { kind, seq: 0, ack: 0, payload: Bytes::copy_from_slice(&status.to_be_bytes()) };
+    send_mux(stream, &frame).await
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use aether_stealth::reality::{FLAG_BUCKET_PADDING, ReplayCache};
+    use aether_stealth::x25519::SecretKey;
+
+    struct TestGateway;
+
+    impl Handler for TestGateway {
+        async fn handle(&self, req: aether_core::http::Request) -> aether_core::http::Response {
+            match req.uri().path() {
+                "/v1/relay/stream" => {
+                    if req.headers().get(http::header::AUTHORIZATION).and_then(|v| v.to_str().ok())
+                        != Some("Bearer valid-token")
+                    {
+                        return aether_core::http::status(http::StatusCode::UNAUTHORIZED);
+                    }
+                    http::Response::new(req.into_body())
+                }
+                "/v1/messages/sealed" => {
+                    // Must NEVER carry Authorization!
+                    assert!(req.headers().get(http::header::AUTHORIZATION).is_none());
+                    assert!(req.headers().get("x-aether-delivery-key").is_some());
+                    aether_core::http::status(http::StatusCode::ACCEPTED)
+                }
+                "/healthz" => aether_core::http::text(http::StatusCode::OK, "ok"),
+                _ => aether_core::http::status(http::StatusCode::NOT_FOUND),
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn two_hop_nin_bridge_chain_relays_and_resumes_across_blackout() {
+        // Topology: Client -> Domestic Iran Bridge -> Foreign Origin Stealth Gateway
+        // Origin IP is completely hidden from client AND active probes splice to cover site.
+        let origin_sk = SecretKey::generate().unwrap();
+        let origin_pk = origin_sk.public_key();
+        let origin_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let origin_addr = origin_listener.local_addr().unwrap();
+
+        let (stop_tx, stop_rx) = watch::channel(false);
+        let origin_cfg = StealthListenerConfig {
+            reality: RealityServerConfig {
+                static_secret: origin_sk,
+                allowed_short_ids: vec![[0xaa, 0xbb, 0xcc, 0xdd]],
+                allowed_snis: vec!["origin-cover.example".into()],
+                cover_origin: "127.0.0.1:1".into(),
+                bucket_padding: true,
+                replay_cache: ReplayCache::new(),
+            },
+            cdn_path: None,
+            max_connections: 100,
+            per_network: crate::peers::PeerLimit::new(0),
+        };
+        let origin_task =
+            tokio::spawn(serve_gateway_stealth(origin_listener, origin_cfg, Arc::new(TestGateway), stop_rx.clone()));
+
+        // Domestic Iran NIN bridge forwarding to origin_addr over REALITY.
+        let bridge_sk = SecretKey::generate().unwrap();
+        let bridge_pk = bridge_sk.public_key();
+        let bridge_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let bridge_addr = bridge_listener.local_addr().unwrap();
+        let bridge_cfg = StealthListenerConfig {
+            reality: RealityServerConfig {
+                static_secret: bridge_sk,
+                allowed_short_ids: vec![[0x11, 0x22, 0x33, 0x44]],
+                allowed_snis: vec!["iran-cover.example".into()],
+                cover_origin: "127.0.0.1:1".into(),
+                bucket_padding: true,
+                replay_cache: ReplayCache::new(),
+            },
+            cdn_path: Some("/api/v2/events".into()),
+            max_connections: 100,
+            per_network: crate::peers::PeerLimit::new(0),
+        };
+        let hop_target = BridgeHopTarget {
+            addr: origin_addr.to_string(),
+            client_cfg: RealityClientConfig {
+                cover_sni: "origin-cover.example".into(),
+                bridge_public_key: origin_pk,
+                short_id: [0xaa, 0xbb, 0xcc, 0xdd],
+                flags: FLAG_BUCKET_PADDING,
+                resume_hint: [0; 6],
+                bucket_padding: true,
+            },
+        };
+        let bridge_task = tokio::spawn(serve_edge_bridge(bridge_listener, bridge_cfg, hop_target, stop_rx));
+
+        // Client connects ONLY to the domestic bridge using cover SNI "iran-cover.example".
+        let client_cfg = RealityClientConfig {
+            cover_sni: "iran-cover.example".into(),
+            bridge_public_key: bridge_pk,
+            short_id: [0x11, 0x22, 0x33, 0x44],
+            flags: FLAG_BUCKET_PADDING,
+            resume_hint: [0; 6],
+            bucket_padding: true,
+        };
+        let tcp1 = TcpStream::connect(bridge_addr).await.unwrap();
+        let mut s1 = client_handshake(tcp1, &client_cfg, now_unix_s()).await.unwrap();
+
+        // 1. Open authenticated relay stream and exchange a message.
+        let open =
+            MuxFrame { kind: MuxKind::RelayOpen, seq: 0, ack: 0, payload: Bytes::from_static(b"Bearer valid-token") };
+        s1.send_frame(&open.encode().unwrap()).await.unwrap();
+        let open_resp = MuxFrame::decode(s1.recv_frame().await.unwrap().unwrap()).unwrap();
+        assert_eq!(open_resp.kind, MuxKind::RelayOpenResp);
+        assert_eq!(&open_resp.payload[..2], &200u16.to_be_bytes());
+        let origin_session_id: [u8; 16] = open_resp.payload[2..18].try_into().unwrap();
+
+        let msg1 = MuxFrame {
+            kind: MuxKind::RelayData,
+            seq: 1,
+            ack: 0,
+            payload: Bytes::from_static(b"\x00\x00\x00\x05hello"),
+        };
+        s1.send_frame(&msg1.encode().unwrap()).await.unwrap();
+        let echo1 = MuxFrame::decode(s1.recv_frame().await.unwrap().unwrap()).unwrap();
+        assert_eq!(echo1.kind, MuxKind::RelayData);
+        assert_eq!(echo1.payload.as_ref(), b"\x00\x00\x00\x05hello");
+
+        // 2. Send unauthenticated sealed-sender message over same tunnel (no Bearer!).
+        let mut sealed_payload = BytesMut::new();
+        sealed_payload.extend_from_slice(&9u16.to_be_bytes());
+        sealed_payload.extend_from_slice(&[16u8]);
+        sealed_payload.extend_from_slice(&[0x55u8; 16]);
+        sealed_payload.extend_from_slice(b"sealed-ciphertext");
+        let sealed_req =
+            MuxFrame { kind: MuxKind::UnauthSealedReq, seq: 0, ack: echo1.seq, payload: sealed_payload.freeze() };
+        s1.send_frame(&sealed_req.encode().unwrap()).await.unwrap();
+        let sealed_resp = MuxFrame::decode(s1.recv_frame().await.unwrap().unwrap()).unwrap();
+        assert_eq!(sealed_resp.kind, MuxKind::UnauthSealedResp);
+        assert_eq!(&sealed_resp.payload[..2], &9u16.to_be_bytes());
+        assert_eq!(&sealed_resp.payload[2..4], &202u16.to_be_bytes());
+
+        // 3. Tunneled HTTP GET /healthz through the 2-hop bridge.
+        let hreq = TunneledHttpRequest {
+            req_id: 3,
+            method: "GET".into(),
+            path: "/healthz".into(),
+            headers: vec![],
+            body: Bytes::new(),
+        };
+        s1.send_frame(
+            &MuxFrame { kind: MuxKind::HttpReq, seq: 0, ack: echo1.seq, payload: hreq.encode().unwrap() }
+                .encode()
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+        let hresp_mux = MuxFrame::decode(s1.recv_frame().await.unwrap().unwrap()).unwrap();
+        let hresp = TunneledHttpResponse::decode(hresp_mux.payload).unwrap();
+        assert_eq!(hresp.req_id, 3);
+        assert_eq!(hresp.status, 200);
+        assert_eq!(hresp.body.as_ref(), b"ok\n");
+
+        // 4. Simulate blackout + bridge block! Fail over directly to origin stealth port & resume mid-stream!
+        drop(s1);
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        let tcp2 = TcpStream::connect(origin_addr).await.unwrap();
+        let mut s2 = client_handshake(
+            tcp2,
+            &RealityClientConfig {
+                cover_sni: "origin-cover.example".into(),
+                bridge_public_key: origin_pk,
+                short_id: [0xaa, 0xbb, 0xcc, 0xdd],
+                flags: FLAG_BUCKET_PADDING,
+                resume_hint: origin_session_id[..6].try_into().unwrap(),
+                bucket_padding: true,
+            },
+            now_unix_s(),
+        )
+        .await
+        .unwrap();
+        s2.send_frame(&MuxFrame::resume_req(origin_session_id, echo1.seq).encode().unwrap()).await.unwrap();
+        let rresp = MuxFrame::decode(s2.recv_frame().await.unwrap().unwrap()).unwrap();
+        let (accepted, server_rx) = rresp.parse_resume_resp().unwrap();
+        assert!(accepted, "session must seamlessly resume even after failing over to a different bridge hop!");
+        assert_eq!(server_rx, 1);
+        drop(s2);
+
+        // 5. Direct blackout resume on origin_addr with exact origin-assigned session_id!
+        let origin_client_cfg = RealityClientConfig {
+            cover_sni: "origin-cover.example".into(),
+            bridge_public_key: origin_pk,
+            short_id: [0xaa, 0xbb, 0xcc, 0xdd],
+            flags: FLAG_BUCKET_PADDING,
+            resume_hint: [0; 6],
+            bucket_padding: true,
+        };
+        let t3 = TcpStream::connect(origin_addr).await.unwrap();
+        let mut s3 = client_handshake(t3, &origin_client_cfg, now_unix_s()).await.unwrap();
+        let sid3 = s3.session_id;
+        s3.send_frame(&open.encode().unwrap()).await.unwrap();
+        let _ = s3.recv_frame().await.unwrap().unwrap();
+        s3.send_frame(&msg1.encode().unwrap()).await.unwrap();
+        let e3 = MuxFrame::decode(s3.recv_frame().await.unwrap().unwrap()).unwrap();
+        assert_eq!(e3.seq, 1);
+        drop(s3); // Blackout!
+        tokio::time::sleep(Duration::from_millis(50)).await;
+
+        let t4 = TcpStream::connect(origin_addr).await.unwrap();
+        let mut s4 = client_handshake(t4, &origin_client_cfg, now_unix_s()).await.unwrap();
+        // Client tells server it hasn't acked seq 1 yet (last_rx=0) -> server must replay seq 1!
+        s4.send_frame(&MuxFrame::resume_req(sid3, 0).encode().unwrap()).await.unwrap();
+        let rr4 = MuxFrame::decode(s4.recv_frame().await.unwrap().unwrap()).unwrap();
+        let (accepted, server_last_rx) = rr4.parse_resume_resp().unwrap();
+        assert!(accepted, "session must resume after blackout");
+        assert_eq!(server_last_rx, 1);
+        let replayed = MuxFrame::decode(s4.recv_frame().await.unwrap().unwrap()).unwrap();
+        assert_eq!(replayed.kind, MuxKind::RelayData);
+        assert_eq!(replayed.seq, 1);
+        assert_eq!(replayed.payload.as_ref(), b"\x00\x00\x00\x05hello");
+        drop(s4);
+
+        let _ = stop_tx.send(true);
+        let _ = tokio::time::timeout(Duration::from_secs(2), origin_task).await;
+        let _ = tokio::time::timeout(Duration::from_secs(2), bridge_task).await;
+    }
+}
