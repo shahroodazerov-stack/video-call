@@ -5,7 +5,9 @@ import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.EOFException
 import java.io.IOException
+import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertArrayEquals
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 
@@ -22,6 +24,27 @@ class AndroidDirectTlsTest {
         assertThrows(IllegalArgumentException::class.java) {
             authorizeRelay(DataInputStream(byteArrayOf().inputStream()), writer, "bad\nvalue")
         }
+    }
+
+    @Test
+    fun boundedPacingPreservesEveryByte() = runTest {
+        val bytes = ByteArray(1647) { it.toByte() }
+        val sink = ByteArrayOutputStream()
+        val writer = DataOutputStream(sink)
+        var samples = 0
+        writeRelayFrame(writer, bytes) {
+            samples++
+            1
+        }
+        assertEquals(53, samples)
+        assertArrayEquals(bytes, sink.toByteArray())
+        sink.reset()
+        writeRelayFrame(writer, bytes) {
+            samples++
+            -1
+        }
+        assertEquals(54, samples)
+        assertArrayEquals(bytes, sink.toByteArray())
     }
 
     @Test

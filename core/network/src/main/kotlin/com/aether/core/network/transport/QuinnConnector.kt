@@ -81,6 +81,7 @@ internal class QuinnConnector(
 internal object QuinnBridge {
     external fun run(id: Long, url: String, address: String, roots: Array<ByteArray>, callback: QuinnSession): Int
     external fun write(id: Long, bytes: ByteArray): Boolean
+    external fun writeState(fd: Int): Int
     external fun stop(id: Long)
 }
 

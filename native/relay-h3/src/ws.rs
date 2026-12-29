@@ -355,6 +355,7 @@ async fn sparse_retries_require_a_real_slow_sample() {
         .unwrap();
     let (_peer, _) = listener.accept().await.unwrap();
     assert!(!measured_slow_path(&client));
+    assert_eq!(platform_write_state(std::os::fd::AsFd::as_fd(&client)), 0);
     let mut example = [0; 18];
     example[2] = 120_000_000;
     assert!(!linear_candidate(&example));
@@ -479,4 +480,17 @@ async fn delayed_startup_bounds_first_write_only() {
     let mut got = [0; 1536];
     peer.read_exact(&mut got).await.unwrap();
     assert_eq!(got, bytes);
+}
+
+#[cfg(any(target_os = "android", target_os = "linux"))]
+pub(super) fn platform_write_state(fd: std::os::fd::BorrowedFd<'_>) -> i32 {
+    let Some(sample) = info(&fd) else { return -1 };
+    let slow = linear_candidate(&sample);
+    let _ = socket2::SockRef::from(&fd).set_tcp_thin_linear_timeouts(slow);
+    // Return a bounded hint only, never ACK state or message progress.
+    if sample[6] > 0 {
+        1
+    } else {
+        0
+    }
 }

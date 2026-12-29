@@ -1,5 +1,6 @@
 package com.aether.core.network.transport
 
+import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import androidx.annotation.RequiresApi
 import com.aether.core.network.codec.WireFrameCodec
@@ -20,6 +21,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ClosedSendChannelException
 import kotlinx.coroutines.channels.ReceiveChannel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
@@ -97,10 +99,7 @@ internal class AndroidDirectTls(
             tls.soTimeout = 0
             scope.launch {
                 runIo {
-                    for (bytes in output) {
-                        writer.write(bytes)
-                        writer.flush()
-                    }
+                    for (bytes in output) writeRelayFrame(writer, bytes, ::writeState)
                 }
             }
             scope.launch {
@@ -108,6 +107,16 @@ internal class AndroidDirectTls(
                     while (isOpen) input.send(readRelayFrame(reader))
                 }
             }
+        }
+
+        // The duplicate is owned only for the synchronous sample. Closing the
+        // connection must still interrupt a blocked read or write immediately.
+        private fun writeState(): Int = try {
+            ParcelFileDescriptor.fromSocket(raw)?.use { QuinnBridge.writeState(it.fd) } ?: -1
+        } catch (_: IOException) {
+            -1
+        } catch (_: UnsatisfiedLinkError) {
+            -1
         }
 
         private suspend fun runIo(block: suspend () -> Unit) {
@@ -169,4 +178,25 @@ internal fun readRelayFrame(reader: DataInputStream): ByteArray {
     val size = reader.readInt()
     if (size !in 1..RelayProtocol.MAX_FRAME_SIZE) throw IOException("relay frame length")
     return ByteArray(size).also { reader.readFully(it) }
+}
+
+// Bound the wait for a partially transmitted frame. An outstanding TCP segment
+// is only a pacing hint. All application acknowledgements still use the relay.
+internal suspend fun writeRelayFrame(writer: DataOutputStream, bytes: ByteArray, state: () -> Int) {
+    var pending = state()
+    val chunk = if (pending >= 0 && bytes.size in 513..4096) 384 else bytes.size
+    var pauses = 0
+    var at = 0
+    while (at < bytes.size) {
+        while (at > 0 && pending == 1 && pauses < 48) {
+            delay(1000L)
+            pauses++
+            pending = state()
+        }
+        val count = minOf(bytes.size - at, chunk)
+        writer.write(bytes, at, count)
+        writer.flush()
+        at += count
+        if (at < bytes.size) pending = state()
+    }
 }

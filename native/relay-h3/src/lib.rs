@@ -313,6 +313,21 @@ pub extern "system" fn Java_com_aether_core_network_transport_QuinnBridge_run<'a
     .unwrap_or(-1)
 }
 
+#[cfg(all(feature = "native-ws", any(target_os = "android", target_os = "linux")))]
+#[no_mangle]
+pub extern "system" fn Java_com_aether_core_network_transport_QuinnBridge_writeState(
+    _: JNIEnv,
+    _: JObject,
+    fd: jint,
+) -> jint {
+    if fd < 0 {
+        return -1;
+    }
+    // SAFETY: the Android caller holds its own duplicate descriptor open
+    // through this synchronous call. Neither retain it nor take ownership.
+    ws::platform_write_state(unsafe { std::os::fd::BorrowedFd::borrow_raw(fd) })
+}
+
 #[no_mangle]
 pub extern "system" fn Java_com_aether_core_network_transport_QuinnBridge_stop(
     _: JNIEnv,
