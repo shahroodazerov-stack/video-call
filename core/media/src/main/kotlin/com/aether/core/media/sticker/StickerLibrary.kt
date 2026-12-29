@@ -47,12 +47,37 @@ class StickerLibrary @Inject constructor(
     suspend fun toggleFavorite(sticker: Sticker) = preferences.toggleFavorite(sticker.id)
 }
 
-/** Coil loader with animated WebP/GIF decoding for sticker and GIF grids (local files only, no network). */
+/**
+ * Coil loader with animated WebP/GIF decoding for sticker and GIF grids (local files only, no network).
+ *
+ * Uses a tightly capped 2 MB memory cache (instead of Coil's default 25% heap) and disables disk caching
+ * since stickers already live as local files, shedding its cache completely on [onTrimMemory].
+ */
 @Singleton
-class StickerImageLoader @Inject constructor(@ApplicationContext context: Context) {
+class StickerImageLoader @Inject constructor(
+    @ApplicationContext context: Context,
+) : com.aether.core.common.memory.MemoryTrimmable {
     val loader: ImageLoader = ImageLoader.Builder(context)
+        .memoryCache {
+            coil3.memory.MemoryCache.Builder()
+                .maxSizeBytes(MAX_MEMORY_CACHE_BYTES)
+                .build()
+        }
+        .diskCache(null)
         .components {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) add(AnimatedImageDecoder.Factory()) else add(GifDecoder.Factory())
         }
         .build()
+
+    init {
+        com.aether.core.common.memory.MemoryTrimRegistry.register(this)
+    }
+
+    override fun onTrimMemory(level: com.aether.core.common.memory.MemoryTrimLevel) {
+        loader.memoryCache?.clear()
+    }
+
+    companion object {
+        const val MAX_MEMORY_CACHE_BYTES = 2L * 1024 * 1024
+    }
 }

@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Lock
@@ -22,11 +23,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.aether.core.database.prefs.EcoMode
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.network.stealth.BridgeMode
 import com.aether.feature.settings.R
 import com.aether.feature.settings.ui.SettingsInfoRow
 import com.aether.feature.settings.ui.SettingsPrimaryButton
+import com.aether.feature.settings.ui.SettingsRadioRow
 import com.aether.feature.settings.ui.SettingsScreenScaffold
 import com.aether.feature.settings.ui.SettingsSecondaryButton
 import com.aether.feature.settings.ui.SettingsSection
@@ -51,6 +54,7 @@ fun StealthBridgesRoute(onBack: () -> Unit, viewModel: StealthBridgesViewModel =
         onToggleTalkingHead = viewModel::setPreferTalkingHeadVideo,
         onToggleSemanticTts = viewModel::setAutoPlaySemanticTts,
         onToggleConstantCover = viewModel::setConstantCadenceCover,
+        onSelectEcoMode = viewModel::setEcoMode,
     )
 }
 
@@ -70,6 +74,7 @@ fun StealthBridgesScreen(
     onToggleTalkingHead: (Boolean) -> Unit = {},
     onToggleSemanticTts: (Boolean) -> Unit = {},
     onToggleConstantCover: (Boolean) -> Unit = {},
+    onSelectEcoMode: (EcoMode) -> Unit = {},
 ) {
     SettingsScreenScaffold(title = stringResource(R.string.settings_stealth_title), onBack = onBack) {
         item(key = "modes") {
@@ -109,6 +114,12 @@ fun StealthBridgesScreen(
                     modifier = Modifier.testTag("stealth-keepalive-toggle"),
                 )
             }
+        }
+        item(key = "eco_mode") {
+            EcoModeSection(
+                selected = state.ecoMode,
+                onSelect = onSelectEcoMode,
+            )
         }
         item(key = "ultralow") {
             UltraLowCallingSection(
@@ -178,6 +189,38 @@ fun StealthBridgesScreen(
         }
         item(key = "offline_packs") {
             OfflineAiPacksSection(state = state)
+        }
+    }
+}
+
+@Composable
+private fun EcoModeSection(selected: EcoMode, onSelect: (EcoMode) -> Unit) {
+    SettingsSection(
+        title = stringResource(R.string.settings_stealth_eco_section),
+        footer = stringResource(R.string.settings_stealth_eco_footer),
+    ) {
+        Column(modifier = Modifier.selectableGroup()) {
+            SettingsRadioRow(
+                label = stringResource(R.string.settings_stealth_eco_auto),
+                summary = stringResource(R.string.settings_stealth_eco_auto_summary),
+                selected = selected == EcoMode.AUTO,
+                onSelect = { onSelect(EcoMode.AUTO) },
+                modifier = Modifier.testTag("stealth-eco-auto"),
+            )
+            SettingsRadioRow(
+                label = stringResource(R.string.settings_stealth_eco_on),
+                summary = stringResource(R.string.settings_stealth_eco_on_summary),
+                selected = selected == EcoMode.ON,
+                onSelect = { onSelect(EcoMode.ON) },
+                modifier = Modifier.testTag("stealth-eco-on"),
+            )
+            SettingsRadioRow(
+                label = stringResource(R.string.settings_stealth_eco_off),
+                summary = stringResource(R.string.settings_stealth_eco_off_summary),
+                selected = selected == EcoMode.OFF,
+                onSelect = { onSelect(EcoMode.OFF) },
+                modifier = Modifier.testTag("stealth-eco-off"),
+            )
         }
     }
 }

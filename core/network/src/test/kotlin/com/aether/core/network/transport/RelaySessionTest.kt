@@ -2,6 +2,7 @@ package com.aether.core.network.transport
 
 import com.aether.core.common.time.FakeClock
 import com.aether.core.proto.wire.ClientFrame
+import com.aether.core.proto.wire.ServerError
 import com.aether.core.proto.wire.ServerFrame
 import com.aether.core.proto.wire.encryptedMessage
 import com.aether.core.proto.wire.ping
@@ -131,5 +132,19 @@ class RelaySessionTest {
         job.join()
         assertEquals(null, session.closed.await())
         assertEquals(0, session.streams.deliveries.receive().deliver.serverTs)
+    }
+
+    @Test
+    fun `unsolicited server errors route to control stream without closing session`() = runTest {
+        val job = session.start(this)
+        val errFrame = ServerFrame.newBuilder()
+            .setError(ServerError.newBuilder().setCode(ServerError.Code.BAD_FRAME))
+            .build()
+        pipe.server.send(RawTestCodec.encodeServer(errFrame))
+        val received = session.streams.control.receive()
+        assertEquals(ServerError.Code.BAD_FRAME, received.error.code)
+        assertTrue(session.isOpen)
+        session.close("done")
+        job.join()
     }
 }

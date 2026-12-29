@@ -609,4 +609,12 @@
     <string name="settings_stealth_packs_section">ऑफ़लाइन AI पैक और नज़दीकी P2P शेयरिंग</string>
     <string name="settings_stealth_packs_footer">ब्लैकआउट के दौरान ब्लूटूथ या Wi-Fi Direct से फ़ारसी/अंग्रेज़ी स्पीच, ऑफ़लाइन TTS और फेस-मेश पैक नज़दीकी फ़ोनों के साथ साझा करें (SHA-256 सत्यापित, बिना Play Services)।</string>
     <string name="settings_stealth_pack_size_mb">%1$.1f MB</string>
+    <string name="settings_stealth_eco_section">अल्ट्रा-लीन RAM और CPU (इको मोड)</string>
+    <string name="settings_stealth_eco_footer">कम RAM और बैटरी उपयोग के लिए लाइव मेश एनिमेशन रोकता है, ग्लास ब्लर बंद करता है, इमेज व डेटाबेस कैश घटाता है और वैकल्पिक Chromium नेटवर्क छोड़ देता है।</string>
+    <string name="settings_stealth_eco_auto">स्वचालित</string>
+    <string name="settings_stealth_eco_auto_summary">कम-RAM फ़ोन, बैटरी सेवर, स्टेल्थ मोड या ब्लैकआउट मोड में स्वतः चालू होता है</string>
+    <string name="settings_stealth_eco_on">हमेशा चालू</string>
+    <string name="settings_stealth_eco_on_summary">हर स्क्रीन पर न्यूनतम RAM, CPU और बैटरी उपयोग</string>
+    <string name="settings_stealth_eco_off">बंद</string>
+    <string name="settings_stealth_eco_off_summary">पूर्ण फ्रॉस्टेड ग्लास, लाइव मेश वॉलपेपर और मानक कैश</string>
 </resources>

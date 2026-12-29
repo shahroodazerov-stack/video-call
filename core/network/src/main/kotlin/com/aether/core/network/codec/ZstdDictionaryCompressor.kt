@@ -1,5 +1,8 @@
 package com.aether.core.network.codec
 
+import com.aether.core.common.memory.MemoryTrimLevel
+import com.aether.core.common.memory.MemoryTrimRegistry
+import com.aether.core.common.memory.MemoryTrimmable
 import com.github.luben.zstd.Zstd
 import com.github.luben.zstd.ZstdCompressCtx
 import com.github.luben.zstd.ZstdDecompressCtx
@@ -15,24 +18,32 @@ class FrameCodecException(message: String, cause: Throwable? = null) : Exception
  * before encryption: callers pass serialized `Content` plaintext (or unencrypted control frames).
  *
  * Dictionaries are loaded lazily from [source] on first use, so constructing this class never touches disk;
- * call [encode]/[decode] from an I/O or default dispatcher. Thread-safe: native contexts are per call and the
- * digested dictionaries are immutable and shared.
+ * call [encode]/[decode] from an I/O or default dispatcher. Thread-safe: native compression/decompression
+ * contexts are reused through small bounded pools (eliminating per-frame JNI context churn) and released
+ * automatically on [onTrimMemory] or [close].
  */
 class ZstdDictionaryCompressor(
     private val source: ZstdDictionarySource,
     private val currentVersion: Int = FrameHeader.DICT_CHAT_V1,
     private val level: Int = DEFAULT_LEVEL,
     private val maxDecodedBytes: Int = DEFAULT_MAX_DECODED,
-) : AutoCloseable {
+) : AutoCloseable, MemoryTrimmable {
 
     private class Digested(val compress: ZstdDictCompress, val decompress: ZstdDictDecompress)
 
+    private class PooledCompress(val ctx: ZstdCompressCtx, var dictVersion: Int = -1)
+    private class PooledDecompress(val ctx: ZstdDecompressCtx, var dictVersion: Int = -1)
+
     private val lock = Any()
     private val digested = HashMap<Int, Digested?>()
+    private val compressPool = ArrayDeque<PooledCompress>(MAX_POOLED_CONTEXTS)
+    private val decompressPool = ArrayDeque<PooledDecompress>(MAX_POOLED_CONTEXTS)
     private var closed = false
+    private var contextsCreated = 0
 
     init {
         require(currentVersion in 1..FrameHeader.MAX_DICT_VERSION) { "dictionary version must be 1..15" }
+        MemoryTrimRegistry.register(this)
     }
 
     /**
@@ -43,14 +54,25 @@ class ZstdDictionaryCompressor(
         if (payload.size > FrameHeader.MIN_COMPRESS_SIZE && !looksIncompressible(payload)) {
             val dict = dictionary(currentVersion)
             if (dict != null) {
-                val body = ZstdCompressCtx().use { ctx ->
-                    ctx.setLevel(level)
-                        .setMagicless(true)
-                        .setDictID(false)
-                        .setChecksum(false)
-                        .setContentSize(true)
-                        .loadDict(dict.compress)
-                    ctx.compress(payload)
+                val pooled = borrowCompressCtx()
+                var retain = payload.size <= RETAIN_PAYLOAD_LIMIT
+                val body = try {
+                    if (pooled.dictVersion != currentVersion) {
+                        pooled.ctx.reset()
+                        pooled.ctx.setLevel(level)
+                            .setMagicless(true)
+                            .setDictID(false)
+                            .setChecksum(false)
+                            .setContentSize(true)
+                            .loadDict(dict.compress)
+                        pooled.dictVersion = currentVersion
+                    }
+                    pooled.ctx.compress(payload)
+                } catch (e: RuntimeException) {
+                    retain = false
+                    throw e
+                } finally {
+                    returnCompressCtx(pooled, retain)
                 }
                 if (body.size < payload.size) {
                     return prepend(FrameHeader.of(FrameHeader.CODEC_ZSTD_DICT, currentVersion), body)
@@ -83,17 +105,80 @@ class ZstdDictionaryCompressor(
         val size = Zstd.getFrameContentSize(frame, 1, bodyLength, true)
         if (size < 0) throw FrameCodecException("frame without a valid content size ($size)")
         if (size > maxDecodedBytes) throw FrameCodecException("decoded size $size exceeds $maxDecodedBytes")
+        val pooled = borrowDecompressCtx()
+        var retain = size <= RETAIN_PAYLOAD_LIMIT
         return try {
-            ZstdDecompressCtx().use { ctx ->
-                ctx.setMagicless(true).loadDict(dict.decompress)
-                val out = ctx.decompress(frame, 1, bodyLength, size.toInt())
-                if (out.size.toLong() != size) throw FrameCodecException("short frame: ${out.size} of $size bytes")
-                out
+            if (pooled.dictVersion != version) {
+                pooled.ctx.reset()
+                pooled.ctx.setMagicless(true).loadDict(dict.decompress)
+                pooled.dictVersion = version
             }
+            val out = pooled.ctx.decompress(frame, 1, bodyLength, size.toInt())
+            if (out.size.toLong() != size) throw FrameCodecException("short frame: ${out.size} of $size bytes")
+            out
         } catch (e: ZstdException) {
+            retain = false
             throw FrameCodecException("corrupt zstd frame", e)
+        } finally {
+            returnDecompressCtx(pooled, retain)
         }
     }
+
+    private fun borrowCompressCtx(): PooledCompress = synchronized(lock) {
+        check(!closed) { "compressor closed" }
+        compressPool.removeLastOrNull() ?: PooledCompress(ZstdCompressCtx()).also { contextsCreated++ }
+    }
+
+    private fun returnCompressCtx(pooled: PooledCompress, retain: Boolean) {
+        val keep = synchronized(lock) {
+            if (!closed && retain && compressPool.size < MAX_POOLED_CONTEXTS) {
+                compressPool.addLast(pooled)
+                true
+            } else {
+                false
+            }
+        }
+        if (!keep) pooled.ctx.close()
+    }
+
+    private fun borrowDecompressCtx(): PooledDecompress = synchronized(lock) {
+        check(!closed) { "compressor closed" }
+        decompressPool.removeLastOrNull() ?: PooledDecompress(ZstdDecompressCtx()).also { contextsCreated++ }
+    }
+
+    private fun returnDecompressCtx(pooled: PooledDecompress, retain: Boolean) {
+        val keep = synchronized(lock) {
+            if (!closed && retain && decompressPool.size < MAX_POOLED_CONTEXTS) {
+                decompressPool.addLast(pooled)
+                true
+            } else {
+                false
+            }
+        }
+        if (!keep) pooled.ctx.close()
+    }
+
+    /** Releases all idle native contexts back to the OS immediately without unloading the dictionary. */
+    fun trimPools() {
+        val toCloseCompress: List<PooledCompress>
+        val toCloseDecompress: List<PooledDecompress>
+        synchronized(lock) {
+            toCloseCompress = compressPool.toList()
+            toCloseDecompress = decompressPool.toList()
+            compressPool.clear()
+            decompressPool.clear()
+        }
+        toCloseCompress.forEach { it.ctx.close() }
+        toCloseDecompress.forEach { it.ctx.close() }
+    }
+
+    override fun onTrimMemory(level: MemoryTrimLevel) {
+        trimPools()
+    }
+
+    internal fun pooledContextCount(): Int = synchronized(lock) { compressPool.size + decompressPool.size }
+
+    internal fun totalContextsCreated(): Int = synchronized(lock) { contextsCreated }
 
     private fun dictionary(version: Int): Digested? = synchronized(lock) {
         check(!closed) { "compressor closed" }
@@ -103,13 +188,24 @@ class ZstdDictionaryCompressor(
     }
 
     override fun close() {
+        MemoryTrimRegistry.unregister(this)
+        val toCloseCompress: List<PooledCompress>
+        val toCloseDecompress: List<PooledDecompress>
+        val toCloseDicts: List<Digested?>
         synchronized(lock) {
             closed = true
-            digested.values.forEach {
-                it?.compress?.close()
-                it?.decompress?.close()
-            }
+            toCloseCompress = compressPool.toList()
+            toCloseDecompress = decompressPool.toList()
+            toCloseDicts = digested.values.toList()
+            compressPool.clear()
+            decompressPool.clear()
             digested.clear()
+        }
+        toCloseCompress.forEach { it.ctx.close() }
+        toCloseDecompress.forEach { it.ctx.close() }
+        toCloseDicts.forEach {
+            it?.compress?.close()
+            it?.decompress?.close()
         }
     }
 
@@ -121,9 +217,14 @@ class ZstdDictionaryCompressor(
     }
 
     companion object {
-        /** libzstd level 19: on ~100-500 byte chat payloads it costs well under a millisecond. */
-        const val DEFAULT_LEVEL = 19
+        /**
+         * libzstd level 12: avoids level 19 (`ZSTD_btultra`) binary-tree optimal parsing RAM/CPU overhead
+         * while preserving >= 55% savings on chat bursts alongside pooled native contexts.
+         */
+        const val DEFAULT_LEVEL = 12
         const val DEFAULT_MAX_DECODED = 4 shl 20
+        private const val MAX_POOLED_CONTEXTS = 2
+        private const val RETAIN_PAYLOAD_LIMIT = 16 shl 10
         private const val MIN_FRAME_BODY = 5
         private const val ENTROPY_SAMPLE = 1024
         private const val RANDOM_LIKENESS = 0.9
@@ -131,9 +232,9 @@ class ZstdDictionaryCompressor(
         /**
          * Whether [payload] is (almost) uniformly random, as a transport frame wrapping ciphertext is, so zstd cannot
          * shrink it. Compares the distinct byte values in the first KiB with what random bytes of that length show
-         * (`256·(1−(255/256)ⁿ)`); structured or text payloads use markedly fewer. Skipping level-19 compression of
-         * such frames saves CPU and battery on every send without changing any frame that would have shrunk in
-         * practice. Same rule as the Rust gateway's codec.
+         * (`256·(1−(255/256)ⁿ)`); structured or text payloads use markedly fewer. Skipping compression of such frames
+         * saves CPU and battery on every send without changing any frame that would have shrunk in practice. Same rule
+         * as the Rust gateway's codec.
          */
         fun looksIncompressible(payload: ByteArray): Boolean {
             val n = minOf(payload.size, ENTROPY_SAMPLE)

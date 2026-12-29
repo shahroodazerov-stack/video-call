@@ -55,5 +55,21 @@ class StealthPreferencesTest {
 
         repo.replaceBridgeUris(listOf(uri1, "invalid://ignored", uri1, uri2))
         assertEquals(listOf(uri1, uri2), repo.preferences.first().bridgeUris)
+
+        assertEquals(EcoMode.AUTO, repo.preferences.first().ecoMode)
+        repo.setEcoMode(EcoMode.ON)
+        assertEquals(EcoMode.ON, repo.preferences.first().ecoMode)
+        repo.setEcoMode(EcoMode.OFF)
+        assertEquals(EcoMode.OFF, repo.preferences.first().ecoMode)
+    }
+
+    @Test
+    fun `eco mode policy resolves auto on and off deterministically`() {
+        assertFalse(EcoModePolicy.isEcoActive(EcoMode.AUTO, isLowRamDevice = false, isPowerSaveMode = false, stealthOrBlackout = false))
+        assertTrue(EcoModePolicy.isEcoActive(EcoMode.AUTO, isLowRamDevice = true, isPowerSaveMode = false, stealthOrBlackout = false))
+        assertTrue(EcoModePolicy.isEcoActive(EcoMode.AUTO, isLowRamDevice = false, isPowerSaveMode = true, stealthOrBlackout = false))
+        assertTrue(EcoModePolicy.isEcoActive(EcoMode.AUTO, isLowRamDevice = false, isPowerSaveMode = false, stealthOrBlackout = true))
+        assertTrue(EcoModePolicy.isEcoActive(EcoMode.ON, isLowRamDevice = false, isPowerSaveMode = false, stealthOrBlackout = false))
+        assertFalse(EcoModePolicy.isEcoActive(EcoMode.OFF, isLowRamDevice = true, isPowerSaveMode = true, stealthOrBlackout = true))
     }
 }

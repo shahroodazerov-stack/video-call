@@ -657,4 +657,12 @@
     <string name="settings_stealth_packs_section">حزم الذكاء الاصطناعي دون إنترنت والمشاركة القريبة</string>
     <string name="settings_stealth_packs_footer">شارك حزم الكلام الفارسي والإنجليزي والـ TTS وتتبع الوجه المثبتة مع الهواتف القريبة عبر البلوتوث أو Wi-Fi Direct أثناء الانقطاع (تحقق SHA-256، دون خدمات Google).</string>
     <string name="settings_stealth_pack_size_mb">%1$.1f م.ب</string>
+    <string name="settings_stealth_eco_section">وضع الاقتصاد الفائق للذاكرة والمعالج</string>
+    <string name="settings_stealth_eco_footer">يُجمّد حركة الخلفيات الشبكية ويعطّل طبقات التمويه الزجاجي ويقلّص ذاكرة الصور وقاعدة البيانات ويتخطى شبكة Chromium الاختيارية لتقليل استهلاك الذاكرة والبطارية.</string>
+    <string name="settings_stealth_eco_auto">تلقائي</string>
+    <string name="settings_stealth_eco_auto_summary">يعمل تلقائيًا على الهواتف منخفضة الذاكرة أو موفّر البطارية أو وضع التخفي وانقطاع إيران</string>
+    <string name="settings_stealth_eco_on">مُفعّل دائمًا</string>
+    <string name="settings_stealth_eco_on_summary">أدنى استهلاك للذاكرة والمعالج والبطارية في كل شاشة</string>
+    <string name="settings_stealth_eco_off">إيقاف</string>
+    <string name="settings_stealth_eco_off_summary">زجاج ضبابي كامل وخلفيات شبكية متحركة وذاكرة تخزين مؤقت قياسية</string>
 </resources>

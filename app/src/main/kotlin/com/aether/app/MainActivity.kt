@@ -15,8 +15,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,6 +41,7 @@ import com.aether.app.platform.AppLock
 import com.aether.app.platform.SavedMessages
 import com.aether.app.platform.share.PendingShareStore
 import com.aether.app.platform.share.SharedContent
+import com.aether.app.startup.MemoryTrimCoordinator
 import com.aether.app.ui.AppAccessibility
 import com.aether.app.ui.AppLockScreen
 import com.aether.app.ui.NotificationPermissionPrompt
@@ -53,8 +56,10 @@ import com.aether.core.crypto.secure.SecureWindowHost
 import com.aether.core.database.prefs.AccessibilityPreferencesRepository
 import com.aether.core.database.prefs.NotificationPreferencesRepository
 import com.aether.core.database.prefs.SecurityPreferencesRepository
+import com.aether.core.database.prefs.StealthPreferencesRepository
 import com.aether.core.designsystem.input.IncognitoKeyboard
 import com.aether.core.designsystem.theme.AetherTheme
+import com.aether.core.designsystem.theme.LocalAetherEcoMode
 import com.aether.core.designsystem.theme.prefs.ThemePreferences
 import com.aether.core.designsystem.theme.prefs.ThemePreferencesRepository
 import com.aether.core.webrtc.notification.CallIntents
@@ -85,6 +90,9 @@ class MainActivity :
 
     @Inject
     lateinit var notificationPreferences: NotificationPreferencesRepository
+
+    @Inject
+    lateinit var stealthPreferences: StealthPreferencesRepository
 
     @Inject
     lateinit var pendingShare: PendingShareStore
@@ -125,9 +133,15 @@ class MainActivity :
         lifecycleScope.launch { themePreferences.preferences.collect { theme.value = it } }
         setContent {
             val current by theme.collectAsState()
+            val stealth by stealthPreferences.preferences.collectAsStateWithLifecycle(
+                initialValue = StealthPreferencesRepository.DEFAULT,
+            )
+            val ecoActive = remember(stealth) { MemoryTrimCoordinator.resolveEcoActive(this@MainActivity, stealth) }
             current?.let { preferences ->
-                AetherTheme(preferences) {
-                    AppAccessibility(accessibilityPreferences) { ProvideSafeUriHandler { LockedContent() } }
+                CompositionLocalProvider(LocalAetherEcoMode provides ecoActive) {
+                    AetherTheme(preferences) {
+                        AppAccessibility(accessibilityPreferences) { ProvideSafeUriHandler { LockedContent() } }
+                    }
                 }
             }
         }

@@ -1,9 +1,12 @@
 package com.aether.core.network.codec
 
+import com.aether.core.common.memory.MemoryTrimLevel
+import com.aether.core.common.memory.MemoryTrimRegistry
 import com.aether.core.proto.wire.content
 import com.google.protobuf.CodedOutputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.random.Random
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertArrayEquals
@@ -159,6 +162,62 @@ class ZstdDictionaryCompressorTest {
             assertEquals(0, loads)
             repeat(3) { lazy.decode(lazy.encode(fixtureBursts()[it])) }
             assertEquals(1, loads)
+        }
+    }
+
+    @Test
+    fun `native contexts are pooled across bursts and released on memory trim`() {
+        val bursts = fixtureBursts()
+        ZstdDictionaryCompressor(source).use { pooled ->
+            bursts.forEach { burst ->
+                val frame = pooled.encode(burst)
+                assertArrayEquals(burst, pooled.decode(frame))
+            }
+            // Sequential encode/decode reuses one compress + one decompress context instead of 800 allocations.
+            assertEquals(2, pooled.totalContextsCreated())
+            assertEquals(2, pooled.pooledContextCount())
+
+            // Memory trim releases all idle native contexts back to the OS immediately.
+            MemoryTrimRegistry.trim(MemoryTrimLevel.UI_HIDDEN)
+            assertEquals(0, pooled.pooledContextCount())
+
+            // Oversized payload (> 16 KiB) still works cleanly without retaining an expanded context.
+            val oversized = "hello aether blackout resilience test ".repeat(600).encodeToByteArray()
+            val bigFrame = pooled.encode(oversized)
+            assertArrayEquals(oversized, pooled.decode(bigFrame))
+            assertEquals(0, pooled.pooledContextCount())
+        }
+    }
+
+    @Test
+    fun `concurrent mixed-size payloads round-trip cleanly with bounded context pool`() {
+        val sdp = "v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=rtpmap:111 opus/48000/2\r\n" +
+            "m=video 9 UDP/TLS/RTP/SAVPF 96\r\na=rtpmap:96 VP8/90000\r\n"
+        val samples = listOf(
+            "v=0\r\no=- 1 2 IN IP4 127.0.0.1\r\na=candidate:1 1 udp 2122260223 10.0.2.15 54321 typ host\r\n".encodeToByteArray(),
+            fixtureBursts().first(),
+            sdp.repeat(32).encodeToByteArray(),
+            "ice-restart-sdp-payload-with-large-body ".repeat(500).encodeToByteArray(),
+        )
+        ZstdDictionaryCompressor(source).use { shared ->
+            val errors = CopyOnWriteArrayList<Throwable>()
+            val threads = List(4) { worker ->
+                Thread {
+                    try {
+                        repeat(60) { i ->
+                            val payload = samples[(worker + i) % samples.size]
+                            val encoded = shared.encode(payload)
+                            val decoded = shared.decode(encoded)
+                            assertArrayEquals(payload, decoded)
+                        }
+                    } catch (t: Throwable) {
+                        errors += t
+                    }
+                }.also(Thread::start)
+            }
+            threads.forEach(Thread::join)
+            assertTrue(errors.isEmpty(), "concurrent zstd errors: $errors")
+            assertTrue(shared.pooledContextCount() <= 4, "pool exceeded ceiling: ${shared.pooledContextCount()}")
         }
     }
 }

@@ -621,4 +621,12 @@
     <string name="settings_stealth_packs_section">Packs IA hors ligne et partage P2P de proximité</string>
     <string name="settings_stealth_packs_footer">Partagez les packs vocaux persan/anglais, TTS hors ligne et maillage facial par Bluetooth ou Wi-Fi Direct lors des coupures (vérifiés par SHA-256, sans Play Services).</string>
     <string name="settings_stealth_pack_size_mb">%1$.1f Mo</string>
+    <string name="settings_stealth_eco_section">Mode ultra-léger RAM et CPU (Éco)</string>
+    <string name="settings_stealth_eco_footer">Fige les animations de maillage, désactive les flous de verre, réduit les caches d\'images et de base de données et ignore le réseau Chromium optionnel pour minimiser RAM et batterie.</string>
+    <string name="settings_stealth_eco_auto">Automatique</string>
+    <string name="settings_stealth_eco_auto_summary">S\'active automatiquement sur appareils à faible RAM, économiseur de batterie, mode furtif ou coupure</string>
+    <string name="settings_stealth_eco_on">Toujours activé</string>
+    <string name="settings_stealth_eco_on_summary">Consommation minimale de RAM, CPU et batterie sur chaque écran</string>
+    <string name="settings_stealth_eco_off">Désactivé</string>
+    <string name="settings_stealth_eco_off_summary">Verre dépoli complet, fond animé et caches standard</string>
 </resources>

@@ -20,8 +20,9 @@ private val MaxWallpaperBlur = 40.dp
  */
 @Composable
 fun AetherChatWallpaper(modifier: Modifier = Modifier, settings: WallpaperSettings = AetherTheme.wallpaper) {
+    val eco = AetherTheme.ecoMode
     Box(modifier.fillMaxSize()) {
-        val blur = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && settings.blur > 0f) {
+        val blur = if (!eco && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && settings.blur > 0f) {
             Modifier.blur(MaxWallpaperBlur * settings.blur)
         } else {
             Modifier
@@ -29,7 +30,7 @@ fun AetherChatWallpaper(modifier: Modifier = Modifier, settings: WallpaperSettin
         AetherMeshGradient(
             modifier = Modifier.fillMaxSize().then(blur),
             colors = settings.meshColors ?: AetherTheme.colors.meshColors,
-            lowPower = settings.lowPower,
+            lowPower = settings.lowPower || eco,
         )
         if (settings.dim > 0f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = settings.dim)))
     }

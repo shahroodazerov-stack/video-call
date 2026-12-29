@@ -19,10 +19,10 @@ use aether_core::http::{DelayedRelayHandshake, RemoteAddr, boxed};
 use aether_stealth::cdn::{CdnServerConfig, cdn_server_accept};
 use aether_stealth::mux::{MuxFrame, MuxKind, ResumeBuffer, TunneledHttpRequest, TunneledHttpResponse};
 use aether_stealth::reality::{
-    AcceptOutcome, RealityClientConfig, RealityServerConfig, StealthRecordStream, client_handshake, now_unix_s,
-    server_accept, splice_to_cover,
+    AcceptOutcome, IDLE_SCRATCH_CAP, RealityClientConfig, RealityServerConfig, StealthRecordStream, client_handshake,
+    now_unix_s, server_accept, splice_to_cover,
 };
-use aether_stealth::tune_slow_tcp;
+use aether_stealth::{tune_slow_tcp, tune_socket_buffers};
 use bytes::{Bytes, BytesMut};
 use http_body::Frame;
 use http_body_util::BodyExt;
@@ -39,10 +39,69 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{Semaphore, mpsc, watch};
 
 const MAX_RESUME_AGE: Duration = Duration::from_secs(15 * 60);
-const MAX_RESUMABLE_SESSIONS: usize = 16_384;
+const DEFAULT_HOT_TTL: Duration = Duration::from_secs(30);
+const DEFAULT_MAX_HOT_SESSIONS: usize = 256;
+const DEFAULT_MAX_HIBERNATED_SESSIONS: usize = 16_384;
+const DEFAULT_MAX_TOTAL_REPLAY_BYTES: usize = 16 << 20;
+const MICRO_HOT_TTL: Duration = Duration::from_secs(15);
+const MICRO_MAX_HOT_SESSIONS: usize = 32;
+const MICRO_MAX_HIBERNATED_SESSIONS: usize = 8_192;
 const COVER_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const UPSTREAM_TIMEOUT: Duration = Duration::from_secs(30);
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(120);
+
+/// Memory and task ceilings for parked blackout-resumable stealth sessions.
+///
+/// Disconnected sessions start in a small bounded **hot** tier (retaining live relay channels for
+/// brief 15 s blackouts so compact `0x20` alias tables survive untouched) and then **hibernate**
+/// once `hot_ttl` elapses or `max_hot_sessions` fills: live Tokio tasks and channels are dropped
+/// immediately, leaving only compact `< 256 B` metadata plus a globally capped replay pool.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ResumableLimits {
+    pub max_hot_sessions: usize,
+    pub hot_ttl: Duration,
+    pub max_hibernated_sessions: usize,
+    pub max_age: Duration,
+    pub max_total_replay_bytes: usize,
+}
+
+impl Default for ResumableLimits {
+    fn default() -> Self {
+        Self {
+            max_hot_sessions: DEFAULT_MAX_HOT_SESSIONS,
+            hot_ttl: DEFAULT_HOT_TTL,
+            max_hibernated_sessions: DEFAULT_MAX_HIBERNATED_SESSIONS,
+            max_age: MAX_RESUME_AGE,
+            max_total_replay_bytes: DEFAULT_MAX_TOTAL_REPLAY_BYTES,
+        }
+    }
+}
+
+impl ResumableLimits {
+    /// Tight ceilings for 128–512 MiB VPS / micro edge deployments.
+    pub fn micro(max_total_replay_bytes: usize) -> Self {
+        Self {
+            max_hot_sessions: MICRO_MAX_HOT_SESSIONS,
+            hot_ttl: MICRO_HOT_TTL,
+            max_hibernated_sessions: MICRO_MAX_HIBERNATED_SESSIONS,
+            max_age: MAX_RESUME_AGE,
+            max_total_replay_bytes: max_total_replay_bytes.max(16 << 10),
+        }
+    }
+}
+
+/// Optional runtime tuning applied to stealth listeners (e.g. `AETHER_PROFILE=micro`).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct StealthRuntimeLimits {
+    pub socket_buf_bytes: Option<usize>,
+    pub resumable: ResumableLimits,
+}
+
+impl StealthRuntimeLimits {
+    pub fn micro(socket_buf_bytes: Option<usize>, replay_pool_bytes: usize) -> Self {
+        Self { socket_buf_bytes, resumable: ResumableLimits::micro(replay_pool_bytes) }
+    }
+}
 
 /// Upstream target for a standalone edge bridge (`AETHER_ROLE=bridge`).
 #[derive(Clone)]
@@ -62,46 +121,221 @@ pub struct StealthListenerConfig {
     pub per_network: Arc<crate::peers::PeerLimit>,
 }
 
-/// Live relay channel parked across a blackout TCP disconnect so a returning client can resume.
-struct ParkedRelay {
+/// Live relay channel parked briefly across an instantaneous blackout drop (hot tier).
+struct HotParkedRelay {
     to_gateway: mpsc::Sender<Bytes>,
     from_gateway: mpsc::Receiver<Bytes>,
+    bearer: Option<http::HeaderValue>,
     resume: ResumeBuffer,
     parked_at: Instant,
 }
 
-/// Bounded map of paused relay sessions awaiting client blackout reconnection.
+/// Hibernated stealth session (zero live Tokio tasks or channels; re-attaches `/v1/relay/stream` on resume).
+struct HibernatedRelay {
+    bearer: Option<http::HeaderValue>,
+    resume: ResumeBuffer,
+    parked_at: Instant,
+}
+
+enum ResumedSession {
+    Hot(HotParkedRelay),
+    Hibernated(HibernatedRelay),
+}
+
+/// Observable memory/task statistics for [`ResumableStore`].
+#[cfg(test)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ResumableStats {
+    pub hot_count: usize,
+    pub hibernated_count: usize,
+    pub total_replay_bytes: usize,
+}
+
 #[derive(Default)]
+struct ResumableInner {
+    hot: HashMap<[u8; 16], HotParkedRelay>,
+    hibernated: HashMap<[u8; 16], HibernatedRelay>,
+    total_replay_bytes: usize,
+}
+
+/// Two-tier hot-to-hibernated map of paused stealth sessions awaiting blackout reconnection.
 pub struct ResumableStore {
-    sessions: Mutex<HashMap<[u8; 16], ParkedRelay>>,
+    limits: ResumableLimits,
+    inner: Mutex<ResumableInner>,
+}
+
+impl Default for ResumableStore {
+    fn default() -> Self {
+        Self::with_limits_raw(ResumableLimits::default())
+    }
 }
 
 impl ResumableStore {
-    pub fn new() -> Arc<Self> {
-        Arc::new(Self::default())
+    pub fn with_limits(limits: ResumableLimits) -> Arc<Self> {
+        Arc::new(Self::with_limits_raw(limits))
     }
 
-    fn park(&self, session_id: [u8; 16], state: ParkedRelay) {
-        let Ok(mut map) = self.sessions.lock() else {
+    fn with_limits_raw(limits: ResumableLimits) -> Self {
+        Self { limits, inner: Mutex::new(ResumableInner::default()) }
+    }
+
+    #[cfg(test)]
+    pub fn stats(&self) -> ResumableStats {
+        let Ok(guard) = self.inner.lock() else {
+            return ResumableStats { hot_count: 0, hibernated_count: 0, total_replay_bytes: 0 };
+        };
+        ResumableStats {
+            hot_count: guard.hot.len(),
+            hibernated_count: guard.hibernated.len(),
+            total_replay_bytes: guard.total_replay_bytes,
+        }
+    }
+
+    /// Hibernates aged hot entries, expires stale entries, and enforces the global replay byte budget.
+    pub fn sweep(&self) {
+        let Ok(mut guard) = self.inner.lock() else {
             return;
         };
-        let now = Instant::now();
-        map.retain(|_, v| now.duration_since(v.parked_at) < MAX_RESUME_AGE);
-        if map.len() >= MAX_RESUMABLE_SESSIONS
-            && let Some(oldest) = map.iter().min_by_key(|(_, v)| v.parked_at).map(|(k, _)| *k)
-        {
-            map.remove(&oldest);
-        }
-        map.insert(session_id, state);
+        self.enforce_limits(&mut guard, Instant::now());
     }
 
-    fn take(&self, session_id: &[u8; 16]) -> Option<ParkedRelay> {
-        let Ok(mut map) = self.sessions.lock() else {
+    #[cfg(test)]
+    pub(crate) fn park_test_session(
+        &self,
+        session_id: [u8; 16],
+        resume: ResumeBuffer,
+        parked_at: Instant,
+    ) -> (mpsc::Receiver<Bytes>, mpsc::Sender<Bytes>) {
+        let (to_gateway, gw_rx) = mpsc::channel(1);
+        let (gw_tx, from_gateway) = mpsc::channel(1);
+        self.park(session_id, HotParkedRelay { to_gateway, from_gateway, bearer: None, resume, parked_at });
+        (gw_rx, gw_tx)
+    }
+
+    fn park(&self, session_id: [u8; 16], mut state: HotParkedRelay) {
+        state.resume.shrink_idle();
+        let Ok(mut guard) = self.inner.lock() else {
+            return;
+        };
+        let now = state.parked_at;
+        if let Some(old) = guard.hot.remove(&session_id) {
+            guard.total_replay_bytes = guard.total_replay_bytes.saturating_sub(old.resume.queued_bytes());
+        }
+        if let Some(old) = guard.hibernated.remove(&session_id) {
+            guard.total_replay_bytes = guard.total_replay_bytes.saturating_sub(old.resume.queued_bytes());
+        }
+        guard.total_replay_bytes = guard.total_replay_bytes.saturating_add(state.resume.queued_bytes());
+        if self.limits.max_hot_sessions == 0 {
+            guard.hibernated.insert(
+                session_id,
+                HibernatedRelay { bearer: state.bearer, resume: state.resume, parked_at: state.parked_at },
+            );
+        } else {
+            guard.hot.insert(session_id, state);
+        }
+        self.enforce_limits(&mut guard, now);
+    }
+
+    fn take(&self, session_id: &[u8; 16]) -> Option<ResumedSession> {
+        let Ok(mut guard) = self.inner.lock() else {
             return None;
         };
         let now = Instant::now();
-        let entry = map.remove(session_id)?;
-        if now.duration_since(entry.parked_at) < MAX_RESUME_AGE { Some(entry) } else { None }
+        if let Some(entry) = guard.hot.remove(session_id) {
+            guard.total_replay_bytes = guard.total_replay_bytes.saturating_sub(entry.resume.queued_bytes());
+            return (now.duration_since(entry.parked_at) < self.limits.max_age).then_some(ResumedSession::Hot(entry));
+        }
+        if let Some(entry) = guard.hibernated.remove(session_id) {
+            guard.total_replay_bytes = guard.total_replay_bytes.saturating_sub(entry.resume.queued_bytes());
+            return (now.duration_since(entry.parked_at) < self.limits.max_age)
+                .then_some(ResumedSession::Hibernated(entry));
+        }
+        None
+    }
+
+    fn enforce_limits(&self, guard: &mut ResumableInner, now: Instant) {
+        // 1. Demote expired hot sessions into the task-free hibernated tier.
+        let to_hibernate: Vec<[u8; 16]> = guard
+            .hot
+            .iter()
+            .filter(|(_, v)| now.duration_since(v.parked_at) >= self.limits.hot_ttl)
+            .map(|(k, _)| *k)
+            .collect();
+        for sid in to_hibernate {
+            if let Some(hot) = guard.hot.remove(&sid) {
+                guard
+                    .hibernated
+                    .insert(sid, HibernatedRelay { bearer: hot.bearer, resume: hot.resume, parked_at: hot.parked_at });
+            }
+        }
+        while guard.hot.len() > self.limits.max_hot_sessions {
+            let Some(oldest) = guard.hot.iter().min_by_key(|(_, v)| v.parked_at).map(|(k, _)| *k) else {
+                break;
+            };
+            if let Some(hot) = guard.hot.remove(&oldest) {
+                guard.hibernated.insert(
+                    oldest,
+                    HibernatedRelay { bearer: hot.bearer, resume: hot.resume, parked_at: hot.parked_at },
+                );
+            }
+        }
+
+        // 2. Evict sessions past max_age or beyond max_hibernated_sessions.
+        let mut freed = 0usize;
+        guard.hibernated.retain(|_, v| {
+            let keep = now.duration_since(v.parked_at) < self.limits.max_age;
+            if !keep {
+                freed = freed.saturating_add(v.resume.queued_bytes());
+            }
+            keep
+        });
+        guard.total_replay_bytes = guard.total_replay_bytes.saturating_sub(freed);
+        while guard.hibernated.len() > self.limits.max_hibernated_sessions {
+            let Some(oldest) = guard.hibernated.iter().min_by_key(|(_, v)| v.parked_at).map(|(k, _)| *k) else {
+                break;
+            };
+            if let Some(old) = guard.hibernated.remove(&oldest) {
+                guard.total_replay_bytes = guard.total_replay_bytes.saturating_sub(old.resume.queued_bytes());
+            }
+        }
+
+        // 3. Enforce strict global replay byte ceiling by trimming oldest hibernated (then hot) buffers.
+        if guard.total_replay_bytes > self.limits.max_total_replay_bytes {
+            let mut order: Vec<([u8; 16], Instant)> = guard
+                .hibernated
+                .iter()
+                .filter(|(_, v)| v.resume.queued_bytes() > 0)
+                .map(|(k, v)| (*k, v.parked_at))
+                .collect();
+            order.sort_by_key(|(_, ts)| *ts);
+            for (sid, _) in order {
+                if guard.total_replay_bytes <= self.limits.max_total_replay_bytes {
+                    break;
+                }
+                if let Some(entry) = guard.hibernated.get_mut(&sid) {
+                    let excess = guard.total_replay_bytes - self.limits.max_total_replay_bytes;
+                    let target = entry.resume.queued_bytes().saturating_sub(excess);
+                    let trimmed = entry.resume.trim_to_budget(target);
+                    guard.total_replay_bytes = guard.total_replay_bytes.saturating_sub(trimmed);
+                }
+            }
+        }
+        if guard.total_replay_bytes > self.limits.max_total_replay_bytes {
+            let mut order: Vec<([u8; 16], Instant)> =
+                guard.hot.iter().filter(|(_, v)| v.resume.queued_bytes() > 0).map(|(k, v)| (*k, v.parked_at)).collect();
+            order.sort_by_key(|(_, ts)| *ts);
+            for (sid, _) in order {
+                if guard.total_replay_bytes <= self.limits.max_total_replay_bytes {
+                    break;
+                }
+                if let Some(entry) = guard.hot.get_mut(&sid) {
+                    let excess = guard.total_replay_bytes - self.limits.max_total_replay_bytes;
+                    let target = entry.resume.queued_bytes().saturating_sub(excess);
+                    let trimmed = entry.resume.trim_to_budget(target);
+                    guard.total_replay_bytes = guard.total_replay_bytes.saturating_sub(trimmed);
+                }
+            }
+        }
     }
 }
 
@@ -117,16 +351,43 @@ impl http_body::Body for StreamBody {
 }
 
 /// Serves stealth REALITY + CDN connections directly into an origin gateway `Handler`.
+#[cfg(test)]
 pub async fn serve_gateway_stealth<H: Handler>(
     listener: TcpListener,
     cfg: StealthListenerConfig,
     handler: Arc<H>,
+    shutdown: watch::Receiver<bool>,
+) {
+    serve_gateway_stealth_with_limits(listener, cfg, handler, StealthRuntimeLimits::default(), shutdown).await;
+}
+
+/// Serves stealth REALITY + CDN connections with explicit memory and socket buffer ceilings.
+pub async fn serve_gateway_stealth_with_limits<H: Handler>(
+    listener: TcpListener,
+    cfg: StealthListenerConfig,
+    handler: Arc<H>,
+    runtime_limits: StealthRuntimeLimits,
     mut shutdown: watch::Receiver<bool>,
 ) {
     let permits = Arc::new(Semaphore::new(cfg.max_connections));
-    let resumable = ResumableStore::new();
+    let resumable = ResumableStore::with_limits(runtime_limits.resumable);
     let calls = EphemeralCallRouter::new();
     let cfg = Arc::new(cfg);
+
+    let sweep_store = resumable.clone();
+    let mut sweep_stop = shutdown.clone();
+    let sweep_every = runtime_limits.resumable.hot_ttl.max(Duration::from_secs(5));
+    tokio::spawn(async move {
+        let mut tick = tokio::time::interval(sweep_every);
+        tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        tick.tick().await;
+        loop {
+            tokio::select! {
+                _ = tick.tick() => sweep_store.sweep(),
+                _ = sweep_stop.changed() => break,
+            }
+        }
+    });
 
     loop {
         let permit = tokio::select! {
@@ -147,6 +408,7 @@ pub async fn serve_gateway_stealth<H: Handler>(
             continue;
         };
         tune_slow_tcp(&tcp, false);
+        tune_socket_buffers(&tcp, runtime_limits.socket_buf_bytes);
         let cfg = cfg.clone();
         let handler = handler.clone();
         let resumable = resumable.clone();
@@ -165,15 +427,28 @@ pub async fn serve_gateway_stealth<H: Handler>(
 
 /// Serves a standalone replaceable edge bridge (`AETHER_ROLE=bridge`) forwarding authenticated
 /// stealth tunnels to an upstream hidden origin stealth port or a second foreign bridge hop.
+#[cfg(test)]
 pub async fn serve_edge_bridge(
     listener: TcpListener,
     cfg: StealthListenerConfig,
     upstream: BridgeHopTarget,
+    shutdown: watch::Receiver<bool>,
+) {
+    serve_edge_bridge_with_limits(listener, cfg, upstream, StealthRuntimeLimits::default(), shutdown).await;
+}
+
+/// Serves a standalone edge bridge with explicit kernel socket buffer limits.
+pub async fn serve_edge_bridge_with_limits(
+    listener: TcpListener,
+    cfg: StealthListenerConfig,
+    upstream: BridgeHopTarget,
+    runtime_limits: StealthRuntimeLimits,
     mut shutdown: watch::Receiver<bool>,
 ) {
     let permits = Arc::new(Semaphore::new(cfg.max_connections));
     let cfg = Arc::new(cfg);
     let upstream = Arc::new(upstream);
+    let socket_buf_bytes = runtime_limits.socket_buf_bytes;
 
     loop {
         let permit = tokio::select! {
@@ -194,6 +469,7 @@ pub async fn serve_edge_bridge(
             continue;
         };
         tune_slow_tcp(&tcp, false);
+        tune_socket_buffers(&tcp, socket_buf_bytes);
         let cfg = cfg.clone();
         let upstream = upstream.clone();
         let mut stop = shutdown.clone();
@@ -201,7 +477,7 @@ pub async fn serve_edge_bridge(
             let _permit = permit;
             let _slot = slot;
             tokio::select! {
-                _ = handle_bridge_hop_conn(tcp, &cfg, &upstream) => {},
+                _ = handle_bridge_hop_conn(tcp, &cfg, &upstream, socket_buf_bytes) => {},
                 _ = stop.changed() => {},
             }
         });
@@ -210,7 +486,12 @@ pub async fn serve_edge_bridge(
 
 /// Detects TLS ClientHello vs CDN-fronted HTTP WebSocket on a single port, authenticates
 /// the client or transparently splices probes, and forwards frames to the next stealth hop.
-async fn handle_bridge_hop_conn(tcp: TcpStream, cfg: &StealthListenerConfig, upstream: &BridgeHopTarget) {
+async fn handle_bridge_hop_conn(
+    tcp: TcpStream,
+    cfg: &StealthListenerConfig,
+    upstream: &BridgeHopTarget,
+    socket_buf_bytes: Option<usize>,
+) {
     let mut peek = [0u8; 4];
     let n = match tokio::time::timeout(HANDSHAKE_TIMEOUT, tcp.peek(&mut peek)).await {
         Ok(Ok(n)) if n > 0 => n,
@@ -223,14 +504,14 @@ async fn handle_bridge_hop_conn(tcp: TcpStream, cfg: &StealthListenerConfig, ups
         if let Ok(Ok(Some(client_stream))) =
             tokio::time::timeout(HANDSHAKE_TIMEOUT, cdn_server_accept(tcp, &cdn_cfg, now)).await
         {
-            let _ = forward_stream_to_hop(client_stream, upstream).await;
+            let _ = forward_stream_to_hop(client_stream, upstream, socket_buf_bytes).await;
         }
         return;
     }
 
     match tokio::time::timeout(HANDSHAKE_TIMEOUT, server_accept(tcp, &cfg.reality, now, None)).await {
         Ok(Ok(AcceptOutcome::Authenticated { stream, .. })) => {
-            let _ = forward_stream_to_hop(*stream, upstream).await;
+            let _ = forward_stream_to_hop(*stream, upstream, socket_buf_bytes).await;
         }
         Ok(Ok(AcceptOutcome::Probe { stream, initial_bytes })) => {
             let _ = splice_to_cover(stream, &initial_bytes, &cfg.reality.cover_origin, COVER_CONNECT_TIMEOUT).await;
@@ -240,37 +521,60 @@ async fn handle_bridge_hop_conn(tcp: TcpStream, cfg: &StealthListenerConfig, ups
 }
 
 /// Opens a fresh encrypted REALITY TLS 1.3 connection to the next hop (foreign bridge or
-/// hidden origin stealth listener) and pumps authenticated MuxFrames bidirectionally.
+/// hidden origin stealth listener) and pumps authenticated frames bidirectionally with zero
+/// steady-state per-frame heap allocations.
 async fn forward_stream_to_hop<S: AsyncRead + AsyncWrite + Unpin>(
     mut downstream: StealthRecordStream<S>,
     upstream: &BridgeHopTarget,
+    socket_buf_bytes: Option<usize>,
 ) -> io::Result<()> {
     let up_tcp = tokio::time::timeout(UPSTREAM_TIMEOUT, TcpStream::connect(&upstream.addr))
         .await
         .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, "upstream bridge timeout"))??;
     let _ = up_tcp.set_nodelay(true);
+    tune_socket_buffers(&up_tcp, socket_buf_bytes);
     let mut up_stream =
         tokio::time::timeout(UPSTREAM_TIMEOUT, client_handshake(up_tcp, &upstream.client_cfg, now_unix_s()))
             .await
             .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, "upstream handshake timeout"))?
             .map_err(|e| io::Error::other(e.to_string()))?;
 
+    let mut down_buf = Vec::new();
+    let mut up_buf = Vec::new();
+    let idle_shrink = Duration::from_secs(30);
     loop {
         tokio::select! {
-            r = downstream.recv_frame() => match r {
-                Ok(Some(frame)) => {
-                    up_stream.send_frame(&frame).await.map_err(|e| io::Error::other(e.to_string()))?;
+            r = downstream.recv_frame_into(&mut down_buf) => match r {
+                Ok(true) => {
+                    up_stream.send_frame(&down_buf).await.map_err(|e| io::Error::other(e.to_string()))?;
+                    if down_buf.capacity() > IDLE_SCRATCH_CAP {
+                        down_buf = Vec::new();
+                    }
                 }
-                Ok(None) => return Ok(()),
+                Ok(false) => return Ok(()),
                 Err(e) => return Err(io::Error::other(e.to_string())),
             },
-            r = up_stream.recv_frame() => match r {
-                Ok(Some(frame)) => {
-                    downstream.send_frame(&frame).await.map_err(|e| io::Error::other(e.to_string()))?;
+            r = up_stream.recv_frame_into(&mut up_buf) => match r {
+                Ok(true) => {
+                    downstream.send_frame(&up_buf).await.map_err(|e| io::Error::other(e.to_string()))?;
+                    if up_buf.capacity() > IDLE_SCRATCH_CAP {
+                        up_buf = Vec::new();
+                    }
                 }
-                Ok(None) => return Ok(()),
+                Ok(false) => return Ok(()),
                 Err(e) => return Err(io::Error::other(e.to_string())),
             },
+            () = tokio::time::sleep(idle_shrink),
+                if downstream.scratch_capacity_bytes() > 0
+                    || up_stream.scratch_capacity_bytes() > 0
+                    || down_buf.capacity() > 0
+                    || up_buf.capacity() > 0 =>
+            {
+                downstream.shrink_idle();
+                up_stream.shrink_idle();
+                down_buf = Vec::new();
+                up_buf = Vec::new();
+            }
         }
     }
 }
@@ -334,8 +638,10 @@ pub async fn serve_mux_session_with_calls<S: AsyncRead + AsyncWrite + Unpin, H: 
     let mut session_id = stream.session_id;
     let mut relay_tx: Option<mpsc::Sender<Bytes>> = None;
     let mut relay_rx: Option<mpsc::Receiver<Bytes>> = None;
+    let mut relay_bearer: Option<http::HeaderValue> = None;
     let mut resume = ResumeBuffer::new();
     let call_guard = calls.register_connection();
+    let idle_shrink = Duration::from_secs(30);
 
     let result = loop {
         if let Some(rx) = relay_rx.as_mut() {
@@ -358,6 +664,7 @@ pub async fn serve_mux_session_with_calls<S: AsyncRead + AsyncWrite + Unpin, H: 
                         &mut session_id,
                         &mut relay_tx,
                         &mut relay_rx,
+                        &mut relay_bearer,
                         &mut resume,
                     ).await {
                         break Err(e);
@@ -395,6 +702,10 @@ pub async fn serve_mux_session_with_calls<S: AsyncRead + AsyncWrite + Unpin, H: 
                         break Err(e);
                     }
                 }
+                () = tokio::time::sleep(idle_shrink), if stream.scratch_capacity_bytes() > 0 => {
+                    stream.shrink_idle();
+                    resume.shrink_idle();
+                }
             }
         } else {
             tokio::select! {
@@ -415,6 +726,7 @@ pub async fn serve_mux_session_with_calls<S: AsyncRead + AsyncWrite + Unpin, H: 
                         &mut session_id,
                         &mut relay_tx,
                         &mut relay_rx,
+                        &mut relay_bearer,
                         &mut resume,
                     )
                     .await
@@ -436,16 +748,58 @@ pub async fn serve_mux_session_with_calls<S: AsyncRead + AsyncWrite + Unpin, H: 
                         break Err(e);
                     }
                 }
+                () = tokio::time::sleep(idle_shrink), if stream.scratch_capacity_bytes() > 0 => {
+                    stream.shrink_idle();
+                    resume.shrink_idle();
+                }
             }
         }
     };
 
     drop(call_guard);
-    // Park live relay channels on disconnect so a blackout-affected phone can resume mid-stream.
+    // Park live relay channels briefly (hot tier); ResumableStore automatically hibernates them
+    // into compact task-free metadata once hot_ttl expires or hot capacity fills.
     if let (Some(to_gateway), Some(from_gateway)) = (relay_tx, relay_rx) {
-        resumable.park(session_id, ParkedRelay { to_gateway, from_gateway, resume, parked_at: Instant::now() });
+        resumable.park(
+            session_id,
+            HotParkedRelay { to_gateway, from_gateway, bearer: relay_bearer, resume, parked_at: Instant::now() },
+        );
     }
     result
+}
+
+/// Opens a live `/v1/relay/stream` session against `handler` and returns `(status, Option<(tx, rx)>)`.
+async fn open_relay_stream<H: Handler>(
+    handler: &H,
+    peer: SocketAddr,
+    bearer: http::HeaderValue,
+) -> io::Result<(u16, Option<(mpsc::Sender<Bytes>, mpsc::Receiver<Bytes>)>)> {
+    let (in_tx, in_rx) = mpsc::channel::<Bytes>(16);
+    let mut req = http::Request::post("/v1/relay/stream")
+        .header(http::header::CONTENT_TYPE, "application/vnd.aether.frames")
+        .header(http::header::AUTHORIZATION, bearer)
+        .body(boxed(StreamBody(in_rx)))
+        .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "relay req"))?;
+    req.extensions_mut().insert(RemoteAddr(peer));
+    req.extensions_mut().insert(DelayedRelayHandshake);
+    let resp = handler.handle(req).await;
+    let status = resp.status().as_u16();
+    if status != 200 {
+        return Ok((status, None));
+    }
+    let (out_tx, out_rx) = mpsc::channel::<Bytes>(32);
+    let mut body = resp.into_body();
+    tokio::spawn(async move {
+        while let Some(Ok(frame)) = body.frame().await {
+            if let Ok(data) = frame.into_data()
+                && !data.is_empty()
+                && out_tx.send(data).await.is_err()
+            {
+                break;
+            }
+        }
+    });
+    Ok((status, Some((in_tx, out_rx))))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -460,6 +814,7 @@ async fn dispatch_mux_frame<S: AsyncRead + AsyncWrite + Unpin, H: Handler>(
     session_id: &mut [u8; 16],
     relay_tx: &mut Option<mpsc::Sender<Bytes>>,
     relay_rx: &mut Option<mpsc::Receiver<Bytes>>,
+    relay_bearer: &mut Option<http::HeaderValue>,
     resume: &mut ResumeBuffer,
 ) -> io::Result<()> {
     let mux = MuxFrame::decode(raw)?;
@@ -469,23 +824,50 @@ async fn dispatch_mux_frame<S: AsyncRead + AsyncWrite + Unpin, H: Handler>(
     match mux.kind {
         MuxKind::ResumeReq => {
             let (old_id, client_last_rx) = mux.parse_resume_req()?;
-            if let Some(mut parked) = resumable.take(&old_id)
-                && parked.resume.can_resume_from(client_last_rx)
-            {
-                parked.resume.acknowledge(client_last_rx);
-                let replay = parked.resume.replay_after(client_last_rx);
-                let server_last_rx = parked.resume.last_rx_seq();
-                *session_id = old_id;
-                *relay_tx = Some(parked.to_gateway);
-                *relay_rx = Some(parked.from_gateway);
-                *resume = parked.resume;
-                send_mux(stream, &MuxFrame::resume_resp(true, server_last_rx)).await?;
-                for (seq, payload) in replay {
-                    let f = MuxFrame { kind: MuxKind::RelayData, seq, ack: server_last_rx, payload };
-                    send_mux(stream, &f).await?;
+            match resumable.take(&old_id) {
+                Some(ResumedSession::Hot(mut parked)) if parked.resume.can_resume_from(client_last_rx) => {
+                    parked.resume.acknowledge(client_last_rx);
+                    let replay = parked.resume.replay_after(client_last_rx);
+                    let server_last_rx = parked.resume.last_rx_seq();
+                    *session_id = old_id;
+                    *relay_tx = Some(parked.to_gateway);
+                    *relay_rx = Some(parked.from_gateway);
+                    *relay_bearer = parked.bearer;
+                    *resume = parked.resume;
+                    send_mux(stream, &MuxFrame::resume_resp(true, server_last_rx)).await?;
+                    for (seq, payload) in replay {
+                        let f = MuxFrame { kind: MuxKind::RelayData, seq, ack: server_last_rx, payload };
+                        send_mux(stream, &f).await?;
+                    }
                 }
-            } else {
-                send_mux(stream, &MuxFrame::resume_resp(false, 0)).await?;
+                Some(ResumedSession::Hibernated(mut hib)) if hib.resume.can_resume_from(client_last_rx) => {
+                    // Re-attach a fresh relay stream so messages stored in the mailbox during hibernation drain.
+                    let reattached = if let Some(bearer) = hib.bearer.clone() {
+                        open_relay_stream(handler, peer, bearer).await?.1
+                    } else {
+                        None
+                    };
+                    if let Some((tx, rx)) = reattached {
+                        hib.resume.acknowledge(client_last_rx);
+                        let replay = hib.resume.replay_after(client_last_rx);
+                        let server_last_rx = hib.resume.last_rx_seq();
+                        *session_id = old_id;
+                        *relay_tx = Some(tx);
+                        *relay_rx = Some(rx);
+                        *relay_bearer = hib.bearer;
+                        *resume = hib.resume;
+                        send_mux(stream, &MuxFrame::resume_resp(true, server_last_rx)).await?;
+                        for (seq, payload) in replay {
+                            let f = MuxFrame { kind: MuxKind::RelayData, seq, ack: server_last_rx, payload };
+                            send_mux(stream, &f).await?;
+                        }
+                    } else {
+                        send_mux(stream, &MuxFrame::resume_resp(false, 0)).await?;
+                    }
+                }
+                _ => {
+                    send_mux(stream, &MuxFrame::resume_resp(false, 0)).await?;
+                }
             }
         }
         MuxKind::RelayOpen => {
@@ -495,16 +877,7 @@ async fn dispatch_mux_frame<S: AsyncRead + AsyncWrite + Unpin, H: Handler>(
                 send_status_resp(stream, MuxKind::RelayOpenResp, 401).await?;
                 return Ok(());
             }
-            let (in_tx, in_rx) = mpsc::channel::<Bytes>(16);
-            let mut req = http::Request::post("/v1/relay/stream")
-                .header(http::header::CONTENT_TYPE, "application/vnd.aether.frames")
-                .header(http::header::AUTHORIZATION, bearer)
-                .body(boxed(StreamBody(in_rx)))
-                .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "relay req"))?;
-            req.extensions_mut().insert(RemoteAddr(peer));
-            req.extensions_mut().insert(DelayedRelayHandshake);
-            let resp = handler.handle(req).await;
-            let status = resp.status().as_u16();
+            let (status, channels) = open_relay_stream(handler, peer, bearer.clone()).await?;
             if status == 200 {
                 let mut open_payload = BytesMut::with_capacity(18);
                 open_payload.extend_from_slice(&status.to_be_bytes());
@@ -522,21 +895,10 @@ async fn dispatch_mux_frame<S: AsyncRead + AsyncWrite + Unpin, H: Handler>(
             } else {
                 send_status_resp(stream, MuxKind::RelayOpenResp, status).await?;
             }
-            if status == 200 {
-                let (out_tx, out_rx) = mpsc::channel::<Bytes>(64);
-                let mut body = resp.into_body();
-                tokio::spawn(async move {
-                    while let Some(Ok(frame)) = body.frame().await {
-                        if let Ok(data) = frame.into_data()
-                            && !data.is_empty()
-                            && out_tx.send(data).await.is_err()
-                        {
-                            break;
-                        }
-                    }
-                });
+            if let Some((in_tx, out_rx)) = channels {
                 *relay_tx = Some(in_tx);
                 *relay_rx = Some(out_rx);
+                *relay_bearer = Some(bearer);
             }
         }
         MuxKind::RelayData => {
@@ -631,8 +993,11 @@ async fn send_mux<S: AsyncRead + AsyncWrite + Unpin>(
     stream: &mut StealthRecordStream<S>,
     frame: &MuxFrame,
 ) -> io::Result<()> {
-    let encoded = frame.encode()?;
-    stream.send_frame(&encoded).await.map_err(|e| io::Error::other(e.to_string()))
+    if frame.payload.len() > aether_stealth::mux::MAX_MUX_PAYLOAD {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "mux payload too large"));
+    }
+    let header = frame.header_bytes();
+    stream.send_frame_with_header(&header, &frame.payload).await.map_err(|e| io::Error::other(e.to_string()))
 }
 
 async fn send_status_resp<S: AsyncRead + AsyncWrite + Unpin>(

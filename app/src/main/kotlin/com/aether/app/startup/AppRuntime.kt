@@ -6,9 +6,11 @@ import com.aether.app.net.StealthKeepaliveService
 import com.aether.app.platform.PlatformSurfaces
 import com.aether.core.common.dispatchers.AetherDispatchers
 import com.aether.core.common.log.SafeLogger
+import com.aether.core.common.memory.MemoryTrimRegistry
 import com.aether.core.common.time.Clock
 import com.aether.core.crypto.identity.IdentityStore
 import com.aether.core.crypto.prekey.PreKeyReplenishWorker
+import com.aether.core.database.AetherDatabaseMemory
 import com.aether.core.database.dao.ChatDao
 import com.aether.core.database.prefs.NotificationPreferencesRepository
 import com.aether.core.database.prefs.StealthPreferencesRepository
@@ -47,10 +49,14 @@ import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -112,7 +118,10 @@ class AppRuntime @Inject constructor(
         ActiveRttProber(estimator, rttProbe, clock).start(scope, probeAllowed)
         bandwidth.start(scope)
         scope.launch(dispatchers.io) { keepNotificationChannelsInSync() }
-        scope.launch(dispatchers.io) { sweepMediaLeftovers() }
+        scope.launch(dispatchers.io) {
+            visibility.foreground.first { it }
+            sweepMediaLeftovers()
+        }
         scope.launch {
             accounts.state
                 .map { it is AccountState.Registered }
@@ -123,6 +132,9 @@ class AppRuntime @Inject constructor(
 
     private suspend fun keepStealthPreferencesInSync() {
         stealthPreferences.preferences.collect { prefs ->
+            val eco = MemoryTrimCoordinator.resolveEcoActive(context, prefs)
+            AetherDatabaseMemory.ecoBudgetEnabled = eco
+            MemoryTrimRegistry.setEcoMode(eco)
             bridgePool.setIranBlackoutMode(prefs.iranBlackoutMode)
             bridgePool.setStealthEnabled(prefs.stealthEnabled || prefs.iranBlackoutMode)
             bridgePool.setForegroundKeepalive(prefs.foregroundKeepalive || prefs.iranBlackoutMode)
@@ -173,11 +185,16 @@ class AppRuntime @Inject constructor(
         push.get().start(this)
         calls.get().start()
         platformSurfaces.get().start(this)
-        stories.get().start(this)
         launch(dispatchers.io) { schedulePeriodicWork() }
         launch(dispatchers.default) { publishPendingPreKeys() }
         launch(dispatchers.io) { recordKeyTransparencyChecks() }
-        launch(dispatchers.io) { transparency.get().runGossip() }
+        // Defer non-urgent foreground-only engines (stories & KT gossip) until the user opens the UI so
+        // push wakeups and background stealth keepalive do not hydrate extra tables or run extra gossip.
+        launch(dispatchers.io) {
+            visibility.foreground.first { it }
+            stories.get().start(this@coroutineScope)
+            transparency.get().runGossip()
+        }
     }
 
     /** Every key-transparency verdict goes to the tamper-evident security audit log (Settings → Security). */
@@ -227,17 +244,36 @@ class AppRuntime @Inject constructor(
         }
     }
 
-    /** Android channels follow the stored notification preferences (per-chat custom channels need chat titles). */
+    /**
+     * Android channels follow the stored notification preferences. Skips observing the entire chat list
+     * when no per-chat custom channels are configured, and deduplicates title maps via `distinctUntilChanged`
+     * so ordinary message arrivals and unread-counter updates never trigger redundant `NotificationManager` IPC.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
     private suspend fun keepNotificationChannelsInSync() {
-        val titles = chats.observeChatList(archived = false, includeLocked = false).map { list ->
-            list.mapNotNull { item ->
-                val title = item.chat.title ?: item.group?.name ?: item.channel?.name ?: item.peer?.displayName
-                title?.takeIf { it.isNotBlank() }?.let { item.chat.id.value to it }
-            }.toMap()
-        }
-        combine(notificationPreferences.preferences, titles, ::Pair).collect { (prefs, chatTitles) ->
-            channels.sync(prefs, chatTitles)
-        }
+        notificationPreferences.preferences
+            .distinctUntilChanged()
+            .flatMapLatest { prefs ->
+                val customIds = prefs.chats.keys
+                if (customIds.isEmpty()) {
+                    flowOf(prefs to emptyMap<String, String>())
+                } else {
+                    chats.observeChatList(archived = false, includeLocked = false)
+                        .map { list ->
+                            list.mapNotNull { item ->
+                                if (item.chat.id.value !in customIds) return@mapNotNull null
+                                val title = item.chat.title ?: item.group?.name ?: item.channel?.name ?: item.peer?.displayName
+                                title?.takeIf { it.isNotBlank() }?.let { item.chat.id.value to it }
+                            }.toMap()
+                        }
+                        .distinctUntilChanged()
+                        .map { titles -> prefs to titles }
+                }
+            }
+            .distinctUntilChanged()
+            .collect { (prefs, chatTitles) ->
+                channels.sync(prefs, chatTitles)
+            }
     }
 
     private companion object {

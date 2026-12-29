@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.aether.core.common.time.Clock
+import com.aether.core.database.prefs.EcoMode
 import com.aether.core.database.prefs.StealthPreferencesRepository
 import com.aether.core.network.relay.RelayClient
 import com.aether.core.network.stealth.BridgeMode
@@ -55,6 +56,7 @@ data class StealthBridgesUiState(
     val constantCadenceCover: Boolean = false,
     val autoPlaySemanticTts: Boolean = false,
     val preferTalkingHeadVideo: Boolean = true,
+    val ecoMode: EcoMode = EcoMode.AUTO,
     val bridges: ImmutableList<BridgeItemUi> = persistentListOf(),
     val offlinePacks: ImmutableList<OfflinePackItemUi> = defaultPackItems(),
     val uriInput: String = "",
@@ -111,6 +113,7 @@ class StealthBridgesViewModel internal constructor(
             constantCadenceCover = stored.constantCadenceCover,
             autoPlaySemanticTts = stored.autoPlaySemanticTts,
             preferTalkingHeadVideo = stored.preferTalkingHeadVideo,
+            ecoMode = stored.ecoMode,
             bridges = stealth.bridges.map { h ->
                 BridgeItemUi(
                     id = h.descriptor.id,
@@ -173,6 +176,10 @@ class StealthBridgesViewModel internal constructor(
 
     fun setPreferTalkingHeadVideo(enabled: Boolean) {
         viewModelScope.launch { prefs.setPreferTalkingHeadVideo(enabled) }
+    }
+
+    fun setEcoMode(mode: EcoMode) {
+        viewModelScope.launch { prefs.setEcoMode(mode) }
     }
 
     fun importBridge() {

@@ -133,7 +133,7 @@ fun AetherMessageActionOverlay(
     BackHandler(enabled = visible, onBack = onDismiss)
     AnimatedVisibility(transition, modifier, enter = fadeIn(motion.fade()), exit = fadeOut(motion.fade())) {
         var origin by remember { mutableStateOf(Offset.Zero) }
-        val hazeState = LocalAetherHazeState.current
+        val hazeState = if (AetherTheme.ecoMode) null else LocalAetherHazeState.current
         Box(
             Modifier
                 .fillMaxSize()

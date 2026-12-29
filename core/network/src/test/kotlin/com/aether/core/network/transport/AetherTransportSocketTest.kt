@@ -3,6 +3,8 @@ package com.aether.core.network.transport
 import com.aether.core.common.time.FakeClock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
@@ -210,5 +212,32 @@ class AetherTransportSocketTest {
         AetherTransportSocket(quic, ws, clock).connect("token", 1, scarce = true)
         assertEquals(0, quic.attempts)
         assertEquals(1, ws.attempts)
+    }
+
+    @Test
+    fun `cancelled cronet connect discards late response headers without starting reads`() = runTest {
+        var reads = 0
+        var cancels = 0
+        var conn: CronetStreamConnection? = null
+        val job = launch {
+            suspendCancellableCoroutine<FrameConnection> { cont ->
+                val created = CronetStreamConnection(cont)
+                created.stream = DuplexIo(
+                    read = { reads++ },
+                    write = { _, _ -> },
+                    flush = {},
+                    cancel = { cancels++ },
+                )
+                conn = created
+            }
+        }
+        testScheduler.runCurrent()
+        job.cancel()
+        testScheduler.runCurrent()
+        val connection = checkNotNull(conn)
+        connection.headers(200, "h2")
+        assertFalse(connection.isOpen)
+        assertEquals(0, reads)
+        assertEquals(1, cancels)
     }
 }

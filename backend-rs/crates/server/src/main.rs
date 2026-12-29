@@ -18,6 +18,8 @@ mod metrics;
 mod net;
 mod peers;
 mod replication;
+#[cfg(test)]
+mod resource_efficiency;
 mod seal;
 mod secrets;
 mod services;
@@ -63,15 +65,24 @@ fn main() -> ExitCode {
         }
         _ => return stopped(&"usage: aether-server [restore [snapshot] | promote]"),
     }
-    let runtime = match tokio::runtime::Builder::new_multi_thread()
-        .worker_threads(cfg.workers)
-        .max_blocking_threads(cfg.blocking_threads)
-        // Idle blocking threads (file I/O, heap trim) exit quickly instead of holding their stacks.
-        .thread_keep_alive(Duration::from_secs(10))
-        .thread_name("aether")
-        .enable_all()
-        .build()
-    {
+    let runtime = if cfg.single_thread {
+        tokio::runtime::Builder::new_current_thread()
+            .max_blocking_threads(cfg.blocking_threads)
+            .thread_keep_alive(Duration::from_secs(10))
+            .thread_name("aether")
+            .enable_all()
+            .build()
+    } else {
+        tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(cfg.workers)
+            .max_blocking_threads(cfg.blocking_threads)
+            // Idle blocking threads (file I/O, heap trim) exit quickly instead of holding their stacks.
+            .thread_keep_alive(Duration::from_secs(10))
+            .thread_name("aether")
+            .enable_all()
+            .build()
+    };
+    let runtime = match runtime {
         Ok(rt) => rt,
         Err(e) => return stopped(&e),
     };
@@ -291,21 +302,27 @@ async fn run(
     let port = listener.local_addr().map_err(|e| e.to_string())?.port();
     // One per-network count for both transports: a host cannot double its share by mixing TCP and QUIC.
     let per_network = peers::PeerLimit::new(cfg.max_connections_per_network);
+    let base_net_limits =
+        if cfg.profile == config::Profile::Micro { net::Limits::micro() } else { net::Limits::default() };
     let mut limits = net::Limits {
         delayed_hello: cfg.http3 && cfg.h3_contact_probes,
         max_connections: cfg.max_connections,
         per_network: per_network.clone(),
-        ..net::Limits::default()
+        tls_buffer_limit: cfg.tls_buffer_limit,
+        socket_buf_bytes: cfg.socket_buf_bytes,
+        ..base_net_limits
     };
 
     let mut quic_gauge = None;
     let quic = if cfg.http3 {
+        let base_h3_limits =
+            if cfg.profile == config::Profile::Micro { h3::Limits::micro() } else { h3::Limits::default() };
         let h3_limits = h3::Limits {
             max_connections: cfg.h3_max_connections,
             contact_probes: cfg.h3_contact_probes,
             records: cfg.h3_contact_probes && cfg.direct_tls,
             per_network,
-            ..h3::Limits::default()
+            ..base_h3_limits
         };
         quic_gauge = Some(h3_limits.gauge.clone());
         let crypto = tls::quic_config(&identity, h3_limits.records).map_err(|e| e.to_string())?;
@@ -361,7 +378,11 @@ async fn run(
         relay.shutdown();
         let _ = stop_tx.send(true);
     });
-    tokio::spawn(heap::trim_periodically());
+    let mut trim_gauges = vec![limits.gauge.clone()];
+    if let Some(qg) = &quic_gauge {
+        trim_gauges.push(qg.clone());
+    }
+    tokio::spawn(heap::trim_adaptively(cfg.heap_trim_interval, trim_gauges));
     if let (false, Some(secret)) = (cfg.report_webhook_url.is_empty(), cfg.report_webhook_secret.clone()) {
         let client = aether_push::WebhookClient::new(Duration::from_secs(10)).map_err(|e| format!("reports: {e}"))?;
         let url = cfg.report_webhook_url.clone();
@@ -398,6 +419,17 @@ async fn run(
         serve_metrics(addr, sources, stop_rx.clone());
     }
 
+    let stealth_runtime = if cfg.profile == config::Profile::Micro {
+        bridge::StealthRuntimeLimits::micro(cfg.socket_buf_bytes, cfg.stealth_replay_pool_bytes)
+    } else {
+        bridge::StealthRuntimeLimits {
+            socket_buf_bytes: cfg.socket_buf_bytes,
+            resumable: bridge::ResumableLimits {
+                max_total_replay_bytes: cfg.stealth_replay_pool_bytes,
+                ..bridge::ResumableLimits::default()
+            },
+        }
+    };
     let stealth = if let Some(addr) = cfg.stealth.listen {
         let stealth_listener = net::bind(addr).map_err(|e| format!("listen stealth {addr}: {e}"))?;
         let sk = aether_stealth::x25519::SecretKey::from_bytes(cfg.stealth.static_secret);
@@ -416,13 +448,26 @@ async fn run(
             max_connections: cfg.max_connections,
             per_network: limits.per_network.clone(),
         };
-        Some(tokio::spawn(bridge::serve_gateway_stealth(stealth_listener, stealth_cfg, app.clone(), stop_rx.clone())))
+        Some(tokio::spawn(bridge::serve_gateway_stealth_with_limits(
+            stealth_listener,
+            stealth_cfg,
+            app.clone(),
+            stealth_runtime,
+            stop_rx.clone(),
+        )))
     } else {
         None
     };
 
     let transports = if quic.is_some() { "h3/udp, h2+ws/tcp" } else { "h2+ws/tcp" };
-    tracing::info!(addr = %cfg.http_addr, workers = cfg.workers, transports, "gateway listening");
+    tracing::info!(
+        addr = %cfg.http_addr,
+        profile = ?cfg.profile,
+        single_thread = cfg.single_thread,
+        workers = cfg.workers,
+        transports,
+        "gateway listening"
+    );
     net::serve(listener, tokio_rustls::TlsAcceptor::from(tls), app, limits, stop_rx, DRAIN).await;
     if let Some(s) = stealth {
         let _ = s.await;
@@ -488,14 +533,18 @@ async fn run_bridge(cfg: config::Config) -> Result<(), String> {
         tracing::info!("bridge shutting down");
         let _ = stop_tx.send(true);
     });
+    let runtime_limits = bridge::StealthRuntimeLimits::micro(cfg.socket_buf_bytes, cfg.stealth_replay_pool_bytes);
+    tokio::spawn(heap::trim_adaptively(cfg.heap_trim_interval, Vec::new()));
     tracing::info!(
         %addr,
+        profile = ?cfg.profile,
+        single_thread = cfg.single_thread,
         pubkey = %pk_b64,
         cover = %cfg.stealth.cover_origin,
         upstream = %up.addr,
         "stealth bridge listening"
     );
-    bridge::serve_edge_bridge(listener, stealth_cfg, hop, stop_rx).await;
+    bridge::serve_edge_bridge_with_limits(listener, stealth_cfg, hop, runtime_limits, stop_rx).await;
     Ok(())
 }
 

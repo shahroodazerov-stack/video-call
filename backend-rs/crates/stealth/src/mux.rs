@@ -69,14 +69,22 @@ pub struct MuxFrame {
 }
 
 impl MuxFrame {
+    /// Returns the 9-byte mux frame header on the stack so callers can send without allocating.
+    #[inline]
+    pub fn header_bytes(&self) -> [u8; HEADER_LEN] {
+        let mut hdr = [0u8; HEADER_LEN];
+        hdr[0] = self.kind as u8;
+        hdr[1..5].copy_from_slice(&self.seq.to_be_bytes());
+        hdr[5..9].copy_from_slice(&self.ack.to_be_bytes());
+        hdr
+    }
+
     pub fn encode(&self) -> io::Result<Bytes> {
         if self.payload.len() > MAX_MUX_PAYLOAD {
             return Err(io::Error::new(io::ErrorKind::InvalidInput, "mux payload too large"));
         }
         let mut buf = BytesMut::with_capacity(HEADER_LEN + self.payload.len());
-        buf.put_u8(self.kind as u8);
-        buf.put_u32(self.seq);
-        buf.put_u32(self.ack);
+        buf.extend_from_slice(&self.header_bytes());
         buf.extend_from_slice(&self.payload);
         Ok(buf.freeze())
     }
@@ -297,7 +305,7 @@ impl ResumeBuffer {
         (seq, self.last_rx_seq)
     }
 
-    /// Retires all outbound frames up through `peer_ack_seq`.
+    /// Retires all outbound frames up through `peer_ack_seq` and releases empty queue storage.
     pub fn acknowledge(&mut self, peer_ack_seq: u32) {
         while let Some((seq, _)) = self.entries.front() {
             if *seq <= peer_ack_seq {
@@ -307,6 +315,9 @@ impl ResumeBuffer {
             } else {
                 break;
             }
+        }
+        if self.entries.is_empty() && self.entries.capacity() > 8 {
+            self.entries = VecDeque::new();
         }
     }
 
@@ -341,6 +352,36 @@ impl ResumeBuffer {
 
     pub fn unacked_count(&self) -> usize {
         self.entries.len()
+    }
+
+    pub fn queued_bytes(&self) -> usize {
+        self.queued_bytes
+    }
+
+    /// Evicts oldest unacknowledged entries until `queued_bytes <= max_bytes`; returns bytes freed.
+    pub fn trim_to_budget(&mut self, max_bytes: usize) -> usize {
+        let mut freed = 0;
+        while self.queued_bytes > max_bytes {
+            let Some((_, dropped)) = self.entries.pop_front() else {
+                break;
+            };
+            let len = dropped.len();
+            self.queued_bytes = self.queued_bytes.saturating_sub(len);
+            freed += len;
+        }
+        if self.entries.is_empty() && self.entries.capacity() > 0 {
+            self.entries = VecDeque::new();
+        }
+        freed
+    }
+
+    /// Releases unused queue capacity when idle.
+    pub fn shrink_idle(&mut self) {
+        if self.entries.is_empty() && self.entries.capacity() > 0 {
+            self.entries = VecDeque::new();
+        } else if self.entries.capacity() > self.entries.len().saturating_mul(2).max(8) {
+            self.entries.shrink_to_fit();
+        }
     }
 }
 

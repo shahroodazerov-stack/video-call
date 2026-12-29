@@ -64,12 +64,14 @@ fun AetherGlassSurface(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val colors = AetherTheme.colors
+    val eco = AetherTheme.ecoMode
     val outline = border ?: colors.ink.takeIf { LocalAetherHighContrast.current }
-    val mode = GlassRendering.mode(Build.VERSION.SDK_INT, hasBackdropSource = hazeState != null)
+    val activeHaze = if (eco) null else hazeState
+    val mode = GlassRendering.mode(Build.VERSION.SDK_INT, hasBackdropSource = activeHaze != null)
     val fallbackTint = GlassRendering.fallbackTint(tint, spec)
-    val backdrop = if (hazeState != null) {
+    val backdrop = if (activeHaze != null) {
         Modifier.hazeEffect(
-            state = hazeState,
+            state = activeHaze,
             style = HazeStyle(
                 backgroundColor = colors.canvas,
                 tint = HazeTint(tint),
@@ -85,29 +87,33 @@ fun AetherGlassSurface(
     }
     Box(
         modifier = modifier
-            .then(if (shadowElevation > 0.dp) Modifier.shadow(shadowElevation, shape, clip = false) else Modifier)
+            .then(if (shadowElevation > 0.dp && !eco) Modifier.shadow(shadowElevation, shape, clip = false) else Modifier)
             .clip(shape)
             .then(backdrop)
-            .glassFinish(shape, spec, outline),
+            .glassFinish(shape, spec, outline, eco = eco),
         content = content,
     )
 }
 
 /** Grain overlay + specular top-edge highlight (+ optional hairline border), cached per size. */
-fun Modifier.glassFinish(shape: Shape, spec: GlassSpec, border: Color?): Modifier = drawWithCache {
-    val noiseBrush = ShaderBrush(ImageShader(NoiseTexture.tile, TileMode.Repeated, TileMode.Repeated))
+fun Modifier.glassFinish(shape: Shape, spec: GlassSpec, border: Color?, eco: Boolean = false): Modifier = drawWithCache {
+    val noiseBrush = if (eco) null else ShaderBrush(ImageShader(NoiseTexture.tile, TileMode.Repeated, TileMode.Repeated))
     val outline = shape.createOutline(size, layoutDirection, this)
     val falloff = (spec.highlightFalloff.toPx() / size.height.coerceAtLeast(1f)).coerceIn(0.01f, 1f)
-    val highlight = Brush.verticalGradient(
-        0f to Color.White.copy(alpha = spec.highlightAlpha),
-        falloff to Color.White.copy(alpha = 0f),
-    )
+    val highlight = if (eco) {
+        null
+    } else {
+        Brush.verticalGradient(
+            0f to Color.White.copy(alpha = spec.highlightAlpha),
+            falloff to Color.White.copy(alpha = 0f),
+        )
+    }
     // The outline is clipped by the surface shape, so a 2dp stroke leaves exactly 1dp visible inside the edge.
     val stroke = Stroke(width = 2.dp.toPx())
     onDrawWithContent {
-        drawRect(noiseBrush, alpha = spec.noiseAlpha)
+        if (noiseBrush != null) drawRect(noiseBrush, alpha = spec.noiseAlpha)
         if (border != null) drawOutline(outline, border, style = stroke)
-        drawOutline(outline, highlight, style = stroke)
+        if (highlight != null) drawOutline(outline, highlight, style = stroke)
         drawContent()
     }
 }

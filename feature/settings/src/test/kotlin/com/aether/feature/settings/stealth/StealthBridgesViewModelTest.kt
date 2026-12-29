@@ -1,6 +1,7 @@
 package com.aether.feature.settings.stealth
 
 import com.aether.core.common.time.Clock
+import com.aether.core.database.prefs.EcoMode
 import com.aether.core.database.prefs.JsonPreferencesStore
 import com.aether.core.database.prefs.StealthPreferences
 import com.aether.core.database.prefs.StealthPreferencesRepository
@@ -83,6 +84,17 @@ class StealthBridgesViewModelTest {
         vm.removeBridge("tehran-nin-01", uri)
         assertTrue(prefs.preferences.first { it.bridgeUris.isEmpty() }.bridgeUris.isEmpty())
         assertTrue(vm.state.value.bridges.isEmpty())
+
+        // Eco mode selector defaults to AUTO and persists explicit overrides.
+        assertEquals(EcoMode.AUTO, vm.state.value.ecoMode)
+        vm.setEcoMode(EcoMode.ON)
+        assertEquals(EcoMode.ON, prefs.preferences.first { it.ecoMode == EcoMode.ON }.ecoMode)
+        advanceUntilIdle()
+        assertEquals(EcoMode.ON, vm.state.value.ecoMode)
+        vm.setEcoMode(EcoMode.OFF)
+        assertEquals(EcoMode.OFF, prefs.preferences.first { it.ecoMode == EcoMode.OFF }.ecoMode)
+        advanceUntilIdle()
+        assertEquals(EcoMode.OFF, vm.state.value.ecoMode)
         collectJob.cancel()
     }
 }

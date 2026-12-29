@@ -35,3 +35,19 @@ pub fn tune_slow_tcp(stream: &TcpStream, enable_thin_linear: bool) {
     #[cfg(not(any(target_os = "linux", target_os = "android")))]
     let _ = enable_thin_linear;
 }
+
+/// Clamps kernel TCP send/receive buffers when running in a memory-constrained micro/edge profile so
+/// tens of thousands of mostly-idle stealth sockets do not pin megabytes of kernel `sk_buff` RAM.
+pub fn tune_socket_buffers(stream: &TcpStream, buf_bytes: Option<usize>) {
+    let Some(bytes) = buf_bytes else {
+        return;
+    };
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    {
+        let sock = socket2::SockRef::from(stream);
+        let _ = sock.set_recv_buffer_size(bytes);
+        let _ = sock.set_send_buffer_size(bytes);
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "android")))]
+    let _ = bytes;
+}

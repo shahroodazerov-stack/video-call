@@ -6,10 +6,14 @@
 //! shrinks back towards its live set. It costs well under a millisecond on a heap of a few hundred megabytes.
 //! On musl (static builds) the allocator already unmaps eagerly and this is a no-op.
 
+use crate::metrics::ConnGauge;
+use std::sync::Arc;
 use std::time::Duration;
 
-/// How often the heap is trimmed.
+/// How often the heap is checked for trimming in standard mode.
 pub const TRIM_INTERVAL: Duration = Duration::from_secs(60);
+/// Faster trim check cadence used by `AETHER_PROFILE=micro`.
+pub const MICRO_TRIM_INTERVAL: Duration = Duration::from_secs(15);
 
 /// Releases free heap pages to the kernel; returns whether anything was released.
 pub fn trim() -> bool {
@@ -38,12 +42,32 @@ mod imp {
 }
 
 /// Trims the heap every [`TRIM_INTERVAL`] until the runtime stops.
+#[allow(dead_code)]
 pub async fn trim_periodically() {
-    let mut tick = tokio::time::interval(TRIM_INTERVAL);
+    trim_adaptively(TRIM_INTERVAL, Vec::new()).await;
+}
+
+/// Trims freed glibc arenas adaptively: when `gauges` are supplied, skips `spawn_blocking(trim)`
+/// completely on quiet ticks where no connections opened or closed since the last trim, eliminating
+/// idle wakeups and blocking-thread churn while aggressively returning pages after disconnect bursts.
+pub async fn trim_adaptively(interval: Duration, gauges: Vec<Arc<ConnGauge>>) {
+    let mut tick = tokio::time::interval(interval.max(Duration::from_secs(1)));
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     tick.tick().await;
+    let mut last_accepted: u64 = gauges.iter().map(|g| g.accepted_count()).sum();
+    let mut last_open: u64 = gauges.iter().map(|g| g.open_count()).sum();
     loop {
         tick.tick().await;
+        if !gauges.is_empty() {
+            let accepted: u64 = gauges.iter().map(|g| g.accepted_count()).sum();
+            let open: u64 = gauges.iter().map(|g| g.open_count()).sum();
+            let changed = accepted != last_accepted || open < last_open;
+            last_accepted = accepted;
+            last_open = open;
+            if !changed {
+                continue;
+            }
+        }
         // On the blocking pool: trimming walks every arena and must not stall a reactor thread.
         let _ = tokio::task::spawn_blocking(trim).await;
     }

@@ -18,7 +18,6 @@ use ring::aead::{Aad, CHACHA20_POLY1305, LessSafeKey, Nonce, UnboundKey};
 use ring::digest::{Context, SHA256};
 use ring::hkdf::{HKDF_SHA256, KeyType, Salt};
 use ring::rand::{SecureRandom, SystemRandom};
-use std::collections::HashMap;
 use std::io;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -38,7 +37,12 @@ pub const MAX_INITIAL_HELLO: usize = 4096;
 pub const MAX_RECORD_PAYLOAD: usize = 15_800;
 /// Allowed clock skew between client and bridge for anti-replay timestamps.
 pub const MAX_CLOCK_SKEW_S: u64 = 120;
-const MAX_REPLAY_ENTRIES: usize = 65_536;
+const REPLAY_EPOCH_S: u64 = MAX_CLOCK_SKEW_S * 2;
+/// 8,192 u64 words = 64 KiB (524,288 bits) per generation; two generations = 128 KiB fixed RAM.
+const BLOOM_WORDS: usize = 8_192;
+const BLOOM_BIT_MASK: usize = (BLOOM_WORDS * 64) - 1;
+/// Scratch buffer capacity retained on active streams; larger bursts are freed immediately after send/recv.
+pub const IDLE_SCRATCH_CAP: usize = 2048;
 
 const TLS_RECORD_CHANGE_CIPHER_SPEC: u8 = 0x14;
 const TLS_RECORD_HANDSHAKE: u8 = 0x16;
@@ -97,10 +101,67 @@ pub struct RealityServerConfig {
     pub replay_cache: Arc<ReplayCache>,
 }
 
-/// Bounded anti-replay cache rejecting replayed ephemeral X25519 keys within `2 * MAX_CLOCK_SKEW_S`.
+struct RotatingBloom {
+    current: Box<[u64]>,
+    previous: Box<[u64]>,
+    epoch: u64,
+    initialized: bool,
+}
+
+impl Default for RotatingBloom {
+    fn default() -> Self {
+        Self {
+            current: vec![0u64; BLOOM_WORDS].into_boxed_slice(),
+            previous: vec![0u64; BLOOM_WORDS].into_boxed_slice(),
+            epoch: 0,
+            initialized: false,
+        }
+    }
+}
+
+#[inline]
+fn splitmix64(mut x: u64) -> u64 {
+    x = x.wrapping_add(0x9E37_79B9_7F4A_7C15);
+    x = (x ^ (x >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    x = (x ^ (x >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    x ^ (x >> 31)
+}
+
+#[inline]
+fn bloom_indices(key: &[u8; 32]) -> [usize; 4] {
+    let w0 = u64::from_le_bytes([key[0], key[1], key[2], key[3], key[4], key[5], key[6], key[7]]);
+    let w1 = u64::from_le_bytes([key[8], key[9], key[10], key[11], key[12], key[13], key[14], key[15]]);
+    let w2 = u64::from_le_bytes([key[16], key[17], key[18], key[19], key[20], key[21], key[22], key[23]]);
+    let w3 = u64::from_le_bytes([key[24], key[25], key[26], key[27], key[28], key[29], key[30], key[31]]);
+    let m0 = splitmix64(w0 ^ splitmix64(w2 ^ 0x9E37_79B9_7F4A_7C15));
+    let m1 = splitmix64(w1 ^ splitmix64(w3 ^ 0xBF58_476D_1CE4_E5B9));
+    let a = splitmix64(m0 ^ m1);
+    let b = splitmix64(a ^ m0.rotate_left(27));
+    [
+        (a as usize) & BLOOM_BIT_MASK,
+        ((a >> 20) as usize) & BLOOM_BIT_MASK,
+        (b as usize) & BLOOM_BIT_MASK,
+        ((b >> 20) as usize) & BLOOM_BIT_MASK,
+    ]
+}
+
+#[inline]
+fn bloom_contains(bits: &[u64], idxs: &[usize; 4]) -> bool {
+    idxs.iter().all(|&bit| (bits[bit >> 6] & (1u64 << (bit & 63))) != 0)
+}
+
+#[inline]
+fn bloom_insert(bits: &mut [u64], idxs: &[usize; 4]) {
+    for &bit in idxs {
+        bits[bit >> 6] |= 1u64 << (bit & 63);
+    }
+}
+
+/// Fixed-memory (~128 KiB) two-generation rotating Bloom anti-replay cache rejecting replayed
+/// ephemeral X25519 keys within `2 * MAX_CLOCK_SKEW_S` in O(1) time with zero heap growth.
 #[derive(Default)]
 pub struct ReplayCache {
-    seen: Mutex<HashMap<[u8; 32], u64>>,
+    bloom: Mutex<RotatingBloom>,
 }
 
 impl ReplayCache {
@@ -108,24 +169,36 @@ impl ReplayCache {
         Arc::new(Self::default())
     }
 
+    /// Fixed heap + struct footprint of this cache in bytes (~128 KiB).
+    pub fn approx_memory_bytes(&self) -> usize {
+        BLOOM_WORDS * std::mem::size_of::<u64>() * 2 + std::mem::size_of::<Self>()
+    }
+
     /// Returns `true` if `client_eph` is fresh and records it; `false` on replay.
     pub fn check_and_insert(&self, client_eph: [u8; 32], now_s: u64) -> bool {
-        let Ok(mut map) = self.seen.lock() else {
+        let Ok(mut guard) = self.bloom.lock() else {
             return false;
         };
-        let cutoff = now_s.saturating_sub(MAX_CLOCK_SKEW_S * 2);
-        if map.len() >= MAX_REPLAY_ENTRIES {
-            map.retain(|_, &mut ts| ts >= cutoff);
-            if map.len() >= MAX_REPLAY_ENTRIES {
-                map.clear();
+        let state = &mut *guard;
+        let epoch = now_s / REPLAY_EPOCH_S;
+        if !state.initialized {
+            state.epoch = epoch;
+            state.initialized = true;
+        } else if epoch > state.epoch {
+            if epoch == state.epoch + 1 {
+                std::mem::swap(&mut state.previous, &mut state.current);
+                state.current.fill(0);
+            } else {
+                state.previous.fill(0);
+                state.current.fill(0);
             }
+            state.epoch = epoch;
         }
-        if let Some(&prev) = map.get(&client_eph)
-            && prev >= cutoff
-        {
+        let idxs = bloom_indices(&client_eph);
+        if bloom_contains(&state.current, &idxs) || bloom_contains(&state.previous, &idxs) {
             return false;
         }
-        map.insert(client_eph, now_s);
+        bloom_insert(&mut state.current, &idxs);
         true
     }
 }
@@ -158,6 +231,8 @@ pub struct StealthRecordStream<S> {
     tx_seq: u64,
     rx_seq: u64,
     bucket_padding: bool,
+    tx_buf: Vec<u8>,
+    rx_buf: Vec<u8>,
     pub session_id: [u8; 16],
     pub negotiated_flags: u8,
 }
@@ -170,46 +245,103 @@ impl<S> StealthRecordStream<S> {
     pub fn get_ref(&self) -> &S {
         &self.io
     }
+
+    /// Releases scratch buffers back to `0 B` capacity when a stream goes idle.
+    pub fn shrink_idle(&mut self) {
+        if self.tx_buf.capacity() > 0 {
+            self.tx_buf = Vec::new();
+        }
+        if self.rx_buf.capacity() > 0 {
+            self.rx_buf = Vec::new();
+        }
+    }
+
+    /// Current combined scratch buffer capacity in bytes (used by memory regression checks).
+    pub fn scratch_capacity_bytes(&self) -> usize {
+        self.tx_buf.capacity() + self.rx_buf.capacity()
+    }
 }
 
 impl<S: AsyncRead + AsyncWrite + Unpin> StealthRecordStream<S> {
     /// Sends one encrypted frame disguised as a TLS 1.3 `ApplicationData` record.
     pub async fn send_frame(&mut self, payload: &[u8]) -> Result<(), StealthError> {
-        if payload.len() > MAX_RECORD_PAYLOAD {
+        self.send_frame_with_header(&[], payload).await
+    }
+
+    /// Sends one encrypted frame concatenating `prefix` and `payload` directly into the stream's
+    /// reusable TX buffer (zero intermediate heap allocation in steady state).
+    pub async fn send_frame_with_header(&mut self, prefix: &[u8], payload: &[u8]) -> Result<(), StealthError> {
+        let total_payload = prefix.len().saturating_add(payload.len());
+        if total_payload > MAX_RECORD_PAYLOAD {
             return Err(StealthError::FrameTooLarge);
         }
         if self.tx_seq == u64::MAX {
             return Err(StealthError::Crypto("tx sequence exhausted"));
         }
-        let raw_len = 2 + payload.len() + 1;
+        let raw_len = 2 + total_payload + 1;
         let padded_len = if self.bucket_padding { bucket_size(raw_len) } else { raw_len };
-        let mut plain = vec![0u8; padded_len];
-        plain[0..2].copy_from_slice(&(payload.len() as u16).to_be_bytes());
-        plain[2..2 + payload.len()].copy_from_slice(payload);
-        // Inner content type trailer (RFC 8446 §5.2 style).
-        plain[padded_len - 1] = TLS_RECORD_APP_DATA;
-
-        let ct_len = padded_len + CHACHA20_POLY1305.tag_len();
+        let tag_len = CHACHA20_POLY1305.tag_len();
+        let ct_len = padded_len + tag_len;
+        let wire_len = 5 + ct_len;
         let header = [TLS_RECORD_APP_DATA, 0x03, 0x03, (ct_len >> 8) as u8, (ct_len & 0xff) as u8];
+
+        self.tx_buf.clear();
+        self.tx_buf.resize(wire_len, 0);
+        self.tx_buf[0..5].copy_from_slice(&header);
+        self.tx_buf[5..7].copy_from_slice(&(total_payload as u16).to_be_bytes());
+        self.tx_buf[7..7 + prefix.len()].copy_from_slice(prefix);
+        self.tx_buf[7 + prefix.len()..7 + total_payload].copy_from_slice(payload);
+        // Inner content type trailer (RFC 8446 §5.2 style).
+        self.tx_buf[5 + padded_len - 1] = TLS_RECORD_APP_DATA;
+
         let nonce = make_nonce(&self.tx_iv, self.tx_seq);
         self.tx_seq += 1;
 
         let tag = self
             .tx_key
-            .seal_in_place_separate_tag(nonce, Aad::from(&header), &mut plain)
+            .seal_in_place_separate_tag(nonce, Aad::from(&header), &mut self.tx_buf[5..5 + padded_len])
             .map_err(|_| StealthError::Crypto("aead seal failed"))?;
+        self.tx_buf[5 + padded_len..wire_len].copy_from_slice(tag.as_ref());
 
-        let mut wire = BytesMut::with_capacity(5 + ct_len);
-        wire.extend_from_slice(&header);
-        wire.extend_from_slice(&plain);
-        wire.extend_from_slice(tag.as_ref());
-        self.io.write_all(&wire).await?;
-        self.io.flush().await?;
+        let write_res = async {
+            self.io.write_all(&self.tx_buf).await?;
+            self.io.flush().await
+        }
+        .await;
+        if self.tx_buf.capacity() > IDLE_SCRATCH_CAP {
+            self.tx_buf = Vec::new();
+        }
+        write_res?;
         Ok(())
     }
 
     /// Reads and authenticates one TLS 1.3 `ApplicationData` record. Returns `Ok(None)` on clean EOF.
     pub async fn recv_frame(&mut self) -> Result<Option<Bytes>, StealthError> {
+        let Some(range) = self.recv_into_scratch().await? else {
+            return Ok(None);
+        };
+        let out = Bytes::copy_from_slice(&self.rx_buf[range]);
+        if self.rx_buf.capacity() > IDLE_SCRATCH_CAP {
+            self.rx_buf = Vec::new();
+        }
+        Ok(Some(out))
+    }
+
+    /// Reads and authenticates one record directly into `out`, avoiding per-frame allocations when
+    /// pumping frames across bridge hops. Returns `Ok(false)` on clean EOF.
+    pub async fn recv_frame_into(&mut self, out: &mut Vec<u8>) -> Result<bool, StealthError> {
+        let Some(range) = self.recv_into_scratch().await? else {
+            return Ok(false);
+        };
+        out.clear();
+        out.extend_from_slice(&self.rx_buf[range]);
+        if self.rx_buf.capacity() > IDLE_SCRATCH_CAP {
+            self.rx_buf = Vec::new();
+        }
+        Ok(true)
+    }
+
+    async fn recv_into_scratch(&mut self) -> Result<Option<std::ops::Range<usize>>, StealthError> {
         let mut header = [0u8; 5];
         if !read_exact_or_eof(&mut self.io, &mut header).await? {
             return Ok(None);
@@ -224,14 +356,15 @@ impl<S: AsyncRead + AsyncWrite + Unpin> StealthRecordStream<S> {
         if self.rx_seq == u64::MAX {
             return Err(StealthError::Crypto("rx sequence exhausted"));
         }
-        let mut buf = vec![0u8; ct_len];
-        self.io.read_exact(&mut buf).await?;
+        self.rx_buf.clear();
+        self.rx_buf.resize(ct_len, 0);
+        self.io.read_exact(&mut self.rx_buf).await?;
         let nonce = make_nonce(&self.rx_iv, self.rx_seq);
         self.rx_seq += 1;
 
         let plain = self
             .rx_key
-            .open_in_place(nonce, Aad::from(&header), &mut buf)
+            .open_in_place(nonce, Aad::from(&header), &mut self.rx_buf)
             .map_err(|_| StealthError::Crypto("aead open failed"))?;
         if plain.len() < 3 || plain[plain.len() - 1] != TLS_RECORD_APP_DATA {
             return Err(StealthError::Protocol("invalid inner record trailer"));
@@ -240,7 +373,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> StealthRecordStream<S> {
         if 2 + data_len + 1 > plain.len() {
             return Err(StealthError::Protocol("truncated inner payload"));
         }
-        Ok(Some(Bytes::copy_from_slice(&plain[2..2 + data_len])))
+        Ok(Some(2..2 + data_len))
     }
 }
 
@@ -358,6 +491,8 @@ pub async fn client_handshake<S: AsyncRead + AsyncWrite + Unpin>(
         tx_seq: 0,
         rx_seq: 1, // ServerConfirm consumed seq 0
         bucket_padding: cfg.bucket_padding,
+        tx_buf: Vec::new(),
+        rx_buf: Vec::new(),
         session_id: negotiated_session_id,
         negotiated_flags,
     })
@@ -519,6 +654,8 @@ pub async fn server_accept<S: AsyncRead + AsyncWrite + Unpin>(
             tx_seq: 1, // ServerConfirm consumed seq 0
             rx_seq: 0,
             bucket_padding: cfg.bucket_padding,
+            tx_buf: Vec::new(),
+            rx_buf: Vec::new(),
             session_id,
             negotiated_flags,
         }),
