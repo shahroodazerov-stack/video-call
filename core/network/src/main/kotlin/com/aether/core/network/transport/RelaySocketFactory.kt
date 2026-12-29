@@ -82,6 +82,13 @@ internal class RelaySocketFactory(
 // Linux UAPI <linux/tcp.h>. Android's OsConstants does not expose this optional setting.
 private const val TCP_THIN_LINEAR_TIMEOUTS = 16
 private const val TCP_MAXSEG = 2
+private const val TCP_CORK = 3
+
+// Linux releases partial writes after at most 200 ms even while corked.
+// Release explicitly before waiting for the gateway authorization status.
+internal fun packRelayHandshake(socket: Socket, enabled: Boolean) =
+    setTcpOption(socket, TCP_CORK, if (enabled) 1 else 0)
+
 // Allow a typical authenticated upgrade to fit in one segment while bounding
 // serialization of a single lost record below a full Ethernet-sized packet.
 // The kernel still applies the peer MSS and path MTU.

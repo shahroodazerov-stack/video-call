@@ -84,6 +84,10 @@ internal class AndroidDirectTls(
                 endpointIdentificationAlgorithm = "HTTPS"
                 applicationProtocols = arrayOf(ALPN, "http/1.1")
             }
+            // Keep the final TLS flight and the verified preface together
+            // when possible. No credentials are prepared before validation.
+            val delayed = SystemClock.elapsedRealtime() - start >= PROBE_MS
+            if (delayed) packRelayHandshake(raw, true)
             tls.startHandshake()
             val session = tls.session
             if (!client.hostnameVerifier.verify(host, session)) throw SSLPeerUnverifiedException("gateway identity")
@@ -95,7 +99,9 @@ internal class AndroidDirectTls(
             }
             val reader = DataInputStream(tls.inputStream)
             val writer = DataOutputStream(tls.outputStream)
-            authorizeRelay(reader, writer, token)
+            authorizeRelay(reader, writer, token) {
+                if (delayed) packRelayHandshake(raw, false)
+            }
             tls.soTimeout = 0
             scope.launch {
                 runIo {
@@ -157,7 +163,12 @@ internal class AndroidDirectTls(
     }
 }
 
-internal fun authorizeRelay(reader: DataInputStream, writer: DataOutputStream, token: String) {
+internal fun authorizeRelay(
+    reader: DataInputStream,
+    writer: DataOutputStream,
+    token: String,
+    flushHandshake: () -> Unit = {},
+) {
     require(token.isNotEmpty() && token.all { it.code in 33..126 })
     val auth = "Bearer $token".toByteArray()
     require(auth.size <= 4096)
@@ -167,6 +178,7 @@ internal fun authorizeRelay(reader: DataInputStream, writer: DataOutputStream, t
     auth.copyInto(preface, 2)
     writer.write(preface)
     writer.flush()
+    flushHandshake()
     when (reader.readUnsignedShort()) {
         200 -> Unit
         401 -> throw TransportUnauthorizedException("relay rejected the token")

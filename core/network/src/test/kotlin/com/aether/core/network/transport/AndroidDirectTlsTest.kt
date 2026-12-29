@@ -16,7 +16,11 @@ class AndroidDirectTlsTest {
     fun prefaceAndRefusal() {
         val bytes = ByteArrayOutputStream()
         val writer = DataOutputStream(bytes)
-        authorizeRelay(DataInputStream(byteArrayOf(0, -56).inputStream()), writer, "fixture")
+        var flushed = 0
+        authorizeRelay(DataInputStream(byteArrayOf(0, -56).inputStream()), writer, "fixture") {
+            flushed = bytes.size()
+        }
+        assertEquals(16, flushed)
         assertArrayEquals(byteArrayOf(0, 14) + "Bearer fixture".toByteArray(), bytes.toByteArray())
         assertThrows(TransportUnauthorizedException::class.java) {
             authorizeRelay(DataInputStream(byteArrayOf(1, -111).inputStream()), writer, "fixture")
