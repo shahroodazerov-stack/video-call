@@ -11,9 +11,11 @@ class FakeAuthRepository : AuthRepository {
     val verified = mutableListOf<Triple<String, String, ByteArray?>>()
     val pins = mutableListOf<Pair<String, String>>()
     val passkeyCalls = mutableListOf<String>()
+    var anonymousCalls = 0
     val verifyFailures = ArrayDeque<Exception>()
     val requestFailures = ArrayDeque<Exception>()
     var passkeyFailure: Exception? = null
+    var anonymousFailure: Exception? = null
     private var sessions = 0
 
     /** While set, a code request stays in flight until it is completed. */
@@ -41,6 +43,11 @@ class FakeAuthRepository : AuthRepository {
     override suspend fun recoverWithPasskey(ceremony: PasskeyCeremony) = passkey("recover", ceremony)
 
     override suspend fun enrollPasskey(ceremony: PasskeyCeremony) = passkey("enroll", ceremony)
+
+    override suspend fun createAnonymousAccount() {
+        anonymousCalls++
+        anonymousFailure?.let { throw it }
+    }
 
     private suspend fun passkey(kind: String, ceremony: PasskeyCeremony) {
         passkeyCalls += kind

@@ -3,6 +3,7 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING" />
 
     <!-- :core:sync declares these for its Nearby mesh, which nothing in the app starts. Play review questions
          permissions no feature uses, so they stay out of the shipped manifest until the mesh has a screen. -->
@@ -134,5 +135,10 @@
                 android:name="autoStoreLocales"
                 android:value="true" />
         </service>
+        <!-- Push-free stealth keepalive service for Iran Blackout Mode / blocked FCM. -->
+        <service
+            android:name=".net.StealthKeepaliveService"
+            android:exported="false"
+            android:foregroundServiceType="remoteMessaging" />
     </application>
 </manifest>

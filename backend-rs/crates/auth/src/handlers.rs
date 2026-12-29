@@ -45,6 +45,9 @@ const MAX_ENVELOPE: usize = 16 * 1024;
 const MAX_HISTORY_CHUNK: usize = 1 << 20;
 const AUTH_DOMAIN: &[u8] = b"AETHER-AUTH-V1";
 const DELETE_DOMAIN: &[u8] = b"AETHER-DELETE-V1";
+const ANON_POW_DOMAIN: &[u8] = b"AETHER-ANON-POW-V1";
+/// Leading zero bits required on `SHA-256("AETHER-ANON-POW-V1" || challenge || auth_key || pow_nonce_be)`.
+pub const ANONYMOUS_POW_DIFFICULTY_BITS: u8 = 14;
 
 /// Registers every route of the auth package.
 pub fn routes(svc: &Svc, r: &mut Router) {
@@ -54,6 +57,8 @@ pub fn routes(svc: &Svc, r: &mut Router) {
     anon(r, svc, "POST /v1/auth/passkey/register/finish", |s, req, _| s.passkey_register_finish(req));
     anon(r, svc, "POST /v1/auth/passkey/login/start", |s, _, _| s.passkey_login_start());
     anon(r, svc, "POST /v1/auth/passkey/login/finish", |s, req, _| s.passkey_login_finish(req));
+    anon(r, svc, "POST /v1/auth/anonymous/challenge", |s, _, _| s.anonymous_challenge());
+    anon(r, svc, "POST /v1/auth/anonymous/register", |s, req, _| s.anonymous_register(req));
     anon(r, svc, "POST /v1/auth/challenge", |s, req, _| s.challenge(req));
     anon(r, svc, "POST /v1/auth/token", |s, req, _| s.token(req));
 
@@ -687,6 +692,76 @@ impl AuthService {
         registered(StatusCode::OK, user.id, 1)
     }
 
+    // ---- phone-less anonymous PoW registration ----
+
+    async fn anonymous_challenge(self: Svc) -> Result<Response> {
+        let nonce = self.put_nonce(ChallengePurpose::AnonymousRegister, Ulid::default(), 0, CHALLENGE_TTL_MS).await?;
+        #[derive(Serialize)]
+        struct AnonChallenge {
+            challenge: String,
+            difficulty_bits: u8,
+            expires_in: i64,
+        }
+        ok(
+            StatusCode::OK,
+            &AnonChallenge {
+                challenge: b64::encode_url(&nonce),
+                difficulty_bits: ANONYMOUS_POW_DIFFICULTY_BITS,
+                expires_in: CHALLENGE_TTL_MS / 1000,
+            },
+        )
+    }
+
+    async fn anonymous_register(self: Svc, req: Request) -> Result<Response> {
+        let b: body::AnonymousRegister = json_body(req).await?;
+        let agreement = validate(&b.reg(), true)?;
+        let username = match b.username.as_deref().map(str::trim).filter(|u| !u.is_empty()) {
+            Some(raw) => {
+                let normalized = raw.to_ascii_lowercase();
+                if !aether_store::valid_username(&normalized) {
+                    return Err(Error::Invalid(Some("username")));
+                }
+                Some(normalized)
+            }
+            None => None,
+        };
+        if !b.delivery_key.is_empty() && !(16..=64).contains(&b.delivery_key.len()) {
+            return Err(Error::Invalid(Some("delivery_key")));
+        }
+        let c = take(&self, &b.challenge).await?;
+        if c.purpose != ChallengePurpose::AnonymousRegister || !c.user_id.is_zero() {
+            return Err(Error::Unauthorized);
+        }
+        if !verify_anonymous_pow(&b.challenge, &b.auth_key, b.pow_nonce, ANONYMOUS_POW_DIFFICULTY_BITS) {
+            return Err(Error::Unauthorized);
+        }
+        if let Some(ref normalized) = username {
+            match self.store.user_by_username(normalized) {
+                Ok(_) => return Err(Error::Store(StoreError::Conflict)),
+                Err(StoreError::NotFound) => {}
+                Err(e) => return Err(e.into()),
+            }
+        }
+        let now = self.now();
+        let new_id = Ulid::new();
+        let user = self
+            .store
+            .register_anonymous(Registration {
+                user: User { id: new_id, phone_hash: None, created_at: now, ..User::default() },
+                identity_key: b.identity_key.to_vec(),
+                identity_agreement: agreement,
+                primary: primary_device(new_id, &b.reg(), now),
+            })
+            .await?;
+        if let Some(name) = username {
+            self.store.set_username(user.id, &name).await?;
+        }
+        if !b.delivery_key.is_empty() {
+            self.store.set_delivery_key(user.id, salted_delivery_key(&b.delivery_key)).await?;
+        }
+        registered(StatusCode::CREATED, user.id, 1)
+    }
+
     // ---- device tokens ----
 
     async fn challenge(self: Svc, req: Request) -> Result<Response> {
@@ -979,12 +1054,7 @@ impl AuthService {
         if !(16..=64).contains(&raw.len()) {
             return Err(Error::Invalid(Some("delivery_key")));
         }
-        let salt = aether_core::rand::bytes::<16>();
-        let hash = sha256(&[&salt, &raw]);
-        let mut stored = [0u8; 48];
-        stored[..16].copy_from_slice(&salt);
-        stored[16..].copy_from_slice(&hash);
-        self.store.set_delivery_key(p.user_id, stored).await?;
+        self.store.set_delivery_key(p.user_id, salted_delivery_key(&raw)).await?;
         no_content()
     }
 
@@ -1251,6 +1321,48 @@ impl AuthService {
 /// `hex(SHA-256("AETHER-AUDIT-REF-V1" ‖ user)[..8])`: the only account reference written to logs.
 pub fn audit_ref(user: &Ulid) -> String {
     phone::hex(&sha256(&[b"AETHER-AUDIT-REF-V1", &user.0])[..8])
+}
+
+fn salted_delivery_key(raw: &[u8]) -> [u8; 48] {
+    let salt = aether_core::rand::bytes::<16>();
+    let hash = sha256(&[&salt, raw]);
+    let mut stored = [0u8; 48];
+    stored[..16].copy_from_slice(&salt);
+    stored[16..].copy_from_slice(&hash);
+    stored
+}
+
+/// Verifies the proof-of-work nonce for phone-less anonymous account creation.
+pub fn verify_anonymous_pow(challenge: &[u8], auth_key: &[u8], pow_nonce: u64, difficulty_bits: u8) -> bool {
+    if challenge.len() != 32 || auth_key.len() != 32 || difficulty_bits > 32 {
+        return false;
+    }
+    let digest = sha256(&[ANON_POW_DOMAIN, challenge, auth_key, &pow_nonce.to_be_bytes()]);
+    leading_zero_bits(&digest) >= u32::from(difficulty_bits)
+}
+
+/// Finds a `pow_nonce` satisfying [`verify_anonymous_pow`] for the given challenge and device auth key.
+pub fn solve_anonymous_pow(challenge: &[u8], auth_key: &[u8], difficulty_bits: u8) -> u64 {
+    let mut nonce = 0u64;
+    loop {
+        if verify_anonymous_pow(challenge, auth_key, nonce, difficulty_bits) {
+            return nonce;
+        }
+        nonce = nonce.wrapping_add(1);
+    }
+}
+
+fn leading_zero_bits(digest: &[u8; 32]) -> u32 {
+    let mut bits = 0u32;
+    for &b in digest {
+        if b == 0 {
+            bits += 8;
+        } else {
+            bits += b.leading_zeros();
+            break;
+        }
+    }
+    bits
 }
 
 /// Strict unpadded base64url (Go `base64.RawURLEncoding`).

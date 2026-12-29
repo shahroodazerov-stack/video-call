@@ -2,6 +2,7 @@ package com.aether.app.startup
 
 import android.content.Context
 import androidx.work.WorkManager
+import com.aether.app.net.StealthKeepaliveService
 import com.aether.app.platform.PlatformSurfaces
 import com.aether.core.common.dispatchers.AetherDispatchers
 import com.aether.core.common.log.SafeLogger
@@ -101,6 +102,7 @@ class AppRuntime @Inject constructor(
         doze.start()
         estimator.start(scope)
         scope.launch(dispatchers.io) { keepStealthPreferencesInSync() }
+        scope.launch(dispatchers.io) { keepStealthKeepaliveInSync() }
         // A registered session already measures relay replies and idle pongs. A separate
         // health check would open another TLS connection during cold start and recovery.
         // Calls also need path observations while the relay migrates to a new network.
@@ -127,6 +129,19 @@ class AppRuntime @Inject constructor(
             bridgePool.setUnauthenticatedSealedSender(prefs.unauthenticatedSealedSender)
             prefs.bridgeUris.forEach { uri ->
                 runCatching { bridgePool.importBridgeUri(uri) }
+            }
+        }
+    }
+
+    private suspend fun keepStealthKeepaliveInSync() {
+        val registeredFlow = accounts.state.map { it is AccountState.Registered }.distinctUntilChanged()
+        combine(stealthPreferences.preferences, registeredFlow) { prefs, registered ->
+            registered && (prefs.foregroundKeepalive || prefs.iranBlackoutMode)
+        }.distinctUntilChanged().collect { shouldKeepAlive ->
+            if (shouldKeepAlive) {
+                StealthKeepaliveService.start(context)
+            } else {
+                StealthKeepaliveService.stop(context)
             }
         }
     }

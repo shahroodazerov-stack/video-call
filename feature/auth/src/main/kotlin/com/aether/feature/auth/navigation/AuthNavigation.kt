@@ -25,11 +25,14 @@ fun NavGraphBuilder.authGraph(navigator: AetherNavigator) {
         )
     }
     composable<AetherDestination.PhoneAuth> {
-        PhoneAuthRoute(onExit = { exit ->
-            when (exit) {
-                AuthExit.ProfileSetup -> navigator.navigate(AetherDestination.RestoreBackup)
-            }
-        })
+        PhoneAuthRoute(
+            onExit = { exit ->
+                when (exit) {
+                    AuthExit.ProfileSetup -> navigator.navigate(AetherDestination.RestoreBackup)
+                }
+            },
+            onOpenStealthBridges = { navigator.navigate(AetherDestination.StealthBridges) },
+        )
     }
     composable<AetherDestination.ChangeNumber> {
         ChangeNumberRoute(onBack = navigator::back)

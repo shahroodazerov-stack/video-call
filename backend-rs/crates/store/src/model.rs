@@ -194,6 +194,8 @@ pub enum ChallengePurpose {
     Link,
     /// The primary device's signed account deletion (`"account-delete"`).
     AccountDelete,
+    /// Phone-less anonymous registration protected by Hashcash PoW (`"anon-register"`).
+    AnonymousRegister,
 }
 
 impl ChallengePurpose {
@@ -205,6 +207,7 @@ impl ChallengePurpose {
             ChallengePurpose::PasskeyAdd => "passkey-add",
             ChallengePurpose::Link => "link",
             ChallengePurpose::AccountDelete => "account-delete",
+            ChallengePurpose::AnonymousRegister => "anon-register",
         }
     }
 
@@ -216,6 +219,7 @@ impl ChallengePurpose {
             "passkey-add" => Some(ChallengePurpose::PasskeyAdd),
             "link" => Some(ChallengePurpose::Link),
             "account-delete" => Some(ChallengePurpose::AccountDelete),
+            "anon-register" => Some(ChallengePurpose::AnonymousRegister),
             _ => None,
         }
     }
@@ -227,6 +231,7 @@ impl ChallengePurpose {
             ChallengePurpose::PasskeyAdd => 3,
             ChallengePurpose::Link => 4,
             ChallengePurpose::AccountDelete => 5,
+            ChallengePurpose::AnonymousRegister => 6,
         }
     }
 
@@ -237,6 +242,7 @@ impl ChallengePurpose {
             3 => Some(ChallengePurpose::PasskeyAdd),
             4 => Some(ChallengePurpose::Link),
             5 => Some(ChallengePurpose::AccountDelete),
+            6 => Some(ChallengePurpose::AnonymousRegister),
             _ => None,
         }
     }

@@ -9,6 +9,7 @@ import com.aether.core.network.http.NetworkConfig
 import com.aether.core.network.http.TrafficCategory
 import java.io.IOException
 import java.net.URLEncoder
+import java.security.MessageDigest
 import java.util.Base64
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
@@ -27,6 +28,82 @@ class DeviceRegistrationRequest(
 
 /** The server's answer to a successful registration. */
 data class RegisteredDevice(val userId: String, val deviceId: Int)
+
+/** Single-use PoW challenge returned by `POST /v1/auth/anonymous/challenge`. */
+class AnonymousChallenge(
+    val challenge: ByteArray,
+    val difficultyBits: Int,
+    val expiresInSeconds: Long,
+)
+
+/**
+ * Proof-of-work solver and verifier matching `backend-rs/crates/auth` (`ANONYMOUS_POW_DIFFICULTY_BITS`):
+ * `SHA-256("AETHER-ANON-POW-V1" || challenge || authKey || nonce_be)` with at least `difficultyBits` leading zero bits.
+ */
+object AnonymousPow {
+    private val DOMAIN = "AETHER-ANON-POW-V1".toByteArray(Charsets.US_ASCII)
+    private const val EXPECTED_KEY_BYTES = 32
+    private const val MAX_DIFFICULTY_BITS = 32
+    private const val NONCE_BYTES = 8
+    private const val BITS_PER_BYTE = 8
+    private const val INT_EXTRA_BITS = 24
+    private const val BYTE_MASK = 0xFF
+
+    fun verify(challenge: ByteArray, authKey: ByteArray, powNonce: Long, difficultyBits: Int): Boolean {
+        if (challenge.size != EXPECTED_KEY_BYTES || authKey.size != EXPECTED_KEY_BYTES) return false
+        if (difficultyBits < 0 || difficultyBits > MAX_DIFFICULTY_BITS) return false
+        val md = MessageDigest.getInstance("SHA-256")
+        md.update(DOMAIN)
+        md.update(challenge)
+        md.update(authKey)
+        md.update(longToBigEndian(powNonce))
+        return leadingZeroBits(md.digest()) >= difficultyBits
+    }
+
+    fun solve(challenge: ByteArray, authKey: ByteArray, difficultyBits: Int): Long {
+        require(challenge.size == EXPECTED_KEY_BYTES && authKey.size == EXPECTED_KEY_BYTES) {
+            "challenge and authKey must be 32 bytes"
+        }
+        require(difficultyBits in 0..MAX_DIFFICULTY_BITS) { "difficultyBits out of range: $difficultyBits" }
+        val prefix = ByteArray(DOMAIN.size + challenge.size + authKey.size)
+        System.arraycopy(DOMAIN, 0, prefix, 0, DOMAIN.size)
+        System.arraycopy(challenge, 0, prefix, DOMAIN.size, challenge.size)
+        System.arraycopy(authKey, 0, prefix, DOMAIN.size + challenge.size, authKey.size)
+        val md = MessageDigest.getInstance("SHA-256")
+        val nonceBuf = ByteArray(NONCE_BYTES)
+        var nonce = 0L
+        while (true) {
+            writeBigEndian(nonce, nonceBuf)
+            md.reset()
+            md.update(prefix)
+            md.update(nonceBuf)
+            if (leadingZeroBits(md.digest()) >= difficultyBits) return nonce
+            nonce++
+        }
+    }
+
+    private fun longToBigEndian(value: Long): ByteArray = ByteArray(NONCE_BYTES).also { writeBigEndian(value, it) }
+
+    private fun writeBigEndian(value: Long, dst: ByteArray) {
+        for (i in 0 until NONCE_BYTES) {
+            dst[i] = (value ushr ((NONCE_BYTES - 1 - i) * BITS_PER_BYTE)).toByte()
+        }
+    }
+
+    private fun leadingZeroBits(digest: ByteArray): Int {
+        var bits = 0
+        for (byte in digest) {
+            val v = byte.toInt() and BYTE_MASK
+            if (v == 0) {
+                bits += BITS_PER_BYTE
+            } else {
+                bits += Integer.numberOfLeadingZeros(v) - INT_EXTRA_BITS
+                break
+            }
+        }
+        return bits
+    }
+}
 
 /**
  * The phase-009 account endpoints of the gateway (`backend/internal/auth`). Registration endpoints are anonymous and
@@ -122,6 +199,49 @@ class HttpAccountApi(
             registrationId = r.registrationId,
         )
         return anonymous("v1/auth/passkey/login/finish", body, PasskeyLoginFinish.serializer(), Registered.serializer()).toDevice()
+    }
+
+    /** `POST /v1/auth/anonymous/challenge`: single-use PoW challenge for phone-less blackout registration. */
+    suspend fun startAnonymousRegistration(): AnonymousChallenge {
+        val reply = anonymous(
+            "v1/auth/anonymous/challenge",
+            Empty(),
+            Empty.serializer(),
+            AnonymousChallengeReply.serializer(),
+        )
+        return AnonymousChallenge(
+            challenge = b64(reply.challenge),
+            difficultyBits = reply.difficultyBits,
+            expiresInSeconds = reply.expiresIn,
+        )
+    }
+
+    /** `POST /v1/auth/anonymous/register`: creates a phone-less account using the solved PoW nonce. */
+    suspend fun finishAnonymousRegistration(
+        challenge: ByteArray,
+        powNonce: Long,
+        registration: DeviceRegistrationRequest,
+        username: String? = null,
+        deliveryKey: ByteArray? = null,
+    ): RegisteredDevice {
+        val r = registration.wire()
+        val body = AnonymousRegisterBody(
+            challenge = enc(challenge),
+            powNonce = powNonce,
+            username = username?.trim()?.takeIf { it.isNotEmpty() },
+            deliveryKey = deliveryKey?.let(::enc),
+            identityKey = r.identityKey,
+            identityAgreementKey = r.agreementKey,
+            identityAgreementSignature = r.agreementSignature,
+            authKey = r.authKey,
+            registrationId = r.registrationId,
+        )
+        return anonymous(
+            "v1/auth/anonymous/register",
+            body,
+            AnonymousRegisterBody.serializer(),
+            Registered.serializer(),
+        ).toDevice()
     }
 
     /** `GET /v1/devices` (authenticated). */
@@ -495,6 +615,26 @@ class HttpAccountApi(
         @SerialName("client_data_json") val clientDataJson: String,
         @SerialName("authenticator_data") val authenticatorData: String,
         val signature: String,
+        @SerialName("identity_key") val identityKey: String,
+        @SerialName("identity_agreement_key") val identityAgreementKey: String,
+        @SerialName("identity_agreement_signature") val identityAgreementSignature: String,
+        @SerialName("auth_key") val authKey: String,
+        @SerialName("registration_id") val registrationId: Int,
+    )
+
+    @Serializable
+    private class AnonymousChallengeReply(
+        val challenge: String,
+        @SerialName("difficulty_bits") val difficultyBits: Int,
+        @SerialName("expires_in") val expiresIn: Long,
+    )
+
+    @Serializable
+    private class AnonymousRegisterBody(
+        val challenge: String,
+        @SerialName("pow_nonce") val powNonce: Long,
+        val username: String? = null,
+        @SerialName("delivery_key") val deliveryKey: String? = null,
         @SerialName("identity_key") val identityKey: String,
         @SerialName("identity_agreement_key") val identityAgreementKey: String,
         @SerialName("identity_agreement_signature") val identityAgreementSignature: String,

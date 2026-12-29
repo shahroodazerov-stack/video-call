@@ -134,6 +134,30 @@ class AccountManager(
         displayName: String? = null,
     ): AccountState.Registered = register(displayName) { api.finishPasskeyLogin(options, assertion, it) }
 
+    /**
+     * Phone-less blackout registration (`POST /v1/auth/anonymous/challenge` + `POST /v1/auth/anonymous/register`).
+     * Requires zero SMS or Google Play Services: solves a lightweight SHA-256 PoW bound to the device's fresh auth key.
+     */
+    suspend fun registerAnonymous(
+        username: String? = null,
+        displayName: String? = null,
+        deliveryKey: ByteArray? = null,
+    ): AccountState.Registered {
+        val challenge = withContext(dispatchers.io) { api.startAnonymousRegistration() }
+        return register(displayName) { req ->
+            val powNonce = withContext(dispatchers.default) {
+                AnonymousPow.solve(challenge.challenge, req.authKey, challenge.difficultyBits)
+            }
+            api.finishAnonymousRegistration(
+                challenge = challenge.challenge,
+                powNonce = powNonce,
+                registration = req,
+                username = username,
+                deliveryKey = deliveryKey,
+            )
+        }
+    }
+
     /** Uploads the initial prekey set if the registration-time upload did not complete. Returns true when published. */
     suspend fun publishPreKeysIfNeeded(): Boolean = withContext(dispatchers.default) {
         mutex.withLock {

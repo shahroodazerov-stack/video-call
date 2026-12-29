@@ -37,6 +37,9 @@ sealed interface MeshSendResult {
     /** Nearby queued the bytes. Only a normal recipient receipt can advance delivery state. */
     data class Queued(val peers: List<MeshPeer>) : MeshSendResult
 
+    /** Admitted into the DTN store-and-forward queue and forwarded to any currently connected carriers. */
+    data class Carried(val bundleIds: List<Ulid>, val peers: List<MeshPeer>) : MeshSendResult
+
     /** None of the recipient's devices is connected over the mesh. */
     data object NoReachablePeer : MeshSendResult
 
@@ -47,7 +50,8 @@ sealed interface MeshSendResult {
 }
 
 /**
- * Phase 077 — end-to-end encrypted text and small voice notes over the local mesh when there is no internet.
+ * Phase 077 — end-to-end encrypted text and small voice notes over the local mesh when there is no internet,
+ * extended with carrier-oblivious multi-hop store-and-forward DTN bundles for total RF/IP blackouts.
  *
  * Envelopes are sealed by the same [OutboundEnvelopeSealer] as relay sends (pairwise Double Ratchet, compressed
  * before encryption) and arrive as ordinary `EncryptedMessage`s, applied by [SyncEngine.processBatch] exactly
@@ -66,6 +70,7 @@ class MeshMessenger(
     private val ids: UlidGenerator,
     private val allowed: suspend (MeshPeer) -> Boolean,
     private val nowMillis: () -> Long,
+    private val dtn: DtnStore? = null,
 ) {
     private val _peers = MutableStateFlow<Map<String, MeshPeer>>(emptyMap())
     private val quota = MeshQuota()
@@ -116,6 +121,66 @@ class MeshMessenger(
         return route(destinations, sealed, voiceNote)
     }
 
+    /**
+     * Multi-hop store-and-forward send for total blackouts: delivers directly if the recipient is currently
+     * connected, otherwise admits an end-to-end encrypted [DtnBundle] into [dtn] and forwards it to connected
+     * neighbor carriers (and opportunistically to future peers on [MeshFrame.Hello]).
+     */
+    suspend fun sendDtn(
+        envelope: OutboxPayload.Envelope,
+        ttlMillis: Long = DEFAULT_DTN_TTL_MS,
+        maxHops: Int = DtnStore.DEFAULT_MAX_HOPS,
+    ): MeshSendResult {
+        val direct = send(envelope)
+        if (direct !is MeshSendResult.NoReachablePeer) return direct
+        val store = dtn ?: return MeshSendResult.NoReachablePeer
+        val now = nowMillis()
+        if (envelope.deliverAtMillis > now || envelope.expiresAtMillis in 1L..now) return MeshSendResult.NoReachablePeer
+        val sealed = when (val result = sealer.seal(envelope.pairwise())) {
+            is SealResult.Sealed -> result.envelopes
+            is SealResult.MissingSessions -> return MeshSendResult.MissingSessions(result.devices)
+            SealResult.NoDevices, is SealResult.Deferred -> return MeshSendResult.NoReachablePeer
+        }
+        return admitAndForwardDtn(store, sealed, envelope.expiresAtMillis, now, ttlMillis, maxHops)
+    }
+
+    /** Drains carried DTN bundles to the WAN gateway when internet or bridge connectivity returns. */
+    suspend fun drainDtnToWan(submitter: suspend (DtnBundle) -> Boolean): Int =
+        dtn?.drainToWan(nowMillis(), submitter) ?: 0
+
+    private suspend fun admitAndForwardDtn(
+        store: DtnStore,
+        sealed: List<EncryptedMessage>,
+        envelopeExpiry: Long,
+        now: Long,
+        ttlMillis: Long,
+        maxHops: Int,
+    ): MeshSendResult {
+        val expiry = if (envelopeExpiry > 0L) envelopeExpiry else now + ttlMillis
+        val bundles = sealed.map { msg ->
+            val raw = msg.toByteArray()
+            if (raw.size > MeshFrame.MAX_DTN_ENVELOPE || raw.size > DtnStore.MAX_BUNDLE_BYTES) {
+                return MeshSendResult.TooLarge
+            }
+            DtnBundle(
+                bundleId = ids.next(),
+                recipientUser = Ulid.fromBytes(msg.recipient.toByteArray()),
+                recipientDevice = msg.recipientDevice,
+                expiresAtMillis = expiry,
+                hopCount = 0,
+                maxHops = maxHops,
+                encryptedEnvelope = raw,
+            )
+        }
+        val admitted = bundles.filter { store.admit(it, now) }
+        if (admitted.isEmpty()) return MeshSendResult.NoReachablePeer
+        val carriers = LinkedHashSet<MeshPeer>()
+        for (bundle in admitted) {
+            carriers.addAll(forwardBundleToPeers(store, bundle, excludeEndpoint = null))
+        }
+        return MeshSendResult.Carried(admitted.map { it.bundleId }, carriers.toList())
+    }
+
     private suspend fun route(destinations: List<MeshPeer>, sealed: List<EncryptedMessage>, voiceNote: MeshBlob?): MeshSendResult {
         val byDevice = destinations.associateBy { it.user to it.device }
         val routes = sealed.mapNotNull { msg ->
@@ -159,22 +224,98 @@ class MeshMessenger(
             if (!quota.admit(peer, bytes.size, monotonicMillis())) return
         }
         when (frame) {
-            is MeshFrame.Hello -> {
-                val peer = MeshPeer(endpointId, frame.user, frame.device)
-                if (_peers.value[endpointId]?.let { it != peer } == true) {
-                    forget(endpointId)
-                    return
-                }
-                if ((intendedPeer == null || peer.user.toString() == intendedPeer) && allowed(peer)) {
-                    _peers.update { it + (endpointId to peer) }
-                } else {
-                    forget(endpointId)
-                }
-            }
+            is MeshFrame.Hello -> onHello(endpointId, frame, intendedPeer)
             is MeshFrame.Envelope -> deliver(endpointId, frame)
             is MeshFrame.BlobChunk -> chunk(endpointId, frame)
+            is MeshFrame.Dtn -> handleDtn(endpointId, frame.bundle)
             null -> SafeLogger.d(TAG) { "malformed mesh frame dropped" }
         }
+    }
+
+    private suspend fun onHello(endpointId: String, frame: MeshFrame.Hello, intendedPeer: String?) {
+        val peer = MeshPeer(endpointId, frame.user, frame.device)
+        if (_peers.value[endpointId]?.let { it != peer } == true) {
+            forget(endpointId)
+            return
+        }
+        if ((intendedPeer == null || peer.user.toString() == intendedPeer) && allowed(peer)) {
+            _peers.update { it + (endpointId to peer) }
+            flushDtnToPeer(peer)
+        } else {
+            forget(endpointId)
+        }
+    }
+
+    private suspend fun flushDtnToPeer(peer: MeshPeer) {
+        val store = dtn ?: return
+        val pending = store.bundlesForPeer(peer.endpointId, nowMillis())
+        for (bundle in pending) {
+            if (!active(peer)) break
+            val encoded = MeshFrame.encode(MeshFrame.Dtn(bundle))
+            if (encoded.size <= MeshTransport.MAX_PAYLOAD && transport.send(peer.endpointId, encoded)) {
+                store.markSentTo(bundle.bundleId, peer.endpointId)
+            }
+        }
+    }
+
+    private suspend fun handleDtn(endpointId: String, bundle: DtnBundle) {
+        val peer = _peers.value[endpointId] ?: return
+        if (!active(peer)) return
+        val now = nowMillis()
+        if (bundle.expiresAtMillis in 1L..now) return
+        if (dtn?.isSeen(bundle.bundleId) == true) return
+        val selfUser = credentials.userId()
+        val selfDevice = credentials.deviceId()
+        val forSelf = bundle.recipientUser == selfUser && (bundle.recipientDevice == 0 || bundle.recipientDevice == selfDevice)
+        if (forSelf) {
+            deliverDtnToSelf(bundle, now, selfUser, selfDevice)
+        } else {
+            carryDtnBundle(endpointId, bundle, now)
+        }
+    }
+
+    private suspend fun deliverDtnToSelf(bundle: DtnBundle, now: Long, selfUser: Ulid, selfDevice: Int) {
+        dtn?.markDeliveredLocally(bundle.bundleId)
+        val message = try {
+            EncryptedMessage.parseFrom(bundle.encryptedEnvelope)
+        } catch (_: InvalidProtocolBufferException) {
+            return
+        }
+        if (message.deliverAt > now || message.expiresAt in 1L..now) return
+        val matchingDevice = message.recipientDevice == 0 || message.recipientDevice == selfDevice
+        if (message.recipient != selfUser.toByteString() || !matchingDevice) return
+        // Multi-hop carriers are untrusted relays; sender authenticity is verified cryptographically by
+        // SyncEngine's Double Ratchet session or Sealed Sender certificate inside the envelope.
+        engine.processNearby(message) { true }
+    }
+
+    private suspend fun carryDtnBundle(sourceEndpoint: String, bundle: DtnBundle, now: Long) {
+        val store = dtn ?: return
+        val next = bundle.nextHop() ?: run {
+            store.markDeliveredLocally(bundle.bundleId)
+            return
+        }
+        if (!store.admit(next, now)) return
+        store.markSentTo(next.bundleId, sourceEndpoint)
+        forwardBundleToPeers(store, next, excludeEndpoint = sourceEndpoint)
+    }
+
+    private suspend fun forwardBundleToPeers(
+        store: DtnStore,
+        bundle: DtnBundle,
+        excludeEndpoint: String?,
+    ): List<MeshPeer> {
+        val encoded = MeshFrame.encode(MeshFrame.Dtn(bundle))
+        if (encoded.size > MeshTransport.MAX_PAYLOAD) return emptyList()
+        val sent = ArrayList<MeshPeer>()
+        for (peer in _peers.value.values) {
+            if (peer.endpointId == excludeEndpoint || !active(peer)) continue
+            if (transport.send(peer.endpointId, encoded)) {
+                store.markSentTo(bundle.bundleId, peer.endpointId)
+                sent += peer
+            }
+        }
+        return sent
     }
 
     private suspend fun deliver(endpointId: String, frame: MeshFrame.Envelope) {
@@ -243,6 +384,8 @@ class MeshMessenger(
     companion object {
         /** Small voice notes only: ~60 s of 16 kbps Opus plus AEAD overhead. */
         const val MAX_BLOB_BYTES = 512 * 1024
+        /** Default DTN bundle lifetime during multi-day RF/IP blackouts (24 hours). */
+        const val DEFAULT_DTN_TTL_MS = 24L * 60L * 60L * 1_000L
         private const val MAX_CHUNKS = MAX_BLOB_BYTES / MeshFrame.CHUNK_DATA + 1
         private const val NANOS_PER_MILLI = 1_000_000L
         private const val TRANSFER_TTL_MS = 120_000L

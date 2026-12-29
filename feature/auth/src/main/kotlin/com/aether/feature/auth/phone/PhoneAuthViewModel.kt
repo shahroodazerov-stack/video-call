@@ -202,6 +202,24 @@ class PhoneAuthViewModel @Inject constructor(
 
     fun recoverWithPasskey(ceremony: PasskeyCeremony) = passkey { repository.recoverWithPasskey(ceremony) }
 
+    fun createAnonymousAccount() {
+        if (_state.value.busy) return
+        _state.update { it.copy(busy = true, error = null) }
+        viewModelScope.launch {
+            try {
+                repository.createAnonymousAccount()
+                exits.send(AuthExit.ProfileSetup)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                SafeLogger.w(TAG, e) { "anonymous PoW sign-up failed" }
+                _state.update { it.copy(error = AuthErrors.forPhone(e, verifying = false)) }
+            } finally {
+                _state.update { it.copy(busy = false) }
+            }
+        }
+    }
+
     fun enrollPasskey(ceremony: PasskeyCeremony) {
         if (_state.value.busy) return
         _state.update { it.copy(busy = true, error = null) }

@@ -739,3 +739,62 @@ async fn changing_the_number_moves_the_account_and_rekeys_the_lock() {
     let v = e.post("/v1/auth/phone/verify", None, Value::Object(body)).await;
     assert_eq!((v.status, v.json()["user_id"].as_str()), (200, Some(a.user.as_str())));
 }
+
+#[tokio::test]
+async fn anonymous_pow_registration_creates_phoneless_account_and_rejects_bad_pow() {
+    let e = env();
+    let identity = ed25519_dalek::SigningKey::from_bytes(&[0x41; 32]);
+    let auth = ed25519_dalek::SigningKey::from_bytes(&[0x42; 32]);
+
+    // 1. Bad PoW nonce is rejected with 401 and consumes the single-use challenge.
+    let ch1 = e.post("/v1/auth/anonymous/challenge", None, json!({})).await;
+    assert_eq!(ch1.status, 200);
+    let ch1_b64 = ch1.json()["challenge"].as_str().expect("challenge").to_owned();
+    let ch1_raw = b64::decode(&ch1_b64).expect("decode challenge");
+    let diff = ch1.json()["difficulty_bits"].as_u64().expect("diff") as u8;
+    assert_eq!(diff, aether_auth::ANONYMOUS_POW_DIFFICULTY_BITS);
+
+    let mut bad_nonce = 0u64;
+    while aether_auth::verify_anonymous_pow(&ch1_raw, auth.verifying_key().as_bytes(), bad_nonce, diff) {
+        bad_nonce += 1;
+    }
+    let mut bad_body = reg_fields(&identity, &auth);
+    bad_body.insert("challenge".into(), json!(ch1_b64));
+    bad_body.insert("pow_nonce".into(), json!(bad_nonce));
+    assert_eq!(e.post("/v1/auth/anonymous/register", None, Value::Object(bad_body)).await.status, 401);
+
+    // 2. Valid PoW creates a phone-less account with optional username and sealed delivery key.
+    let ch2 = e.post("/v1/auth/anonymous/challenge", None, json!({})).await;
+    assert_eq!(ch2.status, 200);
+    let ch2_b64 = ch2.json()["challenge"].as_str().expect("challenge").to_owned();
+    let ch2_raw = b64::decode(&ch2_b64).expect("decode challenge");
+    let solved = aether_auth::solve_anonymous_pow(&ch2_raw, auth.verifying_key().as_bytes(), diff);
+    assert!(aether_auth::verify_anonymous_pow(&ch2_raw, auth.verifying_key().as_bytes(), solved, diff));
+
+    let delivery_key = [0xABu8; 32];
+    let mut ok_body = reg_fields(&identity, &auth);
+    ok_body.insert("challenge".into(), json!(ch2_b64));
+    ok_body.insert("pow_nonce".into(), json!(solved));
+    ok_body.insert("username".into(), json!("tehran_node_01"));
+    ok_body.insert("delivery_key".into(), json!(b64::encode_url(&delivery_key)));
+    let created = e.post("/v1/auth/anonymous/register", None, Value::Object(ok_body.clone())).await;
+    assert_eq!(created.status, 201);
+    let user_id_str = created.json()["user_id"].as_str().expect("user_id").to_owned();
+    let user_id = aether_core::Ulid::parse(&user_id_str).expect("ulid");
+    assert_eq!(created.json()["device_id"].as_u64(), Some(1));
+
+    // Replaying the same challenge is rejected.
+    assert_eq!(e.post("/v1/auth/anonymous/register", None, Value::Object(ok_body)).await.status, 401);
+
+    // Account has no phone number, has its claimed username and salted delivery key, and can authenticate.
+    let user = e.store.get_user(user_id).expect("user");
+    assert!(user.phone_hash.is_none());
+    assert_eq!(e.store.username(user_id).expect("username"), "tehran_node_01");
+    assert!(e.store.get_delivery_key(user_id).expect("dkey").is_some());
+
+    let account = Account { user: user_id_str, identity, auth };
+    let access_token = token(&e, &account).await;
+    assert!(!access_token.is_empty());
+    assert_eq!(e.call("GET", "/v1/devices", Some(&access_token), Vec::new()).await.status, 200);
+}
+

@@ -79,4 +79,7 @@
     <string name="notification_mark_read">Marcar como leído</string>
     <string name="app_lock_title">Aether está bloqueado</string>
     <string name="app_lock_unlock">Desbloquear</string>
+    <string name="stealth_keepalive_channel_name">Conexión sigilosa</string>
+    <string name="stealth_keepalive_title">Relé sigiloso activo</string>
+    <string name="stealth_keepalive_body">Manteniendo un puente cifrado abierto sin servicios push.</string>
 </resources>

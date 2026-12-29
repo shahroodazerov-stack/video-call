@@ -23,6 +23,8 @@
     <string name="auth_or">or</string>
     <string name="auth_passkey_create">Create an account with a passkey</string>
     <string name="auth_passkey_recover">Sign in with an existing passkey</string>
+    <string name="auth_anonymous_create">Continue without phone number</string>
+    <string name="auth_stealth_bridges">Stealth &amp; Bridges</string>
     <string name="auth_country_search">Search countries</string>
     <string name="auth_country_close">Close</string>
     <string name="auth_country_empty">No country matches “%1$s”</string>

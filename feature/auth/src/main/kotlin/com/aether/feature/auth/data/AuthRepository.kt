@@ -27,6 +27,9 @@ interface AuthRepository {
 
     /** Adds a passkey to the just-registered phone account for passwordless re-authentication. */
     suspend fun enrollPasskey(ceremony: PasskeyCeremony)
+
+    /** Creates a phone-less blackout account via lightweight proof-of-work (zero SMS, zero Play Services). */
+    suspend fun createAnonymousAccount()
 }
 
 class AccountAuthRepository @Inject constructor(
@@ -58,5 +61,9 @@ class AccountAuthRepository @Inject constructor(
         val options = accounts.beginPasskeyEnrollment()
         val response = ceremony.create(WebAuthnJson.creationOptions(options))
         accounts.completePasskeyEnrollment(options, WebAuthnJson.attestation(response))
+    }
+
+    override suspend fun createAnonymousAccount() {
+        accounts.registerAnonymous()
     }
 }
