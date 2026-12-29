@@ -209,7 +209,7 @@ pub fn restore(dir: &Path, data_dir: &Path, stamp: Option<&str>, key: Option<&[u
     match key {
         None => {
             std::fs::copy(snapshot.join(DB_FILE), &partial)?;
-            std::fs::File::open(&partial)?.sync_all()?;
+            sync_file(&partial)?;
         }
         Some(key) => crate::seal::open(key, &format!("{stamp}/{DB_FILE}"), &sealed, &partial)?,
     }
@@ -236,7 +236,7 @@ fn copy_missing(from: &Path, to: &Path) -> io::Result<u64> {
             let mut tmp = dst.as_os_str().to_owned();
             tmp.push(".mirror-tmp");
             std::fs::copy(entry.path(), &tmp)?;
-            std::fs::File::open(&tmp)?.sync_all()?;
+            sync_file(Path::new(&tmp))?;
             std::fs::rename(&tmp, &dst)?;
             n += 1;
         }
@@ -288,8 +288,19 @@ fn create_private_dir(dir: &Path) -> io::Result<()> {
     }
 }
 
+/// Flushes a regular file to disk with write access (Windows `FlushFileBuffers` rejects read-only handles).
+fn sync_file(path: &Path) -> io::Result<()> {
+    std::fs::OpenOptions::new().write(true).open(path)?.sync_all()
+}
+
+#[cfg(unix)]
 fn sync_dir(dir: &Path) -> io::Result<()> {
     std::fs::File::open(dir)?.sync_all()
+}
+
+#[cfg(not(unix))]
+fn sync_dir(_dir: &Path) -> io::Result<()> {
+    Ok(())
 }
 
 /// Removes snapshots a crashed run left half-written.
@@ -315,7 +326,7 @@ fn copy_secrets(from: &Path, to: &Path) -> io::Result<()> {
         if entry.file_type()?.is_file() {
             let dest = to.join(entry.file_name());
             std::fs::copy(entry.path(), &dest)?;
-            std::fs::File::open(&dest)?.sync_all()?;
+            sync_file(&dest)?;
         }
     }
     sync_dir(to)
@@ -387,9 +398,11 @@ fn mirror_tree(live: &Path, mirror: &Path, report: &mut Report) -> io::Result<()
                 Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
                 Err(e) => return Err(e),
             }
-            let file = std::fs::OpenOptions::new().write(true).open(&tmp)?;
-            file.set_modified(modified)?;
-            file.sync_all()?;
+            {
+                let file = std::fs::OpenOptions::new().write(true).open(&tmp)?;
+                file.set_modified(modified)?;
+                file.sync_all()?;
+            }
             std::fs::rename(&tmp, &dst)?;
             report.blobs_copied += 1;
         }
@@ -475,7 +488,7 @@ mod tests {
                 if e.file_type().unwrap().is_dir() {
                     walk(base, &e.path(), out);
                 } else {
-                    out.push(e.path().strip_prefix(base).unwrap().to_string_lossy().into_owned());
+                    out.push(e.path().strip_prefix(base).unwrap().to_string_lossy().replace('\\', "/"));
                 }
             }
         }

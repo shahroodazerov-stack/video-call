@@ -83,6 +83,8 @@ pub struct Sources {
     pub replication: Option<Replication>,
     /// The TLS certificate being served.
     pub certificate: Option<Arc<crate::tls::Certificate>>,
+    /// Laptop standby wake-lock and battery telemetry.
+    pub power: Option<Arc<crate::power::PowerStatus>>,
     pub started: Instant,
 }
 
@@ -204,6 +206,34 @@ impl Sources {
                 format!("{:.3}", b.last_duration_ms.load(Ordering::Relaxed) as f64 / 1000.0),
             );
             o.metric("aether_backup_failures_total", "counter", "Failed backups.", b.failures.load(Ordering::Relaxed));
+        }
+
+        if let Some(pw) = &self.power {
+            o.metric(
+                "aether_power_wake_lock_active",
+                "gauge",
+                "1 while the OS sleep/standby wake lock is held.",
+                u8::from(pw.wake_lock_active()),
+            );
+            o.metric("aether_power_on_ac", "gauge", "1 on AC power, 0 on battery, -1 when unknown.", pw.on_ac());
+            o.metric(
+                "aether_power_battery_percent",
+                "gauge",
+                "Battery charge percentage (0-100), or -1 when absent/unknown.",
+                pw.battery_pct(),
+            );
+            o.metric(
+                "aether_power_suspend_recoveries_total",
+                "counter",
+                "Forced OS suspend/resume jumps detected and recovered.",
+                pw.suspend_recoveries(),
+            );
+            o.metric(
+                "aether_power_battery_shutdowns_total",
+                "counter",
+                "Graceful shutdowns triggered by the low-battery or thermal guard.",
+                pw.battery_shutdowns(),
+            );
         }
         o.0
     }
@@ -394,5 +424,25 @@ mod tests {
             let p = process().unwrap();
             assert!(p.rss_bytes > 0 && p.hwm_bytes >= p.rss_bytes && p.threads >= 1 && p.cpu_seconds >= 0.0);
         }
+    }
+
+    #[test]
+    fn power_metrics_render_cleanly() {
+        let power = Arc::new(crate::power::PowerStatus::default());
+        let sources = Sources {
+            gateway: None,
+            turn: None,
+            backup: None,
+            replication: None,
+            certificate: None,
+            power: Some(power),
+            started: Instant::now(),
+        };
+        let text = sources.render();
+        assert!(text.contains("aether_power_wake_lock_active 0\n"));
+        assert!(text.contains("aether_power_on_ac -1\n"));
+        assert!(text.contains("aether_power_battery_percent -1\n"));
+        assert!(text.contains("aether_power_suspend_recoveries_total 0\n"));
+        assert!(text.contains("aether_power_battery_shutdowns_total 0\n"));
     }
 }

@@ -17,6 +17,7 @@ mod logging;
 mod metrics;
 mod net;
 mod peers;
+mod power;
 mod replication;
 #[cfg(test)]
 mod resource_efficiency;
@@ -186,6 +187,14 @@ async fn run_pair(mut cfg: config::Config) -> Result<(), String> {
     run(cfg, peer, guard, term).await
 }
 
+fn power_cfg(cfg: &config::Config) -> power::PowerConfig {
+    power::PowerConfig {
+        mode: cfg.laptop_standby,
+        min_battery_pct: cfg.min_battery_pct,
+        poll_interval: cfg.power_poll_interval,
+    }
+}
+
 /// `AETHER_ROLE=witness`: remembers which gateway may be active, until SIGINT/SIGTERM.
 async fn run_witness(cfg: config::Config) -> Result<(), String> {
     let _ = rustls_graviola::default_provider().install_default();
@@ -202,11 +211,17 @@ async fn run_witness(cfg: config::Config) -> Result<(), String> {
     witness.routes(&mut router, repl.secret.clone());
     wellknown::health_routes(&mut router, Vec::new());
     let (stop_tx, stop_rx) = watch::channel(false);
+    let (_power_status, mut power_stop_rx) = power::spawn(power_cfg(&cfg), stop_rx.clone());
     tracing::info!(addr = %cfg.http_addr, "witness listening");
     let acceptor = tokio_rustls::TlsAcceptor::from(tls);
     let app = Arc::new(App { router });
     let server = tokio::spawn(net::serve(listener, acceptor, app, net::Limits::default(), stop_rx, DRAIN));
-    wait_for_signal().await;
+    tokio::select! {
+        () = wait_for_signal() => {}
+        () = power::wait_for_shutdown(&mut power_stop_rx) => {
+            tracing::warn!("witness shutting down: laptop standby power guard triggered");
+        }
+    }
     let _ = stop_tx.send(true);
     let _ = server.await;
     Ok(())
@@ -224,6 +239,7 @@ async fn run_standby(cfg: &config::Config, peer: &replication::Peer) -> Result<O
     let progress = Arc::new(replication::Progress::default());
     replication::standby_routes(&mut router, repl, progress.clone());
     let (stop_tx, stop_rx) = watch::channel(false);
+    let (power_status, mut power_stop_rx) = power::spawn(power_cfg(cfg), stop_rx.clone());
     if let Some(addr) = cfg.metrics_addr {
         let sources = metrics::Sources {
             gateway: None,
@@ -231,6 +247,7 @@ async fn run_standby(cfg: &config::Config, peer: &replication::Peer) -> Result<O
             backup: None,
             replication: Some(metrics::Replication::Standby(progress.clone())),
             certificate: Some(identity.certificate()),
+            power: Some(power_status),
             started: std::time::Instant::now(),
         };
         serve_metrics(addr, sources, stop_rx.clone());
@@ -242,6 +259,10 @@ async fn run_standby(cfg: &config::Config, peer: &replication::Peer) -> Result<O
     let outcome = tokio::select! {
         r = replication::follow(cfg, peer, &progress) => r.map(Some),
         () = wait_for_signal() => Ok(None),
+        () = power::wait_for_shutdown(&mut power_stop_rx) => {
+            tracing::warn!("standby shutting down: laptop standby power guard triggered");
+            Ok(None)
+        }
     };
     let _ = stop_tx.send(true);
     let _ = server.await;
@@ -273,6 +294,7 @@ async fn run(
     }
 
     let (stop_tx, stop_rx) = watch::channel(false);
+    let (power_status, mut power_stop_rx) = power::spawn(power_cfg(&cfg), stop_rx.clone());
     let mut router = Router::new();
     let source = cfg.replication.as_ref().map(|r| {
         let s = replication::Source::new(svc.store.clone(), svc.blobs.clone(), &cfg, r, term, stop_rx.clone());
@@ -348,6 +370,9 @@ async fn run(
     tokio::spawn(async move {
         tokio::select! {
             () = wait_for_signal() => tracing::info!("shutting down"),
+            () = power::wait_for_shutdown(&mut power_stop_rx) => {
+                tracing::warn!("shutting down: laptop standby power guard triggered");
+            }
             () = store_poisoned(&store) => {
                 // redb refuses every write until the file is reopened; a restart (systemd `Restart=on-failure`)
                 // reopens it, repairing if needed, once there is room again.
@@ -414,6 +439,7 @@ async fn run(
             backup: backup_status,
             replication: source.map(metrics::Replication::Active),
             certificate: Some(identity.certificate()),
+            power: Some(power_status),
             started: std::time::Instant::now(),
         };
         serve_metrics(addr, sources, stop_rx.clone());
@@ -528,9 +554,21 @@ async fn run_bridge(cfg: config::Config) -> Result<(), String> {
         },
     };
     let (stop_tx, stop_rx) = watch::channel(false);
+    let (_power_status, mut power_stop_rx) = power::spawn(
+        power::PowerConfig {
+            mode: cfg.laptop_standby,
+            min_battery_pct: cfg.min_battery_pct,
+            poll_interval: cfg.power_poll_interval,
+        },
+        stop_rx.clone(),
+    );
     tokio::spawn(async move {
-        wait_for_signal().await;
-        tracing::info!("bridge shutting down");
+        tokio::select! {
+            () = wait_for_signal() => tracing::info!("bridge shutting down"),
+            () = power::wait_for_shutdown(&mut power_stop_rx) => {
+                tracing::warn!("bridge shutting down: laptop standby power guard triggered");
+            }
+        }
         let _ = stop_tx.send(true);
     });
     let runtime_limits = bridge::StealthRuntimeLimits::micro(cfg.socket_buf_bytes, cfg.stealth_replay_pool_bytes);
@@ -558,6 +596,7 @@ async fn run_turn(cfg: config::Config) -> Result<(), String> {
     };
     let server_certificate = identity.certificate();
     let (stop_tx, stop_rx) = watch::channel(false);
+    let (power_status, mut power_stop_rx) = power::spawn(power_cfg(&cfg), stop_rx.clone());
     if let Some(addr) = cfg.metrics_addr {
         let sources = metrics::Sources {
             gateway: None,
@@ -565,14 +604,19 @@ async fn run_turn(cfg: config::Config) -> Result<(), String> {
             backup: None,
             replication: None,
             certificate: Some(server_certificate),
+            power: Some(power_status),
             started: std::time::Instant::now(),
         };
         serve_metrics(addr, sources, stop_rx.clone());
     }
     tokio::spawn(heap::trim_periodically());
     tokio::spawn(async move {
-        wait_for_signal().await;
-        tracing::info!("shutting down");
+        tokio::select! {
+            () = wait_for_signal() => tracing::info!("shutting down"),
+            () = power::wait_for_shutdown(&mut power_stop_rx) => {
+                tracing::warn!("turn shutting down: laptop standby power guard triggered");
+            }
+        }
         let _ = stop_tx.send(true);
     });
     tracing::info!(listen = ?cfg.turn_listen, tls = ?cfg.turn_tls_listen, workers = cfg.workers, "turn node listening");
@@ -626,6 +670,7 @@ async fn start_turn(
     aether_turn::TurnServer::bind(tc, tls, clock).await.map(Some).map_err(|e| format!("turn: {e}"))
 }
 
+#[cfg(unix)]
 async fn wait_for_signal() {
     use tokio::signal::unix::{SignalKind, signal};
     match (signal(SignalKind::terminate()), signal(SignalKind::interrupt())) {
@@ -639,4 +684,27 @@ async fn wait_for_signal() {
             let _ = tokio::signal::ctrl_c().await;
         }
     }
+}
+
+#[cfg(windows)]
+async fn wait_for_signal() {
+    use tokio::signal::windows::{ctrl_break, ctrl_c, ctrl_close, ctrl_shutdown};
+    match (ctrl_c(), ctrl_break(), ctrl_close(), ctrl_shutdown()) {
+        (Ok(mut c), Ok(mut brk), Ok(mut close), Ok(mut shutdown)) => {
+            tokio::select! {
+                _ = c.recv() => {}
+                _ = brk.recv() => {}
+                _ = close.recv() => {}
+                _ = shutdown.recv() => {}
+            }
+        }
+        _ => {
+            let _ = tokio::signal::ctrl_c().await;
+        }
+    }
+}
+
+#[cfg(not(any(unix, windows)))]
+async fn wait_for_signal() {
+    let _ = tokio::signal::ctrl_c().await;
 }
