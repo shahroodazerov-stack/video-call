@@ -10,7 +10,7 @@ Each direction starts at logical byte offset zero after the status exchange. A s
 
 All datagrams use standard QUIC protection and congestion control. Integers are unsigned big endian.
 
-* A symbol contains the 8-byte starting offset, 2-byte original length, 1-byte symbol index and fixed-width symbol. Split into ceil(length / 120) equal parts, padding the last with zeros to ceil(length / parts). Use the systematic GF(256) implementation in reed-solomon-erasure 6 with 48 repair parts. Transmit in index order and cycle if necessary. With 360 bytes the offset-zero header for the first symbol is `0000000000000000 0168 00`.
+* A symbol contains the 8-byte starting offset, 2-byte original length, 1-byte symbol index and fixed-width symbol. Split into ceil(length / 120) equal parts, padding the last with zeros to ceil(length / parts). Use the built-in zero-unsafe systematic GF(256) Cauchy Reed-Solomon implementation in `aether-records` with 48 repair parts. Transmit in index order and cycle if necessary. With 360 bytes the offset-zero header for the first symbol is `0000000000000000 0168 00`.
 * A confirmation consists of the exclusive end offset alone, e.g. `0000000000000168`. It releases sender credit only. Recipient durability and the displayed delivery state still require the existing application receipts.
 * Accept one pending range. Count distinct indices only. Wait for the ordered prefix, reconstruct, remove padding and forward once. A repeated completed range repeats its confirmation. Inconsistent pending ranges, impossible lengths and offset overflow fail closed. Any failure returns to normal durable application recovery.
 
