@@ -1,6 +1,25 @@
 # S320 software run
 
-**In progress.** The operator changed scope to software only. No physical device gate. Use two separate Android emulators and the real Rust gateway. No complete qualifying matrix. The first two frozen software matrices failed. Never count a shorter diagnostic as a scored run.
+**In progress.** The operator changed scope to software only. No physical device gate. Use two separate Android emulators and the real Rust gateway. No complete qualifying matrix. The first three frozen software matrices failed. Never count a shorter diagnostic as a scored run.
+
+## Third full matrix
+
+[Run 52389015606](https://github.com/shahroodazerov-stack/video-call/actions/runs/52389015606) on 692fdfd failed. The same build displayed 170/256 assigned warm items. Six assignments stopped early, leaving 6 timed-out and 80 unsubmitted items. All 86 count as missing. Only rotations 5 and 6 confirmed all 32 items and both histories. See [the per-run observations](integrated-trials.json).
+
+| Rotation | Displayed / assigned | Text p95 (s) | Check-in p95 (s) |
+|---|---:|---:|---:|
+| 0 | 30/32 | 249.604 | ∞ |
+| 1 | 9/32 | ∞ | ∞ |
+| 2 | 2/32 | ∞ | ∞ |
+| 3 (holdout) | 24/32 | ∞ | ∞ |
+| 4 | 23/32 | ∞ | ∞ |
+| 5 | 32/32 | 235.999 | 179.351 |
+| 6 | 32/32 | 151.487 | 137.012 |
+| 7 (holdout) | 18/32 | ∞ | ∞ |
+
+Cold 0 and 4 used full P-384 transport handshakes with provisioned identities. Both messages displayed by 703.170 and 645.402 seconds with final confirmations by 878.052 and 683.069 seconds. Both histories reopened. The urgent check-in missed its 240-second deadline at 399.473 seconds. Four ordinary items arrived by 1120.102 seconds and the other sixteen by 1538.600 seconds. Both histories and the attachment digest passed on recovery. No companion evidence is transferable across builds.
+
+Later individual reruns on d34b580 (rotation 2) and f4ddca8 (rotation 1) passed with 32 confirmations each. Both runs failed rotation 4. The healthy and R8 retry in 52398679500 succeeded. [Matrix four](https://github.com/shahroodazerov-stack/video-call/actions/runs/52413974566) on 3abe2bb changes both QUIC congestion control and slow TCP startup.
 
 ## First paired warm pass on one seed
 
