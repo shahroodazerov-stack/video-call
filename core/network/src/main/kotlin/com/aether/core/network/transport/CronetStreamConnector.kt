@@ -107,6 +107,11 @@ internal class CronetStreamConnection(
     fun headers(status: Int, protocol: String?) {
         val cont = connecting ?: return
         connecting = null
+        if (!cont.isActive) {
+            stream.cancel()
+            frames.close()
+            return
+        }
         when (status) {
             HTTP_OK -> {
                 open.set(true)

@@ -260,7 +260,7 @@ fn micro_profile_and_bridge_role_apply_tight_resource_defaults() {
     assert_eq!(cfg.blocking_threads, 2);
     assert_eq!(cfg.db_cache_bytes, 2 << 20);
     assert!(!cfg.http3);
-    assert_eq!(cfg.tls_buffer_limit, Some(4 << 10));
+    assert_eq!(cfg.tls_buffer_limit, Some(8 << 10));
     assert_eq!(cfg.socket_buf_bytes, Some(16 << 10));
     assert_eq!(cfg.stealth_replay_pool_bytes, 256 << 10);
     assert_eq!(cfg.heap_trim_interval, crate::heap::MICRO_TRIM_INTERVAL);

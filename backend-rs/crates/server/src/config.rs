@@ -389,7 +389,7 @@ pub fn load_from(get: impl Fn(&str) -> String) -> Result<Config, ConfigError> {
             .map_err(|e| err("AETHER_MAX_CONNECTIONS_PER_NETWORK", e))? as u32;
     let http3 =
         parse_bool(&or("AETHER_HTTP3", if is_micro { "false" } else { "true" })).map_err(|e| err("AETHER_HTTP3", e))?;
-    let tls_buffer_limit_kb = usize_or(&get("AETHER_TLS_BUFFER_LIMIT_KB"), if is_micro { 4 } else { 16 }, 0, 1024)
+    let tls_buffer_limit_kb = usize_or(&get("AETHER_TLS_BUFFER_LIMIT_KB"), if is_micro { 8 } else { 32 }, 0, 1024)
         .map_err(|e| err("AETHER_TLS_BUFFER_LIMIT_KB", e))?;
     let tls_buffer_limit = (tls_buffer_limit_kb > 0).then_some(tls_buffer_limit_kb << 10);
     let socket_buf_kb = usize_or(&get("AETHER_SOCKET_BUF_KB"), if is_micro { 16 } else { 0 }, 0, 4096)

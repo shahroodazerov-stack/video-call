@@ -262,7 +262,7 @@ AETHER_BRIDGE_UPSTREAM_SHORT_ID="01020304" \
 AETHER_BRIDGE_UPSTREAM_SNI="cdn.jsdelivr.net" \
 ./target/release/aether-server
 ```
-See **[`backend-rs/README.md`](backend-rs/README.md)** for the ultra-lean `AETHER_PROFILE=micro` single-thread preset (2 MiB `redb` cache, 4 KiB TLS buffer caps, 256 KiB global stealth replay pool), systemd installation, TLS reload hooks, standalone TURN nodes (`AETHER_ROLE=turn`), active/standby + witness replication, online encrypted backups, and Prometheus alerts.
+See **[`backend-rs/README.md`](backend-rs/README.md)** for the ultra-lean `AETHER_PROFILE=micro` single-thread preset (2 MiB `redb` cache, 8 KiB TLS buffer caps, 256 KiB global stealth replay pool), systemd installation, TLS reload hooks, standalone TURN nodes (`AETHER_ROLE=turn`), active/standby + witness replication, online encrypted backups, and Prometheus alerts.
 
 ### Run the legacy Go reference backend (`backend/`)
 ```bash

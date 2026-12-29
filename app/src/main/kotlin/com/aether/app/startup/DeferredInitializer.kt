@@ -18,7 +18,6 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import okio.Path.Companion.toOkioPath
@@ -29,8 +28,8 @@ import okio.Path.Companion.toOkioPath
  * - Coil: registers a tightly capped singleton loader (6% heap, max 16 MB; 4 MB on low-RAM/Eco)
  *   built lazily on first image request and wired into [MemoryTrimCoordinator].
  * - Cronet: skipped entirely in Stealth / Iran Blackout / Eco mode (avoiding loading the Play
- *   Services Chromium native stack when OkHttp/Stealth is active), and delayed past first frame
- *   otherwise so cold-start RAM and CPU stay minimal.
+ *   Services Chromium native stack when OkHttp/Stealth is active), and installed concurrently
+ *   with SQLCipher otherwise so HTTP/3 / HTTP/2 relay startup never races the 1.5 s fallback timer.
  * - WorkManager: initialised on demand through [androidx.work.Configuration.Provider] in the Application.
  * - [AppRuntime]: network sensing now; relay/sync/calls once the account record says this device is registered.
  */
@@ -54,9 +53,11 @@ class DeferredInitializer @Inject constructor(
             AetherDatabaseMemory.ecoBudgetEnabled = eco
             MemoryTrimRegistry.setEcoMode(eco)
             StartupTrace.measureStep("sqlcipher") { warmDatabase() }
+        }
+        scope.launch(dispatchers.io) {
+            val prefs = runCatching { stealthPreferences.preferences.first() }.getOrDefault(StealthPreferencesRepository.DEFAULT)
+            val eco = MemoryTrimCoordinator.resolveEcoActive(context, prefs)
             if (!eco && !prefs.stealthEnabled && !prefs.iranBlackoutMode) {
-                // Delay Chromium/Cronet provider install past cold start so first frame & idle RSS stay lean.
-                delay(CRONET_DEFER_MILLIS)
                 StartupTrace.measureStep("cronet") { installCronetProvider() }
             }
         }
@@ -106,6 +107,5 @@ class DeferredInitializer @Inject constructor(
         const val ECO_MEMORY_CACHE_BYTES = 4L * 1024 * 1024
         const val STANDARD_DISK_CACHE_BYTES = 32L * 1024 * 1024
         const val ECO_DISK_CACHE_BYTES = 8L * 1024 * 1024
-        private const val CRONET_DEFER_MILLIS = 3_000L
     }
 }

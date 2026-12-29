@@ -94,7 +94,7 @@ Gateway-only knobs:
 | Variable | Default | Notes |
 |---|---|---|
 | `AETHER_DATA_DIR` | `./data` | Database (`aether.redb`), blobs, generated secrets. |
-| `AETHER_PROFILE` | `standard` | Set `micro` for ultra-lean 64–256 MiB edge/VPS boxes: selects a single-thread `current_thread` Tokio runtime (`AETHER_WORKERS=1`, `AETHER_BLOCKING_THREADS=2`), `2 MiB` `redb` cache, `AETHER_HTTP3=false`, `4 KiB` per-connection TLS buffer caps, `16 KiB` socket buffers, `256 KiB` global stealth replay pool, and `15 s` adaptive `malloc_trim`. `AETHER_ROLE=bridge` also defaults to single-thread `current_thread` mode. |
+| `AETHER_PROFILE` | `standard` | Set `micro` for ultra-lean 64–256 MiB edge/VPS boxes: selects a single-thread `current_thread` Tokio runtime (`AETHER_WORKERS=1`, `AETHER_BLOCKING_THREADS=2`), `2 MiB` `redb` cache, `AETHER_HTTP3=false`, `8 KiB` per-connection TLS buffer caps, `16 KiB` socket buffers, `256 KiB` global stealth replay pool, and `15 s` adaptive `malloc_trim`. `AETHER_ROLE=bridge` also defaults to single-thread `current_thread` mode. |
 | `AETHER_WORKERS` | 2 (1 in `micro` / `bridge`) | Async worker threads. Raise together with the unit's `CPUAffinity`. |
 | `AETHER_BLOCKING_THREADS` | 4 (2 in `micro`) | File-I/O pool ceiling; idle threads exit after 10 s. |
 | `AETHER_DB_CACHE_MB` | 32 (2 in `micro`) | Storage page cache. |

@@ -71,9 +71,9 @@ impl Default for Limits {
             h2_stream_window: 256 << 10,
             h2_conn_window: 1 << 20,
             h2_keepalive: Duration::from_secs(30),
-            http1_max_buf: 32 << 10,
-            h2_max_send_buf: 32 << 10,
-            tls_buffer_limit: Some(16 << 10),
+            http1_max_buf: 64 << 10,
+            h2_max_send_buf: 64 << 10,
+            tls_buffer_limit: Some(32 << 10),
             socket_buf_bytes: None,
             alt_svc: None,
             gauge: Arc::default(),
@@ -90,7 +90,7 @@ impl Limits {
             h2_conn_window: 128 << 10,
             http1_max_buf: 16 << 10,
             h2_max_send_buf: 16 << 10,
-            tls_buffer_limit: Some(4 << 10),
+            tls_buffer_limit: Some(8 << 10),
             socket_buf_bytes: Some(16 << 10),
             ..Self::default()
         }
