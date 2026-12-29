@@ -79,6 +79,9 @@ pub fn bind(
     // Let QUIC schedule probes even when application datagrams are stalled
     // behind its congestion window. Only enabled on the opt-in listener.
     let fixed_probes = limits.contact_probes;
+    if limits.records {
+        transport.congestion_controller_factory(Arc::new(quinn::congestion::BbrConfig::default()));
+    }
     transport
         .max_idle_timeout(quinn::IdleTimeout::try_from(limits.idle_timeout).ok())
         .keep_alive_interval(fixed_probes.then_some(Duration::from_secs(4)))

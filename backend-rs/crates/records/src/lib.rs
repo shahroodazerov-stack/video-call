@@ -124,9 +124,9 @@ pub async fn pump_observed(
                 return Ok(());
             }
             let delayed = conn.rtt() >= Duration::from_secs(1);
-            // On a delayed path even one lost stream control frame can hold
-            // back a complete record. Code short writes too. Give immediately
-            // following replies one short shared window to join the record.
+            // Coalesce adjacent controls to avoid multiple stream gaps. A short
+            // isolated reply should not block the next record waiting for its
+            // own round trip. Keep accepting all legal v2 symbol lengths.
             if delayed && n < 320 {
                 let deadline = tokio::time::Instant::now() + Duration::from_millis(600);
                 while n < 320 {
@@ -138,7 +138,7 @@ pub async fn pump_observed(
                 }
             }
             let end = advance(offset, n)?;
-            if !delayed {
+            if !delayed || n < 320 {
                 tx.write_all(&buf[..n]).await?;
             } else {
                 let parts = encode(offset, &buf[..n])?;

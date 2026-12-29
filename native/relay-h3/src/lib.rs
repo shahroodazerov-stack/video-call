@@ -104,6 +104,7 @@ async fn relay(
     })));
     #[cfg(feature = "records")]
     transport
+        .congestion_controller_factory(Arc::new(quinn::congestion::BbrConfig::default()))
         .datagram_receive_buffer_size(Some(aether_records::BUFFER))
         .datagram_send_buffer_size(aether_records::BUFFER);
     transport
