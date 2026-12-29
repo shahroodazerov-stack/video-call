@@ -599,4 +599,14 @@
     <string name="settings_stealth_status_cooldown">कूलडाउन (%1$d विफल)</string>
     <string name="settings_stealth_status_ready">तैयार</string>
     <string name="settings_stealth_remove_bridge">ब्रिज हटाएँ</string>
+    <string name="settings_stealth_ultralow_section">अल्ट्रा-लो-बैंडविड्थ कॉलिंग (320 b/s – 25 kbps)</string>
+    <string name="settings_stealth_talking_head">टॉकिंग-हेड फेस-मेश वीडियो (1.2 – 4 kbps)</string>
+    <string name="settings_stealth_talking_head_summary">जब सामान्य वीडियो संभव न हो तो कैश्ड एन्क्रिप्टेड पोर्ट्रेट को होंठ, पलक और सिर की गति से एनिमेट करें</string>
+    <string name="settings_stealth_semantic_tts">320 b/s सिमैंटिक स्पीच ऑफ़लाइन बोलें</string>
+    <string name="settings_stealth_semantic_tts_summary">लाइव कैप्शन के साथ आने वाले फ़ारसी और अंग्रेज़ी ट्रांसक्रिप्ट को ऑन-डिवाइस ऑफ़लाइन TTS से सुनाएँ</string>
+    <string name="settings_stealth_constant_cover">निरंतर-कैडेंस ट्रैफ़िक कवर (≥ 4 kbps)</string>
+    <string name="settings_stealth_constant_cover_summary">बोलने की लय DPI से छिपाने के लिए विराम के दौरान पैडेड कवर फ़्रेम भेजें</string>
+    <string name="settings_stealth_packs_section">ऑफ़लाइन AI पैक और नज़दीकी P2P शेयरिंग</string>
+    <string name="settings_stealth_packs_footer">ब्लैकआउट के दौरान ब्लूटूथ या Wi-Fi Direct से फ़ारसी/अंग्रेज़ी स्पीच, ऑफ़लाइन TTS और फेस-मेश पैक नज़दीकी फ़ोनों के साथ साझा करें (SHA-256 सत्यापित, बिना Play Services)।</string>
+    <string name="settings_stealth_pack_size_mb">%1$.1f MB</string>
 </resources>

@@ -13,6 +13,7 @@
 //!   as well as direct multiplexed dispatch into the origin gateway `Handler` (relay stream,
 //!   unauthenticated sealed sender `POST /v1/messages/sealed`, REST/media HTTP, and TCP TURN).
 
+use crate::call_router::{CallSessionGuard, EphemeralCallRouter};
 use crate::net::Handler;
 use aether_core::http::{DelayedRelayHandshake, RemoteAddr, boxed};
 use aether_stealth::cdn::{CdnServerConfig, cdn_server_accept};
@@ -124,6 +125,7 @@ pub async fn serve_gateway_stealth<H: Handler>(
 ) {
     let permits = Arc::new(Semaphore::new(cfg.max_connections));
     let resumable = ResumableStore::new();
+    let calls = EphemeralCallRouter::new();
     let cfg = Arc::new(cfg);
 
     loop {
@@ -148,12 +150,13 @@ pub async fn serve_gateway_stealth<H: Handler>(
         let cfg = cfg.clone();
         let handler = handler.clone();
         let resumable = resumable.clone();
+        let calls = calls.clone();
         let mut stop = shutdown.clone();
         tokio::spawn(async move {
             let _permit = permit;
             let _slot = slot;
             tokio::select! {
-                _ = handle_gateway_conn(tcp, peer, &cfg, &*handler, &resumable) => {},
+                _ = handle_gateway_conn(tcp, peer, &cfg, &*handler, &resumable, &calls) => {},
                 _ = stop.changed() => {},
             }
         });
@@ -278,6 +281,7 @@ async fn handle_gateway_conn<H: Handler>(
     cfg: &StealthListenerConfig,
     handler: &H,
     resumable: &ResumableStore,
+    calls: &Arc<EphemeralCallRouter>,
 ) {
     let mut peek = [0u8; 4];
     let n = match tokio::time::timeout(HANDSHAKE_TIMEOUT, tcp.peek(&mut peek)).await {
@@ -291,14 +295,14 @@ async fn handle_gateway_conn<H: Handler>(
         if let Ok(Ok(Some(stream))) =
             tokio::time::timeout(HANDSHAKE_TIMEOUT, cdn_server_accept(tcp, &cdn_cfg, now)).await
         {
-            let _ = serve_mux_session(stream, peer, handler, resumable).await;
+            let _ = serve_mux_session_with_calls(stream, peer, handler, resumable, calls).await;
         }
         return;
     }
 
     match tokio::time::timeout(HANDSHAKE_TIMEOUT, server_accept(tcp, &cfg.reality, now, None)).await {
         Ok(Ok(AcceptOutcome::Authenticated { stream, .. })) => {
-            let _ = serve_mux_session(*stream, peer, handler, resumable).await;
+            let _ = serve_mux_session_with_calls(*stream, peer, handler, resumable, calls).await;
         }
         Ok(Ok(AcceptOutcome::Probe { stream, initial_bytes })) => {
             let _ = splice_to_cover(stream, &initial_bytes, &cfg.reality.cover_origin, COVER_CONNECT_TIMEOUT).await;
@@ -308,16 +312,30 @@ async fn handle_gateway_conn<H: Handler>(
 }
 
 /// Runs the multiplexed, blackout-resumable gateway session over an authenticated stealth stream.
+#[allow(dead_code)]
 pub async fn serve_mux_session<S: AsyncRead + AsyncWrite + Unpin, H: Handler>(
+    stream: StealthRecordStream<S>,
+    peer: SocketAddr,
+    handler: &H,
+    resumable: &ResumableStore,
+) -> io::Result<()> {
+    let calls = EphemeralCallRouter::new();
+    serve_mux_session_with_calls(stream, peer, handler, resumable, &calls).await
+}
+
+/// Runs the multiplexed stealth session with shared ephemeral `MuxKind::CallMedia` routing.
+pub async fn serve_mux_session_with_calls<S: AsyncRead + AsyncWrite + Unpin, H: Handler>(
     mut stream: StealthRecordStream<S>,
     peer: SocketAddr,
     handler: &H,
     resumable: &ResumableStore,
+    calls: &Arc<EphemeralCallRouter>,
 ) -> io::Result<()> {
     let mut session_id = stream.session_id;
     let mut relay_tx: Option<mpsc::Sender<Bytes>> = None;
     let mut relay_rx: Option<mpsc::Receiver<Bytes>> = None;
     let mut resume = ResumeBuffer::new();
+    let call_guard = calls.register_connection();
 
     let result = loop {
         if let Some(rx) = relay_rx.as_mut() {
@@ -335,11 +353,28 @@ pub async fn serve_mux_session<S: AsyncRead + AsyncWrite + Unpin, H: Handler>(
                         peer,
                         handler,
                         resumable,
+                        calls,
+                        &call_guard,
                         &mut session_id,
                         &mut relay_tx,
                         &mut relay_rx,
                         &mut resume,
                     ).await {
+                        break Err(e);
+                    }
+                }
+                outbound_call = call_guard.recv() => {
+                    let Some(call_payload) = outbound_call else {
+                        continue;
+                    };
+                    // Ephemeral real-time call frames NEVER enter the reliable 64 KiB replay ring.
+                    let mux = MuxFrame {
+                        kind: MuxKind::CallMedia,
+                        seq: 0,
+                        ack: resume.last_rx_seq(),
+                        payload: call_payload,
+                    };
+                    if let Err(e) = send_mux(&mut stream, &mux).await {
                         break Err(e);
                     }
                 }
@@ -362,29 +397,50 @@ pub async fn serve_mux_session<S: AsyncRead + AsyncWrite + Unpin, H: Handler>(
                 }
             }
         } else {
-            let raw = match stream.recv_frame().await {
-                Ok(Some(v)) => v,
-                Ok(None) => break Ok(()),
-                Err(e) => break Err(io::Error::other(e.to_string())),
-            };
-            if let Err(e) = dispatch_mux_frame(
-                raw,
-                &mut stream,
-                peer,
-                handler,
-                resumable,
-                &mut session_id,
-                &mut relay_tx,
-                &mut relay_rx,
-                &mut resume,
-            )
-            .await
-            {
-                break Err(e);
+            tokio::select! {
+                inbound = stream.recv_frame() => {
+                    let raw = match inbound {
+                        Ok(Some(v)) => v,
+                        Ok(None) => break Ok(()),
+                        Err(e) => break Err(io::Error::other(e.to_string())),
+                    };
+                    if let Err(e) = dispatch_mux_frame(
+                        raw,
+                        &mut stream,
+                        peer,
+                        handler,
+                        resumable,
+                        calls,
+                        &call_guard,
+                        &mut session_id,
+                        &mut relay_tx,
+                        &mut relay_rx,
+                        &mut resume,
+                    )
+                    .await
+                    {
+                        break Err(e);
+                    }
+                }
+                outbound_call = call_guard.recv() => {
+                    let Some(call_payload) = outbound_call else {
+                        continue;
+                    };
+                    let mux = MuxFrame {
+                        kind: MuxKind::CallMedia,
+                        seq: 0,
+                        ack: resume.last_rx_seq(),
+                        payload: call_payload,
+                    };
+                    if let Err(e) = send_mux(&mut stream, &mux).await {
+                        break Err(e);
+                    }
+                }
             }
         }
     };
 
+    drop(call_guard);
     // Park live relay channels on disconnect so a blackout-affected phone can resume mid-stream.
     if let (Some(to_gateway), Some(from_gateway)) = (relay_tx, relay_rx) {
         resumable.park(session_id, ParkedRelay { to_gateway, from_gateway, resume, parked_at: Instant::now() });
@@ -399,6 +455,8 @@ async fn dispatch_mux_frame<S: AsyncRead + AsyncWrite + Unpin, H: Handler>(
     peer: SocketAddr,
     handler: &H,
     resumable: &ResumableStore,
+    calls: &EphemeralCallRouter,
+    call_guard: &CallSessionGuard,
     session_id: &mut [u8; 16],
     relay_tx: &mut Option<mpsc::Sender<Bytes>>,
     relay_rx: &mut Option<mpsc::Receiver<Bytes>>,
@@ -495,6 +553,10 @@ async fn dispatch_mux_frame<S: AsyncRead + AsyncWrite + Unpin, H: Handler>(
                 *relay_tx = None;
                 *relay_rx = None;
             }
+        }
+        MuxKind::CallMedia => {
+            // Ephemeral drop-oldest routing by random call_id; malformed packets are dropped cleanly.
+            let _ = calls.route(call_guard, mux.payload);
         }
         MuxKind::UnauthSealedReq => {
             // Unauthenticated sealed-sender channel: ZERO Authorization header!

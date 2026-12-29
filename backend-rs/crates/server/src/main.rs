@@ -6,6 +6,7 @@
 
 mod backup;
 mod bridge;
+mod call_router;
 mod config;
 mod direct;
 mod h3;
@@ -21,6 +22,8 @@ mod seal;
 mod secrets;
 mod services;
 mod tls;
+#[cfg(test)]
+mod ultra_low_calls_e2e;
 mod watchdog;
 mod wellknown;
 mod witness;

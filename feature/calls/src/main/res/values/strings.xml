@@ -212,4 +212,14 @@
 
     <!-- Start call -->
     <string name="start_call_unavailable">This chat cannot be called</string>
+
+    <!-- Ultra-low-bandwidth stealth calling (320 b/s - 25 kbps) -->
+    <string name="call_ultralow_tap_to_sharpen">Tap any region to sharpen details</string>
+    <string name="call_ultralow_tts_active_badge">Synthesized offline voice active</string>
+    <string name="call_ultralow_semantic_waiting">Listening on-device (320 b/s Semantic Speech)…</string>
+    <string name="call_ultralow_switch_surroundings">Surroundings</string>
+    <string name="call_ultralow_switch_face_mesh">Face-Mesh</string>
+    <string name="call_ultralow_send_snapshot">Send real snapshot</string>
+    <string name="call_ultralow_tts_chip">Speak captions</string>
+    <string name="call_ultralow_cover_chip">Constant cover</string>
 </resources>

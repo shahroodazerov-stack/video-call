@@ -189,4 +189,12 @@
         <item quantity="many">المشاركون في المكالمة: %1$d</item>
         <item quantity="other">المشاركون في المكالمة: %1$d</item>
     </plurals>
+    <string name="call_ultralow_tap_to_sharpen">انقر على أي منطقة لزيادة وضوح التفاصيل</string>
+    <string name="call_ultralow_tts_active_badge">الصوت الاصطناعي دون إنترنت نشط</string>
+    <string name="call_ultralow_semantic_waiting">الاستماع على الجهاز (كلام دلالي 320 بت/ث)…</string>
+    <string name="call_ultralow_switch_surroundings">المحيط</string>
+    <string name="call_ultralow_switch_face_mesh">شبكة الوجه</string>
+    <string name="call_ultralow_send_snapshot">إرسال لقطة حقيقية</string>
+    <string name="call_ultralow_tts_chip">نطق الترجمة</string>
+    <string name="call_ultralow_cover_chip">غطاء ثابت</string>
 </resources>

@@ -31,6 +31,8 @@ pub enum MuxKind {
     Ack = 0x0b,
     Ping = 0x0c,
     Pong = 0x0d,
+    /// Ephemeral, drop-stale real-time voice/face-mesh/surroundings call media (`call.rs`).
+    CallMedia = 0x0e,
 }
 
 impl MuxKind {
@@ -49,6 +51,7 @@ impl MuxKind {
             0x0b => Some(Self::Ack),
             0x0c => Some(Self::Ping),
             0x0d => Some(Self::Pong),
+            0x0e => Some(Self::CallMedia),
             _ => None,
         }
     }

@@ -11,9 +11,11 @@ android {
         val notices = native.resolveSibling("assets")
         require(notices.resolve("third-party/codec2/COPYING").isFile)
         require(notices.resolve("third-party/codec2/NOTICE.txt").isFile)
-        sourceSets.getByName("debug").apply {
-            jniLibs.srcDir(native)
-            assets.srcDir(notices)
+        listOf("debug", "release").forEach { variant ->
+            sourceSets.getByName(variant).apply {
+                jniLibs.srcDir(native)
+                assets.srcDir(notices)
+            }
         }
     }
 }

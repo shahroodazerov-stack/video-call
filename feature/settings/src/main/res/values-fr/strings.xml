@@ -611,4 +611,14 @@
     <string name="settings_stealth_status_cooldown">En pause (%1$d échecs)</string>
     <string name="settings_stealth_status_ready">Prêt</string>
     <string name="settings_stealth_remove_bridge">Supprimer le pont</string>
+    <string name="settings_stealth_ultralow_section">Appels à très bas débit (320 b/s – 25 kbps)</string>
+    <string name="settings_stealth_talking_head">Vidéo par maillage facial (1,2 – 4 kbps)</string>
+    <string name="settings_stealth_talking_head_summary">Anime un portrait chiffré en cache avec lèvres, clignements et posture lorsque la vidéo classique est impossible</string>
+    <string name="settings_stealth_semantic_tts">Lire la parole sémantique 320 b/s hors ligne</string>
+    <string name="settings_stealth_semantic_tts_summary">Synthétise localement les transcriptions persanes et anglaises avec les sous-titres en direct</string>
+    <string name="settings_stealth_constant_cover">Couverture de trafic constante (≥ 4 kbps)</string>
+    <string name="settings_stealth_constant_cover_summary">Émet des trames de remplissage pendant les pauses afin de masquer le rythme de parole au DPI</string>
+    <string name="settings_stealth_packs_section">Packs IA hors ligne et partage P2P de proximité</string>
+    <string name="settings_stealth_packs_footer">Partagez les packs vocaux persan/anglais, TTS hors ligne et maillage facial par Bluetooth ou Wi-Fi Direct lors des coupures (vérifiés par SHA-256, sans Play Services).</string>
+    <string name="settings_stealth_pack_size_mb">%1$.1f Mo</string>
 </resources>

@@ -185,4 +185,12 @@
         <item quantity="one">%1$d व्यक्ति कॉल में है</item>
         <item quantity="other">%1$d लोग कॉल में हैं</item>
     </plurals>
+    <string name="call_ultralow_tap_to_sharpen">विवरण स्पष्ट करने के लिए किसी भी क्षेत्र पर टैप करें</string>
+    <string name="call_ultralow_tts_active_badge">ऑफ़लाइन सिंथेसाइज़्ड आवाज़ सक्रिय</string>
+    <string name="call_ultralow_semantic_waiting">डिवाइस पर सुन रहा है (320 b/s सिमैंटिक स्पीच)…</string>
+    <string name="call_ultralow_switch_surroundings">परिवेश</string>
+    <string name="call_ultralow_switch_face_mesh">फेस-मेश</string>
+    <string name="call_ultralow_send_snapshot">असली स्नैपशॉट भेजें</string>
+    <string name="call_ultralow_tts_chip">कैप्शन बोलें</string>
+    <string name="call_ultralow_cover_chip">निरंतर कवर</string>
 </resources>

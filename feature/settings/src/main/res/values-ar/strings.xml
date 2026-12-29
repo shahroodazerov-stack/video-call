@@ -647,4 +647,14 @@
     <string name="settings_stealth_status_cooldown">في التهدئة (%1$d فشل)</string>
     <string name="settings_stealth_status_ready">جاهز</string>
     <string name="settings_stealth_remove_bridge">إزالة الجسر</string>
+    <string name="settings_stealth_ultralow_section">مكالمات النطاق الترددي الفائق الانخفاض (320 بت/ث – 25 ك.بت/ث)</string>
+    <string name="settings_stealth_talking_head">فيديو شبكة الوجه التفاعلي (1.2 – 4 ك.بت/ث)</string>
+    <string name="settings_stealth_talking_head_summary">تحريك صورة مشفرة مخزنة مؤقتًا بحركة الشفاه والرمش والرأس عندما يتعذر فيديو البكسل</string>
+    <string name="settings_stealth_semantic_tts">نطق الكلام الدلالي 320 بت/ث دون إنترنت</string>
+    <string name="settings_stealth_semantic_tts_summary">تحويل النصوص الفارسية والإنجليزية الواردة إلى صوت على الجهاز بجانب الترجمة الحية</string>
+    <string name="settings_stealth_constant_cover">غطاء حركة ثابت (≥ 4 ك.بت/ث)</string>
+    <string name="settings_stealth_constant_cover_summary">إرسال إطارات غطاء مبطنة أثناء فترات الصمت لإخفاء إيقاع الحديث عن الفحص العميق</string>
+    <string name="settings_stealth_packs_section">حزم الذكاء الاصطناعي دون إنترنت والمشاركة القريبة</string>
+    <string name="settings_stealth_packs_footer">شارك حزم الكلام الفارسي والإنجليزي والـ TTS وتتبع الوجه المثبتة مع الهواتف القريبة عبر البلوتوث أو Wi-Fi Direct أثناء الانقطاع (تحقق SHA-256، دون خدمات Google).</string>
+    <string name="settings_stealth_pack_size_mb">%1$.1f م.ب</string>
 </resources>

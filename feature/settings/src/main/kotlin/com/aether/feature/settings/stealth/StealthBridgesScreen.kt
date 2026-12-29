@@ -48,6 +48,9 @@ fun StealthBridgesRoute(onBack: () -> Unit, viewModel: StealthBridgesViewModel =
         onRemoveBridge = viewModel::removeBridge,
         onResetCooldowns = viewModel::resetCooldowns,
         onBack = onBack,
+        onToggleTalkingHead = viewModel::setPreferTalkingHeadVideo,
+        onToggleSemanticTts = viewModel::setAutoPlaySemanticTts,
+        onToggleConstantCover = viewModel::setConstantCadenceCover,
     )
 }
 
@@ -64,6 +67,9 @@ fun StealthBridgesScreen(
     onRemoveBridge: (id: String, uri: String) -> Unit,
     onResetCooldowns: () -> Unit,
     onBack: () -> Unit,
+    onToggleTalkingHead: (Boolean) -> Unit = {},
+    onToggleSemanticTts: (Boolean) -> Unit = {},
+    onToggleConstantCover: (Boolean) -> Unit = {},
 ) {
     SettingsScreenScaffold(title = stringResource(R.string.settings_stealth_title), onBack = onBack) {
         item(key = "modes") {
@@ -103,6 +109,14 @@ fun StealthBridgesScreen(
                     modifier = Modifier.testTag("stealth-keepalive-toggle"),
                 )
             }
+        }
+        item(key = "ultralow") {
+            UltraLowCallingSection(
+                state = state,
+                onToggleTalkingHead = onToggleTalkingHead,
+                onToggleSemanticTts = onToggleSemanticTts,
+                onToggleConstantCover = onToggleConstantCover,
+            )
         }
         item(key = "import") {
             SettingsSection(title = stringResource(R.string.settings_stealth_import_title)) {
@@ -161,6 +175,56 @@ fun StealthBridgesScreen(
                     )
                 }
             }
+        }
+        item(key = "offline_packs") {
+            OfflineAiPacksSection(state = state)
+        }
+    }
+}
+
+@Composable
+private fun UltraLowCallingSection(
+    state: StealthBridgesUiState,
+    onToggleTalkingHead: (Boolean) -> Unit,
+    onToggleSemanticTts: (Boolean) -> Unit,
+    onToggleConstantCover: (Boolean) -> Unit,
+) {
+    SettingsSection(title = stringResource(R.string.settings_stealth_ultralow_section)) {
+        SettingsSwitchRow(
+            title = stringResource(R.string.settings_stealth_talking_head),
+            summary = stringResource(R.string.settings_stealth_talking_head_summary),
+            checked = state.preferTalkingHeadVideo,
+            onCheckedChange = onToggleTalkingHead,
+            modifier = Modifier.testTag("stealth-talking-head-toggle"),
+        )
+        SettingsSwitchRow(
+            title = stringResource(R.string.settings_stealth_semantic_tts),
+            summary = stringResource(R.string.settings_stealth_semantic_tts_summary),
+            checked = state.autoPlaySemanticTts,
+            onCheckedChange = onToggleSemanticTts,
+            modifier = Modifier.testTag("stealth-semantic-tts-toggle"),
+        )
+        SettingsSwitchRow(
+            title = stringResource(R.string.settings_stealth_constant_cover),
+            summary = stringResource(R.string.settings_stealth_constant_cover_summary),
+            checked = state.constantCadenceCover,
+            onCheckedChange = onToggleConstantCover,
+            modifier = Modifier.testTag("stealth-constant-cover-toggle"),
+        )
+    }
+}
+
+@Composable
+private fun OfflineAiPacksSection(state: StealthBridgesUiState) {
+    SettingsSection(
+        title = stringResource(R.string.settings_stealth_packs_section),
+        footer = stringResource(R.string.settings_stealth_packs_footer),
+    ) {
+        state.offlinePacks.forEach { pack ->
+            SettingsInfoRow(
+                title = pack.title,
+                value = "${pack.categoryLabel} · ${stringResource(R.string.settings_stealth_pack_size_mb, pack.sizeMb)}",
+            )
         }
     }
 }

@@ -186,4 +186,12 @@
         <item quantity="many">%1$d personas están en la llamada</item>
         <item quantity="other">%1$d personas están en la llamada</item>
     </plurals>
+    <string name="call_ultralow_tap_to_sharpen">Toca cualquier zona para enfocar los detalles</string>
+    <string name="call_ultralow_tts_active_badge">Voz sintetizada sin conexión activa</string>
+    <string name="call_ultralow_semantic_waiting">Escuchando en el dispositivo (voz semántica 320 b/s)…</string>
+    <string name="call_ultralow_switch_surroundings">Entorno</string>
+    <string name="call_ultralow_switch_face_mesh">Malla facial</string>
+    <string name="call_ultralow_send_snapshot">Enviar foto real</string>
+    <string name="call_ultralow_tts_chip">Leer subtítulos</string>
+    <string name="call_ultralow_cover_chip">Cobertura fija</string>
 </resources>

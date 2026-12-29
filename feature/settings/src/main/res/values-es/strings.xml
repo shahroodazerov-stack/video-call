@@ -611,4 +611,14 @@
     <string name="settings_stealth_status_cooldown">En pausa (%1$d fallos)</string>
     <string name="settings_stealth_status_ready">Listo</string>
     <string name="settings_stealth_remove_bridge">Eliminar puente</string>
+    <string name="settings_stealth_ultralow_section">Llamadas de ancho de banda ultrabajo (320 b/s – 25 kbps)</string>
+    <string name="settings_stealth_talking_head">Vídeo de malla facial (1,2 – 4 kbps)</string>
+    <string name="settings_stealth_talking_head_summary">Anima un retrato cifrado en caché con labios, parpadeo y movimiento de cabeza cuando el vídeo normal es imposible</string>
+    <string name="settings_stealth_semantic_tts">Pronunciar voz semántica de 320 b/s sin conexión</string>
+    <string name="settings_stealth_semantic_tts_summary">Sintetiza transcripciones en persa e inglés con TTS local sin conexión junto a los subtítulos en vivo</string>
+    <string name="settings_stealth_constant_cover">Cobertura de tráfico constante (≥ 4 kbps)</string>
+    <string name="settings_stealth_constant_cover_summary">Envía tramas de relleno durante pausas cuando el enlace lo permite para ocultar el ritmo al DPI</string>
+    <string name="settings_stealth_packs_section">Paquetes de IA sin conexión y envío P2P cercano</string>
+    <string name="settings_stealth_packs_footer">Comparte paquetes instalados de voz persa/inglés, TTS sin conexión y malla facial con teléfonos cercanos por Bluetooth o Wi-Fi Direct durante apagones (SHA-256, sin Play Services).</string>
+    <string name="settings_stealth_pack_size_mb">%1$.1f MB</string>
 </resources>
