@@ -63,11 +63,7 @@ impl SecretKey {
     pub fn diffie_hellman(&self, peer: &PublicKey) -> Option<[u8; 32]> {
         let shared = x25519(&self.0, &peer.0);
         let zero = [0u8; 32];
-        if bool::from(shared.ct_eq(&zero)) {
-            None
-        } else {
-            Some(shared)
-        }
+        if bool::from(shared.ct_eq(&zero)) { None } else { Some(shared) }
     }
 }
 

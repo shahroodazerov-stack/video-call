@@ -256,9 +256,8 @@ pub async fn client_handshake<S: AsyncRead + AsyncWrite + Unpin>(
     let mut client_random = [0u8; 32];
     rng.fill(&mut client_random).map_err(|_| StealthError::Crypto("rng failed"))?;
 
-    let mut static_shared = client_eph
-        .diffie_hellman(&cfg.bridge_public_key)
-        .ok_or(StealthError::Crypto("weak bridge public key"))?;
+    let mut static_shared =
+        client_eph.diffie_hellman(&cfg.bridge_public_key).ok_or(StealthError::Crypto("weak bridge public key"))?;
 
     let auth_key = derive_auth_key(&static_shared, &client_random[0..16])?;
     let mut auth_plain = [0u8; 16];
@@ -268,8 +267,8 @@ pub async fn client_handshake<S: AsyncRead + AsyncWrite + Unpin>(
     auth_plain[6..10].copy_from_slice(&(now_s as u32).to_be_bytes());
     auth_plain[10..16].copy_from_slice(&cfg.resume_hint);
 
-    let auth_nonce = Nonce::try_assume_unique_for_key(&client_random[16..28])
-        .map_err(|_| StealthError::Crypto("nonce"))?;
+    let auth_nonce =
+        Nonce::try_assume_unique_for_key(&client_random[16..28]).map_err(|_| StealthError::Crypto("nonce"))?;
     let mut session_id = [0u8; 32];
     session_id[..16].copy_from_slice(&auth_plain);
     let tag = auth_key
@@ -340,7 +339,10 @@ pub async fn client_handshake<S: AsyncRead + AsyncWrite + Unpin>(
     let confirm_plain = rx_key
         .open_in_place(confirm_nonce, Aad::from(&confirm_hdr), &mut confirm_buf)
         .map_err(|_| StealthError::Unauthorized)?;
-    if confirm_plain.len() < 19 || confirm_plain[0] != PROTOCOL_VERSION || confirm_plain[confirm_plain.len() - 1] != TLS_RECORD_APP_DATA {
+    if confirm_plain.len() < 19
+        || confirm_plain[0] != PROTOCOL_VERSION
+        || confirm_plain[confirm_plain.len() - 1] != TLS_RECORD_APP_DATA
+    {
         return Err(StealthError::Protocol("invalid ServerConfirm body"));
     }
     let negotiated_flags = confirm_plain[1];
@@ -491,13 +493,7 @@ pub async fn server_accept<S: AsyncRead + AsyncWrite + Unpin>(
     confirm_plain[confirm_plain_len - 1] = TLS_RECORD_APP_DATA;
 
     let confirm_ct_len = confirm_plain_len + CHACHA20_POLY1305.tag_len();
-    let confirm_hdr = [
-        TLS_RECORD_APP_DATA,
-        0x03,
-        0x03,
-        (confirm_ct_len >> 8) as u8,
-        (confirm_ct_len & 0xff) as u8,
-    ];
+    let confirm_hdr = [TLS_RECORD_APP_DATA, 0x03, 0x03, (confirm_ct_len >> 8) as u8, (confirm_ct_len & 0xff) as u8];
     let confirm_nonce = make_nonce(&keys.s2c_iv, 0);
     let confirm_tag = tx_key
         .seal_in_place_separate_tag(confirm_nonce, Aad::from(&confirm_hdr), &mut confirm_plain)
@@ -526,13 +522,7 @@ pub async fn server_accept<S: AsyncRead + AsyncWrite + Unpin>(
             session_id,
             negotiated_flags,
         }),
-        client: VerifiedClientHello {
-            cover_sni: parsed.sni,
-            short_id,
-            flags,
-            resume_hint,
-            timestamp_s: ts_s,
-        },
+        client: VerifiedClientHello { cover_sni: parsed.sni, short_id, flags, resume_hint, timestamp_s: ts_s },
     })
 }
 
@@ -796,12 +786,7 @@ fn parse_client_hello(record: &[u8]) -> Option<ParsedClientHello> {
         }
     }
 
-    Some(ParsedClientHello {
-        client_random,
-        session_id,
-        sni: sni?,
-        client_eph_pub: client_eph_pub?,
-    })
+    Some(ParsedClientHello { client_random, session_id, sni: sni?, client_eph_pub: client_eph_pub? })
 }
 
 fn parse_server_hello(record: &[u8]) -> Result<ParsedServerHello, StealthError> {
@@ -818,13 +803,13 @@ fn parse_server_hello(record: &[u8]) -> Result<ParsedServerHello, StealthError> 
 
     let _legacy_ver = take_u16(&mut cur).ok_or(StealthError::Protocol("sh version"))?;
     let _server_random = take_slice(&mut cur, 32).ok_or(StealthError::Protocol("sh random"))?;
-    let sid_len = usize::from(*take_slice(&mut cur, 1).and_then(|s| s.first()).ok_or(StealthError::Protocol("sh sid len"))?);
+    let sid_len =
+        usize::from(*take_slice(&mut cur, 1).and_then(|s| s.first()).ok_or(StealthError::Protocol("sh sid len"))?);
     if sid_len != 32 {
         return Err(StealthError::Protocol("sh sid != 32"));
     }
-    let session_id: [u8; 32] = take_slice(&mut cur, 32)
-        .and_then(|s| s.try_into().ok())
-        .ok_or(StealthError::Protocol("sh sid"))?;
+    let session_id: [u8; 32] =
+        take_slice(&mut cur, 32).and_then(|s| s.try_into().ok()).ok_or(StealthError::Protocol("sh sid"))?;
     let cipher = take_u16(&mut cur).ok_or(StealthError::Protocol("sh cipher"))?;
     if cipher != CIPHER_CHACHA20_POLY1305 {
         return Err(StealthError::Protocol("unexpected cipher suite"));
@@ -1106,14 +1091,9 @@ mod tests {
         assert_eq!(&c2s[0..3], &[0x16, 0x03, 0x01]);
         assert_eq!(&s2c[0..3], &[0x16, 0x03, 0x03]);
         assert!(c2s.windows(16).any(|w| w == b"cdn.jsdelivr.net"));
-        for forbidden in [
-            &b"aether"[..],
-            &b"Aether"[..],
-            &b"relay"[..],
-            &b"salam"[..],
-            &b"received"[..],
-            &b"Bearer"[..],
-        ] {
+        for forbidden in
+            [&b"aether"[..], &b"Aether"[..], &b"relay"[..], &b"salam"[..], &b"received"[..], &b"Bearer"[..]]
+        {
             assert!(!c2s.windows(forbidden.len()).any(|w| w == forbidden), "leaked {:?} uplink", forbidden);
             assert!(!s2c.windows(forbidden.len()).any(|w| w == forbidden), "leaked {:?} downlink", forbidden);
         }
@@ -1155,9 +1135,7 @@ mod tests {
             let (tcp, _) = b1.accept().await.unwrap();
             match server_accept(tcp, &cfg1, now, None).await.unwrap() {
                 AcceptOutcome::Probe { stream, initial_bytes } => {
-                    splice_to_cover(stream, &initial_bytes, &cfg1.cover_origin, Duration::from_secs(2))
-                        .await
-                        .unwrap();
+                    splice_to_cover(stream, &initial_bytes, &cfg1.cover_origin, Duration::from_secs(2)).await.unwrap();
                 }
                 AcceptOutcome::Authenticated { .. } => panic!("scanner must never authenticate"),
             }
@@ -1205,9 +1183,7 @@ mod tests {
             let (tcp, _) = b2.accept().await.unwrap();
             match server_accept(tcp, &cfg2, now + 1, None).await.unwrap() {
                 AcceptOutcome::Probe { stream, initial_bytes } => {
-                    splice_to_cover(stream, &initial_bytes, &cfg2.cover_origin, Duration::from_secs(2))
-                        .await
-                        .unwrap();
+                    splice_to_cover(stream, &initial_bytes, &cfg2.cover_origin, Duration::from_secs(2)).await.unwrap();
                 }
                 AcceptOutcome::Authenticated { .. } => panic!("replayed ClientHello must be rejected"),
             }

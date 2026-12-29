@@ -16,12 +16,10 @@
 use crate::net::Handler;
 use aether_core::http::{DelayedRelayHandshake, RemoteAddr, boxed};
 use aether_stealth::cdn::{CdnServerConfig, cdn_server_accept};
-use aether_stealth::mux::{
-    MuxFrame, MuxKind, ResumeBuffer, TunneledHttpRequest, TunneledHttpResponse,
-};
+use aether_stealth::mux::{MuxFrame, MuxKind, ResumeBuffer, TunneledHttpRequest, TunneledHttpResponse};
 use aether_stealth::reality::{
-    AcceptOutcome, RealityClientConfig, RealityServerConfig, StealthRecordStream, client_handshake,
-    now_unix_s, server_accept, splice_to_cover,
+    AcceptOutcome, RealityClientConfig, RealityServerConfig, StealthRecordStream, client_handshake, now_unix_s,
+    server_accept, splice_to_cover,
 };
 use aether_stealth::tune_slow_tcp;
 use bytes::{Bytes, BytesMut};
@@ -102,11 +100,7 @@ impl ResumableStore {
         };
         let now = Instant::now();
         let entry = map.remove(session_id)?;
-        if now.duration_since(entry.parked_at) < MAX_RESUME_AGE {
-            Some(entry)
-        } else {
-            None
-        }
+        if now.duration_since(entry.parked_at) < MAX_RESUME_AGE { Some(entry) } else { None }
     }
 }
 
@@ -116,10 +110,7 @@ impl http_body::Body for StreamBody {
     type Data = Bytes;
     type Error = Infallible;
 
-    fn poll_frame(
-        mut self: Pin<&mut Self>,
-        cx: &mut Context<'_>,
-    ) -> Poll<Option<Result<Frame<Bytes>, Infallible>>> {
+    fn poll_frame(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Result<Frame<Bytes>, Infallible>>> {
         self.0.poll_recv(cx).map(|b| b.map(|bytes| Ok(Frame::data(bytes))))
     }
 }
@@ -216,11 +207,7 @@ pub async fn serve_edge_bridge(
 
 /// Detects TLS ClientHello vs CDN-fronted HTTP WebSocket on a single port, authenticates
 /// the client or transparently splices probes, and forwards frames to the next stealth hop.
-async fn handle_bridge_hop_conn(
-    tcp: TcpStream,
-    cfg: &StealthListenerConfig,
-    upstream: &BridgeHopTarget,
-) {
+async fn handle_bridge_hop_conn(tcp: TcpStream, cfg: &StealthListenerConfig, upstream: &BridgeHopTarget) {
     let mut peek = [0u8; 4];
     let n = match tokio::time::timeout(HANDSHAKE_TIMEOUT, tcp.peek(&mut peek)).await {
         Ok(Ok(n)) if n > 0 => n,
@@ -228,10 +215,8 @@ async fn handle_bridge_hop_conn(
     };
     let now = now_unix_s();
     if peek[0] != 0x16 && n >= 4 && &peek == b"GET " && cfg.cdn_path.is_some() {
-        let cdn_cfg = CdnServerConfig {
-            expected_path: cfg.cdn_path.clone().unwrap_or_default(),
-            inner: cfg.reality.clone(),
-        };
+        let cdn_cfg =
+            CdnServerConfig { expected_path: cfg.cdn_path.clone().unwrap_or_default(), inner: cfg.reality.clone() };
         if let Ok(Ok(Some(client_stream))) =
             tokio::time::timeout(HANDSHAKE_TIMEOUT, cdn_server_accept(tcp, &cdn_cfg, now)).await
         {
@@ -261,13 +246,11 @@ async fn forward_stream_to_hop<S: AsyncRead + AsyncWrite + Unpin>(
         .await
         .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, "upstream bridge timeout"))??;
     let _ = up_tcp.set_nodelay(true);
-    let mut up_stream = tokio::time::timeout(
-        UPSTREAM_TIMEOUT,
-        client_handshake(up_tcp, &upstream.client_cfg, now_unix_s()),
-    )
-    .await
-    .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, "upstream handshake timeout"))?
-    .map_err(|e| io::Error::other(e.to_string()))?;
+    let mut up_stream =
+        tokio::time::timeout(UPSTREAM_TIMEOUT, client_handshake(up_tcp, &upstream.client_cfg, now_unix_s()))
+            .await
+            .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, "upstream handshake timeout"))?
+            .map_err(|e| io::Error::other(e.to_string()))?;
 
     loop {
         tokio::select! {
@@ -303,10 +286,8 @@ async fn handle_gateway_conn<H: Handler>(
     };
     let now = now_unix_s();
     if peek[0] != 0x16 && n >= 4 && &peek == b"GET " && cfg.cdn_path.is_some() {
-        let cdn_cfg = CdnServerConfig {
-            expected_path: cfg.cdn_path.clone().unwrap_or_default(),
-            inner: cfg.reality.clone(),
-        };
+        let cdn_cfg =
+            CdnServerConfig { expected_path: cfg.cdn_path.clone().unwrap_or_default(), inner: cfg.reality.clone() };
         if let Ok(Ok(Some(stream))) =
             tokio::time::timeout(HANDSHAKE_TIMEOUT, cdn_server_accept(tcp, &cdn_cfg, now)).await
         {
@@ -406,10 +387,7 @@ pub async fn serve_mux_session<S: AsyncRead + AsyncWrite + Unpin, H: Handler>(
 
     // Park live relay channels on disconnect so a blackout-affected phone can resume mid-stream.
     if let (Some(to_gateway), Some(from_gateway)) = (relay_tx, relay_rx) {
-        resumable.park(
-            session_id,
-            ParkedRelay { to_gateway, from_gateway, resume, parked_at: Instant::now() },
-        );
+        resumable.park(session_id, ParkedRelay { to_gateway, from_gateway, resume, parked_at: Instant::now() });
     }
     result
 }
@@ -506,12 +484,8 @@ async fn dispatch_mux_frame<S: AsyncRead + AsyncWrite + Unpin, H: Handler>(
         MuxKind::RelayData => {
             if !resume.accept_inbound(mux.seq) {
                 // Duplicate frame from blackout replay: acknowledge silently, never re-deliver!
-                let ack_frame = MuxFrame {
-                    kind: MuxKind::Ack,
-                    seq: 0,
-                    ack: resume.last_rx_seq(),
-                    payload: Bytes::new(),
-                };
+                let ack_frame =
+                    MuxFrame { kind: MuxKind::Ack, seq: 0, ack: resume.last_rx_seq(), payload: Bytes::new() };
                 send_mux(stream, &ack_frame).await?;
                 return Ok(());
             }
@@ -533,10 +507,8 @@ async fn dispatch_mux_frame<S: AsyncRead + AsyncWrite + Unpin, H: Handler>(
             if mux.payload.len() < 3 + key_len {
                 return Err(io::Error::new(io::ErrorKind::InvalidData, "short sealed key"));
             }
-            let access_key_b64 = base64::Engine::encode(
-                &base64::engine::general_purpose::URL_SAFE_NO_PAD,
-                &mux.payload[3..3 + key_len],
-            );
+            let access_key_b64 =
+                base64::Engine::encode(&base64::engine::general_purpose::URL_SAFE_NO_PAD, &mux.payload[3..3 + key_len]);
             let body = mux.payload.slice(3 + key_len..);
             let mut req = http::Request::post("/v1/messages/sealed")
                 .header(http::header::CONTENT_TYPE, aether_core::http::PROTOBUF_CONTENT_TYPE)
@@ -577,29 +549,14 @@ async fn dispatch_mux_frame<S: AsyncRead + AsyncWrite + Unpin, H: Handler>(
                 .filter_map(|(k, v)| v.to_str().ok().map(|s| (k.as_str().to_owned(), s.to_owned())))
                 .take(32)
                 .collect();
-            let body_bytes = resp
-                .into_body()
-                .collect()
-                .await
-                .map(|c| c.to_bytes())
-                .unwrap_or_default();
+            let body_bytes = resp.into_body().collect().await.map(|c| c.to_bytes()).unwrap_or_default();
             let tresp = TunneledHttpResponse { req_id: treq.req_id, status, headers, body: body_bytes };
             let encoded = tresp.encode()?;
-            let reply = MuxFrame {
-                kind: MuxKind::HttpResp,
-                seq: 0,
-                ack: resume.last_rx_seq(),
-                payload: encoded,
-            };
+            let reply = MuxFrame { kind: MuxKind::HttpResp, seq: 0, ack: resume.last_rx_seq(), payload: encoded };
             send_mux(stream, &reply).await?;
         }
         MuxKind::Ping => {
-            let pong = MuxFrame {
-                kind: MuxKind::Pong,
-                seq: 0,
-                ack: resume.last_rx_seq(),
-                payload: mux.payload,
-            };
+            let pong = MuxFrame { kind: MuxKind::Pong, seq: 0, ack: resume.last_rx_seq(), payload: mux.payload };
             send_mux(stream, &pong).await?;
         }
         MuxKind::Ack | MuxKind::Pong | MuxKind::TurnData => {}
@@ -621,12 +578,7 @@ async fn send_status_resp<S: AsyncRead + AsyncWrite + Unpin>(
     kind: MuxKind,
     status: u16,
 ) -> io::Result<()> {
-    let frame = MuxFrame {
-        kind,
-        seq: 0,
-        ack: 0,
-        payload: Bytes::copy_from_slice(&status.to_be_bytes()),
-    };
+    let frame = MuxFrame { kind, seq: 0, ack: 0, payload: Bytes::copy_from_slice(&status.to_be_bytes()) };
     send_mux(stream, &frame).await
 }
 
@@ -685,12 +637,8 @@ mod tests {
             max_connections: 100,
             per_network: crate::peers::PeerLimit::new(0),
         };
-        let origin_task = tokio::spawn(serve_gateway_stealth(
-            origin_listener,
-            origin_cfg,
-            Arc::new(TestGateway),
-            stop_rx.clone(),
-        ));
+        let origin_task =
+            tokio::spawn(serve_gateway_stealth(origin_listener, origin_cfg, Arc::new(TestGateway), stop_rx.clone()));
 
         // Domestic Iran NIN bridge forwarding to origin_addr over REALITY.
         let bridge_sk = SecretKey::generate().unwrap();
@@ -721,12 +669,7 @@ mod tests {
                 bucket_padding: true,
             },
         };
-        let bridge_task = tokio::spawn(serve_edge_bridge(
-            bridge_listener,
-            bridge_cfg,
-            hop_target,
-            stop_rx,
-        ));
+        let bridge_task = tokio::spawn(serve_edge_bridge(bridge_listener, bridge_cfg, hop_target, stop_rx));
 
         // Client connects ONLY to the domestic bridge using cover SNI "iran-cover.example".
         let client_cfg = RealityClientConfig {
@@ -741,12 +684,8 @@ mod tests {
         let mut s1 = client_handshake(tcp1, &client_cfg, now_unix_s()).await.unwrap();
 
         // 1. Open authenticated relay stream and exchange a message.
-        let open = MuxFrame {
-            kind: MuxKind::RelayOpen,
-            seq: 0,
-            ack: 0,
-            payload: Bytes::from_static(b"Bearer valid-token"),
-        };
+        let open =
+            MuxFrame { kind: MuxKind::RelayOpen, seq: 0, ack: 0, payload: Bytes::from_static(b"Bearer valid-token") };
         s1.send_frame(&open.encode().unwrap()).await.unwrap();
         let open_resp = MuxFrame::decode(s1.recv_frame().await.unwrap().unwrap()).unwrap();
         assert_eq!(open_resp.kind, MuxKind::RelayOpenResp);
@@ -770,12 +709,8 @@ mod tests {
         sealed_payload.extend_from_slice(&[16u8]);
         sealed_payload.extend_from_slice(&[0x55u8; 16]);
         sealed_payload.extend_from_slice(b"sealed-ciphertext");
-        let sealed_req = MuxFrame {
-            kind: MuxKind::UnauthSealedReq,
-            seq: 0,
-            ack: echo1.seq,
-            payload: sealed_payload.freeze(),
-        };
+        let sealed_req =
+            MuxFrame { kind: MuxKind::UnauthSealedReq, seq: 0, ack: echo1.seq, payload: sealed_payload.freeze() };
         s1.send_frame(&sealed_req.encode().unwrap()).await.unwrap();
         let sealed_resp = MuxFrame::decode(s1.recv_frame().await.unwrap().unwrap()).unwrap();
         assert_eq!(sealed_resp.kind, MuxKind::UnauthSealedResp);
@@ -821,9 +756,7 @@ mod tests {
         )
         .await
         .unwrap();
-        s2.send_frame(&MuxFrame::resume_req(origin_session_id, echo1.seq).encode().unwrap())
-            .await
-            .unwrap();
+        s2.send_frame(&MuxFrame::resume_req(origin_session_id, echo1.seq).encode().unwrap()).await.unwrap();
         let rresp = MuxFrame::decode(s2.recv_frame().await.unwrap().unwrap()).unwrap();
         let (accepted, server_rx) = rresp.parse_resume_resp().unwrap();
         assert!(accepted, "session must seamlessly resume even after failing over to a different bridge hop!");

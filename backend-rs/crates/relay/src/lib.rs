@@ -315,12 +315,8 @@ impl Relay {
         let stored = match self.store.get_delivery_key(recipient) {
             Ok(Some(v)) => v,
             Ok(None) => {
-                return ApiError::new(
-                    StatusCode::UNAUTHORIZED,
-                    "unauthorized",
-                    "recipient has no delivery access key",
-                )
-                .into_response();
+                return ApiError::new(StatusCode::UNAUTHORIZED, "unauthorized", "recipient has no delivery access key")
+                    .into_response();
             }
             Err(_) => return ApiError::internal().into_response(),
         };

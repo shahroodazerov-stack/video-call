@@ -498,7 +498,8 @@ impl Session<'_> {
 
     /// §4.6: one inbound codec frame.
     async fn on_frame(&mut self, conn: &mut Conn, raw: &[u8]) -> Result<(), Closed> {
-        let (cf, raw_pb): (wire::ClientFrame, Option<Bytes>) = if raw.first() == Some(&aether_codec::HEADER_COMPACT_V1) {
+        let (cf, raw_pb): (wire::ClientFrame, Option<Bytes>) = if raw.first() == Some(&aether_codec::HEADER_COMPACT_V1)
+        {
             let compact = self.compact.get_or_insert_with(|| Box::new(crate::compact::CompactSession::new()));
             let Some(cf) = compact.decode_client(raw) else {
                 return self.write_raw(conn, &error_frame(Code::BadFrame, "malformed compact frame", 0), None).await;

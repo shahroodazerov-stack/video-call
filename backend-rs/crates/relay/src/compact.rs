@@ -233,11 +233,8 @@ impl CompactSession {
                 let msg_type = i32::from(packed & 0x0F);
                 let id = frame.get(pos..pos + 16)?;
                 pos += 16;
-                let flags = if kf & SEND_HAS_FLAGS != 0 {
-                    u32::try_from(read_varint(frame, &mut pos)?).ok()?
-                } else {
-                    0
-                };
+                let flags =
+                    if kf & SEND_HAS_FLAGS != 0 { u32::try_from(read_varint(frame, &mut pos)?).ok()? } else { 0 };
                 let (deliver_at, expires_at) = if kf & SEND_HAS_EXTRA_TS != 0 {
                     let d = read_varint(frame, &mut pos)?;
                     let e = read_varint(frame, &mut pos)?;
@@ -433,7 +430,12 @@ impl CompactSession {
     }
 
     /// Decodes a compact `0x20` `ServerFrame` (used by tests and Rust clients).
-    pub fn decode_server(&mut self, frame: &[u8], self_user: Option<Ulid>, self_device: u8) -> Option<wire::ServerFrame> {
+    pub fn decode_server(
+        &mut self,
+        frame: &[u8],
+        self_user: Option<Ulid>,
+        self_device: u8,
+    ) -> Option<wire::ServerFrame> {
         if frame.len() < 3 || frame[0] != HEADER_COMPACT_V1 {
             return None;
         }
@@ -477,11 +479,8 @@ impl CompactSession {
                 } else {
                     Bytes::new()
                 };
-                let flags = if kf & DELIVER_HAS_FLAGS != 0 {
-                    u32::try_from(read_varint(frame, &mut pos)?).ok()?
-                } else {
-                    0
-                };
+                let flags =
+                    if kf & DELIVER_HAS_FLAGS != 0 { u32::try_from(read_varint(frame, &mut pos)?).ok()? } else { 0 };
                 let ciphertext = Bytes::copy_from_slice(frame.get(pos..)?);
                 Some(server_frame::Body::Deliver(wire::EncryptedMessage {
                     id,
@@ -594,7 +593,12 @@ mod tests {
         };
         let std_len = 1 + f2.encode_to_vec().len();
         let wire2 = client.encode_client(&f2).unwrap();
-        assert!(wire2.len() < 140, "compact frame was {} B, expected < 140 B (standard was {} B)", wire2.len(), std_len);
+        assert!(
+            wire2.len() < 140,
+            "compact frame was {} B, expected < 140 B (standard was {} B)",
+            wire2.len(),
+            std_len
+        );
         assert_eq!(wire2.len(), 21 + 106);
         assert_eq!(server.decode_client(&wire2).unwrap(), f2);
     }
@@ -623,7 +627,12 @@ mod tests {
         };
         let raw_deliver = deliver.encode_to_vec();
         let wire_deliver = srv.encode_server_protobuf(&raw_deliver, recipient, 1).unwrap();
-        assert!(wire_deliver.len() < 140, "deliver frame was {} B (raw was {} B)", wire_deliver.len(), raw_deliver.len());
+        assert!(
+            wire_deliver.len() < 140,
+            "deliver frame was {} B (raw was {} B)",
+            wire_deliver.len(),
+            raw_deliver.len()
+        );
         assert_eq!(cli.decode_server(&wire_deliver, Some(recipient), 1).unwrap(), deliver);
 
         // Second delivery uses server_ts delta -> even smaller!

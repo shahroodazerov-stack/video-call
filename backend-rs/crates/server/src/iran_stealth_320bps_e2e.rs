@@ -24,8 +24,8 @@ use aether_relay::{Relay, TurnConfig};
 use aether_stealth::cdn::{CdnClientConfig, cdn_client_connect};
 use aether_stealth::mux::{MuxFrame, MuxKind, TunneledHttpRequest, TunneledHttpResponse};
 use aether_stealth::reality::{
-    FLAG_BUCKET_PADDING, RealityClientConfig, RealityServerConfig, ReplayCache, StealthRecordStream,
-    client_handshake, now_unix_s,
+    FLAG_BUCKET_PADDING, RealityClientConfig, RealityServerConfig, ReplayCache, StealthRecordStream, client_handshake,
+    now_unix_s,
 };
 use aether_stealth::x25519::{PublicKey, SecretKey};
 use aether_store::{Store, StoreOptions};
@@ -69,7 +69,8 @@ async fn spawn_real_origin(cover_origin: String) -> RealOrigin {
     let clock = Clock::system();
     let db_path = dir.path().join("aether.redb");
     let store = Store::open(&db_path, StoreOptions::default(), clock.clone()).unwrap();
-    let tokens = Arc::new(Tokens::new(b"e2e-jwt-seed-0123456789abcdef012", "aether", Duration::from_secs(3600), clock.clone()));
+    let tokens =
+        Arc::new(Tokens::new(b"e2e-jwt-seed-0123456789abcdef012", "aether", Duration::from_secs(3600), clock.clone()));
     let keys: Arc<dyn DeviceAuthKeys> = Arc::new(store.clone());
     let authn = Authenticator::new(tokens, keys);
     let auth = AuthService::new(
@@ -335,7 +336,8 @@ async fn tunneled_http<S: AsyncRead + AsyncWrite + Unpin>(
     headers: Vec<(String, String)>,
     body: Vec<u8>,
 ) -> TunneledHttpResponse {
-    let req = TunneledHttpRequest { req_id, method: method.into(), path: path.into(), headers, body: Bytes::from(body) };
+    let req =
+        TunneledHttpRequest { req_id, method: method.into(), path: path.into(), headers, body: Bytes::from(body) };
     let mux = MuxFrame { kind: MuxKind::HttpReq, seq: 0, ack: 0, payload: req.encode().unwrap() };
     stream.send_frame(&mux.encode().unwrap()).await.unwrap();
     loop {
@@ -437,10 +439,7 @@ async fn register_anonymous_over_stealth<S: AsyncRead + AsyncWrite + Unpin>(
     )
     .await;
     assert_eq!(tok_resp.status, 200);
-    let token = serde_json::from_slice::<Value>(&tok_resp.body).unwrap()["access_token"]
-        .as_str()
-        .unwrap()
-        .to_owned();
+    let token = serde_json::from_slice::<Value>(&tok_resp.body).unwrap()["access_token"].as_str().unwrap().to_owned();
     RegisteredUser { user_id, token, delivery_key }
 }
 
@@ -550,7 +549,10 @@ async fn dpi_and_active_probe_audit_hides_origin_and_splices_to_cover() {
     let s2c = capture.s2c.lock().unwrap().clone();
     assert_eq!(&c2s[0..3], &[0x16, 0x03, 0x01], "must start with valid TLS ClientHello record header");
     assert_eq!(c2s[5], 0x01, "handshake type must be ClientHello (0x01)");
-    assert!(contains_ascii_case_insensitive(&c2s, b"cdn.digikala-cover.example"), "cover SNI must appear in ClientHello");
+    assert!(
+        contains_ascii_case_insensitive(&c2s, b"cdn.digikala-cover.example"),
+        "cover SNI must appear in ClientHello"
+    );
     assert!(contains_ascii_case_insensitive(&c2s, b"h2"), "standard ALPN h2 expected");
     assert!(contains_ascii_case_insensitive(&c2s, b"http/1.1"), "standard ALPN http/1.1 expected");
 
@@ -564,8 +566,16 @@ async fn dpi_and_active_probe_audit_hides_origin_and_splices_to_cover() {
         b"delivery-key",
         b"sealed",
     ] {
-        assert!(!contains_ascii_case_insensitive(&c2s, forbidden), "DPI leaked {:?} in c2s", String::from_utf8_lossy(forbidden));
-        assert!(!contains_ascii_case_insensitive(&s2c, forbidden), "DPI leaked {:?} in s2c", String::from_utf8_lossy(forbidden));
+        assert!(
+            !contains_ascii_case_insensitive(&c2s, forbidden),
+            "DPI leaked {:?} in c2s",
+            String::from_utf8_lossy(forbidden)
+        );
+        assert!(
+            !contains_ascii_case_insensitive(&s2c, forbidden),
+            "DPI leaked {:?} in s2c",
+            String::from_utf8_lossy(forbidden)
+        );
     }
 
     // 2. Active HTTP scanner probe -> transparently spliced to real Cover Website!
@@ -598,10 +608,7 @@ async fn dpi_and_active_probe_audit_hides_origin_and_splices_to_cover() {
     let mut replay_sock = TcpStream::connect(domestic_addr).await.unwrap();
     replay_sock.write_all(&captured_client_hello).await.unwrap();
     let mut replay_resp = [0u8; 64];
-    let n = tokio::time::timeout(Duration::from_secs(3), replay_sock.read(&mut replay_resp))
-        .await
-        .unwrap()
-        .unwrap();
+    let n = tokio::time::timeout(Duration::from_secs(3), replay_sock.read(&mut replay_resp)).await.unwrap().unwrap();
     assert_eq!(&replay_resp[..n], b"COVER_SITE_TLS_HANDSHAKE_OK", "replayed ClientHello must splice to cover site");
 
     // 4. CDN WebSocket fronting mode over /api/v2/events succeeds end-to-end!
@@ -669,13 +676,11 @@ async fn phoneless_anonymous_registration_unauthenticated_sealed_sender_and_cros
     };
 
     // 1. Register Alice & Bob completely anonymously (zero phone, zero SMS) over Bridge 1!
-    let mut alice_s = client_handshake(TcpStream::connect(bridge1_addr).await.unwrap(), &b1_cfg, now_unix_s())
-        .await
-        .unwrap();
+    let mut alice_s =
+        client_handshake(TcpStream::connect(bridge1_addr).await.unwrap(), &b1_cfg, now_unix_s()).await.unwrap();
     let alice = register_anonymous_over_stealth(&mut alice_s, 10, 0x11, "alice_iran").await;
-    let mut bob_s = client_handshake(TcpStream::connect(bridge1_addr).await.unwrap(), &b1_cfg, now_unix_s())
-        .await
-        .unwrap();
+    let mut bob_s =
+        client_handshake(TcpStream::connect(bridge1_addr).await.unwrap(), &b1_cfg, now_unix_s()).await.unwrap();
     let bob = register_anonymous_over_stealth(&mut bob_s, 20, 0x22, "bob_iran").await;
     assert!(origin.store.get_user(alice.user_id).unwrap().phone_hash.is_none());
     assert!(origin.store.get_user(bob.user_id).unwrap().phone_hash.is_none());
@@ -726,10 +731,7 @@ async fn phoneless_anonymous_registration_unauthenticated_sealed_sender_and_cros
     assert_eq!(&bad_resp.payload[2..4], &401u16.to_be_bytes());
 
     // Valid delivery key -> 202 Accepted!
-    alice_s
-        .send_frame(&send_sealed(2, &bob.delivery_key, &sealed_env).encode().unwrap())
-        .await
-        .unwrap();
+    alice_s.send_frame(&send_sealed(2, &bob.delivery_key, &sealed_env).encode().unwrap()).await.unwrap();
     let ok_resp = MuxFrame::decode(alice_s.recv_frame().await.unwrap().unwrap()).unwrap();
     assert_eq!(ok_resp.kind, MuxKind::UnauthSealedResp);
     assert_eq!(&ok_resp.payload[2..4], &202u16.to_be_bytes());
@@ -763,21 +765,14 @@ async fn phoneless_anonymous_registration_unauthenticated_sealed_sender_and_cros
         server_ts: 1_760_000_005_000,
         ..Default::default()
     };
-    alice_s
-        .send_frame(&send_sealed(3, &bob.delivery_key, &sealed_env_2).encode().unwrap())
-        .await
-        .unwrap();
+    alice_s.send_frame(&send_sealed(3, &bob.delivery_key, &sealed_env_2).encode().unwrap()).await.unwrap();
     let ok_resp_2 = MuxFrame::decode(alice_s.recv_frame().await.unwrap().unwrap()).unwrap();
     assert_eq!(&ok_resp_2.payload[2..4], &202u16.to_be_bytes());
 
     // Bob reconnects through Bridge 2 (completely different bridge!) and resumes his origin session!
-    let mut bob_s2 = client_handshake(TcpStream::connect(bridge2_addr).await.unwrap(), &b2_cfg, now_unix_s())
-        .await
-        .unwrap();
-    bob_s2
-        .send_frame(&MuxFrame::resume_req(bob_origin_sid, bob_rx_seq).encode().unwrap())
-        .await
-        .unwrap();
+    let mut bob_s2 =
+        client_handshake(TcpStream::connect(bridge2_addr).await.unwrap(), &b2_cfg, now_unix_s()).await.unwrap();
+    bob_s2.send_frame(&MuxFrame::resume_req(bob_origin_sid, bob_rx_seq).encode().unwrap()).await.unwrap();
     let rresp = MuxFrame::decode(bob_s2.recv_frame().await.unwrap().unwrap()).unwrap();
     let (accepted, _) = rresp.parse_resume_resp().unwrap();
     assert!(accepted, "cross-bridge ResumeReq must attach to parked origin relay session");
@@ -836,9 +831,10 @@ async fn real_320bps_bilingual_compact_framing_and_blackout_resumption() {
     };
 
     // Register Alice and Bob at normal speed first (simulating existing accounts entering a 320 b/s blackout).
-    let mut alice_s = client_handshake(TcpStream::connect(origin.stealth_addr).await.unwrap(), &origin_cfg, now_unix_s())
-        .await
-        .unwrap();
+    let mut alice_s =
+        client_handshake(TcpStream::connect(origin.stealth_addr).await.unwrap(), &origin_cfg, now_unix_s())
+            .await
+            .unwrap();
     let alice = register_anonymous_over_stealth(&mut alice_s, 1, 0x33, "alice_320").await;
     let bob = register_anonymous_over_stealth(&mut alice_s, 10, 0x44, "bob_320").await;
 
@@ -865,9 +861,8 @@ async fn real_320bps_bilingual_compact_framing_and_blackout_resumption() {
     let (tap_addr, slow_cap) = spawn_wire_tap(slow_addr, origin.stop_tx.subscribe()).await;
 
     let t_start = Instant::now();
-    let mut bob_s = client_handshake(TcpStream::connect(tap_addr).await.unwrap(), &origin_cfg, now_unix_s())
-        .await
-        .unwrap();
+    let mut bob_s =
+        client_handshake(TcpStream::connect(tap_addr).await.unwrap(), &origin_cfg, now_unix_s()).await.unwrap();
     let hs_c2s = slow_cap.c2s.lock().unwrap().len();
     let hs_s2c = slow_cap.s2c.lock().unwrap().len();
     let hs_total = hs_c2s + hs_s2c;
@@ -977,27 +972,20 @@ async fn real_320bps_bilingual_compact_framing_and_blackout_resumption() {
     let encoded_reply = aether_codec::Codec::shared().encode(&reply_cf.encode_to_vec());
     alice_s
         .send_frame(
-            &MuxFrame {
-                kind: MuxKind::RelayData,
-                seq: 1,
-                ack: alice_rx_seq,
-                payload: length_prefix(&encoded_reply),
-            }
-            .encode()
-            .unwrap(),
+            &MuxFrame { kind: MuxKind::RelayData, seq: 1, ack: alice_rx_seq, payload: length_prefix(&encoded_reply) }
+                .encode()
+                .unwrap(),
         )
         .await
         .unwrap();
 
     // Blackout ends: Bob reconnects and resumes his exact origin session via MuxKind::ResumeReq!
     let _ = cut_tx.send(false);
-    let mut bob_s2 = client_handshake(TcpStream::connect(origin.stealth_addr).await.unwrap(), &origin_cfg, now_unix_s())
-        .await
-        .unwrap();
-    bob_s2
-        .send_frame(&MuxFrame::resume_req(bob_sid, bob_rx_seq).encode().unwrap())
-        .await
-        .unwrap();
+    let mut bob_s2 =
+        client_handshake(TcpStream::connect(origin.stealth_addr).await.unwrap(), &origin_cfg, now_unix_s())
+            .await
+            .unwrap();
+    bob_s2.send_frame(&MuxFrame::resume_req(bob_sid, bob_rx_seq).encode().unwrap()).await.unwrap();
     let rr = MuxFrame::decode(bob_s2.recv_frame().await.unwrap().unwrap()).unwrap();
     let (accepted, server_rx) = rr.parse_resume_resp().unwrap();
     assert!(accepted, "Bob must resume mid-stream after blackout TCP cut");

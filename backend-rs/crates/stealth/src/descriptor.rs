@@ -147,9 +147,7 @@ impl BridgeDescriptor {
         let sig_b64 = self.signature.as_deref().ok_or(DescriptorError::Signature)?;
         let sig = URL_SAFE_NO_PAD.decode(sig_b64).map_err(|_| DescriptorError::Signature)?;
         let msg = self.signing_bytes()?;
-        UnparsedPublicKey::new(&ED25519, operator_pubkey)
-            .verify(&msg, &sig)
-            .map_err(|_| DescriptorError::Signature)
+        UnparsedPublicKey::new(&ED25519, operator_pubkey).verify(&msg, &sig).map_err(|_| DescriptorError::Signature)
     }
 
     /// Serializes to an `aether-bridge://v1/<base64url>` URI.

@@ -10,6 +10,8 @@ mod config;
 mod direct;
 mod h3;
 mod heap;
+#[cfg(test)]
+mod iran_stealth_320bps_e2e;
 mod logging;
 mod metrics;
 mod net;
@@ -22,8 +24,6 @@ mod tls;
 mod watchdog;
 mod wellknown;
 mod witness;
-#[cfg(test)]
-mod iran_stealth_320bps_e2e;
 
 use aether_core::http::{Request, Response};
 use aether_core::router::Router;
@@ -413,12 +413,7 @@ async fn run(
             max_connections: cfg.max_connections,
             per_network: limits.per_network.clone(),
         };
-        Some(tokio::spawn(bridge::serve_gateway_stealth(
-            stealth_listener,
-            stealth_cfg,
-            app.clone(),
-            stop_rx.clone(),
-        )))
+        Some(tokio::spawn(bridge::serve_gateway_stealth(stealth_listener, stealth_cfg, app.clone(), stop_rx.clone())))
     } else {
         None
     };

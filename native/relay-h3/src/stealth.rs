@@ -1,14 +1,14 @@
 //! Android JNI client for Aether's dual-mode stealth transport (REALITY TLS 1.3 + CDN WS)
 //! with blackout stream resumption, unauthenticated sealed-sender submission, and tunneled HTTP.
 
-use aether_stealth::cdn::{CdnClientConfig, DEFAULT_COVER_PATH, cdn_client_connect};
+use aether_stealth::cdn::{cdn_client_connect, CdnClientConfig, DEFAULT_COVER_PATH};
 use aether_stealth::descriptor::{BridgeDescriptor, BridgeMode};
 use aether_stealth::mux::{
     MuxFrame, MuxKind, ResumeBuffer, TunneledHttpRequest, TunneledHttpResponse,
 };
 use aether_stealth::reality::{
-    FLAG_BUCKET_PADDING, FLAG_COMPACT_WIRE, RealityClientConfig, StealthRecordStream,
-    client_handshake, now_unix_s,
+    client_handshake, now_unix_s, RealityClientConfig, StealthRecordStream, FLAG_BUCKET_PADDING,
+    FLAG_COMPACT_WIRE,
 };
 use aether_stealth::tune_slow_tcp;
 use aether_stealth::x25519::PublicKey;
@@ -69,7 +69,9 @@ struct JniCallback<'a, 'b> {
 
 impl StealthCallback for JniCallback<'_, '_> {
     fn on_ready(&mut self, session_id: &[u8; 16], resumed: bool) -> Result<()> {
-        let sid = self.env.auto_local(self.env.byte_array_from_slice(session_id)?);
+        let sid = self
+            .env
+            .auto_local(self.env.byte_array_from_slice(session_id)?);
         let ok = self
             .env
             .call_method(
@@ -107,7 +109,10 @@ impl StealthCallback for JniCallback<'_, '_> {
             &self.obj,
             "onSealedResponse",
             "(II)V",
-            &[JValue::Int(i32::from(req_id)), JValue::Int(i32::from(status))],
+            &[
+                JValue::Int(i32::from(req_id)),
+                JValue::Int(i32::from(status)),
+            ],
         )?;
         Ok(())
     }
@@ -115,7 +120,9 @@ impl StealthCallback for JniCallback<'_, '_> {
     fn on_http_resp(&mut self, resp: &TunneledHttpResponse) -> Result<()> {
         let headers_json = serde_json::to_string(&resp.headers)?;
         let h_str = self.env.auto_local(self.env.new_string(headers_json)?);
-        let body = self.env.auto_local(self.env.byte_array_from_slice(&resp.body)?);
+        let body = self
+            .env
+            .auto_local(self.env.byte_array_from_slice(&resp.body)?);
         self.env.call_method(
             &self.obj,
             "onHttpResponse",
@@ -167,7 +174,10 @@ async fn run_stealth_loop<S: AsyncRead + AsyncWrite + Unpin>(
                 payload: Bytes::from(auth.into_bytes()),
             };
             stream.send_frame(&open.encode()?).await?;
-            let raw = stream.recv_frame().await?.ok_or("eof waiting RelayOpenResp")?;
+            let raw = stream
+                .recv_frame()
+                .await?
+                .ok_or("eof waiting RelayOpenResp")?;
             let resp = MuxFrame::decode(raw)?;
             if resp.kind != MuxKind::RelayOpenResp || resp.payload.len() < 2 {
                 return Err("bad RelayOpenResp".into());
@@ -292,7 +302,9 @@ async fn connect_and_run(
         BridgeMode::CdnWs => {
             let cdn_cfg = CdnClientConfig {
                 host_header: desc.host_header.unwrap_or_else(|| desc.cover_sni.clone()),
-                cover_path: desc.cover_path.unwrap_or_else(|| DEFAULT_COVER_PATH.to_owned()),
+                cover_path: desc
+                    .cover_path
+                    .unwrap_or_else(|| DEFAULT_COVER_PATH.to_owned()),
                 inner: reality_cfg,
             };
             let stream = cdn_client_connect(tcp, &cdn_cfg, now_unix_s()).await?;
@@ -317,7 +329,11 @@ pub extern "system" fn Java_com_aether_core_network_transport_StealthBridge_conn
         let uri: String = env.get_string(&descriptor_uri)?.into();
         let addr: SocketAddr = String::from(env.get_string(&resolved_addr)?).parse()?;
         let bearer: String = env.get_string(&bearer_token)?.into();
-        let bearer_opt = if bearer.is_empty() { None } else { Some(bearer) };
+        let bearer_opt = if bearer.is_empty() {
+            None
+        } else {
+            Some(bearer)
+        };
         let desc = BridgeDescriptor::from_uri(&uri, now_unix_s())?;
         let resume = if !resume_session_id.is_null() {
             let raw = env.convert_byte_array(&resume_session_id)?;
@@ -339,11 +355,22 @@ pub extern "system" fn Java_com_aether_core_network_transport_StealthBridge_conn
             if map.len() >= 8 || map.contains_key(&id) {
                 return Err("busy".into());
             }
-            map.insert(id, Handle { tx, _cancel: cancel });
+            map.insert(
+                id,
+                Handle {
+                    tx,
+                    _cancel: cancel,
+                },
+            );
         }
         let _guard = Guard(id);
-        let mut cb = JniCallback { env: &mut env, obj: callback };
-        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+        let mut cb = JniCallback {
+            env: &mut env,
+            obj: callback,
+        };
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()?;
         let run = connect_and_run(addr, desc, bearer_opt, resume, rx, &mut cb);
         rt.block_on(async {
             tokio::select! { biased; _ = stopped => Ok(0), r = run => r }
@@ -419,10 +446,12 @@ pub extern "system" fn Java_com_aether_core_network_transport_StealthBridge_http
     let Ok(path): std::result::Result<String, _> = env.get_string(&path).map(Into::into) else {
         return 0;
     };
-    let Ok(hjson): std::result::Result<String, _> = env.get_string(&headers_json).map(Into::into) else {
+    let Ok(hjson): std::result::Result<String, _> = env.get_string(&headers_json).map(Into::into)
+    else {
         return 0;
     };
-    let Ok(headers): std::result::Result<Vec<(String, String)>, _> = serde_json::from_str(&hjson) else {
+    let Ok(headers): std::result::Result<Vec<(String, String)>, _> = serde_json::from_str(&hjson)
+    else {
         return 0;
     };
     let body_bytes = if body.is_null() {

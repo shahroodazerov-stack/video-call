@@ -35,11 +35,7 @@ const GF: Tables = build_tables();
 
 #[inline]
 const fn gf_mul(a: u8, b: u8) -> u8 {
-    if a == 0 || b == 0 {
-        0
-    } else {
-        GF.exp[GF.log[a as usize] as usize + GF.log[b as usize] as usize]
-    }
+    if a == 0 || b == 0 { 0 } else { GF.exp[GF.log[a as usize] as usize + GF.log[b as usize] as usize] }
 }
 
 #[inline]

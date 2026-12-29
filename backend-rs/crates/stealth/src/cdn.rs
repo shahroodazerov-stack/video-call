@@ -23,8 +23,7 @@ use std::task::{Context as TaskContext, Poll};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadBuf};
 
 pub const DEFAULT_COVER_PATH: &str = "/api/v2/events";
-const BROWSER_USER_AGENT: &str =
-    "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
+const BROWSER_USER_AGENT: &str = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
 const WS_GUID: &str = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 const DECOY_HTTP_RESPONSE: &[u8] =
     b"HTTP/1.1 404 Not Found\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: 45\r\nConnection: close\r\n\r\n<!doctype html><html><body>404</body></html>\n";
@@ -217,7 +216,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin + Send + 'static> WsStreamAdapter<S> {
                                 pump_w.write_all(&payload).await?;
                             }
                         }
-                        0x08 => break, // Close
+                        0x08 => break,    // Close
                         0x09 | 0x0a => {} // Ping/Pong ignored at inner tunnel
                         _ => return Err(io::Error::new(io::ErrorKind::InvalidData, "ws opcode")),
                     }
@@ -272,9 +271,7 @@ async fn write_ws_frame<W: AsyncWrite + Unpin>(
     }
     if mask {
         let mut key = [0u8; 4];
-        SystemRandom::new()
-            .fill(&mut key)
-            .map_err(|_| io::Error::other("ws mask rng"))?;
+        SystemRandom::new().fill(&mut key).map_err(|_| io::Error::other("ws mask rng"))?;
         frame.extend_from_slice(&key);
         for (i, &b) in payload.iter().enumerate() {
             frame.push(b ^ key[i & 3]);
@@ -286,10 +283,7 @@ async fn write_ws_frame<W: AsyncWrite + Unpin>(
     w.flush().await
 }
 
-async fn read_ws_frame<R: AsyncRead + Unpin>(
-    r: &mut R,
-    require_mask: bool,
-) -> io::Result<Option<(u8, Vec<u8>)>> {
+async fn read_ws_frame<R: AsyncRead + Unpin>(r: &mut R, require_mask: bool) -> io::Result<Option<(u8, Vec<u8>)>> {
     let mut hdr = [0u8; 2];
     match r.read_exact(&mut hdr).await {
         Ok(_) => {}

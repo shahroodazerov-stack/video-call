@@ -105,12 +105,7 @@ impl MuxFrame {
         }
         let mut sid = [0u8; 16];
         sid.copy_from_slice(&self.payload[..16]);
-        let last_rx = u32::from_be_bytes([
-            self.payload[16],
-            self.payload[17],
-            self.payload[18],
-            self.payload[19],
-        ]);
+        let last_rx = u32::from_be_bytes([self.payload[16], self.payload[17], self.payload[18], self.payload[19]]);
         Ok((sid, last_rx))
     }
 
@@ -126,12 +121,7 @@ impl MuxFrame {
             return Err(io::Error::new(io::ErrorKind::InvalidData, "invalid resume response"));
         }
         let accepted = self.payload[0] != 0;
-        let last_rx = u32::from_be_bytes([
-            self.payload[1],
-            self.payload[2],
-            self.payload[3],
-            self.payload[4],
-        ]);
+        let last_rx = u32::from_be_bytes([self.payload[1], self.payload[2], self.payload[3], self.payload[4]]);
         Ok((accepted, last_rx))
     }
 }
@@ -327,11 +317,7 @@ impl ResumeBuffer {
 
     /// Returns unacknowledged outbound frames strictly after `peer_last_rx` in order for replay.
     pub fn replay_after(&self, peer_last_rx: u32) -> Vec<(u32, Bytes)> {
-        self.entries
-            .iter()
-            .filter(|(seq, _)| *seq > peer_last_rx)
-            .cloned()
-            .collect()
+        self.entries.iter().filter(|(seq, _)| *seq > peer_last_rx).cloned().collect()
     }
 
     /// Filters inbound reliable sequence numbers: returns `true` only once per unique in-order frame.
@@ -402,12 +388,8 @@ mod tests {
         let decoded = TunneledHttpRequest::decode(req.encode().unwrap()).unwrap();
         assert_eq!(decoded, req);
 
-        let frame = MuxFrame {
-            kind: MuxKind::RelayData,
-            seq: 42,
-            ack: 19,
-            payload: Bytes::from_static(b"compact-frame"),
-        };
+        let frame =
+            MuxFrame { kind: MuxKind::RelayData, seq: 42, ack: 19, payload: Bytes::from_static(b"compact-frame") };
         assert_eq!(MuxFrame::decode(frame.encode().unwrap()).unwrap(), frame);
     }
 }

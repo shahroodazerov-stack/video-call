@@ -474,8 +474,8 @@ pub fn load_from(get: impl Fn(&str) -> String) -> Result<Config, ConfigError> {
     let cover_snis = list(&get("AETHER_STEALTH_COVER_SNIS"));
     let cover_origin = or("AETHER_STEALTH_COVER_ORIGIN", "127.0.0.1:443");
     let cdn_path = Some(get("AETHER_STEALTH_CDN_PATH")).filter(|s| !s.is_empty());
-    let bucket_padding =
-        parse_bool(&or("AETHER_STEALTH_BUCKET_PADDING", "true")).map_err(|e| err("AETHER_STEALTH_BUCKET_PADDING", e))?;
+    let bucket_padding = parse_bool(&or("AETHER_STEALTH_BUCKET_PADDING", "true"))
+        .map_err(|e| err("AETHER_STEALTH_BUCKET_PADDING", e))?;
     let stealth = StealthConfig {
         listen: stealth_listen,
         static_secret: stealth_secret,

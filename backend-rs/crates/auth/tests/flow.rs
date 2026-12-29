@@ -797,4 +797,3 @@ async fn anonymous_pow_registration_creates_phoneless_account_and_rejects_bad_po
     assert!(!access_token.is_empty());
     assert_eq!(e.call("GET", "/v1/devices", Some(&access_token), Vec::new()).await.status, 200);
 }
-
