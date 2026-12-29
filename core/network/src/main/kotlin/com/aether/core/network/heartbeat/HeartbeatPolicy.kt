@@ -32,7 +32,11 @@ object HeartbeatPolicy {
 
     /** Leave time for queued DATA and a return flight on the same ordered stream. */
     internal fun streamBudget(normal: Long, protocol: String, constrained: Boolean, visible: Boolean): Long =
-        if (constrained && visible && protocol in orderedStreams) {
+        // The first ping can be queued before a fast path deteriorates. An
+        // ordered repair can begin during that ping, before a new RTT exists.
+        // Use one fixed foreground budget. Additional windows still require
+        // inbound progress and the existing absolute deadline.
+        if (visible && (protocol == "aether-relay-rs/2" || (constrained && protocol in orderedStreams))) {
             maxOf(normal, 2 * SURVIVAL_OR_DOZE_MILLIS)
         } else {
             normal

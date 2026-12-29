@@ -106,6 +106,8 @@ class HeartbeatControllerTest {
         assertEquals(120_000L, HeartbeatPolicy.streamBudget(120_000L, "h2", true, true))
         assertEquals(120_000L, HeartbeatPolicy.streamBudget(120_000L, "h3", true, false))
         assertEquals(20_000L, HeartbeatPolicy.streamBudget(20_000L, "h3", false, true))
+        assertEquals(budget, HeartbeatPolicy.streamBudget(110_000L, "aether-relay-rs/2", false, true))
+        assertEquals(20_000L, HeartbeatPolicy.streamBudget(20_000L, "aether-relay-rs/2", false, false))
         for (progress in listOf(false, true)) {
             var probes = 0
             var dead = false
