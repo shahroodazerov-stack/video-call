@@ -73,6 +73,8 @@ pub fn routes(svc: &Svc, r: &mut Router) {
     authed(r, svc, "POST /v1/account/phone/verify", |s, p, req, _| s.change_phone_verify(p, req));
     authed(r, svc, "PUT /v1/account/registration-lock", |s, p, req, _| s.set_lock(p, req));
     authed(r, svc, "DELETE /v1/account/registration-lock", |s, p, _, _| s.clear_lock(p));
+    authed(r, svc, "PUT /v1/account/delivery-key", |s, p, req, _| s.set_delivery_key(p, req));
+    authed(r, svc, "DELETE /v1/account/delivery-key", |s, p, _, _| s.clear_delivery_key(p));
     authed(r, svc, "POST /v1/account/passkeys/start", |s, p, _, _| s.add_passkey_start(p));
     authed(r, svc, "POST /v1/account/passkeys/finish", |s, p, req, _| s.add_passkey_finish(p, req));
     authed(r, svc, "GET /v1/account/passkeys", |s, p, _, _| s.list_passkeys(p));
@@ -963,6 +965,31 @@ impl AuthService {
             return Err(Error::Forbidden);
         }
         self.store.set_registration_lock(p.user_id, None).await?;
+        no_content()
+    }
+
+    /// Sets or rotates this account's unauthenticated sealed-sender delivery access key.
+    async fn set_delivery_key(self: Svc, p: Principal, req: Request) -> Result<Response> {
+        #[derive(serde::Deserialize)]
+        struct Body {
+            delivery_key: String,
+        }
+        let b: Body = json_body(req).await?;
+        let raw = b64::decode_url(b.delivery_key.trim()).map_err(|_| Error::Invalid(Some("delivery_key")))?;
+        if !(16..=64).contains(&raw.len()) {
+            return Err(Error::Invalid(Some("delivery_key")));
+        }
+        let salt = aether_core::rand::bytes::<16>();
+        let hash = sha256(&[&salt, &raw]);
+        let mut stored = [0u8; 48];
+        stored[..16].copy_from_slice(&salt);
+        stored[16..].copy_from_slice(&hash);
+        self.store.set_delivery_key(p.user_id, stored).await?;
+        no_content()
+    }
+
+    async fn clear_delivery_key(self: Svc, p: Principal) -> Result<Response> {
+        self.store.clear_delivery_key(p.user_id).await?;
         no_content()
     }
 

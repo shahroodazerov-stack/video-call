@@ -42,12 +42,16 @@ pub const MIN_COMPRESS_SIZE: usize = 48;
 pub const CODEC_RAW: u8 = 0x0;
 /// High-nibble codec flag: the body is a magicless zstd frame compressed with a static dictionary.
 pub const CODEC_ZSTD_DICT: u8 = 0x1;
+/// High-nibble codec flag: compact session-scoped binary relay frame (v3, <=320 b/s optimization).
+pub const CODEC_COMPACT: u8 = 0x2;
 /// Version nibble of `chat_v1.zdict`, the only registered dictionary.
 pub const DICT_CHAT_V1: u8 = 1;
 /// Header byte of a raw frame.
 pub const HEADER_RAW: u8 = CODEC_RAW << 4;
 /// Header byte of a frame compressed with `chat_v1`.
 pub const HEADER_ZSTD_CHAT_V1: u8 = (CODEC_ZSTD_DICT << 4) | DICT_CHAT_V1;
+/// Header byte of a compact session-scoped relay frame.
+pub const HEADER_COMPACT_V1: u8 = CODEC_COMPACT << 4;
 /// Default bound on the decompressed size of a compressed frame (zip-bomb guard): 4 MiB.
 pub const DEFAULT_MAX_DECODED: usize = 4 << 20;
 /// Default zstd level for outgoing frames. On the chat corpus it saves 54.5 % at about 2 µs per frame (the Go

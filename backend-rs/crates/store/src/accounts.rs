@@ -458,6 +458,13 @@ impl Store {
         self.write(move |w| register_op(w, r)).await
     }
 
+    /// Registers an anonymous phone-less account (for censorship/blackout environments where SMS and
+    /// passkey cloud sync are unreachable). Authenticated purely by its device Ed25519 keypair.
+    pub async fn register_anonymous(&self, r: Registration) -> Result<User, StoreError> {
+        self.room()?;
+        self.write(move |w| register_op(w, r)).await
+    }
+
     /// Moves `user_id` to another phone hash, replacing the registration-lock hash when `lock_hash` is given.
     /// `NotFound` for unknown users; `Conflict` when another account has the number.
     pub async fn change_phone(
@@ -911,6 +918,36 @@ impl Store {
         let r = self.rtx()?;
         rget(&r.t(T::Deletions)?, &user_id.0, |v| dec_deletion(user_id, v))?.ok_or(StoreError::NotFound)
     }
+
+    // ---- unauthenticated sealed-sender delivery keys ----
+
+    /// Stores `salt[16] || sha256(salt || delivery_key)[32]` for `user_id` so unauthenticated
+    /// `POST /v1/messages/sealed` can verify delivery access without learning the sender's identity.
+    pub async fn set_delivery_key(&self, user_id: Ulid, salted_hash: [u8; 48]) -> Result<(), StoreError> {
+        self.write(move |w| {
+            if !w.has(T::Users, &user_id.0)? {
+                return fail(StoreError::NotFound);
+            }
+            w.put(T::DeliveryKeys, &user_id.0, &salted_hash)?;
+            Ok(())
+        })
+        .await
+    }
+
+    /// Removes `user_id`'s unauthenticated sealed-sender delivery key.
+    pub async fn clear_delivery_key(&self, user_id: Ulid) -> Result<(), StoreError> {
+        self.write(move |w| {
+            w.del(T::DeliveryKeys, &user_id.0)?;
+            Ok(())
+        })
+        .await
+    }
+
+    /// Returns `Some(salt[16] || sha256(salt || key)[32])` when `user_id` configured a delivery key.
+    pub fn get_delivery_key(&self, user_id: Ulid) -> Result<Option<[u8; 48]>, StoreError> {
+        let r = self.rtx()?;
+        rget(&r.t(T::DeliveryKeys)?, &user_id.0, |v| arr_at::<48>(v, 0))
+    }
 }
 
 fn register_op(w: &mut W<'_>, r: Registration) -> Result<User, OpErr> {
@@ -1018,6 +1055,7 @@ fn delete_account_op(w: &mut W<'_>, d: AccountDeletion) -> Result<(), OpErr> {
     }
     delete_all_devices(w, &id)?;
     w.del(T::Identity, &id.0)?;
+    w.del(T::DeliveryKeys, &id.0)?;
     // The log is append-only: the leaf stays, but the account no longer resolves to it.
     w.del(T::KtAccounts, &id.0)?;
     // Account passkeys.

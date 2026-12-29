@@ -116,6 +116,30 @@ impl Conn {
         }
     }
 
+    /// Sends an already codec-framed payload (such as a `0x20` compact frame) verbatim.
+    pub async fn write_preencoded(&mut self, frame: &[u8]) -> Result<(), Closed> {
+        if frame.len() > MAX_FRAME {
+            return Err(Closed);
+        }
+        match self {
+            Conn::Ws { writer, .. } => {
+                let mut out = Vec::with_capacity(10 + frame.len());
+                out.extend_from_slice(&[0u8; 10]);
+                out.extend_from_slice(frame);
+                let (h, hn) = ws::frame_header(0x2, frame.len());
+                out[10 - hn..10].copy_from_slice(&h[10 - hn..]);
+                writer.write_all(&out[10 - hn..]).await.map_err(|_| Closed)?;
+                writer.flush().await.map_err(|_| Closed)
+            }
+            Conn::Stream { tx, .. } => {
+                let mut out = Vec::with_capacity(4 + frame.len());
+                out.extend_from_slice(&(frame.len() as u32).to_be_bytes());
+                out.extend_from_slice(frame);
+                tx.send(Bytes::from(out)).await.map_err(|_| Closed)
+            }
+        }
+    }
+
     /// Answers a WebSocket ping.
     pub async fn pong(&mut self, payload: &[u8]) -> Result<(), Closed> {
         if let Conn::Ws { writer, .. } = self {

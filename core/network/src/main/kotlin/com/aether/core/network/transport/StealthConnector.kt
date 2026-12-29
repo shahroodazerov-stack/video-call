@@ -230,10 +230,13 @@ internal class JvmStealthSession(
     private val txRecSeq = AtomicLong(0)
     private val rxRecSeq = AtomicLong(0)
     private var originSessionId: ByteArray = ByteArray(16)
+    @Volatile
+    private var sessionResumed: Boolean = false
 
     override val kind: TransportKind = TransportKind.WEBSOCKET
     override val negotiatedProtocol: String
         get() = if (descriptor.mode == BridgeMode.REALITY) "tls1.3-reality" else "tls1.3-cdn-ws"
+    override val resumed: Boolean get() = sessionResumed
     override val incoming: ReceiveChannel<ByteArray> get() = incomingChannel
     override val isOpen: Boolean get() = !closed.get()
 
@@ -253,7 +256,7 @@ internal class JvmStealthSession(
         }
         performRealityHandshake(rawIn, rawOut, resumeSessionId)
 
-        var resumed = false
+        var resumedNow = false
         if (resumeSessionId != null && resumeSessionId.size == 16) {
             val payload = ByteBuffer.allocate(20).put(resumeSessionId).putInt(resumeLastRxSeq).array()
             sendMuxFrame(MUX_RESUME_REQ, 0, resumeLastRxSeq, payload)
@@ -261,10 +264,11 @@ internal class JvmStealthSession(
             if (resp.kind == MUX_RESUME_RESP && resp.payload.size >= 5 && resp.payload[0].toInt() != 0) {
                 originSessionId = resumeSessionId.copyOf()
                 rxSeq.set(resumeLastRxSeq)
-                resumed = true
+                resumedNow = true
             }
         }
-        if (!resumed && bearerToken != null) {
+        sessionResumed = resumedNow
+        if (!resumedNow && bearerToken != null) {
             sendMuxFrame(MUX_RELAY_OPEN, 0, 0, "Bearer $bearerToken".encodeToByteArray())
             val resp = recvMuxFrame() ?: throw TransportException("eof awaiting relay open")
             if (resp.kind != MUX_RELAY_OPEN_RESP || resp.payload.size < 2) {

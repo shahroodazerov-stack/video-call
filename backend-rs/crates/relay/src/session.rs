@@ -18,7 +18,7 @@ use tokio::time::Instant;
 const DRAIN_PAGE: usize = 100;
 const MAX_SYNC_LIMIT: usize = 500;
 const INITIAL_DRAIN_LIMIT: usize = MAX_SYNC_LIMIT * 1000;
-const MAX_CIPHERTEXT: usize = 192 << 10;
+pub(crate) const MAX_CIPHERTEXT: usize = 192 << 10;
 const DEDUPE_WINDOW: usize = 4096;
 /// How long the window stays open after the last catch-up page, for live deliveries still in flight on the bus.
 const DEDUPE_GRACE_MS: i64 = 10_000;
@@ -26,11 +26,11 @@ const SCHEDULE_HORIZON_MS: i64 = 24 * 3600 * 1000;
 const MAX_ACK_IDS: usize = 1000;
 const MAX_FANOUT: usize = 1024;
 const MAILBOX_RETENTION_MS: i64 = 30 * 24 * 3600 * 1000;
-const MAX_DEVICE: u32 = 6;
+pub(crate) const MAX_DEVICE: u32 = 6;
 
 const TYPE_SENDER_KEY: i32 = 3;
-const TYPE_UNIDENTIFIED_SENDER: i32 = 5;
-const FLAG_EPHEMERAL: u32 = 4;
+pub(crate) const TYPE_UNIDENTIFIED_SENDER: i32 = 5;
+pub(crate) const FLAG_EPHEMERAL: u32 = 4;
 const FLAG_SENDER_HIDDEN: u32 = 16;
 const ACK_SERVER_DELIVERY: i32 = 1;
 
@@ -159,6 +159,8 @@ pub(crate) struct Session<'a> {
     unconfirmed: Option<Instant>,
     /// A stored delivery stalled, or passed the wake deadline without inbound activity.
     quiet_presence: Option<Instant>,
+    /// Per-session compact 0x20 framing state (lazily boxed on first 0x20 frame to keep idle sessions tiny).
+    compact: Option<Box<crate::compact::CompactSession>>,
 }
 
 // An inbound frame can already be in flight at the wake deadline. On a slow
@@ -282,6 +284,7 @@ pub(crate) async fn run(relay: &Relay, p: Principal, mut live: Subscription, mut
         slow_path: live.slow_path && relay.liveness.get().is_none(),
         unconfirmed: None,
         quiet_presence: None,
+        compact: None,
     };
     let mut first_frame = true;
     let mut catchup = Some(Catchup { after: 0, sent: 0 });
@@ -391,7 +394,16 @@ impl Session<'_> {
         #[cfg(all(feature = "software-observer", target_os = "linux"))]
         observe_server(self.observation, buf);
         let limit = self.relay.liveness().write;
-        let r = tokio::time::timeout(limit, conn.write(self.relay.codec, buf)).await.unwrap_or(Err(Closed));
+        let compact_frame = self
+            .compact
+            .as_deref_mut()
+            .filter(|c| c.enabled)
+            .and_then(|c| c.encode_server_protobuf(buf, self.p.user_id, self.p.device_id));
+        let r = if let Some(cf) = compact_frame {
+            tokio::time::timeout(limit, conn.write_preencoded(&cf)).await.unwrap_or(Err(Closed))
+        } else {
+            tokio::time::timeout(limit, conn.write(self.relay.codec, buf)).await.unwrap_or(Err(Closed))
+        };
         if r.is_err() {
             observe_session(b"relay_write_error");
         }
@@ -486,17 +498,26 @@ impl Session<'_> {
 
     /// §4.6: one inbound codec frame.
     async fn on_frame(&mut self, conn: &mut Conn, raw: &[u8]) -> Result<(), Closed> {
-        let payload = match self.relay.codec.decode(raw) {
-            Ok(p) => Bytes::from(p),
-            Err(_) => {
-                return self.write_raw(conn, &error_frame(Code::BadFrame, "undecodable frame", 0), None).await;
-            }
-        };
-        let Ok(cf) = wire::ClientFrame::decode(payload.clone()) else {
-            return self.write_raw(conn, &error_frame(Code::BadFrame, "malformed ClientFrame", 0), None).await;
+        let (cf, raw_pb): (wire::ClientFrame, Option<Bytes>) = if raw.first() == Some(&aether_codec::HEADER_COMPACT_V1) {
+            let compact = self.compact.get_or_insert_with(|| Box::new(crate::compact::CompactSession::new()));
+            let Some(cf) = compact.decode_client(raw) else {
+                return self.write_raw(conn, &error_frame(Code::BadFrame, "malformed compact frame", 0), None).await;
+            };
+            (cf, None)
+        } else {
+            let payload = match self.relay.codec.decode(raw) {
+                Ok(p) => Bytes::from(p),
+                Err(_) => {
+                    return self.write_raw(conn, &error_frame(Code::BadFrame, "undecodable frame", 0), None).await;
+                }
+            };
+            let Ok(cf) = wire::ClientFrame::decode(payload.clone()) else {
+                return self.write_raw(conn, &error_frame(Code::BadFrame, "malformed ClientFrame", 0), None).await;
+            };
+            (cf, Some(payload))
         };
         #[cfg(all(feature = "software-observer", target_os = "linux"))]
-        observe_client(self.observation, &cf, payload.len());
+        observe_client(self.observation, &cf, raw_pb.as_ref().map_or(raw.len(), Bytes::len));
         let seq = cf.seq;
         // Frames that make the gateway store, fan out or hand out something are charged to the device's budget:
         // sends, peer receipts (stored in the sender's and this account's mailboxes), presence (a live fan-out),
@@ -521,7 +542,9 @@ impl Session<'_> {
             return self.write_raw(conn, &rate_limited_frame(wait_ms, seq), ack).await;
         }
         let replies = match cf.body {
-            Some(client_frame::Body::Send(m)) => self.on_send(m, pb::single_message(&payload, 2), seq).await,
+            Some(client_frame::Body::Send(m)) => {
+                self.on_send(m, raw_pb.as_deref().and_then(|p| pb::single_message(p, 2)), seq).await
+            }
             Some(client_frame::Body::Ack(a)) => self.on_ack(a, seq).await,
             Some(client_frame::Body::Presence(u)) => self.on_presence(u),
             Some(client_frame::Body::Sync(c)) => self.on_sync(conn, c).await,
@@ -531,7 +554,8 @@ impl Session<'_> {
             }))]),
             Some(client_frame::Body::PrekeyRequest(r)) => self.on_prekey_request(r, seq).await,
             Some(client_frame::Body::Call(c)) => {
-                calls::handle(self.relay, self.p, c, pb::single_message(&payload, 5), seq).await
+                calls::handle(self.relay, self.p, c, raw_pb.as_deref().and_then(|p| pb::single_message(p, 5)), seq)
+                    .await
             }
             Some(client_frame::Body::Group(_) | client_frame::Body::Story(_)) | None => {
                 Ok(vec![error_frame(Code::BadFrame, "frame type not accepted by the relay", seq)])
@@ -964,7 +988,7 @@ fn wake_missed(w: &dyn crate::Waker, store: &aether_store::Store, user: Ulid, mi
 }
 
 /// §6.4: the stored expiry (0 = mailbox default), or None when already expired.
-fn expiry_of(expires_at: u64, now: i64) -> Option<i64> {
+pub(crate) fn expiry_of(expires_at: u64, now: i64) -> Option<i64> {
     if expires_at == 0 {
         return Some(0);
     }
@@ -1045,7 +1069,7 @@ fn receipt(id: &Bytes, server_ts: u64, delivered: u32, queued: u32, registered: 
 
 /// `ServerFrame{deliver: m'}` where m' is the client's message with fields `drop` removed and the server's sender
 /// stamp (`sender`, None for sealed sender) and `server_ts` appended. Forwards the client's bytes when available.
-fn deliver_frame(
+pub(crate) fn deliver_frame(
     raw: Option<&[u8]>,
     m: &wire::EncryptedMessage,
     drop: &[u32],

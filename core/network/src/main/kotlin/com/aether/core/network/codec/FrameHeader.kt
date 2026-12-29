@@ -13,7 +13,9 @@ package com.aether.core.network.codec
 object FrameHeader {
     const val CODEC_RAW = 0x0
     const val CODEC_ZSTD_DICT = 0x1
+    const val CODEC_COMPACT = 0x2
     const val DICT_CHAT_V1 = 1
+    const val HEADER_COMPACT_V1: Byte = (CODEC_COMPACT shl 4).toByte()
     const val MIN_COMPRESS_SIZE = 48
     const val MAX_DICT_VERSION = 0xF
 
