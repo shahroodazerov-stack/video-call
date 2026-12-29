@@ -20,11 +20,12 @@ import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 
 /**
  * Runs [ResumableMediaUploader] for one attachment under WorkManager, so uploads survive process death, reboots and
  * 2G drops: every retry resumes from the exact last acknowledged chunk recorded in Room. Network failures retry with
- * exponential backoff (30 s → 5 h cap); permanent failures end the work and leave the row `FAILED`.
+ * linear backoff (30 s per attempt, WorkManager cap); permanent failures end the work and leave the row `FAILED`.
  */
 @HiltWorker
 class MediaUploadWorker @AssistedInject constructor(
@@ -35,7 +36,9 @@ class MediaUploadWorker @AssistedInject constructor(
     override suspend fun doWork(): Result {
         val id = inputData.getString(KEY_ATTACHMENT_ID)?.let { runCatching { Ulid.parse(it) }.getOrNull() } ?: return Result.failure()
         return try {
-            val result = uploader.upload(id) { sent, total -> setProgressAsync(workDataOf(KEY_SENT to sent, KEY_TOTAL to total)) }
+            val result = withUploadDeferral {
+                uploader.upload(id) { sent, total -> setProgressAsync(workDataOf(KEY_SENT to sent, KEY_TOTAL to total)) }
+            }
             Result.success(workDataOf(KEY_MEDIA_ID to result.mediaId))
         } catch (e: CancellationException) {
             throw e
@@ -76,7 +79,9 @@ class MediaUploadScheduler @Inject constructor(@ApplicationContext private val c
         val request = OneTimeWorkRequestBuilder<MediaUploadWorker>()
             .setInputData(workDataOf(MediaUploadWorker.KEY_ATTACHMENT_ID to attachmentId.toString()))
             .setConstraints(constraints)
-            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, BACKOFF_SECONDS, TimeUnit.SECONDS)
+            // Policy deferrals share this counter with network errors. Keep increasing the delay
+            // without turning a few yields to interactive traffic into hours of inactivity.
+            .setBackoffCriteria(BackoffPolicy.LINEAR, BACKOFF_SECONDS, TimeUnit.SECONDS)
             .addTag(TAG_UPLOAD)
             .build()
         workManager.enqueueUniqueWork(MediaUploadWorker.uniqueName(attachmentId), ExistingWorkPolicy.KEEP, request)
@@ -91,3 +96,24 @@ class MediaUploadScheduler @Inject constructor(@ApplicationContext private val c
         private const val BACKOFF_SECONDS = 30L
     }
 }
+
+// WorkManager counts a policy deferral as another failed attempt. Recheck local
+// eligibility for a bounded period before incurring another growing backoff.
+// Never retry network I/O, permanent failures or an interrupted transfer here.
+internal suspend fun <T> withUploadDeferral(
+    pause: suspend (Long) -> Unit = { delay(it) },
+    transfer: suspend () -> T,
+): T {
+    repeat(LOCAL_RECHECKS) {
+        try {
+            return transfer()
+        } catch (error: MediaUploadException) {
+            if (error.permanent || !error.waitingBeforeTransfer) throw error
+            pause(LOCAL_RECHECK_MS)
+        }
+    }
+    return transfer()
+}
+
+private const val LOCAL_RECHECKS = 4
+private const val LOCAL_RECHECK_MS = 30_000L

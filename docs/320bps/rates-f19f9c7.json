@@ -1,0 +1,379 @@
+{
+  "layer": "emulator",
+  "classification": "rate-diagnostic",
+  "trials": [
+    {
+      "run": 52255051708,
+      "artifact_id": 18035791150,
+      "digest": "sha256:60c2ebef928d4a0ba90205e5e748af2aee9569bd0917f4077f15856ef590d868",
+      "sha": "f19f9c7e6af3e6d736842c7d511332cd17613b8a",
+      "types": {
+        "gateway_tcp": 50
+      },
+      "counts": {
+        "armed": 1,
+        "clicked": 2,
+        "commit": 2,
+        "confirmed": 2,
+        "pending": 4,
+        "prepared": 2,
+        "receipt_path": 4,
+        "relay": 4,
+        "sender_status": 2,
+        "shown": 2,
+        "stored": 2,
+        "submit": 2,
+        "warmup": 1
+      },
+      "step_outcome": "success",
+      "display_ms": [
+        4249,
+        2135
+      ],
+      "gateway_ms": [
+        3042,
+        526
+      ],
+      "matched_ids": 2,
+      "mailbox_events": 2,
+      "receipt_ms": [
+        7423,
+        2211
+      ],
+      "diagnostic_ack": [],
+      "protocol": [
+        [
+          "WEBSOCKET",
+          "WEBSOCKET"
+        ]
+      ],
+      "reopened_both": true,
+      "assignment": {
+        "cold": false,
+        "count": 2,
+        "gateway_chain": "direct_leaf",
+        "numeric_diagnostic": false,
+        "phrase_pilot": false,
+        "portal_probe_diagnostic": false,
+        "profile": "Original2G",
+        "role": 0,
+        "rotation": 0,
+        "seed": 32001,
+        "speech_review": false,
+        "wifi_only": false
+      },
+      "gateway_setup_counts_both_clients": {},
+      "peak_offered_one_second": {
+        "down": {
+          "bytes": 905,
+          "packets": 4
+        },
+        "up": {
+          "bytes": 1152,
+          "packets": 4
+        }
+      },
+      "ip": {
+        "up": {
+          "service_ns": 724250000,
+          "bytes": {
+            "delivered": 2450,
+            "random": 239,
+            "cancelled": 208
+          },
+          "packets": 24
+        },
+        "down": {
+          "service_ns": 693250000,
+          "bytes": {
+            "delivered": 2502,
+            "random": 271,
+            "blackout": 237
+          },
+          "packets": 26
+        }
+      },
+      "job": 161602361222
+    },
+    {
+      "run": 52255051708,
+      "artifact_id": 18035290564,
+      "digest": "sha256:c7c67f9a89a44f54315508d8f747bf6bb0e4f2c37a356276ad99db24347c8363",
+      "sha": "f19f9c7e6af3e6d736842c7d511332cd17613b8a",
+      "types": {
+        "gateway_tcp": 64
+      },
+      "counts": {
+        "armed": 1,
+        "clicked": 2,
+        "commit": 2,
+        "confirmed": 2,
+        "pending": 4,
+        "prepared": 2,
+        "receipt_path": 4,
+        "relay": 4,
+        "sender_status": 2,
+        "shown": 2,
+        "stored": 2,
+        "submit": 2,
+        "warmup": 1
+      },
+      "step_outcome": "success",
+      "display_ms": [
+        2607,
+        2798
+      ],
+      "gateway_ms": [
+        1740,
+        476
+      ],
+      "matched_ids": 2,
+      "mailbox_events": 2,
+      "receipt_ms": [
+        30935,
+        3430
+      ],
+      "diagnostic_ack": [],
+      "protocol": [
+        [
+          "WEBSOCKET",
+          "WEBSOCKET"
+        ]
+      ],
+      "reopened_both": true,
+      "assignment": {
+        "cold": false,
+        "count": 2,
+        "gateway_chain": "direct_leaf",
+        "numeric_diagnostic": false,
+        "phrase_pilot": false,
+        "portal_probe_diagnostic": false,
+        "profile": "Severe",
+        "role": 0,
+        "rotation": 0,
+        "seed": 32001,
+        "speech_review": false,
+        "wifi_only": false
+      },
+      "gateway_setup_counts_both_clients": {},
+      "peak_offered_one_second": {
+        "down": {
+          "bytes": 905,
+          "packets": 6
+        },
+        "up": {
+          "bytes": 894,
+          "packets": 4
+        }
+      },
+      "ip": {
+        "up": {
+          "service_ns": 3555000000,
+          "bytes": {
+            "delivered": 3004,
+            "random": 551
+          },
+          "packets": 32
+        },
+        "down": {
+          "service_ns": 4157000000,
+          "bytes": {
+            "delivered": 2814,
+            "random": 1273,
+            "cancelled": 70
+          },
+          "packets": 32
+        }
+      },
+      "job": 161602361046
+    },
+    {
+      "run": 52255051708,
+      "artifact_id": 18034618620,
+      "digest": "sha256:80d7e3a72ed13f9ab67286f82d2ecde475bd3de02fead8fd04267d41619a4201",
+      "sha": "f19f9c7e6af3e6d736842c7d511332cd17613b8a",
+      "types": {
+        "gateway_tcp": 61
+      },
+      "counts": {
+        "armed": 1,
+        "clicked": 2,
+        "commit": 2,
+        "confirmed": 2,
+        "pending": 4,
+        "prepared": 2,
+        "receipt_path": 4,
+        "relay": 4,
+        "sender_status": 2,
+        "shown": 2,
+        "stored": 2,
+        "submit": 2,
+        "warmup": 1
+      },
+      "step_outcome": "success",
+      "display_ms": [
+        7201,
+        13827
+      ],
+      "gateway_ms": [
+        6340,
+        483
+      ],
+      "matched_ids": 2,
+      "mailbox_events": 2,
+      "receipt_ms": [
+        14207,
+        20347
+      ],
+      "diagnostic_ack": [],
+      "protocol": [
+        [
+          "WEBSOCKET",
+          "WEBSOCKET"
+        ]
+      ],
+      "reopened_both": true,
+      "assignment": {
+        "cold": false,
+        "count": 2,
+        "gateway_chain": "direct_leaf",
+        "numeric_diagnostic": false,
+        "phrase_pilot": false,
+        "portal_probe_diagnostic": false,
+        "profile": "Extreme",
+        "role": 0,
+        "rotation": 0,
+        "seed": 32001,
+        "speech_review": false,
+        "wifi_only": false
+      },
+      "gateway_setup_counts_both_clients": {},
+      "peak_offered_one_second": {
+        "down": {
+          "bytes": 940,
+          "packets": 4
+        },
+        "up": {
+          "bytes": 616,
+          "packets": 4
+        }
+      },
+      "ip": {
+        "up": {
+          "service_ns": 14712000000,
+          "bytes": {
+            "random": 873,
+            "delivered": 2805
+          },
+          "packets": 31
+        },
+        "down": {
+          "service_ns": 16117170883,
+          "bytes": {
+            "random": 1129,
+            "delivered": 2820,
+            "cancelled": 110
+          },
+          "packets": 30
+        }
+      },
+      "job": 161602361113
+    },
+    {
+      "run": 52255051708,
+      "artifact_id": 18036248896,
+      "digest": "sha256:aa25bdef57f2f75dfd8202b1fca86720efe9d09ffc7cfdafa5b48b3de3bf13a9",
+      "sha": "f19f9c7e6af3e6d736842c7d511332cd17613b8a",
+      "types": {
+        "gateway_tcp": 165
+      },
+      "counts": {
+        "abort_receipt": 2,
+        "armed": 1,
+        "clicked": 2,
+        "commit": 1,
+        "prepared": 2,
+        "relay": 4,
+        "sender_status": 2,
+        "shown": 1,
+        "stored": 2,
+        "submit": 2,
+        "warmup": 1
+      },
+      "step_outcome": "failure",
+      "display_ms": [
+        348863
+      ],
+      "gateway_ms": [
+        347961,
+        413
+      ],
+      "matched_ids": 1,
+      "mailbox_events": 2,
+      "receipt_ms": [],
+      "diagnostic_ack": [
+        null,
+        null
+      ],
+      "protocol": [
+        [
+          "WEBSOCKET",
+          "WEBSOCKET"
+        ]
+      ],
+      "reopened_both": false,
+      "assignment": {
+        "cold": false,
+        "count": 2,
+        "gateway_chain": "direct_leaf",
+        "numeric_diagnostic": false,
+        "phrase_pilot": false,
+        "portal_probe_diagnostic": false,
+        "profile": "Experimental",
+        "role": 0,
+        "rotation": 0,
+        "seed": 32001,
+        "speech_review": false,
+        "wifi_only": false
+      },
+      "gateway_setup_counts_both_clients": {
+        "relay_wake": 1,
+        "relay_read_end": 1,
+        "relay_end": 1,
+        "accepted": 4,
+        "failed": 4
+      },
+      "peak_offered_one_second": {
+        "down": {
+          "bytes": 300,
+          "packets": 3
+        },
+        "up": {
+          "bytes": 576,
+          "packets": 2
+        }
+      },
+      "ip": {
+        "up": {
+          "service_ns": 849750000000,
+          "bytes": {
+            "delivered": 3299,
+            "random": 100
+          },
+          "packets": 29
+        },
+        "down": {
+          "service_ns": 946191603638,
+          "bytes": {
+            "delivered": 3486,
+            "random": 209,
+            "cancelled": 4034,
+            "overflow": 3902
+          },
+          "packets": 136
+        }
+      },
+      "job": 161602361071
+    }
+  ]
+}

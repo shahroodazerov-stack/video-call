@@ -6,6 +6,15 @@ plugins {
 
 android {
     namespace = "com.aether.core.network"
+    val quinnDir = providers.gradleProperty("aether.h3NativeDir").orNull
+    buildFeatures.buildConfig = true
+    defaultConfig.buildConfigField("boolean", "QUINN_RELAY", (quinnDir != null).toString())
+    val nativeWs = quinnDir != null && providers.gradleProperty("aether.nativeWs").orNull == "true"
+    val adaptive = nativeWs && providers.gradleProperty("aether.adaptiveTls").orNull == "true"
+    // Explicitly packaged transport only. Trust roots and endpoints still belong to the app variant.
+    defaultConfig.buildConfigField("boolean", "ADAPTIVE_TLS", adaptive.toString())
+    defaultConfig.buildConfigField("boolean", "NATIVE_WS", nativeWs.toString())
+    if (quinnDir != null) sourceSets.getByName("main").jniLibs.srcDir(quinnDir)
 }
 
 dependencies {

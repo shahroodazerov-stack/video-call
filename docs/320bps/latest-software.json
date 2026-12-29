@@ -1,0 +1,3412 @@
+{
+  "adaptive-backlog0": {
+    "boundary": "matched",
+    "id": "52360116652-1-backlog-0",
+    "ip": {
+      "down": {
+        "bytes": {
+          "blackout": 19008,
+          "delivered": 5041,
+          "random": 1877
+        },
+        "packets": 73,
+        "service_ns": 324631367942
+      },
+      "up": {
+        "bytes": {
+          "blackout": 13649,
+          "delivered": 6240,
+          "random": 1832
+        },
+        "packets": 66,
+        "service_ns": 401583982810
+      }
+    },
+    "media": null,
+    "ordinary_count": 0,
+    "ordinary_ms": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "reopen": null,
+    "setup_ms": [
+      [
+        "full",
+        154449
+      ],
+      [
+        "p384",
+        154449
+      ],
+      [
+        "direct_tls",
+        208807
+      ],
+      [
+        "relay_idle",
+        851912
+      ],
+      [
+        "relay_end",
+        851912
+      ],
+      [
+        "full",
+        931744
+      ],
+      [
+        "p384",
+        931744
+      ],
+      [
+        "direct_tls",
+        931744
+      ],
+      [
+        "relay_idle",
+        1381745
+      ],
+      [
+        "relay_end",
+        1381745
+      ],
+      [
+        "full",
+        1529753
+      ],
+      [
+        "p384",
+        1529753
+      ],
+      [
+        "direct_tls",
+        1529753
+      ]
+    ],
+    "sha": "0c0ab3217314a67d04627277ce93676b19d2f4d3",
+    "sha256": "a663f2b3286f843a184748e019479124f67038d0d9a26111ec027d3025d4ea0b",
+    "source": "github-actions-artifact-18081381853.zip",
+    "status": "incomplete",
+    "urgent_ms": 394288
+  },
+  "bursts-backlog0": {
+    "boundary": "matched",
+    "id": "52348713908-1-backlog-0",
+    "ip": {
+      "down": {
+        "bytes": {
+          "blackout": 26162,
+          "delivered": 10315,
+          "random": 5025
+        },
+        "packets": 209,
+        "service_ns": 463859844301
+      },
+      "up": {
+        "bytes": {
+          "blackout": 23314,
+          "delivered": 15051,
+          "random": 4492
+        },
+        "packets": 450,
+        "service_ns": 575590462420
+      }
+    },
+    "media": true,
+    "ordinary_count": 0,
+    "ordinary_ms": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "reopen": true,
+    "setup_ms": [
+      [
+        "full",
+        100741
+      ],
+      [
+        "p384",
+        100741
+      ],
+      [
+        "direct_tls",
+        157065
+      ],
+      [
+        "relay_idle",
+        607066
+      ],
+      [
+        "relay_end",
+        607066
+      ],
+      [
+        "full",
+        1234312
+      ],
+      [
+        "p384",
+        1234312
+      ],
+      [
+        "direct_tls",
+        1234312
+      ]
+    ],
+    "sha": "0d5dac48fb82abad6972432b45556860de2af319",
+    "sha256": "411e9dda8d9cdeaba519ad4a7c1bc61a9f7e8b69a4db966857e9147d27147794",
+    "source": "github-actions-artifact-18077836022.zip",
+    "status": "failed",
+    "urgent_ms": null
+  },
+  "defer-backlog0": {
+    "boundary": "matched",
+    "id": "52349531329-1-backlog-0",
+    "ip": {
+      "down": {
+        "bytes": {
+          "blackout": 23517,
+          "delivered": 7894,
+          "random": 1939
+        },
+        "packets": 93,
+        "service_ns": 392220886263
+      },
+      "up": {
+        "bytes": {
+          "blackout": 7613,
+          "delivered": 7597,
+          "random": 2830
+        },
+        "packets": 82,
+        "service_ns": 347593723233
+      }
+    },
+    "media": null,
+    "ordinary_count": 0,
+    "ordinary_ms": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "reopen": null,
+    "setup_ms": [
+      [
+        "full",
+        152139
+      ],
+      [
+        "p384",
+        152139
+      ],
+      [
+        "direct_tls",
+        162965
+      ],
+      [
+        "full",
+        754101
+      ],
+      [
+        "p384",
+        754101
+      ],
+      [
+        "direct_tls",
+        764926
+      ],
+      [
+        "relay_idle",
+        848672
+      ],
+      [
+        "relay_end",
+        848672
+      ],
+      [
+        "relay_idle",
+        1214928
+      ],
+      [
+        "relay_end",
+        1214928
+      ],
+      [
+        "full",
+        1580076
+      ],
+      [
+        "p384",
+        1580076
+      ],
+      [
+        "direct_tls",
+        1580076
+      ]
+    ],
+    "sha": "8a96bc6314dd039ec040c9276b4813bfbb3f5e78",
+    "sha256": "9a38c875c5cdf5cf24e495449df5e82d89c41812277f7d4544463c5f3a617ab7",
+    "source": "github-actions-artifact-18078765098.zip",
+    "status": "incomplete",
+    "urgent_ms": 398901
+  },
+  "duration-backlog0": {
+    "boundary": "matched",
+    "id": "52343728468-1-backlog-0",
+    "ip": {
+      "down": {
+        "bytes": {
+          "blackout": 9975,
+          "cancelled": 618,
+          "delivered": 4175,
+          "random": 607
+        },
+        "packets": 71,
+        "service_ns": 154742012360
+      },
+      "up": {
+        "bytes": {
+          "blackout": 7089833,
+          "cancelled": 427,
+          "delivered": 6265,
+          "random": 2544
+        },
+        "packets": 15144,
+        "service_ns": 277288865545
+      }
+    },
+    "media": true,
+    "ordinary_count": 20,
+    "ordinary_ms": [
+      434531,
+      434531,
+      434531,
+      434531,
+      434531,
+      434531,
+      434531,
+      434531,
+      434531,
+      434531,
+      434531,
+      434531,
+      434531,
+      434531,
+      434531,
+      434531,
+      434531,
+      434531,
+      434531,
+      434531
+    ],
+    "reopen": true,
+    "setup_ms": [
+      [
+        "full",
+        156260
+      ],
+      [
+        "p384",
+        156260
+      ],
+      [
+        "direct_tls",
+        156260
+      ]
+    ],
+    "sha": "5d26f3e8df8bb92b575ade35afdb9ad2915618f6",
+    "sha256": "719651b3c86fa4e6c26a989406eaa938b8d9a776f517c3756b22b3b7b701e4fa",
+    "source": "github-actions-artifact-18073682316.zip",
+    "status": "failed",
+    "urgent_ms": 434531
+  },
+  "duration-cold0": {
+    "boundary": "matched",
+    "counts": {
+      "abort_receipt": 2,
+      "armed": 1,
+      "clicked": 2,
+      "commit": 1,
+      "prepared": 2,
+      "relay": 4,
+      "sender_status": 2,
+      "shown": 1,
+      "stored": 2,
+      "submit": 2
+    },
+    "display_ms": [
+      972179
+    ],
+    "id": "52343728468-1-cold-0",
+    "ip": {
+      "down": {
+        "bytes": {
+          "blackout": 20678,
+          "delivered": 10061,
+          "random": 3058
+        },
+        "packets": 141,
+        "service_ns": 382525441054
+      },
+      "up": {
+        "bytes": {
+          "blackout": 6819872,
+          "delivered": 11014,
+          "random": 2466
+        },
+        "packets": 16289,
+        "service_ns": 437413325406
+      }
+    },
+    "peak": {
+      "down": {
+        "bytes": 1151,
+        "packets": 4
+      },
+      "up": {
+        "bytes": 139104,
+        "packets": 252
+      }
+    },
+    "protocol": null,
+    "receipt_observed_ms": [],
+    "reopen": null,
+    "score": null,
+    "setup_ms": [
+      [
+        "full",
+        6501
+      ],
+      [
+        "p384",
+        6501
+      ],
+      [
+        "direct_tls",
+        6527
+      ],
+      [
+        "full",
+        148298
+      ],
+      [
+        "p384",
+        148298
+      ],
+      [
+        "direct_tls",
+        159123
+      ],
+      [
+        "relay_end",
+        735442
+      ],
+      [
+        "full",
+        821885
+      ],
+      [
+        "p384",
+        821885
+      ],
+      [
+        "direct_tls",
+        821885
+      ]
+    ],
+    "sha": "5d26f3e8df8bb92b575ade35afdb9ad2915618f6",
+    "sha256": "4ab89d61a92095f4418970c60dcd53ce818c066cd81e06df2406e73a29d590cc",
+    "shown_ms": [
+      984441
+    ],
+    "source": "github-actions-artifact-18074221579.zip",
+    "status": "failure",
+    "submitted_ms": [
+      12262,
+      985069
+    ],
+    "unscored_abort_receipt_ms": [
+      1048427,
+      null
+    ]
+  },
+  "duration-cold4": {
+    "boundary": "matched",
+    "counts": {
+      "armed": 1,
+      "clicked": 2,
+      "commit": 2,
+      "confirmed": 2,
+      "pending": 4,
+      "prepared": 2,
+      "receipt_path": 4,
+      "relay": 4,
+      "sender_status": 2,
+      "shown": 2,
+      "stored": 2,
+      "submit": 2
+    },
+    "display_ms": [
+      316811,
+      311858
+    ],
+    "failures": [],
+    "id": "52343728468-1-cold-4",
+    "ip": {
+      "down": {
+        "bytes": {
+          "blackout": 5466,
+          "cancelled": 208,
+          "delivered": 6550,
+          "random": 1447
+        },
+        "packets": 62,
+        "service_ns": 232604427705
+      },
+      "up": {
+        "bytes": {
+          "blackout": 2517,
+          "cancelled": 552,
+          "delivered": 3353,
+          "random": 1303
+        },
+        "packets": 46,
+        "service_ns": 150744040668
+      }
+    },
+    "peak": {
+      "down": {
+        "bytes": 1152,
+        "packets": 4
+      },
+      "up": {
+        "bytes": 960,
+        "packets": 3
+      }
+    },
+    "protocol": null,
+    "receipt_observed_ms": [
+      640534,
+      681504
+    ],
+    "receipts": {
+      "max_ms": 629167,
+      "n": 2,
+      "p50_ms": 353001,
+      "p95_ms": 629167
+    },
+    "reopen": true,
+    "score": "diagnostic",
+    "setup_ms": [
+      [
+        "full",
+        5872
+      ],
+      [
+        "p384",
+        5872
+      ],
+      [
+        "direct_tls",
+        5960
+      ],
+      [
+        "full",
+        137122
+      ],
+      [
+        "p384",
+        137122
+      ],
+      [
+        "direct_tls",
+        220057
+      ]
+    ],
+    "sha": "5d26f3e8df8bb92b575ade35afdb9ad2915618f6",
+    "sha256": "ddd788a70772f1ef90d23846049afa5bcbf076aae8e2a7ba3937e3bdaee0a34e",
+    "shown_ms": [
+      328178,
+      640361
+    ],
+    "source": "github-actions-artifact-18073910852.zip",
+    "status": "success",
+    "submitted_ms": [
+      11367,
+      328503
+    ],
+    "unscored_abort_receipt_ms": []
+  },
+  "four-warm0": {
+    "boundary": "matched",
+    "counts": {
+      "armed": 1,
+      "clicked": 32,
+      "commit": 32,
+      "confirmed": 32,
+      "pending": 64,
+      "prepared": 32,
+      "receipt_path": 64,
+      "relay": 64,
+      "sender_status": 32,
+      "shown": 32,
+      "stored": 32,
+      "submit": 32,
+      "warmup": 1
+    },
+    "display_ms": [
+      39019,
+      36973,
+      21332,
+      121910,
+      115885,
+      186327,
+      115376,
+      343388,
+      25015,
+      137777,
+      24117,
+      124744,
+      61725,
+      68850,
+      44193,
+      89120,
+      28461,
+      161234,
+      80669,
+      63023,
+      121807,
+      285732,
+      46138,
+      107270,
+      88916,
+      160572,
+      26940,
+      125599,
+      100235,
+      178748,
+      47868,
+      152424
+    ],
+    "failures": [
+      {
+        "reason": "text p95"
+      }
+    ],
+    "id": "52357689894-1-warm-0",
+    "ip": {
+      "down": {
+        "bytes": {
+          "blackout": 54364,
+          "cancelled": 138,
+          "delivered": 53274,
+          "random": 20441
+        },
+        "packets": 1344,
+        "service_ns": 2161556507159
+      },
+      "up": {
+        "bytes": {
+          "blackout": 37241,
+          "cancelled": 58,
+          "delivered": 52818,
+          "random": 16584
+        },
+        "packets": 1271,
+        "service_ns": 1919431443564
+      }
+    },
+    "p95_ms": {
+      "checkin": 178748,
+      "text": 285732
+    },
+    "peak": {
+      "down": {
+        "bytes": 984,
+        "packets": 9
+      },
+      "up": {
+        "bytes": 941,
+        "packets": 9
+      }
+    },
+    "protocol": "h3",
+    "receipt_observed_ms": [
+      99830,
+      137535,
+      225796,
+      327336,
+      512809,
+      765708,
+      1055278,
+      1179342,
+      1304901,
+      1403653,
+      1533881,
+      1659703,
+      1715833,
+      1837885,
+      1897655,
+      2011520,
+      2023906,
+      2357542,
+      2363062,
+      2428396,
+      2862085,
+      2912074,
+      3036853,
+      3268117,
+      3384871,
+      3511031,
+      3504356,
+      3764156,
+      3744902,
+      4038271,
+      4116839,
+      4235509
+    ],
+    "receipts": {
+      "max_ms": 427085,
+      "n": 32,
+      "p50_ms": 161901,
+      "p95_ms": 409482
+    },
+    "reopen": true,
+    "score": "failed",
+    "setup_ms": [],
+    "sha": "88d989e1c989fe6028d55f7a278fd74868431aa4",
+    "sha256": "921ebee24f9e62ce33e1dea1ce96ed37bec7ac3f4bab7accb95994ff555df374",
+    "shown_ms": [
+      42019,
+      99973,
+      159332,
+      319910,
+      450885,
+      641327,
+      765376,
+      1113388,
+      1168015,
+      1340777,
+      1422117,
+      1582744,
+      1656726,
+      1783850,
+      1834193,
+      1939120,
+      2011461,
+      2204234,
+      2318669,
+      2421023,
+      2556807,
+      2900732,
+      2976138,
+      3097271,
+      3211916,
+      3403572,
+      3464941,
+      3623599,
+      3735235,
+      3933748,
+      3997868,
+      4162424
+    ],
+    "source": "github-actions-artifact-18083480474.zip",
+    "status": "failure",
+    "submitted_ms": [
+      3000,
+      63000,
+      138000,
+      198000,
+      335000,
+      455000,
+      650000,
+      770000,
+      1143000,
+      1203000,
+      1398000,
+      1458000,
+      1595001,
+      1715000,
+      1790000,
+      1850000,
+      1983000,
+      2043000,
+      2238000,
+      2358000,
+      2435000,
+      2615000,
+      2930000,
+      2990001,
+      3123000,
+      3243000,
+      3438001,
+      3498000,
+      3635000,
+      3755000,
+      3950000,
+      4010000
+    ],
+    "unscored_abort_receipt_ms": []
+  },
+  "four-warm4": {
+    "boundary": "matched",
+    "counts": {
+      "abort_receipt": 21,
+      "armed": 1,
+      "clicked": 21,
+      "commit": 20,
+      "prepared": 21,
+      "relay": 42,
+      "sender_status": 21,
+      "shown": 20,
+      "stored": 21,
+      "submit": 21,
+      "warmup": 1
+    },
+    "display_ms": [
+      36201,
+      91134,
+      78666,
+      85623,
+      57101,
+      57194,
+      43890,
+      103088,
+      159217,
+      74684,
+      65255,
+      69652,
+      104270,
+      116354,
+      113657,
+      141542,
+      76878,
+      88672,
+      188880,
+      257814
+    ],
+    "id": "52357689894-1-warm-4",
+    "ip": {
+      "down": {
+        "bytes": {
+          "blackout": 42346,
+          "cancelled": 1681,
+          "delivered": 37289,
+          "random": 15463
+        },
+        "packets": 956,
+        "service_ns": 1588403940960
+      },
+      "up": {
+        "bytes": {
+          "blackout": 30943,
+          "delivered": 37283,
+          "random": 14584
+        },
+        "packets": 923,
+        "service_ns": 1503187393782
+      }
+    },
+    "p95_ms": {
+      "checkin": "infinite",
+      "text": "infinite"
+    },
+    "peak": {
+      "down": {
+        "bytes": 945,
+        "packets": 9
+      },
+      "up": {
+        "bytes": 969,
+        "packets": 9
+      }
+    },
+    "protocol": "h3",
+    "receipt_observed_ms": [],
+    "reopen": null,
+    "score": null,
+    "setup_ms": [],
+    "sha": "88d989e1c989fe6028d55f7a278fd74868431aa4",
+    "sha256": "f21771f81e4a57f27b4275572f9a6245e03e8fd36ce47fe86459e3166dc08ce8",
+    "shown_ms": [
+      39201,
+      154134,
+      276666,
+      403623,
+      512101,
+      572194,
+      633890,
+      753088,
+      942217,
+      1037684,
+      1163255,
+      1287652,
+      1399270,
+      1531354,
+      1663657,
+      1811542,
+      1939878,
+      2071672,
+      2306880,
+      2615814
+    ],
+    "source": "github-actions-artifact-18081181893.zip",
+    "status": "failure",
+    "submitted_ms": [
+      3000,
+      63000,
+      198000,
+      318000,
+      455000,
+      515000,
+      590000,
+      650000,
+      783000,
+      963000,
+      1098000,
+      1218000,
+      1295000,
+      1415000,
+      1550000,
+      1670000,
+      1863000,
+      1983000,
+      2118000,
+      2358000,
+      2675000
+    ],
+    "unscored_abort_receipt_ms": [
+      89433,
+      141627,
+      120894,
+      124496,
+      63957,
+      68447,
+      162278,
+      114662,
+      253562,
+      137589,
+      188813,
+      131286,
+      111001,
+      126304,
+      226977,
+      233830,
+      211336,
+      263425,
+      199034,
+      305190,
+      null
+    ]
+  },
+  "h3-warm0": {
+    "boundary": "matched",
+    "counts": {
+      "armed": 1,
+      "clicked": 32,
+      "commit": 32,
+      "confirmed": 32,
+      "pending": 64,
+      "prepared": 32,
+      "receipt_path": 64,
+      "relay": 64,
+      "sender_status": 32,
+      "shown": 32,
+      "stored": 32,
+      "submit": 32,
+      "warmup": 1
+    },
+    "display_ms": [
+      39234,
+      35231,
+      21709,
+      132315,
+      57347,
+      107563,
+      40120,
+      44296,
+      42347,
+      75714,
+      71564,
+      78625,
+      63217,
+      65150,
+      109905,
+      91362,
+      92556,
+      78613,
+      22369,
+      87548,
+      182224,
+      178590,
+      41207,
+      173270,
+      97162,
+      156371,
+      124312,
+      126137,
+      58330,
+      125974,
+      54300,
+      167161
+    ],
+    "failures": [
+      {
+        "reason": "checkin p95"
+      }
+    ],
+    "id": "52340616131-1-warm-0",
+    "ip": {
+      "down": {
+        "bytes": {
+          "blackout": 36714,
+          "cancelled": 138,
+          "delivered": 47501,
+          "random": 17293
+        },
+        "packets": 1059,
+        "service_ns": 1799510235699
+      },
+      "up": {
+        "bytes": {
+          "blackout": 32006,
+          "cancelled": 63,
+          "delivered": 46389,
+          "random": 15793
+        },
+        "packets": 1022,
+        "service_ns": 1721047961262
+      }
+    },
+    "p95_ms": {
+      "checkin": 182224,
+      "text": 173270
+    },
+    "peak": {
+      "down": {
+        "bytes": 976,
+        "packets": 9
+      },
+      "up": {
+        "bytes": 914,
+        "packets": 10
+      }
+    },
+    "protocol": "h3",
+    "receipt_observed_ms": [
+      97012,
+      138655,
+      267567,
+      497687,
+      453151,
+      705044,
+      579129,
+      942201,
+      758752,
+      1177858,
+      940591,
+      1419199,
+      1226125,
+      1535058,
+      1463625,
+      1711577,
+      1717585,
+      1817264,
+      1952465,
+      2007355,
+      2317729,
+      2442045,
+      2614800,
+      2799626,
+      2964235,
+      3142028,
+      3224351,
+      3815253,
+      3513217,
+      3874235,
+      3764005,
+      3976664
+    ],
+    "receipts": {
+      "max_ms": 617508,
+      "n": 32,
+      "p50_ms": 178217,
+      "p95_ms": 454858
+    },
+    "reopen": true,
+    "score": "failed",
+    "setup_ms": [],
+    "sha": "e9f52d1f21833d64d07084a106aab65806c418f8",
+    "sha256": "c71c4e13f49a9d2f97b1e6ebe8d3b1b2313f29765ca9394b4abed65c28739c7e",
+    "shown_ms": [
+      42234,
+      98231,
+      159709,
+      330315,
+      392347,
+      502563,
+      570120,
+      634296,
+      705347,
+      798714,
+      929564,
+      1056625,
+      1178217,
+      1300150,
+      1419905,
+      1521362,
+      1655556,
+      1761613,
+      1840369,
+      1965549,
+      2197224,
+      2433590,
+      2491207,
+      2683270,
+      2800163,
+      2979371,
+      3142312,
+      3324137,
+      3393330,
+      3580974,
+      3644300,
+      3817161
+    ],
+    "source": "github-actions-artifact-18074617775.zip",
+    "status": "failure",
+    "submitted_ms": [
+      3000,
+      63000,
+      138000,
+      198000,
+      335000,
+      395000,
+      530000,
+      590000,
+      663000,
+      723000,
+      858000,
+      978000,
+      1115000,
+      1235000,
+      1310000,
+      1430000,
+      1563000,
+      1683000,
+      1818000,
+      1878001,
+      2015000,
+      2255000,
+      2450000,
+      2510000,
+      2703001,
+      2823000,
+      3018000,
+      3198000,
+      3335000,
+      3455000,
+      3590000,
+      3650000
+    ],
+    "unscored_abort_receipt_ms": []
+  },
+  "h3-warm4": {
+    "boundary": "matched",
+    "counts": {
+      "abort_receipt": 4,
+      "armed": 1,
+      "clicked": 4,
+      "commit": 3,
+      "prepared": 4,
+      "relay": 8,
+      "sender_status": 4,
+      "shown": 3,
+      "stored": 4,
+      "submit": 4,
+      "warmup": 1
+    },
+    "display_ms": [
+      39127,
+      142976,
+      500834
+    ],
+    "id": "52340616131-1-warm-4",
+    "ip": {
+      "down": {
+        "bytes": {
+          "blackout": 22352,
+          "cancelled": 488,
+          "delivered": 11857,
+          "random": 4748
+        },
+        "packets": 245,
+        "service_ns": 538175006417
+      },
+      "up": {
+        "bytes": {
+          "blackout": 5343,
+          "delivered": 11072,
+          "random": 3455
+        },
+        "packets": 180,
+        "service_ns": 394107025370
+      }
+    },
+    "p95_ms": {
+      "checkin": "infinite",
+      "text": "infinite"
+    },
+    "peak": {
+      "down": {
+        "bytes": 1327,
+        "packets": 9
+      },
+      "up": {
+        "bytes": 1683,
+        "packets": 15
+      }
+    },
+    "protocol": "h3",
+    "receipt_observed_ms": [],
+    "reopen": null,
+    "score": null,
+    "setup_ms": [
+      [
+        "p384",
+        514741
+      ],
+      [
+        "ws",
+        581266
+      ],
+      [
+        "relay_end",
+        583330
+      ],
+      [
+        "relay_idle",
+        1077382
+      ],
+      [
+        "relay_end",
+        1077382
+      ],
+      [
+        "resumed",
+        1212418
+      ],
+      [
+        "p384",
+        1212418
+      ],
+      [
+        "ws",
+        1242552
+      ]
+    ],
+    "sha": "e9f52d1f21833d64d07084a106aab65806c418f8",
+    "sha256": "5f055c4ed661216bb07529ad8feb2d9313ebe436519b3fb448a0a4f93f5ec101",
+    "shown_ms": [
+      42127,
+      205976,
+      758834
+    ],
+    "source": "github-actions-artifact-18071599421.zip",
+    "status": "failure",
+    "submitted_ms": [
+      3000,
+      63000,
+      258000,
+      798000
+    ],
+    "unscored_abort_receipt_ms": [
+      202293,
+      557493,
+      null,
+      null
+    ]
+  },
+  "h3quiet-warm0": {
+    "boundary": "matched",
+    "counts": {
+      "armed": 1,
+      "clicked": 32,
+      "commit": 32,
+      "confirmed": 32,
+      "pending": 64,
+      "prepared": 32,
+      "receipt_path": 64,
+      "relay": 64,
+      "sender_status": 32,
+      "shown": 32,
+      "stored": 32,
+      "submit": 32,
+      "warmup": 1
+    },
+    "display_ms": [
+      39345,
+      35423,
+      21845,
+      87349,
+      64326,
+      111340,
+      105679,
+      91503,
+      36230,
+      86158,
+      21813,
+      183839,
+      300511,
+      59985,
+      105911,
+      93309,
+      76946,
+      95690,
+      198843,
+      188952,
+      61242,
+      180422,
+      40685,
+      91767,
+      38496,
+      199744,
+      26344,
+      85302,
+      120768,
+      56336,
+      160856,
+      102241
+    ],
+    "failures": [
+      {
+        "reason": "checkin p95"
+      }
+    ],
+    "id": "52356215786-1-warm-0",
+    "ip": {
+      "down": {
+        "bytes": {
+          "blackout": 46266,
+          "cancelled": 196,
+          "delivered": 52210,
+          "random": 19107
+        },
+        "packets": 1162,
+        "service_ns": 2093392845811
+      },
+      "up": {
+        "bytes": {
+          "blackout": 38007,
+          "delivered": 50771,
+          "random": 21920
+        },
+        "packets": 1153,
+        "service_ns": 2035206695273
+      }
+    },
+    "p95_ms": {
+      "checkin": 188952,
+      "text": 199744
+    },
+    "peak": {
+      "down": {
+        "bytes": 974,
+        "packets": 7
+      },
+      "up": {
+        "bytes": 933,
+        "packets": 10
+      }
+    },
+    "protocol": "h3",
+    "receipt_observed_ms": [
+      97819,
+      139574,
+      266374,
+      497083,
+      457418,
+      695144,
+      764974,
+      878761,
+      937737,
+      1095389,
+      1232313,
+      1289044,
+      1605648,
+      1835887,
+      1893688,
+      2238822,
+      2070628,
+      2802218,
+      2607439,
+      3136689,
+      2781854,
+      3378818,
+      3090839,
+      3579780,
+      3395420,
+      3694402,
+      3569408,
+      3874955,
+      3865830,
+      4183714,
+      4175515,
+      4527885
+    ],
+    "receipts": {
+      "max_ms": 699403,
+      "n": 32,
+      "p50_ms": 192501,
+      "p95_ms": 658689
+    },
+    "reopen": true,
+    "score": "failed",
+    "setup_ms": [],
+    "sha": "0b3ead4429a36f4be624858883655e10e8bb9534",
+    "sha256": "85d12a398e26dd433afe85d0f0ea2699a629618551ffdfdb9516ba2f308acca7",
+    "shown_ms": [
+      42345,
+      98423,
+      159845,
+      285349,
+      399326,
+      566340,
+      695679,
+      801503,
+      879230,
+      989158,
+      1059813,
+      1281840,
+      1595511,
+      1714985,
+      1835911,
+      1943309,
+      2059946,
+      2198691,
+      2436843,
+      2666952,
+      2736242,
+      2975423,
+      3030685,
+      3141768,
+      3221496,
+      3442744,
+      3524344,
+      3643302,
+      3815768,
+      3931336,
+      4110856,
+      4232241
+    ],
+    "source": "github-actions-artifact-18082970464.zip",
+    "status": "failure",
+    "submitted_ms": [
+      3000,
+      63000,
+      138000,
+      198000,
+      335000,
+      455000,
+      590000,
+      710000,
+      843000,
+      903000,
+      1038000,
+      1098001,
+      1295000,
+      1655000,
+      1730000,
+      1850000,
+      1983000,
+      2103001,
+      2238000,
+      2478000,
+      2675000,
+      2795001,
+      2990000,
+      3050001,
+      3183000,
+      3243000,
+      3498000,
+      3558000,
+      3695000,
+      3875000,
+      3950000,
+      4130000
+    ],
+    "unscored_abort_receipt_ms": []
+  },
+  "h3quiet-warm4": {
+    "boundary": "matched",
+    "counts": {
+      "abort_receipt": 5,
+      "armed": 1,
+      "clicked": 5,
+      "commit": 4,
+      "prepared": 5,
+      "relay": 10,
+      "sender_status": 5,
+      "shown": 4,
+      "stored": 5,
+      "submit": 5,
+      "warmup": 1
+    },
+    "display_ms": [
+      36160,
+      36324,
+      74843,
+      87198
+    ],
+    "id": "52356215786-1-warm-4",
+    "ip": {
+      "down": {
+        "bytes": {
+          "blackout": 15784,
+          "delivered": 8082,
+          "random": 3909
+        },
+        "packets": 215,
+        "service_ns": 410463971314
+      },
+      "up": {
+        "bytes": {
+          "blackout": 6954,
+          "delivered": 9326,
+          "random": 3258
+        },
+        "packets": 200,
+        "service_ns": 356011382084
+      }
+    },
+    "p95_ms": {
+      "checkin": "infinite",
+      "text": "infinite"
+    },
+    "peak": {
+      "down": {
+        "bytes": 954,
+        "packets": 9
+      },
+      "up": {
+        "bytes": 784,
+        "packets": 13
+      }
+    },
+    "protocol": "h3",
+    "receipt_observed_ms": [],
+    "reopen": null,
+    "score": null,
+    "setup_ms": [
+      [
+        "relay_end",
+        883204
+      ]
+    ],
+    "sha": "0b3ead4429a36f4be624858883655e10e8bb9534",
+    "sha256": "754378c7c01e8841fbece17bf10533a6a44c88037e8b8009c02d71c35f0cc61e",
+    "shown_ms": [
+      39160,
+      99324,
+      212843,
+      345198
+    ],
+    "source": "github-actions-artifact-18078550772.zip",
+    "status": "failure",
+    "submitted_ms": [
+      3000,
+      63000,
+      138000,
+      258000,
+      395000
+    ],
+    "unscored_abort_receipt_ms": [
+      95518,
+      82312,
+      null,
+      null,
+      null
+    ]
+  },
+  "isolate-backlog0": {
+    "boundary": "matched",
+    "id": "52352607510-1-backlog-0",
+    "ip": {
+      "down": {
+        "bytes": {
+          "blackout": 25267,
+          "delivered": 11482,
+          "random": 5809
+        },
+        "packets": 186,
+        "service_ns": 515314246108
+      },
+      "up": {
+        "bytes": {
+          "blackout": 12729,
+          "delivered": 12378,
+          "random": 3408
+        },
+        "packets": 279,
+        "service_ns": 460083075132
+      }
+    },
+    "media": true,
+    "ordinary_count": 0,
+    "ordinary_ms": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "reopen": true,
+    "setup_ms": [
+      [
+        "full",
+        101236
+      ],
+      [
+        "p384",
+        101236
+      ],
+      [
+        "direct_tls",
+        156630
+      ],
+      [
+        "relay_idle",
+        606632
+      ],
+      [
+        "relay_end",
+        606632
+      ],
+      [
+        "full",
+        1716382
+      ],
+      [
+        "p384",
+        1716382
+      ],
+      [
+        "direct_tls",
+        1716382
+      ]
+    ],
+    "sha": "f01d57df6f5c2fa5897eedc361c501e4318cb755",
+    "sha256": "ee2dc2970e816d761f4db0b012e8e5b7147ff13bd0bc0085bfe028bc182bf206",
+    "source": "github-actions-artifact-18076309484.zip",
+    "status": "failed",
+    "urgent_ms": null
+  },
+  "kernel-backlog0": {
+    "boundary": "matched",
+    "id": "52346381135-1-backlog-0",
+    "ip": {
+      "down": {
+        "bytes": {
+          "blackout": 24640,
+          "delivered": 7720,
+          "random": 2446
+        },
+        "packets": 100,
+        "service_ns": 366739467257
+      },
+      "up": {
+        "bytes": {
+          "blackout": 10306,
+          "delivered": 5532,
+          "random": 2879
+        },
+        "packets": 89,
+        "service_ns": 287846649540
+      }
+    },
+    "media": true,
+    "ordinary_count": 1,
+    "ordinary_ms": [
+      1286709,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "reopen": true,
+    "setup_ms": [
+      [
+        "full",
+        161750
+      ],
+      [
+        "p384",
+        161750
+      ],
+      [
+        "direct_tls",
+        218497
+      ],
+      [
+        "relay_idle",
+        668499
+      ],
+      [
+        "relay_end",
+        668499
+      ],
+      [
+        "full",
+        758621
+      ],
+      [
+        "p384",
+        758621
+      ],
+      [
+        "full",
+        1041085
+      ],
+      [
+        "p384",
+        1041085
+      ],
+      [
+        "direct_tls",
+        1051911
+      ],
+      [
+        "relay_idle",
+        1736432
+      ],
+      [
+        "relay_end",
+        1736432
+      ]
+    ],
+    "sha": "00e7a9cbdbd22a0a6d4630ec1a3780fb5e2813f4",
+    "sha256": "67e95118ac73916befa948d965a32b9c7e51e4b1b902a26b6c4da3463acbf080",
+    "source": "github-actions-artifact-18073798841.zip",
+    "status": "failed",
+    "urgent_ms": null
+  },
+  "kernel-cold0": {
+    "boundary": "matched",
+    "counts": {
+      "abort_receipt": 1,
+      "armed": 1,
+      "clicked": 1,
+      "prepared": 1,
+      "relay": 2,
+      "sender_status": 1,
+      "stored": 1,
+      "submit": 1
+    },
+    "display_ms": [],
+    "id": "52346381135-1-cold-0",
+    "ip": {
+      "down": {
+        "bytes": {
+          "blackout": 6268,
+          "delivered": 5596,
+          "random": 1358
+        },
+        "packets": 62,
+        "service_ns": 207877711462
+      },
+      "up": {
+        "bytes": {
+          "blackout": 4984,
+          "delivered": 4453,
+          "random": 2369
+        },
+        "packets": 61,
+        "service_ns": 213171418051
+      }
+    },
+    "peak": {
+      "down": {
+        "bytes": 949,
+        "packets": 3
+      },
+      "up": {
+        "bytes": 781,
+        "packets": 3
+      }
+    },
+    "protocol": null,
+    "receipt_observed_ms": [],
+    "reopen": null,
+    "score": null,
+    "setup_ms": [
+      [
+        "full",
+        6424
+      ],
+      [
+        "p384",
+        6424
+      ],
+      [
+        "direct_tls",
+        6463
+      ],
+      [
+        "full",
+        147725
+      ],
+      [
+        "p384",
+        147725
+      ],
+      [
+        "direct_tls",
+        158551
+      ],
+      [
+        "full",
+        922907
+      ],
+      [
+        "p384",
+        922907
+      ],
+      [
+        "direct_tls",
+        933731
+      ],
+      [
+        "relay_idle",
+        961658
+      ],
+      [
+        "relay_end",
+        961658
+      ]
+    ],
+    "sha": "00e7a9cbdbd22a0a6d4630ec1a3780fb5e2813f4",
+    "sha256": "8eb0d8b692c6b8015a8e9ea1a7760b718ad5295c86e4fe0e21fb5513ce4ad6c7",
+    "shown_ms": [],
+    "source": "github-actions-artifact-18075025330.zip",
+    "status": "failure",
+    "submitted_ms": [
+      12527
+    ],
+    "unscored_abort_receipt_ms": [
+      null
+    ]
+  },
+  "kernel-cold4": {
+    "boundary": "matched",
+    "counts": {
+      "abort_receipt": 2,
+      "armed": 1,
+      "clicked": 2,
+      "commit": 1,
+      "prepared": 2,
+      "relay": 4,
+      "sender_status": 2,
+      "shown": 1,
+      "stored": 2,
+      "submit": 2
+    },
+    "display_ms": [
+      368415
+    ],
+    "id": "52346381135-1-cold-4",
+    "ip": {
+      "down": {
+        "bytes": {
+          "blackout": 14586,
+          "delivered": 9498,
+          "random": 5290
+        },
+        "packets": 117,
+        "service_ns": 430038154930
+      },
+      "up": {
+        "bytes": {
+          "blackout": 3575,
+          "delivered": 3987,
+          "random": 696
+        },
+        "packets": 71,
+        "service_ns": 147509060906
+      }
+    },
+    "peak": {
+      "down": {
+        "bytes": 947,
+        "packets": 4
+      },
+      "up": {
+        "bytes": 593,
+        "packets": 3
+      }
+    },
+    "protocol": null,
+    "receipt_observed_ms": [],
+    "reopen": null,
+    "score": null,
+    "setup_ms": [
+      [
+        "full",
+        6269
+      ],
+      [
+        "p384",
+        6269
+      ],
+      [
+        "direct_tls",
+        6315
+      ],
+      [
+        "full",
+        147512
+      ],
+      [
+        "p384",
+        147512
+      ],
+      [
+        "direct_tls",
+        158337
+      ],
+      [
+        "relay_idle",
+        789179
+      ],
+      [
+        "relay_end",
+        789179
+      ],
+      [
+        "full",
+        981211
+      ],
+      [
+        "p384",
+        981211
+      ],
+      [
+        "direct_tls",
+        981211
+      ]
+    ],
+    "sha": "00e7a9cbdbd22a0a6d4630ec1a3780fb5e2813f4",
+    "sha256": "c3d1663bd438070ff90b9e7ff65f9cb24d11c08ac4b13b828ca853b18acfa74d",
+    "shown_ms": [
+      381690
+    ],
+    "source": "github-actions-artifact-18073931592.zip",
+    "status": "failure",
+    "submitted_ms": [
+      13275,
+      382288
+    ],
+    "unscored_abort_receipt_ms": [
+      null,
+      null
+    ]
+  },
+  "mss-backlog0": {
+    "boundary": "matched",
+    "id": "52358464522-1-backlog-0",
+    "ip": {
+      "down": {
+        "bytes": {
+          "blackout": 23045,
+          "delivered": 5803,
+          "random": 2267
+        },
+        "packets": 97,
+        "service_ns": 317067540845
+      },
+      "up": {
+        "bytes": {
+          "blackout": 11212,
+          "delivered": 8199,
+          "random": 3413
+        },
+        "packets": 86,
+        "service_ns": 359048776727
+      }
+    },
+    "media": null,
+    "ordinary_count": 4,
+    "ordinary_ms": [
+      402154,
+      402154,
+      402154,
+      402154,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "reopen": null,
+    "setup_ms": [
+      [
+        "full",
+        162760
+      ],
+      [
+        "p384",
+        162760
+      ],
+      [
+        "direct_tls",
+        224511
+      ],
+      [
+        "relay_idle",
+        852019
+      ],
+      [
+        "relay_end",
+        852019
+      ],
+      [
+        "full",
+        935183
+      ],
+      [
+        "p384",
+        935183
+      ],
+      [
+        "direct_tls",
+        935183
+      ],
+      [
+        "relay_idle",
+        1385184
+      ],
+      [
+        "relay_end",
+        1385184
+      ],
+      [
+        "full",
+        1475730
+      ],
+      [
+        "p384",
+        1475730
+      ]
+    ],
+    "sha": "39910589607a8b7cc3670bb0616652067b1a4991",
+    "sha256": "95c9f8a4752873b3a4bd9b547dc59729517be778055cd3baf65e278e14d5eca5",
+    "source": "github-actions-artifact-18080907374.zip",
+    "status": "incomplete",
+    "urgent_ms": 336225
+  },
+  "paced-warm0": {
+    "boundary": "matched",
+    "counts": {
+      "armed": 1,
+      "clicked": 32,
+      "commit": 32,
+      "confirmed": 32,
+      "pending": 64,
+      "prepared": 32,
+      "receipt_path": 64,
+      "relay": 64,
+      "sender_status": 32,
+      "shown": 32,
+      "stored": 32,
+      "submit": 32,
+      "warmup": 1
+    },
+    "display_ms": [
+      147256,
+      99142,
+      111421,
+      75621,
+      105552,
+      159035,
+      81384,
+      100781,
+      88341,
+      83366,
+      65066,
+      73954,
+      97949,
+      94090,
+      114140,
+      91408,
+      76503,
+      66015,
+      66114,
+      74014,
+      107363,
+      104357,
+      84558,
+      93624,
+      80802,
+      142351,
+      59660,
+      187015,
+      219886,
+      67421,
+      82336,
+      99551
+    ],
+    "failures": [],
+    "id": "52358601611-1-warm-0",
+    "ip": {
+      "down": {
+        "bytes": {
+          "blackout": 35578,
+          "cancelled": 162,
+          "delivered": 57197,
+          "random": 20812
+        },
+        "packets": 991,
+        "service_ns": 2115629186965
+      },
+      "up": {
+        "bytes": {
+          "blackout": 31381,
+          "cancelled": 74,
+          "delivered": 51006,
+          "random": 18977
+        },
+        "packets": 963,
+        "service_ns": 1913016065317
+      }
+    },
+    "p95_ms": {
+      "checkin": 114140,
+      "text": 187015
+    },
+    "peak": {
+      "down": {
+        "bytes": 644,
+        "packets": 9
+      },
+      "up": {
+        "bytes": 782,
+        "packets": 7
+      }
+    },
+    "protocol": "aether-relay-rs/1",
+    "receipt_observed_ms": [
+      159444,
+      337269,
+      464393,
+      560792,
+      692525,
+      877638,
+      992272,
+      1118401,
+      1285192,
+      1395762,
+      1473812,
+      1766997,
+      1771662,
+      1898868,
+      2017487,
+      2198330,
+      2247691,
+      2374369,
+      2374891,
+      2616824,
+      2612549,
+      2736638,
+      2901173,
+      2972350,
+      3094099,
+      3275167,
+      3624894,
+      3748717,
+      3878882,
+      3991274,
+      4044094,
+      4217062
+    ],
+    "receipts": {
+      "max_ms": 310717,
+      "n": 32,
+      "p50_ms": 146392,
+      "p95_ms": 306893
+    },
+    "reopen": true,
+    "score": "diagnostic",
+    "setup_ms": [],
+    "sha": "55eb2980b5a09b5d02554ffc9256308bcfcc4d30",
+    "sha256": "e38c4100a38bd0a1b7b9da2164509d1b2b6b936f2aae82da56f476e75caca51b",
+    "shown_ms": [
+      150256,
+      282142,
+      429422,
+      513621,
+      680552,
+      854035,
+      971384,
+      1110781,
+      1231341,
+      1346366,
+      1463066,
+      1591954,
+      1692949,
+      1809090,
+      1964140,
+      2061408,
+      2179503,
+      2289015,
+      2364114,
+      2492014,
+      2602363,
+      2719357,
+      2834558,
+      2963624,
+      3083802,
+      3265352,
+      3377661,
+      3625015,
+      3854886,
+      3942421,
+      4032336,
+      4169551
+    ],
+    "source": "github-actions-artifact-18081992909.zip",
+    "status": "success",
+    "submitted_ms": [
+      3000,
+      183000,
+      318001,
+      438000,
+      575000,
+      695000,
+      890000,
+      1010000,
+      1143000,
+      1263000,
+      1398000,
+      1518000,
+      1595000,
+      1715000,
+      1850000,
+      1970000,
+      2103000,
+      2223000,
+      2298000,
+      2418000,
+      2495000,
+      2615000,
+      2750000,
+      2870000,
+      3003000,
+      3123001,
+      3318001,
+      3438000,
+      3635000,
+      3875000,
+      3950000,
+      4070000
+    ],
+    "unscored_abort_receipt_ms": []
+  },
+  "paced-warm4": {
+    "boundary": "matched",
+    "counts": {
+      "armed": 1,
+      "clicked": 32,
+      "commit": 32,
+      "confirmed": 32,
+      "pending": 64,
+      "prepared": 32,
+      "receipt_path": 64,
+      "relay": 64,
+      "sender_status": 32,
+      "shown": 32,
+      "stored": 32,
+      "submit": 32,
+      "warmup": 1
+    },
+    "display_ms": [
+      36217,
+      33185,
+      70484,
+      69376,
+      108302,
+      69360,
+      93652,
+      82128,
+      100652,
+      87163,
+      114849,
+      73363,
+      168887,
+      184221,
+      87845,
+      113719,
+      83326,
+      91399,
+      85188,
+      64889,
+      158842,
+      110366,
+      104491,
+      87307,
+      130175,
+      66142,
+      118847,
+      76963,
+      179297,
+      110052,
+      89740,
+      50550
+    ],
+    "failures": [
+      {
+        "reason": "checkin p95"
+      }
+    ],
+    "id": "52358601611-1-warm-4",
+    "ip": {
+      "down": {
+        "bytes": {
+          "blackout": 37675,
+          "cancelled": 58,
+          "delivered": 52870,
+          "random": 20267
+        },
+        "packets": 944,
+        "service_ns": 2006171404620
+      },
+      "up": {
+        "bytes": {
+          "blackout": 29109,
+          "cancelled": 61,
+          "delivered": 51719,
+          "random": 17008
+        },
+        "packets": 907,
+        "service_ns": 1865754175282
+      }
+    },
+    "p95_ms": {
+      "checkin": 184221,
+      "text": 168887
+    },
+    "peak": {
+      "down": {
+        "bytes": 714,
+        "packets": 9
+      },
+      "up": {
+        "bytes": 726,
+        "packets": 9
+      }
+    },
+    "protocol": "aether-relay-rs/1",
+    "receipt_observed_ms": [
+      96238,
+      142961,
+      276051,
+      338035,
+      618849,
+      574726,
+      705675,
+      753312,
+      1051101,
+      1000180,
+      1284782,
+      1403838,
+      1537799,
+      1646666,
+      1884388,
+      1895593,
+      2020140,
+      2085260,
+      2422081,
+      2473618,
+      2622070,
+      2617630,
+      2852479,
+      2924541,
+      3039296,
+      3201878,
+      3499839,
+      3574082,
+      3744732,
+      3807661,
+      3920135,
+      3998353
+    ],
+    "receipts": {
+      "max_ms": 361839,
+      "n": 32,
+      "p50_ms": 172661,
+      "p95_ms": 349732
+    },
+    "reopen": true,
+    "score": "failed",
+    "setup_ms": [],
+    "sha": "55eb2980b5a09b5d02554ffc9256308bcfcc4d30",
+    "sha256": "cd899c18f41d6efc5b6e70fbbea0756e48d039f34dd61bb2ce857d08d8e958c5",
+    "shown_ms": [
+      39218,
+      96185,
+      208485,
+      327376,
+      443302,
+      524360,
+      623652,
+      732129,
+      883652,
+      990163,
+      1152849,
+      1231363,
+      1403887,
+      1599221,
+      1697845,
+      1843719,
+      1946326,
+      2074399,
+      2203188,
+      2302889,
+      2473842,
+      2605366,
+      2734491,
+      2837307,
+      3013175,
+      3129142,
+      3256847,
+      3334963,
+      3574297,
+      3745052,
+      3859740,
+      3940550
+    ],
+    "source": "github-actions-artifact-18082398204.zip",
+    "status": "failure",
+    "submitted_ms": [
+      3001,
+      63000,
+      138001,
+      258000,
+      335000,
+      455000,
+      530000,
+      650001,
+      783000,
+      903000,
+      1038000,
+      1158000,
+      1235000,
+      1415000,
+      1610000,
+      1730000,
+      1863000,
+      1983000,
+      2118000,
+      2238000,
+      2315000,
+      2495000,
+      2630000,
+      2750000,
+      2883000,
+      3063000,
+      3138000,
+      3258000,
+      3395000,
+      3635000,
+      3770000,
+      3890000
+    ],
+    "unscored_abort_receipt_ms": []
+  },
+  "records-warm0": {
+    "boundary": "matched",
+    "counts": {
+      "abort_receipt": 19,
+      "armed": 1,
+      "clicked": 19,
+      "commit": 18,
+      "prepared": 19,
+      "relay": 38,
+      "sender_status": 19,
+      "shown": 18,
+      "stored": 19,
+      "submit": 19,
+      "warmup": 1
+    },
+    "display_ms": [
+      36335,
+      42752,
+      65867,
+      172638,
+      122150,
+      123960,
+      100535,
+      102304,
+      72631,
+      209267,
+      180167,
+      83740,
+      113427,
+      115639,
+      105049,
+      104187,
+      81582,
+      153943
+    ],
+    "id": "52347149772-1-warm-0",
+    "ip": {
+      "down": {
+        "bytes": {
+          "blackout": 30598,
+          "cancelled": 62,
+          "delivered": 43276,
+          "random": 16390
+        },
+        "packets": 938,
+        "service_ns": 1621366460462
+      },
+      "up": {
+        "bytes": {
+          "blackout": 27957,
+          "cancelled": 64,
+          "delivered": 42567,
+          "random": 16063
+        },
+        "packets": 936,
+        "service_ns": 1596714720341
+      }
+    },
+    "p95_ms": {
+      "checkin": "infinite",
+      "text": "infinite"
+    },
+    "peak": {
+      "down": {
+        "bytes": 729,
+        "packets": 7
+      },
+      "up": {
+        "bytes": 714,
+        "packets": 7
+      }
+    },
+    "protocol": "aether-relay-rs/1",
+    "receipt_observed_ms": [],
+    "reopen": null,
+    "score": null,
+    "setup_ms": [
+      [
+        "relay_end",
+        3100669
+      ]
+    ],
+    "sha": "41ff5ab1f011c31e32eacff704bd3a3371fa62dc",
+    "sha256": "a0db8f372878067303dbf66d1f702d785331a21f685ce10b2543d196fcc9a669",
+    "shown_ms": [
+      39335,
+      105752,
+      203867,
+      430638,
+      577150,
+      758960,
+      870535,
+      992304,
+      1095631,
+      1352267,
+      1578167,
+      1721740,
+      1888427,
+      2010639,
+      2135049,
+      2254187,
+      2364582,
+      2556943
+    ],
+    "source": "github-actions-artifact-18077555690.zip",
+    "status": "failure",
+    "submitted_ms": [
+      3000,
+      63000,
+      138000,
+      258000,
+      455000,
+      635000,
+      770000,
+      890000,
+      1023000,
+      1143000,
+      1398000,
+      1638000,
+      1775000,
+      1895000,
+      2030000,
+      2150000,
+      2283000,
+      2403000,
+      2598000
+    ],
+    "unscored_abort_receipt_ms": [
+      101524,
+      84520,
+      244012,
+      180850,
+      229189,
+      163481,
+      159274,
+      223963,
+      328069,
+      446930,
+      190035,
+      178794,
+      123974,
+      null,
+      152388,
+      null,
+      272986,
+      null,
+      null
+    ]
+  },
+  "records-warm4": {
+    "boundary": "matched",
+    "counts": {
+      "abort_receipt": 14,
+      "armed": 1,
+      "clicked": 14,
+      "commit": 13,
+      "prepared": 14,
+      "relay": 28,
+      "sender_status": 14,
+      "shown": 13,
+      "stored": 14,
+      "submit": 14,
+      "warmup": 1
+    },
+    "display_ms": [
+      36290,
+      210388,
+      138551,
+      79131,
+      108084,
+      67246,
+      114540,
+      86957,
+      102121,
+      99531,
+      141242,
+      188430,
+      121376
+    ],
+    "id": "52347149772-1-warm-4",
+    "ip": {
+      "down": {
+        "bytes": {
+          "blackout": 24190,
+          "cancelled": 130,
+          "delivered": 31930,
+          "random": 11927
+        },
+        "packets": 729,
+        "service_ns": 1195431823648
+      },
+      "up": {
+        "bytes": {
+          "blackout": 20617,
+          "delivered": 32457,
+          "random": 12270
+        },
+        "packets": 721,
+        "service_ns": 1197665981615
+      }
+    },
+    "p95_ms": {
+      "checkin": "infinite",
+      "text": "infinite"
+    },
+    "peak": {
+      "down": {
+        "bytes": 835,
+        "packets": 7
+      },
+      "up": {
+        "bytes": 665,
+        "packets": 11
+      }
+    },
+    "protocol": "aether-relay-rs/1",
+    "receipt_observed_ms": [],
+    "reopen": null,
+    "score": null,
+    "setup_ms": [
+      [
+        "relay_end",
+        2288219
+      ]
+    ],
+    "sha": "41ff5ab1f011c31e32eacff704bd3a3371fa62dc",
+    "sha256": "dba3d1619f9a8693c9b285c188b0c5778b0ad9a38084df00e23af818b0637e7c",
+    "shown_ms": [
+      39290,
+      273388,
+      456551,
+      577131,
+      743084,
+      822246,
+      944540,
+      1036957,
+      1185121,
+      1302531,
+      1479242,
+      1706430,
+      1836376
+    ],
+    "source": "github-actions-artifact-18075372450.zip",
+    "status": "failure",
+    "submitted_ms": [
+      3000,
+      63000,
+      318000,
+      498000,
+      635000,
+      755000,
+      830000,
+      950000,
+      1083000,
+      1203000,
+      1338000,
+      1518000,
+      1715000,
+      1895000
+    ],
+    "unscored_abort_receipt_ms": [
+      150318,
+      261698,
+      312446,
+      125235,
+      227535,
+      171021,
+      533448,
+      160384,
+      null,
+      275142,
+      null,
+      256357,
+      null,
+      null
+    ]
+  },
+  "rfc9149-backlog0": {
+    "boundary": "matched",
+    "id": "52347394087-1-backlog-0",
+    "ip": {
+      "down": {
+        "bytes": {
+          "blackout": 10326,
+          "delivered": 4517,
+          "random": 2025
+        },
+        "packets": 76,
+        "service_ns": 218817387543
+      },
+      "up": {
+        "bytes": {
+          "blackout": 7434,
+          "delivered": 6629,
+          "random": 2702
+        },
+        "packets": 71,
+        "service_ns": 303824143891
+      }
+    },
+    "media": true,
+    "ordinary_count": 2,
+    "ordinary_ms": [
+      1096982,
+      1402006,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "reopen": true,
+    "setup_ms": [
+      [
+        "full",
+        98986
+      ],
+      [
+        "p384",
+        98986
+      ],
+      [
+        "direct_tls",
+        156208
+      ],
+      [
+        "relay_idle",
+        606208
+      ],
+      [
+        "relay_end",
+        606208
+      ],
+      [
+        "full",
+        757497
+      ],
+      [
+        "p384",
+        757497
+      ],
+      [
+        "direct_tls",
+        819772
+      ]
+    ],
+    "sha": "8591c579068157bcad033be249372c4e2b2ecbc5",
+    "sha256": "33ee4f9cbb53f2e728cf4fedee77678f00d8af71019807458f98064c3bb95641",
+    "source": "github-actions-artifact-18074964483.zip",
+    "status": "failed",
+    "urgent_ms": null
+  },
+  "rfc9149-cold0": {
+    "boundary": "matched",
+    "counts": {
+      "abort_receipt": 1,
+      "armed": 1,
+      "clicked": 1,
+      "prepared": 1,
+      "relay": 2,
+      "sender_status": 1,
+      "stored": 1,
+      "submit": 1
+    },
+    "display_ms": [],
+    "id": "52347394087-1-cold-0",
+    "ip": {
+      "down": {
+        "bytes": {
+          "blackout": 8865,
+          "delivered": 7049,
+          "random": 864
+        },
+        "packets": 73,
+        "service_ns": 236035092272
+      },
+      "up": {
+        "bytes": {
+          "blackout": 7082,
+          "delivered": 4990,
+          "random": 3467
+        },
+        "packets": 81,
+        "service_ns": 246429897265
+      }
+    },
+    "peak": {
+      "down": {
+        "bytes": 1152,
+        "packets": 3
+      },
+      "up": {
+        "bytes": 946,
+        "packets": 4
+      }
+    },
+    "protocol": null,
+    "receipt_observed_ms": [],
+    "reopen": null,
+    "score": null,
+    "setup_ms": [
+      [
+        "full",
+        4706
+      ],
+      [
+        "p384",
+        4706
+      ],
+      [
+        "direct_tls",
+        4723
+      ],
+      [
+        "full",
+        985622
+      ],
+      [
+        "p384",
+        985622
+      ],
+      [
+        "direct_tls",
+        985622
+      ]
+    ],
+    "sha": "8591c579068157bcad033be249372c4e2b2ecbc5",
+    "sha256": "5dc455cb3ce3c4e86dcca621882f48e5ba2996d3df04ca887ba560e3bd1d9a16",
+    "shown_ms": [],
+    "source": "github-actions-artifact-18072549463.zip",
+    "status": "failure",
+    "submitted_ms": [
+      10692
+    ],
+    "unscored_abort_receipt_ms": [
+      null
+    ]
+  },
+  "rfc9149-cold4": {
+    "boundary": "matched",
+    "counts": {
+      "armed": 1,
+      "clicked": 2,
+      "commit": 2,
+      "confirmed": 2,
+      "pending": 4,
+      "prepared": 2,
+      "receipt_path": 4,
+      "relay": 4,
+      "sender_status": 2,
+      "shown": 2,
+      "stored": 2,
+      "submit": 2
+    },
+    "display_ms": [
+      214143,
+      418591
+    ],
+    "failures": [],
+    "id": "52347394087-1-cold-4",
+    "ip": {
+      "down": {
+        "bytes": {
+          "blackout": 4977,
+          "cancelled": 45,
+          "delivered": 6343,
+          "random": 959
+        },
+        "packets": 48,
+        "service_ns": 197410530784
+      },
+      "up": {
+        "bytes": {
+          "blackout": 2334,
+          "cancelled": 40,
+          "delivered": 3153,
+          "random": 1668
+        },
+        "packets": 39,
+        "service_ns": 140649117250
+      }
+    },
+    "peak": {
+      "down": {
+        "bytes": 1152,
+        "packets": 4
+      },
+      "up": {
+        "bytes": 866,
+        "packets": 3
+      }
+    },
+    "protocol": null,
+    "receipt_observed_ms": [
+      644116,
+      701560
+    ],
+    "receipts": {
+      "max_ms": 633407,
+      "n": 2,
+      "p50_ms": 476086,
+      "p95_ms": 633407
+    },
+    "reopen": true,
+    "score": "diagnostic",
+    "setup_ms": [
+      [
+        "full",
+        5155
+      ],
+      [
+        "p384",
+        5155
+      ],
+      [
+        "direct_tls",
+        5182
+      ],
+      [
+        "full",
+        147558
+      ],
+      [
+        "p384",
+        147558
+      ],
+      [
+        "direct_tls",
+        158383
+      ]
+    ],
+    "sha": "8591c579068157bcad033be249372c4e2b2ecbc5",
+    "sha256": "50f5238c1c2526d31fcd796b0097ff49e599b4d864e5b9aaf7679145eaf36792",
+    "shown_ms": [
+      224852,
+      644065
+    ],
+    "source": "github-actions-artifact-18074410882.zip",
+    "status": "success",
+    "submitted_ms": [
+      10709,
+      225474
+    ],
+    "unscored_abort_receipt_ms": []
+  },
+  "rtt-backlog0": {
+    "boundary": "matched",
+    "id": "52353538503-1-backlog-0",
+    "ip": {
+      "down": {
+        "bytes": {
+          "blackout": 33770,
+          "delivered": 8979,
+          "random": 4901
+        },
+        "packets": 182,
+        "service_ns": 529185438972
+      },
+      "up": {
+        "bytes": {
+          "blackout": 14003,
+          "delivered": 12095,
+          "random": 3314
+        },
+        "packets": 247,
+        "service_ns": 463875310616
+      }
+    },
+    "media": true,
+    "ordinary_count": 4,
+    "ordinary_ms": [
+      402771,
+      402771,
+      402771,
+      402771,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "reopen": true,
+    "setup_ms": [
+      [
+        "full",
+        94522
+      ],
+      [
+        "p384",
+        94522
+      ],
+      [
+        "direct_tls",
+        146924
+      ],
+      [
+        "relay_idle",
+        958171
+      ],
+      [
+        "relay_end",
+        958171
+      ],
+      [
+        "full",
+        1050844
+      ],
+      [
+        "p384",
+        1050844
+      ],
+      [
+        "direct_tls",
+        1061669
+      ],
+      [
+        "relay_idle",
+        1511670
+      ],
+      [
+        "relay_end",
+        1511670
+      ],
+      [
+        "full",
+        1712944
+      ],
+      [
+        "p384",
+        1712944
+      ]
+    ],
+    "sha": "56c38f392d577bdac1ccb06e884553bf1bb1c160",
+    "sha256": "ebd5e03b2128b498e49061e3703c38da20bdb53a42ddfdce6523c5256c1783a3",
+    "source": "github-actions-artifact-18077024027.zip",
+    "status": "failed",
+    "urgent_ms": 342931
+  },
+  "rtt-cold0": {
+    "boundary": "matched",
+    "counts": {
+      "abort_receipt": 1,
+      "armed": 1,
+      "clicked": 2,
+      "commit": 2,
+      "confirmed": 1,
+      "pending": 4,
+      "prepared": 2,
+      "receipt_path": 4,
+      "relay": 4,
+      "sender_status": 2,
+      "shown": 2,
+      "stored": 2,
+      "submit": 2
+    },
+    "display_ms": [
+      920568,
+      252544
+    ],
+    "id": "52353538503-1-cold-0",
+    "ip": {
+      "down": {
+        "bytes": {
+          "blackout": 17965,
+          "delivered": 7315,
+          "random": 4248
+        },
+        "packets": 93,
+        "service_ns": 357489125427
+      },
+      "up": {
+        "bytes": {
+          "blackout": 6985,
+          "delivered": 4809,
+          "random": 2003
+        },
+        "packets": 80,
+        "service_ns": 236475966638
+      }
+    },
+    "peak": {
+      "down": {
+        "bytes": 955,
+        "packets": 6
+      },
+      "up": {
+        "bytes": 816,
+        "packets": 3
+      }
+    },
+    "protocol": null,
+    "receipt_observed_ms": [
+      942185
+    ],
+    "reopen": null,
+    "score": null,
+    "setup_ms": [
+      [
+        "full",
+        5249
+      ],
+      [
+        "p384",
+        5249
+      ],
+      [
+        "direct_tls",
+        5300
+      ],
+      [
+        "full",
+        146324
+      ],
+      [
+        "p384",
+        146324
+      ],
+      [
+        "direct_tls",
+        157149
+      ],
+      [
+        "relay_idle",
+        607151
+      ],
+      [
+        "relay_end",
+        607151
+      ],
+      [
+        "full",
+        641448
+      ],
+      [
+        "p384",
+        641448
+      ],
+      [
+        "direct_tls",
+        703238
+      ],
+      [
+        "relay_idle",
+        1379496
+      ],
+      [
+        "relay_end",
+        1379496
+      ]
+    ],
+    "sha": "56c38f392d577bdac1ccb06e884553bf1bb1c160",
+    "sha256": "c1a37b5336cdbcb121a2e9d08a2cda7eb0a1c4270585206d88ac4377b51bd49a",
+    "shown_ms": [
+      930305,
+      1183176
+    ],
+    "source": "github-actions-artifact-18078251521.zip",
+    "status": "failure",
+    "submitted_ms": [
+      9737,
+      930632
+    ],
+    "unscored_abort_receipt_ms": [
+      null
+    ]
+  },
+  "rtt-cold4": {
+    "boundary": "matched",
+    "counts": {
+      "armed": 1,
+      "clicked": 2,
+      "commit": 2,
+      "confirmed": 2,
+      "pending": 4,
+      "prepared": 2,
+      "receipt_path": 4,
+      "relay": 4,
+      "sender_status": 2,
+      "shown": 2,
+      "stored": 2,
+      "submit": 2
+    },
+    "display_ms": [
+      209702,
+      172833
+    ],
+    "failures": [],
+    "id": "52353538503-1-cold-4",
+    "ip": {
+      "down": {
+        "bytes": {
+          "blackout": 5680,
+          "delivered": 5373,
+          "random": 970
+        },
+        "packets": 65,
+        "service_ns": 186962847151
+      },
+      "up": {
+        "bytes": {
+          "blackout": 1401,
+          "delivered": 3352,
+          "random": 730
+        },
+        "packets": 47,
+        "service_ns": 120861313612
+      }
+    },
+    "peak": {
+      "down": {
+        "bytes": 1051,
+        "packets": 3
+      },
+      "up": {
+        "bytes": 754,
+        "packets": 3
+      }
+    },
+    "protocol": null,
+    "receipt_observed_ms": [
+      644976,
+      465184
+    ],
+    "receipts": {
+      "max_ms": 634914,
+      "n": 2,
+      "p50_ms": 244829,
+      "p95_ms": 634914
+    },
+    "reopen": true,
+    "score": "diagnostic",
+    "setup_ms": [
+      [
+        "full",
+        5362
+      ],
+      [
+        "p384",
+        5362
+      ],
+      [
+        "direct_tls",
+        5392
+      ],
+      [
+        "full",
+        147459
+      ],
+      [
+        "p384",
+        147459
+      ],
+      [
+        "direct_tls",
+        158297
+      ]
+    ],
+    "sha": "56c38f392d577bdac1ccb06e884553bf1bb1c160",
+    "sha256": "a3ada9bbdc3cea6978dfc0b4b7199301fc3e6734f142bf1a8e2db37089ee0bde",
+    "shown_ms": [
+      219764,
+      393188
+    ],
+    "source": "github-actions-artifact-18076906378.zip",
+    "status": "success",
+    "submitted_ms": [
+      10062,
+      220355
+    ],
+    "unscored_abort_receipt_ms": []
+  }
+}

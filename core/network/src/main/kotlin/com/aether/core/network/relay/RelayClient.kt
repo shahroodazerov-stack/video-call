@@ -25,6 +25,7 @@ import com.aether.core.network.transport.TransportKind
 import com.aether.core.network.transport.TransportUnauthorizedException
 import com.aether.core.proto.wire.ClientFrame
 import com.aether.core.proto.wire.Ping
+import com.aether.core.proto.wire.PresenceUpdate
 import com.aether.core.proto.wire.ServerError
 import com.aether.core.proto.wire.ServerFrame
 import java.io.IOException
@@ -97,6 +98,11 @@ class RelayClient(
     private val hurry = AtomicBoolean(false)
     private val _state = MutableStateFlow<ConnectionState>(ConnectionState.Offline)
     private val _session = MutableStateFlow<RelaySession?>(null)
+
+    /** Fixed categories only, never the close message or exception text. */
+    @Volatile
+    var previousCloseCategory: String = "none"
+        private set
 
     @Volatile
     private var currentLink: LinkSnapshot = LinkSnapshot.NONE
@@ -187,13 +193,19 @@ class RelayClient(
                     estimator.recordOutcome(lost = true)
                     SafeLogger.w(TAG, e) { "dispatched frame unacknowledged; resending on the next connection" }
                     request(frame)
+                } finally {
+                    pending.cancel()
                 }
             }
         }
     }
 
-    /** Fire-and-forget send (no acknowledgement awaited); retried on the next connection if the send fails. */
+    /** Retain withdrawals and mailbox cleanup across reconnects. Activity hints can expire. */
     override suspend fun post(frame: ClientFrame) {
+        if (frame.hasPresence() && frame.presence.state in TRANSIENT_HINTS) {
+            postHint(frame)
+            return
+        }
         while (true) {
             val live = _session.filterNotNull().first { it.isOpen }
             try {
@@ -205,6 +217,16 @@ class RelayClient(
         }
     }
 
+    private suspend fun postHint(frame: ClientFrame) {
+        val live = withTimeoutOrNull(HINT_WINDOW_MS) { _session.filterNotNull().first { it.isOpen } } ?: return
+        if (estimator.scarce() || live.awaitingReplyFor(PENDING_STALL_MS)) return
+        try {
+            live.post(frame)
+        } catch (_: TransportException) {
+            SafeLogger.d(TAG) { "activity hint expired during handover" }
+        }
+    }
+
     /** Forces the current connection down and reconnects (e.g. after the app learned its token was revoked). */
     fun reconnect(reason: String) {
         _session.value?.close(reason)
@@ -213,19 +235,44 @@ class RelayClient(
 
     /**
      * For a phone that was woken up (a push, a background job): its connection may have died unnoticed while it slept.
-     * An open session has [PROBE_MS] to answer a ping and is replaced if it does not; without one, the next attempt
+     * A sleeping phone uses the background probe limit. A foreground worker defers to recent path progress and
+     * gives a probe the same budget as its heartbeat. Without a session the next attempt
      * starts now instead of after the backoff. Returns once that is decided, not once connected ([session]).
      */
     suspend fun revive() {
         val live = _session.value
         if (live != null && live.isOpen) {
-            if (answers(live, PROBE_MS)) return
+            // A worker can wake concurrently with an active foreground conversation. Only a
+            // successfully decoded inbound frame is evidence that the remote path was alive.
+            val active = foreground.value
+            val window = if (live.awaitingReplyFor(0L)) HeartbeatPolicy.SURVIVAL_OR_DOZE_MILLIS else FOREGROUND_ACTIVITY_MS
+            if (active && live.recentlyReceived(window)) return
+            // A foreground worker can wake on the first send, before the first
+            // slow RTT is observable. Keep its single probe behind the ordered
+            // data for the same bounded window as a stalled heartbeat.
+            val budget = when {
+                active && live.connection.negotiatedProtocol == "aether-relay-rs/2" ->
+                    2 * HeartbeatPolicy.SURVIVAL_OR_DOZE_MILLIS
+                active -> HeartbeatPolicy.SURVIVAL_OR_DOZE_MILLIS
+                estimator.scarce(currentLink.networkId) -> MIN_SCARCE_PONG_MS
+                else -> PROBE_MS
+            }
+            if (answers(live, budget)) return
+            if (foreground.value && (live.recentlyReceived(budget) || live.connection.receivingRecord(budget))) return
             SafeLogger.i(TAG) { "connection did not survive sleep; re-attaching" }
         }
         // Before the close: the loop may reach its pause at once.
         hurry.set(true)
         live?.close("no answer after wake-up")
         wake.trySend(Unit)
+    }
+
+    /** Only periodic polling can yield. Push, reattachment and manual sync still run immediately. */
+    fun deferPeriodicFetch(): Boolean {
+        val live = session.value ?: return false
+        if (!foreground.value || !live.isOpen) return false
+        return live.awaitingReplyFor(PENDING_STALL_MS) ||
+            (estimator.scarce() && live.recentlyReceived(FOREGROUND_ACTIVITY_MS))
     }
 
     private suspend fun answers(live: RelaySession, timeoutMillis: Long): Boolean {
@@ -308,13 +355,23 @@ class RelayClient(
                 continue
             }
             _state.value = ConnectionState.Connecting(backoff.attempts + 1)
+            var started: Long? = null
             val connection = try {
-                socket.connect(tokens.token(forceRefresh), link.networkId)
+                val token = tokens.token(forceRefresh)
+                val begin = clock.monotonicNanos()
+                started = begin
+                estimator.duringSetup(link.networkId) {
+                    socket.connect(token, link.networkId, estimator.scarce(link.networkId))
+                }.also {
+                    val elapsed = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(clock.monotonicNanos() - begin)
+                    estimator.recordRelaySetup(link.networkId, elapsed)
+                }
             } catch (e: TransportUnauthorizedException) {
                 forceRefresh = true
                 failed(e)
                 continue
             } catch (e: IOException) {
+                if (started != null && clock.monotonicNanos() - started >= STALLED_SETUP_NANOS) estimator.recordStall(link.networkId)
                 failed(e)
                 continue
             }
@@ -380,7 +437,47 @@ class RelayClient(
         )
         heartbeat = HeartbeatController(
             env = object : HeartbeatEnvironment {
-                override fun baseInterval() = HeartbeatPolicy.baseInterval(estimator.profile.value, link.transport, doze.dozing.value)
+                override fun baseInterval(): Long {
+                    val base = HeartbeatPolicy.baseInterval(estimator.profile.value, link.transport, doze.dozing.value)
+                    if (session.awaitingReplyFor(PENDING_STALL_MS)) {
+                        estimator.recordStall(link.networkId)
+                        return HeartbeatPolicy.SURVIVAL_OR_DOZE_MILLIS
+                    }
+                    val rtt = estimator.metrics.value.rttMillis?.toLong() ?: 0L
+                    return HeartbeatPolicy.relayInterval(base, estimator.scarce(link.networkId), rtt)
+                }
+
+                override fun pongBudget(interval: Long): Long = HeartbeatPolicy.streamBudget(
+                    ordinaryBudget(interval),
+                    connection.negotiatedProtocol,
+                    estimator.scarce(link.networkId),
+                    foreground.value,
+                )
+
+                private fun ordinaryBudget(interval: Long): Long = if (session.awaitingReplyFor(PENDING_STALL_MS)) {
+                    // The ping will sit behind a real request on this ordered stream. An old
+                    // healthy RTT sample cannot provide an upper bound for that queue.
+                    estimator.recordStall(link.networkId)
+                    MAX_SCARCE_PONG_MS
+                } else if (estimator.scarce(link.networkId)) {
+                    val rtt = estimator.metrics.value.rttMillis ?: 0.0
+                    val floor = maxOf(MIN_SCARCE_PONG_MS, HeartbeatPolicy.idleProbeBudget(interval, foreground.value))
+                    (interval + rtt.toLong()).coerceIn(floor, MAX_SCARCE_PONG_MS)
+                } else {
+                    HeartbeatPolicy.idleProbeBudget(interval, foreground.value)
+                }
+
+                override fun inboundProgress(window: Long) =
+                    session.recentlyReceived(window) || (foreground.value && connection.receivingRecord(window))
+
+                override fun extendedProgressBudget() = HeartbeatPolicy.extendOnProgress(
+                    connection.negotiatedProtocol,
+                    estimator.scarce(link.networkId),
+                    foreground.value,
+                )
+
+                override fun allowFinalWindow() = estimator.scarce(link.networkId)
+
                 override val networkId = link.networkId
                 override suspend fun ping(): Boolean = session.request(
                     ClientFrame.newBuilder().setPing(Ping.newBuilder().setClientTs(clock.nowMillis())).build(),
@@ -388,8 +485,17 @@ class RelayClient(
             },
             prober = prober,
             clock = clock,
-            onDead = { session.close("heartbeat timeout") },
+            onDead = {
+                estimator.recordStall(link.networkId)
+                session.close("heartbeat timeout")
+            },
         )
+        session.onAcknowledged = { bytes, elapsed, received ->
+            estimator.acknowledged(link.networkId, bytes, elapsed, received)
+        }
+        val stallWatch = launch {
+            session.watchPending(PENDING_STALL_MS) { estimator.recordStall(link.networkId) }
+        }
         val reader = session.start(this)
         val pumps = listOf(
             launch {
@@ -427,8 +533,10 @@ class RelayClient(
         _state.value = ConnectionState.Connected(connection.kind)
         SafeLogger.i(TAG) { "connected over ${connection.kind}" }
         val cause = session.closed.await()
+        previousCloseCategory = if (cause == null) session.closeCategory else "transport"
         _session.value = null
         beat.cancel()
+        stallWatch.cancel()
         val sameNetwork = connectivity.link.value.let { it.usable && it.networkId == link.networkId }
         heartbeat.onConnectionLost(networkStillUp = sameNetwork && cause != null)
         reader.join()
@@ -453,12 +561,23 @@ class RelayClient(
     }
 
     private companion object {
+        const val HINT_WINDOW_MS = 4_000L
+        val TRANSIENT_HINTS = setOf(
+            PresenceUpdate.State.ONLINE,
+            PresenceUpdate.State.TYPING,
+            PresenceUpdate.State.RECORDING_VOICE,
+        )
         const val TAG = "RelayClient"
         const val DELIVERY_BUFFER = 256
         const val SIGNAL_BUFFER = 64
         const val MIN_BREAKER_POLL_MS = 1_000L
         const val MIGRATION_PROBE_MS = 5_000L
+        const val FOREGROUND_ACTIVITY_MS = 30_000L
         const val PROBE_MS = 3_000L
+        const val PENDING_STALL_MS = 8_000L
+        const val MIN_SCARCE_PONG_MS = 45_000L
+        const val MAX_SCARCE_PONG_MS = 120_000L
+        const val STALLED_SETUP_NANOS = 8_000_000_000L
         const val STABLE_SESSION_NANOS = 30_000_000_000L
         const val MAX_RESTART_SPREAD_MS = 600_000L
         const val FOREGROUND_RESTART_SPREAD_MS = 3_000L

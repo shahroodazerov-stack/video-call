@@ -6,6 +6,16 @@ plugins {
 
 android {
     namespace = "com.aether.core.media"
+    providers.gradleProperty("aether.codec2Dir").orNull?.let { directory ->
+        val native = file(directory)
+        val notices = native.resolveSibling("assets")
+        require(notices.resolve("third-party/codec2/COPYING").isFile)
+        require(notices.resolve("third-party/codec2/NOTICE.txt").isFile)
+        sourceSets.getByName("debug").apply {
+            jniLibs.srcDir(native)
+            assets.srcDir(notices)
+        }
+    }
 }
 
 dependencies {

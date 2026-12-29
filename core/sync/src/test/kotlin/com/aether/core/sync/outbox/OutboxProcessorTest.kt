@@ -83,6 +83,8 @@ class OutboxProcessorTest {
     private var missing: List<DeviceAddress> = emptyList()
     private var untrusted: Set<String> = emptySet()
 
+    private var scarcePath = false
+    private var segmented = false
     private val processor = OutboxProcessor(
         transaction = TestTransactions(db),
         outbox = db.outboxDao(),
@@ -96,6 +98,8 @@ class OutboxProcessorTest {
         clock = clock,
         dispatchers = SingleAetherDispatchers(Dispatchers.Unconfined),
         receiptDelayMillis = { 5_000L },
+        scarce = { scarcePath },
+        segmentedRelay = { segmented },
         random = Random(1),
     )
 
@@ -143,6 +147,45 @@ class OutboxProcessorTest {
     }
 
     @Test
+    fun scarceBurstsKeepUrgentSeparateAndRespectContentAndCountLimits() = runBlocking {
+        val chat = newChat()
+        scarcePath = true
+        val ids = listOf(10, 10, 10, 10, 300, 300, 12).map { size ->
+            val bundle = fx.outgoing(chat.id, "queued")
+            processor.enqueueMessage(bundle, listOf(Fixtures.PEER), ByteArray(size) { 1 })
+            bundle.message.id
+        }
+        db.outboxDao().preferCheckIn("msg:${ids.last()}", Instant.ofEpochMilli(clock.nowMillis()))
+        assertEquals(7, processor.drain())
+        assertEquals(4, sent.size)
+        assertEquals(ids.last().toByteString(), sent.first().send.id)
+        val grouped = sent[1].send
+        assertEquals(EnvelopeBurst.burstId(ids.take(4)).toByteString(), grouped.id)
+        assertEquals(ids.take(4), EnvelopeBurst.decode(grouped.ciphertext.toByteArray()).map { it.id })
+        assertEquals(ids[4].toByteString(), sent[2].send.id)
+        assertEquals(ids[5].toByteString(), sent[3].send.id)
+    }
+
+    @Test
+    fun directStreamAmortizesReadyBacklogAfterUrgentAndPreservesMemberOrder() = runBlocking {
+        val chat = newChat()
+        scarcePath = true
+        segmented = true
+        val ids = List(35) {
+            val message = fx.outgoing(chat.id, "queued")
+            processor.enqueueMessage(message, listOf(Fixtures.PEER), ByteArray(16) { 1 })
+            message.message.id
+        }
+        db.outboxDao().preferCheckIn("msg:${ids.last()}", Instant.ofEpochMilli(clock.nowMillis()))
+        assertEquals(ids.size, processor.drain())
+        assertEquals(3, sent.size)
+        assertEquals(ids.last().toByteString(), sent.first().send.id)
+        val batches = sent.drop(1).map { EnvelopeBurst.decode(it.send.ciphertext.toByteArray()).map { item -> item.id } }
+        assertEquals(listOf(32, 2), batches.map { it.size })
+        assertEquals(ids.dropLast(1), batches.flatten())
+    }
+
+    @Test
     fun burstsSplitOnRecipientChange() = runBlocking {
         val chat = newChat()
         val recipients = listOf(Fixtures.PEER, Fixtures.PEER, Fixtures.SELF, Fixtures.PEER)
@@ -155,6 +198,44 @@ class OutboxProcessorTest {
         assertEquals(3, sent.size)
         assertEquals(ids.take(2), EnvelopeBurst.decode(sent[0].send.ciphertext.toByteArray()).map { it.id })
         assertEquals(listOf(ids[2], ids[3]).map { it.toByteString() }, sent.drop(1).map { it.send.id })
+    }
+
+    @Test
+    fun urgentClaimIsIsolatedEvenBeforeTheFirstRateSample() = runBlocking {
+        val chat = newChat()
+        val ids = List(7) { index ->
+            val bundle = fx.outgoing(chat.id, "queued $index")
+            processor.enqueueMessage(bundle, listOf(Fixtures.PEER), "queued $index".toByteArray())
+            bundle.message.id
+        }
+        db.outboxDao().preferCheckIn("msg:${ids.last()}", Instant.ofEpochMilli(clock.nowMillis()))
+        assertEquals(ids.size, processor.drain())
+        assertEquals(2, sent.size)
+        assertEquals(ids.last().toByteString(), sent.first().send.id)
+        val items = EnvelopeBurst.decode(sent.last().send.ciphertext.toByteArray())
+        assertEquals(ids.dropLast(1), items.map { it.id })
+    }
+
+    @Test
+    fun scarceBurstRetriesRetainTheOrderedMemberIds() = runBlocking {
+        val chat = newChat()
+        scarcePath = true
+        val ids = List(4) { index ->
+            val bundle = fx.outgoing(chat.id, "retry $index")
+            processor.enqueueMessage(bundle, listOf(Fixtures.PEER), "retry $index".toByteArray())
+            bundle.message.id
+        }
+        val ok = respond
+        respond = { throw IOException("lost reply") }
+        assertEquals(0, processor.drain())
+        respond = ok
+        clock.advanceBy(10_000)
+        assertEquals(4, processor.drain())
+        assertEquals(2, sent.size)
+        for (frame in sent) {
+            assertEquals(EnvelopeBurst.burstId(ids).toByteString(), frame.send.id)
+            assertEquals(ids, EnvelopeBurst.decode(frame.send.ciphertext.toByteArray()).map { it.id })
+        }
     }
 
     @Test
@@ -297,6 +378,120 @@ class OutboxProcessorTest {
     }
 
     @Test
+    fun scarceReceiptMergeKeepsKindsAndRoutesSeparateAndRetriesEveryMember() = runBlocking {
+        val chat = newChat().id
+        val sender = Ulid.parse(Fixtures.PEER)
+        val ids = List(3) { fx.ulids.next() }.sorted()
+        scarcePath = true
+        processor.enqueueReceipt(AckBatch.Kind.DELIVERED, chat, sender, ids.take(2))
+        processor.enqueueReceipt(AckBatch.Kind.READ, chat, sender, ids.take(1))
+        processor.enqueueReceipt(AckBatch.Kind.DELIVERED, chat, fx.ulids.next(), ids.take(1))
+        processor.enqueueReceipt(AckBatch.Kind.DELIVERED, chat, sender, ids.drop(1))
+        respond = { throw IOException("lost reply") }
+        processor.drain()
+        assertEquals(4, db.outboxDao().observePendingCount().first())
+        assertEquals(3, sent.size)
+        assertEquals(AckBatch.Kind.DELIVERED, sent.first().ack.kind)
+        assertEquals(ids, WireIds.unpackIds(sent.first().ack.messageIds))
+        clock.advanceBy(600_000)
+        respond = { serverFrame { } }
+        assertEquals(4, processor.drain())
+        assertEquals(6, sent.size)
+        assertEquals(0, db.outboxDao().observePendingCount().first())
+    }
+
+    @Test
+    fun scarceDeliveryCanPassAFreshReadButCannotStarveAnOlderOne() = runBlocking {
+        val chat = newChat().id
+        val sender = Ulid.parse(Fixtures.PEER)
+        scarcePath = true
+        respond = { serverFrame { } }
+        for (age in listOf(0L, 300_000L)) {
+            processor.enqueueReceipt(AckBatch.Kind.READ, chat, sender, listOf(fx.ulids.next()))
+            clock.advanceBy(age)
+            processor.enqueueReceipt(AckBatch.Kind.DELIVERED, chat, sender, listOf(fx.ulids.next()))
+            assertEquals(2, processor.drain())
+        }
+        val delivery = AckBatch.Kind.DELIVERED
+        val read = AckBatch.Kind.READ
+        assertEquals(listOf(delivery, read, read, delivery), sent.map { it.ack.kind })
+    }
+
+    @Test
+    fun queuedReadBatchesDistinguishInteriorIdsAndPeer() = runBlocking {
+        val chat = newChat().id
+        val sender = Ulid.parse(Fixtures.PEER)
+        val ids = List(4) { fx.ulids.next() }.sorted()
+        val first = ids - ids[1]
+        val second = ids - ids[2]
+        suspend fun queue(peer: Ulid, batch: List<Ulid>) =
+            processor.enqueueReceipt(AckBatch.Kind.READ, chat, peer, batch)
+        assertTrue(queue(sender, first))
+        assertTrue(queue(sender, second))
+        assertTrue(queue(fx.ulids.next(), first))
+        assertTrue(!queue(sender, first.reversed()))
+        assertEquals(3, db.outboxDao().observePendingCount().first())
+    }
+
+    @Test
+    fun healthyReaderDoesNotRepeatAcceptedReadToASlowPeer() = runBlocking {
+        val chat = newChat().id
+        val sender = Ulid.parse(Fixtures.PEER)
+        val ids = List(2) { fx.ulids.next() }
+        respond = { serverFrame { } }
+        for (batch in listOf(ids.take(1), ids)) {
+            assertTrue(processor.enqueueReceipt(AckBatch.Kind.READ, chat, sender, batch))
+            clock.advanceBy(5_000)
+            processor.drain()
+        }
+        assertEquals(2, sent.size)
+        assertEquals(ids.drop(1), WireIds.unpackIds(sent.last().ack.messageIds))
+    }
+
+    @Test
+    fun skipOnlyPreviouslyAcceptedReadsOnTheSameScarceRoute() = runBlocking {
+        val chat = newChat().id
+        val sender = Ulid.parse(Fixtures.PEER)
+        val other = fx.ulids.next()
+        val first = fx.ulids.next()
+        val next = fx.ulids.next()
+        scarcePath = true
+        respond = { serverFrame { } }
+        suspend fun submit(kind: AckBatch.Kind, peer: Ulid, ids: List<Ulid>): Boolean {
+            val queued = processor.enqueueReceipt(kind, chat, peer, ids)
+            processor.drain()
+            return queued
+        }
+        assertTrue(submit(AckBatch.Kind.READ, sender, listOf(first)))
+        assertTrue(submit(AckBatch.Kind.READ, sender, listOf(first, next)))
+        assertEquals(listOf(next), WireIds.unpackIds(sent.last().ack.messageIds))
+        assertTrue(!submit(AckBatch.Kind.READ, sender, listOf(first)))
+        assertTrue(submit(AckBatch.Kind.DELIVERED, sender, listOf(first)))
+        assertTrue(submit(AckBatch.Kind.READ, other, listOf(first)))
+        clock.advanceBy(300_001)
+        assertTrue(submit(AckBatch.Kind.READ, sender, listOf(first)))
+        assertEquals(5, sent.size)
+    }
+
+    @Test
+    fun repeatedOverlappingReadsStayBoundedEvenInAnActiveConversation() = runBlocking {
+        scarcePath = true
+        val chat = newChat().id
+        val sender = Ulid.parse(Fixtures.PEER)
+        val ids = listOf(fx.ulids.next())
+        respond = { serverFrame { } }
+        assertTrue(processor.enqueueReceipt(AckBatch.Kind.READ, chat, sender, ids))
+        assertEquals(1, processor.drain())
+        assertEquals(1, sent.size)
+        repeat(17) {
+            clock.advanceBy(200_000)
+            assertTrue(!processor.enqueueReceipt(AckBatch.Kind.READ, chat, sender, ids))
+        }
+        clock.advanceBy(200_000)
+        assertTrue(processor.enqueueReceipt(AckBatch.Kind.READ, chat, sender, ids))
+    }
+
+    @Test
     fun inFlightRowsFromACrashedProcessAreResent() = runBlocking {
         val chat = newChat()
         val entry = processor.newOperation(OutboxKind.EDIT, chat.id, null, listOf(Fixtures.PEER), byteArrayOf(2))
@@ -355,6 +550,93 @@ class OutboxProcessorTest {
     }
 
     /** Found with two phones: a background flush replaced half way left the reply "sending" until the next app start. */
+    @Test
+    fun receiptCanLeaveWhileScarceTextWaitsForItsAck() = runBlocking {
+        val sending = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val acknowledged = CompletableDeferred<Unit>()
+        val queue = OutboxProcessor(
+            transaction = TestTransactions(db),
+            outbox = db.outboxDao(),
+            messages = db.messageDao(),
+            hlc = HybridLogicalClock(clock),
+            sealer = PassThroughSealer(),
+            transport = { _, frame ->
+                if (frame.hasAck()) {
+                    acknowledged.complete(Unit)
+                    serverFrame { }
+                } else {
+                    sending.complete(Unit)
+                    release.await()
+                    respond(frame)
+                }
+            },
+            clock = clock,
+            dispatchers = SingleAetherDispatchers(Dispatchers.Unconfined),
+            config = OutboxConfig(batchSize = 1),
+            scarce = { true },
+        )
+        val chat = newChat()
+        val message = fx.outgoing(chat.id, "outgoing")
+        queue.enqueueMessage(message, listOf(Fixtures.PEER), "outgoing".toByteArray())
+        val flush = async(Dispatchers.Default) { queue.drain() }
+        withTimeout(5_000) { sending.await() }
+        // Fully occupy the next page of normal claims before a receipt becomes ready.
+        val next = fx.outgoing(chat.id, "another")
+        queue.enqueueMessage(next, listOf(Fixtures.PEER), "another".toByteArray())
+        queue.enqueueReceipt(AckBatch.Kind.READ, chat.id, Ulid.parse(Fixtures.PEER), listOf(fx.ulids.next()))
+        withTimeout(5_000) { acknowledged.await() }
+        assertTrue(!flush.isCompleted)
+        release.complete(Unit)
+        assertEquals(3, flush.await())
+        assertEquals(0, db.outboxDao().observePendingCount().first())
+    }
+
+    @Test
+    fun deliveryAndTextCanLeaveWhileScarceReadWaitsForItsAck() = runBlocking {
+        val sending = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val acknowledged = CompletableDeferred<Unit>()
+        val delivered = CompletableDeferred<Unit>()
+        val queue = OutboxProcessor(
+            transaction = TestTransactions(db),
+            outbox = db.outboxDao(),
+            messages = db.messageDao(),
+            hlc = HybridLogicalClock(clock),
+            sealer = PassThroughSealer(),
+            transport = { _, frame ->
+                if (!frame.hasAck()) {
+                    acknowledged.complete(Unit)
+                    respond(frame)
+                } else if (frame.ack.kind == AckBatch.Kind.DELIVERED) {
+                    delivered.complete(Unit)
+                    serverFrame { }
+                } else {
+                    sending.complete(Unit)
+                    release.await()
+                    serverFrame { }
+                }
+            },
+            clock = clock,
+            dispatchers = SingleAetherDispatchers(Dispatchers.Unconfined),
+            config = OutboxConfig(batchSize = 1),
+            scarce = { true },
+        )
+        val chat = newChat()
+        queue.enqueueReceipt(AckBatch.Kind.READ, chat.id, Ulid.parse(Fixtures.PEER), listOf(fx.ulids.next()))
+        val flush = async(Dispatchers.Default) { queue.drain() }
+        withTimeout(5_000) { sending.await() }
+        queue.enqueueReceipt(AckBatch.Kind.DELIVERED, chat.id, Ulid.parse(Fixtures.PEER), listOf(fx.ulids.next()))
+        withTimeout(5_000) { delivered.await() }
+        val next = fx.outgoing(chat.id, "another")
+        queue.enqueueMessage(next, listOf(Fixtures.PEER), "another".toByteArray())
+        withTimeout(5_000) { acknowledged.await() }
+        assertTrue(!flush.isCompleted)
+        release.complete(Unit)
+        assertEquals(3, flush.await())
+        assertEquals(0, db.outboxDao().observePendingCount().first())
+    }
+
     @Test
     fun aFlushStoppedHalfWayLeavesItsMessageForTheNextPass() = runBlocking {
         val sending = CompletableDeferred<Unit>()

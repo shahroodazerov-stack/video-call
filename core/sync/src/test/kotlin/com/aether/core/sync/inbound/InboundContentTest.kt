@@ -1,6 +1,7 @@
 package com.aether.core.sync.inbound
 
 import com.aether.core.common.id.Ulid
+import com.aether.core.common.media.InlineNote
 import com.aether.core.database.entity.AttachmentEntity
 import com.aether.core.database.entity.MessageEntity
 import com.aether.core.database.model.AttachmentKind
@@ -8,12 +9,14 @@ import com.aether.core.database.model.MessageStatus
 import com.aether.core.database.model.MessageType
 import com.aether.core.database.model.TransferState
 import com.aether.core.proto.WireIds.toByteString
+import com.aether.core.proto.wire.Content
 import com.aether.core.proto.wire.MediaAttachment
 import com.aether.core.proto.wire.calendarInvite
 import com.aether.core.proto.wire.contactCard
 import com.aether.core.proto.wire.content
 import com.aether.core.proto.wire.linkPreview
 import com.aether.core.proto.wire.mediaAttachment
+import com.aether.core.sync.chat.ChatContentCodec
 import com.google.protobuf.ByteString
 import java.time.Instant
 import org.junit.jupiter.api.Assertions.assertArrayEquals
@@ -52,6 +55,36 @@ class InboundContentTest {
         assertEquals("Title", kept.linkPreview?.title)
         assertNull(InboundContent.bundle(message("see https://example.com"), card("https://evil.example"), at).linkPreview)
         assertNull(InboundContent.bundle(message("javascript:alert(1)"), card("javascript:alert(1)"), at).linkPreview)
+    }
+
+    @Test
+    fun shortNoteCopyIsOptionalAndBoundToItsAttachment() {
+        val pointer = content {
+            attachments += mediaAttachment {
+                this.mediaId = this@InboundContentTest.mediaId.toByteString()
+                kind = MediaAttachment.Kind.FILE
+                mime = InlineNote.MIME
+                mediaKey = ByteString.copyFrom(ByteArray(32))
+                sha256 = ByteString.copyFrom(ByteArray(32))
+                size = 8L
+                chunkCount = 1
+            }
+        }
+        val row = InboundContent.bundle(message(), pointer, at).attachments.single()
+        val remote = mediaId.toString()
+        val data = ByteArray(24) { it.toByte() }
+        InlineNote.uploaded.put(row.id, remote, 8L, data)
+        fun encode(once: Boolean) = Content.parseFrom(
+            ChatContentCodec.message(message().copy(isViewOnce = once), attachments = listOf(row)),
+        )
+        assertTrue(encode(true).getAttachments(0).inlineChunkV1.isEmpty)
+        val wire = encode(false)
+        assertEquals(pointer.getAttachments(0).mediaId, wire.getAttachments(0).mediaId)
+        val incoming = InboundContent.bundle(message().copy(id = peer), wire, at).attachments.single()
+        assertArrayEquals(data, InlineNote.received.get(incoming.id, remote))
+        assertNull(InlineNote.received.get(incoming.id, peer.toString()))
+        InlineNote.received.put(incoming.id, remote, 1009L, ByteArray(1025))
+        assertArrayEquals(data, InlineNote.received.get(incoming.id, remote))
     }
 
     @Test

@@ -21,6 +21,9 @@ app="com.aether.messenger.debug"
 work="$(mktemp -d)"
 logs="${TWO_PHONES_LOGS:-$work/logs}"
 mkdir -p "$logs" "$work/data"
+if [[ "${S320_DISPOSABLE:-}" == yes && "${GITHUB_ACTIONS:-}" == true ]]; then
+  export S320_OBSERVER="$work/mailbox.sock"
+fi
 
 livekit="${LIVEKIT_SERVER:-livekit-server}"
 gateway_pid=""
@@ -28,6 +31,13 @@ livekit_pid=""
 proxy_pid=""
 finish() {
   local code=$?
+  if [[ $code -ne 0 && "${S320_DISPOSABLE:-}" == yes ]]; then
+    for phone in "$anna" "$ben"; do
+      adb -s "$phone" shell dumpsys window windows | grep -E 'mCurrentFocus|mFocusedApp' | cut -c1-160 || true
+      adb -s "$phone" shell cat "/data/data/$app/files/s320-window" 2>/dev/null | tr -cd 'a-zA-Z0-9._' || true
+      echo
+    done
+  fi
   for pid in "$gateway_pid" "$livekit_pid" "$proxy_pid"; do [[ -n "$pid" ]] && kill "$pid" 2>/dev/null || true; done
   for phone in "$anna" "$ben"; do "$root/scripts/collect_device_logs.sh" "$phone" "$logs"; done
   if [[ $code -eq 0 ]]; then echo "RESULT: PASS"; else echo "RESULT: FAIL (logs in $logs)"; fi
@@ -44,6 +54,16 @@ printf 'subjectAltName=IP:10.0.2.2,IP:127.0.0.1\nbasicConstraints=CA:FALSE\nexte
 openssl x509 -req -in "$work/csr.pem" -CA "$work/ca.pem" -CAkey "$work/ca.key" -CAcreateserial -days 2 -extfile "$work/ext" \
   -out "$work/leaf.pem" 2>/dev/null
 cat "$work/leaf.pem" "$work/ca.pem" > "$work/chain.pem"
+gateway_chain="$work/chain.pem"
+if [[ "${S320_DISPOSABLE:-}" == yes && "${GITHUB_ACTIONS:-}" == true ]]; then
+  # Both endpoints already trust this root directly. There are no intermediates.
+  # Keep the full historical control unchanged and verify the same two names.
+  openssl verify -CAfile "$work/ca.pem" -purpose sslserver -verify_ip 10.0.2.2 "$work/leaf.pem"
+  openssl verify -CAfile "$work/ca.pem" -purpose sslserver -verify_ip 127.0.0.1 "$work/leaf.pem"
+  gateway_chain="$work/leaf.pem"
+  export S320_GATEWAY_CHAIN=direct_leaf
+  echo "Omitted trust anchor DER bytes: $(openssl x509 -in "$work/ca.pem" -outform DER | wc -c)"
+fi
 
 livekit_key="$(openssl rand -hex 8)"
 livekit_secret="$(openssl rand -hex 24)"
@@ -56,7 +76,7 @@ curl -sf --cacert "$work/ca.pem" https://127.0.0.1:7443/ >/dev/null || { tail -4
 
 code="$(printf '%06d' $((RANDOM * RANDOM % 1000000)))"
 AETHER_HTTP_ADDR=127.0.0.1:8443 AETHER_PUBLIC_URL=https://10.0.2.2:8443 AETHER_DATA_DIR="$work/data" \
-  AETHER_TLS_CERT="$work/chain.pem" AETHER_TLS_KEY="$work/key.pem" AETHER_DEV_OTP="$code" \
+  AETHER_TLS_CERT="$gateway_chain" AETHER_TLS_KEY="$work/key.pem" AETHER_DEV_OTP="$code" \
   AETHER_TURN_SECRET="$(openssl rand -hex 24)" AETHER_TURN_LISTEN=0.0.0.0:3478 AETHER_TURN_EXTERNAL_IP="$host_ip" \
   AETHER_TURN_URIS="turn:10.0.2.2:3478?transport=udp,turn:10.0.2.2:3478?transport=tcp" \
   AETHER_LIVEKIT_URL=wss://10.0.2.2:7443 AETHER_LIVEKIT_API_KEY="$livekit_key" AETHER_LIVEKIT_API_SECRET="$livekit_secret" \
@@ -87,6 +107,20 @@ prepare() {
 }
 prepare "$anna"
 prepare "$ben"
+if [[ "${S320_SPEECH_REVIEW:-}" == 1 ]]; then
+  bash tools/320bps/codec/android/review.sh "$anna" en
+  bash tools/320bps/codec/android/review.sh "$ben" fa
+fi
+
+# Optional diagnostic with no second radio to hand over to. Configure before
+# account setup. Leave validation, DNS, app network selection and shaping intact.
+if [[ "${GITHUB_ACTIONS:-}" == true && "${S320_DISPOSABLE:-}" == yes && "${S320_CELLULAR_ONLY:-}" == 1 ]]; then
+  for phone in "$anna" "$ben"; do
+    [[ "$(adb -s "$phone" shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]]
+    adb -s "$phone" shell svc data enable
+    adb -s "$phone" shell svc wifi disable
+  done
+fi
 
 run_id="$(openssl rand -hex 4)"
 alphabet=0123456789abcdefghjkmnpqrstvwxyz
@@ -99,8 +133,11 @@ stage() {
   if [[ $who == anna ]]; then phone=$anna number=+12025550143; else phone=$ben number=+12025550178; fi
   phone="${3:-$phone}"
   out="$logs/$test-$who.txt"
-  timeout 420 adb -s "$phone" shell am instrument -w -e class "com.aether.app.e2e.TwoPhonesTest#$test" \
-    -e e2eRole "$who" -e e2eRun "$run_id" -e e2eNumber "$number" -e e2eCode "$code" -e e2eRecoveryKey "$recovery_key" ${4:-} \
+  local limit=420 setup=""
+  if [[ "$test" == s1_text && "${S320_DISPOSABLE:-}" == yes ]]; then setup='-e s320Setup 1'; fi
+  if [[ "$test" == softwareLink || "$test" == softwareNote || "$test" == softwareDrain ]]; then limit=24000; fi
+  timeout "$limit" adb -s "$phone" shell am instrument -w -e class "com.aether.app.e2e.TwoPhonesTest#$test" \
+    -e e2eRole "$who" -e e2eRun "$run_id" -e e2eNumber "$number" -e e2eCode "$code" -e e2eRecoveryKey "$recovery_key" $setup ${4:-} \
     "$app.test/androidx.test.runner.AndroidJUnitRunner" > "$out" 2>&1 || true
   if grep -q '^OK (1 test)' "$out"; then echo "PASS $test ($who)"; else echo "FAIL $test ($who)"; sed 's/^/    /' "$out" | head -40; return 1; fi
 }
@@ -130,6 +167,92 @@ once() {
 }
 
 once together s1_text s1_text
+if [[ "${S320_DISPOSABLE:-}" == yes ]]; then
+  [[ "$anna" == emulator-5554 && "$ben" == emulator-5556 && "${GITHUB_ACTIONS:-}" == true ]]
+  for phone in "$anna" "$ben"; do
+    adb -s "$phone" shell 'input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; svc power stayon true'
+  done
+  if [[ "${S320_NOTE:-0}" == 1 ]]; then
+    adb -s "$anna" shell -T "run-as $app sh -c 'cat > files/s320-speech.ogg'" < "$RUNNER_TEMP/voice.ogg"
+    stage softwareNote anna > "$logs/note-send.txt" & first=$!
+    stage softwareNote ben "$ben" "-e noteCache ${S320_NOTE_CACHE:-0}" > "$logs/note-before-stop.txt" & second=$!
+    python3 -u tools/320bps/note.py "$logs/s320" & controller=$!
+    while [[ ! -f "$logs/s320/replay" ]]; do
+      kill -0 "$controller" && kill -0 "$first" || exit 1
+      if ! kill -0 "$second" 2>/dev/null && [[ ! -f "$logs/s320/replay" ]]; then
+        sleep 1
+        if [[ ! -f "$logs/s320/replay" ]]; then
+          touch "$logs/s320/replay-failed"
+          wait "$controller" || true
+          grep -E "Exception:|Error:" "$logs/note-before-stop.txt" | cut -d: -f1 | head || true
+          exit 1
+        fi
+      fi
+      sleep 1
+    done
+    wait "$second" || true  # recipient deliberately stopped after attachment commit
+    if ! stage softwareNote ben "$ben" "-e noteReplay 1"; then
+      touch "$logs/s320/replay-failed"
+      wait "$controller" || true
+      exit 1
+    fi
+    wait "$controller"
+    wait "$first"
+    [[ -f "$logs/s320/note.json" ]]
+    exit 0
+  fi
+  if [[ "${S320_BACKLOG:-0}" == 1 ]]; then
+    python3 -u tools/320bps/backlog.py "$logs/s320" & controller=$!
+    for _ in $(seq 1 60); do
+      [[ -f "$logs/s320/blocked" ]] && break
+      kill -0 "$controller" || exit 1
+      sleep 1
+    done
+    [[ -f "$logs/s320/blocked" ]]
+    stage softwareQueue anna > "$logs/queue-stage.txt" & enqueue=$!
+    for _ in $(seq 1 190); do
+      [[ -f "$logs/s320/killed" ]] && break
+      kill -0 "$controller" || exit 1
+      sleep 1
+    done
+    [[ -f "$logs/s320/killed" ]]
+    wait "$enqueue" || true  # deliberately force-stopped after the queue marker
+    together softwareDrain softwareDrain & drain=$!
+    controller_code=0
+    wait "$controller" || controller_code=$?
+    # The completed download summary implies both finish markers were posted.
+    # Audit restart even if S320 was late, then propagate the original failure.
+    [[ -f "$logs/s320/backlog.json" ]] || exit 1
+    wait "$drain"
+    together softwareHistory softwareHistory
+    python3 tools/320bps/backlog.py "$logs/s320" history
+    exit "$controller_code"
+  fi
+  count="${S320_COUNT:-2}"
+  if [[ "${S320_COLD:-0}" == 1 ]]; then
+    [[ "$count" == 2 ]]
+    for phone in "$anna" "$ben"; do adb -s "$phone" shell am force-stop "$app"; done
+    python3 -u tools/320bps/paired.py "$logs/s320" "${S320_ROLE:-0}" "${S320_SEED:-32001}" "${S320_ROTATION:-0}" 2 > "$logs/observations.jsonl" & controller=$!
+    for _ in $(seq 1 60); do
+      [[ -f "$logs/s320/armed" ]] && break
+      kill -0 "$controller" || exit 1
+      sleep 1
+    done
+    [[ -f "$logs/s320/armed" ]]
+  fi
+  stage softwareLink anna "$anna" "-e s320Count $count -e s320Cold ${S320_COLD:-0}" & first=$!
+  stage softwareLink ben "$ben" "-e s320Count $count -e s320Cold ${S320_COLD:-0}" & second=$!
+  if [[ "${S320_COLD:-0}" == 1 ]]; then
+    wait "$controller"
+  else
+    python3 -u tools/320bps/paired.py "$logs/s320" "${S320_ROLE:-0}" "${S320_SEED:-32001}" "${S320_ROTATION:-0}" "$count" | tee "$logs/observations.jsonl"
+  fi
+  wait "$first"
+  wait "$second"
+  together softwareHistory softwareHistory
+  python3 tools/320bps/paired.py history "$logs/s320"
+  exit 0
+fi
 # The later stages need the texts of the first one, but no answered call: a calling bug must not hide what they find.
 failed=0
 once together s2_calls s2_calls || failed=1

@@ -498,6 +498,9 @@ message MediaAttachment {
   string file_name = 16;
   // Voice-note waveform: one byte per bucket (0..255), usually 64 buckets.
   bytes waveform = 17;
+  // Optional copy of the original single encrypted FILE chunk for a short experimental note.
+  // v1: at most 1024 ciphertext bytes. Ignore when unsupported. The remote pointer remains mandatory.
+  bytes inline_chunk_v1 = 18;
 }
 
 message MicroPreviewRef {

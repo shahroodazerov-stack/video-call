@@ -43,6 +43,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -160,6 +161,9 @@ sealed interface ConversationSheet {
 
     data object Schedule : ConversationSheet
 
+    data object Languages : ConversationSheet
+    data object Nearby : ConversationSheet
+    data object CheckIn : ConversationSheet
     data object Attach : ConversationSheet
 
     data object Poll : ConversationSheet
@@ -182,6 +186,7 @@ class ConversationActions(
 /** View-model surface used by the screen (the real [ConversationViewModel] implements it). */
 interface ConversationCommands {
     fun onTextChange(text: String)
+    fun draftCheckIn(text: String) = onTextChange(text)
     fun send(silent: Boolean = false, scheduleAt: Instant? = null, viewOnce: Boolean = false)
     fun sendContent(content: OutgoingContent, silent: Boolean = false, scheduleAt: Instant? = null)
     fun startReply(message: MessageUiModel)
@@ -322,13 +327,31 @@ fun ConversationRoute(
             miniPlayer = { VoiceMiniPlayer(media.playback, Modifier.padding(top = 4.dp)) },
             liveShare = { LiveShareRoute() },
             voiceBar = { onClose ->
-                VoiceRecorderBar(
-                    controller = media.recorder,
-                    onSend = { note ->
-                        media.sendVoiceNote(note, viewModel.takeReplyForSend())
-                        onClose()
-                    },
-                )
+                Column {
+                    VoiceRecorderBar(
+                        controller = media.recorder,
+                        onSend = { note ->
+                            media.sendVoiceNote(note, viewModel.takeReplyForSend())
+                            onClose()
+                        },
+                    )
+                    val recording by media.recorder.state.collectAsStateWithLifecycle()
+                    if (recording.phase == com.aether.core.media.voice.VoiceRecordingPhase.Review &&
+                        state.composer.text.isEmpty() && state.composer.editing == null
+                    ) {
+                        ExperimentalNote(media, state.composer.replyTo?.messageId) {
+                            viewModel.takeReplyForSend()
+                            onClose()
+                        }
+                        DictationDraft(media) { words ->
+                            val draft = viewModel.uiState.value.composer
+                            if (draft.text.isEmpty() && draft.editing == null) {
+                                viewModel.onTextChange(words)
+                                onClose()
+                            }
+                        }
+                    }
+                }
             },
         )
         ChatGallerySheet(
@@ -462,6 +485,7 @@ fun ConversationScreen(
     val hostContext = LocalContext.current
 
     InitialUnreadScroll(items, listState)
+    FollowIncoming(items, listState)
     ReadMarking(items, listState, vm)
 
     val contentActions = remember(vm, mediaHost) {
@@ -699,6 +723,28 @@ internal fun voiceRun(message: MessageUiModel, snapshot: List<TimelineItem?>): L
         i--
     }
     return run
+}
+
+/** Stable paging keys keep the old row anchored when index zero changes. Follow new
+ * arrivals only at the live edge. Preserve history position and active gestures. */
+@Composable
+private fun FollowIncoming(items: LazyPagingItems<TimelineItem>, listState: LazyListState) {
+    val current = rememberUpdatedState(items)
+    LaunchedEffect(listState) {
+        var previous: String? = null
+        snapshotFlow { (current.value.itemSnapshotList.firstOrNull() as? TimelineItem.Message)?.message }
+            .collect { newest ->
+                if (newest == null) return@collect
+                val changed = previous != null && previous != newest.id
+                previous = newest.id
+                if (
+                    changed && !newest.isOutgoing && !listState.isScrollInProgress &&
+                    listState.firstVisibleItemIndex <= TimelineMath.LIVE_EDGE_ROWS
+                ) {
+                    listState.scrollToItem(0)
+                }
+            }
+    }
 }
 
 @Composable
@@ -969,35 +1015,60 @@ private fun Overlays(
                     close()
                 })
             }
-            ConversationSheet.Attach -> AttachContent(
-                onCamera = {
-                    close()
-                    actions.onNavigate(AetherDestination.Camera(state.header?.chatId))
-                },
-                onPoll = { onSheet(ConversationSheet.Poll) },
-                onChecklist = { onSheet(ConversationSheet.Checklist) },
-                onLocation = {
-                    close()
-                    state.header?.chatId?.let { actions.onNavigate(AetherDestination.ShareLocation(it)) }
-                },
-                onContact = {
-                    close()
-                    state.header?.chatId?.let { actions.onNavigate(AetherDestination.ShareContact(it)) }
-                },
-                onEvent = {
-                    close()
-                    state.header?.chatId?.let { actions.onNavigate(AetherDestination.CreateEvent(it)) }
-                },
-                onGallery = {
-                    close()
-                    actions.onPickGallery()
-                },
-                canPoll = state.header?.isBroadcast != true,
-                onDocument = {
-                    close()
-                    actions.onPickDocument()
-                },
-            )
+            ConversationSheet.Languages -> SpeechPacks()
+            ConversationSheet.Nearby -> state.header?.let { chat ->
+                chat.peerUserId?.let { peer -> NearbyPanel(chat.chatId, peer, chat.title) }
+            }
+            ConversationSheet.CheckIn -> CheckInChoices(state.header?.title.orEmpty()) { text ->
+                if (state.composer.text.isEmpty() && state.composer.editing == null) vm.draftCheckIn(text)
+                close()
+            }
+            ConversationSheet.Attach -> {
+                Column {
+                    if (state.composer.text.isEmpty() && state.composer.editing == null && state.header != null) {
+                        androidx.compose.material3.TextButton(onClick = { onSheet(ConversationSheet.CheckIn) }) {
+                            Text(stringResource(R.string.check_in))
+                        }
+                    }
+                    androidx.compose.material3.TextButton(onClick = { onSheet(ConversationSheet.Languages) }) {
+                        Text(stringResource(R.string.speech_packs))
+                    }
+                    if (state.header?.peerUserId != null) {
+                        androidx.compose.material3.TextButton(onClick = { onSheet(ConversationSheet.Nearby) }) {
+                            Text(stringResource(R.string.nearby_title))
+                        }
+                    }
+                    AttachContent(
+                        onCamera = {
+                            close()
+                            actions.onNavigate(AetherDestination.Camera(state.header?.chatId))
+                        },
+                        onPoll = { onSheet(ConversationSheet.Poll) },
+                        onChecklist = { onSheet(ConversationSheet.Checklist) },
+                        onLocation = {
+                            close()
+                            state.header?.chatId?.let { actions.onNavigate(AetherDestination.ShareLocation(it)) }
+                        },
+                        onContact = {
+                            close()
+                            state.header?.chatId?.let { actions.onNavigate(AetherDestination.ShareContact(it)) }
+                        },
+                        onEvent = {
+                            close()
+                            state.header?.chatId?.let { actions.onNavigate(AetherDestination.CreateEvent(it)) }
+                        },
+                        onGallery = {
+                            close()
+                            actions.onPickGallery()
+                        },
+                        canPoll = state.header?.isBroadcast != true,
+                        onDocument = {
+                            close()
+                            actions.onPickDocument()
+                        },
+                    )
+                }
+            }
             ConversationSheet.Poll -> PollComposerContent { poll ->
                 vm.sendContent(poll)
                 close()
@@ -1015,6 +1086,9 @@ private fun ConversationHeaderUi?.isMemberChat() = this != null && isGroup && !i
 
 private fun ConversationSheet.detent(): SheetDetent = when (this) {
     is ConversationSheet.ReactionPicker,
+    ConversationSheet.Languages,
+    ConversationSheet.Nearby,
+    ConversationSheet.CheckIn,
     ConversationSheet.Poll,
     ConversationSheet.Checklist,
     ConversationSheet.Schedule,

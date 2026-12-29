@@ -1,0 +1,58 @@
+name: S320 emulator link calibration
+on:
+  push:
+    branches: [feature/aether-320bps]
+    paths: ['.github/workflows/s320-calibrate.yml', 'tools/320bps/check_route.py', 'tools/320bps/paired.py', 'tools/320bps/queue.c']
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  SYSTEM_IMAGE: system-images;android-34;google_apis;x86_64
+jobs:
+  route:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Start a disposable emulator
+        run: |
+          set -euo pipefail
+          # avdmanager and the emulator disagree on the default place on GitHub's runners.
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
+          yes | "$sdk/sdkmanager" --install "$SYSTEM_IMAGE" emulator platform-tools > /dev/null || true
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          for port in 5554; do
+            echo no | "$sdk/avdmanager" create avd --force --name "phone$port" --package "$SYSTEM_IMAGE" --device pixel_6
+            nohup "$ANDROID_HOME/emulator/emulator" -avd "phone$port" -port "$port" -memory 3072 -cores 2 -no-window \
+              -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none -camera-front emulated > "$RUNNER_TEMP/emulator-$port.log" 2>&1 &
+          done
+          for port in 5554; do
+            timeout 600 adb -s "emulator-$port" wait-for-device || { cat "$RUNNER_TEMP/emulator-$port.log"; exit 1; }
+            timeout 600 bash -c "until [ \"\$(adb -s emulator-$port shell getprop sys.boot_completed | tr -d '\r')\" = 1 ]; do sleep 3; done"
+            for scale in window_animation_scale transition_animation_scale animator_duration_scale; do
+              adb -s "emulator-$port" shell settings put global "$scale" 0
+            done
+          done
+      - name: Compile emulator adapter
+        run: |
+          "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android26-clang" -O2 -Wall -Werror tools/320bps/queue.c -o tools/320bps/queue-android
+          "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android26-clang" -O2 -Wall -Werror tools/320bps/probe.c -o tools/320bps/probe-android
+      - name: Measure IP link
+        run: |
+          adb -s emulator-5554 root
+          adb -s emulator-5554 wait-for-device
+          python3 -u tools/320bps/check_route.py

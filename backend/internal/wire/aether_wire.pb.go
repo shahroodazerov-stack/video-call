@@ -3373,7 +3373,10 @@ type MediaAttachment struct {
 	Caption             string `protobuf:"bytes,15,opt,name=caption,proto3" json:"caption,omitempty"`
 	FileName            string `protobuf:"bytes,16,opt,name=file_name,json=fileName,proto3" json:"file_name,omitempty"`
 	// Voice-note waveform: one byte per bucket (0..255), usually 64 buckets.
-	Waveform      []byte `protobuf:"bytes,17,opt,name=waveform,proto3" json:"waveform,omitempty"`
+	Waveform []byte `protobuf:"bytes,17,opt,name=waveform,proto3" json:"waveform,omitempty"`
+	// Optional copy of the original single encrypted FILE chunk for a short experimental note.
+	// v1: at most 1024 ciphertext bytes. Ignore when unsupported. The remote pointer remains mandatory.
+	InlineChunkV1 []byte `protobuf:"bytes,18,opt,name=inline_chunk_v1,json=inlineChunkV1,proto3" json:"inline_chunk_v1,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3523,6 +3526,13 @@ func (x *MediaAttachment) GetFileName() string {
 func (x *MediaAttachment) GetWaveform() []byte {
 	if x != nil {
 		return x.Waveform
+	}
+	return nil
+}
+
+func (x *MediaAttachment) GetInlineChunkV1() []byte {
+	if x != nil {
+		return x.InlineChunkV1
 	}
 	return nil
 }
@@ -6643,7 +6653,7 @@ const file_aether_wire_proto_rawDesc = "" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12 \n" +
 	"\vdescription\x18\x03 \x01(\tR\vdescription\x12\x1d\n" +
 	"\n" +
-	"thumb_hash\x18\x04 \x01(\fR\tthumbHash\"\xbf\x05\n" +
+	"thumb_hash\x18\x04 \x01(\fR\tthumbHash\"\xe7\x05\n" +
 	"\x0fMediaAttachment\x12\x19\n" +
 	"\bmedia_id\x18\x01 \x01(\fR\amediaId\x128\n" +
 	"\x04kind\x18\x02 \x01(\x0e2$.aether.wire.v1.MediaAttachment.KindR\x04kind\x12\x12\n" +
@@ -6666,7 +6676,8 @@ const file_aether_wire_proto_rawDesc = "" +
 	"\x15chunk_manifest_sha256\x18\x0e \x01(\fR\x13chunkManifestSha256\x12\x18\n" +
 	"\acaption\x18\x0f \x01(\tR\acaption\x12\x1b\n" +
 	"\tfile_name\x18\x10 \x01(\tR\bfileName\x12\x1a\n" +
-	"\bwaveform\x18\x11 \x01(\fR\bwaveform\"\x7f\n" +
+	"\bwaveform\x18\x11 \x01(\fR\bwaveform\x12&\n" +
+	"\x0finline_chunk_v1\x18\x12 \x01(\fR\rinlineChunkV1\"\x7f\n" +
 	"\x04Kind\x12\x14\n" +
 	"\x10KIND_UNSPECIFIED\x10\x00\x12\t\n" +
 	"\x05IMAGE\x10\x01\x12\t\n" +

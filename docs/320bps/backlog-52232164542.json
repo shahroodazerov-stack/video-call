@@ -1,0 +1,287 @@
+{
+  "run": 52232164542,
+  "qualification": false,
+  "artifact_id": "18027558055",
+  "name": "s320-backlog-0-1",
+  "digest": "sha256:cdaf164d1ffdecdfa253ce2609fbe4ceca1cdcd58103abef8a5a41dd941da119",
+  "provenance": {
+    "base": "f44409cc0233ac4a90f25edcc29d91a4929e07ea",
+    "binaries": {
+      "adapter": {
+        "sha256": "4bfe770b1aae2c4654db8dbc04c66a9df9c657bdbee73025ce693cf2deb96999"
+      },
+      "apk": {
+        "sha256": "7c812f0c14758fc89843eba1647f0fb55c8c5ce0465821e04a36ec6f56b15cd3"
+      },
+      "gateway": {
+        "sha256": "44d11973f250f997fa9ae64a2e955cf8828381413597272aa09662cba8767b84"
+      },
+      "harness": {
+        "sha256": "3773b8a1b329d2d52c9ddc93b9f77ff63e373ee19a62618e96ece8fc6bd966b8"
+      }
+    },
+    "candidate": "0f440f4d56d11e109320915891bc471a9a680c3b",
+    "contract": "834095651d62ae2ceffaedcbc403836bd2ecc6a22a4b4ac5fd403be6bb00ed97",
+    "draw_ms": 1798437398353,
+    "endpoints": [
+      "emulator",
+      "emulator"
+    ],
+    "id": "52232164542-1-backlog-0",
+    "profile": "S320",
+    "seed": 32001
+  },
+  "setup": {
+    "accepted": 8,
+    "hello": 5,
+    "extended": 5,
+    "failed": 8
+  },
+  "reopened": true,
+  "duration_ns": 1800148564512,
+  "items": [],
+  "backlog": [
+    {
+      "event": "blocked",
+      "elapsed_ms": 0
+    },
+    {
+      "event": "queued",
+      "elapsed_ms": 9283,
+      "unique": 21,
+      "bulk": true
+    },
+    {
+      "event": "stopped",
+      "elapsed_ms": 14368
+    },
+    {
+      "event": "restarted",
+      "elapsed_ms": 23035
+    },
+    {
+      "event": "restoring",
+      "elapsed_ms": 302217,
+      "offline_ms": 302217
+    },
+    {
+      "event": "urgent_timeout",
+      "elapsed_ms": 542661
+    },
+    {
+      "event": "deadline",
+      "elapsed_ms": 2102495,
+      "missing": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20
+      ]
+    },
+    {
+      "event": "healthy_restored",
+      "elapsed_ms": 2102702
+    },
+    {
+      "event": "after_recovery",
+      "elapsed_ms": 2138825,
+      "matched": 21,
+      "photo": true,
+      "digest_seen": true
+    },
+    {
+      "event": "drainState",
+      "elapsed_ms": 2138840,
+      "endpoint": 0,
+      "transitions": [
+        "15 Connecting",
+        "16539 WaitingToRetry",
+        "17051 Connecting",
+        "107105 WaitingToRetry",
+        "108236 Connecting",
+        "198272 WaitingToRetry",
+        "201586 Connecting",
+        "291669 WaitingToRetry",
+        "299704 Connecting",
+        "561690 WaitingToRetry",
+        "567701 CircuitOpen",
+        "591690 Connecting",
+        "852720 WaitingToRetry",
+        "863929 CircuitOpen",
+        "912720 Connecting",
+        "961808 WaitingToRetry",
+        "990327 CircuitOpen",
+        "1081808 Connecting",
+        "1134473 WaitingToRetry",
+        "1172302 CircuitOpen",
+        "1374472 Connecting",
+        "1427133 WaitingToRetry",
+        "1433029 CircuitOpen",
+        "1727133 Connecting",
+        "1809822 WaitingToRetry",
+        "1819985 CircuitOpen",
+        "2109822 Connecting",
+        "2110347 Connected"
+      ]
+    },
+    {
+      "event": "drainDepth",
+      "elapsed_ms": 2138855,
+      "endpoint": 0,
+      "transitions": [
+        "36 21",
+        "2110354 21",
+        "2111413 20",
+        "2111420 19",
+        "2111437 18",
+        "2111448 17",
+        "2111463 16",
+        "2111475 15",
+        "2111499 14",
+        "2111527 13",
+        "2111558 12",
+        "2111586 11",
+        "2111600 10",
+        "2111607 9",
+        "2111626 8",
+        "2111633 7",
+        "2111641 6",
+        "2111652 5",
+        "2111673 1",
+        "2111677 1",
+        "2111691 0",
+        "2114561 1",
+        "2114564 1",
+        "2114634 0"
+      ]
+    },
+    {
+      "event": "drainMedia",
+      "elapsed_ms": 2138870,
+      "endpoint": 0,
+      "transitions": [
+        "66 QUEUEDWithUPLOADING",
+        "2114546 QUEUEDWithUPLOADED",
+        "2114625 SENDINGWithUPLOADED",
+        "2114641 SENTWithUPLOADED",
+        "2114732 DELIVEREDWithUPLOADED",
+        "2115626 READWithUPLOADED"
+      ]
+    },
+    {
+      "event": "drainState",
+      "elapsed_ms": 2138885,
+      "endpoint": 1,
+      "transitions": [
+        "24 Connected"
+      ]
+    },
+    {
+      "event": "drainDepth",
+      "elapsed_ms": 2138900,
+      "endpoint": 1,
+      "transitions": [
+        "32 0",
+        "2111602 1",
+        "2111636 1",
+        "2111880 0",
+        "2114555 1",
+        "2114573 1",
+        "2114818 0",
+        "2114878 1",
+        "2115279 1",
+        "2115519 0",
+        "2115523 0"
+      ]
+    }
+  ],
+  "traffic": {
+    "gateway_tcp": 245
+  },
+  "audit": {
+    "up": {
+      "service_ns": 318513025879,
+      "bytes": {
+        "delivered": 7241,
+        "blackout": 7970,
+        "random": 2790
+      },
+      "packets": 110
+    },
+    "down": {
+      "service_ns": 449906943823,
+      "bytes": {
+        "delivered": 9143,
+        "random": 3529,
+        "blackout": 28585
+      },
+      "packets": 135
+    }
+  },
+  "result": {
+    "status": "failed",
+    "offline_ms": 302217,
+    "urgent_ms": null,
+    "ordinary_ms": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "media_digest_ok": true,
+    "ip": {
+      "up": {
+        "service_ns": 318513025879,
+        "bytes": {
+          "delivered": 7241,
+          "blackout": 7970,
+          "random": 2790
+        },
+        "packets": 110
+      },
+      "down": {
+        "service_ns": 449906943823,
+        "bytes": {
+          "delivered": 9143,
+          "random": 3529,
+          "blackout": 28585
+        },
+        "packets": 135
+      }
+    },
+    "reopened_both": true
+  }
+}

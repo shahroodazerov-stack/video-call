@@ -26,6 +26,78 @@ class OutboxDaoTest {
     fun tearDown() = db.close()
 
     @Test
+    fun bulkStartYieldsToEarlierOrUrgentWorkAcrossClaimsButNotFutureRetries() = runTest {
+        db.chatDao().insert(chat)
+        val row = data.outbox(chat.id)
+        val now = row.createdAt
+        val before = now.minusSeconds(1)
+        outbox.enqueue(row)
+        assertTrue(outbox.precedesUpload(OutboxKind.MESSAGE, now, now))
+        assertFalse(outbox.precedesUpload(OutboxKind.MESSAGE, before, now))
+        outbox.preferCheckIn(row.idempotencyKey, now)
+        assertTrue(outbox.precedesUpload(OutboxKind.MESSAGE, before, now))
+        outbox.claim(now, 1)
+        assertTrue(outbox.precedesUpload(OutboxKind.MESSAGE, now, now))
+        outbox.scheduleRetry(row.id, now.plusSeconds(10), "IO", now)
+        assertFalse(outbox.precedesUpload(OutboxKind.MESSAGE, now, now))
+        assertTrue(outbox.precedesUpload(OutboxKind.MESSAGE, now, now.plusSeconds(10)))
+        outbox.acknowledge(listOf(row.id))
+        assertFalse(outbox.precedesUpload(OutboxKind.MESSAGE, now, now.plusSeconds(10)))
+    }
+
+    @Test
+    fun checkInSurvivesOneInterruptedClaimWithoutStarvingOlderText() = runTest {
+        db.chatDao().insert(chat)
+        val ordinary = data.outbox(chat.id, OutboxPriority.P1_TEXT_MESSAGES)
+        val urgent = data.outbox(chat.id, OutboxPriority.P1_TEXT_MESSAGES)
+        val now = data.now()
+        outbox.enqueue(ordinary)
+        outbox.enqueue(urgent)
+        outbox.preferCheckIn(urgent.idempotencyKey, now)
+        assertEquals(urgent.id, outbox.claim(now, 1).single().id)
+        outbox.resetInFlight(now.plusSeconds(60))
+        assertEquals(urgent.id, outbox.claim(now.plusSeconds(60), 1).single().id)
+        outbox.scheduleRetry(urgent.id, now.plusSeconds(90), "TIMEOUT", now.plusSeconds(60))
+        assertEquals(ordinary.id, outbox.ready(now.plusSeconds(90), 1).single().id)
+    }
+
+    @Test
+    fun interruptedSecondAttemptGetsOneLastTurnAfterBackoff() = runTest {
+        db.chatDao().insert(chat)
+        val older = data.outbox(chat.id, OutboxPriority.P1_TEXT_MESSAGES)
+        val urgent = data.outbox(chat.id, OutboxPriority.P1_TEXT_MESSAGES)
+        val now = data.now()
+        outbox.enqueue(older)
+        outbox.enqueue(urgent)
+        outbox.preferCheckIn(urgent.idempotencyKey, now)
+        for ((index, error) in listOf("TIMEOUT", "IO", "IO").withIndex()) {
+            val at = now.plusSeconds(index * 60L)
+            assertEquals(urgent.id, outbox.claim(at, 1).single().id)
+            outbox.scheduleRetry(urgent.id, at.plusSeconds(60), error, at)
+            assertEquals(older.id, outbox.ready(at.plusSeconds(59), 1).single().id)
+        }
+        assertEquals(older.id, outbox.ready(now.plusSeconds(180), 1).single().id)
+    }
+
+    @Test
+    fun checkInDoesNotBypassSignalBackoffOrSelectionAge() = runTest {
+        db.chatDao().insert(chat)
+        val ordinary = data.outbox(chat.id, OutboxPriority.P1_TEXT_MESSAGES)
+        val urgent = data.outbox(chat.id, OutboxPriority.P1_TEXT_MESSAGES)
+        val signal = data.outbox(null, OutboxPriority.P0_CALL_SIGNALING, OutboxKind.CALL_SIGNAL)
+        val now = data.now()
+        listOf(ordinary, urgent, signal).forEach { outbox.enqueue(it) }
+        outbox.preferCheckIn(urgent.idempotencyKey, now)
+        assertEquals(listOf(signal.id, urgent.id), outbox.claim(now, 2).map { it.id })
+        outbox.scheduleRetry(urgent.id, now.plusSeconds(10), "IO", now)
+        assertEquals(ordinary.id, outbox.ready(now, 1).single().id)
+        assertEquals(urgent.id, outbox.ready(now.plusSeconds(10), 1).single().id)
+        assertEquals(ordinary.id, outbox.ready(now.plusSeconds(3600), 1).single().id)
+        outbox.preferCheckIn(urgent.idempotencyKey, now.plusSeconds(7200))
+        assertEquals(ordinary.id, outbox.ready(now.plusSeconds(3600), 1).single().id)
+    }
+
+    @Test
     fun drainsByLaneThenUlidAndClaimsAtomically() = runTest {
         db.chatDao().insert(chat)
         val media = data.outbox(chat.id, OutboxPriority.P3_MEDIA_AND_BACKUP)

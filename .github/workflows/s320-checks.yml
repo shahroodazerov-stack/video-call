@@ -1,0 +1,46 @@
+name: S320 software checks
+on:
+  push:
+    branches: [feature/aether-320bps]
+    paths:
+      - '.github/workflows/s320-checks.yml'
+      - 'tools/320bps/**'
+      - 'core/**'
+      - 'feature/**'
+      - 'backend-rs/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: s320-checks-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: bash scripts/verify_320.sh quick
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend-rs
+      - run: cargo test --locked -p aether-core
+        working-directory: backend-rs
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Verify Robolectric Android dependencies
+        run: bash scripts/s320_robolectric.sh
+      - run: scripts/gradle_retry.sh verifyModuleBoundaries :app:assembleDebug :app:assembleDebugAndroidTest
+      - run: scripts/gradle_retry.sh :core:database:testDebugUnitTest :core:network:testDebugUnitTest :core:sync:testDebugUnitTest :core:media:testDebugUnitTest :feature:chat:testDebugUnitTest --continue
+      - name: Synthetic codec byte and CPU results
+        run: |
+          grep -hoE 'CODEC_COST [a-z]+( -?[0-9]+){6}' core/network/build/test-results/testDebugUnitTest/*CheckInCodecCostTest.xml
+      - name: Check transport and sync formatting and static analysis
+        if: always()
+        run: scripts/gradle_retry.sh :core:network:ktlintCheck :core:sync:ktlintCheck :feature:chat:ktlintCheck :core:network:detekt :core:sync:detekt :feature:chat:detekt --continue

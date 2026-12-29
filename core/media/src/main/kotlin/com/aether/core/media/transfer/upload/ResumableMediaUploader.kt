@@ -3,18 +3,23 @@ package com.aether.core.media.transfer.upload
 import com.aether.core.common.dispatchers.AetherDispatchers
 import com.aether.core.common.id.Ulid
 import com.aether.core.common.log.SafeLogger
+import com.aether.core.common.media.InlineNote
 import com.aether.core.common.media.MediaRetention
 import com.aether.core.common.time.Clock
 import com.aether.core.common.wipe
 import com.aether.core.crypto.media.EncryptedChunk
 import com.aether.core.database.dao.AttachmentDao
+import com.aether.core.database.dao.OutboxDao
 import com.aether.core.database.entity.AttachmentEntity
 import com.aether.core.database.model.ChunkState
+import com.aether.core.database.model.OutboxKind
 import com.aether.core.database.model.TransferState
 import com.aether.core.database.model.toImmutableBytes
 import com.aether.core.media.transfer.MediaChunking
 import com.aether.core.media.transfer.tus.TusClient
 import com.aether.core.media.transfer.tus.TusException
+import com.aether.core.media.voice.LowRateVoice
+import com.aether.core.network.nqe.NetworkQualityEstimator
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
@@ -27,7 +32,12 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 /** Upload failure; [permanent] failures (bad input, rejected by the server) must not be retried. */
-class MediaUploadException(message: String, val permanent: Boolean, cause: Throwable? = null) : IOException(message, cause)
+class MediaUploadException(
+    message: String,
+    val permanent: Boolean,
+    cause: Throwable? = null,
+    val waitingBeforeTransfer: Boolean = false,
+) : IOException(message, cause)
 
 /** A completed upload: everything the E2EE `MediaAttachment` pointer needs besides presentation metadata. */
 class UploadedMedia(
@@ -78,6 +88,40 @@ class ResumableMediaUploader @Inject constructor(
 ) {
     private val cipher = MediaChunking.cipher()
 
+    @Inject
+    lateinit var estimator: NetworkQualityEstimator
+
+    @Inject
+    lateinit var outbox: OutboxDao
+
+    private suspend fun yieldToMessages() {
+        if (::outbox.isInitialized && outbox.ready(now(), 1).isNotEmpty()) {
+            throw MediaUploadException("waiting for queued messages", permanent = false)
+        }
+    }
+
+    private suspend fun yieldBeforeUpload(entity: AttachmentEntity, length: Long, note: Boolean) {
+        // A fresh process has no rate sample yet. Yield before deduplication
+        // or creation opens an HTTP connection. New ordinary chat traffic
+        // cannot indefinitely starve an older attachment.
+        if (
+            !note && length > INTERACTIVE_LIMIT && ::outbox.isInitialized &&
+            outbox.precedesUpload(OutboxKind.MESSAGE, entity.createdAt, now())
+        ) {
+            throw MediaUploadException("waiting for earlier messages", permanent = false, waitingBeforeTransfer = true)
+        }
+    }
+
+    private fun yieldBulk(bytes: Long, beforeTransfer: Boolean = false) {
+        if (bytes > INTERACTIVE_LIMIT && ::estimator.isInitialized && estimator.scarce()) {
+            throw MediaUploadException(
+                "waiting for sufficient bandwidth",
+                permanent = false,
+                waitingBeforeTransfer = beforeTransfer,
+            )
+        }
+    }
+
     suspend fun upload(attachmentId: Ulid, onProgress: (sentBytes: Long, totalBytes: Long) -> Unit = { _, _ -> }): UploadedMedia =
         withContext(dispatchers.io) {
             try {
@@ -99,6 +143,9 @@ class ResumableMediaUploader @Inject constructor(
         val length = file.length()
         if (length > MediaChunking.MAX_PLAINTEXT_BYTES) throw MediaUploadException("file exceeds 2 GiB", permanent = true)
 
+        val note = entity.mimeType == LowRateVoice.MIME && length in 1L..LowRateVoice.MAX_BYTES.toLong()
+        yieldBeforeUpload(entity, length, note)
+        if (note && ::estimator.isInitialized && estimator.scarce()) yieldToMessages() else yieldBulk(length, beforeTransfer = true)
         if (entity.mediaKey == null || entity.sha256 == null) {
             val sha = sha256(file)
             dedupCandidate(entity, sha, length)?.let { return adoptDuplicate(entity, it, sha) }
@@ -110,7 +157,7 @@ class ResumableMediaUploader @Inject constructor(
                 updatedAt = now(),
             )
             dao.upsert(entity)
-        } else if (entity.sizeBytes != length) {
+        } else if (entity.sizeBytes != length || !sha256(file).contentEquals(checkNotNull(entity.sha256).toByteArray())) {
             throw MediaUploadException("local file changed after encryption keys were fixed", permanent = true)
         }
 
@@ -122,19 +169,25 @@ class ResumableMediaUploader @Inject constructor(
         return try {
             RandomAccessFile(file, "r").use { raf ->
                 var url = openSession(attachmentId, totalCipher)
-                var attemptsWithoutProgress = 0
+                val progress = UploadProgress()
                 while (true) {
                     ensureActive()
                     val pending = dao.pendingChunks(attachmentId, BATCH)
                     if (pending.isEmpty()) break
                     val indices = pending.map { it.chunkIndex }
-                    val step = sendBatch(attachmentId, url, raf, key, length, totalChunks, indices, totalCipher, onProgress)
+                    progress.attempt(indices.first())
+                    val step = sendBatch(attachmentId, url, raf, key, length, totalChunks, indices, totalCipher, note, onProgress)
                     when (step) {
-                        Step.CONTINUE -> attemptsWithoutProgress = 0
-                        Step.RECONCILE -> reconcile(attachmentId, tus.head(url).offset)
-                        Step.RESTART -> url = restartSession(attachmentId, totalCipher)
-                        Step.RETRY_CHUNK -> if (++attemptsWithoutProgress > MAX_CHUNK_ATTEMPTS) {
-                            throw MediaUploadException("chunk repeatedly corrupted in transit", permanent = false)
+                        Step.CONTINUE -> progress.completedBatch()
+                        Step.RETRY_CHUNK -> Unit
+                        Step.RECONCILE -> {
+                            val info = tus.head(url)
+                            if (info.length != totalCipher) throw MediaUploadException("upload length changed", permanent = false)
+                            reconcile(attachmentId, info.offset, totalCipher)
+                        }
+                        Step.RESTART -> {
+                            progress.restart()
+                            url = restartSession(attachmentId, totalCipher)
                         }
                     }
                 }
@@ -180,13 +233,29 @@ class ResumableMediaUploader @Inject constructor(
         totalChunks: Long,
         indices: List<Int>,
         totalCipher: Long,
+        note: Boolean,
         onProgress: (Long, Long) -> Unit,
     ): Step {
         for (index in indices) {
+            val checkpoint = note && ::estimator.isInitialized && estimator.scarce()
+            if (!checkpoint) yieldBulk(length)
             val chunk = encrypt(raf, key, index.toLong(), length, totalChunks)
             dao.markChunk(id, index, ChunkState.IN_FLIGHT, null, now())
             try {
-                tus.patch(url, MediaChunking.wireOffset(index.toLong()), chunk.ciphertext, chunk.sha256)
+                val offset = MediaChunking.wireOffset(index.toLong())
+                val resumed = if (checkpoint) {
+                    tus.checkpoint(url, chunk.ciphertext, chunk.sha256) { yieldToMessages() }
+                } else {
+                    null
+                }
+                val next = resumed ?: run {
+                    yieldBulk(length)
+                    tus.patch(url, offset, chunk.ciphertext, chunk.sha256)
+                }
+                if (next != offset + chunk.ciphertext.size) {
+                    dao.markChunk(id, index, ChunkState.PENDING, null, now())
+                    return Step.RECONCILE
+                }
             } catch (e: TusException) {
                 dao.markChunk(id, index, if (e.isChecksumMismatch) ChunkState.FAILED else ChunkState.PENDING, null, now())
                 return when {
@@ -199,6 +268,10 @@ class ResumableMediaUploader @Inject constructor(
                 // Unknown whether the server stored it: the next run's HEAD decides.
                 dao.markChunk(id, index, ChunkState.PENDING, null, now())
                 throw MediaUploadException("network failure during chunk upload", permanent = false, cause = e)
+            }
+            if (note && totalChunks == 1L) {
+                val remote = url.substringAfterLast('/').substringBefore('?')
+                InlineNote.uploaded.put(id, remote, length, chunk.ciphertext)
             }
             val done = dao.completeChunk(id, index, chunk.sha256, now())
             onProgress(done, totalCipher)
@@ -216,7 +289,7 @@ class ResumableMediaUploader @Inject constructor(
             try {
                 val info = tus.head(existing)
                 if (info.length == totalCipher) {
-                    reconcile(id, info.offset)
+                    reconcile(id, info.offset, totalCipher)
                     return existing
                 }
                 runCatching { tus.terminate(existing) }
@@ -230,13 +303,13 @@ class ResumableMediaUploader @Inject constructor(
     private suspend fun restartSession(id: Ulid, totalCipher: Long): String {
         val url = tus.create(totalCipher)
         sessions.put(id, url)
-        reconcile(id, 0)
+        reconcile(id, 0, totalCipher)
         return url
     }
 
     /** Aligns the ledger with the server: chunks below the server offset are DONE, everything above is PENDING. */
-    private suspend fun reconcile(id: Ulid, serverOffset: Long) {
-        val acked = (serverOffset / MediaChunking.WIRE_CHUNK).toInt() + if (serverOffset % MediaChunking.WIRE_CHUNK != 0L) 1 else 0
+    private suspend fun reconcile(id: Ulid, serverOffset: Long, totalCipher: Long) {
+        val acked = UploadProgress.completedChunks(serverOffset, totalCipher)
         for (row in dao.chunks(id)) {
             val shouldBeDone = row.chunkIndex < acked
             if (shouldBeDone && row.state != ChunkState.DONE) {
@@ -324,8 +397,8 @@ class ResumableMediaUploader @Inject constructor(
 
     private companion object {
         const val TAG = "MediaUploader"
+        const val INTERACTIVE_LIMIT = 1_024L
         const val BATCH = 32
-        const val MAX_CHUNK_ATTEMPTS = 5
         const val HASH_BUFFER = 256 * 1024
     }
 }

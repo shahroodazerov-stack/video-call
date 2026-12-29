@@ -2,6 +2,9 @@ package com.aether.core.sync.di
 
 import android.content.Context
 import com.aether.core.common.id.UlidGenerator
+import com.aether.core.common.time.Clock
+import com.aether.core.database.dao.DeviceDao
+import com.aether.core.database.dao.UserDao
 import com.aether.core.network.relay.DeviceCredentials
 import com.aether.core.sync.engine.SyncEngine
 import com.aether.core.sync.mesh.MeshBlobSink
@@ -43,5 +46,23 @@ object MeshModule {
         credentials: DeviceCredentials,
         blobs: Optional<MeshBlobSink>,
         ids: UlidGenerator,
-    ): MeshMessenger = MeshMessenger(transport, sealer, engine, credentials, blobs.orElse(null), ids)
+        users: UserDao,
+        devices: DeviceDao,
+        clock: Clock,
+    ): MeshMessenger = MeshMessenger(
+        transport,
+        sealer,
+        engine,
+        credentials,
+        blobs.orElse(null),
+        ids,
+        allowed = { peer ->
+            val id = peer.user.toString()
+            val user = users.get(id)
+            val device = devices.get(id, peer.device)
+            user != null && user.identityVerified && !user.isBlocked && device != null &&
+                device.revokedAt == null && device.identityKey != null
+        },
+        nowMillis = clock::nowMillis,
+    )
 }

@@ -51,6 +51,180 @@ class NetworkQualityEstimator(
     private var link = LinkSnapshot.NONE
     private var lastRttAt: Long? = null
     private var lastThroughputAt: Long? = null
+    private var acknowledgedBits = 0.0
+    private var activeMillis = 0L
+    private var observations = 0
+    private var lastAckAt: Long? = null
+    private var measuredAt: Long? = null
+    private var stalledAt: Long? = null
+    private class Setup(val started: Long)
+
+    private var pendingSetup: Setup? = null
+    private var setupAt: Long? = null
+    private var setupMillis = 0L
+    private var slowReplyAt: Long? = null
+    private var slowReplyMillis = 0L
+    private var quickReplies = 0
+    private var goodput: Double? = null
+    private val replies = ReplyWindow()
+
+    /** Useful reply bytes per active request interval. Excludes unsolicited frames and idle time. */
+    fun replyBitsPerSecond(): Double? = synchronized(lock) {
+        replies.rate.takeIf { fresh(replies.measuredAt, now(), config.throughputStaleMillis) }
+    }
+
+    /** Relay payload goodput, including time waiting for the reply. Never a raw IP rate. */
+    fun relayBitsPerSecond(): Double? = synchronized(lock) {
+        goodput?.takeIf { fresh(measuredAt, now(), config.throughputStaleMillis) }
+    }
+
+    private val manual = MutableStateFlow(false)
+    val preferText: StateFlow<Boolean> = manual.asStateFlow()
+
+    /** Session preference only. Never inject a synthetic sample or mark an offline link usable. */
+    fun preferText(enabled: Boolean) {
+        manual.value = enabled
+    }
+
+    /** Temporary scheduling hint only. Failed setup is evidence of a stall, not a rate measurement. */
+    fun recordStall(networkId: Long) = synchronized(lock) {
+        if (link.usable && link.networkId == networkId) stalledAt = now()
+    }
+
+    /** Scope the live setup hint to one attempt. A slow handshake can outlive the previous stall sample. */
+    internal suspend fun <T> duringSetup(networkId: Long, connect: suspend () -> T): T {
+        val attempt = Setup(now())
+        synchronized(lock) {
+            if (link.usable && link.networkId == networkId) pendingSetup = attempt
+        }
+        try {
+            return connect()
+        } finally {
+            synchronized(lock) {
+                if (pendingSetup === attempt) pendingSetup = null
+            }
+        }
+    }
+
+    /** Completed setup is a scheduling hint, never a payload rate or a ping observation. */
+    fun recordRelaySetup(networkId: Long, elapsedMillis: Long) = synchronized(lock) {
+        if (link.usable && link.networkId == networkId && elapsedMillis >= 0L) {
+            setupAt = if (elapsedMillis >= SLOW_SETUP_MS) now() else null
+            setupMillis = elapsedMillis
+            quickReplies = 0
+        }
+    }
+
+    private fun recentSetup(time: Long) = if (fresh(setupAt, time, config.throughputStaleMillis)) setupMillis else 0L
+
+    fun scarce(networkId: Long = metrics.value.link.networkId): Boolean = synchronized(lock) {
+        val time = now()
+        val slow = (relayBitsPerSecond() ?: Double.MAX_VALUE) < SCARCE_BPS
+        val delayed = fresh(lastRttAt, time, config.rttStaleMillis) && (rtt.value ?: 0.0) >= LONG_RTT_MS
+        val connecting = pendingSetup?.let { time - it.started >= SLOW_SETUP_MS } == true
+        val stalled = connecting || fresh(stalledAt, time, config.throughputStaleMillis) || slowReply(time) > 0
+        link.usable && link.networkId == networkId && (manual.value || slow || delayed || stalled || recentSetup(time) > 0L)
+    }
+
+    /**
+     * Choose once before a durable send. Relay goodput already includes reply time, so use
+     * the slower estimate rather than charging latency twice. A stall alone adds no grace.
+     */
+    fun relayBudgetMillis(frameBytes: Int, baseline: Long): Long = synchronized(lock) {
+        if (frameBytes <= 0 || !scarce(link.networkId)) return@synchronized baseline
+        val delay = rtt.value?.takeIf { fresh(lastRttAt, now(), config.rttStaleMillis) } ?: 0.0
+        val service = relayBitsPerSecond()?.takeIf { it > 0.0 }?.let {
+            frameBytes * BITS_PER_BYTE * MILLIS_PER_SECOND / it
+        } ?: 0.0
+        val estimate = maxOf(delay, service, slowReply(now()).toDouble()) * REPLY_WINDOWS
+        maxOf(baseline, maxOf(estimate.toLong(), recentSetup(now())).coerceAtMost(MAX_RELAY_BUDGET_MS))
+    }
+
+    // A delayed acknowledgement is a latency observation even when another request overlaps
+    // it. Keep it separate from throughput to avoid treating a sparse message as saturation.
+    private fun slowReply(time: Long) = if (fresh(slowReplyAt, time, config.throughputStaleMillis)) slowReplyMillis else 0L
+
+    private fun observeDelay(time: Long, elapsed: Long) {
+        if (elapsed >= LONG_RTT_MS) {
+            if (elapsed >= slowReply(time)) {
+                slowReplyAt = time
+                slowReplyMillis = elapsed
+            }
+            quickReplies = 0
+        } else {
+            quickReplies++
+            if (quickReplies >= MIN_OBSERVATIONS) {
+                setupAt = null
+                slowReplyAt = null
+                quickReplies = 0
+            }
+        }
+    }
+
+    /** Count only non-overlapping samples. Idle gaps between submissions never enter the denominator. */
+    fun acknowledged(networkId: Long, bytes: Int, elapsedMillis: Long, replyBytes: Int = 0) = synchronized(lock) {
+        val time = now()
+        if (!link.usable || networkId != link.networkId || bytes <= 0 || elapsedMillis <= 0) return@synchronized
+        observeDelay(time, elapsedMillis)
+        if (!fresh(lastAckAt, time, config.throughputStaleMillis)) resetAcknowledgements()
+        if (time - elapsedMillis < (lastAckAt ?: Long.MIN_VALUE)) return@synchronized
+        lastAckAt = time
+        if (replyBytes > 0) {
+            if (!fresh(replies.lastAt, time, config.throughputStaleMillis)) replies.reset()
+            replies.add(replyBytes, elapsedMillis, time)
+        }
+        acknowledgedBits += bytes * BITS_PER_BYTE
+        activeMillis += elapsedMillis
+        observations++
+        if (observations >= MIN_OBSERVATIONS && acknowledgedBits >= MIN_BITS) {
+            measuredAt = time
+            goodput = acknowledgedBits * MILLIS_PER_SECOND / activeMillis
+            observations = 0
+            acknowledgedBits = 0.0
+            activeMillis = 0L
+        }
+    }
+
+    private fun resetAcknowledgements() {
+        lastAckAt = null
+        goodput = null
+        replies.reset()
+        observations = 0
+        acknowledgedBits = 0.0
+        activeMillis = 0L
+    }
+
+    private class ReplyWindow {
+        var rate: Double? = null
+        var measuredAt: Long? = null
+        var lastAt: Long? = null
+        private var bits = 0.0
+        private var count = 0
+        private var millis = 0L
+
+        fun add(bytes: Int, elapsed: Long, time: Long) {
+            bits += bytes * BITS_PER_BYTE
+            millis += elapsed
+            count++
+            if (count >= MIN_OBSERVATIONS && bits >= MIN_BITS) {
+                val sample = bits * MILLIS_PER_SECOND / millis
+                reset()
+                rate = sample
+                measuredAt = time
+            }
+            lastAt = time
+        }
+
+        fun reset() {
+            rate = null
+            measuredAt = null
+            lastAt = null
+            bits = 0.0
+            millis = 0L
+            count = 0
+        }
+    }
+
     private var candidate = NetworkProfile.OFFLINE
     private var candidateSince = 0L
 
@@ -65,6 +239,12 @@ class NetworkQualityEstimator(
 
     fun onLinkChanged(snapshot: LinkSnapshot) = synchronized(lock) {
         if (snapshot.networkId != link.networkId || !snapshot.usable) {
+            resetAcknowledgements()
+            pendingSetup = null
+            setupAt = null
+            stalledAt = null
+            slowReplyAt = null
+            quickReplies = 0
             rtt.reset()
             throughput.reset()
             loss.reset()
@@ -78,8 +258,11 @@ class NetworkQualityEstimator(
     /** One round-trip sample (ping/pong, request → first byte, QUIC smoothed RTT). */
     fun recordRtt(millis: Long) = synchronized(lock) {
         if (millis < 0 || !link.usable) return@synchronized
+        val time = now()
+        // A fresh pong must not revive the EWMA of an expired slow path.
+        if (!fresh(lastRttAt, time, config.rttStaleMillis)) rtt.reset()
         rtt.add(millis.toDouble())
-        lastRttAt = now()
+        lastRttAt = time
         evaluateLocked()
     }
 
@@ -88,6 +271,7 @@ class NetworkQualityEstimator(
      * slower: this only corrects an estimate that is too high, and a far-away peer never makes the link look bad.
      */
     fun recordRttUpperBound(millis: Long) = synchronized(lock) {
+        if (!fresh(lastRttAt, now(), config.rttStaleMillis)) return@synchronized
         if ((rtt.value ?: return@synchronized) > millis) recordRtt(millis)
     }
 
@@ -168,6 +352,14 @@ class NetworkQualityEstimator(
     private fun now(): Long = clock.monotonicNanos() / NANOS_PER_MILLI
 
     private companion object {
+        const val SLOW_SETUP_MS = 8_000L
+        const val REPLY_WINDOWS = 3.0
+        const val MAX_RELAY_BUDGET_MS = 270_000L
+        const val SCARCE_BPS = 1_000.0
+        const val LONG_RTT_MS = 4_000.0
+        const val MIN_OBSERVATIONS = 3
+        const val MIN_BITS = 2_048
+        const val MILLIS_PER_SECOND = 1_000.0
         const val TAG = "Nqe"
         const val BITS_PER_BYTE = 8.0
         const val NANOS_PER_MILLI = 1_000_000L

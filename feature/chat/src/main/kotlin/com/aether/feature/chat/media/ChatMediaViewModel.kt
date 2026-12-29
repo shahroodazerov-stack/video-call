@@ -25,12 +25,14 @@ import com.aether.core.media.sticker.StickerLibrary
 import com.aether.core.media.sticker.StickerLibraryState
 import com.aether.core.media.sticker.StickerMaker
 import com.aether.core.media.sticker.StickerPackStore
+import com.aether.core.media.storage.MediaWorkspace
 import com.aether.core.media.thumbnail.ThumbnailLoader
 import com.aether.core.media.transfer.download.EncryptedMediaUris
 import com.aether.core.media.transfer.download.MediaDownloadScheduler
 import com.aether.core.media.trim.TrimResult
 import com.aether.core.media.trim.VideoTrimmer
 import com.aether.core.media.video.VideoPreset
+import com.aether.core.media.voice.LowRateVoice
 import com.aether.core.media.voice.RecordedVoiceNote
 import com.aether.core.media.voice.VoiceNoteRecorderController
 import com.aether.core.media.voice.VoiceRecordingPhase
@@ -86,11 +88,20 @@ class ChatMediaViewModel @Inject constructor(
     private val voiceTranscriptions: VoiceTranscriptions,
     private val locations: LiveLocationRepository,
 ) : ViewModel(), ChatMediaHost {
+    @Inject
+    lateinit var workspace: MediaWorkspace
+
     private val chatId: Ulid = Ulid.parse(requireNotNull(savedStateHandle.get<String>(ConversationViewModel.ARG_CHAT_ID)))
 
     override val voiceState: StateFlow<VoicePlaybackState> = playback.state
 
     override val transcriptions: StateFlow<Map<String, TranscriptionStatus>> = voiceTranscriptions.states
+
+    suspend fun dictateReview(language: String): String? {
+        val note = recorder.reviewedNote() ?: return null
+        val words = voiceTranscriptions.draft(note.file, language)
+        return words.takeIf { recorder.reviewedNote() === note }
+    }
 
     override fun transcribe(attachmentId: String, allowDownload: Boolean) {
         viewModelScope.launch { voiceTranscriptions.transcribe(attachmentId, allowDownload) }
@@ -148,6 +159,28 @@ class ChatMediaViewModel @Inject constructor(
 
     override fun uriOf(attachmentId: String, localPath: String?): Uri =
         localPath?.let { Uri.fromFile(File(it)) } ?: EncryptedMediaUris.forAttachment(Ulid.parse(attachmentId))
+
+    /** A protected document so existing peers never pass Codec 2 bytes to an Opus player. */
+    suspend fun sendExperimental(note: RecordedVoiceNote, data: ByteArray, reply: String?): Boolean {
+        if (recorder.reviewedNote() !== note || data.size > LowRateVoice.MAX_BYTES) return false
+        val file = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            workspace.newOutgoingFile(LowRateVoice.EXTENSION).also { it.writeBytes(data) }
+        }
+        if (recorder.reviewedNote() !== note) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { file.delete() }
+            return false
+        }
+        val attachment = PreparedAttachment(
+            kind = AttachmentKind.DOCUMENT,
+            mimeType = LowRateVoice.MIME,
+            localPath = file.absolutePath,
+            sizeBytes = data.size.toLong(),
+            fileName = "voice.ac2",
+            durationMs = note.durationMs,
+        )
+        sendAttachment(attachment, reply, null)
+        return true
+    }
 
     /** Sends a recorded voice note, optionally as a reply or inside a thread. */
     fun sendVoiceNote(note: RecordedVoiceNote, replyTo: String?, threadRootId: String? = null) {

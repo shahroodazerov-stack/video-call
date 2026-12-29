@@ -1,0 +1,77 @@
+name: S320 speech controls
+on:
+  push:
+    branches: [feature/aether-320bps]
+    paths: ['.github/workflows/s320-speech.yml', 'tools/320bps/codec/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  archives:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - name: Check publisher metadata and calculate model archive digests
+        run: |
+          python3 - <<'PY'
+          import hashlib, io, json, urllib.request, zipfile, pathlib
+          catalog = pathlib.Path("core/media/src/main/kotlin/com/aether/core/media/transcription/TranscriptionModels.kt").read_text()
+          base = "https://alphacephei.com/vosk/models/"
+          with urllib.request.urlopen(base+"model-list.json",timeout=30) as src:
+              models = json.load(src)
+          for name in ("vosk-model-small-fa-0.42", "vosk-model-small-en-us-0.15"):
+              url = base+name+".zip"
+              item, = (row for row in models if row['name']==name and row['url']==url)
+              with urllib.request.urlopen(url, timeout=120) as src:
+                  if src.geturl() != url:
+                      raise ValueError("unexpected redirect")
+                  blob = src.read(80000001)
+              if len(blob)>80000000 or len(blob)!=int(item['size']) or hashlib.md5(blob,usedforsecurity=False).hexdigest()!=item['md5']:
+                  raise ValueError("archive disagrees with publisher metadata")
+              digest = hashlib.sha256(blob).hexdigest()
+              row, = (line for line in catalog.splitlines() if '"'+name+'"' in line)
+              if digest not in row or str(len(blob)) not in row.replace('_',''):
+                  raise ValueError("published bytes do not match Android pins")
+              print(name,len(blob),digest)
+              with zipfile.ZipFile(io.BytesIO(blob)) as archive:
+                  archive.extractall("models")
+          PY
+      - name: Install offline recognition test tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq espeak-ng sox
+          python -m venv "$RUNNER_TEMP/asr"
+          "$RUNNER_TEMP/asr/bin/pip" install vosk==0.3.45
+      - name: Exercise both models without a network interface
+        run: sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups "$RUNNER_TEMP/asr/bin/python" tools/320bps/codec/asr.py
+  codec:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: drowe67/codec2
+          ref: 06d4c11e699b0351765f10398abb4f663a984f36
+          path: upstream
+          persist-credentials: false
+      - name: Verify all three Android ABIs
+        run: bash tools/320bps/codec/build.sh upstream "$RUNNER_TEMP/native"
+      - name: Verify host adapter
+        run: |
+          cmake -S upstream -B "$RUNNER_TEMP/host" -DBUILD_SHARED_LIBS=ON
+          cmake --build "$RUNNER_TEMP/host" --target codec2 --parallel 2
+          cd tools/320bps/codec
+          cc -O2 -fPIC -shared -Wall -Werror -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" \
+            -I"$GITHUB_WORKSPACE/upstream/src" -I"$RUNNER_TEMP/host" note.c \
+            -L"$RUNNER_TEMP/host/src" -lcodec2 -o libaether_note.so
+          javac -d "$RUNNER_TEMP/classes" LowRateVoice.java
+          LD_LIBRARY_PATH="$RUNNER_TEMP/host/src" java -Djava.library.path=. -cp "$RUNNER_TEMP/classes" com.aether.core.media.voice.LowRateVoice

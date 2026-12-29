@@ -71,7 +71,7 @@ class HttpSenderCertificateApi(private val http: AuthenticatedHttp) : SenderCert
  * The trust root is pinned on first use (it is generated once per deployment and never rotates; the server key under
  * it may). A different root later disables sealed sender instead of being accepted, so a substituted root cannot
  * vouch for forged senders. Every fetched certificate must chain to the pinned root and name exactly this account,
- * device and identity key before it is used. Certificates are kept in memory and renewed [RENEW_BEFORE_MS] before
+ * device and identity key before it is used. A restored certificate must pass the same checks. Renew [RENEW_BEFORE_MS] before
  * they expire; failures back off for [RETRY_MS] so sending never stalls on the endpoint, it just goes out identified.
  */
 class SenderCertificates(
@@ -86,6 +86,7 @@ class SenderCertificates(
     @Volatile private var cached: SenderCertificate? = null
 
     @Volatile private var retryAt = 0L
+    private var restored = false
 
     /** A certificate valid for at least [MIN_VALIDITY_MS], or null when sealed sender is unavailable right now. */
     suspend fun current(): SenderCertificate? {
@@ -93,6 +94,11 @@ class SenderCertificates(
         return mutex.withLock {
             val now = clock.nowMillis()
             fresh(now)?.let { return@withLock it }
+            if (!restored) {
+                restore(now)
+                restored = true
+                fresh(now)?.let { return@withLock it }
+            }
             if (now >= retryAt) {
                 runCatching { refresh(now) }.onFailure { e ->
                     if (e !is IOException && e !is CryptoException) throw e
@@ -125,14 +131,38 @@ class SenderCertificates(
             retryAt = now + ROOT_MISMATCH_RETRY_MS
             return
         }
-        val certificate = SenderCertificate.deserialize(issued.certificate)
+        cached = validated(issued.certificate, pinned, now)
+        retryAt = 0
+        try {
+            blobs.write(CERTIFICATE_BLOB, issued.certificate)
+        } catch (_: IOException) {
+            SafeLogger.w(TAG) { "sender certificate could not be cached" }
+        }
+    }
+
+    // The cache never establishes trust. Missing pins and stale or mismatched
+    // certificates go through ordinary issuance, with no additional grace.
+    private suspend fun restore(now: Long) {
+        try {
+            val pinned = blobs.read(ROOT_BLOB) ?: return
+            if (pinned.size != Ed25519.PUBLIC_KEY_BYTES) return
+            val encoded = blobs.read(CERTIFICATE_BLOB) ?: return
+            cached = validated(encoded, pinned, now).takeIf { it.expiresAtMillis - now > RENEW_BEFORE_MS }
+        } catch (_: IOException) {
+            SafeLogger.w(TAG) { "sender certificate cache unavailable" }
+        } catch (_: CryptoException) {
+            SafeLogger.d(TAG) { "sender certificate needs renewal" }
+        }
+    }
+
+    private suspend fun validated(encoded: ByteArray, pinned: ByteArray, now: Long): SenderCertificate {
+        val certificate = SenderCertificate.deserialize(encoded)
         certificate.validate(pinned, now)
         val mine = certificate.senderAccountId == credentials.userId().toString() &&
             certificate.senderDeviceId == credentials.deviceId() &&
             certificate.senderIdentity == identity.getIdentityKeyPair().publicKey
         if (!mine) throw MalformedDataException("sender certificate names another device")
-        cached = certificate
-        retryAt = 0
+        return certificate
     }
 
     companion object {
@@ -140,6 +170,7 @@ class SenderCertificates(
         const val MIN_VALIDITY_MS = 10 * 60_000L
         const val RETRY_MS = 5 * 60_000L
         const val ROOT_MISMATCH_RETRY_MS = 3_600_000L
+        private const val CERTIFICATE_BLOB = "sealed_sender_certificate"
         private const val ROOT_BLOB = "sealed_sender_trust_root"
         private const val TAG = "SenderCertificates"
     }

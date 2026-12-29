@@ -1,0 +1,2505 @@
+{
+  "layer": "emulator",
+  "classification": "diagnostic",
+  "trials": [
+    {
+      "run": 52258679295,
+      "artifact_id": 18038485612,
+      "digest": "sha256:13e555cc2528a845373b9f55ed7bc81aabff533a67617eb445ae1e682c9f9fa5",
+      "sha": "d57f06c3907c1fb259d69e16c04dc76e8c0b470d",
+      "types": {
+        "gateway_tcp": 329
+      },
+      "counts": {
+        "abort_receipt": 6,
+        "armed": 1,
+        "clicked": 6,
+        "commit": 5,
+        "prepared": 6,
+        "relay": 12,
+        "sender_status": 6,
+        "shown": 5,
+        "stored": 6,
+        "submit": 6,
+        "warmup": 1
+      },
+      "step_outcome": "failure",
+      "display_ms": [
+        26661,
+        145258,
+        78546,
+        182328,
+        358996
+      ],
+      "gateway_ms": [
+        26039,
+        410,
+        77907,
+        244,
+        358346,
+        519
+      ],
+      "matched_ids": 5,
+      "mailbox_events": 6,
+      "receipt_ms": [],
+      "diagnostic_ack": [
+        39340,
+        259898,
+        121290,
+        262640,
+        478489,
+        null
+      ],
+      "protocol": [
+        [
+          "WEBSOCKET",
+          "WEBSOCKET"
+        ]
+      ],
+      "reopened_both": false,
+      "assignment": {
+        "cold": false,
+        "count": 32,
+        "gateway_chain": "direct_leaf",
+        "numeric_diagnostic": false,
+        "phrase_pilot": false,
+        "portal_probe_diagnostic": false,
+        "profile": "S320",
+        "role": 0,
+        "rotation": 0,
+        "seed": 32001,
+        "speech_review": false,
+        "wifi_only": false
+      },
+      "gateway_setup_counts_both_clients": {
+        "relay_wake": 5,
+        "relay_read_end": 1,
+        "relay_end": 1,
+        "accepted": 4,
+        "failed": 3,
+        "hello": 1,
+        "extended": 1,
+        "negotiated": 1,
+        "full_retry": 1,
+        "p384": 1,
+        "delayed_headers": 1,
+        "headers": 1,
+        "ws": 1
+      },
+      "peak_offered_one_second": {
+        "down": {
+          "bytes": 1408,
+          "packets": 6
+        },
+        "up": {
+          "bytes": 854,
+          "packets": 3
+        }
+      },
+      "assigned_latency": {
+        "A": {
+          "expected": 16,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 3,
+            "unsubmitted": 13
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "A/checkin": {
+          "expected": 4,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 1,
+            "unsubmitted": 3
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "A/en": {
+          "expected": 6,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 1,
+            "unsubmitted": 5
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "A/fa": {
+          "expected": 6,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 1,
+            "unsubmitted": 5
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "A/text": {
+          "expected": 12,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 2,
+            "unsubmitted": 10
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "B": {
+          "expected": 16,
+          "median_ms": "infinite",
+          "outcomes": {
+            "no_commit": 1,
+            "shown": 2,
+            "unsubmitted": 13
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "B/checkin": {
+          "expected": 4,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 1,
+            "unsubmitted": 3
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "B/en": {
+          "expected": 6,
+          "median_ms": "infinite",
+          "outcomes": {
+            "no_commit": 1,
+            "unsubmitted": 5
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "B/fa": {
+          "expected": 6,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 1,
+            "unsubmitted": 5
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "B/text": {
+          "expected": 12,
+          "median_ms": "infinite",
+          "outcomes": {
+            "no_commit": 1,
+            "shown": 1,
+            "unsubmitted": 10
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "all": {
+          "expected": 32,
+          "median_ms": "infinite",
+          "outcomes": {
+            "no_commit": 1,
+            "shown": 5,
+            "unsubmitted": 26
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "checkin": {
+          "expected": 8,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 2,
+            "unsubmitted": 6
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "en": {
+          "expected": 12,
+          "median_ms": "infinite",
+          "outcomes": {
+            "no_commit": 1,
+            "shown": 1,
+            "unsubmitted": 10
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "fa": {
+          "expected": 12,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 2,
+            "unsubmitted": 10
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "text": {
+          "expected": 24,
+          "median_ms": "infinite",
+          "outcomes": {
+            "no_commit": 1,
+            "shown": 3,
+            "unsubmitted": 20
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        }
+      },
+      "ip": {
+        "up": {
+          "service_ns": 391248993823,
+          "bytes": {
+            "delivered": 10696,
+            "random": 2908,
+            "blackout": 7052,
+            "cancelled": 98
+          },
+          "packets": 136
+        },
+        "down": {
+          "service_ns": 488715100514,
+          "bytes": {
+            "delivered": 11051,
+            "random": 3819,
+            "blackout": 23763,
+            "overflow": 1143,
+            "cancelled": 2128
+          },
+          "packets": 193
+        }
+      }
+    },
+    {
+      "run": 52259084098,
+      "artifact_id": 18038747422,
+      "digest": "sha256:6ad41fe4058a51fb89d3efc688e9d898750f4f6cd2ccce0188ca04bc53451de1",
+      "sha": "0a27218d4267729e879a84782cb9d41e0d1857e2",
+      "types": {
+        "gateway_tcp": 197
+      },
+      "counts": {
+        "abort_receipt": 2,
+        "armed": 1,
+        "clicked": 2,
+        "commit": 1,
+        "prepared": 2,
+        "relay": 4,
+        "sender_status": 2,
+        "shown": 1,
+        "stored": 2,
+        "submit": 2
+      },
+      "step_outcome": "failure",
+      "display_ms": [
+        1100246
+      ],
+      "gateway_ms": [
+        1099227,
+        628
+      ],
+      "matched_ids": 1,
+      "mailbox_events": 2,
+      "receipt_ms": [],
+      "diagnostic_ack": [
+        1166047,
+        null
+      ],
+      "protocol": [],
+      "reopened_both": false,
+      "assignment": {
+        "cold": true,
+        "count": 2,
+        "gateway_chain": "direct_leaf",
+        "numeric_diagnostic": false,
+        "phrase_pilot": false,
+        "portal_probe_diagnostic": false,
+        "profile": "S320",
+        "role": 0,
+        "rotation": 0,
+        "seed": 32001,
+        "speech_review": false,
+        "wifi_only": false
+      },
+      "gateway_setup_counts_both_clients": {
+        "accepted": 4,
+        "hello": 3,
+        "negotiated": 3,
+        "full_retry": 3,
+        "p384": 3,
+        "headers": 3,
+        "ws": 3,
+        "extended": 2,
+        "delayed_headers": 2,
+        "relay_wake": 3,
+        "relay_idle": 1,
+        "relay_end": 1,
+        "failed": 1
+      },
+      "peak_offered_one_second": {
+        "down": {
+          "bytes": 919,
+          "packets": 5
+        },
+        "up": {
+          "bytes": 840,
+          "packets": 3
+        }
+      },
+      "ip": {
+        "up": {
+          "service_ns": 297657567557,
+          "bytes": {
+            "delivered": 8553,
+            "blackout": 4856,
+            "random": 1304
+          },
+          "packets": 77
+        },
+        "down": {
+          "service_ns": 384219243075,
+          "bytes": {
+            "delivered": 8916,
+            "random": 3528,
+            "blackout": 16637
+          },
+          "packets": 120
+        }
+      }
+    },
+    {
+      "run": 52260961677,
+      "artifact_id": 18039996135,
+      "digest": "sha256:816a4d6629060f90b420ce08c9392d84480a372a8d7c0e5ac685d686c076c256",
+      "sha": "2933fd482bc3d790038e0051e9698f618c151d00",
+      "types": {
+        "gateway_tcp": 273
+      },
+      "counts": {
+        "abort_receipt": 6,
+        "armed": 1,
+        "clicked": 6,
+        "commit": 5,
+        "prepared": 6,
+        "relay": 12,
+        "sender_status": 6,
+        "shown": 5,
+        "stored": 6,
+        "submit": 6,
+        "warmup": 1
+      },
+      "step_outcome": "failure",
+      "display_ms": [
+        23702,
+        97294,
+        74890,
+        127653,
+        124577
+      ],
+      "gateway_ms": [
+        527,
+        96616,
+        446,
+        126799,
+        385,
+        null
+      ],
+      "matched_ids": 5,
+      "mailbox_events": 5,
+      "receipt_ms": [],
+      "diagnostic_ack": [
+        81182,
+        136007,
+        184510,
+        138433,
+        182155,
+        null
+      ],
+      "protocol": [
+        [
+          "WEBSOCKET",
+          "WEBSOCKET"
+        ]
+      ],
+      "reopened_both": false,
+      "assignment": {
+        "cold": false,
+        "count": 32,
+        "gateway_chain": "direct_leaf",
+        "numeric_diagnostic": false,
+        "phrase_pilot": false,
+        "portal_probe_diagnostic": false,
+        "profile": "S320",
+        "role": 1,
+        "rotation": 4,
+        "seed": 32001,
+        "speech_review": false,
+        "wifi_only": false
+      },
+      "gateway_setup_counts_both_clients": {
+        "relay_wake": 4,
+        "accepted": 5,
+        "failed": 4,
+        "relay_idle": 1,
+        "relay_end": 1,
+        "hello": 1,
+        "extended": 1
+      },
+      "peak_offered_one_second": {
+        "down": {
+          "bytes": 1071,
+          "packets": 5
+        },
+        "up": {
+          "bytes": 959,
+          "packets": 3
+        }
+      },
+      "assigned_latency": {
+        "A": {
+          "expected": 16,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 3,
+            "unsubmitted": 13
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "A/checkin": {
+          "expected": 4,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 1,
+            "unsubmitted": 3
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "A/en": {
+          "expected": 6,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 1,
+            "unsubmitted": 5
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "A/fa": {
+          "expected": 6,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 1,
+            "unsubmitted": 5
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "A/text": {
+          "expected": 12,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 2,
+            "unsubmitted": 10
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "B": {
+          "expected": 16,
+          "median_ms": "infinite",
+          "outcomes": {
+            "no_commit": 1,
+            "shown": 2,
+            "unsubmitted": 13
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "B/checkin": {
+          "expected": 4,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 1,
+            "unsubmitted": 3
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "B/en": {
+          "expected": 6,
+          "median_ms": "infinite",
+          "outcomes": {
+            "no_commit": 1,
+            "unsubmitted": 5
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "B/fa": {
+          "expected": 6,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 1,
+            "unsubmitted": 5
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "B/text": {
+          "expected": 12,
+          "median_ms": "infinite",
+          "outcomes": {
+            "no_commit": 1,
+            "shown": 1,
+            "unsubmitted": 10
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "all": {
+          "expected": 32,
+          "median_ms": "infinite",
+          "outcomes": {
+            "no_commit": 1,
+            "shown": 5,
+            "unsubmitted": 26
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "checkin": {
+          "expected": 8,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 2,
+            "unsubmitted": 6
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "en": {
+          "expected": 12,
+          "median_ms": "infinite",
+          "outcomes": {
+            "no_commit": 1,
+            "shown": 1,
+            "unsubmitted": 10
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "fa": {
+          "expected": 12,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 2,
+            "unsubmitted": 10
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "text": {
+          "expected": 24,
+          "median_ms": "infinite",
+          "outcomes": {
+            "no_commit": 1,
+            "shown": 3,
+            "unsubmitted": 20
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        }
+      },
+      "ip": {
+        "up": {
+          "service_ns": 308642480938,
+          "bytes": {
+            "delivered": 7172,
+            "blackout": 9917,
+            "random": 2759
+          },
+          "packets": 125
+        },
+        "down": {
+          "service_ns": 354367825335,
+          "bytes": {
+            "delivered": 8702,
+            "random": 2570,
+            "blackout": 12897,
+            "cancelled": 838
+          },
+          "packets": 148
+        }
+      }
+    },
+    {
+      "run": 52266832244,
+      "artifact_id": 18040608806,
+      "digest": "sha256:01dcd6c25d18328e4bffe8fb3986fd24351c06d638670758ed84e03eceb41587",
+      "sha": "0049ed48cfdc3765c62f5b19bf7196c855124a50",
+      "types": {
+        "gateway_tcp": 412
+      },
+      "counts": {
+        "abort_receipt": 9,
+        "armed": 1,
+        "clicked": 9,
+        "commit": 8,
+        "prepared": 9,
+        "relay": 18,
+        "sender_status": 9,
+        "shown": 8,
+        "stored": 9,
+        "submit": 9,
+        "warmup": 1
+      },
+      "step_outcome": "failure",
+      "display_ms": [
+        27711,
+        95165,
+        119399,
+        115629,
+        287432,
+        420671,
+        166639,
+        165529
+      ],
+      "gateway_ms": [
+        26282,
+        449,
+        118449,
+        399,
+        286428,
+        218,
+        165880,
+        283,
+        null
+      ],
+      "matched_ids": 8,
+      "mailbox_events": 9,
+      "receipt_ms": [],
+      "diagnostic_ack": [
+        37171,
+        253458,
+        130036,
+        132120,
+        297263,
+        null,
+        203467,
+        null,
+        null
+      ],
+      "protocol": [
+        [
+          "WEBSOCKET",
+          "WEBSOCKET"
+        ]
+      ],
+      "reopened_both": false,
+      "assignment": {
+        "cold": false,
+        "count": 32,
+        "gateway_chain": "direct_leaf",
+        "numeric_diagnostic": false,
+        "phrase_pilot": false,
+        "portal_probe_diagnostic": false,
+        "profile": "S320",
+        "role": 0,
+        "rotation": 0,
+        "seed": 32001,
+        "speech_review": false,
+        "wifi_only": false
+      },
+      "gateway_setup_counts_both_clients": {
+        "relay_wake": 6,
+        "accepted": 3,
+        "hello": 2,
+        "relay_read_end": 2,
+        "relay_end": 3,
+        "extended": 2,
+        "negotiated": 1,
+        "resumed": 1,
+        "p384": 1,
+        "delayed_headers": 1,
+        "headers": 1,
+        "ws": 1,
+        "relay_idle": 1,
+        "failed": 1
+      },
+      "peak_offered_one_second": {
+        "down": {
+          "bytes": 1229,
+          "packets": 7
+        },
+        "up": {
+          "bytes": 873,
+          "packets": 3
+        }
+      },
+      "assigned_latency": {
+        "A": {
+          "expected": 16,
+          "median_ms": "infinite",
+          "outcomes": {
+            "no_commit": 1,
+            "shown": 4,
+            "unsubmitted": 11
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "A/checkin": {
+          "expected": 4,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 1,
+            "unsubmitted": 3
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "A/en": {
+          "expected": 6,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 2,
+            "unsubmitted": 4
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "A/fa": {
+          "expected": 6,
+          "median_ms": "infinite",
+          "outcomes": {
+            "no_commit": 1,
+            "shown": 1,
+            "unsubmitted": 4
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "A/text": {
+          "expected": 12,
+          "median_ms": "infinite",
+          "outcomes": {
+            "no_commit": 1,
+            "shown": 3,
+            "unsubmitted": 8
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "B": {
+          "expected": 16,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 4,
+            "unsubmitted": 12
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "B/checkin": {
+          "expected": 4,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 1,
+            "unsubmitted": 3
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "B/en": {
+          "expected": 6,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 1,
+            "unsubmitted": 5
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "B/fa": {
+          "expected": 6,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 2,
+            "unsubmitted": 4
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "B/text": {
+          "expected": 12,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 3,
+            "unsubmitted": 9
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "all": {
+          "expected": 32,
+          "median_ms": "infinite",
+          "outcomes": {
+            "no_commit": 1,
+            "shown": 8,
+            "unsubmitted": 23
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "checkin": {
+          "expected": 8,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 2,
+            "unsubmitted": 6
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "en": {
+          "expected": 12,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 3,
+            "unsubmitted": 9
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "fa": {
+          "expected": 12,
+          "median_ms": "infinite",
+          "outcomes": {
+            "no_commit": 1,
+            "shown": 3,
+            "unsubmitted": 8
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "text": {
+          "expected": 24,
+          "median_ms": "infinite",
+          "outcomes": {
+            "no_commit": 1,
+            "shown": 6,
+            "unsubmitted": 17
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        }
+      },
+      "ip": {
+        "up": {
+          "service_ns": 491573975703,
+          "bytes": {
+            "delivered": 12479,
+            "random": 3554,
+            "blackout": 15167
+          },
+          "packets": 170
+        },
+        "down": {
+          "service_ns": 707250735183,
+          "bytes": {
+            "delivered": 18769,
+            "random": 4844,
+            "blackout": 26934,
+            "overflow": 1029
+          },
+          "packets": 242
+        }
+      }
+    },
+    {
+      "run": 52272875453,
+      "artifact_id": 18043655304,
+      "digest": "sha256:2dedfb0d5e09c8be707eaf65eebd5b1b83ca7ba82b899ee123eed60c79b2ce52",
+      "sha": "0c75dea9edfc29cc71eb7fa4d9437fa1e5cba163",
+      "types": {
+        "gateway_tcp": 240
+      },
+      "counts": {
+        "abort_receipt": 4,
+        "armed": 1,
+        "clicked": 4,
+        "commit": 3,
+        "prepared": 4,
+        "relay": 8,
+        "sender_status": 4,
+        "shown": 3,
+        "stored": 4,
+        "submit": 4,
+        "warmup": 1
+      },
+      "step_outcome": "failure",
+      "display_ms": [
+        26811,
+        88807,
+        62000
+      ],
+      "gateway_ms": [
+        25855,
+        441,
+        61440,
+        436
+      ],
+      "matched_ids": 3,
+      "mailbox_events": 6,
+      "receipt_ms": [],
+      "diagnostic_ack": [
+        37205,
+        97195,
+        121153,
+        null
+      ],
+      "protocol": [
+        [
+          "WEBSOCKET",
+          "WEBSOCKET"
+        ]
+      ],
+      "reopened_both": false,
+      "assignment": {
+        "cold": false,
+        "count": 32,
+        "gateway_chain": "direct_leaf",
+        "numeric_diagnostic": false,
+        "phrase_pilot": false,
+        "portal_probe_diagnostic": false,
+        "profile": "S320",
+        "receipt_observer": 2,
+        "role": 0,
+        "rotation": 0,
+        "seed": 32001,
+        "speech_review": false,
+        "wifi_only": false
+      },
+      "gateway_setup_counts_both_clients": {
+        "relay_wake": 4,
+        "relay_read_end": 1,
+        "relay_end": 1,
+        "accepted": 3,
+        "failed": 2,
+        "hello": 1,
+        "extended": 1,
+        "negotiated": 1,
+        "full_retry": 1,
+        "p384": 1,
+        "delayed_headers": 1,
+        "headers": 1,
+        "ws": 1
+      },
+      "peak_offered_one_second": {
+        "down": {
+          "bytes": 1169,
+          "packets": 4
+        },
+        "up": {
+          "bytes": 798,
+          "packets": 5
+        }
+      },
+      "assigned_latency": {
+        "A": {
+          "expected": 16,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 2,
+            "unsubmitted": 14
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "A/checkin": {
+          "expected": 4,
+          "median_ms": "infinite",
+          "outcomes": {
+            "unsubmitted": 4
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "A/en": {
+          "expected": 6,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 1,
+            "unsubmitted": 5
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "A/fa": {
+          "expected": 6,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 1,
+            "unsubmitted": 5
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "A/text": {
+          "expected": 12,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 2,
+            "unsubmitted": 10
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "B": {
+          "expected": 16,
+          "median_ms": "infinite",
+          "outcomes": {
+            "no_commit": 1,
+            "shown": 1,
+            "unsubmitted": 14
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "B/checkin": {
+          "expected": 4,
+          "median_ms": "infinite",
+          "outcomes": {
+            "no_commit": 1,
+            "unsubmitted": 3
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "B/en": {
+          "expected": 6,
+          "median_ms": "infinite",
+          "outcomes": {
+            "unsubmitted": 6
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "B/fa": {
+          "expected": 6,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 1,
+            "unsubmitted": 5
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "B/text": {
+          "expected": 12,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 1,
+            "unsubmitted": 11
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "all": {
+          "expected": 32,
+          "median_ms": "infinite",
+          "outcomes": {
+            "no_commit": 1,
+            "shown": 3,
+            "unsubmitted": 28
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "checkin": {
+          "expected": 8,
+          "median_ms": "infinite",
+          "outcomes": {
+            "no_commit": 1,
+            "unsubmitted": 7
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "en": {
+          "expected": 12,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 1,
+            "unsubmitted": 11
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "fa": {
+          "expected": 12,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 2,
+            "unsubmitted": 10
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "text": {
+          "expected": 24,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 3,
+            "unsubmitted": 21
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        }
+      },
+      "ip": {
+        "up": {
+          "service_ns": 307513680640,
+          "bytes": {
+            "delivered": 8892,
+            "blackout": 6847,
+            "random": 1832
+          },
+          "packets": 106
+        },
+        "down": {
+          "service_ns": 371784539403,
+          "bytes": {
+            "delivered": 8524,
+            "random": 2496,
+            "blackout": 15863,
+            "cancelled": 2200
+          },
+          "packets": 134
+        }
+      }
+    },
+    {
+      "run": 52275168012,
+      "artifact_id": 18042737390,
+      "digest": "sha256:c6d876f192311c4ee036a1cc7139b12a621ffd3437fdccb4214f85b81fde2e49",
+      "sha": "b976ecdb83de30f7326017fd6b47e43c40ce15af",
+      "types": {
+        "gateway_tcp": 152
+      },
+      "counts": {
+        "abort_receipt": 2,
+        "armed": 1,
+        "clicked": 2,
+        "commit": 1,
+        "prepared": 2,
+        "relay": 4,
+        "sender_status": 2,
+        "shown": 1,
+        "stored": 2,
+        "submit": 2,
+        "warmup": 1
+      },
+      "step_outcome": "failure",
+      "display_ms": [
+        25121
+      ],
+      "gateway_ms": [
+        24431,
+        366
+      ],
+      "matched_ids": 1,
+      "mailbox_events": 2,
+      "receipt_ms": [],
+      "diagnostic_ack": [
+        35232,
+        null
+      ],
+      "protocol": [
+        [
+          "h2",
+          "h2"
+        ]
+      ],
+      "reopened_both": false,
+      "assignment": {
+        "cold": false,
+        "count": 32,
+        "gateway_chain": "direct_leaf",
+        "numeric_diagnostic": false,
+        "phrase_pilot": false,
+        "portal_probe_diagnostic": false,
+        "profile": "S320",
+        "receipt_observer": 2,
+        "role": 0,
+        "rotation": 0,
+        "seed": 32001,
+        "speech_review": false,
+        "wifi_only": false
+      },
+      "gateway_setup_counts_both_clients": {
+        "relay_wake": 1,
+        "relay_read_end": 1,
+        "relay_end": 1,
+        "accepted": 4,
+        "failed": 3,
+        "hello": 1,
+        "extended": 1
+      },
+      "peak_offered_one_second": {
+        "down": {
+          "bytes": 1261,
+          "packets": 6
+        },
+        "up": {
+          "bytes": 786,
+          "packets": 3
+        }
+      },
+      "assigned_latency": {
+        "A": {
+          "expected": 16,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 1,
+            "unsubmitted": 15
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "A/checkin": {
+          "expected": 4,
+          "median_ms": "infinite",
+          "outcomes": {
+            "unsubmitted": 4
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "A/en": {
+          "expected": 6,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 1,
+            "unsubmitted": 5
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "A/fa": {
+          "expected": 6,
+          "median_ms": "infinite",
+          "outcomes": {
+            "unsubmitted": 6
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "A/text": {
+          "expected": 12,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 1,
+            "unsubmitted": 11
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "B": {
+          "expected": 16,
+          "median_ms": "infinite",
+          "outcomes": {
+            "no_commit": 1,
+            "unsubmitted": 15
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "B/checkin": {
+          "expected": 4,
+          "median_ms": "infinite",
+          "outcomes": {
+            "unsubmitted": 4
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "B/en": {
+          "expected": 6,
+          "median_ms": "infinite",
+          "outcomes": {
+            "unsubmitted": 6
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "B/fa": {
+          "expected": 6,
+          "median_ms": "infinite",
+          "outcomes": {
+            "no_commit": 1,
+            "unsubmitted": 5
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "B/text": {
+          "expected": 12,
+          "median_ms": "infinite",
+          "outcomes": {
+            "no_commit": 1,
+            "unsubmitted": 11
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "all": {
+          "expected": 32,
+          "median_ms": "infinite",
+          "outcomes": {
+            "no_commit": 1,
+            "shown": 1,
+            "unsubmitted": 30
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "checkin": {
+          "expected": 8,
+          "median_ms": "infinite",
+          "outcomes": {
+            "unsubmitted": 8
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "en": {
+          "expected": 12,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 1,
+            "unsubmitted": 11
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "fa": {
+          "expected": 12,
+          "median_ms": "infinite",
+          "outcomes": {
+            "no_commit": 1,
+            "unsubmitted": 11
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "text": {
+          "expected": 24,
+          "median_ms": "infinite",
+          "outcomes": {
+            "no_commit": 1,
+            "shown": 1,
+            "unsubmitted": 22
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        }
+      },
+      "ip": {
+        "up": {
+          "service_ns": 212438147308,
+          "bytes": {
+            "delivered": 4985,
+            "random": 1990,
+            "blackout": 5263
+          },
+          "packets": 82
+        },
+        "down": {
+          "service_ns": 171203556967,
+          "bytes": {
+            "delivered": 4370,
+            "random": 522,
+            "blackout": 11794
+          },
+          "packets": 70
+        }
+      }
+    },
+    {
+      "run": 52275784365,
+      "artifact_id": 18044346044,
+      "digest": "sha256:335d67cd8a485b7b774f90c5e2cafe8c818d336299bfd170acf40ea5ed7d06d2",
+      "sha": "6a51c7d4d951b56618653e533c5d3a4ea779bd0b",
+      "types": {
+        "gateway_tcp": 152
+      },
+      "counts": {
+        "abort_receipt": 2,
+        "armed": 1,
+        "clicked": 2,
+        "commit": 1,
+        "prepared": 2,
+        "relay": 4,
+        "sender_status": 2,
+        "shown": 1,
+        "stored": 2,
+        "submit": 2,
+        "warmup": 1
+      },
+      "step_outcome": "failure",
+      "display_ms": [
+        24572
+      ],
+      "gateway_ms": [
+        580,
+        null
+      ],
+      "matched_ids": 1,
+      "mailbox_events": 1,
+      "receipt_ms": [],
+      "diagnostic_ack": [
+        null,
+        null
+      ],
+      "protocol": [
+        [
+          "h2",
+          "h2"
+        ]
+      ],
+      "reopened_both": false,
+      "assignment": {
+        "cold": false,
+        "count": 2,
+        "gateway_chain": "direct_leaf",
+        "numeric_diagnostic": false,
+        "phrase_pilot": false,
+        "portal_probe_diagnostic": false,
+        "profile": "S320",
+        "receipt_observer": 2,
+        "role": 1,
+        "rotation": 4,
+        "seed": 32001,
+        "speech_review": false,
+        "wifi_only": false
+      },
+      "gateway_setup_counts_both_clients": {
+        "relay_wake": 1,
+        "relay_read_end": 1,
+        "relay_end": 1,
+        "accepted": 5,
+        "hello": 2,
+        "extended": 2,
+        "failed": 4
+      },
+      "peak_offered_one_second": {
+        "down": {
+          "bytes": 913,
+          "packets": 2
+        },
+        "up": {
+          "bytes": 1114,
+          "packets": 3
+        }
+      },
+      "ip": {
+        "up": {
+          "service_ns": 184433596256,
+          "bytes": {
+            "delivered": 3539,
+            "random": 2898,
+            "blackout": 8149
+          },
+          "packets": 76
+        },
+        "down": {
+          "service_ns": 161342093041,
+          "bytes": {
+            "delivered": 3785,
+            "random": 1266,
+            "blackout": 7686
+          },
+          "packets": 76
+        }
+      }
+    },
+    {
+      "run": 52278996026,
+      "artifact_id": 18044868319,
+      "digest": "sha256:126c45e7b3f49678d97b6cbce99e45c71e9db34847ce14a22fcb00265edb8f9b",
+      "sha": "cadade479334bc767ee7c5f6ec7ad617f94ee7e5",
+      "types": {
+        "gateway_tcp": 120
+      },
+      "counts": {
+        "abort_receipt": 3,
+        "armed": 1,
+        "clicked": 3,
+        "commit": 2,
+        "prepared": 3,
+        "relay": 6,
+        "sender_status": 3,
+        "shown": 2,
+        "stored": 3,
+        "submit": 3,
+        "warmup": 1
+      },
+      "step_outcome": "failure",
+      "display_ms": [
+        78484,
+        21851
+      ],
+      "gateway_ms": [
+        77664,
+        692,
+        null
+      ],
+      "matched_ids": 2,
+      "mailbox_events": 2,
+      "receipt_ms": [],
+      "diagnostic_ack": [
+        89238,
+        83576,
+        null
+      ],
+      "protocol": [
+        [
+          "WEBSOCKET",
+          "WEBSOCKET"
+        ]
+      ],
+      "reopened_both": false,
+      "assignment": {
+        "cold": false,
+        "count": 32,
+        "gateway_chain": "direct_leaf",
+        "numeric_diagnostic": false,
+        "phrase_pilot": false,
+        "portal_probe_diagnostic": false,
+        "profile": "S320",
+        "receipt_observer": 2,
+        "role": 0,
+        "rotation": 0,
+        "seed": 32001,
+        "speech_review": false,
+        "wifi_only": false
+      },
+      "gateway_setup_counts_both_clients": {
+        "relay_wake": 2,
+        "accepted": 2,
+        "hello": 2,
+        "extended": 2,
+        "relay_idle": 1,
+        "relay_end": 1,
+        "failed": 1
+      },
+      "peak_offered_one_second": {
+        "down": {
+          "bytes": 788,
+          "packets": 6
+        },
+        "up": {
+          "bytes": 814,
+          "packets": 2
+        }
+      },
+      "assigned_latency": {
+        "A": {
+          "expected": 16,
+          "median_ms": "infinite",
+          "outcomes": {
+            "no_commit": 1,
+            "shown": 1,
+            "unsubmitted": 14
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "A/checkin": {
+          "expected": 4,
+          "median_ms": "infinite",
+          "outcomes": {
+            "unsubmitted": 4
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "A/en": {
+          "expected": 6,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 1,
+            "unsubmitted": 5
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "A/fa": {
+          "expected": 6,
+          "median_ms": "infinite",
+          "outcomes": {
+            "no_commit": 1,
+            "unsubmitted": 5
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "A/text": {
+          "expected": 12,
+          "median_ms": "infinite",
+          "outcomes": {
+            "no_commit": 1,
+            "shown": 1,
+            "unsubmitted": 10
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "B": {
+          "expected": 16,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 1,
+            "unsubmitted": 15
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "B/checkin": {
+          "expected": 4,
+          "median_ms": "infinite",
+          "outcomes": {
+            "unsubmitted": 4
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "B/en": {
+          "expected": 6,
+          "median_ms": "infinite",
+          "outcomes": {
+            "unsubmitted": 6
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "B/fa": {
+          "expected": 6,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 1,
+            "unsubmitted": 5
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "B/text": {
+          "expected": 12,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 1,
+            "unsubmitted": 11
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "all": {
+          "expected": 32,
+          "median_ms": "infinite",
+          "outcomes": {
+            "no_commit": 1,
+            "shown": 2,
+            "unsubmitted": 29
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "checkin": {
+          "expected": 8,
+          "median_ms": "infinite",
+          "outcomes": {
+            "unsubmitted": 8
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "en": {
+          "expected": 12,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 1,
+            "unsubmitted": 11
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "fa": {
+          "expected": 12,
+          "median_ms": "infinite",
+          "outcomes": {
+            "no_commit": 1,
+            "shown": 1,
+            "unsubmitted": 10
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "text": {
+          "expected": 24,
+          "median_ms": "infinite",
+          "outcomes": {
+            "no_commit": 1,
+            "shown": 2,
+            "unsubmitted": 21
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        }
+      },
+      "ip": {
+        "up": {
+          "service_ns": 266124635876,
+          "bytes": {
+            "delivered": 6445,
+            "blackout": 2905,
+            "random": 2965,
+            "cancelled": 557
+          },
+          "packets": 62
+        },
+        "down": {
+          "service_ns": 128980286750,
+          "bytes": {
+            "delivered": 4063,
+            "random": 786,
+            "blackout": 1895
+          },
+          "packets": 58
+        }
+      }
+    },
+    {
+      "run": 52279652695,
+      "artifact_id": 18044607454,
+      "digest": "sha256:e81c7018be0712448acd7be0786dd133097f3f59ceac091e604ca1988b71120a",
+      "sha": "17bca7aa04fb3410d7369d6ece3a741bc3feee7e",
+      "types": {},
+      "counts": {},
+      "step_outcome": "failure",
+      "display_ms": [],
+      "gateway_ms": [],
+      "matched_ids": 0,
+      "mailbox_events": 0,
+      "receipt_ms": [],
+      "diagnostic_ack": [],
+      "protocol": [],
+      "reopened_both": false,
+      "assignment": {},
+      "gateway_setup_counts_both_clients": {},
+      "peak_offered_one_second": {
+        "down": {
+          "bytes": 0,
+          "packets": 0
+        },
+        "up": {
+          "bytes": 0,
+          "packets": 0
+        }
+      }
+    },
+    {
+      "run": 52282569866,
+      "artifact_id": 18045257693,
+      "digest": "sha256:f6ce476fd7e32f9b167d8386a8fc0ec030edf5e17ac88f27f048845a80adb0ac",
+      "sha": "17ea93d8d7a3251b2e9d95635999f7cb5c7437b8",
+      "types": {},
+      "counts": {},
+      "step_outcome": "failure",
+      "display_ms": [],
+      "gateway_ms": [],
+      "matched_ids": 0,
+      "mailbox_events": 0,
+      "receipt_ms": [],
+      "diagnostic_ack": [],
+      "protocol": [],
+      "reopened_both": false,
+      "assignment": {},
+      "gateway_setup_counts_both_clients": {},
+      "peak_offered_one_second": {
+        "down": {
+          "bytes": 0,
+          "packets": 0
+        },
+        "up": {
+          "bytes": 0,
+          "packets": 0
+        }
+      }
+    },
+    {
+      "run": 52284089584,
+      "artifact_id": 18047756813,
+      "digest": "sha256:69be9e5487a9d2fecf0e3f8b7ab0869a15fe0ffdc8c195a265bb6cfcf5f2358e",
+      "sha": "e924d9a638979a62df19c3648bb2ef3b6da51837",
+      "types": {
+        "gateway_tcp": 271,
+        "gateway_udp": 79,
+        "other": 19,
+        "dns": 319
+      },
+      "counts": {
+        "abort_receipt": 5,
+        "armed": 1,
+        "clicked": 5,
+        "commit": 4,
+        "prepared": 5,
+        "relay": 10,
+        "sender_status": 5,
+        "shown": 4,
+        "stored": 5,
+        "submit": 5,
+        "warmup": 1
+      },
+      "step_outcome": "failure",
+      "display_ms": [
+        85026,
+        98718,
+        196867,
+        78468
+      ],
+      "gateway_ms": [
+        80769,
+        803,
+        196039,
+        528,
+        null
+      ],
+      "matched_ids": 4,
+      "mailbox_events": 5,
+      "receipt_ms": [],
+      "diagnostic_ack": [
+        217289,
+        217207,
+        237306,
+        184374,
+        null
+      ],
+      "protocol": [
+        [
+          "WEBSOCKET",
+          "WEBSOCKET"
+        ]
+      ],
+      "reopened_both": false,
+      "assignment": {
+        "cold": false,
+        "count": 32,
+        "gateway_chain": "direct_leaf",
+        "numeric_diagnostic": false,
+        "phrase_pilot": false,
+        "portal_probe_diagnostic": false,
+        "profile": "S320",
+        "receipt_observer": 2,
+        "role": 0,
+        "rotation": 0,
+        "seed": 32001,
+        "speech_review": false,
+        "wifi_only": false
+      },
+      "gateway_setup_counts_both_clients": {
+        "relay_wake": 7,
+        "relay_read_end": 2,
+        "relay_end": 2,
+        "accepted": 4,
+        "failed": 3,
+        "quic_initial": 1,
+        "quic_setup_failed": 1,
+        "hello": 1,
+        "extended": 1
+      },
+      "peak_offered_one_second": {
+        "down": {
+          "bytes": 1514,
+          "packets": 6
+        },
+        "up": {
+          "bytes": 2880,
+          "packets": 7
+        }
+      },
+      "assigned_latency": {
+        "A": {
+          "expected": 16,
+          "median_ms": "infinite",
+          "outcomes": {
+            "no_commit": 1,
+            "shown": 2,
+            "unsubmitted": 13
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "A/checkin": {
+          "expected": 4,
+          "median_ms": "infinite",
+          "outcomes": {
+            "no_commit": 1,
+            "unsubmitted": 3
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "A/en": {
+          "expected": 6,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 1,
+            "unsubmitted": 5
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "A/fa": {
+          "expected": 6,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 1,
+            "unsubmitted": 5
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "A/text": {
+          "expected": 12,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 2,
+            "unsubmitted": 10
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "B": {
+          "expected": 16,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 2,
+            "unsubmitted": 14
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "B/checkin": {
+          "expected": 4,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 1,
+            "unsubmitted": 3
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "B/en": {
+          "expected": 6,
+          "median_ms": "infinite",
+          "outcomes": {
+            "unsubmitted": 6
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "B/fa": {
+          "expected": 6,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 1,
+            "unsubmitted": 5
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "B/text": {
+          "expected": 12,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 1,
+            "unsubmitted": 11
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "all": {
+          "expected": 32,
+          "median_ms": "infinite",
+          "outcomes": {
+            "no_commit": 1,
+            "shown": 4,
+            "unsubmitted": 27
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "checkin": {
+          "expected": 8,
+          "median_ms": "infinite",
+          "outcomes": {
+            "no_commit": 1,
+            "shown": 1,
+            "unsubmitted": 6
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "en": {
+          "expected": 12,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 1,
+            "unsubmitted": 11
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "fa": {
+          "expected": 12,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 2,
+            "unsubmitted": 10
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "text": {
+          "expected": 24,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 3,
+            "unsubmitted": 21
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        }
+      },
+      "ip": {
+        "up": {
+          "service_ns": 579043363877,
+          "bytes": {
+            "delivered": 13276,
+            "blackout": 53078,
+            "random": 5013,
+            "overflow": 9048,
+            "cancelled": 40
+          },
+          "packets": 434
+        },
+        "down": {
+          "service_ns": 535682346058,
+          "bytes": {
+            "delivered": 13423,
+            "random": 5697,
+            "blackout": 22766,
+            "overflow": 1079
+          },
+          "packets": 254
+        }
+      }
+    },
+    {
+      "run": 52284399746,
+      "artifact_id": 18049201446,
+      "digest": "sha256:e1082559f3da79a1e7818eb7d5c13ba9ca579e3134e45a8bf5c625ded51c843b",
+      "sha": "0cb8d9fe0c9ea43ea0d259da58c110d27ab5bef1",
+      "types": {
+        "gateway_tcp": 431
+      },
+      "counts": {
+        "abort_receipt": 11,
+        "armed": 1,
+        "clicked": 11,
+        "commit": 10,
+        "prepared": 11,
+        "relay": 22,
+        "sender_status": 11,
+        "shown": 10,
+        "stored": 11,
+        "submit": 11,
+        "warmup": 1
+      },
+      "step_outcome": "failure",
+      "display_ms": [
+        23461,
+        82427,
+        21717,
+        113775,
+        66536,
+        98140,
+        114657,
+        174820,
+        276051,
+        39103
+      ],
+      "gateway_ms": [
+        434,
+        81714,
+        498,
+        112920,
+        337,
+        97195,
+        211,
+        174046,
+        228,
+        38566,
+        190
+      ],
+      "matched_ids": 10,
+      "mailbox_events": 12,
+      "receipt_ms": [],
+      "diagnostic_ack": [
+        29755,
+        91607,
+        58362,
+        124525,
+        118649,
+        172702,
+        171335,
+        225230,
+        323994,
+        564356,
+        null
+      ],
+      "protocol": [
+        [
+          "WEBSOCKET",
+          "WEBSOCKET"
+        ]
+      ],
+      "reopened_both": false,
+      "assignment": {
+        "cold": false,
+        "count": 32,
+        "gateway_chain": "direct_leaf",
+        "numeric_diagnostic": false,
+        "phrase_pilot": false,
+        "portal_probe_diagnostic": false,
+        "profile": "S320",
+        "receipt_observer": 2,
+        "role": 1,
+        "rotation": 4,
+        "seed": 32001,
+        "speech_review": false,
+        "wifi_only": false
+      },
+      "gateway_setup_counts_both_clients": {
+        "relay_wake": 11,
+        "accepted": 1,
+        "relay_read_end": 1,
+        "relay_end": 1,
+        "hello": 1,
+        "extended": 1,
+        "negotiated": 1,
+        "resumed": 1,
+        "p384": 1,
+        "delayed_headers": 1,
+        "headers": 1,
+        "ws": 1
+      },
+      "peak_offered_one_second": {
+        "down": {
+          "bytes": 1541,
+          "packets": 5
+        },
+        "up": {
+          "bytes": 833,
+          "packets": 2
+        }
+      },
+      "assigned_latency": {
+        "A": {
+          "expected": 16,
+          "median_ms": "infinite",
+          "outcomes": {
+            "no_commit": 1,
+            "shown": 5,
+            "unsubmitted": 10
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "A/checkin": {
+          "expected": 4,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 1,
+            "unsubmitted": 3
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "A/en": {
+          "expected": 6,
+          "median_ms": "infinite",
+          "outcomes": {
+            "no_commit": 1,
+            "shown": 2,
+            "unsubmitted": 3
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "A/fa": {
+          "expected": 6,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 2,
+            "unsubmitted": 4
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "A/text": {
+          "expected": 12,
+          "median_ms": "infinite",
+          "outcomes": {
+            "no_commit": 1,
+            "shown": 4,
+            "unsubmitted": 7
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "B": {
+          "expected": 16,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 5,
+            "unsubmitted": 11
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "B/checkin": {
+          "expected": 4,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 1,
+            "unsubmitted": 3
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "B/en": {
+          "expected": 6,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 2,
+            "unsubmitted": 4
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "B/fa": {
+          "expected": 6,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 2,
+            "unsubmitted": 4
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "B/text": {
+          "expected": 12,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 4,
+            "unsubmitted": 8
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "all": {
+          "expected": 32,
+          "median_ms": "infinite",
+          "outcomes": {
+            "no_commit": 1,
+            "shown": 10,
+            "unsubmitted": 21
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "checkin": {
+          "expected": 8,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 2,
+            "unsubmitted": 6
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "en": {
+          "expected": 12,
+          "median_ms": "infinite",
+          "outcomes": {
+            "no_commit": 1,
+            "shown": 4,
+            "unsubmitted": 7
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "fa": {
+          "expected": 12,
+          "median_ms": "infinite",
+          "outcomes": {
+            "shown": 4,
+            "unsubmitted": 8
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        },
+        "text": {
+          "expected": 24,
+          "median_ms": "infinite",
+          "outcomes": {
+            "no_commit": 1,
+            "shown": 8,
+            "unsubmitted": 15
+          },
+          "p95_ms": "infinite",
+          "worst_ms": "infinite"
+        }
+      },
+      "ip": {
+        "up": {
+          "service_ns": 591161281665,
+          "bytes": {
+            "delivered": 15010,
+            "blackout": 17151,
+            "random": 4135
+          },
+          "packets": 190
+        },
+        "down": {
+          "service_ns": 666838911537,
+          "bytes": {
+            "delivered": 16513,
+            "random": 6526,
+            "blackout": 24391
+          },
+          "packets": 241
+        }
+      }
+    },
+    {
+      "run": 52290170155,
+      "artifact_id": 18050325479,
+      "digest": "sha256:b53bd1f56f25525646a8d7ba16dda5f137b7ca6f17c8c1dc953e6e1486c72787",
+      "sha": "4a7b17995721485bb54c381a4aa3ae93ca43f68c",
+      "types": {
+        "gateway_udp": 210,
+        "other": 12
+      },
+      "counts": {
+        "armed": 1,
+        "clicked": 2,
+        "commit": 2,
+        "confirmed": 2,
+        "pending": 4,
+        "prepared": 2,
+        "receipt_path": 4,
+        "relay": 4,
+        "sender_status": 2,
+        "shown": 2,
+        "stored": 2,
+        "submit": 2,
+        "warmup": 1
+      },
+      "step_outcome": "success",
+      "display_ms": [
+        35975,
+        87143
+      ],
+      "gateway_ms": [
+        35412,
+        335
+      ],
+      "matched_ids": 2,
+      "mailbox_events": 3,
+      "receipt_ms": [
+        146604,
+        155683
+      ],
+      "diagnostic_ack": [],
+      "protocol": [
+        [
+          "h3",
+          "h3"
+        ]
+      ],
+      "reopened_both": true,
+      "assignment": {
+        "cold": false,
+        "count": 2,
+        "gateway_chain": "direct_leaf",
+        "numeric_diagnostic": false,
+        "phrase_pilot": false,
+        "portal_probe_diagnostic": false,
+        "profile": "S320",
+        "receipt_observer": 2,
+        "role": 0,
+        "rotation": 0,
+        "seed": 32001,
+        "speech_review": false,
+        "wifi_only": false
+      },
+      "gateway_setup_counts_both_clients": {
+        "relay_wake": 5
+      },
+      "peak_offered_one_second": {
+        "down": {
+          "bytes": 1464,
+          "packets": 9
+        },
+        "up": {
+          "bytes": 831,
+          "packets": 7
+        }
+      },
+      "ip": {
+        "up": {
+          "service_ns": 134239031679,
+          "bytes": {
+            "delivered": 3783,
+            "random": 1278,
+            "blackout": 3834,
+            "cancelled": 527
+          },
+          "packets": 93
+        },
+        "down": {
+          "service_ns": 144228942894,
+          "bytes": {
+            "delivered": 4433,
+            "random": 1041,
+            "blackout": 4700,
+            "cancelled": 300
+          },
+          "packets": 129
+        }
+      }
+    }
+  ]
+}

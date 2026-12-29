@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -69,12 +70,13 @@ class PriorityFrameScheduler(
     private val callActive: StateFlow<Boolean>,
     private val clock: Clock,
     private val config: SchedulerConfig = SchedulerConfig(),
+    private val scarce: () -> Boolean = { false },
 ) {
     private class Outgoing(val frame: ClientFrame, val reply: CompletableDeferred<ServerFrame>)
 
     private data class ReceiptKey(val kind: AckBatch.Kind, val chat: ByteString, val sender: ByteString)
 
-    private val textLane = Channel<Outgoing>(Channel.UNLIMITED)
+    private val textLane = Channel<Outgoing>(config.maxBurstFrames)
     private val p2Wake = Channel<Unit>(Channel.CONFLATED)
     private val lock = Any()
     private val receipts = LinkedHashMap<ReceiptKey, LinkedHashSet<ByteString>>()
@@ -117,10 +119,19 @@ class PriorityFrameScheduler(
     /** P1: queues [frame] behind earlier P1 frames and returns its acknowledgement (receipt or error). */
     suspend fun send(frame: ClientFrame): ServerFrame {
         val item = Outgoing(frame, CompletableDeferred())
-        pendingText.value += 1
-        textLane.send(item)
-        return item.reply.await()
+        pendingText.update { it + 1 }
+        item.reply.invokeOnCompletion { pendingText.update { it - 1 } }
+        try {
+            textLane.send(item)
+            return item.reply.await()
+        } finally {
+            item.reply.cancel()
+        }
     }
+
+    /** A durable receipt already has a bounded outbox owner. It must not wait behind an unacknowledged text. */
+    suspend fun sendReceipt(frame: ClientFrame): ServerFrame =
+        if (scarce() && frame.hasAck()) sink.request(frame) else send(frame)
 
     /** P2: records receipts for [messageIds] (16-byte ULIDs); duplicates within a batch collapse. */
     fun receipt(kind: AckBatch.Kind, chatId: ByteString, senderUser: ByteString, messageIds: Collection<ByteString>) {
@@ -140,6 +151,7 @@ class PriorityFrameScheduler(
      * not exchanged on this profile). Only the newest queued state per chat is sent.
      */
     fun presence(update: PresenceUpdate): Boolean {
+        if (scarce()) return false
         val policy = messaging
         val admitted = when (update.state) {
             in TYPING_STATES -> admitTyping(update.chatId, policy.typing)
@@ -191,7 +203,7 @@ class PriorityFrameScheduler(
         while (true) {
             val first = textLane.receive()
             val burst = mutableListOf(first)
-            val window = messaging.coalesceWindowMillis
+            val window = if (scarce()) 0L else messaging.coalesceWindowMillis
             if (window > 0) {
                 withTimeoutOrNull(window) {
                     while (burst.size < config.maxBurstFrames) burst += textLane.receive()
@@ -205,11 +217,29 @@ class PriorityFrameScheduler(
     private suspend fun writeBurst(burst: List<Outgoing>) {
         markBurst()
         for (item in burst) {
+            if (!item.reply.isActive) continue
+            if (scarce()) {
+                val job = requireNotNull(scope).launch {
+                    try {
+                        item.reply.complete(sink.dispatch(item.frame).await())
+                    } catch (e: IOException) {
+                        item.reply.completeExceptionally(e)
+                    } finally {
+                        markBurst()
+                    }
+                }
+                val cancellation = item.reply.invokeOnCompletion { if (item.reply.isCancelled) job.cancel() }
+                try {
+                    job.join()
+                } finally {
+                    cancellation.dispose()
+                }
+                continue
+            }
             val handle = try {
                 sink.dispatch(item.frame)
             } catch (e: IOException) {
                 item.reply.completeExceptionally(e)
-                pendingText.value -= 1
                 continue
             }
             requireNotNull(scope).launch {
@@ -218,7 +248,6 @@ class PriorityFrameScheduler(
                 } catch (e: IOException) {
                     item.reply.completeExceptionally(e)
                 } finally {
-                    pendingText.value -= 1
                     markBurst()
                 }
             }
@@ -272,6 +301,12 @@ class PriorityFrameScheduler(
                         this.ts = ts
                     }
                 }
+                // This acknowledges an already committed envelope. It has no peer-facing state,
+                // is exempt from the relay send budget and is repeated on mailbox redelivery.
+                if (key.kind == AckBatch.Kind.SERVER_DELIVERY && scarce()) {
+                    sink.post(frame)
+                    continue
+                }
                 val handle = sink.dispatch(frame)
                 requireNotNull(scope).launch {
                     try {
@@ -288,7 +323,10 @@ class PriorityFrameScheduler(
                 }
             }
         }
-        for (update in presence) sink.post(clientFrame { this.presence = update })
+        for (update in presence) {
+            if (scarce()) break
+            sink.post(clientFrame { this.presence = update })
+        }
     }
 
     private fun markBurst() {

@@ -80,6 +80,8 @@ interface MessageRepository {
     /** Number of timeline messages newer than [after] (position of the unread divider). */
     suspend fun countNewerThan(chatId: Ulid, after: Instant): Int
 
+    suspend fun checkIn(chatId: Ulid, text: String): SendResult = send(chatId, OutgoingContent.Text(text))
+
     suspend fun send(chatId: Ulid, content: OutgoingContent, options: SendOptions = SendOptions()): SendResult
 
     suspend fun react(chatId: Ulid, messageId: Ulid, emoji: String, remove: Boolean)
@@ -189,7 +191,18 @@ class RoomMessageRepository @Inject constructor(
         after: Instant,
     ): Int = withContext(dispatchers.io) { messages.countNewerThan(chatId, after) }
 
-    override suspend fun send(chatId: Ulid, content: OutgoingContent, options: SendOptions): SendResult = withContext(dispatchers.io) {
+    override suspend fun checkIn(chatId: Ulid, text: String): SendResult =
+        submit(chatId, OutgoingContent.Text(text), SendOptions(), urgent = true)
+
+    override suspend fun send(chatId: Ulid, content: OutgoingContent, options: SendOptions): SendResult =
+        submit(chatId, content, options, urgent = false)
+
+    private suspend fun submit(
+        chatId: Ulid,
+        content: OutgoingContent,
+        options: SendOptions,
+        urgent: Boolean,
+    ): SendResult = withContext(dispatchers.io) {
         val chat = requireNotNull(chats.get(chatId)) { "unknown chat" }
         val id = hlc.nextOperationId()
         val at = now()
@@ -228,6 +241,7 @@ class RoomMessageRepository @Inject constructor(
         val entry = if (immediate && !broadcast) dispatcher.entryFor(draft.bundle, replyTo, draft.poll) else null
         transaction {
             if (entry != null) messages.insertOutgoing(draft.bundle, entry) else messages.insertBundle(draft.bundle)
+            if (urgent && entry != null && chat.peerUserId != null) outboxRows.preferCheckIn(entry.idempotencyKey, at)
             if (scheduleAt == null && entry == null) messages.updateChatSummary(chatId, id, at)
             val poll = draft.poll
             if (draft.pollEntity != null && poll != null) polls.create(draft.pollEntity, poll.options)

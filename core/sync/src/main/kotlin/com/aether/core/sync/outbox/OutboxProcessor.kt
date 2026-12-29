@@ -11,6 +11,7 @@ import com.aether.core.database.dao.MessageDao
 import com.aether.core.database.dao.OutboxDao
 import com.aether.core.database.entity.OutboxEntity
 import com.aether.core.database.model.MessageStatus
+import com.aether.core.database.model.MessageType
 import com.aether.core.database.model.OutboxKind
 import com.aether.core.database.model.OutboxPriority
 import com.aether.core.database.model.toImmutableBytes
@@ -27,11 +28,14 @@ import com.aether.core.proto.wire.ackBatch
 import com.aether.core.proto.wire.clientFrame
 import com.aether.core.sync.crdt.HybridLogicalClock
 import java.io.IOException
+import java.security.MessageDigest
 import java.time.Instant
+import java.util.Base64
 import kotlin.random.Random
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
@@ -43,6 +47,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -107,10 +112,17 @@ class OutboxProcessor(
     private val linkUp: () -> Boolean = { true },
     /** The relay does not know this device any more (it was unlinked): the next seal must leave it out. */
     private val onDeviceGone: (suspend (DeviceAddress) -> Unit)? = null,
+    private val scarce: () -> Boolean = { false },
+    private val replyBudget: (Int, Long) -> Long = { _, baseline -> baseline },
+    private val segmentedRelay: () -> Boolean = { false },
+    private val dedicatedRelay: () -> Boolean = { false },
+    private val watchReplies: () -> (() -> Boolean)? = { null },
     /** The relay counted this many devices for a recipient: returns those of them we did not know yet. */
     private val discoverDevices: suspend (userId: String, count: Int) -> List<DeviceAddress> = { _, _ -> emptyList() },
 ) {
     private val wake = Channel<Unit>(Channel.CONFLATED)
+    private val recentReads = RecentReadReceipts(clock)
+    private val companionWake = Channel<Unit>(Channel.CONFLATED)
     private val drainLock = Mutex()
     private val _sessionsNeeded =
         MutableSharedFlow<List<DeviceAddress>>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
@@ -250,15 +262,25 @@ class OutboxProcessor(
             AckBatch.Kind.READ, AckBatch.Kind.PLAYED -> OutboxKind.READ_RECEIPT
             else -> OutboxKind.DELIVERY_RECEIPT
         }
-        val sorted = messageIds.distinct().sorted()
+        val unseen = if (kind == AckBatch.Kind.READ) {
+            recentReads.remaining(chatId, senderUser, messageIds)
+        } else {
+            messageIds
+        }
+        if (unseen.isEmpty()) return false
+        val sorted = unseen.distinct().sorted()
+        // Two overlapping batches can have equal endpoints and cardinality but different interior IDs.
+        val digest = MessageDigest.getInstance("SHA-256")
+        sorted.forEach { digest.update(it.toBytes()) }
+        val batchKey = Base64.getEncoder().encodeToString(digest.digest())
         val entry = entry(
             kind = outboxKind,
             priority = OutboxPriority.P2_RECEIPTS_AND_PRESENCE,
             chatId = null,
             target = sorted.first(),
             payload = OutboxPayload.Receipt(kind.number, chatId, senderUser, sorted),
-            idempotencyKey = "rcpt:${kind.number}:$chatId:${sorted.first()}:${sorted.last()}:${sorted.size}",
-            notBefore = Instant.ofEpochMilli(clock.nowMillis() + receiptDelayMillis()),
+            idempotencyKey = "rcpt:${kind.number}:$chatId:$senderUser:$batchKey",
+            notBefore = Instant.ofEpochMilli(clock.nowMillis() + if (scarce()) 0L else receiptDelayMillis()),
         )
         return enqueue(entry)
     }
@@ -295,6 +317,7 @@ class OutboxProcessor(
     /** Signals that rows may be ready (new row, link regained, session established). */
     fun wake() {
         wake.trySend(Unit)
+        companionWake.trySend(Unit)
     }
 
     /** Link regained: retry everything now rather than waiting out backoff. */
@@ -337,7 +360,7 @@ class OutboxProcessor(
         try {
             var batch = claim()
             while (batch.isNotEmpty()) {
-                completed += process(batch)
+                completed += processWithReceipt(batch)
                 batch = claim()
             }
         } catch (e: Exception) {
@@ -351,7 +374,89 @@ class OutboxProcessor(
         completed
     }
 
-    private suspend fun claim(): List<OutboxEntity> = withContext(dispatchers.io) { outbox.claim(now(), config.batchSize) }
+    /** Local handoff never deletes the relay row or manufactures delivery status. */
+    suspend fun offerLocal(
+        chat: Ulid,
+        peer: String,
+        send: suspend (OutboxPayload.Envelope) -> Boolean,
+    ): Boolean = drainLock.withLock {
+        if (linkUp()) return@withLock false
+        val row = outbox.ready(now(), config.batchSize).firstOrNull { it.chatId == chat } ?: return@withLock false
+        val envelope = decode(row) as? OutboxPayload.Envelope ?: return@withLock false
+        if (row.kind != OutboxKind.MESSAGE || envelope.recipients != listOf(peer) ||
+            envelope.groupId != null || envelope.envelopeId != row.targetMessageId
+        ) {
+            return@withLock false
+        }
+        val message = messages.get(envelope.envelopeId) ?: return@withLock false
+        if (message.type != MessageType.TEXT || message.isRevoked || message.isViewOnce || message.replyToMessageId != null) {
+            return@withLock false
+        }
+        if (message.expiresAt?.isAfter(now()) == false || message.chatId != chat) return@withLock false
+        if (message.body.isNullOrBlank() || !message.isOutgoing || message.status != MessageStatus.QUEUED) return@withLock false
+        if (outbox.reserveLocal(row.id, row.payload, now()) != 1) return@withLock false
+        try {
+            send(envelope)
+        } finally {
+            withContext(NonCancellable + dispatchers.io) { outbox.scheduleRetry(row.id, now(), null, now()) }
+            wake()
+        }
+    }
+
+    private suspend fun claim(): List<OutboxEntity> = withContext(dispatchers.io) {
+        val time = now()
+        val constrained = scarce()
+        // Select and reserve one compatible unit under the same database snapshot.
+        // Never wait for a batch or pull an urgent item into a larger envelope.
+        transaction {
+            val urgent = outbox.preferredCheckIn(time)
+            if (!constrained && urgent == null) return@transaction outbox.claim(time, config.batchSize)
+            val segmented = constrained && segmentedRelay()
+            val maxItems = if (segmented) STREAM_ITEMS else CONTACT_ITEMS
+            val limit = if (constrained) minOf(config.batchSize, maxItems) else config.batchSize
+            val ready = outbox.ready(time, limit)
+            val first = ready.firstOrNull() ?: return@transaction emptyList()
+            if (constrained && isReceipt(first)) {
+                val next = preferredReceipt(first, time)
+                check(outbox.reserveLocal(next.id, next.payload, time) == 1)
+                return@transaction listOf(checkNotNull(outbox.get(next.id)))
+            }
+            // The estimator can still look healthy on the first send after restart.
+            val beforeUrgent = ready.takeWhile { it.idempotencyKey != urgent }
+            val count = when {
+                beforeUrgent.isEmpty() -> 1
+                !constrained -> beforeUrgent.size
+                first.kind != OutboxKind.MESSAGE -> 1
+                else -> contactCount(beforeUrgent, if (segmented) STREAM_CONTENT_BYTES else CONTACT_CONTENT_BYTES)
+            }
+            outbox.claim(time, count)
+        }
+    }
+
+    private fun contactContent(first: OutboxEntity, row: OutboxEntity): ByteArray? {
+        if (row.kind != OutboxKind.MESSAGE || row.chatId != first.chatId || row.attempts != first.attempts) return null
+        if (row.attempts == 0 && row.nextAttemptAt > row.createdAt) return null
+        if (row.attempts > 0 && row.lastErrorCode !in setOf(OutboxErrors.IO, OutboxErrors.TIMEOUT)) return null
+        val payload = decode(row) as? OutboxPayload.Envelope ?: return null
+        return payload.content.takeIf {
+            payload.onlyDevice == 0 && payload.senderKeyDistribution == null &&
+                payload.deliverAtMillis == 0L && payload.groupId == null && payload.recipients.size == 1
+        }
+    }
+
+    private fun contactCount(ready: List<OutboxEntity>, maxBytes: Int): Int {
+        val first = ready.first()
+        if (!config.bursts || first.chatId == null) return 1
+        val contents = mutableListOf<ByteArray>()
+        for (row in ready) {
+            val content = contactContent(first, row) ?: break
+            if (EnvelopeBurst.encodedSize(contents + content) > maxBytes) break
+            contents.add(content)
+        }
+        if (contents.size < 2) return 1
+        // Use exactly the existing route, expiry, sync and flag compatibility rules.
+        return units(ready.take(contents.size)).first().members.size
+    }
 
     private sealed interface Prepared {
         /** Outbox rows settled by this unit's outcome (several for a burst). */
@@ -369,8 +474,95 @@ class OutboxProcessor(
     /** One sealing unit: a single row, or a run of rows merged into a burst envelope. `null` payload = corrupt row. */
     private class SealUnit(val members: List<OutboxEntity>, val payload: OutboxPayload?)
 
+    /** A stalled read update cannot hold a delivery confirmation or interactive text behind its reply. */
+    private suspend fun processWithReceipt(batch: List<OutboxEntity>): Int = coroutineScope {
+        if (!scarce() || (batch.size > 1 && units(batch).size != 1)) return@coroutineScope process(batch)
+        // A null key owns the single ordinary lane. One request per receipt class at most.
+        val active = mutableMapOf<OutboxKind?, Deferred<Int>>()
+        fun launchClaim(rows: List<OutboxEntity>) {
+            val lane = rows.first().takeIf(::isReceipt)?.kind
+            check(lane !in active)
+            active[lane] = async(start = CoroutineStart.UNDISPATCHED) { process(rows) }
+        }
+        launchClaim(batch)
+        var completed = 0
+        while (active.isNotEmpty() && linkUp() && scarce()) {
+            val row = if (active.values.any { it.isCompleted }) null else claimCompanion(active.keys)
+            if (row != null) {
+                launchClaim(listOf(row))
+            } else {
+                val result = select<Pair<OutboxKind?, Int>?> {
+                    active.forEach { (lane, task) -> task.onAwait { lane to it } }
+                    companionWake.onReceive { null }
+                }
+                if (result != null) {
+                    active.remove(result.first)
+                    completed += result.second
+                }
+            }
+        }
+        completed + active.values.sumOf { it.await() }
+    }
+
+    private fun isReceipt(row: OutboxEntity): Boolean = row.kind in RECEIPT_KINDS
+
+    // Avoid leaving a new delivery confirmation behind several overlapping read ranges.
+    // Once the oldest due read has waited a full retry window, restore FIFO.
+    private suspend fun preferredReceipt(first: OutboxEntity, time: Instant): OutboxEntity {
+        if (first.kind == OutboxKind.DELIVERY_RECEIPT || first.createdAt <= time.minusMillis(MAX_RETRY_REPLY_MS)) {
+            return first
+        }
+        return outbox.dueOfKind(time, OutboxKind.DELIVERY_RECEIPT, 1)
+            .firstOrNull { it.priority == first.priority } ?: first
+    }
+
+    private suspend fun claimCompanion(active: Set<OutboxKind?>): OutboxEntity? = withContext(dispatchers.io) {
+        val time = now()
+        val ordinary = if (null !in active) outbox.ready(time, 1).firstOrNull()?.takeUnless(::isReceipt) else null
+        val row = ordinary ?: when {
+            OutboxKind.DELIVERY_RECEIPT in active -> null
+            OutboxKind.READ_RECEIPT in active -> outbox.dueOfKind(time, OutboxKind.DELIVERY_RECEIPT, 1).firstOrNull()
+            else -> outbox.firstDueOfKinds(time, RECEIPT_KINDS)?.let { preferredReceipt(it, time) }
+        } ?: return@withContext null
+        if (outbox.reserveLocal(row.id, row.payload, time) == 0) return@withContext null
+        outbox.get(row.id)
+    }
+
+    // The first row already owns the receipt lane. Merge only due rows for the
+    // identical route and ACK kind. No batching delay, payload rewrite or early deletion.
+    private suspend fun receiptUnit(first: OutboxEntity): SealUnit {
+        val payload = decode(first)
+        if (payload !is OutboxPayload.Receipt || payload.messageIds.size >= CONTACT_ACK_IDS) {
+            return SealUnit(listOf(first), payload)
+        }
+        return withContext(dispatchers.io) {
+            transaction {
+                val time = now()
+                val ids = payload.messageIds.toMutableSet()
+                val members = mutableListOf(first)
+                for (row in outbox.dueOfKind(time, first.kind, CONTACT_ACK_ROWS)) {
+                    val candidate = decode(row) as? OutboxPayload.Receipt ?: continue
+                    if (row.priority != first.priority || !payload.sameRoute(candidate)) continue
+                    val merged = ids + candidate.messageIds
+                    if (merged.size > CONTACT_ACK_IDS) break
+                    check(outbox.reserveLocal(row.id, row.payload, time) == 1)
+                    members.add(checkNotNull(outbox.get(row.id)))
+                    ids.addAll(candidate.messageIds)
+                }
+                SealUnit(members, OutboxPayload.Receipt(payload.kind, payload.chatId, payload.senderUser, ids.sorted()))
+            }
+        }
+    }
+
+    private fun OutboxPayload.Receipt.sameRoute(other: OutboxPayload.Receipt): Boolean =
+        kind == other.kind && chatId == other.chatId && senderUser == other.senderUser
+
     private suspend fun process(batch: List<OutboxEntity>): Int {
-        val prepared = units(batch).map { prepare(it) }
+        val prepared = if (batch.size == 1 && isReceipt(batch.first()) && scarce()) {
+            listOf(prepare(receiptUnit(batch.first())))
+        } else {
+            units(batch).map { prepare(it) }
+        }
         val messageTargets = batch.filter { it.kind == OutboxKind.MESSAGE }.mapNotNull { it.targetMessageId }
         if (messageTargets.isNotEmpty()) {
             withContext(dispatchers.io) { messageTargets.forEach { messages.advanceDeliveryStatus(it, MessageStatus.SENDING) } }
@@ -380,7 +572,7 @@ class OutboxProcessor(
                 if (item !is Prepared.Frames) return@map null
                 // UNDISPATCHED: each send enters the scheduler queue before the next row's, preserving ULID order.
                 item.frames.map { frame ->
-                    async(start = CoroutineStart.UNDISPATCHED) { sendOne(item.members.first().priority, frame) }
+                    async(start = CoroutineStart.UNDISPATCHED) { sendOne(item.members.first(), frame) }
                 }
             }.map { pending -> pending?.map { it.await() } }
         }
@@ -526,11 +718,22 @@ class OutboxProcessor(
         class Fail(val code: String, val permanent: Boolean, val retryAfterMillis: Long?) : Outcome
     }
 
-    private suspend fun sendOne(priority: OutboxPriority, frame: ClientFrame): Outcome = try {
-        val reply = withTimeoutOrNull(config.sendTimeoutMillis) { transport.send(priority, frame) }
+    private suspend fun sendOne(entry: OutboxEntity, frame: ClientFrame): Outcome = try {
+        val baseline = retryReplyWindow(config.sendTimeoutMillis, entry.lastErrorCode, entry.attempts)
+        val budget = initialReplyWindow(
+            replyBudget(frame.serializedSize, baseline),
+            frame.hasSend() && dedicatedRelay(),
+        )
+        val progress = if (frame.hasSend()) watchReplies() else null
+        val reply = awaitDurableReply(budget, { progress?.invoke() == true && scarce() }) {
+            transport.send(entry.priority, frame)
+        }
         when (reply) {
             null -> Outcome.Fail(OutboxErrors.TIMEOUT, permanent = false, retryAfterMillis = null)
-            else -> deviceGone(frame, reply) ?: classify(reply)
+            else -> {
+                if (frame.hasAck() && !reply.hasError()) recentReads.record(frame.ack)
+                deviceGone(frame, reply) ?: classify(reply)
+            }
         }
     } catch (e: IOException) {
         SafeLogger.w(TAG, e) { "outbox send failed" }
@@ -604,11 +807,57 @@ class OutboxProcessor(
     }
 
     private companion object {
+        val RECEIPT_KINDS = listOf(OutboxKind.DELIVERY_RECEIPT, OutboxKind.READ_RECEIPT)
         val SERVER_PACED = setOf(ServerError.Code.RATE_LIMITED, ServerError.Code.MAILBOX_FULL)
         const val TAG = "Outbox"
         const val MAX_IDS_PER_ACK = 1_000
         const val MAX_EXPONENT = 20
         const val MIN_WAIT_MS = 10L
+        const val CONTACT_ACK_IDS = 16
+        const val CONTACT_ACK_ROWS = 8
+        // TCP can repair individual segments. Amortize the sealed envelope and
+        // reply for ready backlog only. Never wait for more items to arrive.
+        const val STREAM_ITEMS = 32
+        const val STREAM_CONTENT_BYTES = 2_048
+        const val CONTACT_ITEMS = 4
+        const val CONTACT_CONTENT_BYTES = 512
         const val FAILED_PASS_PAUSE_MS = 5_000L
     }
 }
+
+/**
+ * A timeout is evidence that the previous wait was insufficient even after path samples expire.
+ * Give only the affected row more time on its next attempt. This multiplier is applied only at claim time.
+ */
+internal fun retryReplyWindow(normal: Long, lastError: String?, attempts: Int): Long {
+    if (lastError != OutboxErrors.TIMEOUT || attempts < 2 || normal !in 1 until MAX_RETRY_REPLY_MS) return normal
+    return (normal * attempts.coerceAtMost(MAX_REPLY_FACTOR)).coerceAtMost(MAX_RETRY_REPLY_MS)
+}
+
+// A healthy setup sample can outlive a path change. A timed-out waiter cannot
+// retract bytes already queued on an ordered stream. Reserve the existing
+// durable reply ceiling for dedicated sends. Session loss still fails immediately.
+internal fun initialReplyWindow(budget: Long, dedicatedSend: Boolean): Long =
+    if (dedicatedSend && budget in 1L until MAX_RETRY_REPLY_MS) MAX_RETRY_REPLY_MS else budget
+
+/** Keep the original send alive for one extra window only after genuine same-session progress. */
+internal suspend fun awaitDurableReply(
+    budget: Long,
+    progressed: () -> Boolean,
+    send: suspend () -> ServerFrame,
+): ServerFrame? {
+    if (budget !in 1 until MAX_RETRY_REPLY_MS) return withTimeoutOrNull(budget) { send() }
+    val total = minOf(MAX_RETRY_REPLY_MS, budget * 2)
+    return withTimeoutOrNull(total) {
+        val pending = async { send() }
+        try {
+            val first = withTimeoutOrNull(budget) { pending.await() }
+            first ?: if (progressed()) pending.await() else null
+        } finally {
+            pending.cancel()
+        }
+    }
+}
+
+private const val MAX_RETRY_REPLY_MS = 270_000L
+private const val MAX_REPLY_FACTOR = 3

@@ -3,6 +3,7 @@ package com.aether.core.database.dao
 import com.aether.core.database.AetherDatabase
 import com.aether.core.database.TestData
 import com.aether.core.database.TestDatabases
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -18,7 +19,8 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class LargeHistoryQueryPlanTest {
     private val data = TestData()
-    private val statements = mutableListOf<String>()
+    // Room may log invalidation queries while planOf scans the recorded SQL.
+    private val statements = CopyOnWriteArrayList<String>()
     private val db: AetherDatabase = TestDatabases.inMemoryWithQueryLog(data.clock) { statements += it }
     private val chatId = data.ulid()
 

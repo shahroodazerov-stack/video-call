@@ -1,0 +1,9 @@
+<resources>
+    <string name="note_warning">Experimental audio · %1$d bytes before encryption. Delivery time unknown. Only use if your recipient has Codec 2 support. Check speech before sending.</string>
+    <string name="note_send">Send experimental audio file</string>
+    <string name="note_label">Delayed voice note · Codec 2</string>
+    <string name="note_play">Play low-rate audio</string>
+    <string name="note_stop">Stop playback</string>
+    <string name="note_download">Download voice note</string>
+    <string name="note_unavailable">Audio unavailable. Use normal voice or ask for text.</string>
+</resources>

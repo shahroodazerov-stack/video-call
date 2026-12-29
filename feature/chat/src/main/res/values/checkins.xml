@@ -1,0 +1,23 @@
+<resources>
+    <string name="check_in">Check in · اعلام وضعیت</string>
+    <string name="check_destination">Draft for %1$s</string>
+    <string name="check_review">Choose the exact words you want to edit. Review the time and recipient before tapping Send. This does not contact emergency services.</string>
+    <string name="check_delay">The time records when you chose these words. Delivery can be delayed. This text has no automatic expiry. Review it again before sending.</string>
+    <string name="check_draft">Use this draft</string>
+    <string name="check_time">%1$s (%2$s)</string>
+    <string name="check_self_en" translatable="false">I’m safe.</string>
+    <string name="check_self_fa" translatable="false">من در امان هستم.</string>
+    <string name="check_family_en" translatable="false">My family is safe.</string>
+    <string name="check_family_fa" translatable="false">خانواده‌ام در امان هستند.</string>
+    <string name="check_reply_en" translatable="false">Please reply.</string>
+    <string name="check_reply_fa" translatable="false">لطفاً پاسخ بده.</string>
+    <string name="check_silent_en" translatable="false">I can’t talk now.</string>
+    <string name="check_silent_fa" translatable="false">الان نمی‌توانم صحبت کنم.</string>
+    <string name="check_help_en" translatable="false">I need help.</string>
+    <string name="check_help_fa" translatable="false">به کمک نیاز دارم.</string>
+    <string name="check_later_en" translatable="false">Please contact me in one hour.</string>
+    <string name="check_later_fa" translatable="false">لطفاً یک ساعت دیگر با من تماس بگیر.</string>
+    <string name="draft_offline">Transcribe offline with an installed language pack</string>
+    <string name="draft_unavailable">No transcript available. Check the installed language pack or type your message.</string>
+    <string name="draft_use">Discard recording and edit text only</string>
+</resources>

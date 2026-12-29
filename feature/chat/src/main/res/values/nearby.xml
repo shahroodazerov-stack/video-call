@@ -1,0 +1,11 @@
+<resources>
+    <string name="nearby_title">Nearby delivery</string>
+    <string name="nearby_info">Offline chat with %1$s. Discovery lasts two minutes. Only approve the matching code shown on the intended device. Pairing shares your account and device IDs. Both people must have verified identities.</string>
+    <string name="nearby_start">Start discovery</string>
+    <string name="nearby_stop">Stop discovery</string>
+    <string name="nearby_confirm">I verified code %1$s on the other device</string>
+    <string name="nearby_reject">Reject connection</string>
+    <string name="nearby_offer">Offer oldest queued text to this peer</string>
+    <string name="nearby_failed">Nearby transfer unavailable. Your queued messages stay in the outbox.</string>
+    <string name="nearby_queued">Offered nearby. Waiting for a recipient receipt.</string>
+</resources>

@@ -8,6 +8,7 @@
 mod backup;
 pub mod blobs;
 pub mod body;
+mod checkpoint;
 mod download;
 pub mod httpdate;
 pub mod serve;
@@ -96,13 +97,15 @@ impl MediaService {
 
     /// Deletes one upload's chunk files, then its rows; returns the number of chunk files removed.
     async fn remove_upload(&self, id: Ulid) -> Result<u64, String> {
+        let _guard = self.patch_lock(&id).lock().await;
         let chunks = match self.store.chunks(id) {
             Ok(c) => c,
             Err(aether_store::StoreError::NotFound) => return Ok(0),
             Err(e) => return Err(e.to_string()),
         };
-        let paths: Vec<_> = chunks.iter().filter_map(|c| self.blobs.path(&c.object_key).ok()).collect();
+        let mut paths: Vec<_> = chunks.iter().filter_map(|c| self.blobs.path(&c.object_key).ok()).collect();
         let n = paths.len() as u64;
+        paths.push(self.blobs.path(&checkpoint::key(id)).map_err(|e| e.to_string())?);
         let blobs = self.blobs.clone();
         blobs::blocking(move || blobs.remove_all(&paths)).await.map_err(|e| e.to_string())?;
         match self.store.delete_media(id).await {

@@ -1,6 +1,7 @@
 //! tus 1.0.0 upload endpoints (contract 04 §1.4–§1.9).
 
 use crate::blobs;
+use crate::checkpoint::{self, Step};
 use crate::{CHUNK_SIZE, MAX_UPLOAD_SIZE, MediaService, RETENTION_MS, httpdate, random_id};
 use aether_core::http::{ApiError, Request, Response, empty};
 use aether_core::{Params, Ulid};
@@ -74,6 +75,12 @@ fn parse_checksum(v: &str) -> Option<[u8; 32]> {
     }
     let cleaned: String = value.trim().chars().filter(|c| *c != '\r' && *c != '\n').collect();
     aether_core::b64::decode_std(&cleaned).ok()?.try_into().ok()
+}
+
+fn checkpoint_headers(response: &mut Response, position: usize) {
+    let h = response.headers_mut();
+    h.insert("aether-checkpoint", HeaderValue::from_static(checkpoint::VERSION));
+    h.insert("aether-prefix", HeaderValue::from(position as u64));
 }
 
 fn chunk_key(id: &Ulid, index: i64) -> String {
@@ -173,10 +180,26 @@ impl MediaService {
         if let Err(r) = check_tus(&req) {
             return r;
         }
-        match self.owned(params.get("id"), p.user_id) {
-            Ok(m) => with_upload(status(StatusCode::OK), &m),
-            Err(r) => r,
+        let m = match self.owned(params.get("id"), p.user_id) {
+            Ok(m) => m,
+            Err(r) => return r,
+        };
+        let mut response = with_upload(status(StatusCode::OK), &m);
+        if header(&req, "aether-checkpoint") == checkpoint::VERSION
+            && m.received == 0
+            && m.total_size <= CHUNK_SIZE as i64
+        {
+            let Some(digest) = parse_checksum(header(&req, "aether-object-checksum")) else {
+                return tus_error(400, "object_checksum", "missing object digest");
+            };
+            let blobs = self.blobs.clone();
+            let result = blobs::blocking(move || checkpoint::position(&blobs, m.id, &digest)).await;
+            let Ok(position) = result else {
+                return tus_error(503, "storage", "checkpoint unavailable");
+            };
+            checkpoint_headers(&mut response, position);
         }
+        response
     }
 
     pub(crate) async fn tus_patch(self: Arc<Self>, req: Request, params: Params) -> Response {
@@ -214,20 +237,57 @@ impl MediaService {
             return tus_error(400, "checksum_required", "Upload-Checksum: sha256 <base64> required for every chunk");
         };
         let expected = (m.total_size - offset).min(CHUNK_SIZE as i64) as usize;
-        let body = match read_limited(req.into_body(), CHUNK_SIZE + 1).await {
+        let range = if req.headers().contains_key("aether-checkpoint") {
+            if header(&req, "aether-checkpoint") != checkpoint::VERSION
+                || offset != 0
+                || m.total_size > CHUNK_SIZE as i64
+            {
+                return tus_error(400, "checkpoint", "unsupported checkpoint mode");
+            }
+            let Some(digest) = parse_checksum(header(&req, "aether-object-checksum")) else {
+                return tus_error(400, "object_checksum", "missing object digest");
+            };
+            let Ok(start) = header(&req, "aether-prefix").parse::<usize>() else {
+                return tus_error(400, "prefix", "missing prefix");
+            };
+            Some((digest, start))
+        } else {
+            None
+        };
+        let bound = if range.is_some() { checkpoint::MAX_PART } else { CHUNK_SIZE };
+        let mut body = match read_limited(req.into_body(), bound + 1).await {
             Ok(b) => b,
             Err(()) => return tus_error(400, "read", "could not read chunk"),
         };
-        if body.len() != expected {
+        if range.is_none() && body.len() != expected {
             return tus_error(400, "chunk_size", format!("each PATCH carries exactly one chunk of {expected} bytes"));
         }
-        let digest: [u8; 32] = Sha256::digest(&body).into();
+        let mut digest: [u8; 32] = Sha256::digest(&body).into();
         if !bool::from(subtle::ConstantTimeEq::ct_eq(&digest[..], &want[..])) {
             return tus_error(460, "checksum_mismatch", "chunk SHA-256 does not match Upload-Checksum");
         }
         // The blobs share the database's disk: stop before writing the chunk file, not after.
         if self.store.space_low() {
             return storage_full();
+        }
+        if let Some((full, start)) = range {
+            let blobs = self.blobs.clone();
+            let step = blobs::blocking(move || checkpoint::stage(&blobs, id, &full, expected, start, &body)).await;
+            match step {
+                Ok(Step::Pending(position)) => {
+                    let mut response = with_upload(status(StatusCode::NO_CONTENT), &m);
+                    checkpoint_headers(&mut response, position);
+                    return response;
+                }
+                Ok(Step::Complete(bytes)) => {
+                    body = bytes;
+                    digest = full;
+                }
+                Ok(Step::Conflict) => return tus_error(409, "prefix", "recheck checkpoint"),
+                Ok(Step::Invalid) => return tus_error(400, "range", "invalid checkpoint range"),
+                Ok(Step::Corrupt) => return tus_error(460, "object_checksum", "object digest mismatch"),
+                Err(_) => return tus_error(503, "storage", "checkpoint unavailable"),
+            }
         }
         let index = offset / CHUNK_SIZE as i64;
         let key = chunk_key(&m.id, index);
@@ -248,7 +308,13 @@ impl MediaService {
             object_key: key,
         };
         match self.store.put_chunk(chunk, self.now()).await {
-            Ok(updated) => with_upload(status(StatusCode::NO_CONTENT), &updated),
+            Ok(updated) => {
+                if updated.total_size <= CHUNK_SIZE as i64 {
+                    let blobs = self.blobs.clone();
+                    let _ = blobs::blocking(move || blobs.remove_all(&[blobs.path(&checkpoint::key(id))?])).await;
+                }
+                with_upload(status(StatusCode::NO_CONTENT), &updated)
+            }
             Err(StoreError::Conflict) => {
                 tus_error(409, "chunk_conflict", "chunk already stored with a different digest")
             }
@@ -272,12 +338,16 @@ impl MediaService {
             Ok(m) => m,
             Err(r) => return r,
         };
+        let _guard = self.patch_lock(&m.id).lock().await;
         let chunks = match self.store.chunks(m.id) {
             Ok(c) => c,
             Err(StoreError::NotFound) => Vec::new(),
             Err(_) => return tus_error(500, "internal", "internal error"),
         };
-        let paths: Vec<_> = chunks.iter().filter_map(|c| self.blobs.path(&c.object_key).ok()).collect();
+        let mut paths: Vec<_> = chunks.iter().filter_map(|c| self.blobs.path(&c.object_key).ok()).collect();
+        if let Ok(path) = self.blobs.path(&checkpoint::key(m.id)) {
+            paths.push(path);
+        }
         let blobs = self.blobs.clone();
         if blobs::blocking(move || blobs.remove_all(&paths)).await.is_err() {
             return tus_error(503, "storage", "chunk storage unavailable");

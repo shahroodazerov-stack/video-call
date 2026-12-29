@@ -1,0 +1,45 @@
+name: Replay S320 diagnostic evidence
+on:
+  push:
+    branches: [feature/aether-320bps]
+    paths: ['.github/workflows/s320-replay.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v5
+        with:
+          name: s320-diagnostic
+          path: evidence
+          github-token: ${{ github.token }}
+          run-id: 52158287333
+      - name: Audit packet service and summarize redacted events
+        run: |
+          cd evidence
+          PYTHONPATH=../tools/320bps python3 - <<'PY'
+          import json, hashlib, collections
+          from pathlib import Path
+          from verify import trace
+          manifest = json.loads(Path('s320/attempt.json').read_bytes())
+          assert manifest['candidate']=='45742279daff319421027580e0cf77e6ae2719a8'
+          for path,sha in manifest['artifacts'].items():
+              assert hashlib.sha256(Path(path).read_bytes()).hexdigest()==sha
+          events = list(map(json.loads,Path('s320/ip.jsonl').read_bytes().splitlines()))
+          print('replay',json.dumps(trace(events,32001,int(Path('s320/duration.ns').read_text()))))
+          for event in map(json.loads,Path('s320/progress.jsonl').read_bytes().splitlines()):
+              print('milestone',event['event'],event.get('index'),event.get('at_ms'),event.get('code'),event.get('setup_ms'))
+          for row in Path('builds.sha256').read_text().splitlines():
+              print('binary',row.split()[0])
+          for q in (320,321):
+              rows = sorted((e for e in events if e['token'][0]==q),key=lambda e:e['arrival'])
+              print('classes',q,dict(collections.Counter(e['traffic'] for e in rows)))
+              print('timeline',q,' '.join(str(round(e['arrival']/1e9,1))+':'+str(e['size'])+e['cause'][0] for e in rows if e['traffic'].startswith('gateway') and e['size']>60)[:1500])
+          PY

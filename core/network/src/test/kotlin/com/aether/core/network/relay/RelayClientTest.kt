@@ -16,6 +16,7 @@ import com.aether.core.network.transport.TransportKind
 import com.aether.core.network.transport.TransportUnauthorizedException
 import com.aether.core.proto.wire.CallSignal
 import com.aether.core.proto.wire.ClientFrame
+import com.aether.core.proto.wire.PresenceUpdate
 import com.aether.core.proto.wire.ServerError
 import com.aether.core.proto.wire.ServerFrame
 import com.aether.core.proto.wire.pong
@@ -46,6 +47,7 @@ class RelayClientTest {
         val tokens = mutableListOf<String>()
         var failures = mutableListOf<Exception>()
         var swallow = false
+        var records = false
 
         override suspend fun connect(bearerToken: String): FrameConnection {
             tokens += bearerToken
@@ -55,7 +57,10 @@ class RelayClientTest {
             scope.launch {
                 runCatching { serve(pipe) }
             }
-            return pipe.client
+            if (!records) return pipe.client
+            return object : FrameConnection by pipe.client {
+                override val negotiatedProtocol = "aether-relay-rs/2"
+            }
         }
 
         private suspend fun serve(pipe: LocalFramePipe) {
@@ -104,6 +109,25 @@ class RelayClientTest {
     private fun sendFrame(id: Int) = ClientFrame.newBuilder().setSend(
         com.aether.core.proto.wire.EncryptedMessage.newBuilder().setId(ByteString.copyFrom(ByteArray(16) { id.toByte() })),
     ).build()
+
+    @Test
+    fun staleTypingExpiresOfflineButTheStopStillTravels() = runTest {
+        val gateway = ScriptedGateway(backgroundScope)
+        val connectivity = FakeConnectivity(LinkSnapshot.NONE)
+        val relay = client(gateway, connectivity)
+        relay.start(backgroundScope)
+        fun hint(state: PresenceUpdate.State) = ClientFrame.newBuilder()
+            .setPresence(PresenceUpdate.newBuilder().setState(state)).build()
+        val typing = launch { relay.post(hint(PresenceUpdate.State.TYPING)) }
+        val stop = launch { relay.post(hint(PresenceUpdate.State.PAUSED)) }
+        advanceTimeBy(5_000)
+        assertTrue(typing.isCompleted)
+        assertTrue(!stop.isCompleted)
+        connectivity.switchTo(FakeConnectivity.wifi(1))
+        stop.join()
+        runCurrent()
+        assertEquals(listOf(PresenceUpdate.State.PAUSED), gateway.received.map { it.presence.state })
+    }
 
     @Test
     fun `waits for a network, connects, and answers requests`() = runTest {
@@ -190,6 +214,85 @@ class RelayClientTest {
         runCurrent()
         assertEquals(2, gateway.pipes.size, "the new connection does not wait for a backoff")
         assertTrue(relay.session.value.let { it != null && it != first && it.isOpen })
+    }
+
+    @Test
+    fun periodicFetchOnlyYieldsToBusyForegroundSessions() = runTest {
+        val gateway = ScriptedGateway(backgroundScope)
+        val visible = MutableStateFlow(true)
+        val relay = client(gateway, FakeConnectivity(FakeConnectivity.wifi(1)), foreground = visible)
+        assertTrue(!relay.deferPeriodicFetch())
+        relay.start(backgroundScope)
+        val live = requireNotNull(relay.session.first { it != null })
+        gateway.swallow = true
+        val request = live.dispatch(sendFrame(1))
+        advanceTimeBy(8_001)
+        assertTrue(relay.deferPeriodicFetch())
+        visible.value = false
+        assertTrue(!relay.deferPeriodicFetch())
+        request.cancel()
+    }
+
+    @Test
+    fun foregroundWorkerDoesNotRaceAnOutstandingHeartbeat() = runTest {
+        val gateway = ScriptedGateway(backgroundScope)
+        val relay = client(gateway, FakeConnectivity(FakeConnectivity.wifi(1)), foreground = MutableStateFlow(true))
+        relay.start(backgroundScope)
+        val first = relay.session.first { it != null }
+        relay.request(sendFrame(1))
+        gateway.swallow = true
+        advanceTimeBy(36_000)
+        runCurrent()
+        val sent = gateway.received.size
+        assertTrue(sent >= 2)
+        relay.revive()
+        runCurrent()
+        assertEquals(sent, gateway.received.size)
+        assertEquals(first, relay.session.value)
+        advanceTimeBy(101_000)
+        runCurrent()
+        assertTrue(gateway.pipes.size >= 2, "silence still reaches the original heartbeat deadline")
+    }
+
+    @Test
+    fun foregroundWakeWaitsForTheOrderedRecordsProbe() = runTest {
+        val gateway = ScriptedGateway(backgroundScope).apply { records = true }
+        val relay = client(gateway, FakeConnectivity(), foreground = MutableStateFlow(true))
+        relay.start(backgroundScope)
+        val first = relay.session.first { it != null }
+        gateway.swallow = true
+        val worker = backgroundScope.launch { relay.revive() }
+        runCurrent()
+        val probe = gateway.received.single()
+        advanceTimeBy(115_000)
+        assertTrue(worker.isActive)
+        assertEquals(first, relay.session.value)
+        val answer = serverFrame { pong = pong { clientTs = probe.ping.clientTs } }
+        gateway.pipes.single().server.send(RawTestCodec.encodeServer(answer.toBuilder().addAckSeq(probe.seq).build()))
+        runCurrent()
+        assertTrue(worker.isCompleted)
+        assertEquals(first, relay.session.value)
+    }
+
+    @Test
+    fun activeForegroundWakeUsesRecentInboundProgressOnly() = runTest {
+        val gateway = ScriptedGateway(backgroundScope)
+        val visible = MutableStateFlow(true)
+        val relay = client(gateway, FakeConnectivity(), foreground = visible)
+        relay.start(backgroundScope)
+        val first = relay.session.first { it != null }
+        relay.revive()
+        val sent = gateway.received.size
+        assertTrue(sent > 0)
+        gateway.swallow = true
+        relay.revive()
+        assertEquals(sent, gateway.received.size)
+        assertEquals(first, relay.session.value)
+        visible.value = false
+        relay.revive()
+        runCurrent()
+        assertEquals(2, gateway.pipes.size)
+        assertEquals("wake", relay.previousCloseCategory)
     }
 
     @Test

@@ -51,6 +51,22 @@ impl MediaService {
             return incomplete();
         }
         let (exp, sig) = self.signer.sign(&id, self.now());
+        // Opt-in, single-chunk only. Reuse signed GET validation and the exact
+        // same integrity-checked stream. Do not forward bearer or range headers.
+        let inline = req.headers().get("aether-object").is_some_and(|v| v == "inline-v1");
+        if inline && (1..=1024).contains(&m.total_size) && m.chunk_count == 1 {
+            let path = format!("/v1/media/{id}?exp={exp}&sig={sig}");
+            let Ok(get) = http::Request::builder().method(Method::GET).uri(path).body(full(Vec::new())) else {
+                return ApiError::internal().into_response();
+            };
+            let mut response = self.download(get, params).await;
+            if response.status() == StatusCode::OK {
+                let headers = response.headers_mut();
+                headers.insert("aether-object", HeaderValue::from_static("inline-v1"));
+                headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, no-store, no-transform"));
+            }
+            return response;
+        }
         #[derive(serde::Serialize)]
         struct SignedUrl {
             url: String,

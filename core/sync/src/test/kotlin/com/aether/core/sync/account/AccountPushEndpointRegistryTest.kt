@@ -16,18 +16,20 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class AccountPushEndpointRegistryTest {
+    private var status = 204
     private val requests = mutableListOf<HttpRequest>()
     private val http = object : AetherHttpClient {
         override val engine = HttpEngineKind.OKHTTP
 
         override suspend fun execute(request: HttpRequest): HttpResponse {
             requests += request
-            return HttpResponse(204, emptyMap(), ByteArray(0), "h2", HttpEngineKind.OKHTTP)
+            return HttpResponse(status, emptyMap(), ByteArray(0), "h2", HttpEngineKind.OKHTTP)
         }
     }
     private val config = NetworkConfig(apiBaseUrl = "https://api.aether.test")
     private val api = HttpAccountApi({ http }, config, AuthenticatedHttp({ http }, config) { "tok" })
-    private val store = AccountStore(InMemorySecureBlobStore())
+    private val blobs = InMemorySecureBlobStore()
+    private val store = AccountStore(blobs)
     private val registry = AccountPushEndpointRegistry(store, api)
 
     private suspend fun register() =
@@ -50,5 +52,30 @@ class AccountPushEndpointRegistryTest {
         assertTrue(requests.all { it.url == "https://api.aether.test/v1/devices/self/push" })
         assertEquals("""{"kind":"fcm","address":"fcm-token"}""", requests[0].body!!.decodeToString())
         assertEquals("""{"kind":"unifiedpush","address":"https://ntfy.test/up1"}""", requests[1].body!!.decodeToString())
+    }
+    @Test
+    fun `only a successful withdrawal survives restart and a new registration resets it`() = runTest {
+        register()
+        status = 503
+        assertTrue(runCatching { registry.publish(null) }.exceptionOrNull() is java.io.IOException)
+        status = 204
+        registry.publish(null)
+        AccountPushEndpointRegistry(AccountStore(blobs), api).publish(null)
+        status = 503
+        assertTrue(runCatching { registry.publish(PushRegistration(PushKind.FCM, "token")) }.isFailure)
+        status = 204
+        registry.publish(null)
+        register()
+        registry.publish(null)
+        assertEquals(listOf("DELETE", "DELETE", "PUT", "DELETE", "DELETE"), requests.map { it.method })
+    }
+
+    @Test
+    fun `a version two record has no withdrawal confirmation`() = runTest {
+        register()
+        val encoded = checkNotNull(store.current()).copy(phoneE164 = "+12025550123").encode()
+        val old = AccountRecord.decode(encoded.copyOf(encoded.size - 1).also { it[0] = 2 })
+        assertEquals("+12025550123", old.phoneE164)
+        assertEquals(false, old.pushWithdrawn)
     }
 }

@@ -1,6 +1,7 @@
 package com.aether.feature.chat.conversation
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.doubleClick
@@ -56,6 +57,18 @@ class ConversationScreenTest {
     private fun show(state: ConversationUiState = baseState, timeline: List<TimelineItem> = rows) {
         rule.setContent { ConversationUnderTest(state, timeline, commands) }
         rule.waitForIdle()
+    }
+
+    @Test
+    fun incomingTextRemainsVisibleAsTheReverseTimelineGrows() {
+        val history = (32 downTo 1).map { item(message(it)) }
+        val timeline = mutableStateOf(history)
+        rule.setContent { ConversationUnderTest(baseState, timeline.value, commands) }
+        rule.waitForIdle()
+        val arrival = message(33, body = "تا رسیدن پیام بعدی همین‌جا منتظر بمان. #12abc")
+        rule.runOnIdle { timeline.value = listOf(item(arrival)) + history }
+        rule.waitForIdle()
+        rule.onNodeWithTag("message-${arrival.id}").assertIsDisplayed()
     }
 
     @Test

@@ -316,6 +316,20 @@ fn form_decode(s: &str) -> Option<Cow<'_, str>> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RemoteAddr(pub std::net::SocketAddr);
 
+/// Set only by the opt-in TCP listener after a measured slow TLS negotiation.
+/// A client header cannot request this additional idle budget.
+#[derive(Clone, Copy)]
+pub struct DelayedRelayHandshake;
+
+/// Local transport handle for a connection explicitly dedicated to a replaceable relay.
+/// The id is assigned by the transport and is never taken from a header.
+#[derive(Clone)]
+pub struct DedicatedRelay {
+    pub contact_probes: bool,
+    pub id: usize,
+    pub retire: std::sync::Arc<dyn Fn() + Send + Sync>,
+}
+
 /// The unit per-network limits count: the IPv4 address (also when IPv4-mapped) or the IPv6 /64 (one subscriber's
 /// prefix). `None` for loopback, which a co-located proxy or load test shares and limits therefore exempt.
 pub fn network_key(ip: std::net::IpAddr) -> Option<[u8; 9]> {
@@ -352,6 +366,33 @@ mod tests {
         let mut declared = HeaderMap::new();
         declared.insert(CONTENT_LENGTH, HeaderValue::from_static("100"));
         assert!(matches!(read_body(&declared, empty(), 9).await, Err(BodyError::TooLarge)));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn progress_resets_the_body_idle_timer() {
+        struct Slow {
+            wait: std::pin::Pin<Box<tokio::time::Sleep>>,
+            remaining: usize,
+        }
+        impl http_body::Body for Slow {
+            type Data = Bytes;
+            type Error = BoxError;
+            fn poll_frame(
+                mut self: std::pin::Pin<&mut Self>,
+                cx: &mut std::task::Context<'_>,
+            ) -> std::task::Poll<Option<Result<http_body::Frame<Bytes>, BoxError>>> {
+                if self.remaining == 0 {
+                    return std::task::Poll::Ready(None);
+                }
+                std::task::ready!(self.wait.as_mut().poll(cx));
+                self.remaining -= 1;
+                self.wait.as_mut().reset(tokio::time::Instant::now() + BODY_IDLE / 2);
+                std::task::Poll::Ready(Some(Ok(http_body::Frame::data(Bytes::from_static(b"x")))))
+            }
+        }
+        let body = Slow { wait: Box::pin(tokio::time::sleep(BODY_IDLE / 2)), remaining: 4 };
+        let result = read_body(&HeaderMap::new(), boxed(body), 4).await;
+        assert!(matches!(result, Ok(bytes) if bytes.as_ref() == b"xxxx"));
     }
 
     #[tokio::test(start_paused = true)]

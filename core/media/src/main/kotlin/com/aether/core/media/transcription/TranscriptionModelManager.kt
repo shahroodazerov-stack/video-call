@@ -5,6 +5,8 @@ import com.aether.core.common.dispatchers.AetherDispatchers
 import com.aether.core.common.log.SafeLogger
 import com.aether.core.media.storage.MediaWorkspace
 import com.aether.core.media.transfer.MediaTransferApi
+import com.aether.core.network.nqe.NetworkProfile
+import com.aether.core.network.nqe.NetworkQualityEstimator
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -35,10 +37,17 @@ class TranscriptionModelManager internal constructor(
     private val dispatchers: AetherDispatchers,
     private val client: () -> OkHttpClient,
     private val catalog: List<TranscriptionModel>,
+    private val downloadAllowed: () -> Boolean = { true },
 ) {
     @Inject
-    constructor(workspace: MediaWorkspace, dispatchers: AetherDispatchers, api: MediaTransferApi) :
-        this(workspace, dispatchers, { api.downloadClient }, VoskModelCatalog.models)
+    constructor(
+        workspace: MediaWorkspace,
+        dispatchers: AetherDispatchers,
+        api: MediaTransferApi,
+        estimator: NetworkQualityEstimator,
+    ) : this(workspace, dispatchers, { api.downloadClient }, VoskModelCatalog.models, {
+        estimator.profile.value >= NetworkProfile.STANDARD_4G && !estimator.scarce()
+    })
 
     private val mutex = Mutex()
     private val _states = MutableStateFlow(catalog.associate { it.id to initialState(it) })
@@ -81,13 +90,18 @@ class TranscriptionModelManager internal constructor(
         set(model, ModelInstallState.NotInstalled)
     }
 
+    private fun requireDownloadAllowed() {
+        if (!downloadAllowed()) throw IOException("speech pack needs a faster connection")
+    }
+
     private suspend fun download(model: TranscriptionModel, target: File) {
+        requireDownloadAllowed()
         val request = Request.Builder().url(model.url).get().build()
         client().newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw IOException("model download HTTP ${response.code}")
             val body = response.body
             val total = body.contentLength().takeIf { it > 0 } ?: model.archiveBytes
-            if (total > model.archiveBytes) throw IOException("model archive larger than pinned size")
+            checkArchiveSize(model, total)
             val digest = MessageDigest.getInstance("SHA-256")
             var written = 0L
             set(model, ModelInstallState.Downloading(0, total))
@@ -96,21 +110,27 @@ class TranscriptionModelManager internal constructor(
                     val buf = ByteArray(BUFFER)
                     while (true) {
                         coroutineContext.ensureActive()
+                        requireDownloadAllowed()
                         val n = input.read(buf)
                         if (n < 0) break
                         written += n
-                        if (written > model.archiveBytes) throw IOException("model archive exceeds pinned size")
+                        checkArchiveSize(model, written)
                         digest.update(buf, 0, n)
                         out.write(buf, 0, n)
                         set(model, ModelInstallState.Downloading(written, total))
                     }
                 }
             }
+            if (written != model.archiveBytes) throw IOException("model archive size mismatch")
             if (!ConstantTime.equals(digest.digest(), hexToBytes(model.sha256Hex))) {
                 SafeLogger.w(TAG) { "model ${model.id} checksum mismatch" }
                 throw IOException("model checksum mismatch")
             }
         }
+    }
+
+    private fun checkArchiveSize(model: TranscriptionModel, bytes: Long) {
+        if (bytes > model.archiveBytes) throw IOException("model archive exceeds pinned size")
     }
 
     private fun unpack(model: TranscriptionModel, archive: File) {

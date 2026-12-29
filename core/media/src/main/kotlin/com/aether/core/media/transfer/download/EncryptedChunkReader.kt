@@ -48,6 +48,22 @@ class EncryptedChunkReader @Inject constructor(
         throw MediaIntegrityException("unreachable")
     }
 
+    internal suspend fun download(spec: EncryptedMediaSpec, index: Long, copy: ByteArray? = null): ByteArray {
+        if (copy != null && index == 0L && spec.chunkCount == 1L &&
+            copy.size.toLong() == MediaChunking.ciphertextLength(spec.plaintextLength)
+        ) {
+            try {
+                return cipher.decryptChunk(spec.mediaKey, index, 1L, copy)
+            } catch (_: InvalidMessageException) {
+                // A bad optional copy must never populate the authenticated cache or suppress the ordinary download.
+            }
+        }
+        return retrySmallDownload(spec.plaintextLength, { read(spec, index) }) { timeout ->
+            val retry = fetcher.afterTimeout() ?: throw timeout
+            EncryptedChunkReader(retry, store).read(spec, index)
+        }
+    }
+
     /** Ensures chunk [index] is cached (prefetch) without decrypting it. */
     fun prefetch(spec: EncryptedMediaSpec, index: Long) {
         if (store.has(spec.mediaId, index)) return

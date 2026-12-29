@@ -11,6 +11,7 @@ import com.aether.core.proto.wire.ClientFrame
 import com.aether.core.proto.wire.ServerFrame
 import com.aether.core.proto.wire.content
 import com.aether.core.proto.wire.encryptedMessage
+import com.aether.core.proto.wire.serverFrame
 import com.aether.core.sync.engine.InboundSource
 import com.aether.core.sync.engine.PlaintextOpener
 import com.aether.core.sync.engine.SyncEngine
@@ -34,6 +35,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -158,6 +160,8 @@ class MeshMessengerTest {
                 synchronized(receivedBlobs) { receivedBlobs += id to bytes }
             },
             UlidGenerator(clock),
+            allowed = { it.device == 1 },
+            nowMillis = clock::nowMillis,
         ).also { it.start(scope) }
     }
 
@@ -170,6 +174,21 @@ class MeshMessengerTest {
         OutboxPayload.Envelope(id, listOf(to.toString()), content { this.text = text }.toByteArray(), selfSync = false)
 
     @Test
+    fun reconnectDoesNotResetDeviceAllowance() {
+        val quota = MeshQuota()
+        val device = MeshPeer("a", peer, 1)
+        repeat(MeshQuota.MAX_FRAMES) { assertTrue(quota.admit(device, 1, 0)) }
+        assertFalse(quota.admit(device.copy(endpointId = "b"), 1, MeshQuota.WINDOW_MS - 1))
+        assertTrue(quota.admit(device.copy(device = 2), 1, 0))
+        assertTrue(quota.admit(device, 1, MeshQuota.WINDOW_MS))
+        quota.clear()
+        repeat(MeshQuota.MAX_BYTES / MeshTransport.MAX_PAYLOAD) {
+            assertTrue(quota.admit(device, MeshTransport.MAX_PAYLOAD, 0))
+        }
+        assertFalse(quota.admit(device, MeshTransport.MAX_PAYLOAD, 0))
+    }
+
+    @Test
     fun textCrossesTheMeshAndDuplicatesAreIgnored(): Unit = runBlocking {
         val alice = Device(peer, "a")
         val bob = Device(self, "b")
@@ -179,7 +198,7 @@ class MeshMessengerTest {
 
         val message = envelope(self, "hello over bluetooth")
         val result = alice.messenger.send(message)
-        assertEquals(listOf("b"), (result as MeshSendResult.Delivered).peers.map { it.endpointId })
+        assertEquals(listOf("b"), (result as MeshSendResult.Queued).peers.map { it.endpointId })
         eventually("stored on bob") { bob.db.messageDao().get(message.envelopeId) != null }
         assertEquals("hello over bluetooth", bob.db.messageDao().get(message.envelopeId)!!.body)
 
@@ -190,6 +209,16 @@ class MeshMessengerTest {
 
         network.disconnect("a", "b")
         eventually("peer forgotten") { alice.messenger.peers.value.isEmpty() }
+
+        // The later relay delivery must be acknowledged even when the local copy is already visible.
+        val replay = (sealer(peer).seal(message) as SealResult.Sealed).envelopes.single()
+        var acknowledged = false
+        bob.engine.processBatch(listOf(serverFrame { deliver = replay })) { ids ->
+            acknowledged = ids == listOf(message.envelopeId.toByteString())
+        }
+        assertTrue(acknowledged)
+        assertEquals(1, bob.db.chatDao().get(chat.id)!!.unreadCount)
+        assertEquals("hello over bluetooth", bob.db.messageDao().get(message.envelopeId)!!.body)
     }
 
     @Test
@@ -202,7 +231,7 @@ class MeshMessengerTest {
         val mediaId = ByteArray(16) { 7 }
         val message = envelope(self, "voice note")
 
-        assertTrue(alice.messenger.send(message, MeshBlob(mediaId, blob)) is MeshSendResult.Delivered)
+        assertTrue(alice.messenger.send(message, MeshBlob(mediaId, blob)) is MeshSendResult.Queued)
         eventually("blob reassembled") { synchronized(receivedBlobs) { receivedBlobs.isNotEmpty() } }
         assertArrayEquals(mediaId, receivedBlobs.single().first)
         assertArrayEquals(blob, receivedBlobs.single().second)
@@ -222,9 +251,9 @@ class MeshMessengerTest {
         blobStoreFailures = 1
 
         val voice = envelope(self, "voice note")
-        assertTrue(alice.messenger.send(voice, MeshBlob(ByteArray(16) { 3 }, ByteArray(2_000) { 1 })) is MeshSendResult.Delivered)
+        assertTrue(alice.messenger.send(voice, MeshBlob(ByteArray(16) { 3 }, ByteArray(2_000) { 1 })) is MeshSendResult.Queued)
         val later = envelope(self, "still listening")
-        assertTrue(alice.messenger.send(later) is MeshSendResult.Delivered)
+        assertTrue(alice.messenger.send(later) is MeshSendResult.Queued)
 
         eventually("later message stored") { bob.db.messageDao().get(later.envelopeId) != null }
         assertEquals(0, blobStoreFailures)

@@ -1,6 +1,7 @@
 package com.aether.core.sync.chat
 
 import com.aether.core.common.id.Ulid
+import com.aether.core.common.media.InlineNote
 import com.aether.core.database.entity.AttachmentEntity
 import com.aether.core.database.entity.ContactCardEntity
 import com.aether.core.database.entity.LinkPreviewEntity
@@ -67,7 +68,10 @@ object ChatContentCodec {
                 quote = MessageText.of(replyTo.type, replyTo.body).orEmpty().take(MAX_QUOTE_CHARS)
             }
         }
-        attachments.sortedBy { it.position }.forEach { this.attachments += it.toWire(if (attachments.size == 1) message.body else null) }
+        attachments.sortedBy { it.position }.forEach {
+            val single = attachments.size == 1
+            this.attachments += it.toWire(if (single) message.body else null, single && !message.isViewOnce)
+        }
         previewFor(linkPreview, body)?.let { this.linkPreview = it }
         location?.let { this.location = it.toWire() }
         contactCards.firstOrNull()?.let { card ->
@@ -171,10 +175,13 @@ object ChatContentCodec {
         }
     }
 
-    private fun AttachmentEntity.toWire(captionText: String?): MediaAttachment {
+    private fun AttachmentEntity.toWire(captionText: String?, allowInline: Boolean): MediaAttachment {
         val source = this
         return mediaAttachment {
             source.remoteId?.let { remote -> Ulid.parseOrNull(remote)?.let { mediaId = it.toByteString() } }
+            if (allowInline && source.mimeType == InlineNote.MIME && source.totalChunks == 1 && source.kind == AttachmentKind.DOCUMENT) {
+                source.remoteId?.let { InlineNote.uploaded.get(source.id, it) }?.let { inlineChunkV1 = ByteString.copyFrom(it) }
+            }
             kind = attachmentKind(source.kind)
             mime = source.mimeType
             size = source.sizeBytes

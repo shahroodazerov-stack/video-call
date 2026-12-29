@@ -1,0 +1,100 @@
+{
+  "layer": "emulator",
+  "run": 52272126476,
+  "artifact": "sha256:847e7f081f364c9e21e4f41647ec3f5fc60a3db1794553ad800760f7f695ed2a",
+  "profile": "S320",
+  "seed": 32001,
+  "receiver": "B",
+  "status": "verified",
+  "elapsed_ms": {
+    "send": 0,
+    "queued": 305,
+    "noteMessage": 35287,
+    "noteCached": 35299,
+    "force_stop": 35397,
+    "noteReopened": 40502,
+    "played": 42997,
+    "verified": 42997
+  },
+  "ip": {
+    "up": {
+      "service_ns": 21850000000,
+      "bytes": {
+        "delivered": 620,
+        "cancelled": 254
+      },
+      "packets": 8
+    },
+    "down": {
+      "service_ns": 42039895056,
+      "bytes": {
+        "delivered": 1255,
+        "cancelled": 4065,
+        "overflow": 2570
+      },
+      "packets": 12
+    }
+  },
+  "setup": [
+    {
+      "stage": "accepted",
+      "gateway_ms": 163
+    },
+    {
+      "stage": "hello",
+      "gateway_ms": 177
+    },
+    {
+      "stage": "negotiated",
+      "gateway_ms": 668
+    },
+    {
+      "stage": "resumed",
+      "gateway_ms": 668
+    },
+    {
+      "stage": "p384",
+      "gateway_ms": 668
+    },
+    {
+      "stage": "headers",
+      "gateway_ms": 887
+    },
+    {
+      "stage": "other_request",
+      "gateway_ms": 887
+    }
+  ],
+  "result": {
+    "kind": "experimental_note",
+    "cached_before_restart": true,
+    "seed": 32001,
+    "profile": "S320",
+    "impaired": "receiver",
+    "elapsed_ms": 42997,
+    "bytes": 262,
+    "samples": 20175,
+    "playback_ms": 2480,
+    "digest_equal": true,
+    "layer": "emulator",
+    "ip": {
+      "up": {
+        "service_ns": 21850000000,
+        "bytes": {
+          "delivered": 620,
+          "cancelled": 254
+        },
+        "packets": 8
+      },
+      "down": {
+        "service_ns": 42039895056,
+        "bytes": {
+          "delivered": 1255,
+          "cancelled": 4065,
+          "overflow": 2570
+        },
+        "packets": 12
+      }
+    }
+  }
+}

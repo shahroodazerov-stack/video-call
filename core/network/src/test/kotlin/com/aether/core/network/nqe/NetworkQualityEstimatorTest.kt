@@ -1,6 +1,7 @@
 package com.aether.core.network.nqe
 
 import com.aether.core.common.time.FakeClock
+import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -25,6 +26,90 @@ class NetworkQualityEstimatorTest {
 
     private fun metrics(kbps: Double?, rtt: Double?, loss: Double?, unmetered: Boolean = false) =
         NetworkMetrics(link(unmetered = unmetered), kbps, rtt, loss)
+
+    @Test
+    fun manualPreferenceDoesNotInventSamplesOrReachability() {
+        nqe.preferText(true)
+        assertFalse(nqe.scarce())
+        nqe.onLinkChanged(link())
+        assertTrue(nqe.scarce(1))
+        assertFalse(nqe.scarce(2))
+        assertNull(nqe.relayBitsPerSecond())
+        nqe.preferText(false)
+        assertFalse(nqe.scarce(1))
+    }
+
+    @Test
+    fun slowSuccessfulSetupProtectsFirstSendWithoutInventingThroughput() {
+        nqe.onLinkChanged(link())
+        nqe.recordRelaySetup(2, 240_000)
+        assertFalse(nqe.scarce())
+        nqe.recordRelaySetup(1, 240_000)
+        assertTrue(nqe.scarce())
+        assertNull(nqe.relayBitsPerSecond())
+        assertEquals(240_000L, nqe.relayBudgetMillis(600, 90_000))
+        nqe.recordRelaySetup(1, 480_000)
+        assertEquals(270_000L, nqe.relayBudgetMillis(600, 90_000))
+        clock.advanceBy(120_001)
+        assertFalse(nqe.scarce())
+        nqe.recordRelaySetup(1, 240_000)
+        repeat(3) {
+            clock.advanceBy(200)
+            nqe.acknowledged(1, 32, 100)
+        }
+        assertFalse(nqe.scarce())
+        nqe.recordRelaySetup(1, 240_000)
+        nqe.onLinkChanged(link(2))
+        assertFalse(nqe.scarce())
+    }
+
+    @Test
+    fun liveSetupSurvivesAnExpiredStallWithoutManufacturingThroughput() = runTest {
+        nqe.onLinkChanged(link())
+        nqe.duringSetup(1) {
+            clock.advanceBy(7_999)
+            assertFalse(nqe.scarce())
+            clock.advanceBy(1)
+            assertTrue(nqe.scarce())
+            clock.advanceBy(240_000)
+            assertTrue(nqe.scarce())
+            assertNull(nqe.relayBitsPerSecond())
+            assertFalse(nqe.scarce(2))
+        }
+        assertFalse(nqe.scarce())
+    }
+
+    @Test
+    fun setupHintClearsOnRouteChangeAndFailure() = runTest {
+        nqe.onLinkChanged(link())
+        val failed = runCatching {
+            nqe.duringSetup(1) {
+                clock.advanceBy(10_000)
+                nqe.onLinkChanged(link(2))
+                assertFalse(nqe.scarce())
+                nqe.duringSetup(2) {
+                    clock.advanceBy(10_000)
+                    assertTrue(nqe.scarce())
+                    error("setup interrupted")
+                }
+            }
+        }
+        assertTrue(failed.exceptionOrNull() is IllegalStateException)
+        assertFalse(nqe.scarce())
+    }
+
+    @Test
+    fun stalledSetupIsTemporaryAndBoundToOneRoute() {
+        nqe.onLinkChanged(link())
+        nqe.recordStall(1)
+        assertTrue(nqe.scarce())
+        assertNull(nqe.relayBitsPerSecond())
+        clock.advanceBy(120_001)
+        assertFalse(nqe.scarce())
+        nqe.recordStall(1)
+        nqe.onLinkChanged(link(2))
+        assertFalse(nqe.scarce())
+    }
 
     @ParameterizedTest(name = "kbps={0} rtt={1} loss={2} unmetered={3} -> {4}")
     @CsvSource(
@@ -152,5 +237,95 @@ class NetworkQualityEstimatorTest {
         clock.advanceBy(91_000)
         nqe.evaluate()
         assertNull(nqe.metrics.value.rttMillis)
+    }
+
+    @Test
+    fun recoveredPongDoesNotReviveExpiredScarcity() {
+        nqe.onLinkChanged(link())
+        nqe.recordRtt(160_000)
+        assertTrue(nqe.scarce())
+        clock.advanceBy(91_000)
+        nqe.recordRttUpperBound(20_000)
+        assertFalse(nqe.scarce())
+        nqe.recordRtt(40)
+        assertEquals(40.0, nqe.metrics.value.rttMillis)
+        assertFalse(nqe.scarce())
+        nqe.recordRtt(80)
+        assertEquals(50.0, nqe.metrics.value.rttMillis)
+    }
+
+    @Test
+    fun overlappingRepliesBoundRetriesWithoutInventingThroughput() {
+        nqe.onLinkChanged(link())
+        clock.advanceBy(60_000)
+        nqe.acknowledged(1, 120, 50)
+        nqe.acknowledged(1, 180, 60_000)
+        assertNull(nqe.relayBitsPerSecond())
+        assertTrue(nqe.scarce())
+        assertEquals(180_000L, nqe.relayBudgetMillis(180, 90_000))
+        repeat(3) {
+            clock.advanceBy(50)
+            nqe.acknowledged(1, 120, 50)
+        }
+        assertEquals(90_000L, nqe.relayBudgetMillis(180, 90_000))
+        clock.advanceBy(65_000)
+        nqe.acknowledged(1, 180, 65_000)
+        nqe.onLinkChanged(link(id = 2))
+        assertFalse(nqe.scarce())
+    }
+
+    @Test
+    fun separateReplyGoodputExcludesOverlapsAndUnobservedBytes() {
+        nqe.onLinkChanged(link())
+        repeat(3) {
+            clock.advanceBy(8_000)
+            nqe.acknowledged(1, 400, 8_000, 100)
+            nqe.acknowledged(1, 1_200, 8_000, 1_200)
+        }
+        assertEquals(400.0, nqe.relayBitsPerSecond())
+        assertEquals(100.0, nqe.replyBitsPerSecond())
+        nqe.onLinkChanged(link(id = 2))
+        assertNull(nqe.replyBitsPerSecond())
+        repeat(3) {
+            clock.advanceBy(1_000)
+            nqe.acknowledged(2, 400, 1_000)
+        }
+        assertNull(nqe.replyBitsPerSecond())
+    }
+
+    @Test
+    fun relayBudgetRequiresMeasuredProgressAndExpires() {
+        nqe.onLinkChanged(link())
+        nqe.recordStall(1)
+        assertEquals(90_000L, nqe.relayBudgetMillis(2_000, 90_000))
+        repeat(3) {
+            clock.advanceBy(10_000)
+            nqe.acknowledged(1, 400, 10_000)
+        }
+        assertEquals(150_000L, nqe.relayBudgetMillis(2_000, 90_000))
+        assertEquals(270_000L, nqe.relayBudgetMillis(Int.MAX_VALUE, 90_000))
+        clock.advanceBy(121_000)
+        assertEquals(90_000L, nqe.relayBudgetMillis(2_000, 90_000))
+        nqe.recordRtt(60_000)
+        assertEquals(180_000L, nqe.relayBudgetMillis(1, 90_000))
+        nqe.onLinkChanged(link(id = 2))
+        assertEquals(90_000L, nqe.relayBudgetMillis(1, 90_000))
+    }
+
+    @Test
+    fun `small relay replies preserve fractional kilobits and expire on handover and idle`() {
+        nqe.onLinkChanged(link())
+        repeat(3) {
+            clock.advanceBy(10_000)
+            nqe.acknowledged(1, 400, 10_000)
+        }
+        assertEquals(320.0, nqe.relayBitsPerSecond())
+        assertTrue(nqe.scarce())
+        clock.advanceBy(121_000)
+        assertNull(nqe.relayBitsPerSecond())
+        nqe.recordRtt(5_000)
+        assertTrue(nqe.scarce())
+        nqe.onLinkChanged(link(id = 2))
+        assertFalse(nqe.scarce())
     }
 }

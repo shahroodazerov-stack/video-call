@@ -8,8 +8,8 @@
 //! * admission is a semaphore: past `max_connections` new connections wait in the kernel backlog instead of
 //!   consuming memory; past its network's share (`per_network`) a connection is closed at once, so one host
 //!   cannot hold every slot;
-//! * the TLS handshake plus request headers must finish within `header_timeout` (slowloris protection that still
-//!   admits a 2G phone behind a 15 s radio blackout).
+//! * initial TLS input has a hard deadline. A shared pool bounds additional time for a delayed
+//!   TLS flight and for request headers after a demonstrably slow negotiation.
 
 use aether_core::http::{RemoteAddr, Request, Response, boxed};
 use hyper::body::Incoming;
@@ -34,6 +34,8 @@ pub struct Limits {
     pub max_connections: usize,
     /// Deadline for the TLS handshake and the first request's headers.
     pub header_timeout: Duration,
+    /// On the opt-in dual transport listener, reserve a few slots for late first flights.
+    pub delayed_hello: bool,
     /// HTTP/2 concurrent streams per connection (a relay session holds one long-lived stream).
     pub h2_max_streams: u32,
     /// HTTP/2 per-stream receive window.
@@ -56,6 +58,7 @@ impl Default for Limits {
             max_connections: 100_000,
             per_network: crate::peers::PeerLimit::new(crate::peers::DEFAULT_PER_NETWORK),
             header_timeout: Duration::from_secs(30),
+            delayed_hello: false,
             h2_max_streams: 256,
             h2_stream_window: 256 << 10,
             h2_conn_window: 1 << 20,
@@ -107,6 +110,7 @@ pub async fn serve<H: Handler>(
     drain: Duration,
 ) {
     let permits = Arc::new(Semaphore::new(limits.max_connections));
+    let slow_flights = Arc::new(Semaphore::new((limits.max_connections / 64).min(8)));
     let graceful = GracefulShutdown::new();
     let limits = Arc::new(limits);
     let mut builder = auto::Builder::new(TokioExecutor::new());
@@ -156,26 +160,91 @@ pub async fn serve<H: Handler>(
         let builder = builder.clone();
         let watcher = graceful.watcher();
         let open = limits.gauge.open();
+        let slow_flights = slow_flights.clone();
+        let mut stopping = shutdown.clone();
         tokio::spawn(async move {
             let _permit = permit;
             let _slot = slot;
             let _open = open;
-            let Some(tls) = handshake(&acceptor, tcp, limits.header_timeout).await else {
+            let began = tokio::time::Instant::now();
+            observe(b"accepted");
+            let negotiated = tokio::select! {
+                result = handshake(&acceptor, tcp, limits.header_timeout, &slow_flights, limits.delayed_hello) => result,
+                _ = stopping.changed() => return,
+            };
+
+            let Some(tls) = negotiated else {
+                observe(b"failed");
                 limits.gauge.handshake_failed();
                 return;
             };
             // hyper's header timeout covers HTTP/1.1 only: an HTTP/2 peer that sends its preface and then nothing but
             // PING replies would hold its slot for ever.
-            let first_deadline = limits.header_timeout;
+            observe(b"negotiated");
+            #[cfg(all(feature = "software-observer", target_os = "linux"))]
+            {
+                let connection = tls.get_ref().1;
+                observe(match connection.handshake_kind() {
+                    Some(rustls::HandshakeKind::Resumed) => b"resumed",
+                    Some(rustls::HandshakeKind::FullWithHelloRetryRequest) => b"full_retry",
+                    _ => b"full",
+                });
+                if let Some(group) = connection.negotiated_key_exchange_group() {
+                    observe(match group.name() {
+                        rustls::NamedGroup::X25519 => b"x25519",
+                        rustls::NamedGroup::secp256r1 => b"p256",
+                        rustls::NamedGroup::secp384r1 => b"p384",
+                        _ => b"other_group",
+                    });
+                }
+            }
+            // Only completed slow handshakes qualify. Never wait for an extra slot. Hold
+            // it while hyper owns the extended HTTP/1 header timer, including keep-alive.
+            // A WebSocket upgrade detaches the authenticated stream from hyper.
+            let (first_deadline, _header_slot) = header_budget(limits.header_timeout, began.elapsed(), &slow_flights);
+            if tls.get_ref().1.alpn_protocol() == Some(crate::direct::ALPN) {
+                // Use bounded thin-stream retries on this Linux gateway socket. The kernel
+                // decides per flight. Keep ordinary TLS and HTTP sockets unchanged.
+                #[cfg(target_os = "linux")]
+                let _ = socket2::SockRef::from(tls.get_ref().0).set_tcp_thin_linear_timeouts(true);
+                tokio::select! {
+                    _ = crate::direct::serve(tls, &*handler, peer, first_deadline, _header_slot) => {},
+                    _ = stopping.changed() => {},
+                }
+                return;
+            }
+            drop(stopping);
+            let mut builder = builder;
+            if first_deadline > limits.header_timeout {
+                observe(b"delayed_headers");
+                Arc::make_mut(&mut builder).http1().header_read_timeout(first_deadline);
+            }
             let requested = Arc::new(AtomicBool::new(false));
             let seen = requested.clone();
             let service = service_fn(move |req: hyper::Request<Incoming>| {
+                #[cfg(all(feature = "software-observer", target_os = "linux"))]
+                if !seen.load(Ordering::Relaxed) {
+                    observe(b"headers");
+                    observe(match req.uri().path() {
+                        "/healthz" => b"health",
+                        "/v1/devices/self/push" => b"push",
+                        "/v1/relay/ws" => b"ws",
+                        "/v1/relay/stream" => b"stream",
+                        _ => b"other_request",
+                    });
+                }
                 seen.store(true, Ordering::Relaxed);
                 let handler = handler.clone();
                 let limits = limits.clone();
                 async move {
                     let mut req = req.map(boxed);
                     req.extensions_mut().insert(RemoteAddr(peer));
+                    if limits.delayed_hello
+                        && first_deadline > limits.header_timeout
+                        && req.uri().path() == "/v1/relay/ws"
+                    {
+                        req.extensions_mut().insert(aether_core::http::DelayedRelayHandshake);
+                    }
                     let mut resp = handler.handle(req).await;
                     if let Some(v) = &limits.alt_svc {
                         resp.headers_mut().insert(http::header::ALT_SVC, v.clone());
@@ -199,20 +268,112 @@ pub async fn serve<H: Handler>(
     let _ = tokio::time::timeout(drain, graceful.shutdown()).await;
 }
 
+fn header_budget(
+    normal: Duration,
+    elapsed: Duration,
+    pool: &Semaphore,
+) -> (Duration, Option<tokio::sync::SemaphorePermit<'_>>) {
+    let limit = normal.saturating_mul(5).min(Duration::from_secs(150));
+    if elapsed > normal
+        && limit > normal
+        && let Ok(slot) = pool.try_acquire()
+    {
+        return (limit, Some(slot));
+    }
+    (normal, None)
+}
+
+/// Payload-free aggregate timings on disposable Linux runners. No client address or connection ID.
+#[cfg(all(feature = "software-observer", target_os = "linux"))]
+pub(crate) fn observe(stage: &'static [u8]) {
+    if let Some(path) = std::env::var_os("S320_OBSERVER")
+        && let Ok(socket) = std::os::unix::net::UnixDatagram::unbound()
+        && socket.set_nonblocking(true).is_ok()
+    {
+        let _ = socket.send_to(stage, path);
+    }
+}
+
+#[cfg(not(all(feature = "software-observer", target_os = "linux")))]
+pub(crate) fn observe(_: &'static [u8]) {}
+
+/// Limit post-handshake traffic on a slow TCP path. Keep the configured ticket
+/// service and lifetime, and never enable tickets on a listener that disabled them.
+fn flight_config(acceptor: &TlsAcceptor, delayed: bool) -> Arc<rustls::ServerConfig> {
+    let mut config = acceptor.config().clone();
+    if delayed && config.send_tls13_tickets > 0 {
+        // Honor an explicit RFC 9149 zero request. Other clients retain one
+        // usable ticket on a slow flight, bounded by the operator policy.
+        let slow = Arc::make_mut(&mut config);
+        slow.send_tls13_tickets = 1;
+        slow.max_tls13_tickets = 1;
+    }
+    config
+}
+
 async fn handshake(
     acceptor: &TlsAcceptor,
-    tcp: TcpStream,
+    mut tcp: TcpStream,
     timeout: Duration,
+    slow_flights: &Semaphore,
+    allow_late_hello: bool,
 ) -> Option<tokio_rustls::server::TlsStream<TcpStream>> {
-    tokio::time::timeout(timeout, async move {
-        let mut tcp = tcp;
+    use tokio::time::{Instant, timeout_at};
+
+    let start = Instant::now();
+    let deadline = start + timeout;
+    let started_tls = std::sync::atomic::AtomicBool::new(false);
+    let progress = &started_tls;
+    let hello = async move {
         if !starts_with_tls(&mut tcp).await {
             return None;
         }
-        acceptor.accept(tcp).await.ok()
-    })
-    .await
-    .ok()?
+        progress.store(true, std::sync::atomic::Ordering::Relaxed);
+        tokio_rustls::LazyConfigAcceptor::new(rustls::server::Acceptor::default(), tcp).await.ok()
+    };
+    tokio::pin!(hello);
+    // Preserve the in-progress parser. Never queue for admission, allocate additional
+    // connections or reset the absolute handshake cutoff after a late ClientHello.
+    let accepted = match timeout_at(deadline, &mut hello).await {
+        Ok(accepted) => accepted?,
+        Err(_) if allow_late_hello => {
+            let _slot = slow_flights.try_acquire().ok()?;
+            observe(b"late_hello");
+            let extra = timeout.saturating_mul(3).min(Duration::from_secs(90));
+            match timeout_at(deadline + extra, &mut hello).await {
+                Ok(result) => result?,
+                Err(_) if started_tls.load(std::sync::atomic::Ordering::Relaxed) => {
+                    // A fragmented hybrid ClientHello may span multiple slow flights.
+                    // Retain the same admission permit and absolute time origin.
+                    let grace = timeout.saturating_mul(7).min(Duration::from_secs(210));
+                    timeout_at(deadline + grace, hello).await.ok()??
+                }
+                Err(_) => return None,
+            }
+        }
+        Err(_) => return None,
+    };
+    observe(b"hello");
+    let delayed = start.elapsed() >= timeout / 4;
+    let mut flight = accepted.into_stream(flight_config(acceptor, delayed));
+    match timeout_at(deadline, &mut flight).await {
+        Ok(result) => result.ok(),
+        Err(_) if delayed => {
+            // A complete, late ClientHello indicates progress. Retain the original
+            // connection and network slots. Never queue for an extension or renew it.
+            let _slot = slow_flights.try_acquire().ok()?;
+            observe(b"extended");
+            // A delayed negotiation may need another flight before certificate validation.
+            // Only the opt-in listener can wait up to seven minutes in total.
+            let grace = if allow_late_hello {
+                timeout.saturating_mul(13).min(Duration::from_secs(390))
+            } else {
+                timeout.saturating_mul(7).min(Duration::from_secs(210))
+            };
+            timeout_at(deadline + grace, flight).await.ok()?.ok()
+        }
+        Err(_) => None,
+    }
 }
 
 /// The plaintext answer Go's `net/http` gives an HTTP request sent to its TLS port.
@@ -277,6 +438,98 @@ mod tests {
         });
         let (mut tcp, _) = listener.accept().await.unwrap();
         assert!(starts_with_tls(&mut tcp).await);
+    }
+
+    #[tokio::test]
+    async fn a_silent_peer_gets_no_extra_flight_time() {
+        let id = crate::tls::Identity::load(None, None, &[]).unwrap();
+        let tls = crate::tls::server_config(&id, &[b"http/1.1"]).unwrap();
+        let listener = bind("127.0.0.1:0".parse().unwrap()).unwrap();
+        let mut client = TcpStream::connect(listener.local_addr().unwrap()).await.unwrap();
+        let (tcp, _) = listener.accept().await.unwrap();
+        client.write_all(&[0x16]).await.unwrap();
+        let pool = Semaphore::new(1);
+        let acceptor = TlsAcceptor::from(tls);
+        let stalled = handshake(&acceptor, tcp, Duration::from_millis(100), &pool, false);
+        assert!(tokio::time::timeout(Duration::from_millis(400), stalled).await.unwrap().is_none());
+        assert_eq!(pool.available_permits(), 1);
+    }
+
+    #[test]
+    fn delayed_flight_limits_extra_tickets_without_mutating_shared_configuration() {
+        let id = crate::tls::Identity::load(None, None, &[]).unwrap();
+        let mut config = crate::tls::server_config(&id, &[b"http/1.1"]).unwrap();
+        let acceptor = TlsAcceptor::from(config.clone());
+        assert_eq!(flight_config(&acceptor, true).send_tls13_tickets, 1);
+        assert_eq!(flight_config(&acceptor, true).max_tls13_tickets, 1);
+        assert!(Arc::ptr_eq(&flight_config(&acceptor, false), &config));
+        assert_eq!(config.send_tls13_tickets, 2);
+        Arc::make_mut(&mut config).send_tls13_tickets = 0;
+        let disabled = TlsAcceptor::from(config);
+        assert_eq!(flight_config(&disabled, true).send_tls13_tickets, 0);
+        assert_eq!(flight_config(&disabled, true).max_tls13_tickets, 0);
+    }
+
+    #[tokio::test]
+    async fn a_delayed_tls_flight_can_finish_with_a_spare_slot() {
+        let id = crate::tls::Identity::load(None, None, &[]).unwrap();
+        let tls = crate::tls::server_config(&id, &[b"http/1.1"]).unwrap();
+        let mut roots = rustls::RootCertStore::empty();
+        roots.add(id.certificate().current().cert[0].clone()).unwrap();
+        let client = rustls::ClientConfig::builder_with_provider(Arc::new(rustls_graviola::default_provider()))
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .with_root_certificates(roots)
+            .with_no_client_auth();
+        let connector = tokio_rustls::TlsConnector::from(Arc::new(client));
+        let acceptor = TlsAcceptor::from(tls);
+        for (slots, late) in [(0, false), (1, false), (0, true), (1, true)] {
+            let listener = bind("127.0.0.1:0".parse().unwrap()).unwrap();
+            let tcp = TcpStream::connect(listener.local_addr().unwrap()).await.unwrap();
+            let (server, _) = listener.accept().await.unwrap();
+            let (client, pipe) = tokio::io::duplex(16384);
+            // Delay the two directions independently, retaining ordinary certificate validation.
+            let (mut inbound, mut outbound) = tcp.into_split();
+            let (mut from_client, mut to_client) = tokio::io::split(pipe);
+            let forward = tokio::spawn(async move {
+                tokio::time::sleep(Duration::from_millis(if late { 750 } else { 250 })).await;
+                if late {
+                    let mut first = [0; 32];
+                    if from_client.read_exact(&mut first).await.is_err() || outbound.write_all(&first).await.is_err() {
+                        return;
+                    }
+                    tokio::time::sleep(Duration::from_millis(1500)).await;
+                }
+                let _ = tokio::io::copy(&mut from_client, &mut outbound).await;
+            });
+            let reverse = tokio::spawn(async move {
+                tokio::time::sleep(Duration::from_millis(2800)).await;
+                let _ = tokio::io::copy(&mut inbound, &mut to_client).await;
+            });
+            let name = rustls::pki_types::ServerName::try_from("localhost").unwrap();
+            let attempt = tokio::spawn(connector.connect(name, client));
+            let pool = Semaphore::new(slots);
+            let result = handshake(&acceptor, server, Duration::from_millis(500), &pool, late).await;
+            assert_eq!(result.is_some(), slots == 1);
+            assert_eq!(pool.available_permits(), slots);
+            forward.abort();
+            reverse.abort();
+            attempt.abort();
+        }
+    }
+
+    #[test]
+    fn extended_headers_share_admission_and_keep_a_hard_limit() {
+        let pool = Semaphore::new(1);
+        let normal = Duration::from_secs(30);
+        assert_eq!(header_budget(normal, normal, &pool).0, normal);
+        let (limit, slot) = header_budget(normal, normal * 3, &pool);
+        assert_eq!(limit, Duration::from_secs(150));
+        assert_eq!(pool.available_permits(), 0);
+        assert_eq!(header_budget(normal, normal * 4, &pool).0, normal);
+        drop(slot);
+        assert_eq!(pool.available_permits(), 1);
+        assert_eq!(header_budget(normal * 2, normal * 5, &pool).0, limit);
     }
 
     struct Ok200;

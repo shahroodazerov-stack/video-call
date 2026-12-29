@@ -59,6 +59,7 @@ class SyncWorkScheduler(
         val period = if (pushAvailable) FETCH_PERIOD_WITH_PUSH_MINUTES else FETCH_PERIOD_MINUTES
         val fetch = PeriodicWorkRequestBuilder<MessageFetchWorker>(period, TimeUnit.MINUTES)
             .setConstraints(connected)
+            .setBackoffCriteria(BackoffPolicy.LINEAR, ACTIVE_FETCH_BACKOFF_SECONDS, TimeUnit.SECONDS)
             .build()
         workManager().enqueueUniquePeriodicWork(MESSAGE_FETCH, ExistingPeriodicWorkPolicy.UPDATE, fetch)
     }
@@ -108,6 +109,7 @@ class SyncWorkScheduler(
     companion object {
         const val OUTBOX_FLUSH = "aether.outbox.flush"
         const val MESSAGE_FETCH = "aether.messages.fetch"
+        private const val ACTIVE_FETCH_BACKOFF_SECONDS = 120L
         const val FETCH_PERIOD_MINUTES = 15L
         const val FETCH_PERIOD_WITH_PUSH_MINUTES = 240L
         const val BACKUP_PERIODIC = "aether.backup.periodic"

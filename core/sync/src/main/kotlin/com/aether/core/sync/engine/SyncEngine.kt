@@ -205,6 +205,18 @@ class SyncEngine(
         }
     }
 
+    /** Nearby has no relay-stamped sender or mailbox. Only a matching authenticated peer may commit. */
+    internal suspend fun processNearby(envelope: EncryptedMessage, accepts: suspend (Opened.Decrypted) -> Boolean) {
+        if (envelope.id.size() != ENVELOPE_ID_BYTES || envelope.serverTs != 0L) return
+        inWork.incrementAndGet()
+        try {
+            if (envelope.id in repeatedAmong(listOf(envelope))) return
+            storeNext(ArrayDeque(listOf(envelope)), {}, accepts)
+        } finally {
+            inWork.decrementAndGet()
+        }
+    }
+
     private suspend fun openAndStore(frames: List<ServerFrame>, ackSink: ServerAckSink): List<Opened.Decrypted> {
         val delivered = frames.filter { it.hasDeliver() }.map { it.deliver }
         if (delivered.isEmpty()) return emptyList()
@@ -223,7 +235,11 @@ class SyncEngine(
      * Takes from [waiting] what can be opened under the group memberships stored so far: everything up to and including
      * the next group event. Whoever that event adds may have written what follows it, and is refused until it is stored.
      */
-    private suspend fun storeNext(waiting: ArrayDeque<EncryptedMessage>, ackSink: ServerAckSink): List<Opened.Decrypted> {
+    private suspend fun storeNext(
+        waiting: ArrayDeque<EncryptedMessage>,
+        ackSink: ServerAckSink,
+        nearby: (suspend (Opened.Decrypted) -> Boolean)? = null,
+    ): List<Opened.Decrypted> {
         val envelopes = mutableListOf<EncryptedMessage>()
         // Ratchet state must advance in arrival order: open sequentially. Each plaintext is stashed with the chain state
         // it advanced (Redelivery) until the batch is committed, so a crash before the commit cannot lose it.
@@ -237,6 +253,9 @@ class SyncEngine(
                 } while (waiting.isNotEmpty() && !(result is Opened.Decrypted && result.content.hasGroupEvent()))
             }
         }
+        // Do not mark a failed or misdirected nearby transfer handled. Its legitimate
+        // relay copy must remain eligible for normal redelivery after reconnection.
+        if (nearby != null && !matchesPeer(opened, nearby)) return emptyList()
         val receivedAt = Instant.ofEpochMilli(clock.nowMillis())
         val unreadable = opened.filterIsInstance<Opened.Failed>()
         unreadable.forEach { SafeLogger.w(TAG) { "undecryptable envelope: ${it.reason}" } }
@@ -258,6 +277,9 @@ class SyncEngine(
         }
         return changed
     }
+
+    private suspend fun matchesPeer(opened: List<Opened>, accepts: suspend (Opened.Decrypted) -> Boolean): Boolean =
+        opened.isNotEmpty() && opened.all { it is Opened.Decrypted && accepts(it) }
 
     private suspend fun open(envelope: EncryptedMessage, redelivery: RedeliveryBatch): Opened {
         val tag = envelope.id.toByteArray()

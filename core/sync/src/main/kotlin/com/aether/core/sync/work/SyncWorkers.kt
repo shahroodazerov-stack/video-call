@@ -10,6 +10,7 @@ import com.aether.core.common.log.SafeLogger
 import com.aether.core.crypto.backup.BackupEngine
 import com.aether.core.crypto.backup.BackupQuotaExceededException
 import com.aether.core.database.maintenance.DatabaseMaintenance
+import com.aether.core.network.relay.RelayClient
 import com.aether.core.sync.backup.BackupKeySource
 import com.aether.core.sync.engine.BackgroundCatchUp
 import com.aether.core.sync.outbox.OutboxProcessor
@@ -54,9 +55,11 @@ class OutboxFlushWorker @AssistedInject constructor(
 class MessageFetchWorker @AssistedInject constructor(
     @Assisted context: Context,
     @Assisted params: WorkerParameters,
+    private val relay: RelayClient,
     private val catchUp: BackgroundCatchUp,
 ) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
+        if (runAttemptCount == 0 && relay.deferPeriodicFetch()) return Result.retry()
         val done = catchUp.run(MAX_RUN_MS)
         SafeLogger.d(TAG) { "message check, up to date=$done" }
         return Result.success()

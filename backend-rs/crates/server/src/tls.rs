@@ -232,7 +232,7 @@ pub fn server_config(id: &Identity, alpn: &[&[u8]]) -> Result<Arc<ServerConfig>,
 /// layer comes from *ring*, whose TLS 1.3 suites carry the QUIC packet- and header-protection hooks that graviola's
 /// do not (and quinn's rustls integration is bound to *ring* anyway). 0-RTT stays off, as in the Go gateway:
 /// replayable early data is not worth one round trip on a long-lived relay connection.
-pub fn quic_config(id: &Identity) -> Result<quinn::crypto::rustls::QuicServerConfig, TlsError> {
+pub fn quic_config(id: &Identity, records: bool) -> Result<quinn::crypto::rustls::QuicServerConfig, TlsError> {
     use rustls::crypto::ring::cipher_suite;
     let provider = Arc::new(rustls::crypto::CryptoProvider {
         cipher_suites: vec![
@@ -247,6 +247,9 @@ pub fn quic_config(id: &Identity) -> Result<quinn::crypto::rustls::QuicServerCon
         .with_no_client_auth()
         .with_cert_resolver(id.certificate());
     cfg.alpn_protocols = vec![b"h3".to_vec()];
+    if records {
+        cfg.alpn_protocols.insert(0, aether_records::ALPN.to_vec());
+    }
     cfg.ticketer = rustls::crypto::ring::Ticketer::new()?;
     cfg.session_storage = Arc::new(rustls::server::NoServerSessionStorage {});
     cfg.send_tls13_tickets = 2;
@@ -334,6 +337,75 @@ mod tests {
     use rustls_pki_types::{PrivateKeyDer, PrivatePkcs1KeyDer, PrivatePkcs8KeyDer};
 
     #[test]
+    fn mobile_client_interoperability() {
+        use rustls::{HandshakeKind, NamedGroup};
+        // Android 14 offered X25519 first and required a retry. Exercise that path
+        // and the single-flight path without constraining the server provider.
+        mobile_handshake(NamedGroup::X25519, HandshakeKind::FullWithHelloRetryRequest, false);
+        let plain = mobile_handshake(NamedGroup::secp384r1, HandshakeKind::Full, false);
+        let compressed = mobile_handshake(NamedGroup::secp384r1, HandshakeKind::Full, true);
+        assert!(compressed < plain, "expected smaller certificate flight, got {compressed} vs {plain}");
+    }
+
+    fn mobile_handshake(initial: rustls::NamedGroup, expected: rustls::HandshakeKind, compress: bool) -> usize {
+        use rustls::{ClientConfig, ClientConnection, NamedGroup, RootCertStore, ServerConnection};
+        use std::sync::Arc;
+
+        let id = super::Identity::load(None, None, &[]).unwrap();
+        let cfg = super::server_config(&id, &[]).unwrap();
+        let mut server = ServerConnection::new(cfg.clone()).unwrap();
+        let mut mobile = rustls_graviola::default_provider();
+        mobile
+            .kx_groups
+            .retain(|g| matches!(g.name(), NamedGroup::X25519 | NamedGroup::secp256r1 | NamedGroup::secp384r1));
+        mobile.kx_groups.sort_by_key(|g| g.name() != initial);
+        assert_eq!(mobile.kx_groups.len(), 3);
+        let mut roots = RootCertStore::empty();
+        roots.add(id.certificate().leaf()).unwrap();
+        let mut client = ClientConfig::builder_with_provider(Arc::new(mobile))
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .with_root_certificates(roots)
+            .with_no_client_auth();
+        if !compress {
+            client.cert_decompressors.clear();
+        }
+        let mut server_bytes = 0;
+        let mut client = ClientConnection::new(Arc::new(client), "localhost".try_into().unwrap()).unwrap();
+        let mut flights = 0;
+        while client.is_handshaking() || server.is_handshaking() {
+            assert!(flights < 3, "handshake did not complete");
+            let mut hello = Vec::new();
+            while client.wants_write() {
+                client.write_tls(&mut hello).unwrap();
+            }
+            let mut input = hello.as_slice();
+            while !input.is_empty() {
+                assert_ne!(server.read_tls(&mut input).unwrap(), 0);
+                server.process_new_packets().unwrap();
+            }
+            if !server.is_handshaking() {
+                break;
+            }
+            let mut flight = Vec::new();
+            while server.wants_write() {
+                server.write_tls(&mut flight).unwrap();
+            }
+            server_bytes += flight.len();
+            flights += 1;
+            let mut input = flight.as_slice();
+            while !input.is_empty() {
+                assert_ne!(client.read_tls(&mut input).unwrap(), 0);
+                client.process_new_packets().unwrap();
+            }
+        }
+        assert!(!client.is_handshaking() && !server.is_handshaking());
+        assert_eq!(server.handshake_kind(), Some(expected));
+        assert_eq!(flights, if expected == rustls::HandshakeKind::Full { 1 } else { 2 });
+        server_bytes
+    }
+
+    #[test]
     fn rsa_keys_are_recognised() {
         let (_, key) = super::self_signed(&[]).unwrap();
         assert!(!super::is_rsa(&key), "the development key is ECDSA");
@@ -350,7 +422,7 @@ mod tests {
         let id = super::Identity::load(None, None, &["example.test".into()]).unwrap();
         let cfg = super::server_config(&id, &[b"h2", b"http/1.1"]);
         assert!(cfg.is_ok(), "{:?}", cfg.err());
-        assert!(super::quic_config(&id).is_ok());
+        assert!(super::quic_config(&id, false).is_ok());
     }
 
     #[test]

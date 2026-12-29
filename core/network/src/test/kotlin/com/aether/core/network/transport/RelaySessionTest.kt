@@ -9,6 +9,7 @@ import com.aether.core.proto.wire.pong
 import com.aether.core.proto.wire.presenceUpdate
 import com.aether.core.proto.wire.serverFrame
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -19,17 +20,62 @@ import org.junit.jupiter.api.assertThrows
 class RelaySessionTest {
     private val pipe = LocalFramePipe()
     private val rtts = mutableListOf<Long>()
-    private val session = RelaySession(pipe.client, RawTestCodec, FakeClock(), onRoundTrip = { rtts += it })
+    private val clock = FakeClock()
+    private val session = RelaySession(pipe.client, RawTestCodec, clock, onRoundTrip = { rtts += it })
 
     private fun pingFrame(ts: Long) = ClientFrame.newBuilder().setPing(ping { clientTs = ts }).build()
 
     @Test
+    fun pendingSignalNeedsAnUnansweredFrameAndDoesNotRepeatWhenIdle() = runTest {
+        var stalls = 0
+        val watch = launch { session.watchPending(8_000) { stalls++ } }
+        val first = session.dispatch(pingFrame(1))
+        delay(1)
+        first.cancel()
+        clock.advanceBy(8_000)
+        delay(8_000)
+        assertEquals(0, stalls)
+        val second = session.dispatch(pingFrame(2))
+        delay(1)
+        clock.advanceBy(8_000)
+        delay(8_000)
+        assertEquals(1, stalls)
+        second.cancel()
+        delay(20_000)
+        assertEquals(1, stalls)
+        session.close("done")
+        watch.cancel()
+    }
+
+    @Test
+    fun onlyOutstandingRequestsCanExtendAProbe() = runTest {
+        val reply = session.dispatch(pingFrame(10))
+        clock.advanceBy(7_999)
+        assertEquals(false, session.awaitingReplyFor(8_000))
+        clock.advanceBy(1)
+        assertTrue(session.awaitingReplyFor(8_000))
+        reply.cancel()
+        assertEquals(false, session.awaitingReplyFor(8_000))
+        session.close("done")
+    }
+
+    @Test
     fun `requests are matched by ack_seq while unsolicited frames go to their logical stream`() = runTest {
+        val sizes = mutableListOf<Int>()
+        val replySizes = mutableListOf<Int>()
+        session.onAcknowledged = { bytes, _, received ->
+            sizes += bytes
+            replySizes += received
+        }
         val job = session.start(this)
         val first = async { session.request(pingFrame(1)) }
         val second = async { session.request(pingFrame(2)) }
-        val a = RawTestCodec.decodeClient(pipe.server.incoming.receive())
-        val b = RawTestCodec.decodeClient(pipe.server.incoming.receive())
+        val progressed = session.watchReplies()
+        assertEquals(false, progressed())
+        val firstWire = pipe.server.incoming.receive()
+        val secondWire = pipe.server.incoming.receive()
+        val a = RawTestCodec.decodeClient(firstWire)
+        val b = RawTestCodec.decodeClient(secondWire)
         assertEquals(listOf(1, 2), listOf(a.seq, b.seq))
 
         // Interleave: a live delivery and a presence update arrive between the replies; replies arrive out of order.
@@ -40,9 +86,13 @@ class RelaySessionTest {
 
         assertEquals(1, first.await().pong.clientTs)
         assertEquals(2, second.await().pong.clientTs)
+        assertTrue(progressed())
+        assertEquals(false, session.watchReplies().invoke())
         assertEquals(5, session.streams.deliveries.receive().deliver.serverTs)
         assertEquals(9, session.streams.presence.receive().presence.lastSeen)
         assertEquals(2, rtts.size)
+        assertEquals(listOf(secondWire.size, firstWire.size), sizes)
+        assertEquals(2, replySizes.count { it > 0 })
         session.close("done")
         job.join()
     }

@@ -36,6 +36,7 @@ class AccountRecord(
     val preKeysPublished: Boolean,
     /** E.164 number of a phone-registered primary (re-derives the registration-lock token); `null` otherwise. */
     val phoneE164: String? = null,
+    val pushWithdrawn: Boolean = false,
 ) {
     internal val authPrivateKey: ByteArray = authPrivateKey.copyOf()
 
@@ -48,7 +49,10 @@ class AccountRecord(
         displayName: String? = this.displayName,
         preKeysPublished: Boolean = this.preKeysPublished,
         phoneE164: String? = this.phoneE164,
-    ) = AccountRecord(userId, deviceId, isPrimary, displayName, authPrivateKey, registeredAtMillis, preKeysPublished, phoneE164)
+        pushWithdrawn: Boolean = this.pushWithdrawn,
+    ) = AccountRecord(
+        userId, deviceId, isPrimary, displayName, authPrivateKey, registeredAtMillis, preKeysPublished, phoneE164, pushWithdrawn,
+    )
 
     fun toState() = AccountState.Registered(userId, deviceId, isPrimary, displayName, preKeysPublished)
 
@@ -65,20 +69,22 @@ class AccountRecord(
             out.writeBoolean(preKeysPublished)
             out.writeBoolean(phoneE164 != null)
             phoneE164?.let(out::writeUTF)
+            out.writeBoolean(pushWithdrawn)
         }
     }.toByteArray()
 
     override fun toString(): String = "AccountRecord(device=$deviceId, primary=$isPrimary, authKey=[REDACTED], phone=[REDACTED])"
 
     companion object {
-        /** Version 2 appends the optional phone number; version-1 records (no phone) still decode. */
-        private const val VERSION = 2
+        /** Older versions have no confirmed withdrawal and must reconcile once. */
+        private const val VERSION = 3
+        private const val VERSION_WITH_PHONE = 2
         private const val VERSION_WITHOUT_PHONE = 1
         private const val MAX_DEVICE_ID = 127
 
         fun decode(bytes: ByteArray): AccountRecord = DataInputStream(ByteArrayInputStream(bytes)).use { input ->
             val version = input.readUnsignedByte()
-            if (version != VERSION && version != VERSION_WITHOUT_PHONE) throw IOException("unknown account record version")
+            if (version !in VERSION_WITHOUT_PHONE..VERSION) throw IOException("unknown account record version")
             val user = Ulid.parseOrNull(input.readUTF()) ?: throw IOException("corrupt account record")
             val device = input.readUnsignedByte()
             val primary = input.readBoolean()
@@ -87,8 +93,9 @@ class AccountRecord(
             try {
                 val registeredAt = input.readLong()
                 val published = input.readBoolean()
-                val phone = if (version == VERSION && input.readBoolean()) input.readUTF() else null
-                AccountRecord(user, device, primary, name, key, registeredAt, published, phone)
+                val phone = if (version >= VERSION_WITH_PHONE && input.readBoolean()) input.readUTF() else null
+                val withdrawn = version == VERSION && input.readBoolean()
+                AccountRecord(user, device, primary, name, key, registeredAt, published, phone, withdrawn)
             } catch (e: IllegalArgumentException) {
                 throw IOException("corrupt account record", e)
             } finally {

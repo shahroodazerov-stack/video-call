@@ -9,9 +9,11 @@ import com.aether.core.media.storage.MediaWorkspace
 import com.aether.core.media.testing.FakeMediaServer
 import com.aether.core.media.testing.MediaDbFixture
 import com.aether.core.media.testing.TestDispatchers
+import com.aether.core.media.transfer.download.ChunkFetcher
 import com.aether.core.media.transfer.download.EncryptedChunkDataSource
 import com.aether.core.media.transfer.download.EncryptedChunkReader
 import com.aether.core.media.transfer.download.EncryptedChunkStore
+import com.aether.core.media.transfer.download.EncryptedMediaSpec
 import com.aether.core.media.transfer.download.EncryptedMediaUris
 import com.aether.core.media.transfer.download.MediaIntegrityException
 import com.aether.core.media.transfer.download.MediaUnavailableException
@@ -78,6 +80,23 @@ class EncryptedChunkDataSourceTest {
     private fun store() = EncryptedChunkStore(workspace)
 
     private fun reader() = EncryptedChunkReader(RangeChunkFetcher(server.api(), TusClient(server.api()), clock), store())
+
+    @Test
+    fun authenticCopyAvoidsFetchAndCorruptCopyUsesRemote() = runTest {
+        val data = byteArrayOf(1, 2, 3)
+        val spec = EncryptedMediaSpec(mediaId, ByteArray(32), data.size.toLong())
+        val copy = MediaChunking.cipher().encryptChunk(spec.mediaKey, 0L, 1L, data).ciphertext
+        var calls = 0
+        val fetcher = ChunkFetcher { _, _, _, _ ->
+            calls++
+            copy
+        }
+        val reader = EncryptedChunkReader(fetcher, store())
+        assertArrayEquals(data, reader.download(spec, 0L, copy))
+        assertEquals(0, calls)
+        assertArrayEquals(data, reader.download(spec, 0L, ByteArray(copy.size)))
+        assertEquals(1, calls)
+    }
 
     private fun source() = EncryptedChunkDataSource(RoomEncryptedMediaResolver(fixture.db.attachmentDao()), reader())
 

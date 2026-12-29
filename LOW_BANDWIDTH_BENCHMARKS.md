@@ -9,7 +9,7 @@ Targets come from the definition-of-done matrix in [`docs/MASTER_PROMPT.md`](doc
 
 | Area | Target | Result | Status |
 |---|---|---|---|
-| 100-character encrypted text frame | < 140 B | **186–217 B** as an isolated frame; **86.8 B per message** inside an offline burst of 5 | Target missed for isolated frames (gap G8). Met for bursts |
+| 100-character encrypted text frame | < 140 B | **160–190 B** as an isolated v2 frame; **81.4 B per message** inside an offline burst of 5 | Target missed for isolated frames (gap G8). Met for bursts |
 | Zstd dictionary savings | ≥ 55 % | **56.9 %** on 400 held-out chat bursts; **85.2 %** for a 50-message offline backlog over chaotic 2G | Met for bursts. Not met for a single message (gap G8) |
 | Media placeholder | ~25 B ThumbHash | **19, 23 and 24 B** for the three reference images; ≤ 25 B asserted | Met |
 | Resume granularity | exact 64 KB byte ranges | **65,536 B** ciphertext per chunk; a 2G chaos run resumed at **65,536 B** | Met |
@@ -17,6 +17,15 @@ Targets come from the definition-of-done matrix in [`docs/MASTER_PROMPT.md`](doc
 | 2G end-to-end suite | everything works through the link | **10/10** smoke steps through a real-time 2G link emulator; **51** lost segments retransmitted | Met (in-process run) |
 
 ---
+
+The [S320 experiments](docs/320bps/RESULTS.md) use a separate profile with 320 bit/s per direction at the impaired emulator's IP boundary, 5 seconds of base RTT, 25% independent packet loss and a 15-second outage every minute. These are paired Android and Rust diagnostics on synthetic messages. No live speech or reliability claim follows from them.
+
+| Build and scope | English display | Persian display | Corresponding sender confirmations | Reopened histories |
+|---|---:|---:|---:|---|
+| [0f22d3c, two texts](https://github.com/shahroodazerov-stack/video-call/actions/runs/52187606049) | 28.803 s | 98.307 s | 38.423 s, 270.007 s | Both matched |
+| [548597a, two texts with mailbox observer](https://github.com/shahroodazerov-stack/video-call/actions/runs/52187846715) | 29.662 s | 90.161 s | 39.518 s, 192.703 s | Both matched |
+
+Both pilots used seed 32001 with the same impaired role. They cannot establish a p95 for the full workload. The [earlier eight-run matrix](docs/320bps/matrix-70f0c10.json) failed. Ten of 256 assigned items displayed before the controllers stopped. Missing items count as infinite latency.
 
 ## 1. Text messages
 

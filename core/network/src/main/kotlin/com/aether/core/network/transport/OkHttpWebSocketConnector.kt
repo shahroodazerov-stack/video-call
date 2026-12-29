@@ -6,6 +6,9 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -23,30 +26,53 @@ import okio.ByteString.Companion.toByteString
 class OkHttpWebSocketConnector(
     private val client: OkHttpClient,
     apiBaseUrl: String,
+    private val initialBudgetMillis: Long? = null,
+    private val scarce: () -> Boolean = { false },
 ) : FrameConnector {
     override val kind = TransportKind.WEBSOCKET
 
     private val url: String = apiBaseUrl.trimEnd('/').replaceFirst("https://", "wss://").replaceFirst("http://", "ws://") +
         "/" + RelayProtocol.WEBSOCKET_PATH
 
-    override suspend fun connect(bearerToken: String): FrameConnection = suspendCancellableCoroutine { cont ->
+    override suspend fun connect(bearerToken: String): FrameConnection = coroutineScope {
+        val sockets = RelaySocketFactory(client.socketFactory, constrainedSetup = scarce())
+        val guard = initialBudgetMillis?.let { budget ->
+            launch {
+                delay(SLOW_TCP_MS)
+                val waiting = sockets.connecting()
+                delay((budget - SLOW_TCP_MS).coerceAtLeast(0L))
+                if (waiting.none { it.isConnected && !it.isClosed }) throw TransportException("relay setup timed out")
+            }
+        }
+        try {
+            open(bearerToken, sockets)
+        } finally {
+            guard?.cancel()
+        }
+    }
+
+    private suspend fun open(bearerToken: String, sockets: RelaySocketFactory): FrameConnection = suspendCancellableCoroutine { cont ->
         val request = Request.Builder()
             .url(url)
             .header("Authorization", "Bearer $bearerToken")
             .header("Sec-WebSocket-Protocol", RelayProtocol.SUBPROTOCOL)
             .build()
-        val connection = WebSocketFrameConnection()
+        val connection = WebSocketFrameConnection { sockets.update(scarce()) }
         val listener = connection.listener(
             onOpen = { if (cont.isActive) cont.resume(connection) },
             onFailedBeforeOpen = { error -> if (cont.isActive) cont.resumeWithException(error) },
         )
-        val socket = client.newWebSocket(request, listener)
+        val socket = client.newBuilder().socketFactory(sockets).build().newWebSocket(request, listener)
         connection.socket = socket
         cont.invokeOnCancellation { socket.cancel() }
     }
+
+    private companion object {
+        const val SLOW_TCP_MS = 4_000L
+    }
 }
 
-internal class WebSocketFrameConnection : FrameConnection {
+internal class WebSocketFrameConnection(private val beforeSend: () -> Unit = {}) : FrameConnection {
     override val kind = TransportKind.WEBSOCKET
     private val frames = Channel<ByteArray>(Channel.UNLIMITED)
     private val open = AtomicBoolean(false)
@@ -59,6 +85,7 @@ internal class WebSocketFrameConnection : FrameConnection {
 
     override suspend fun send(frame: ByteArray) {
         require(frame.size <= RelayProtocol.MAX_FRAME_SIZE) { "frame exceeds the relay limit" }
+        beforeSend()
         if (!open.get() || !socket.send(frame.toByteString())) throw TransportException("websocket is closed")
     }
 

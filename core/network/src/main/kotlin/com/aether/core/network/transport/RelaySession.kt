@@ -7,6 +7,7 @@ import com.aether.core.proto.wire.ServerError
 import com.aether.core.proto.wire.ServerFrame
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -14,6 +15,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ClosedSendChannelException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Serializes client frames into codec frames and parses server frames (implemented by `WireFrameCodec`). */
@@ -87,12 +89,16 @@ class RelaySession(
 ) {
     private val seq = AtomicInteger(0)
     private val pending = ConcurrentHashMap<Int, Pending>()
+    private val submitted = Channel<Unit>(Channel.CONFLATED)
     private val _closed = CompletableDeferred<Throwable?>()
 
     @Volatile
     private var closeCause: Throwable? = null
 
-    private class Pending(val reply: CompletableDeferred<ServerFrame>, val sentAtNanos: Long)
+    private class Pending(val reply: CompletableDeferred<ServerFrame>, val sentAtNanos: Long, val frameBytes: Int)
+
+    /** Attached before the reader starts. Count each successful sequence only once. */
+    internal var onAcknowledged: (Int, Long, Int) -> Unit = { _, _, _ -> }
 
     val streams = RelayStreams()
 
@@ -113,6 +119,44 @@ class RelaySession(
     @Volatile
     private var reader: Job? = null
 
+    @Volatile
+    private var lastDecodedNanos: Long? = null
+
+    @Volatile
+    private var successfulReplies = 0L
+
+    /** A matched non-error reply on this session only. Never treats unsolicited traffic as forward progress. */
+    fun watchReplies(): () -> Boolean {
+        val before = successfulReplies
+        return { isOpen && successfulReplies != before }
+    }
+
+    /** One local timer for a burst. No idle polling or extra packets. */
+    internal suspend fun watchPending(threshold: Long, onStall: () -> Unit) {
+        require(threshold > 0)
+        while (submitted.receiveCatching().isSuccess) {
+            if (!isOpen) return
+            if (pending.isEmpty()) continue
+            delay(threshold)
+            if (isOpen && awaitingReplyFor(threshold)) onStall()
+        }
+    }
+
+    /** Sample before dispatching a keepalive so a probe cannot validate its own wait. */
+    internal fun awaitingReplyFor(millis: Long): Boolean {
+        val now = clock.monotonicNanos()
+        return pending.values.any { (now - it.sentAtNanos) / NANOS_PER_MILLI >= millis }
+    }
+
+    internal fun recentlyReceived(windowMillis: Long): Boolean {
+        val at = lastDecodedNanos ?: return false
+        return (clock.monotonicNanos() - at) / NANOS_PER_MILLI in 0 until windowMillis
+    }
+
+    @Volatile
+    internal var closeCategory: String = "remote"
+        private set
+
     /** Starts the read loop in [scope]. */
     fun start(scope: CoroutineScope): Job = scope.launch {
         var failure: Throwable? = null
@@ -125,7 +169,8 @@ class RelaySession(
                     SafeLogger.w(TAG) { "dropping undecodable server frame: ${e.javaClass.simpleName}" }
                     continue
                 }
-                dispatch(frame)
+                lastDecodedNanos = clock.monotonicNanos()
+                dispatch(frame, raw.size)
             }
         } catch (e: java.io.IOException) {
             failure = e
@@ -136,11 +181,16 @@ class RelaySession(
         }
     }.also { reader = it }
 
-    private suspend fun dispatch(frame: ServerFrame) {
+    private suspend fun dispatch(frame: ServerFrame, receivedBytes: Int) {
         var answered = false
         for (ackSeq in frame.ackSeqList) {
             val waiter = pending.remove(ackSeq) ?: continue
-            onRoundTrip((clock.monotonicNanos() - waiter.sentAtNanos) / NANOS_PER_MILLI)
+            val elapsed = (clock.monotonicNanos() - waiter.sentAtNanos) / NANOS_PER_MILLI
+            onRoundTrip(elapsed)
+            if (!frame.hasError()) {
+                successfulReplies++
+                onAcknowledged(waiter.frameBytes, elapsed, if (answered) 0 else receivedBytes)
+            }
             waiter.reply.complete(frame)
             answered = true
         }
@@ -152,7 +202,14 @@ class RelaySession(
     }
 
     /** Sends [frame] and suspends until the relay's acknowledging reply (which may be a `ServerError`). */
-    suspend fun request(frame: ClientFrame): ServerFrame = dispatch(frame).await()
+    suspend fun request(frame: ClientFrame): ServerFrame {
+        val reply = dispatch(frame)
+        return try {
+            reply.await()
+        } finally {
+            reply.cancel()
+        }
+    }
 
     /**
      * Sends [frame] now and returns the pending acknowledging reply. The deferred fails with [ConnectionLostException]
@@ -160,12 +217,17 @@ class RelaySession(
      */
     suspend fun dispatch(frame: ClientFrame): Deferred<ServerFrame> {
         val number = nextSeq()
-        val waiter = Pending(CompletableDeferred(), clock.monotonicNanos())
+        val encoded = codec.encodeClient(frame.toBuilder().setSeq(number).build())
+        val waiter = Pending(CompletableDeferred(), clock.monotonicNanos(), encoded.size)
         pending[number] = waiter
+        submitted.trySend(Unit)
         waiter.reply.invokeOnCompletion { pending.remove(number) }
         try {
             if (_closed.isCompleted) throw ConnectionLostException(closeCause)
-            connection.send(codec.encodeClient(frame.toBuilder().setSeq(number).build()))
+            connection.send(encoded)
+        } catch (e: CancellationException) {
+            waiter.reply.cancel(e)
+            throw e
         } catch (e: java.io.IOException) {
             val lost = e as? ConnectionLostException ?: ConnectionLostException(e)
             waiter.reply.completeExceptionally(lost)
@@ -185,6 +247,13 @@ class RelaySession(
     }
 
     fun close(reason: String) {
+        closeCategory = when (reason) {
+            "heartbeat timeout" -> "heartbeat"
+            "no answer after wake-up" -> "wake"
+            "network lost", "default network changed", "migration failed" -> "network"
+            "client stopped" -> "stopped"
+            else -> "local"
+        }
         connection.close(reason)
         shutdown(null)
         // Closing a stream does not wake a read loop suspended on a full one (its frame counts as already sent), so
@@ -199,6 +268,7 @@ class RelaySession(
         val lost = ConnectionLostException(cause)
         pending.values.forEach { it.reply.completeExceptionally(lost) }
         pending.clear()
+        submitted.close()
         streams.close()
     }
 

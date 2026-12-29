@@ -3,6 +3,7 @@ package com.aether.core.media.transfer.download
 import com.aether.core.common.time.Clock
 import com.aether.core.media.transfer.MediaChunking
 import com.aether.core.media.transfer.MediaTransferApi
+import com.aether.core.media.transfer.tus.DownloadGrant
 import com.aether.core.media.transfer.tus.SignedMediaUrl
 import com.aether.core.media.transfer.tus.TusClient
 import java.io.IOException
@@ -13,6 +14,9 @@ import okhttp3.Request
 
 /** Fetches one 64 KiB ciphertext chunk of a remote object. Blocking. */
 fun interface ChunkFetcher {
+    /** Optional one-shot fallback for an explicit small download. Never used for prefetch. */
+    fun afterTimeout(): ChunkFetcher? = null
+
     fun fetch(mediaId: String, index: Long, chunkCount: Long, ciphertextLength: Long): ByteArray
 }
 
@@ -28,12 +32,25 @@ class RangeChunkFetcher @Inject constructor(
 ) : ChunkFetcher {
     private val urls = ConcurrentHashMap<String, SignedMediaUrl>()
 
+    override fun afterTimeout(): ChunkFetcher {
+        val backing = api
+        val retry = object : MediaTransferApi by backing {
+            override val authenticatedClient = backing.authenticatedClient.slowDownload()
+            override val downloadClient = backing.downloadClient.slowDownload()
+        }
+        return RangeChunkFetcher(retry, TusClient(retry), clock)
+    }
+
     override fun fetch(mediaId: String, index: Long, chunkCount: Long, ciphertextLength: Long): ByteArray {
         require(index in 0 until chunkCount) { "chunk out of range" }
         val start = MediaChunking.wireOffset(index)
         val end = minOf(start + MediaChunking.WIRE_CHUNK, ciphertextLength) - 1
         repeat(2) { attempt ->
-            val url = signedUrl(mediaId, forceRefresh = attempt > 0)
+            val inlineBytes = if (chunkCount == 1L) ciphertextLength else 0L
+            val url = when (val grant = grant(mediaId, inlineBytes, forceRefresh = attempt > 0)) {
+                is DownloadGrant.Inline -> return grant.ciphertext.also { checkSize(it, end - start + 1) }
+                is DownloadGrant.Signed -> grant.link.url
+            }
             val request = Request.Builder().url(url).header("Range", "bytes=$start-$end").build()
             api.downloadClient.newCall(request).execute().use { response ->
                 when (response.code) {
@@ -55,12 +72,14 @@ class RangeChunkFetcher @Inject constructor(
         if (bytes.size.toLong() != expected) throw IOException("chunk size ${bytes.size} != $expected")
     }
 
-    private fun signedUrl(mediaId: String, forceRefresh: Boolean): String {
+    private fun grant(mediaId: String, inlineBytes: Long, forceRefresh: Boolean): DownloadGrant {
         val nowSeconds = clock.nowMillis() / 1000
         val cached = urls[mediaId]
         val fresh = cached != null && (cached.expiresAtEpochSeconds == 0L || cached.expiresAtEpochSeconds - nowSeconds > MARGIN_SECONDS)
-        if (!forceRefresh && fresh) return checkNotNull(cached).url
-        return tus.signDownloadUrl(mediaId).also { urls[mediaId] = it }.url
+        if (!forceRefresh && fresh) return DownloadGrant.Signed(checkNotNull(cached))
+        return tus.downloadGrant(mediaId, inlineBytes).also {
+            if (it is DownloadGrant.Signed) urls[mediaId] = it.link
+        }
     }
 
     private companion object {

@@ -1,0 +1,179 @@
+{
+  "layer": "host timers",
+  "delivery_counts": {
+    "overflow": 2,
+    "delivered": 6,
+    "random": 2,
+    "blackout": 8
+  },
+  "observations": [
+    {
+      "arrival": 1000586503,
+      "size": 2000,
+      "token": "overflow0",
+      "cause": "overflow",
+      "when": 1000586503
+    },
+    {
+      "arrival": 1000614540,
+      "size": 2000,
+      "token": "overflow1",
+      "cause": "overflow",
+      "when": 1000614540
+    },
+    {
+      "arrival": 1000314008,
+      "size": 400,
+      "token": "idle0",
+      "start": 1000314008,
+      "end": 11000314008,
+      "due": 13500314008,
+      "cause": "delivered",
+      "when": 13501768522
+    },
+    {
+      "arrival": 1000529438,
+      "size": 400,
+      "token": "idle1",
+      "start": 1000529438,
+      "end": 11000529438,
+      "due": 13500529438,
+      "cause": "delivered",
+      "when": 13501790026
+    },
+    {
+      "arrival": 1000544245,
+      "size": 1200,
+      "token": "long0",
+      "start": 1000544245,
+      "end": 31000544245,
+      "due": 33500544245,
+      "cause": "random",
+      "when": 31001784391
+    },
+    {
+      "arrival": 1000593648,
+      "size": 1200,
+      "token": "long1",
+      "start": 1000593648,
+      "end": 31000593648,
+      "due": 33500593648,
+      "cause": "delivered",
+      "when": 33503221243
+    },
+    {
+      "arrival": 1000378824,
+      "size": 1200,
+      "token": "backlog0",
+      "start": 11000314008,
+      "end": 41000314008,
+      "due": 43500314008,
+      "cause": "delivered",
+      "when": 43502490883
+    },
+    {
+      "arrival": 1000537620,
+      "size": 1200,
+      "token": "backlog1",
+      "start": 11000529438,
+      "end": 41000529438,
+      "due": 43500529438,
+      "cause": "delivered",
+      "when": 43502508819
+    },
+    {
+      "arrival": 1000555738,
+      "size": 400,
+      "token": "service0",
+      "start": 44000544245,
+      "end": 45000000000,
+      "due": 47500000000,
+      "cause": "blackout",
+      "when": 45002396141
+    },
+    {
+      "arrival": 1000583302,
+      "size": 400,
+      "token": "queued0",
+      "start": 45000000000,
+      "end": 45000000000,
+      "due": 47500000000,
+      "cause": "blackout",
+      "when": 45002396141
+    },
+    {
+      "arrival": 1000551334,
+      "size": 520,
+      "token": "flight0",
+      "start": 31000544245,
+      "end": 44000544245,
+      "due": 46500544245,
+      "cause": "blackout",
+      "when": 45002396141
+    },
+    {
+      "arrival": 1000599951,
+      "size": 400,
+      "token": "service1",
+      "start": 44000593648,
+      "end": 45000000000,
+      "due": 47500000000,
+      "cause": "blackout",
+      "when": 45002423072
+    },
+    {
+      "arrival": 1000609329,
+      "size": 400,
+      "token": "queued1",
+      "start": 45000000000,
+      "end": 45000000000,
+      "due": 47500000000,
+      "cause": "blackout",
+      "when": 45002423072
+    },
+    {
+      "arrival": 1000597003,
+      "size": 520,
+      "token": "flight1",
+      "start": 31000593648,
+      "end": 44000593648,
+      "due": 46500593648,
+      "cause": "blackout",
+      "when": 45002423072
+    },
+    {
+      "arrival": 46000118649,
+      "size": 400,
+      "token": "offline0",
+      "cause": "blackout",
+      "when": 46000118649
+    },
+    {
+      "arrival": 46000159741,
+      "size": 400,
+      "token": "offline1",
+      "cause": "blackout",
+      "when": 46000159741
+    },
+    {
+      "arrival": 60000449151,
+      "size": 400,
+      "token": "restored1",
+      "start": 60000449151,
+      "end": 70000449151,
+      "due": 72500449151,
+      "cause": "random",
+      "when": 70003235453
+    },
+    {
+      "arrival": 60000295251,
+      "size": 400,
+      "token": "restored0",
+      "start": 60000295251,
+      "end": 70000295251,
+      "due": 72500295251,
+      "cause": "delivered",
+      "when": 72502132697
+    }
+  ]
+}

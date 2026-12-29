@@ -23,6 +23,14 @@ class HeartbeatControllerTest {
         assertEquals(110_000, HeartbeatPolicy.baseInterval(NetworkProfile.UNLIMITED_WIFI, LinkTransport.WIFI, dozing = true))
     }
 
+    @Test
+    fun keepAliveUsesMeasuredDelayOnlyOnScarcePaths() {
+        assertEquals(25_000L, HeartbeatPolicy.relayInterval(25_000L, false, 30_000L))
+        assertEquals(80_000L, HeartbeatPolicy.relayInterval(25_000L, true, 20_000L))
+        assertEquals(110_000L, HeartbeatPolicy.relayInterval(25_000L, true, Long.MAX_VALUE))
+        assertEquals(110_000L, HeartbeatPolicy.relayInterval(110_000L, true, 0L))
+    }
+
     private class Env(var base: Long, var pongDelay: Long = 100, var answers: Boolean = true) : HeartbeatEnvironment {
         val pings = mutableListOf<Long>()
         var now: () -> Long = { 0 }
@@ -61,6 +69,200 @@ class HeartbeatControllerTest {
         assertEquals(2, env.pings.size)
         assertFalse(dead)
         job.cancel()
+    }
+
+    @Test
+    fun idleReceiverWaitsForOneProbeAndBoundsSilence() = runTest {
+        var probes = 0
+        var dead = false
+        val env = object : HeartbeatEnvironment {
+            override val networkId = 1L
+            override fun baseInterval() = HeartbeatPolicy.WIFI_MILLIS
+            override fun pongBudget(interval: Long) = HeartbeatPolicy.idleProbeBudget(interval, true)
+            override suspend fun ping(): Boolean {
+                probes++
+                delay(if (probes == 1) 64_000L else 200_000L)
+                return true
+            }
+        }
+        assertEquals(HeartbeatPolicy.pongTimeout(25_000), HeartbeatPolicy.idleProbeBudget(25_000, false))
+        val hb = HeartbeatController(env, NatTimeoutProber(), SchedulerClock(testScheduler), onDead = { dead = true })
+        hb.start(this)
+        advanceTimeBy(90_000)
+        assertFalse(dead)
+        assertEquals(1, probes)
+        advanceTimeBy(134_001)
+        assertEquals(2, probes)
+        assertTrue(dead)
+    }
+
+    @Test
+    fun constrainedHttp3HasOneProbeAndADeadlineEvenWithContinualProgress() = runTest {
+        val budget = HeartbeatPolicy.streamBudget(120_000L, "h3", true, true)
+        assertEquals(220_000L, budget)
+        assertEquals(budget, HeartbeatPolicy.streamBudget(120_000L, "aether-relay/1", true, true))
+        assertEquals(budget, HeartbeatPolicy.streamBudget(120_000L, "WEBSOCKET", true, true))
+        assertEquals(20_000L, HeartbeatPolicy.streamBudget(20_000L, "WEBSOCKET", false, true))
+        assertEquals(120_000L, HeartbeatPolicy.streamBudget(120_000L, "h2", true, true))
+        assertEquals(120_000L, HeartbeatPolicy.streamBudget(120_000L, "h3", true, false))
+        assertEquals(20_000L, HeartbeatPolicy.streamBudget(20_000L, "h3", false, true))
+        assertEquals(budget, HeartbeatPolicy.streamBudget(110_000L, "aether-relay-rs/2", false, true))
+        assertEquals(20_000L, HeartbeatPolicy.streamBudget(20_000L, "aether-relay-rs/2", false, false))
+        for (progress in listOf(false, true)) {
+            var probes = 0
+            var dead = false
+            val env = object : HeartbeatEnvironment {
+                override val networkId = 1L
+                override fun baseInterval() = 25_000L
+                override fun pongBudget(interval: Long) = budget
+                override fun allowFinalWindow() = true
+                override fun inboundProgress(window: Long) = progress
+                override suspend fun ping(): Boolean {
+                    probes++
+                    delay(400_000)
+                    return true
+                }
+            }
+            val hb = HeartbeatController(env, NatTimeoutProber(), SchedulerClock(testScheduler), onDead = { dead = true })
+            hb.start(this)
+            advanceTimeBy(245_001)
+            assertEquals(!progress, dead)
+            advanceTimeBy(110_000)
+            assertTrue(dead)
+            assertEquals(1, probes)
+        }
+    }
+
+    @Test
+    fun onlyVisibleConstrainedDedicatedStreamsGetExtendedProgressBudget() {
+        for (protocol in listOf("h3", "aether-relay/1", "aether-relay-rs/2")) {
+            assertTrue(HeartbeatPolicy.extendOnProgress(protocol, constrained = true, visible = true))
+            assertFalse(HeartbeatPolicy.extendOnProgress(protocol, constrained = false, visible = true))
+            assertFalse(HeartbeatPolicy.extendOnProgress(protocol, constrained = true, visible = false))
+        }
+        assertFalse(HeartbeatPolicy.extendOnProgress("WEBSOCKET", constrained = true, visible = true))
+    }
+
+    @Test
+    fun progressingDedicatedStreamGetsOneMoreFullWindowWithoutAnotherProbe() = runTest {
+        var probes = 0
+        var dead = false
+        val env = object : HeartbeatEnvironment {
+            override val networkId = 1L
+            override fun baseInterval() = 25_000L
+            override fun pongBudget(interval: Long) = 220_000L
+            override fun extendedProgressBudget() = true
+            override fun inboundProgress(window: Long) = true
+            override suspend fun ping(): Boolean {
+                probes++
+                delay(500_000)
+                return true
+            }
+        }
+        val hb = HeartbeatController(env, NatTimeoutProber(), SchedulerClock(testScheduler), onDead = { dead = true })
+        hb.start(this)
+        advanceTimeBy(355_001)
+        assertEquals(false, dead)
+        advanceTimeBy(110_000)
+        assertTrue(dead)
+        assertEquals(1, probes)
+    }
+
+    @Test
+    fun scarceProgressCanSaveTheSameProbeButCannotRenewForever() = runTest {
+        for (secondFrame in listOf(false, true)) {
+            var probes = 0
+            var observations = 0
+            var dead = false
+            val env = object : HeartbeatEnvironment {
+                override val networkId = 1L
+                override fun baseInterval() = 25_000L
+                override fun pongBudget(interval: Long) = 120_000L
+                override fun allowFinalWindow() = true
+                override fun inboundProgress(window: Long) = ++observations == 1 || secondFrame
+                override suspend fun ping(): Boolean {
+                    probes++
+                    delay(400_000)
+                    return true
+                }
+            }
+            val hb = HeartbeatController(env, NatTimeoutProber(), SchedulerClock(testScheduler), onDead = { dead = true })
+            hb.start(this)
+            advanceTimeBy(265_001)
+            assertEquals(!secondFrame, dead)
+            advanceTimeBy(90_000)
+            assertTrue(dead)
+            assertEquals(1, probes)
+            assertEquals(2, observations)
+        }
+    }
+
+    @Test
+    fun inboundProgressBuysOneWindowOnTheSameProbe() = runTest {
+        var dead = false
+        var attempts = 0
+        val env = object : HeartbeatEnvironment {
+            override val networkId = 1L
+            override fun baseInterval() = 25_000L
+            override fun inboundProgress(window: Long) = true
+            override suspend fun ping(): Boolean {
+                attempts++
+                delay(60_000)
+                return true
+            }
+        }
+        val hb = HeartbeatController(env, NatTimeoutProber(), SchedulerClock(testScheduler), onDead = { dead = true })
+        hb.start(this)
+        advanceTimeBy(35_000)
+        assertFalse(dead)
+        advanceTimeBy(10_000)
+        assertTrue(dead)
+        assertEquals(1, attempts)
+    }
+
+    @Test
+    fun inboundFrameAllowsOneBudgetUpdateWhileAnExistingProbeIsSlow() = runTest {
+        var dead = false
+        var probes = 0
+        var estimates = 0
+        val env = object : HeartbeatEnvironment {
+            override val networkId = 1L
+            override fun baseInterval() = 25_000L
+            override fun pongBudget(interval: Long) = if (++estimates == 1) 8_000L else 120_000L
+            override fun inboundProgress(window: Long) = true
+            override suspend fun ping(): Boolean {
+                probes++
+                delay(65_000)
+                return true
+            }
+        }
+        val hb = HeartbeatController(env, NatTimeoutProber(), SchedulerClock(testScheduler), onDead = { dead = true })
+        val job = hb.start(this)
+        advanceTimeBy(90_001)
+        assertFalse(dead)
+        assertEquals(1, probes)
+        assertEquals(2, estimates)
+        job.cancel()
+    }
+
+    @Test
+    fun constrainedProbeRemainsBoundedWithoutProgress() = runTest {
+        var dead = false
+        val env = object : HeartbeatEnvironment {
+            override val networkId = 1L
+            override fun baseInterval() = 25_000L
+            override fun pongBudget(interval: Long) = 120_000L
+            override suspend fun ping(): Boolean {
+                delay(200_000)
+                return true
+            }
+        }
+        val hb = HeartbeatController(env, NatTimeoutProber(), SchedulerClock(testScheduler), onDead = { dead = true })
+        hb.start(this)
+        advanceTimeBy(144_999)
+        assertFalse(dead)
+        advanceTimeBy(2)
+        assertTrue(dead)
     }
 
     @Test

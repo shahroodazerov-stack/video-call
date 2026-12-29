@@ -23,8 +23,42 @@ object HeartbeatPolicy {
         else -> CELLULAR_MILLIS
     }
 
+    /** A measured constrained path should not be probed while a large response can still be in flight. */
+    fun relayInterval(base: Long, scarce: Boolean, rttMillis: Long): Long {
+        if (!scarce) return base
+        val budget = rttMillis.coerceIn(0L, SURVIVAL_OR_DOZE_MILLIS) * SETTLE_ROUND_TRIPS
+        return maxOf(base, budget.coerceIn(CELLULAR_MILLIS, SURVIVAL_OR_DOZE_MILLIS))
+    }
+
+    /** Leave time for queued DATA and a return flight on the same ordered stream. */
+    internal fun streamBudget(normal: Long, protocol: String, constrained: Boolean, visible: Boolean): Long =
+        // The first ping can be queued before a fast path deteriorates. An
+        // ordered repair can begin during that ping, before a new RTT exists.
+        // Use one fixed foreground budget. Additional windows still require
+        // inbound progress and the existing absolute deadline.
+        if (visible && (protocol == "aether-relay-rs/2" || (constrained && protocol in orderedStreams))) {
+            maxOf(normal, 2 * SURVIVAL_OR_DOZE_MILLIS)
+        } else {
+            normal
+        }
+
+    internal fun extendOnProgress(protocol: String, constrained: Boolean, visible: Boolean): Boolean =
+        constrained && visible && protocol in dedicatedStreams
+
+    private val dedicatedStreams = setOf("h3", "aether-relay/1", "aether-relay-rs/2")
+    private val orderedStreams = dedicatedStreams + "WEBSOCKET"
+
+    private const val SETTLE_ROUND_TRIPS = 4L
+
     /** How long to wait for a pong before declaring the connection dead. */
     fun pongTimeout(interval: Long): Long = (interval / 3).coerceIn(PONG_TIMEOUT_MIN, PONG_TIMEOUT_MAX)
+
+    /**
+     * An idle receiver can see a sudden path change before it has a slow request to measure.
+     * Budget one survival interval up front for that probe. A prompt pong still returns immediately.
+     */
+    fun idleProbeBudget(interval: Long, foreground: Boolean): Long =
+        if (foreground) SURVIVAL_OR_DOZE_MILLIS else pongTimeout(interval)
 
     private const val PONG_TIMEOUT_MIN = 8_000L
     private const val PONG_TIMEOUT_MAX = 20_000L

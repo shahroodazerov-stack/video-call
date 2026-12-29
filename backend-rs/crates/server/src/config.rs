@@ -117,6 +117,10 @@ pub struct Config {
     pub max_connections_per_network: u32,
     /// Serve HTTP/3 on UDP `http_addr` (`AETHER_HTTP3`, default true).
     pub http3: bool,
+    /// Opt in only on dedicated intermittent-link listeners. Affects every H3 connection.
+    pub h3_contact_probes: bool,
+    /// Offer aether-relay/1 on the application TLS listener. Disabled by default.
+    pub direct_tls: bool,
     /// Built-in TURN relay: UDP+TCP listen address (`AETHER_TURN_LISTEN`, e.g. `:3478`; empty disables it).
     pub turn_listen: Option<SocketAddr>,
     /// TURN-over-TLS listen address (`AETHER_TURN_TLS_LISTEN`, e.g. `:5349`; uses the gateway certificate).
@@ -196,6 +200,8 @@ impl std::fmt::Debug for Config {
             .field("data_dir", &self.data_dir)
             .field("workers", &self.workers)
             .field("http3", &self.http3)
+            .field("direct_tls", &self.direct_tls)
+            .field("h3_contact_probes", &self.h3_contact_probes)
             .field("turn_listen", &self.turn_listen)
             .finish_non_exhaustive()
     }
@@ -471,6 +477,9 @@ pub fn load_from(get: impl Fn(&str) -> String) -> Result<Config, ConfigError> {
         h3_max_connections,
         max_connections_per_network,
         http3,
+        direct_tls: parse_bool(&or("AETHER_DIRECT_TLS", "false")).map_err(|e| err("AETHER_DIRECT_TLS", e))?,
+        h3_contact_probes: parse_bool(&or("AETHER_H3_CONTACT_PROBES", "false"))
+            .map_err(|e| err("AETHER_H3_CONTACT_PROBES", e))?,
         turn_listen,
         turn_tls_listen,
         turn_realm: or("AETHER_TURN_REALM", "aether"),
@@ -698,6 +707,11 @@ mod tests {
     #[test]
     fn backup_settings() {
         let off = load(&[]).unwrap_or_else(|e| panic!("{e}"));
+        assert!(!off.h3_contact_probes);
+        assert!(!off.direct_tls);
+        assert!(load(&[("AETHER_DIRECT_TLS", "true")]).unwrap_or_else(|e| panic!("{e}")).direct_tls);
+        assert!(load(&[("AETHER_H3_CONTACT_PROBES", "true")]).unwrap_or_else(|e| panic!("{e}")).h3_contact_probes);
+        assert!(load(&[("AETHER_H3_CONTACT_PROBES", "maybe")]).is_err());
         assert_eq!((off.max_connections, off.h3_max_connections), (100_000, 40_000));
         let c = load(&[("AETHER_MAX_CONNECTIONS", "1000")]).unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(c.h3_max_connections, 1000, "never above the overall cap");

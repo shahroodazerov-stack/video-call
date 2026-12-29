@@ -1,0 +1,368 @@
+{
+  "run": 52224608402,
+  "qualification": false,
+  "artifact_id": "18022894586",
+  "name": "s320-backlog-0-1",
+  "digest": "sha256:30d9ca55d9a0183935fca6523eb02379cadabace70a33d5751e72641174ff9c2",
+  "provenance": {
+    "base": "f44409cc0233ac4a90f25edcc29d91a4929e07ea",
+    "binaries": {
+      "adapter": {
+        "sha256": "4bfe770b1aae2c4654db8dbc04c66a9df9c657bdbee73025ce693cf2deb96999"
+      },
+      "apk": {
+        "sha256": "982b59fd3ae1bc09b1dde8be9b051c30bd6aba7bb51785be7c2e33ce56417dab"
+      },
+      "gateway": {
+        "sha256": "fadb1543a2023d2ffc2ccdc722dcb33eebd37271f7dcad2dc0faacf06aca9782"
+      },
+      "harness": {
+        "sha256": "c6806ad3ff6b41477de2e4c97a1d46bfd697bf1fe16f437790ddc67efb0e0d8c"
+      }
+    },
+    "candidate": "5e949dc4782828d49c706833adead749be9f2d5f",
+    "contract": "834095651d62ae2ceffaedcbc403836bd2ecc6a22a4b4ac5fd403be6bb00ed97",
+    "draw_ms": 1798433451098,
+    "endpoints": [
+      "emulator",
+      "emulator"
+    ],
+    "id": "52224608402-1-backlog-0",
+    "profile": "S320",
+    "seed": 32001
+  },
+  "setup": {
+    "accepted": 13,
+    "hello": 4,
+    "extended": 4,
+    "negotiated": 3,
+    "full_retry": 1,
+    "p384": 3,
+    "delayed_headers": 3,
+    "failed": 10,
+    "resumed": 2,
+    "headers": 1,
+    "ws": 1
+  },
+  "reopened": false,
+  "duration_ns": 1800148176220,
+  "items": [],
+  "backlog": [
+    {
+      "event": "blocked",
+      "elapsed_ms": 0
+    },
+    {
+      "event": "queued",
+      "elapsed_ms": 9225,
+      "unique": 21,
+      "bulk": true
+    },
+    {
+      "event": "stopped",
+      "elapsed_ms": 14271
+    },
+    {
+      "event": "restarted",
+      "elapsed_ms": 22935
+    },
+    {
+      "event": "restoring",
+      "elapsed_ms": 302060,
+      "offline_ms": 302060
+    },
+    {
+      "event": "urgent_timeout",
+      "elapsed_ms": 542289
+    },
+    {
+      "event": "deadline",
+      "elapsed_ms": 2102391,
+      "missing": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20
+      ]
+    },
+    {
+      "event": "healthy_restored",
+      "elapsed_ms": 2102558
+    },
+    {
+      "event": "after_recovery",
+      "elapsed_ms": 2201995,
+      "matched": 21,
+      "photo": true,
+      "digest_seen": true
+    },
+    {
+      "event": "drainState",
+      "elapsed_ms": 2202011,
+      "endpoint": 0,
+      "transitions": [
+        "8 Connecting",
+        "17448 WaitingToRetry",
+        "18021 Connecting",
+        "108112 WaitingToRetry",
+        "109034 Connecting",
+        "199057 WaitingToRetry",
+        "200790 Connecting",
+        "290853 WaitingToRetry",
+        "295506 Connecting",
+        "660707 WaitingToRetry",
+        "668477 CircuitOpen",
+        "690707 Connecting",
+        "924604 Connected",
+        "1252480 Connecting",
+        "1556434 WaitingToRetry",
+        "1557057 Connecting",
+        "1853841 WaitingToRetry",
+        "1853842 Connecting",
+        "1910106 WaitingToRetry",
+        "1911390 Connecting",
+        "1973198 WaitingToRetry",
+        "1976653 Connecting",
+        "2033502 WaitingToRetry",
+        "2034571 CircuitOpen",
+        "2063501 Connecting",
+        "2095402 Connected"
+      ]
+    },
+    {
+      "event": "drainDepth",
+      "elapsed_ms": 2202026,
+      "endpoint": 0,
+      "transitions": [
+        "20 21",
+        "924610 21",
+        "1034832 21",
+        "1034834 21",
+        "1034836 21",
+        "1034837 21",
+        "1034840 21",
+        "1034840 21",
+        "1034844 21",
+        "1034850 21",
+        "1034852 21",
+        "1034853 21",
+        "1034855 21",
+        "1034857 21",
+        "1035379 21",
+        "1125411 21",
+        "1125414 21",
+        "1215437 21",
+        "1215440 21",
+        "1305460 21",
+        "1305462 21",
+        "1457150 21",
+        "1457151 21",
+        "1547186 21",
+        "1547188 21",
+        "1547190 21",
+        "1547192 21",
+        "1547199 21",
+        "1547204 21",
+        "1547207 21",
+        "1547217 21",
+        "1637230 21",
+        "1637232 21",
+        "1747288 21",
+        "1747291 21",
+        "1837321 21",
+        "1837324 21",
+        "1837325 21",
+        "1837327 21",
+        "1837328 21",
+        "1837330 21",
+        "1837333 21",
+        "1837336 21",
+        "1837337 21",
+        "1837340 21",
+        "1837342 21",
+        "1837343 21",
+        "1837344 21",
+        "1927363 21",
+        "1927364 21",
+        "2017384 21",
+        "2017386 21",
+        "2095420 20",
+        "2095445 20",
+        "2095468 19",
+        "2095472 19",
+        "2095515 18",
+        "2095534 18",
+        "2095574 17",
+        "2095621 17",
+        "2095683 16",
+        "2095724 16",
+        "2095791 15",
+        "2095811 15",
+        "2096002 14",
+        "2096136 13",
+        "2096137 13",
+        "2096309 12",
+        "2096451 11",
+        "2096483 11",
+        "2096676 10",
+        "2096699 10",
+        "2096797 9",
+        "2096848 9",
+        "2096918 8",
+        "2096971 8",
+        "2097026 7",
+        "2097048 7",
+        "2097107 6",
+        "2097158 6",
+        "2097204 5",
+        "2097267 4",
+        "2097296 4",
+        "2097347 3",
+        "2097378 3",
+        "2097576 2",
+        "2097601 2",
+        "2097661 1",
+        "2097718 0",
+        "2178553 1",
+        "2178555 1",
+        "2178611 0"
+      ]
+    },
+    {
+      "event": "drainMedia",
+      "elapsed_ms": 2202042,
+      "endpoint": 0,
+      "transitions": [
+        "82 QUEUEDWithUPLOADING",
+        "2178539 QUEUEDWithUPLOADED",
+        "2178602 SENDINGWithUPLOADED",
+        "2178620 SENTWithUPLOADED",
+        "2178656 DELIVEREDWithUPLOADED",
+        "2179154 READWithUPLOADED"
+      ]
+    },
+    {
+      "event": "drainState",
+      "elapsed_ms": 2202058,
+      "endpoint": 1,
+      "transitions": [
+        "10 Connected"
+      ]
+    },
+    {
+      "event": "drainDepth",
+      "elapsed_ms": 2202073,
+      "endpoint": 1,
+      "transitions": [
+        "20 0",
+        "2094476 1",
+        "2094490 1",
+        "2094628 0",
+        "2095108 1",
+        "2096169 0",
+        "2096297 1",
+        "2096399 1",
+        "2096449 0",
+        "2096794 1",
+        "2096811 1",
+        "2096844 0",
+        "2096870 1",
+        "2096879 1",
+        "2096889 0",
+        "2177572 1",
+        "2177969 0",
+        "2178015 1",
+        "2178035 1",
+        "2178064 0"
+      ]
+    }
+  ],
+  "traffic": {
+    "gateway_tcp": 383
+  },
+  "audit": {
+    "up": {
+      "service_ns": 501318601316,
+      "bytes": {
+        "delivered": 11963,
+        "blackout": 17633,
+        "random": 4847
+      },
+      "packets": 196
+    },
+    "down": {
+      "service_ns": 488991057392,
+      "bytes": {
+        "delivered": 11447,
+        "random": 4929,
+        "blackout": 14947
+      },
+      "packets": 187
+    }
+  },
+  "result": {
+    "status": "failed",
+    "offline_ms": 302060,
+    "urgent_ms": null,
+    "ordinary_ms": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "media_digest_ok": true,
+    "ip": {
+      "up": {
+        "service_ns": 501318601316,
+        "bytes": {
+          "delivered": 11963,
+          "blackout": 17633,
+          "random": 4847
+        },
+        "packets": 196
+      },
+      "down": {
+        "service_ns": 488991057392,
+        "bytes": {
+          "delivered": 11447,
+          "random": 4929,
+          "blackout": 14947
+        },
+        "packets": 187
+      }
+    }
+  }
+}

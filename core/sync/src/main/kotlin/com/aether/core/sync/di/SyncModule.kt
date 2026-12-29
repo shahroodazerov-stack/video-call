@@ -113,6 +113,14 @@ object OutboxModule {
                 ReceiptMode.Immediate, ReceiptMode.Deferred -> 0L
             }
         },
+        scarce = { estimator.scarce() },
+        replyBudget = estimator::relayBudgetMillis,
+        segmentedRelay = { relay.session.value?.connection?.negotiatedProtocol == "aether-relay/1" },
+        dedicatedRelay = {
+            val connection = relay.session.value?.connection
+            connection?.dedicatedQuic == true || connection?.negotiatedProtocol == "aether-relay/1"
+        },
+        watchReplies = { relay.session.value?.watchReplies() },
         linkUp = { relay.session.value?.isOpen == true },
         onDeviceGone = { devices.revoke(it.userId, it.deviceId, Instant.ofEpochMilli(clock.nowMillis())) },
         discoverDevices = bootstrapper::discover,

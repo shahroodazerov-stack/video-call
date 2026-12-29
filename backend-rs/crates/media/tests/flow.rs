@@ -170,6 +170,34 @@ async fn tus_discovery() {
 }
 
 #[tokio::test]
+async fn small_download_negotiates_only_on_complete_authenticated_objects() {
+    let e = env();
+    let (_, alice) = e.user(1).await;
+    let (_, bob) = e.user(2).await;
+    let opt = &[("aether-object", "inline-v1")];
+    for size in [1024, 1025] {
+        let data = object(size);
+        let id = e.create(&alice, size).await;
+        let path = format!("/v1/media/{id}/url");
+        assert_eq!(e.call("POST", &path, None, opt, vec![]).await.status, 401);
+        assert_eq!(e.call("POST", &path, Some(&bob), opt, vec![]).await.status, 409);
+        assert_eq!(e.patch(&alice, &id, 0, &data).await.status, 204);
+        let legacy = e.call("POST", &path, Some(&bob), &[], vec![]).await;
+        assert_eq!(legacy.status, 200);
+        assert_eq!(legacy.h("aether-object"), "");
+        let reply = e.call("POST", &path, Some(&bob), opt, vec![]).await;
+        assert_eq!(reply.status, 200);
+        if size == 1024 {
+            assert_eq!(reply.h("aether-object"), "inline-v1");
+            assert_eq!(reply.h("content-type"), "application/octet-stream");
+            assert_eq!(reply.body, data);
+        } else {
+            assert_eq!(reply.body, legacy.body);
+        }
+    }
+}
+
+#[tokio::test]
 async fn resumable_upload_and_ranged_download() {
     let e = env();
     let (_, alice) = e.user(1).await;
@@ -479,4 +507,54 @@ async fn expired_uploads_leave_the_disk() {
     e.clock.advance(Duration::from_secs(20 * 86_400));
     assert_eq!(e.svc.reap_expired(16).await.unwrap(), 1);
     assert_eq!(e.blob_count(), 0);
+}
+
+#[tokio::test]
+async fn checkpoint_resume_exposes_only_complete_media() {
+    let e = env();
+    let (_, alice) = e.user(1).await;
+    let (_, bob) = e.user(2).await;
+    let data = object(5003);
+    let checksum = |b: &[u8]| format!("sha256 {}", aether_core::b64::encode(&Sha256::digest(b)));
+    let digest = checksum(&data);
+    let head = [("tus-resumable", "1.0.0"), ("aether-checkpoint", "v1"), ("aether-object-checksum", digest.as_str())];
+    for size in [256, 512, 1024, 4096] {
+        let id = e.create(&alice, data.len()).await;
+        let upload = format!("/v1/media/uploads/{id}");
+        let issue = format!("/v1/media/{id}/url");
+        for (index, part) in data.chunks(size).enumerate() {
+            let offset = (index * size).to_string();
+            let r = e.call("HEAD", &upload, Some(&alice), &head, vec![]).await;
+            assert_eq!((r.status, r.h("upload-offset")), (200, "0"));
+            assert_eq!(r.h("aether-checkpoint"), "v1");
+            assert_eq!(r.h("aether-prefix"), offset);
+            let r = e.call("POST", &issue, Some(&bob), &[], vec![]).await;
+            assert_eq!((r.status, r.code().as_str()), (409, "incomplete"));
+            let sum = checksum(part);
+            let mut h = head.to_vec();
+            h.extend([
+                ("content-type", "application/offset+octet-stream"),
+                ("upload-offset", "0"),
+                ("upload-checksum", sum.as_str()),
+                ("aether-prefix", offset.as_str()),
+            ]);
+            let r = e.call("PATCH", &upload, Some(&alice), &h, part.to_vec()).await;
+            assert_eq!(r.status, 204);
+            let end = index * size + part.len();
+            if end < data.len() {
+                assert_eq!(r.h("upload-offset"), "0");
+                assert_eq!(r.h("aether-prefix"), end.to_string());
+            } else {
+                assert_eq!(r.h("upload-offset"), data.len().to_string());
+            }
+        }
+        let r = e.call("POST", &issue, Some(&bob), &[], vec![]).await;
+        assert_eq!(r.status, 200);
+        let v: serde_json::Value = serde_json::from_slice(&r.body).unwrap();
+        let url = v["url"].as_str().unwrap().strip_prefix("https://chat.example").unwrap();
+        let full = e.call("GET", url, None, &[], vec![]).await;
+        assert_eq!(full.status, 200);
+        assert_eq!(full.body, data);
+    }
+    assert_eq!(e.blob_count(), 4);
 }

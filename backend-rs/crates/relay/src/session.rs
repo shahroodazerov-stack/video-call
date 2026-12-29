@@ -144,6 +144,8 @@ pub(crate) struct Session<'a> {
     relay: &'a Relay,
     p: Principal,
     seq: u32,
+    #[cfg(all(feature = "software-observer", target_os = "linux"))]
+    observation: u32,
     seen: Seen,
     /// The initial mailbox drain is still running.
     draining: bool,
@@ -151,9 +153,96 @@ pub(crate) struct Session<'a> {
     budget: Bucket,
     /// When this session last heard from the device.
     heard: Instant,
+    slow_path: bool,
     /// When the oldest stored delivery since then was written; `None` while there is nothing to confirm (or the device
     /// was already woken about it).
     unconfirmed: Option<Instant>,
+    /// A stored delivery stalled, or passed the wake deadline without inbound activity.
+    quiet_presence: Option<Instant>,
+}
+
+// An inbound frame can already be in flight at the wake deadline. On a slow
+// relay session, avoid reopening optional traffic on the first such frame. A new
+// unanswered delivery restarts the interval, unrelated inbound data never does.
+fn delayed_delivery(slow_path: bool, outstanding: Option<Instant>, now: Instant) -> bool {
+    slow_path
+        && outstanding.is_some_and(|sent| now.saturating_duration_since(sent) >= std::time::Duration::from_secs(2))
+}
+
+fn still_quiet(wake: Instant, heard: Instant, now: Instant) -> bool {
+    heard <= wake || now.saturating_duration_since(wake) < std::time::Duration::from_secs(120)
+}
+
+/// Only live hints can expire in the queue. Let explicit withdrawals and activity stops through.
+fn optional_presence(d: &Delivery) -> bool {
+    use wire::presence_update::State;
+    if !d.message_id.is_zero() {
+        return false;
+    }
+    let Ok(msg) = wire::ServerFrame::decode(d.frame.clone()) else {
+        return false;
+    };
+    let Some(server_frame::Body::Presence(update)) = msg.body else {
+        return false;
+    };
+    matches!(update.state(), State::Online | State::Typing | State::RecordingVoice)
+}
+
+/// Nonblocking local diagnostics on disposable runners. Never send a frame or peer address.
+#[cfg(all(feature = "software-observer", target_os = "linux"))]
+fn observe_session(stage: &[u8]) {
+    if let Some(path) = std::env::var_os("S320_OBSERVER")
+        && let Ok(socket) = std::os::unix::net::UnixDatagram::unbound()
+        && socket.set_nonblocking(true).is_ok()
+    {
+        let _ = socket.send_to(stage, path);
+    }
+}
+
+#[cfg(not(all(feature = "software-observer", target_os = "linux")))]
+fn observe_session(_: &[u8]) {}
+
+// Session ordinals are local to one disposable gateway process. Record the
+// protobuf size, never the body, address, device identity or message id.
+#[cfg(all(feature = "software-observer", target_os = "linux"))]
+fn next_observation() -> u32 {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    static NEXT: AtomicU32 = AtomicU32::new(1);
+    NEXT.fetch_add(1, Ordering::Relaxed)
+}
+
+#[cfg(all(feature = "software-observer", target_os = "linux"))]
+fn observe_client(session: u32, frame: &wire::ClientFrame, size: usize) {
+    use client_frame::Body;
+    let kind = match &frame.body {
+        Some(Body::Send(_)) => 'M',
+        Some(Body::Ack(a)) if a.kind == ACK_SERVER_DELIVERY => 'D',
+        Some(Body::Ack(_)) => 'A',
+        Some(Body::Ping(_)) => 'P',
+        Some(Body::Sync(_)) => 'S',
+        Some(Body::Presence(_)) => 'H',
+        _ => 'X',
+    };
+    observe_session(format!("<{session}/{kind}/{size}").as_bytes());
+}
+
+#[cfg(all(feature = "software-observer", target_os = "linux"))]
+fn observe_server(session: u32, buf: &[u8]) {
+    use server_frame::Body;
+    let Ok(frame) = wire::ServerFrame::decode(buf) else {
+        return;
+    };
+    let kind = match frame.body {
+        Some(Body::Deliver(_)) => 'M',
+        Some(Body::Receipt(_)) => 'R',
+        Some(Body::Ack(_)) => 'A',
+        Some(Body::Pong(_)) => 'P',
+        Some(Body::Sync(_)) => 'S',
+        Some(Body::Presence(_)) => 'H',
+        None => 'E',
+        _ => 'X',
+    };
+    observe_session(format!(">{session}/{kind}/{}", buf.len()).as_bytes());
 }
 
 /// Initial catch-up progress.
@@ -183,13 +272,18 @@ pub(crate) async fn run(relay: &Relay, p: Principal, mut live: Subscription, mut
         relay,
         p,
         seq: 0,
+        #[cfg(all(feature = "software-observer", target_os = "linux"))]
+        observation: next_observation(),
         seen: Seen::default(),
         draining: true,
         scratch: Vec::new(),
         budget,
         heard: Instant::now(),
+        slow_path: live.slow_path && relay.liveness.get().is_none(),
         unconfirmed: None,
+        quiet_presence: None,
     };
+    let mut first_frame = true;
     let mut catchup = Some(Catchup { after: 0, sent: 0 });
     let end = loop {
         if *stop.borrow() {
@@ -214,7 +308,15 @@ pub(crate) async fn run(relay: &Relay, p: Principal, mut live: Subscription, mut
         };
         if matches!(ev, Event::In(_)) {
             s.heard = Instant::now();
+            // The first reply can be followed immediately by new live hints.
+            // Preserve room for the actual read and delivery receipts.
+            if delayed_delivery(s.slow_path, s.unconfirmed, s.heard) {
+                s.quiet_presence = Some(s.heard);
+            }
             s.unconfirmed = None;
+            if !s.slow_path {
+                s.quiet_presence = None;
+            }
         }
         // Handlers are boxed: this future lives as long as the connection, and inlined it would reserve room for the
         // deepest handler (a send through the store) in every idle session.
@@ -223,9 +325,17 @@ pub(crate) async fn run(relay: &Relay, p: Principal, mut live: Subscription, mut
             Event::Stop => Err(Box::pin(s.restarting(&mut conn)).await),
             Event::Live(None) => Err(End::Transport(None, false)),
             Event::Silent => s.silent(),
-            Event::In(Inbound::Frame(raw)) => Box::pin(s.on_frame(&mut conn, &raw)).await.map_err(End::from),
+            Event::In(Inbound::Frame(raw)) => {
+                let result = Box::pin(s.on_frame(&mut conn, &raw)).await.map_err(End::from);
+                if first_frame && result.is_ok() && !live.revoked() {
+                    first_frame = false;
+                    live.retire_older();
+                }
+                result
+            }
             Event::In(Inbound::Ping(p)) => Box::pin(s.pong(&mut conn, &p)).await.map_err(End::from),
             Event::In(Inbound::End(reply)) => {
+                observe_session(b"relay_read_end");
                 let peer = reply.as_ref().is_some_and(|(_, r)| r.is_empty());
                 Err(End::Transport(reply, peer))
             }
@@ -249,6 +359,7 @@ pub(crate) async fn run(relay: &Relay, p: Principal, mut live: Subscription, mut
             break end;
         }
     };
+    observe_session(b"relay_end");
     drop(live);
     if matches!(end, End::Transport(..)) && !*stop.borrow() {
         relay.wake_if_pending(p);
@@ -277,8 +388,13 @@ impl Session<'_> {
         }
         buf.push(0x08);
         pb::put_varint(buf, u64::from(self.seq));
+        #[cfg(all(feature = "software-observer", target_os = "linux"))]
+        observe_server(self.observation, buf);
         let limit = self.relay.liveness().write;
         let r = tokio::time::timeout(limit, conn.write(self.relay.codec, buf)).await.unwrap_or(Err(Closed));
+        if r.is_err() {
+            observe_session(b"relay_write_error");
+        }
         if self.scratch.capacity() > 64 << 10 {
             self.scratch = Vec::new();
         }
@@ -307,7 +423,7 @@ impl Session<'_> {
     /// When silence from the device next means something.
     fn deadline(&self) -> Instant {
         let l = self.relay.liveness();
-        let idle = self.heard + l.idle;
+        let idle = self.heard + relay_idle(l.idle, self.slow_path);
         self.unconfirmed.map_or(idle, |t| idle.min(t + l.ack_wait))
     }
 
@@ -315,9 +431,12 @@ impl Session<'_> {
     /// unanswered, so the device is woken by push too and the session stays (a slow link may still get there).
     fn silent(&mut self) -> Result<(), End> {
         self.unconfirmed = None;
-        if self.heard.elapsed() >= self.relay.liveness().idle {
+        if self.heard.elapsed() >= relay_idle(self.relay.liveness().idle, self.slow_path) {
+            observe_session(b"relay_idle");
             return Err(End::Transport(None, false));
         }
+        observe_session(b"relay_wake");
+        self.quiet_presence = Some(Instant::now());
         self.relay.wake(self.p.user_id, &[self.p.device_id]);
         Ok(())
     }
@@ -326,6 +445,13 @@ impl Session<'_> {
     async fn deliver(&mut self, conn: &mut Conn, d: Delivery) -> Result<(), End> {
         if d.message_id == REVOKE_MARKER && d.frame.is_empty() {
             return Err(self.revoked(conn).await);
+        }
+        let now = Instant::now();
+        if (delayed_delivery(self.slow_path, self.unconfirmed, now)
+            || self.quiet_presence.is_some_and(|wake| still_quiet(wake, self.heard, now)))
+            && optional_presence(&d)
+        {
+            return Ok(());
         }
         if !self.seen.mark(&d.message_id, self.relay.clock.now_ms()) {
             return Ok(());
@@ -369,6 +495,8 @@ impl Session<'_> {
         let Ok(cf) = wire::ClientFrame::decode(payload.clone()) else {
             return self.write_raw(conn, &error_frame(Code::BadFrame, "malformed ClientFrame", 0), None).await;
         };
+        #[cfg(all(feature = "software-observer", target_os = "linux"))]
+        observe_client(self.observation, &cf, payload.len());
         let seq = cf.seq;
         // Frames that make the gateway store, fan out or hand out something are charged to the device's budget:
         // sends, peer receipts (stored in the sender's and this account's mailboxes), presence (a live fan-out),
@@ -497,6 +625,12 @@ impl Session<'_> {
         else {
             return Ok(vec![mailbox_full_frame(seq)]);
         };
+        #[cfg(all(feature = "software-observer", target_os = "linux"))]
+        if !msg_id.is_zero() && queued > 0 {
+            // Disposable software trials only. A local observer timestamps committed direct
+            // envelopes independently of the sender and recipient. Never wait for a reader.
+            observe_session(msg_id.to_string().as_bytes());
+        }
         let registered = match m.recipient_device {
             0 => 0,
             _ => self.relay.devices_of(recipient, 0, Some(self.p))?.len() as u32,
@@ -516,7 +650,9 @@ impl Session<'_> {
         if a.kind == ACK_SERVER_DELIVERY {
             let ids: Vec<Ulid> = a.message_ids.as_chunks::<16>().0.iter().map(|b| Ulid(*b)).collect();
             self.relay.store.ack(self.p.user_id, self.p.device_id, &ids).await?;
-            return Ok(vec![Vec::new()]);
+            // A sequence-zero post has no reply waiter. Keep sequenced confirmations
+            // and every store error on the original response path.
+            return Ok(if seq == 0 { Vec::new() } else { vec![Vec::new()] });
         }
         if a.sender_user.len() != 16 {
             return Ok(vec![error_frame(Code::BadFrame, "receipt needs sender_user", seq)]);
@@ -940,9 +1076,69 @@ fn deliver_frame(
     Bytes::from(out)
 }
 
+// Only the dedicated listener can set this flag, after relay authentication.
+// Allow 110 s before the client's single ping plus up to 330 s of waiting and
+// 10 s scheduling slack. Do not override an operator's custom idle interval.
+fn relay_idle(base: std::time::Duration, probes: bool) -> std::time::Duration {
+    if probes && base == crate::Liveness::default().idle { std::time::Duration::from_secs(450) } else { base }
+}
+
+#[test]
+fn dedicated_idle_window_respects_explicit_bounds() {
+    use std::time::Duration;
+    let base = crate::Liveness::default().idle;
+    assert_eq!(relay_idle(base, false), base);
+    assert_eq!(relay_idle(base, true), Duration::from_secs(450));
+    assert_eq!(relay_idle(Duration::from_secs(15), true), Duration::from_secs(15));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_slow_sessions_with_an_unanswered_delivery_suppress_early_hints() {
+        use std::time::Duration;
+        let sent = Instant::now();
+        let now = sent + Duration::from_secs(2);
+        assert!(!delayed_delivery(false, Some(sent), now));
+        assert!(!delayed_delivery(true, None, now));
+        assert!(!delayed_delivery(true, Some(sent), sent + Duration::from_millis(1999)));
+        assert!(delayed_delivery(true, Some(sent), now));
+    }
+
+    #[test]
+    fn live_hints_resume_after_recovery_and_a_bounded_quiet_period() {
+        use std::time::Duration;
+        let wake = Instant::now();
+        let heard = wake + Duration::from_secs(1);
+        let later = wake + Duration::from_secs(120);
+        assert!(still_quiet(wake, heard, heard));
+        assert!(still_quiet(wake, wake, later));
+        assert!(!still_quiet(wake, heard, later));
+        assert!(!still_quiet(wake, later, later));
+    }
+
+    #[test]
+    fn quiet_mode_preserves_durable_frames_activity_stops_and_control() {
+        use wire::presence_update::State;
+        let live = |state: State| {
+            let update = wire::PresenceUpdate { state: state as i32, ..Default::default() };
+            let frame = Bytes::from(frame(server_frame::Body::Presence(update)));
+            Delivery { message_id: Ulid([0; 16]), frame }
+        };
+        for state in [State::Typing, State::Online, State::RecordingVoice] {
+            let mut d = live(state);
+            assert!(optional_presence(&d));
+            d.message_id = Ulid([1; 16]);
+            assert!(!optional_presence(&d));
+        }
+        for state in [State::Offline, State::Paused, State::InCall] {
+            assert!(!optional_presence(&live(state)));
+        }
+        let control = Bytes::from(frame(server_frame::Body::Pong(wire::Pong::default())));
+        assert!(!optional_presence(&Delivery { message_id: Ulid([0; 16]), frame: control }));
+    }
 
     #[test]
     fn dedupe_window_is_fifo_4096() {

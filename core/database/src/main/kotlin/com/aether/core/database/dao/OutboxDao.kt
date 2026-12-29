@@ -35,13 +35,62 @@ abstract class OutboxDao {
     @Query(
         """
         SELECT * FROM outbox WHERE state IN (1, 4) AND next_attempt_at <= :now
-        ORDER BY priority ASC, id ASC LIMIT :limit
+        ORDER BY priority ASC,
+            CASE WHEN (attempts = 0 OR (attempts = 1 AND
+                (last_error_code IS NULL OR last_error_code IN ('IO', 'TIMEOUT')))
+                OR (attempts = 2 AND last_error_code = 'IO'))
+                AND idempotency_key = (SELECT value FROM db_meta WHERE `key` = 'outbox.urgent'
+                    AND updated_at BETWEEN :now - 3599999 AND :now)
+            THEN 0 ELSE 1 END, id ASC LIMIT :limit
         """,
     )
     abstract suspend fun ready(now: Instant, limit: Int): List<OutboxEntity>
 
+    /** Include claimed work during cold start, before the path has any fresh rate samples. */
+    @Query(
+        """
+        SELECT EXISTS (
+            SELECT 1 FROM outbox WHERE kind = :kind
+            AND (state = 2 OR (state IN (1, 4) AND next_attempt_at <= :now))
+            AND (created_at <= :through OR idempotency_key = (
+                SELECT value FROM db_meta WHERE `key` = 'outbox.urgent' AND updated_at BETWEEN :now - 3599999 AND :now
+            ))
+        )
+        """,
+    )
+    abstract suspend fun precedesUpload(kind: OutboxKind, through: Instant, now: Instant): Boolean
+
+    @Query(
+        """
+        SELECT * FROM outbox WHERE state IN (1, 4) AND next_attempt_at <= :now
+        AND kind = :kind ORDER BY priority ASC, id ASC LIMIT :limit
+        """,
+    )
+    abstract suspend fun dueOfKind(now: Instant, kind: OutboxKind, limit: Int): List<OutboxEntity>
+
+    /** A full page of older texts must not hide a due receipt from the independent sender. */
+    @Query(
+        """
+        SELECT * FROM outbox WHERE state IN (1, 4) AND next_attempt_at <= :now
+        AND kind IN (:kinds) ORDER BY priority ASC, id ASC LIMIT 1
+        """,
+    )
+    abstract suspend fun firstDueOfKinds(now: Instant, kinds: List<OutboxKind>): OutboxEntity?
+
+    /**
+     * One hour from enqueue for the first claim and one transport retry or crash reset.
+     * If the second attempt lost the connection, give it one more turn after backoff.
+     * A second timeout alone cannot renew preference on the same stalled stream.
+     * Older items stay queued in ordinary order. Never change the relay identity, due time or priority lane.
+     */
+    @Query("INSERT OR REPLACE INTO db_meta (`key`, value, updated_at) VALUES ('outbox.urgent', :operation, :at)")
+    abstract suspend fun preferCheckIn(operation: String, at: Instant)
+
     @Query("UPDATE outbox SET state = 2, attempts = attempts + 1, updated_at = :at WHERE id IN (:ids) AND state IN (1, 4)")
     protected abstract suspend fun markInFlight(ids: List<Ulid>, at: Instant): Int
+
+    @Query("SELECT value FROM db_meta WHERE `key` = 'outbox.urgent' AND updated_at BETWEEN :now - 3599999 AND :now")
+    abstract suspend fun preferredCheckIn(now: Instant): String?
 
     /** Atomically takes up to [limit] ready entries and marks them IN_FLIGHT. */
     @Transaction
@@ -51,6 +100,15 @@ abstract class OutboxDao {
         markInFlight(batch.map { it.id }, now)
         return batch.map { it.copy(state = OutboxState.IN_FLIGHT, attempts = it.attempts + 1, updatedAt = now) }
     }
+
+    /** Reserve the exact reviewed row. Concurrent cancellation, edits and changes of due time win. */
+    @Query(
+        """
+        UPDATE outbox SET state = 2, attempts = attempts + 1, updated_at = :now
+        WHERE id = :id AND payload = :payload AND state IN (1, 4) AND next_attempt_at <= :now
+        """,
+    )
+    abstract suspend fun reserveLocal(id: Ulid, payload: ImmutableBytes, now: Instant): Int
 
     /** Server acknowledged (idempotency key accepted): the entry is done. */
     @Query("DELETE FROM outbox WHERE id IN (:ids)")

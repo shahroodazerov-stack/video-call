@@ -420,7 +420,16 @@ class ConversationViewModel @Inject constructor(
     // endregion
     // region Composer
 
+    private var selectedCheckIn: String? = null
+
+    override fun draftCheckIn(text: String) {
+        if (composerText.value.isNotEmpty() || editing.value != null) return
+        onTextChange(text)
+        selectedCheckIn = text
+    }
+
     override fun onTextChange(text: String) {
+        selectedCheckIn = null
         composerText.value = text
         if (editing.value != null) return
         typingJob?.cancel()
@@ -544,9 +553,15 @@ class ConversationViewModel @Inject constructor(
         replyTo.value = null
         dismissedLink.value = null
         val mentions = mentionsIn(text)
+        val urgent = selectedCheckIn == text && reply == null && !silent && scheduleAt == null && !viewOnce && mentions.isEmpty()
+        selectedCheckIn = null
         pickedMentions.clear()
         viewModelScope.launch {
-            messages.send(chatId, OutgoingContent.Text(text, mentions, preview), options(reply, silent, scheduleAt, viewOnce))
+            if (urgent) {
+                messages.checkIn(chatId, text)
+            } else {
+                messages.send(chatId, OutgoingContent.Text(text, mentions, preview), options(reply, silent, scheduleAt, viewOnce))
+            }
             chats.saveDraft(chatId, "", null)
             effects.send(
                 if (scheduleAt != null) ConversationEffect.ShowMessage(R.string.chat_scheduled_toast) else ConversationEffect.MessageSent,

@@ -36,12 +36,15 @@ class PriorityFrameSchedulerTest {
 
         /** Replies to the next this-many receipt batches with `RATE_LIMITED`. */
         var refuseReceipts = 0
+        var replyDelay = 0L
+        val posted = mutableListOf<ClientFrame>()
 
         override suspend fun dispatch(frame: ClientFrame): ReplyHandle {
             written += now() to frame
             val refused = frame.hasAck() && refuseReceipts > 0
             if (refused) refuseReceipts--
             return ReplyHandle {
+                kotlinx.coroutines.delay(replyDelay)
                 serverFrame {
                     ackSeq += written.size
                     if (refused) error = serverError { code = ServerError.Code.RATE_LIMITED; retryAfterMs = 1_500 }
@@ -52,6 +55,7 @@ class PriorityFrameSchedulerTest {
         override suspend fun request(frame: ClientFrame): ServerFrame = dispatch(frame).await()
 
         override suspend fun post(frame: ClientFrame) {
+            posted += frame
             written += now() to frame
         }
     }
@@ -223,5 +227,62 @@ class PriorityFrameSchedulerTest {
         advanceTimeBy(1_100)
         assertTrue(scheduler.bulkAllowed.value)
         backgroundScope.coroutineContext.cancelChildren()
+    }
+
+    @Test
+    fun measuredScarcitySuppressesDiscretionaryPresenceEvenOnWifi() = runTest {
+        profile.value = NetworkProfile.UNLIMITED_WIFI
+        val sink = RecordingSink { currentTime }
+        var constrained = true
+        val scheduler = PriorityFrameScheduler(sink, profile, call, SchedulerClock(testScheduler), scarce = { constrained })
+        scheduler.start(backgroundScope)
+        val typing = presenceUpdate {
+            state = PresenceUpdate.State.TYPING
+            chatId = id(1)
+        }
+        assertFalse(scheduler.presence(typing))
+        runCurrent()
+        assertTrue(sink.written.isEmpty())
+        constrained = false
+        assertTrue(scheduler.presence(typing))
+    }
+
+    @Test
+    fun onlyCommittedMailboxCleanupUsesOneWayPostsOnScarceLinks() = runTest {
+        val sink = RecordingSink { currentTime }
+        var scarce = true
+        val scheduler = PriorityFrameScheduler(sink, profile, call, SchedulerClock(testScheduler), scarce = { scarce })
+        scheduler.start(backgroundScope)
+        scheduler.receipt(AckBatch.Kind.SERVER_DELIVERY, ByteString.EMPTY, ByteString.EMPTY, listOf(id(1)))
+        scheduler.receipt(AckBatch.Kind.DELIVERED, id(2), id(3), listOf(id(1)))
+        advanceTimeBy(6_000)
+        assertEquals(2, sink.written.size)
+        assertEquals(AckBatch.Kind.SERVER_DELIVERY, sink.posted.single().ack.kind)
+        assertEquals(id(1), sink.posted.single().ack.messageIds)
+        scarce = false
+        scheduler.receipt(AckBatch.Kind.SERVER_DELIVERY, ByteString.EMPTY, ByteString.EMPTY, listOf(id(4)))
+        advanceTimeBy(6_000)
+        assertEquals(3, sink.written.size)
+        assertEquals(1, sink.posted.size)
+    }
+
+    @Test
+    fun `scarce text permits one outstanding send and skips cancelled waiting work`() = runTest {
+        profile.value = NetworkProfile.SURVIVAL_2G
+        val sink = RecordingSink { currentTime }
+        sink.replyDelay = 5_000
+        val scheduler = PriorityFrameScheduler(sink, profile, call, SchedulerClock(testScheduler), scarce = { true })
+        scheduler.start(backgroundScope)
+        val first = async { scheduler.send(text(1)) }
+        val cancelled = async { scheduler.send(text(2)) }
+        val third = async { scheduler.send(text(3)) }
+        runCurrent()
+        assertEquals(listOf(text(1)), sink.written.map { it.second })
+        cancelled.cancel()
+        advanceTimeBy(5_000)
+        runCurrent()
+        assertEquals(listOf(text(1), text(3)), sink.written.map { it.second })
+        first.await()
+        third.await()
     }
 }

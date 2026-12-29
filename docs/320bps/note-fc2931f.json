@@ -1,0 +1,38 @@
+{
+  "layer": "emulator",
+  "run": 52262489379,
+  "artifact": "sha256:734da3c8ca956f17f4adf75fbc3f5ad80d6257c74e9156b86ffbfd84c225742e",
+  "profile": "S320",
+  "seed": 32001,
+  "receiver": "B",
+  "status": "failed",
+  "elapsed_ms": {
+    "received_metadata": 27379,
+    "force_stop": 27413,
+    "reopened_metadata": 31945,
+    "replay_failed": 99920
+  },
+  "ip": {
+    "up": {
+      "service_ns": 51730988920,
+      "bytes": {
+        "delivered": 1126,
+        "blackout": 1012,
+        "random": 483,
+        "cancelled": 1136
+      },
+      "packets": 45
+    },
+    "down": {
+      "service_ns": 70373111887,
+      "bytes": {
+        "delivered": 1869,
+        "blackout": 4066,
+        "overflow": 948,
+        "random": 88,
+        "cancelled": 44
+      },
+      "packets": 39
+    }
+  }
+}

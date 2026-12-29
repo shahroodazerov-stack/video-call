@@ -25,13 +25,44 @@ class AetherTransportSocket(
     private val clock: Clock,
     private val fallbackDelayMillis: Long = DEFAULT_FALLBACK_DELAY_MS,
     private val quicPenaltyMillis: Long = DEFAULT_QUIC_PENALTY_MS,
+    private val slowFallback: FrameConnector = fallback,
+    private val deferLargeHandshake: Boolean = false,
+    private val startupProbe: FrameConnector? = null,
+    private val startupStalled: suspend (Long) -> Boolean = { false },
 ) {
     private val lock = Any()
     private val primaryBrokenUntil = HashMap<Long, Long>()
 
-    suspend fun connect(bearerToken: String, networkId: Long = 0): FrameConnection = supervisorScope {
+    suspend fun connect(bearerToken: String, networkId: Long = 0, scarce: Boolean = false): FrameConnection = supervisorScope {
         val quic = primary
-        if (quic == null || primaryPenalized(networkId)) return@supervisorScope fallback.connect(bearerToken)
+        val tls = if (scarce) slowFallback else fallback
+        if (quic == null || primaryPenalized(networkId)) return@supervisorScope tls.connect(bearerToken)
+        // Never race two handshakes behind a gateway request that is already slow.
+        // Retry decisions still belong to the relay loop and authentication errors propagate.
+        if (!scarce && startupStalled(networkId)) return@supervisorScope slowFallback.connect(bearerToken)
+        // Avoid a competing Initial on paths where even a single handshake is expensive.
+        if (scarce) {
+            val began = clock.monotonicNanos()
+            try {
+                return@supervisorScope tls.connect(bearerToken)
+            } catch (error: TransportException) {
+                if (error is TransportUnauthorizedException) throw error
+                // A long failed handshake can leave TCP bytes queued on the path. Give
+                // the relay loop control of backoff before sending a new QUIC flight.
+                // A fast refusal still permits an immediate change of transport.
+                if (deferLargeHandshake && (clock.monotonicNanos() - began) / NANOS_PER_MILLI >= fallbackDelayMillis) {
+                    throw error
+                }
+                return@supervisorScope quic.connect(bearerToken)
+            }
+        }
+        if (startupProbe != null) {
+            try {
+                return@supervisorScope startupProbe.connect(bearerToken)
+            } catch (_: PreferQuic) {
+                // The TCP probe finished quickly, before any TLS or credential exchange.
+            }
+        }
         val first = async { quic.connect(bearerToken) }
         withTimeoutOrNull(fallbackDelayMillis) { first.join() }
         if (first.isCompleted) {
@@ -98,3 +129,5 @@ class AetherTransportSocket(
         private const val NANOS_PER_MILLI = 1_000_000L
     }
 }
+
+internal class PreferQuic : TransportException("fast TCP probe completed before authentication")

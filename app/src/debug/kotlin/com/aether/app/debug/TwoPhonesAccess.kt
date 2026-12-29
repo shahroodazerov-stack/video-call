@@ -7,6 +7,7 @@ import com.aether.core.database.dao.GroupDao
 import com.aether.core.database.dao.MessageDao
 import com.aether.core.media.transfer.download.ResumableMediaDownloader
 import com.aether.core.media.transfer.upload.MediaUploadScheduler
+import com.aether.core.network.relay.RelayClient
 import com.aether.core.sync.account.AccountManager
 import com.aether.core.sync.account.DeviceLinkManager
 import com.aether.core.sync.account.HttpAccountApi
@@ -31,6 +32,7 @@ import dagger.hilt.components.SingletonComponent
 @EntryPoint
 @InstallIn(SingletonComponent::class)
 interface TwoPhonesAccess {
+    fun relay(): RelayClient
     fun accounts(): AccountManager
 
     fun accountApi(): HttpAccountApi

@@ -4,9 +4,9 @@
 //! lost packet stalls only its own stream.
 //!
 //! Resource posture, matching the TCP listener:
-//! * no server keep-alive: the phone's adaptive heartbeat decides when its radio wakes; the idle timeout (the
+//! * by default no server keep-alive: the phone's adaptive heartbeat decides when its radio wakes; the idle timeout (the
 //!   lower of ours and Cronet's 300 s) reaps silent peers;
-//! * small flow-control windows (a relay stream carries kilobytes), few concurrent streams, datagrams off;
+//! * small flow-control windows (a relay stream carries kilobytes), few concurrent streams, datagrams off by default;
 //! * admission by a semaphore: past `max_connections`, new handshakes are refused instead of buffered.
 
 use crate::net::Handler;
@@ -29,6 +29,10 @@ const H3_EXCESSIVE_LOAD: u32 = 0x107;
 pub struct Limits {
     /// Concurrent QUIC connections admitted.
     pub max_connections: usize,
+    /// Dedicated intermittent-link listener only. Never use PING as evidence of application progress.
+    pub contact_probes: bool,
+    /// Whether this endpoint also advertises the coded record protocol.
+    pub records: bool,
     /// Idle timeout we advertise (the effective one is the lower of both peers').
     pub idle_timeout: Duration,
     /// Deadline for the handshake plus the first request's headers.
@@ -50,6 +54,8 @@ impl Default for Limits {
     fn default() -> Self {
         Limits {
             max_connections: 100_000,
+            contact_probes: false,
+            records: false,
             idle_timeout: Duration::from_secs(300),
             header_timeout: Duration::from_secs(30),
             // quinn pre-allocates state for every stream the peer may open, so this is memory per connection. A phone
@@ -70,16 +76,23 @@ pub fn bind(
     limits: &Limits,
 ) -> std::io::Result<quinn::Endpoint> {
     let mut transport = quinn::TransportConfig::default();
+    // Let QUIC schedule probes even when application datagrams are stalled
+    // behind its congestion window. Only enabled on the opt-in listener.
+    let fixed_probes = limits.contact_probes;
+    if limits.records {
+        transport.congestion_controller_factory(Arc::new(quinn::congestion::BbrConfig::default()));
+    }
     transport
         .max_idle_timeout(quinn::IdleTimeout::try_from(limits.idle_timeout).ok())
-        .keep_alive_interval(None)
+        .keep_alive_interval(fixed_probes.then_some(Duration::from_secs(4)))
         .max_concurrent_bidi_streams(limits.max_streams.into())
         // HTTP/3 needs the client's control and two QPACK streams; nothing else is accepted.
         .max_concurrent_uni_streams(4u32.into())
         .stream_receive_window(limits.stream_window.into())
         .receive_window(limits.conn_window.into())
         .send_window(u64::from(limits.conn_window))
-        .datagram_receive_buffer_size(None)
+        .datagram_receive_buffer_size(limits.contact_probes.then_some(aether_records::BUFFER))
+        .datagram_send_buffer_size(aether_records::BUFFER)
         // A connection keeps a transmit buffer sized for its largest GSO batch for life; relay traffic is small
         // frames, so one datagram per send keeps that buffer at one MTU.
         .enable_segmentation_offload(false);
@@ -138,25 +151,47 @@ async fn connection<H: Handler>(
     limits: &Limits,
     mut stop: watch::Receiver<bool>,
 ) {
+    crate::net::observe(b"quic_initial");
     let setup = async {
         let conn = incoming.await.ok()?;
+        crate::net::observe(b"quic_negotiated");
         let peer = conn.remote_address();
         let Some(slot) = limits.per_network.admit(peer.ip()) else {
             limits.gauge.refused_network();
             conn.close(quinn::VarInt::from_u32(H3_EXCESSIVE_LOAD), b"too many connections from this network");
             return None;
         };
+        if limits.contact_probes
+            && conn
+                .handshake_data()
+                .and_then(|h| h.downcast::<quinn::crypto::rustls::HandshakeData>().ok())
+                .and_then(|h| h.protocol)
+                .as_deref()
+                == Some(aether_records::ALPN)
+        {
+            return Some((None, peer, slot, conn));
+        }
         let h3 = h3::server::builder()
             .max_field_section_size(16 << 10)
             .send_grease(false)
-            .build::<_, Bytes>(h3_quinn::Connection::new(conn))
+            .build::<_, Bytes>(h3_quinn::Connection::new(conn.clone()))
             .await
             .ok()?;
-        Some((h3, peer, slot))
+        Some((Some(h3), peer, slot, conn))
     };
     // Transient futures are boxed so they do not inflate the task, which lives as long as the connection: an idle
     // phone then costs the connection state, not the largest future it ever awaited.
-    let Ok(Some((mut h3, peer, _slot))) = Box::pin(tokio::time::timeout(limits.header_timeout, setup)).await else {
+    let Ok(Some((h3, peer, _slot, conn))) = Box::pin(tokio::time::timeout(limits.header_timeout, setup)).await else {
+        crate::net::observe(b"quic_setup_failed");
+        return;
+    };
+    let Some(mut h3) = h3 else {
+        if !*stop.borrow() {
+            tokio::select! {
+            _=crate::direct::records(&conn,&*handler,peer,limits.header_timeout)=>{},
+            _=stop.changed()=>{},
+            }
+        }
         return;
     };
     let mut stopping = *stop.borrow();
@@ -164,10 +199,25 @@ async fn connection<H: Handler>(
         let _ = Box::pin(h3.shutdown(0)).await;
     }
     // A peer that opens no request is closed, however diligently it keeps the connection alive.
+    // A reachable idle peer can ACK QUIC probes indefinitely. Bound the time without
+    // inbound stream traffic separately. Header deadlines and admission still apply.
+    let mut streams = conn.stats().frame_rx.stream;
+    let idle = tokio::time::sleep(limits.idle_timeout);
+    tokio::pin!(idle);
     let mut requested = false;
     loop {
         let resolver = tokio::select! {
             () = tokio::time::sleep(limits.header_timeout), if !requested => return,
+            () = &mut idle, if limits.contact_probes => {
+                let current = conn.stats().frame_rx.stream;
+                if current == streams {
+                    conn.close(0u32.into(), b"idle stream");
+                    return;
+                }
+                streams = current;
+                idle.as_mut().reset(tokio::time::Instant::now() + limits.idle_timeout);
+                continue;
+            }
             r = Box::pin(h3.accept()) => match r {
                 Ok(Some(r)) => r,
                 // Closed by the peer, idle timeout, GOAWAY completed, or a protocol error.
@@ -182,17 +232,56 @@ async fn connection<H: Handler>(
         requested = true;
         let handler = handler.clone();
         let header_timeout = limits.header_timeout;
+        let transport = conn.clone();
+        let contact_probes = limits.contact_probes;
+        let window = u64::from(limits.conn_window);
         tokio::spawn(async move {
             let resolve = Box::pin(tokio::time::timeout(header_timeout, resolver.resolve_request()));
             let Ok(Ok((req, stream))) = resolve.await else { return };
-            respond(&*handler, req, stream, peer).await;
+            #[cfg(all(feature = "software-observer", target_os = "linux"))]
+            crate::net::observe(match req.uri().path() {
+                "/v1/relay/stream" => b"h3_stream",
+                _ => b"h3_other",
+            });
+            let mut req = req;
+            let mut path = None;
+            if req.uri().path() == "/v1/relay/stream"
+                && req.headers().get("aether-relay-mode").is_some_and(|v| v == "dedicated-v1")
+            {
+                if contact_probes && req.method() == http::Method::POST {
+                    path = Some((transport.clone(), window));
+                }
+                req.extensions_mut().insert(aether_core::http::DedicatedRelay {
+                    contact_probes,
+                    id: transport.stable_id(),
+                    retire: Arc::new(move || transport.close(0u32.into(), b"replaced relay")),
+                });
+            }
+            respond(&*handler, req, stream, peer, path).await;
         });
     }
 }
 
+fn relay_window(normal: u64, rtt: Duration) -> u64 {
+    if rtt >= Duration::from_secs(1) { normal.min(850) } else { normal }
+}
+
+#[test]
+fn long_path_limits_do_not_increase_operator_caps() {
+    assert_eq!(relay_window(512, Duration::from_secs(3)), 512);
+    assert_eq!(relay_window(1 << 20, Duration::from_secs(3)), 850);
+    assert_eq!(relay_window(1 << 20, Duration::from_millis(90)), 1 << 20);
+}
+
 type Stream = RequestStream<h3_quinn::BidiStream<Bytes>, Bytes>;
 
-async fn respond<H: Handler>(handler: &H, req: http::Request<()>, stream: Stream, peer: SocketAddr) {
+async fn respond<H: Handler>(
+    handler: &H,
+    req: http::Request<()>,
+    stream: Stream,
+    peer: SocketAddr,
+    path: Option<(quinn::Connection, u64)>,
+) {
     let (mut send, recv) = stream.split();
     let mut req = req.map(|()| boxed(RecvBody { recv: Some(recv) }));
     req.extensions_mut().insert(RemoteAddr(peer));
@@ -208,7 +297,14 @@ async fn respond<H: Handler>(handler: &H, req: http::Request<()>, stream: Stream
         let sent = match frame {
             Ok(f) => match f.into_data() {
                 Ok(data) if data.is_empty() => Ok(()),
-                Ok(data) => send.send_data(data).await,
+                Ok(data) => {
+                    // Keep successive relay frames from merging into long retransmission trains.
+                    // This changes local write credit only, never the peer's flow-control limits.
+                    if let Some((conn, normal)) = &path {
+                        conn.set_send_window(relay_window(*normal, conn.rtt()));
+                    }
+                    send.send_data(data).await
+                }
                 Err(f) => match f.into_trailers() {
                     Ok(trailers) => send.send_trailers(trailers).await,
                     Err(_) => Ok(()),
@@ -313,10 +409,34 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn pings_alone_cannot_keep_idle_streams_open() {
+        let id = crate::tls::Identity::load(None, None, &[]).unwrap();
+        let limits = Limits { contact_probes: true, idle_timeout: Duration::from_secs(9), ..Limits::default() };
+        let endpoint =
+            bind("127.0.0.1:0".parse().unwrap(), crate::tls::quic_config(&id, false).unwrap(), &limits).unwrap();
+        let addr = endpoint.local_addr().unwrap();
+        let (_stop, rx) = watch::channel(false);
+        let server = tokio::spawn(serve(endpoint, Arc::new(Echo), limits, rx, Duration::from_secs(2)));
+        let conn = client(&id, addr).await;
+        let (mut driver, mut send) = ::h3::client::new(h3_quinn::Connection::new(conn.clone())).await.unwrap();
+        let drive = tokio::spawn(async move { std::future::poll_fn(|cx| driver.poll_close(cx)).await });
+        let mut s = send.send_request(http::Request::post("https://localhost/echo").body(()).unwrap()).await.unwrap();
+        s.send_data(Bytes::from_static(b"active")).await.unwrap();
+        assert_eq!(s.recv_response().await.unwrap().status(), 200);
+        assert!(s.recv_data().await.unwrap().is_some());
+        let err = tokio::time::timeout(Duration::from_secs(25), conn.closed()).await.unwrap();
+        assert!(matches!(err, quinn::ConnectionError::ApplicationClosed(ref e) if e.reason == b"idle stream"[..]));
+        assert!(conn.stats().frame_rx.ping > 0);
+        drive.abort();
+        server.abort();
+    }
+
+    #[tokio::test]
     async fn requests_and_full_duplex_streams_over_http3() {
         let id = crate::tls::Identity::load(None, None, &[]).unwrap();
         let limits = Limits::default();
-        let endpoint = bind("127.0.0.1:0".parse().unwrap(), crate::tls::quic_config(&id).unwrap(), &limits).unwrap();
+        let endpoint =
+            bind("127.0.0.1:0".parse().unwrap(), crate::tls::quic_config(&id, false).unwrap(), &limits).unwrap();
         let addr = endpoint.local_addr().unwrap();
         let (stop_tx, stop_rx) = watch::channel(false);
         let server = tokio::spawn(serve(endpoint, Arc::new(Echo), limits, stop_rx, Duration::from_secs(2)));

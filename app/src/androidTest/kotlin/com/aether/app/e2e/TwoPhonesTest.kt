@@ -3,11 +3,13 @@ package com.aether.app.e2e
 import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Base64
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -25,6 +27,7 @@ import com.aether.core.database.model.CallOutcome
 import com.aether.core.database.model.ChatType
 import com.aether.core.database.model.MessageStatus
 import com.aether.core.network.http.ApiException
+import com.aether.core.network.transport.NativeRelaySetup
 import com.aether.core.sync.chat.OutgoingContent
 import com.aether.core.sync.chat.PreparedAttachment
 import com.aether.core.sync.discovery.AddContactResult
@@ -51,6 +54,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import livekit.org.webrtc.RTCStatsReport
@@ -123,6 +127,7 @@ class TwoPhonesTest {
         register()
         app.accountApi().claimUsername(nameOf(role))
         val chat = meetPeer()
+        if (args.getString("s320Setup") == "1") marker("chat", chat.toString())
         if (isAnna) {
             val hello = send(chat, "hello from anna")
             awaitStatus(hello, MessageStatus.READ)
@@ -131,6 +136,429 @@ class TwoPhonesTest {
             readFromPeer("hello from anna")
             awaitStatus(send(chat, "hello from ben"), MessageStatus.READ)
         }
+    }
+
+    /** Database and receipt probe. The controller supplies only this device's outgoing text. */
+    @Test
+    fun softwareLink() {
+        val count = checkNotNull(args.getString("s320Count")).toInt()
+        require(count == 2 || count == 32)
+        val cold = args.getString("s320Cold") == "1"
+        val chat = Ulid.parse(markerFile("chat").readText())
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val open = Intent(context, MainActivity::class.java)
+            .setAction(MainActivity.ACTION_OPEN_CHAT)
+            .putExtra(MainActivity.EXTRA_CHAT_ID, chat.toString())
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        check(MainActivity.destinationOf(open) != null)
+        ActivityScenario.launch<MainActivity>(open).use {
+            runBlocking {
+                withTimeout((count * 700L + 1_200L) * 1_000) {
+                    load()
+                    val peer = checkNotNull(app.chatDao().get(chat)?.peerUserId)
+                    val messages = app.messageDao().observeLatest(chat, LATEST)
+                    surface { it.isEditable }
+                    if (!cold) {
+                        // Keep waiting for setup traffic outside the measured interval.
+                        val authenticated = app.relay().session.filterNotNull().first { it.isOpen }
+                        // A separate instrumentation invocation restarts the process and loses the
+                        // in-memory sender certificate. Provision it through an ordinary round trip.
+                        val began = SystemClock.elapsedRealtime()
+                        // Complete a real two-way exchange before either endpoint declares
+                        // itself ready. Do not race the two process restarts or synthesize reads.
+                        suspend fun seeSetup(who: String) {
+                            val text = "setup-$who-$run"
+                            val received = awaitText(chat, text)
+                            assertEquals(peer, received.senderUserId)
+                            surface { it.text?.toString() == text && it.isVisibleToUser }
+                        }
+                        if (!isAnna) seeSetup("anna")
+                        val setup = send(chat, "setup-$role-$run")
+                        awaitStatus(setup, MessageStatus.READ)
+                        if (isAnna) seeSetup("ben")
+                        app.outbox().pendingCount.first { it == 0 }
+                        delay(10_000)
+                        val current = checkNotNull(app.relay().session.value)
+                        check(current.isOpen)
+                        marker("protocol", current.connection.negotiatedProtocol)
+                        marker("initial", authenticated.connection.negotiatedProtocol)
+                        marker("native", "${NativeRelaySetup.stage}/${NativeRelaySetup.result}")
+                        marker("warmup", (SystemClock.elapsedRealtime() - began).toString())
+                        check(authenticated.isOpen && app.relay().session.value === authenticated)
+                    }
+                    val seen = messages.first().map { it.message.id }.toMutableSet()
+                    val origin = SystemClock.elapsedRealtime()
+                    val queueMonitor = launch {
+                        app.outbox().pendingCount.collect { depth ->
+                            val elapsed = SystemClock.elapsedRealtime() - origin
+                            val events = markerFile("depth")
+                            if (events.length() < 16_384) events.appendText("$elapsed $depth\n")
+                        }
+                    }
+                    val monitor = launch {
+                        app.relay().state.collect { state ->
+                            val elapsed = SystemClock.elapsedRealtime() - origin
+                            val events = markerFile("connections")
+                            val previous = app.relay().previousCloseCategory
+                            if (events.length() < 16_384) events.appendText("$elapsed ${state.javaClass.simpleName} $previous\n")
+                        }
+                    }
+                    marker("ready", "1")
+                    repeat(count) { i ->
+                        if (isAnna == (i % 2 == 0)) {
+                            val input = markerFile("draft$i")
+                            while (!input.exists()) delay(100)
+                            val command = input.readText().trim()
+                            val words = String(Base64.decode(command.substringAfter(' '), Base64.DEFAULT), Charsets.UTF_8)
+                            if (command.startsWith("review ")) {
+                                val local = markerFile("localDraft")
+                                val raw = local.readText()
+                                check(raw.isNotBlank() && raw != words)
+                                typeDraft(raw)
+                                check(local.delete())
+                                marker("corrected$i", "1")
+                            }
+                            val text = if (command.startsWith("checkin ")) selectPhrase(words) else typeDraft(words)
+                            marker("prepared$i", Base64.encodeToString(text.toByteArray(), Base64.NO_WRAP))
+                            while (!markerFile("send$i").exists()) delay(50)
+                            val start = SystemClock.elapsedRealtime()
+                            sendDraft()
+                            marker("clicked$i", "1")
+                            val id = messages.first { rows ->
+                                rows.any { it.message.isOutgoing && it.message.body == text && it.message.id !in seen }
+                            }.map { it.message }.single { it.isOutgoing && it.body == text && it.id !in seen }.id
+                            seen.add(id)
+                            marker("stored$i", fingerprint(id.toString()))
+                            launch {
+                                within("recipient receipt", if (cold) 1_500_000L else 900_000L) {
+                                    app.messageDao().observe(id).filterNotNull().first {
+                                        marker("status$i", it.message.status.code.toString())
+                                        it.message.status == MessageStatus.DELIVERED || it.message.status == MessageStatus.READ
+                                    }
+                                }
+                                marker("ack$i", (SystemClock.elapsedRealtime() - start).toString())
+                            }
+                        } else {
+                            val items = messages.first { rows ->
+                                rows.any { it.message.senderUserId == peer && it.message.id !in seen }
+                            }
+                            val received = items.map { it.message }.single { it.senderUserId == peer && it.id !in seen }
+                            seen.add(received.id)
+                            val bytes = checkNotNull(received.body).toByteArray(Charsets.UTF_8)
+                            val digest = java.security.MessageDigest.getInstance("SHA-256").digest(bytes)
+                            marker("peerid$i", fingerprint(received.id.toString()))
+                            marker("commit$i", digest.joinToString("") { "%02x".format(it) })
+                            val visible = surface { it.text?.toString() == received.body && it.isVisibleToUser }
+                            marker("shown$i", fingerprint(checkNotNull(visible.text).toString()))
+                        }
+                    }
+                    while (!markerFile("finish").exists()) delay(100)
+                    queueMonitor.cancel()
+                    monitor.cancel()
+                }
+            }
+        }
+    }
+
+    private fun fingerprint(value: String): String = java.security.MessageDigest.getInstance("SHA-256")
+        .digest(value.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+
+    private suspend fun selectPhrase(words: String): String {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val attach = context.getString(com.aether.feature.chat.R.string.chat_attach)
+        val catalog = context.getString(com.aether.feature.chat.R.string.check_in)
+        val open = surface("attachment control") { it.isVisibleToUser && it.contentDescription?.toString() == attach }
+        clickLabel(open)
+        val choose = surface("check-in menu") { it.isVisibleToUser && it.text?.toString() == catalog }
+        clickLabel(choose)
+        val review = context.getString(com.aether.feature.chat.R.string.check_review)
+        surface("check-in sheet") { it.text?.toString() == review }
+        var nextScroll = SystemClock.elapsedRealtime() + 500
+        val visible = surface("check-in phrase") { node ->
+            if (
+                node.isScrollable && node.isVisibleToUser && node.contentDescription?.toString() == catalog &&
+                SystemClock.elapsedRealtime() >= nextScroll
+            ) {
+                node.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
+                nextScroll = SystemClock.elapsedRealtime() + 800
+            }
+            node.isVisibleToUser && node.text?.toString() == words
+        }
+        clickLabel(visible)
+        val preview = surface("exact check-in preview") {
+            it.isVisibleToUser && it.text?.toString()?.startsWith("$words (") == true
+        }
+        val approved = checkNotNull(preview.text).toString()
+        val useDraft = context.getString(com.aether.feature.chat.R.string.check_draft)
+        clickLabel(surface("confirm check-in draft") { it.isVisibleToUser && it.text?.toString() == useDraft })
+        val draft = surface("check-in review draft") {
+            it.isEditable && it.isVisibleToUser && it.text?.toString() == approved
+        }
+        return checkNotNull(draft.text).toString()
+    }
+
+    // Compose can expose a button label as a separate, non-clickable child.
+    private fun clickLabel(label: AccessibilityNodeInfo) {
+        val button = generateSequence(label) { it.parent }.take(5).first { it.isClickable && it.isVisibleToUser }
+        check(button.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+    }
+
+    private suspend fun typeDraft(text: String): String {
+        val input = surface { it.isEditable && it.isVisibleToUser }
+        val parameters = Bundle().apply {
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
+        }
+        check(input.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, parameters))
+        surface { it.isEditable && it.isVisibleToUser && it.text?.toString() == text }
+        return text
+    }
+
+    private suspend fun sendDraft() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val label = context.getString(com.aether.feature.chat.R.string.chat_send)
+        val send = surface { it.isClickable && it.isVisibleToUser && it.contentDescription?.toString() == label }
+        check(send.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+    }
+
+    private suspend fun surface(
+        description: String = "conversation accessibility surface",
+        predicate: (AccessibilityNodeInfo) -> Boolean,
+    ): AccessibilityNodeInfo = within(description) {
+        val ui = InstrumentationRegistry.getInstrumentation().uiAutomation
+        var match: AccessibilityNodeInfo? = null
+        var window: String? = null
+        while (match == null) {
+            val nodes = ArrayDeque<AccessibilityNodeInfo>()
+            ui.rootInActiveWindow?.let { root ->
+                val owner = root.packageName?.toString()
+                if (owner != window) {
+                    window = owner
+                    marker("window", owner ?: "unknown")
+                }
+                nodes.add(root)
+            }
+            while (nodes.isNotEmpty()) {
+                val node = nodes.removeFirst()
+                if (predicate(node)) {
+                    match = node
+                    break
+                }
+                repeat(node.childCount) { index -> node.getChild(index)?.let { nodes.add(it) } }
+            }
+            if (match == null) {
+                // Re-fetch the real hierarchy after paging invalidations. Still require
+                // exact visible text from the active window before reporting display.
+                if (Build.VERSION.SDK_INT >= 34) ui.clearCache()
+                delay(100)
+            }
+        }
+        checkNotNull(match)
+    }
+
+    /** Synthetic debug-only voice fixture. Neither bytes nor digest are supplied to the receiver. */
+    @Test
+    fun softwareNote() {
+        val codec = com.aether.core.media.voice.LowRateVoice
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        ActivityScenario.launch(MainActivity::class.java).use {
+            runBlocking {
+                withTimeout(2_100_000L) {
+                    load()
+                    val chat = Ulid.parse(markerFile("chat").readText())
+                    val peer = checkNotNull(app.chatDao().get(chat)?.peerUserId)
+                    val rows = app.messageDao().observeLatest(chat, LATEST)
+                    val caption = "note-$run"
+                    check(codec.available)
+                    if (args.getString("noteReplay") == "1") {
+                        check(!isAnna)
+                        val id = Ulid.parse(markerFile("noteMessage").readText())
+                        val row = rows.first().single { it.message.id == id }
+                        check(row.message.body == caption && row.message.senderUserId == peer)
+                        val item = row.attachments.single()
+                        check(item.mimeType == codec.MIME)
+                        marker("noteReopened", "1")
+                        val bytes = app.downloads().download(item.id).readBytes()
+                        val pcm = checkNotNull(codec.decode(bytes))
+                        check(pcm.any { it.toInt() != 0 })
+                        val before = SystemClock.elapsedRealtime()
+                        com.aether.feature.chat.conversation.playExperimentalNote(context, pcm)
+                        val elapsed = SystemClock.elapsedRealtime() - before
+                        check(elapsed >= pcm.size / 8 - 500)
+                        marker("played", "${fileDigest(bytes)} ${pcm.size} $elapsed")
+                    } else {
+                        val session = app.relay().session.filterNotNull().first { it.isOpen }
+                        if (isAnna) {
+                            val clip = markerFile("speech.ogg")
+                            val data = checkNotNull(codec.encode(clip, com.aether.core.media.voice.LowRateVoice.Mode.LOW))
+                            val file = markerFile("speech.ac2").apply { writeBytes(data) }
+                            val kind = AttachmentKind.entries.firstOrNull { it.name == "DOCUMENT" }
+                                ?: AttachmentKind.valueOf("FILE")
+                            val note = PreparedAttachment(kind, codec.MIME, file.path, file.length(), fileName = "speech.ac2")
+                            marker("noteReady", "${fileDigest(data)} ${data.size}")
+                            while (!markerFile("noteSend").exists()) delay(50)
+                            check(session.isOpen)
+                            val sent = app.messages().send(chat, OutgoingContent.Media(listOf(note), caption = caption))
+                            check(sent.pendingUploads.isNotEmpty())
+                            sent.pendingUploads.forEach { app.uploads().enqueue(it) }
+                            marker("noteQueued", "1")
+                        } else {
+                            check(rows.first().none { it.message.body == caption })
+                            marker("noteReady", "1")
+                            val note = rows.mapNotNull { batch ->
+                                batch.singleOrNull { it.message.senderUserId == peer && it.message.body == caption }
+                            }.first()
+                            marker("noteMessage", note.message.id.toString())
+                            if (args.getString("noteCache") == "1") {
+                                val attachment = note.attachments.single()
+                                val cached = app.downloads().download(attachment.id)
+                                marker("noteCached", fileDigest(cached.readBytes()))
+                            }
+                        }
+                        while (!markerFile("finish").exists()) delay(200)
+                    }
+                }
+            }
+        }
+    }
+
+    /** Offline companion. Only the sender constructs the fixture. The controller compares digests. */
+    @Test
+    fun softwareQueue() = stage {
+        load()
+        val chat = Ulid.parse(markerFile("chat").readText())
+        val ids = mutableListOf<Ulid>()
+        val expected = (1..20).map { i ->
+            val words = if (i % 2 == 0) "Please meet Sara at gate" else "لطفاً به مینا خبر بده، در"
+            "$words $i #${java.util.UUID.randomUUID()}"
+        }
+        expected.forEach { ids.add(send(chat, it)) }
+        val data = ByteArray(PHOTO_BYTES).also { java.security.SecureRandom().nextBytes(it) }
+        val file = markerFile("fixture").apply { writeBytes(data) }
+        val photo = PreparedAttachment(AttachmentKind.IMAGE, "image/jpeg", file.path, file.length(), width = 640, height = 480)
+        val bulk = app.messages().send(chat, OutgoingContent.Media(listOf(photo), caption = "fixture-$run"))
+        bulk.pendingUploads.forEach { app.uploads().enqueue(it) }
+        marker("bulkMessage", bulk.messageId.toString())
+        ids.add(bulk.messageId)
+        val urgent = "Please reply. (${java.time.Instant.now()})"
+        ids.add(app.messages().checkIn(chat, urgent).messageId)
+        marker("ids", ids.joinToString(","))
+        marker("expected", (expected + urgent).joinToString(",") { fingerprint(it) })
+        marker("bulk", fileDigest(data))
+        checkPending()
+        marker("queued", "1")
+        while (!markerFile("finish").exists()) {
+            delay(500)
+            checkPending()
+        }
+    }
+
+    private fun fileDigest(bytes: ByteArray): String =
+        java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
+    private suspend fun checkPending() {
+        val ids = markerFile("ids").readText().split(",").map { Ulid.parse(it) }
+        check(ids.distinct().size == 22)
+        ids.forEach { id ->
+            val row = app.messageDao().observe(id).filterNotNull().first().message
+            check(row.isOutgoing && row.status != MessageStatus.DELIVERED && row.status != MessageStatus.READ && row.status != MessageStatus.FAILED)
+        }
+    }
+
+    @Test
+    fun softwareDrain() {
+        ActivityScenario.launch(MainActivity::class.java).use {
+            runBlocking {
+                withTimeout(3_000_000L) {
+                    load()
+                    val chat = Ulid.parse(markerFile("chat").readText())
+                    val peer = checkNotNull(app.chatDao().get(chat)?.peerUserId)
+                    val started = SystemClock.elapsedRealtime()
+                    val connections = launch {
+                        app.relay().state.collect { state ->
+                            val file = markerFile("drainState")
+                            val elapsed = SystemClock.elapsedRealtime() - started
+                            if (file.length() < 16_384) file.appendText("$elapsed ${state.javaClass.simpleName}\n")
+                        }
+                    }
+                    val depth = launch {
+                        app.outbox().pendingCount.collect { count ->
+                            val file = markerFile("drainDepth")
+                            val elapsed = SystemClock.elapsedRealtime() - started
+                            if (file.length() < 16_384) file.appendText("$elapsed $count\n")
+                        }
+                    }
+                    val transfer = if (isAnna) launch {
+                        val id = Ulid.parse(markerFile("bulkMessage").readText())
+                        var last = ""
+                        app.messageDao().observe(id).collect { row ->
+                            val status = row?.message?.status?.name ?: "Absent"
+                            val state = row?.attachments?.singleOrNull()?.transferState?.name ?: "Absent"
+                            val value = (status + "With" + state).replace("_", "")
+                            val file = markerFile("drainMedia")
+                            if (last != value && file.length() < 16_384) {
+                                file.appendText("${SystemClock.elapsedRealtime() - started} $value\n")
+                                last = value
+                            }
+                        }
+                    } else null
+                    val deliveries = if (isAnna) {
+                        checkPending()
+                        marker("restarted", "1")
+                        while (!markerFile("restoring").exists()) {
+                            checkPending()
+                            marker("pending", SystemClock.elapsedRealtime().toString())
+                            delay(500)
+                        }
+                        null
+                    } else {
+                        val messages = app.messageDao().observeLatest(chat, LATEST)
+                        val initial = messages.first().map { it.message.id }.toSet()
+                        marker("watching", "1")
+                        launch {
+                            launch {
+                                messages.collect { rows ->
+                                    val incoming = rows.map { it.message }.filter { it.id !in initial && it.senderUserId == peer }
+                                    val hashes = incoming.mapNotNull { row -> row.body?.let { fingerprint(it) } }
+                                    if (hashes.isNotEmpty()) marker("incoming", hashes.joinToString(","))
+                                }
+                            }
+                            launch {
+                                val photo = messages.mapNotNull { rows ->
+                                    rows.singleOrNull { it.message.id !in initial && it.message.body == "fixture-$run" }
+                                }.first()
+                                marker("photoArrived", "1")
+                                app.chats().markRead(chat, photo.message.id, mapOf(peer to listOf(photo.message.id)))
+                                val item = photo.attachments.single()
+                                marker("downloaded", fileDigest(app.downloads().download(item.id).readBytes()))
+                            }
+                        }
+                    }
+                    while (!markerFile("finish").exists()) delay(250)
+                    connections.cancel()
+                    depth.cancel()
+                    transfer?.cancel()
+                    deliveries?.cancel()
+                }
+            }
+        }
+    }
+
+    /** New instrumentation process. No expected text supplied to the receiver. */
+    @Test
+    fun softwareHistory() = stage {
+        load()
+        val chat = Ulid.parse(markerFile("chat").readText())
+        val rows = app.messageDao().observeLatest(chat, LATEST).first()
+        val items = rows.mapNotNull { row -> row.message.body?.let { fingerprint(it) } }
+        marker("history", items.joinToString(","))
+    }
+
+    private fun markerFile(name: String) = File(ApplicationProvider.getApplicationContext<Context>().filesDir, "s320-$name")
+
+    private fun marker(name: String, value: String) {
+        val temp = markerFile("$name.part")
+        temp.writeText(value)
+        check(temp.renameTo(markerFile(name)))
     }
 
     /** A voice call each way, connected and with sound arriving on both sides. */

@@ -39,6 +39,107 @@ class AetherTransportSocketTest {
     private suspend fun TestScope.connect(socket: AetherTransportSocket) = socket.connect("token", networkId = 1)
 
     @Test
+    fun onlyAFastUnauthenticatedProbeFallsThroughToQuic() = runTest {
+        val primary = FakeConnector(TransportKind.HTTP3_STREAM, 1)
+        val fallback = FakeConnector(TransportKind.WEBSOCKET, 1)
+        fun socket(probe: FrameConnector) = AetherTransportSocket(primary, fallback, clock, startupProbe = probe)
+        val slow = FakeConnector(TransportKind.WEBSOCKET, 13_000)
+        connect(socket(slow)).close("done")
+        assertEquals(1, slow.attempts)
+        val rejected = FakeConnector(TransportKind.WEBSOCKET, 10, TransportUnauthorizedException("rejected"))
+        assertThrows<TransportUnauthorizedException> { connect(socket(rejected)) }
+        assertEquals(0, primary.attempts)
+        connect(socket(FakeConnector(TransportKind.WEBSOCKET, 10, PreferQuic()))).close("done")
+        assertEquals(1, primary.attempts)
+        assertEquals(0, fallback.attempts)
+    }
+
+    @Test
+    fun stalledScarceTlsReturnsToBackoffButFastRefusalCanUseQuic() = runTest {
+        val primary = FakeConnector(TransportKind.HTTP3_STREAM, 1)
+        fun candidate(elapsed: Long): AetherTransportSocket {
+            val tls = object : FrameConnector {
+                override val kind = TransportKind.WEBSOCKET
+                override suspend fun connect(bearerToken: String): FrameConnection {
+                    clock.advanceBy(elapsed)
+                    throw TransportUnavailableException("unavailable")
+                }
+            }
+            return AetherTransportSocket(primary, tls, clock, fallbackDelayMillis = 12_000, deferLargeHandshake = true)
+        }
+        assertThrows<TransportUnavailableException> { candidate(12_000).connect("token", 1, scarce = true) }
+        assertEquals(0, primary.attempts)
+        candidate(50).connect("token", 1, scarce = true).close("done")
+        assertEquals(1, primary.attempts)
+    }
+
+    @Test
+    fun sameRunningCallUsesOnlySlowTlsAndDoesNotRetryRejectedCredentials() = runTest {
+        val call = Any()
+        val guard = GatewayStartup({ listOf(call) })
+        val primary = FakeConnector(TransportKind.HTTP3_STREAM, 1)
+        val ordinary = FakeConnector(TransportKind.WEBSOCKET, 1)
+        val slow = FakeConnector(TransportKind.WEBSOCKET, 1, TransportUnauthorizedException("expired"))
+        val socket = AetherTransportSocket(primary, ordinary, clock, slowFallback = slow, startupStalled = guard::stalled)
+        assertThrows<TransportUnauthorizedException> { connect(socket) }
+        assertEquals(1, slow.attempts)
+        assertEquals(0, ordinary.attempts)
+        assertEquals(0, primary.attempts)
+    }
+
+    @Test
+    fun idleOrReplacedHttpCallsCannotDelayQuicPastObservation() = runTest {
+        assertFalse(GatewayStartup({ emptyList() }).stalled(1))
+        assertEquals(500L, currentTime)
+        assertFalse(GatewayStartup({ listOf(Any()) }).stalled(1))
+        assertEquals(3_500L, currentTime)
+    }
+
+    @Test
+    fun noExistingCallUsesBoundedPathObservationWithExpiry() = runTest {
+        var calls = 0
+        val guard = GatewayStartup({ emptyList() }, { currentTime }) { ++calls == 1 }
+        assertEquals(true, guard.stalled(1))
+        assertEquals(true, guard.stalled(1))
+        assertFalse(guard.stalled(2))
+        delay(120_000)
+        assertFalse(guard.stalled(2))
+        assertEquals(3, calls)
+    }
+
+    @Test
+    fun missingPlayProviderCanUsePlatformWithoutStartingWebSocket() = runTest {
+        val platform = FakeConnector(TransportKind.HTTP3_STREAM, 10)
+        val fallback = FakeConnector(TransportKind.WEBSOCKET, 5)
+        val primary = CronetStreamConnector({ null }, "https://example.org", { it.run() }, platform)
+        connect(AetherTransportSocket(primary, fallback, clock))
+        assertEquals(1, platform.attempts)
+        assertEquals(0, fallback.attempts)
+    }
+
+    @Test
+    fun platformTokenRejectionDoesNotInitiateWebSocket() = runTest {
+        val error = TransportUnauthorizedException("rejected")
+        val platform = FakeConnector(TransportKind.HTTP3_STREAM, 10, error)
+        val fallback = FakeConnector(TransportKind.WEBSOCKET, 5)
+        val primary = CronetStreamConnector({ null }, "https://example.org", { it.run() }, platform)
+        assertThrows<TransportUnauthorizedException> { connect(AetherTransportSocket(primary, fallback, clock)) }
+        assertEquals(0, fallback.attempts)
+    }
+
+    @Test
+    fun extendedSetupIsOnlyForConstrainedPaths() = runTest {
+        val normal = FakeConnector(TransportKind.WEBSOCKET, 10)
+        val slow = FakeConnector(TransportKind.WEBSOCKET, 60_000)
+        val socket = AetherTransportSocket(null, normal, clock, slowFallback = slow)
+        socket.connect("token", scarce = true)
+        assertEquals(0, normal.attempts)
+        assertEquals(1, slow.attempts)
+        socket.connect("token")
+        assertEquals(1, normal.attempts)
+    }
+
+    @Test
     fun `fast quic wins without starting the websocket`() = runTest {
         val quic = FakeConnector(TransportKind.HTTP3_STREAM, 300)
         val ws = FakeConnector(TransportKind.WEBSOCKET, 100)
@@ -100,5 +201,14 @@ class AetherTransportSocketTest {
         val only = FakeConnector(TransportKind.WEBSOCKET, 10)
         val connection = connect(AetherTransportSocket(null, only, clock))
         assertFalse(connection.kind == TransportKind.HTTP3_STREAM)
+    }
+
+    @Test
+    fun `scarce link starts one TLS connection even after the race delay`() = runTest {
+        val quic = FakeConnector(TransportKind.HTTP3_STREAM, 10)
+        val ws = FakeConnector(TransportKind.WEBSOCKET, 30_000)
+        AetherTransportSocket(quic, ws, clock).connect("token", 1, scarce = true)
+        assertEquals(0, quic.attempts)
+        assertEquals(1, ws.attempts)
     }
 }

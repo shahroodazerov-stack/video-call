@@ -6,6 +6,7 @@
 //! sender behind a slow reader.
 
 use aether_core::Ulid;
+use aether_core::http::DedicatedRelay;
 use bytes::Bytes;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -36,6 +37,7 @@ type Subscribers = Vec<Subscriber>;
 
 struct Subscriber {
     id: u64,
+    transport: Option<DedicatedRelay>,
     tx: mpsc::Sender<Arc<Delivery>>,
     flags: Arc<Flags>,
 }
@@ -119,13 +121,23 @@ impl Bus {
     /// Subscribes to `(user, device)`; deliveries published after this returns are received until the
     /// subscription is dropped.
     pub fn subscribe(self: &Arc<Self>, user: Ulid, device: u8) -> Subscription {
+        self.subscribe_transport(user, device, None)
+    }
+
+    pub(crate) fn subscribe_transport(
+        self: &Arc<Self>,
+        user: Ulid,
+        device: u8,
+        transport: Option<DedicatedRelay>,
+    ) -> Subscription {
         let (tx, rx) = mpsc::channel(SUBSCRIBER_CAPACITY);
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         let key = (user, device);
         let flags = Arc::new(Flags::default());
-        let sub = Subscriber { id, tx, flags: flags.clone() };
+        let slow_path = transport.as_ref().is_some_and(|t| t.contact_probes);
+        let sub = Subscriber { id, transport, tx, flags: flags.clone() };
         self.shard(&key).lock().unwrap_or_else(|e| e.into_inner()).entry(key).or_default().push(sub);
-        Subscription { bus: self.clone(), key, id, flags, rx }
+        Subscription { bus: self.clone(), key, id, flags, rx, slow_path }
     }
 
     /// Number of live subscriptions (tests and metrics).
@@ -139,6 +151,7 @@ impl Bus {
 
 /// A live subscription; unregisters on drop.
 pub struct Subscription {
+    pub(crate) slow_path: bool,
     bus: Arc<Bus>,
     key: Key,
     id: u64,
@@ -147,6 +160,26 @@ pub struct Subscription {
 }
 
 impl Subscription {
+    /// Called once after authentication and the first handled client frame. A losing
+    /// handshake, a delayed older session or another device must not retire this session.
+    pub(crate) fn retire_older(&self) {
+        let mut close = Vec::new();
+        {
+            let mut shard = self.bus.shard(&self.key).lock().unwrap_or_else(|e| e.into_inner());
+            let Some(subs) = shard.get_mut(&self.key) else { return };
+            let current = subs.iter().find(|s| s.id == self.id).and_then(|s| s.transport.as_ref()).map(|t| t.id);
+            for sub in subs {
+                if sub.id < self.id && sub.transport.as_ref().is_some_and(|t| Some(t.id) != current) {
+                    close.extend(sub.transport.take());
+                }
+            }
+        }
+        // Transport callbacks must never run under the shard lock.
+        for handle in close {
+            (handle.retire)();
+        }
+    }
+
     /// Whether stored deliveries were dropped since the last call.
     pub fn take_lagged(&self) -> bool {
         self.flags.lagged.load(Ordering::Acquire) && self.flags.lagged.swap(false, Ordering::AcqRel)
@@ -193,6 +226,41 @@ mod tests {
         drop(b);
         drop(other);
         assert_eq!(bus.subscriptions(), 0);
+    }
+
+    #[tokio::test]
+    async fn only_older_opted_in_connections_of_the_same_device_retire() {
+        let bus = Arc::new(Bus::default());
+        let u = Ulid([1; 16]);
+        let closed = Arc::new(AtomicU64::new(0));
+        let handle = |id: usize| {
+            let count = closed.clone();
+            Some(DedicatedRelay {
+                contact_probes: true,
+                id,
+                retire: Arc::new(move || {
+                    count.fetch_add(1, Ordering::Relaxed);
+                }),
+            })
+        };
+        let old = bus.subscribe_transport(u, 1, handle(1));
+        let legacy = bus.subscribe(u, 1);
+        let _other = bus.subscribe_transport(u, 2, handle(2));
+        let _peer = bus.subscribe_transport(Ulid([2; 16]), 1, handle(3));
+        let _same = bus.subscribe_transport(u, 1, handle(4));
+        let current = bus.subscribe_transport(u, 1, handle(4));
+        let _future = bus.subscribe_transport(u, 1, handle(5));
+        assert!(old.slow_path);
+        assert!(!legacy.slow_path);
+        old.retire_older();
+        assert_eq!(closed.load(Ordering::Relaxed), 0);
+        current.retire_older();
+        current.retire_older();
+        assert_eq!(closed.load(Ordering::Relaxed), 1);
+        let ws = bus.subscribe(u, 1);
+        ws.retire_older();
+        assert_eq!(closed.load(Ordering::Relaxed), 4);
+        assert!(!old.revoked());
     }
 
     #[tokio::test]
