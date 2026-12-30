@@ -422,6 +422,67 @@ class CallSessionControllerTest {
     private fun restartOffers() = transport.sent.filter { it.payloadCase == CallSignal.PayloadCase.ICE_RESTART }
 
     @Test
+    fun `candidates gathered while the offer or answer is made reach the peer`() = callTest {
+        factory.gathered = listOf(IceCandidateSpec("early", "0", 0))
+        val caller = controller(CallDirectionKind.OUTGOING, video = false)
+        caller.start()
+        runCurrent()
+        advanceTimeBy(60)
+        assertEquals(listOf("early"), transport.sent.filter { it.hasIce() }.flatMap { it.ice.candidatesList }.map { it.candidate })
+        caller.hangUp()
+        runCurrent()
+
+        transport.sent.clear()
+        val callee = controller(CallDirectionKind.INCOMING, video = false)
+        callee.ring(offer())
+        callee.answer(withVideo = false)
+        runCurrent()
+        advanceTimeBy(60)
+        assertEquals(listOf("early"), transport.sent.filter { it.hasIce() }.flatMap { it.ice.candidatesList }.map { it.candidate })
+        callee.hangUp()
+        runCurrent()
+    }
+
+    @Test
+    fun `an answered call that never connects starts over and in the end gives up`() = callTest {
+        val c = controller(CallDirectionKind.OUTGOING, video = false)
+        c.start()
+        runCurrent()
+        c.onSignal(answer())
+        runCurrent()
+        advanceTimeBy(14_000)
+        assertTrue(restartOffers().isEmpty())
+        advanceTimeBy(1_100)
+        assertEquals(1, restartOffers().size)
+        c.onSignal(answer("restart-answer"))
+        advanceTimeBy(45_000)
+        assertEquals(CallEndReason.FAILED, c.state.value.endReason)
+    }
+
+    @Test
+    fun `the callee leaves starting over to the caller but does not wait forever`() = callTest {
+        val c = controller(CallDirectionKind.INCOMING, video = false)
+        c.ring(offer())
+        c.answer(withVideo = false)
+        runCurrent()
+        advanceTimeBy(59_000)
+        assertTrue(restartOffers().isEmpty())
+        assertEquals(CallPhase.CONNECTING, c.state.value.phase)
+        advanceTimeBy(1_100)
+        assertEquals(CallEndReason.FAILED, c.state.value.endReason)
+    }
+
+    @Test
+    fun `a call that connects is not started over`() = callTest {
+        val c = connectOutgoing(video = false)
+        advanceTimeBy(90_000)
+        assertTrue(restartOffers().isEmpty())
+        assertEquals(CallPhase.CONNECTED, c.state.value.phase)
+        c.hangUp()
+        runCurrent()
+    }
+
+    @Test
     fun `an unanswered ice restart offer is sent again until it is answered`() = callTest {
         val c = connectOutgoing(video = false)
         network.handovers.tryEmit(NetworkHandover(0, "wifi", "cellular"))
