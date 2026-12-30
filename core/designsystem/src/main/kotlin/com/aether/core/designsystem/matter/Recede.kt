@@ -1,6 +1,5 @@
 package com.aether.core.designsystem.matter
 
-import android.os.Build
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.LaunchedEffect
@@ -21,7 +20,8 @@ import com.aether.core.designsystem.theme.AetherTheme
  */
 fun Modifier.recede(away: Boolean, blur: Dp = 14.dp): Modifier = composed {
     val amount by animateFloatAsState(if (away) 1f else 0f, AetherTheme.motion.swipeSnap(), label = "recede")
-    val blurs = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !AetherTheme.ecoMode
+    val eco = AetherTheme.ecoMode
+    val blurs = remember(eco) { MatterCapabilities.blurAllowed(eco) }
     graphicsLayer {
         val t = amount.coerceIn(0f, 1f)
         if (t <= 0f) return@graphicsLayer

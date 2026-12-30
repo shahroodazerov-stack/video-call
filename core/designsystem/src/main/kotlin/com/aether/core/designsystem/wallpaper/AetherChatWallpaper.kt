@@ -1,16 +1,17 @@
 package com.aether.core.designsystem.wallpaper
 
-import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
+import com.aether.core.designsystem.matter.MatterCapabilities
 import com.aether.core.designsystem.matter.MatterRenderer
 import com.aether.core.designsystem.matter.rememberStudioLight
 import com.aether.core.designsystem.theme.AetherTheme
@@ -33,7 +34,9 @@ fun AetherChatWallpaper(
     val colors = AetherTheme.colors
     val light = rememberStudioLight()
     val film = settings.film
-    val blurs = settings.blur > 0f && !AetherTheme.ecoMode && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val eco = AetherTheme.ecoMode
+    val canBlur = remember(eco) { MatterCapabilities.blurAllowed(eco) }
+    val blurs = settings.blur > 0f && canBlur
     Box(modifier.fillMaxSize().background(colors.canvas)) {
         val layer = Modifier.fillMaxSize().then(if (blurs) Modifier.blur(MaxWallpaperBlur * settings.blur) else Modifier.graphicsLayer {})
         when {

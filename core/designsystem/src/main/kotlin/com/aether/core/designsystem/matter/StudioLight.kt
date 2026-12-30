@@ -152,6 +152,10 @@ object MatterCapabilities {
     internal fun shadersAllowed(eco: Boolean, sdk: Int = Build.VERSION.SDK_INT, emulated: Boolean = isEmulatedGpu()): Boolean =
         !eco && !emulated && sdk >= Build.VERSION_CODES.TIRAMISU
 
+    /** Blurring a page is a GPU pass too, so Eco mode and emulators go without. */
+    internal fun blurAllowed(eco: Boolean, sdk: Int = Build.VERSION.SDK_INT, emulated: Boolean = isEmulatedGpu()): Boolean =
+        !eco && !emulated && sdk >= Build.VERSION_CODES.S
+
     private val EMULATOR_MARKS = listOf("ranchu", "goldfish", "vbox86", "sdk_gphone", "emulator", "google_sdk")
 }
 

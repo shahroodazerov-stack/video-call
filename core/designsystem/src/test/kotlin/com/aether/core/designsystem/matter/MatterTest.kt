@@ -67,6 +67,9 @@ class MatterTest {
         assertTrue(MatterCapabilities.shadersAllowed(eco = false, sdk = Build.VERSION_CODES.TIRAMISU, emulated = false))
         assertFalse(MatterCapabilities.shadersAllowed(eco = true, sdk = Build.VERSION_CODES.TIRAMISU, emulated = false))
         assertFalse(MatterCapabilities.shadersAllowed(eco = false, sdk = Build.VERSION_CODES.S, emulated = false))
+        assertTrue(MatterCapabilities.blurAllowed(eco = false, sdk = Build.VERSION_CODES.S, emulated = false))
+        assertFalse(MatterCapabilities.blurAllowed(eco = true, sdk = Build.VERSION_CODES.S, emulated = false))
+        assertFalse(MatterCapabilities.blurAllowed(eco = false, sdk = Build.VERSION_CODES.TIRAMISU, emulated = true))
     }
 
     @Test
