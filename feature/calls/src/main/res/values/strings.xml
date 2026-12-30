@@ -1,225 +1,225 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Call status -->
-    <string name="call_status_incoming_voice">Incoming voice call</string>
-    <string name="call_status_incoming_video">Incoming video call</string>
-    <string name="call_status_calling">Calling…</string>
-    <string name="call_status_ringing">Ringing…</string>
-    <string name="call_status_connecting">Connecting…</string>
-    <string name="call_status_reconnecting">Reconnecting…</string>
-    <string name="call_status_on_hold">On hold</string>
-    <string name="call_status_ended">Call ended</string>
-    <string name="call_end_declined">Declined</string>
-    <string name="call_end_busy">Busy</string>
-    <string name="call_end_no_answer">No answer</string>
-    <string name="call_end_failed">Call failed</string>
-    <string name="call_end_elsewhere">Answered on another device</string>
-    <string name="call_e2ee">End-to-end encrypted</string>
-    <string name="call_remote_muted">%1$s is muted</string>
-    <string name="call_weak_signal">Weak signal · Voice prioritized</string>
+    <!-- وضعیت تماس -->
+    <string name="call_status_incoming_voice">تماس صوتی ورودی</string>
+    <string name="call_status_incoming_video">تماس تصویری ورودی</string>
+    <string name="call_status_calling">در حال تماس…</string>
+    <string name="call_status_ringing">در حال زنگ خوردن…</string>
+    <string name="call_status_connecting">در حال برقراری ارتباط…</string>
+    <string name="call_status_reconnecting">در حال اتصال دوباره…</string>
+    <string name="call_status_on_hold">در حالت انتظار</string>
+    <string name="call_status_ended">تماس پایان یافت</string>
+    <string name="call_end_declined">رد شد</string>
+    <string name="call_end_busy">مشغول است</string>
+    <string name="call_end_no_answer">پاسخ داده نشد</string>
+    <string name="call_end_failed">برقراری تماس ممکن نشد</string>
+    <string name="call_end_elsewhere">در دستگاه دیگری پاسخ داده شد</string>
+    <string name="call_e2ee">رمزنگاری سرتاسری</string>
+    <string name="call_remote_muted">%1$s صدا را بسته است</string>
+    <string name="call_weak_signal">ارتباط ضعیف · اولویت با صدا</string>
 
-    <!-- Controls -->
-    <string name="call_action_mute">Mute</string>
-    <string name="call_action_speaker">Speaker</string>
-    <string name="call_action_audio_route">Audio</string>
-    <string name="call_action_flip_camera">Flip</string>
-    <string name="call_action_video">Video</string>
-    <string name="call_action_saver">Saver</string>
-    <string name="call_action_end">End</string>
-    <string name="call_action_answer">Answer</string>
-    <string name="call_action_answer_video">Video</string>
-    <string name="call_action_decline">Decline</string>
-    <string name="call_saver_description">Audio-Only Saver: pause all video to save data</string>
+    <!-- کلیدهای کنترل تماس -->
+    <string name="call_action_mute">بی‌صدا</string>
+    <string name="call_action_speaker">بلندگو</string>
+    <string name="call_action_audio_route">صدا</string>
+    <string name="call_action_flip_camera">چرخش دوربین</string>
+    <string name="call_action_video">تصویر</string>
+    <string name="call_action_saver">صرفه‌جویی</string>
+    <string name="call_action_end">پایان</string>
+    <string name="call_action_answer">پاسخ</string>
+    <string name="call_action_answer_video">تصویری</string>
+    <string name="call_action_decline">رد تماس</string>
+    <string name="call_saver_description">صرفه‌جویی تنها با صدا: توقف تصویر برای کاهش مصرف داده</string>
 
-    <!-- Audio routes -->
-    <string name="call_route_title">Audio output</string>
-    <string name="call_route_earpiece">Phone</string>
-    <string name="call_route_speaker">Speaker</string>
-    <string name="call_route_wired">Wired headphones</string>
-    <string name="call_route_bluetooth">Bluetooth</string>
-    <string name="call_route_selected">Selected</string>
+    <!-- مسیر خروجی صدا -->
+    <string name="call_route_title">خروجی صدا</string>
+    <string name="call_route_earpiece">گوشی</string>
+    <string name="call_route_speaker">بلندگو</string>
+    <string name="call_route_wired">گوشی سیمی</string>
+    <string name="call_route_bluetooth">گوشی بی‌سیم نزدیک</string>
+    <string name="call_route_selected">انتخاب‌شده</string>
 
-    <!-- Telemetry -->
-    <string name="call_signal_badge">Signal health. Open call statistics</string>
-    <string name="call_telemetry_title">Call statistics</string>
-    <string name="call_telemetry_audio_codec">Audio codec</string>
-    <string name="call_telemetry_video_codec">Video codec</string>
-    <string name="call_telemetry_rtt">Round-trip time</string>
-    <string name="call_telemetry_loss">Packet loss</string>
-    <string name="call_telemetry_send">Sending</string>
-    <string name="call_telemetry_receive">Receiving</string>
-    <string name="call_telemetry_path">Path</string>
-    <string name="call_telemetry_relayed">TURN relay</string>
-    <string name="call_telemetry_direct">Direct (peer-to-peer)</string>
+    <!-- آمار تماس -->
+    <string name="call_signal_badge">سلامت ارتباط. باز کردن آمار تماس</string>
+    <string name="call_telemetry_title">آمار تماس</string>
+    <string name="call_telemetry_audio_codec">فشرده‌ساز صدا</string>
+    <string name="call_telemetry_video_codec">فشرده‌ساز تصویر</string>
+    <string name="call_telemetry_rtt">زمان رفت‌وبرگشت</string>
+    <string name="call_telemetry_loss">اتلاف بسته</string>
+    <string name="call_telemetry_send">ارسال</string>
+    <string name="call_telemetry_receive">دریافت</string>
+    <string name="call_telemetry_path">مسیر ارتباط</string>
+    <string name="call_telemetry_relayed">بازپخش امن</string>
+    <string name="call_telemetry_direct">مستقیم (همتا به همتا)</string>
     <string name="call_telemetry_unknown">—</string>
-    <string name="call_telemetry_ms">%1$d ms</string>
-    <string name="call_telemetry_percent">%1$.1f %%</string>
-    <string name="call_telemetry_kbps">%1$d kbps</string>
+    <string name="call_telemetry_ms">%1$d میلی‌ثانیه</string>
+    <string name="call_telemetry_percent">%1$.1f ٪</string>
+    <string name="call_telemetry_kbps">%1$d کیلوبیت بر ثانیه</string>
 
-    <!-- Self view -->
-    <string name="call_self_view_move_top_left">Move to top left</string>
-    <string name="call_self_view_move_top_right">Move to top right</string>
-    <string name="call_self_view_move_bottom_left">Move to bottom left</string>
-    <string name="call_self_view_move_bottom_right">Move to bottom right</string>
+    <!-- نمای خود -->
+    <string name="call_self_view_move_top_left">انتقال به بالا چپ</string>
+    <string name="call_self_view_move_top_right">انتقال به بالا راست</string>
+    <string name="call_self_view_move_bottom_left">انتقال به پایین چپ</string>
+    <string name="call_self_view_move_bottom_right">انتقال به پایین راست</string>
 
-    <!-- Tools (Phases 151, 155, 157, 159) -->
-    <string name="call_state_on">On</string>
-    <string name="call_state_off">Off</string>
-    <string name="call_noise_title">Microphone mode</string>
-    <string name="call_noise_chip_description">Microphone mode: %1$s. Tap to switch</string>
-    <string name="call_noise_standard">Standard</string>
-    <string name="call_noise_standard_summary">Built-in noise suppression and echo cancellation</string>
-    <string name="call_noise_voice_isolation">Voice Isolation</string>
-    <string name="call_noise_voice_isolation_summary">Strips traffic, wind, fans and café chatter around your voice</string>
-    <string name="call_noise_studio_wide">Studio Wide</string>
-    <string name="call_noise_studio_wide_summary">Full-band sound for music and instruments</string>
-    <string name="call_action_captions">Captions</string>
-    <string name="call_action_share_screen">Share</string>
-    <string name="call_action_watch">Watch</string>
-    <string name="call_action_watch_description">Watch a video together</string>
-    <string name="call_stop_sharing">Stop sharing</string>
-    <string name="call_share_title">Share your screen?</string>
-    <string name="call_share_body">Everything on your screen, including notifications, is shown to the other side until you stop sharing.</string>
-    <string name="call_share_screen_only">Share screen</string>
-    <string name="call_share_with_audio">Share screen and audio</string>
-    <string name="call_cancel">Cancel</string>
-    <string name="call_captions_listening">Listening…</string>
-    <string name="call_captions_starting">Starting captions…</string>
-    <string name="call_captions_needs_model">Captions need a one-time speech model download. Speech stays on this device.</string>
-    <string name="call_captions_download">Download model</string>
-    <string name="call_captions_downloading">Downloading speech model…</string>
-    <string name="call_captions_unavailable">Live captions are not available on this device</string>
+    <!-- ابزارهای تماس -->
+    <string name="call_state_on">روشن</string>
+    <string name="call_state_off">خاموش</string>
+    <string name="call_noise_title">حالت ورودی صدا</string>
+    <string name="call_noise_chip_description">حالت ورودی صدا: %1$s. برای تغییر ضربه بزنید</string>
+    <string name="call_noise_standard">معمولی</string>
+    <string name="call_noise_standard_summary">کاهش همهمه و حذف پژواک داخلی</string>
+    <string name="call_noise_voice_isolation">جداسازی صدای گوینده</string>
+    <string name="call_noise_voice_isolation_summary">حذف صدای خیابان، باد، پنکه و شلوغی پیرامون صدای شما</string>
+    <string name="call_noise_studio_wide">گسترده و شفاف</string>
+    <string name="call_noise_studio_wide_summary">صدای کامل و بدون فشردگی برای موسیقی و سازها</string>
+    <string name="call_action_captions">زیرنویس زنده</string>
+    <string name="call_action_share_screen">نمایشگر</string>
+    <string name="call_action_watch">تماشای هم‌زمان</string>
+    <string name="call_action_watch_description">تماشای هم‌زمان یک نماهنگ با هم</string>
+    <string name="call_stop_sharing">توقف نمایش</string>
+    <string name="call_share_title">نمایشگر خود را به اشتراک می‌گذارید؟</string>
+    <string name="call_share_body">همه چیز روی نمایشگر شما، از جمله اعلان‌ها، تا زمان توقف برای طرف مقابل نمایش داده می‌شود.</string>
+    <string name="call_share_screen_only">اشتراک نمایشگر</string>
+    <string name="call_share_with_audio">اشتراک نمایشگر همراه با صدا</string>
+    <string name="call_cancel">لغو</string>
+    <string name="call_captions_listening">در حال گوش دادن…</string>
+    <string name="call_captions_starting">در حال آغاز زیرنویس زنده…</string>
+    <string name="call_captions_needs_model">زیرنویس زنده به یک بار دریافت بسته گفتار نیاز دارد. پردازش گفتار کاملاً روی همین دستگاه می‌ماند.</string>
+    <string name="call_captions_download">دریافت بسته گفتار</string>
+    <string name="call_captions_downloading">در حال دریافت بسته گفتار…</string>
+    <string name="call_captions_unavailable">زیرنویس زنده روی این دستگاه در دسترس نیست</string>
 
-    <!-- Escalation (Phase 150) -->
-    <string name="call_video_request">%1$s wants to turn on video</string>
-    <string name="call_video_request_body">Your camera stays off unless you accept.</string>
-    <string name="call_video_accept">Accept</string>
-    <string name="call_video_audio_only">Audio only</string>
-    <string name="call_video_pending">Waiting for %1$s to accept video…</string>
-    <string name="call_video_declined">%1$s kept the call audio only</string>
+    <!-- درخواست تصویر -->
+    <string name="call_video_request">%1$s می‌خواهد تصویر را روشن کند</string>
+    <string name="call_video_request_body">تا زمانی که نپذیرید دوربین شما خاموش می‌ماند.</string>
+    <string name="call_video_accept">پذیرفتن</string>
+    <string name="call_video_audio_only">فقط صوتی</string>
+    <string name="call_video_pending">در انتظار پذیرش تصویر توسط %1$s…</string>
+    <string name="call_video_declined">%1$s تماس را صوتی نگه داشت</string>
 
-    <!-- Watch-Together (Phase 159) -->
-    <string name="watch_title">Watch together</string>
-    <string name="watch_pick">Choose a video</string>
-    <string name="watch_peer_started">%1$s started Watch-Together. Open the same video to join.</string>
-    <string name="watch_unreadable">That video could not be opened</string>
-    <string name="watch_synced">In sync</string>
-    <string name="watch_play">Play</string>
-    <string name="watch_pause">Pause</string>
-    <string name="watch_close">Close Watch-Together</string>
-    <string name="watch_seek">Playback position</string>
+    <!-- تماشای هم‌زمان -->
+    <string name="watch_title">تماشای هم‌زمان</string>
+    <string name="watch_pick">انتخاب نماهنگ</string>
+    <string name="watch_peer_started">%1$s تماشای هم‌زمان را آغاز کرد. برای همراهی همان نماهنگ را باز کنید.</string>
+    <string name="watch_unreadable">باز کردن این نماهنگ ممکن نشد</string>
+    <string name="watch_synced">همگام</string>
+    <string name="watch_play">پخش</string>
+    <string name="watch_pause">توقف</string>
+    <string name="watch_close">بستن تماشای هم‌زمان</string>
+    <string name="watch_seek">موقعیت پخش</string>
 
-    <!-- In-app banner (Phase 152) -->
-    <string name="call_banner_return">Tap to return to the call</string>
-    <string name="call_banner_description">Ongoing call with %1$s, %2$s. Tap to return</string>
+    <!-- نوار بازگشت به تماس -->
+    <string name="call_banner_return">برای بازگشت به تماس ضربه بزنید</string>
+    <string name="call_banner_description">تماس جاری با %1$s، %2$s. برای بازگشت ضربه بزنید</string>
 
-    <!-- Group calls (Phases 153–156) -->
-    <string name="group_call_title">Group call</string>
-    <string name="group_call_participants">%1$d of %2$d</string>
-    <string name="group_call_connecting">Connecting…</string>
-    <string name="group_call_reconnecting">Reconnecting…</string>
-    <string name="group_call_ended">Call ended</string>
-    <string name="group_call_failed">Couldn\'t join the call</string>
-    <string name="call_action_add">Add</string>
-    <string name="call_add_title">Add someone to the call</string>
-    <string name="call_add_empty">None of your contacts can be added yet.</string>
-    <string name="call_add_cancel">Cancel</string>
-    <string name="call_add_failed">Couldn\'t add anyone. Check your connection.</string>
-    <string name="call_link_new">New call link</string>
-    <string name="call_link_new_body">Anyone with the link who has Aether can join this call. The link works for 90 days.</string>
-    <string name="call_link_video">Video call</string>
-    <string name="call_link_create">Create link</string>
-    <string name="call_link_share">Share</string>
-    <string name="call_link_copy">Copy</string>
-    <string name="call_link_copied">Link copied</string>
-    <string name="call_link_open">Join the call</string>
-    <string name="call_link_delete">Delete link</string>
-    <string name="call_link_failed">That didn\'t work. Check your connection and try again.</string>
-    <string name="call_link_title">Call link</string>
-    <string name="call_link_from">Made by %1$s</string>
-    <string name="call_link_from_unknown">Made by someone who isn\'t in your contacts</string>
-    <string name="call_link_nobody">Nobody is in the call yet</string>
+    <!-- تماس‌های گروهی و پیوند تماس -->
+    <string name="group_call_title">تماس گروهی</string>
+    <string name="group_call_participants">%1$d از %2$d</string>
+    <string name="group_call_connecting">در حال برقراری ارتباط…</string>
+    <string name="group_call_reconnecting">در حال اتصال دوباره…</string>
+    <string name="group_call_ended">تماس پایان یافت</string>
+    <string name="group_call_failed">پیوستن به تماس ممکن نشد</string>
+    <string name="call_action_add">افزودن</string>
+    <string name="call_add_title">افزودن فرد به تماس</string>
+    <string name="call_add_empty">هنوز هیچ‌یک از مخاطبان شما قابل افزودن نیستند.</string>
+    <string name="call_add_cancel">لغو</string>
+    <string name="call_add_failed">افزودن ممکن نشد. اتصال خود را بررسی کنید.</string>
+    <string name="call_link_new">پیوند تماس تازه</string>
+    <string name="call_link_new_body">هر کسی که این پیوند و برنامه پیام‌رسان را داشته باشد می‌تواند به تماس بپیوندد. این پیوند تا ۹۰ روز معتبر است.</string>
+    <string name="call_link_video">تماس تصویری</string>
+    <string name="call_link_create">ساخت پیوند</string>
+    <string name="call_link_share">هم‌رسانی</string>
+    <string name="call_link_copy">رونوشت</string>
+    <string name="call_link_copied">پیوند رونوشت شد</string>
+    <string name="call_link_open">پیوستن به تماس</string>
+    <string name="call_link_delete">حذف پیوند</string>
+    <string name="call_link_failed">انجام نشد. اتصال خود را بررسی و دوباره تلاش کنید.</string>
+    <string name="call_link_title">پیوند تماس</string>
+    <string name="call_link_from">ساخته‌شده توسط %1$s</string>
+    <string name="call_link_from_unknown">ساخته‌شده توسط فردی بیرون از مخاطبان شما</string>
+    <string name="call_link_nobody">هنوز کسی در تماس نیست</string>
     <plurals name="call_link_people">
-        <item quantity="one">%1$d person is in the call</item>
-        <item quantity="other">%1$d people are in the call</item>
+        <item quantity="one">%1$d نفر در تماس است</item>
+        <item quantity="other">%1$d نفر در تماس هستند</item>
     </plurals>
-    <string name="call_link_gone">This call link no longer works.</string>
-    <string name="call_link_retry">Try again</string>
-    <string name="call_link_join_video">Join with video</string>
-    <string name="call_link_join_voice">Join with voice only</string>
-    <string name="group_call_you">You</string>
-    <string name="group_call_muted">%1$s, muted</string>
-    <string name="group_call_hand_raised">%1$s raised a hand</string>
-    <string name="group_call_presenting">%1$s is presenting</string>
-    <string name="group_call_layout_grid">Grid</string>
-    <string name="group_call_layout_spotlight">Spotlight</string>
-    <string name="group_call_spatial">Spatial</string>
-    <string name="group_call_spatial_description">Spatial audio places each voice around you (headphones)</string>
-    <string name="group_call_hand">Hand</string>
-    <string name="group_call_react">React</string>
-    <string name="group_call_camera">Camera</string>
-    <string name="group_call_leave">Leave</string>
-    <string name="group_call_pin">Pin %1$s</string>
-    <string name="group_call_unpin">Unpin %1$s</string>
-    <string name="group_call_page">Page %1$d of %2$d</string>
-    <string name="group_call_next_page">Next page</string>
-    <string name="group_call_previous_page">Previous page</string>
-    <string name="group_call_reaction_from">%1$s reacted %2$s</string>
+    <string name="call_link_gone">این پیوند تماس دیگر کار نمی‌کند.</string>
+    <string name="call_link_retry">تلاش دوباره</string>
+    <string name="call_link_join_video">پیوستن با تصویر</string>
+    <string name="call_link_join_voice">پیوستن فقط با صدا</string>
+    <string name="group_call_you">شما</string>
+    <string name="group_call_muted">%1$s، بی‌صدا</string>
+    <string name="group_call_hand_raised">%1$s دست خود را بالا برد</string>
+    <string name="group_call_presenting">%1$s در حال ارائه است</string>
+    <string name="group_call_layout_grid">شبکه‌ای</string>
+    <string name="group_call_layout_spotlight">نمای ویژه</string>
+    <string name="group_call_spatial">صدای فضایی</string>
+    <string name="group_call_spatial_description">صدای فضایی هر گوینده را در جایگاه جداگانه‌ای پیرامون شما پخش می‌کند (ویژه گوشی سر)</string>
+    <string name="group_call_hand">بالا بردن دست</string>
+    <string name="group_call_react">واکنش</string>
+    <string name="group_call_camera">دوربین</string>
+    <string name="group_call_leave">خروج</string>
+    <string name="group_call_pin">سنجاق کردن %1$s</string>
+    <string name="group_call_unpin">برداشتن سنجاق %1$s</string>
+    <string name="group_call_page">برگه %1$d از %2$d</string>
+    <string name="group_call_next_page">برگه بعدی</string>
+    <string name="group_call_previous_page">برگه پیشین</string>
+    <string name="group_call_reaction_from">%1$s واکنش %2$s نشان داد</string>
 
-    <!-- Push-to-talk (Phase 158) -->
-    <string name="ptt_title">Walkie-talkie</string>
-    <string name="ptt_connecting">Joining channel…</string>
-    <string name="ptt_hold">Hold to talk</string>
-    <string name="ptt_talking">You are talking</string>
-    <string name="ptt_listening">%1$s is talking</string>
-    <string name="ptt_someone">Someone</string>
-    <string name="ptt_free">Channel is free</string>
-    <string name="ptt_busy">Wait for the channel to free up</string>
-    <string name="ptt_button_description">Push to talk. Touch and hold to speak</string>
-    <string name="ptt_leave">Leave channel</string>
-    <string name="ptt_unavailable">This chat has no walkie-talkie channel</string>
+    <!-- بی‌سیم گفتگو -->
+    <string name="ptt_title">بی‌سیم گفتگو</string>
+    <string name="ptt_connecting">در حال پیوستن به خط گفتگو…</string>
+    <string name="ptt_hold">برای صحبت نگه دارید</string>
+    <string name="ptt_talking">شما در حال صحبت هستید</string>
+    <string name="ptt_listening">%1$s در حال صحبت است</string>
+    <string name="ptt_someone">فردی</string>
+    <string name="ptt_free">خط آزاد است</string>
+    <string name="ptt_busy">منتظر آزاد شدن خط بمانید</string>
+    <string name="ptt_button_description">فشار برای صحبت. برای سخن گفتن لمس کنید و نگه دارید</string>
+    <string name="ptt_leave">خروج از خط</string>
+    <string name="ptt_unavailable">این گفتگو خط بی‌سیم ندارد</string>
 
-    <!-- Call history (Phase 159) -->
-    <string name="history_title">Calls</string>
-    <string name="history_filter_all">All</string>
-    <string name="history_filter_missed">Missed</string>
-    <string name="history_empty">No calls yet</string>
-    <string name="history_empty_missed">No missed calls</string>
-    <string name="history_unknown_caller">Unknown</string>
-    <string name="history_group_call">Group call</string>
-    <string name="history_incoming">Incoming</string>
-    <string name="history_outgoing">Outgoing</string>
-    <string name="history_missed">Missed</string>
-    <string name="history_declined">Declined</string>
-    <string name="history_busy">Busy</string>
-    <string name="history_cancelled">Cancelled</string>
-    <string name="history_failed">Failed</string>
-    <string name="history_silenced">Silenced</string>
-    <string name="history_voice">Voice</string>
-    <string name="history_video">Video</string>
-    <string name="history_call_back">Call %1$s back</string>
-    <string name="history_quality_excellent">Excellent quality</string>
-    <string name="history_quality_good">Good quality</string>
-    <string name="history_quality_fair">Fair quality</string>
-    <string name="history_quality_poor">Poor quality</string>
-    <string name="history_back">Back</string>
+    <!-- پیشینه تماس‌ها -->
+    <string name="history_title">تماس‌ها</string>
+    <string name="history_filter_all">همه</string>
+    <string name="history_filter_missed">بی‌پاسخ</string>
+    <string name="history_empty">هنوز تماسی ثبت نشده است</string>
+    <string name="history_empty_missed">تماس بی‌پاسخی وجود ندارد</string>
+    <string name="history_unknown_caller">ناشناس</string>
+    <string name="history_group_call">تماس گروهی</string>
+    <string name="history_incoming">ورودی</string>
+    <string name="history_outgoing">خروجی</string>
+    <string name="history_missed">بی‌پاسخ</string>
+    <string name="history_declined">ردشده</string>
+    <string name="history_busy">مشغول</string>
+    <string name="history_cancelled">لغوشده</string>
+    <string name="history_failed">ناموفق</string>
+    <string name="history_silenced">بی‌صداشده</string>
+    <string name="history_voice">صوتی</string>
+    <string name="history_video">تصویری</string>
+    <string name="history_call_back">تماس دوباره با %1$s</string>
+    <string name="history_quality_excellent">کیفیت عالی</string>
+    <string name="history_quality_good">کیفیت خوب</string>
+    <string name="history_quality_fair">کیفیت متوسط</string>
+    <string name="history_quality_poor">کیفیت ضعیف</string>
+    <string name="history_back">بازگشت</string>
 
-    <!-- Incoming calls on the lock screen (Android 14+) -->
-    <string name="full_screen_title">Let calls show on your lock screen</string>
-    <string name="full_screen_body">Android is not letting Aether open incoming calls while your phone is locked, so you could miss them.</string>
-    <string name="full_screen_allow">Open settings</string>
-    <string name="full_screen_later">Not now</string>
+    <!-- تماس ورودی روی صفحه قفل -->
+    <string name="full_screen_title">نمایش تماس‌ها روی صفحه قفل</string>
+    <string name="full_screen_body">سامانه گوشی اجازه باز شدن تماس‌های ورودی پیام‌رسان را هنگام قفل بودن نمی‌دهد، بنابراین ممکن است تماس‌ها را از دست بدهید.</string>
+    <string name="full_screen_allow">باز کردن تنظیمات</string>
+    <string name="full_screen_later">فعلاً نه</string>
 
-    <!-- Start call -->
-    <string name="start_call_unavailable">This chat cannot be called</string>
+    <!-- آغاز تماس -->
+    <string name="start_call_unavailable">امکان برقراری تماس با این گفتگو وجود ندارد</string>
 
-    <!-- Ultra-low-bandwidth stealth calling (320 b/s - 25 kbps) -->
-    <string name="call_ultralow_tap_to_sharpen">Tap any region to sharpen details</string>
-    <string name="call_ultralow_tts_active_badge">Synthesized offline voice active</string>
-    <string name="call_ultralow_semantic_waiting">Listening on-device (320 b/s Semantic Speech)…</string>
-    <string name="call_ultralow_switch_surroundings">Surroundings</string>
-    <string name="call_ultralow_switch_face_mesh">Face-Mesh</string>
-    <string name="call_ultralow_send_snapshot">Send real snapshot</string>
-    <string name="call_ultralow_tts_chip">Speak captions</string>
-    <string name="call_ultralow_cover_chip">Constant cover</string>
+    <!-- تماس پنهان فوق‌کم‌مصرف (۳۲۰ بیت بر ثانیه تا ۲۵ کیلوبیت بر ثانیه) -->
+    <string name="call_ultralow_tap_to_sharpen">برای شفاف‌تر کردن هر بخش روی آن ضربه بزنید</string>
+    <string name="call_ultralow_tts_active_badge">گوینده برون‌خط فعال است</string>
+    <string name="call_ultralow_semantic_waiting">در حال شنیدن روی دستگاه (گفتار معنایی ۳۲۰ بیت بر ثانیه)…</string>
+    <string name="call_ultralow_switch_surroundings">محیط پیرامون</string>
+    <string name="call_ultralow_switch_face_mesh">چهره زنده</string>
+    <string name="call_ultralow_send_snapshot">ارسال نگاره واقعی</string>
+    <string name="call_ultralow_tts_chip">خواندن زیرنویس</string>
+    <string name="call_ultralow_cover_chip">پوشش هم‌نواخت</string>
 </resources>

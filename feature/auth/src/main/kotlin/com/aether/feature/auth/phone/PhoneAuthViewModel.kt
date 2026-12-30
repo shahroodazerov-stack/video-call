@@ -42,6 +42,12 @@ enum class AuthStep {
 
     /** Registered by phone: offer a passkey for passwordless re-authentication (skippable). */
     EnrollPasskey,
+
+    /** Subtle passcode sign-up: step 1 enters the invitation passcode. */
+    Passcode,
+
+    /** Subtle passcode sign-up: step 2 enters the user's display name and opens Home directly. */
+    PasscodeName,
 }
 
 @Immutable
@@ -58,6 +64,8 @@ data class PhoneAuthUiState(
     val internationalNumber: String? = null,
     val code: String = "",
     val pin: String = "",
+    val passcode: String = "",
+    val displayName: String = "",
     val busy: Boolean = false,
     val error: AuthError? = null,
     val resendInSeconds: Int = 0,
@@ -65,10 +73,12 @@ data class PhoneAuthUiState(
     val pinAccepted: Boolean = false,
 ) {
     val canSubmitNumber: Boolean get() = e164 != null && !busy
+    val canContinuePasscode: Boolean get() = passcode.isNotBlank() && !busy
+    val canSubmitPasscodeName: Boolean get() = passcode.isNotBlank() && displayName.isNotBlank() && !busy
 }
 
 /** One-shot navigation out of the auth flow. */
-enum class AuthExit { ProfileSetup }
+enum class AuthExit { ProfileSetup, Home }
 
 /**
  * Phase 082 — phone number and passkey sign-up.
@@ -182,7 +192,17 @@ class PhoneAuthViewModel @Inject constructor(
         saved.remove<String>(KEY_STEP)
         countdown?.cancel()
         _state.update {
-            it.copy(step = AuthStep.Phone, code = "", pin = "", pinAccepted = false, busy = false, error = null, resendInSeconds = 0)
+            it.copy(
+                step = AuthStep.Phone,
+                code = "",
+                pin = "",
+                passcode = "",
+                displayName = "",
+                pinAccepted = false,
+                busy = false,
+                error = null,
+                resendInSeconds = 0,
+            )
         }
     }
 
@@ -196,6 +216,60 @@ class PhoneAuthViewModel @Inject constructor(
         val pin = input.filter(Char::isDigit).take(PIN_LENGTH)
         _state.update { it.copy(pin = pin, error = null) }
         if (pin.length == PIN_LENGTH) submitPin(pin)
+    }
+
+    fun openPasscodeLogin() {
+        if (_state.value.busy) return
+        _state.update { it.copy(step = AuthStep.Passcode, passcode = "", displayName = "", error = null) }
+    }
+
+    fun onPasscodeChanged(input: String) {
+        _state.update { it.copy(passcode = input.take(MAX_PASSCODE_LENGTH), error = null) }
+    }
+
+    fun continueFromPasscode() {
+        if (!_state.value.canContinuePasscode) return
+        _state.update { it.copy(step = AuthStep.PasscodeName, error = null) }
+    }
+
+    fun onDisplayNameChanged(input: String) {
+        _state.update { it.copy(displayName = input.take(MAX_DISPLAY_NAME_LENGTH), error = null) }
+    }
+
+    fun backFromPasscode() {
+        if (_state.value.busy) return
+        when (_state.value.step) {
+            AuthStep.PasscodeName -> _state.update { it.copy(step = AuthStep.Passcode, error = null) }
+            AuthStep.Passcode -> _state.update { it.copy(step = AuthStep.Phone, passcode = "", displayName = "", error = null) }
+            else -> editNumber()
+        }
+    }
+
+    fun submitPasscodeSignUp() {
+        val current = _state.value
+        if (!current.canSubmitPasscodeName) return
+        val passcode = current.passcode.trim()
+        val displayName = current.displayName.trim()
+        _state.update { it.copy(busy = true, error = null) }
+        viewModelScope.launch {
+            try {
+                repository.registerWithPasscode(passcode = passcode, displayName = displayName)
+                _state.update { it.copy(passcode = "", busy = false) }
+                exits.send(AuthExit.Home)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                SafeLogger.w(TAG, e) { "passcode sign-up failed" }
+                val mapped = AuthErrors.forPasscode(e)
+                _state.update {
+                    if (mapped == AuthError.WrongPasscode) {
+                        it.copy(step = AuthStep.Passcode, passcode = "", busy = false, error = mapped)
+                    } else {
+                        it.copy(busy = false, error = mapped)
+                    }
+                }
+            }
+        }
     }
 
     fun createPasskeyAccount(ceremony: PasskeyCeremony) = passkey { repository.createPasskeyAccount(ceremony) }
@@ -401,6 +475,8 @@ class PhoneAuthViewModel @Inject constructor(
         const val RESEND_SECONDS = 60
         /** E.164 allows 15 digits; national forms add at most a short trunk prefix. */
         private const val MAX_DIGITS = 17
+        private const val MAX_PASSCODE_LENGTH = 64
+        private const val MAX_DISPLAY_NAME_LENGTH = 64
         private const val KEY_STEP = "step"
         private const val KEY_SESSION = "session"
         private const val KEY_EXPIRES = "expires"

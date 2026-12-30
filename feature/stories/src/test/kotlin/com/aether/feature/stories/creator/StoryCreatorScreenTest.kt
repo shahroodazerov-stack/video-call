@@ -100,7 +100,7 @@ class StoryCreatorScreenTest {
         show(StoryCreatorUiState(text = "x", choosingAudience = true, audience = StoryAudience.CLOSE_FRIENDS, closeFriendsCount = 4))
         rule.onNodeWithTag(StoryCreatorTestTags.AUDIENCE_SHEET).assertIsDisplayed()
         rule.onNodeWithTag(StoryCreatorTestTags.audience(StoryAudience.CLOSE_FRIENDS)).assertIsSelected()
-        rule.onNodeWithText("4 people").assertIsDisplayed()
+        rule.onNodeWithText("4 نفر").assertIsDisplayed()
         rule.onNodeWithTag(StoryCreatorTestTags.audience(StoryAudience.ONLY_SHARE_WITH)).performClick()
         rule.onNodeWithTag(StoryCreatorTestTags.editList(AudienceListType.EXCEPT)).performClick()
         rule.onNodeWithTag(StoryCreatorTestTags.AUDIENCE_DONE).performClick()

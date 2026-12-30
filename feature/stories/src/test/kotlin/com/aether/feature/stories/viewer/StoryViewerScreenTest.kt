@@ -112,7 +112,7 @@ class StoryViewerScreenTest {
     @Test
     fun ownStoriesShowViewersAndCanBeDeleted() {
         show(StorySamples.viewer(own = true))
-        rule.onNodeWithText("Seen by 3").assertIsDisplayed()
+        rule.onNodeWithText("دیده‌شده توسط 3 نفر").assertIsDisplayed()
         rule.onNodeWithTag(StoryViewerTestTags.VIEWERS).performClick()
         rule.onNodeWithTag(StoryViewerTestTags.DELETE).performClick()
         assertEquals(listOf("viewers:true", "delete"), calls)

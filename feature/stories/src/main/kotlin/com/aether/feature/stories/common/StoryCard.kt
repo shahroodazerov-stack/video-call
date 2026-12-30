@@ -11,7 +11,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -20,10 +19,10 @@ import com.aether.core.designsystem.theme.AetherFonts
 
 /** Font family and weight of a [StoryFont]. */
 fun StoryFont.textStyle(size: Int = 30): TextStyle = when (this) {
-    StoryFont.Modern -> TextStyle(fontFamily = AetherFonts.PlusJakartaSans, fontWeight = FontWeight.SemiBold)
-    StoryFont.Serif -> TextStyle(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Normal)
-    StoryFont.Mono -> TextStyle(fontFamily = AetherFonts.JetBrainsMono, fontWeight = FontWeight.Medium)
-    StoryFont.Bold -> TextStyle(fontFamily = AetherFonts.PlusJakartaSans, fontWeight = FontWeight.Bold)
+    StoryFont.Modern -> TextStyle(fontFamily = AetherFonts.Vazirmatn, fontWeight = FontWeight.SemiBold)
+    StoryFont.Serif -> TextStyle(fontFamily = AetherFonts.Vazirmatn, fontWeight = FontWeight.Normal)
+    StoryFont.Mono -> TextStyle(fontFamily = AetherFonts.Vazirmatn, fontWeight = FontWeight.Medium)
+    StoryFont.Bold -> TextStyle(fontFamily = AetherFonts.Vazirmatn, fontWeight = FontWeight.Bold)
 }.copy(fontSize = size.sp, lineHeight = (size * LINE_HEIGHT).sp, textAlign = TextAlign.Center, color = Color.White)
 
 private const val LINE_HEIGHT = 1.25f

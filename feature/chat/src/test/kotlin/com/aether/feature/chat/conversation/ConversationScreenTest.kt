@@ -106,8 +106,8 @@ class ConversationScreenTest {
         show()
         rule.onNodeWithTag("message-${incoming.id}").performTouchInput { longClick(center) }
         rule.waitForIdle()
-        rule.onNodeWithText("More reactions").assertIsDisplayed()
-        rule.onNodeWithText("Reply").performClick()
+        rule.onNodeWithText("واکنش‌های بیشتر").assertIsDisplayed()
+        rule.onNodeWithText("پاسخ").performClick()
         rule.waitForIdle()
         assertTrue("startReply" in commands.names())
     }
@@ -117,7 +117,7 @@ class ConversationScreenTest {
         show()
         rule.onNodeWithTag("message-${incoming.id}").performTouchInput { longClick(center) }
         rule.waitForIdle()
-        rule.onNodeWithText("More reactions").performClick()
+        rule.onNodeWithText("واکنش‌های بیشتر").performClick()
         rule.waitForIdle()
         rule.onNodeWithTag("reaction-picker").assertExists()
         assertTrue("loadEmojiCatalog" in commands.names())
@@ -142,7 +142,7 @@ class ConversationScreenTest {
         show(baseState.copy(composer = ComposerUi(text = "draft")))
         rule.onNodeWithTag("composer-input").performTextInput("!")
         assertTrue("onTextChange" in commands.names())
-        rule.onNodeWithContentDescription("Send").performClick()
+        rule.onNodeWithContentDescription("ارسال").performClick()
         rule.waitForIdle()
         assertEquals(listOf(false, null, false), commands.args("send"))
     }
@@ -163,10 +163,10 @@ class ConversationScreenTest {
     @Test
     fun emptyComposerShowsRecorderAndLongPressTogglesVideoCircle() {
         show()
-        rule.onNodeWithContentDescription("Record voice message").assertIsDisplayed()
+        rule.onNodeWithContentDescription("ضبط پیام صوتی").assertIsDisplayed()
         rule.onNodeWithTag("composer-trailing").performTouchInput { longClick(center) }
         rule.waitForIdle()
-        rule.onNodeWithContentDescription("Record video message").assertIsDisplayed()
+        rule.onNodeWithContentDescription("ضبط پیام تصویری").assertIsDisplayed()
     }
 
     @Test
@@ -174,7 +174,7 @@ class ConversationScreenTest {
         val reply = com.aether.feature.chat.model.ReplyPreviewUi(incoming.id, "alice", false, "Hello there", MessageKind.TEXT)
         show(baseState.copy(composer = ComposerUi(replyTo = reply)))
         rule.onNodeWithTag("composer-context").assertIsDisplayed()
-        rule.onNodeWithContentDescription("Cancel reply").performClick()
+        rule.onNodeWithContentDescription("لغو پاسخ").performClick()
         assertTrue("cancelReply" in commands.names())
     }
 
@@ -182,11 +182,11 @@ class ConversationScreenTest {
     fun pinnedBannerJumpsAndCyclesThroughPins() {
         val pins = persistentListOf(PinnedUi(own.id, "Hi Alice", MessageKind.TEXT), PinnedUi(incoming.id, "Hello there", MessageKind.TEXT))
         show(baseState.copy(pinned = pins))
-        rule.onNodeWithText("Pinned message 1 of 2").assertIsDisplayed()
+        rule.onNodeWithText("پیام سنجاق‌شده 1 از 2").assertIsDisplayed()
         rule.onNodeWithTag("pinned-banner").performClick()
         rule.waitForIdle()
         assertEquals(own.id, commands.args("onJumpTo").single())
-        rule.onNodeWithText("Pinned message 2 of 2").assertIsDisplayed()
+        rule.onNodeWithText("پیام سنجاق‌شده 2 از 2").assertIsDisplayed()
         rule.onNodeWithTag("pinned-banner").performClick()
         rule.waitForIdle()
         assertEquals(incoming.id, commands.args("onJumpTo").single())
@@ -243,7 +243,7 @@ class ConversationScreenTest {
         val pollMessage = message(5, kind = MessageKind.POLL, body = "Lunch?", poll = samplePoll())
         show(timeline = listOf(item(pollMessage)))
         rule.onNodeWithText("Lunch?").assertIsDisplayed()
-        rule.onNodeWithText("View votes").performClick()
+        rule.onNodeWithText("مشاهده آرا").performClick()
         rule.waitForIdle()
         rule.onNodeWithTag("voters-list").assertExists()
     }
@@ -273,7 +273,7 @@ class ConversationScreenTest {
     fun headerCallButtonStartsVideoCall() {
         val navigated = mutableListOf<AetherDestination>()
         rule.setContent { ConversationUnderTest(baseState, rows, commands, navigated) }
-        rule.onNodeWithContentDescription("Video call").performClick()
+        rule.onNodeWithContentDescription("تماس تصویری").performClick()
         assertEquals(listOf(true), commands.args("startCall"))
     }
     @Test

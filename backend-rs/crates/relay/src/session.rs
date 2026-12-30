@@ -161,6 +161,7 @@ pub(crate) struct Session<'a> {
     quiet_presence: Option<Instant>,
     /// Per-session compact 0x20 framing state (lazily boxed on first 0x20 frame to keep idle sessions tiny).
     compact: Option<Box<crate::compact::CompactSession>>,
+    counters: Arc<crate::SessionCounters>,
 }
 
 // An inbound frame can already be in flight at the wake deadline. On a slow
@@ -263,7 +264,13 @@ enum Event {
 }
 
 /// Runs one session. `live` was subscribed before the drain starts (§6.5): nothing published since can be missed.
-pub(crate) async fn run(relay: &Relay, p: Principal, mut live: Subscription, mut conn: Conn) {
+pub(crate) async fn run(
+    relay: &Relay,
+    p: Principal,
+    mut live: Subscription,
+    mut conn: Conn,
+    counters: Arc<crate::SessionCounters>,
+) {
     if let Some(w) = relay.waker.get() {
         w.cancel(p.user_id, p.device_id);
     }
@@ -285,6 +292,7 @@ pub(crate) async fn run(relay: &Relay, p: Principal, mut live: Subscription, mut
         unconfirmed: None,
         quiet_presence: None,
         compact: None,
+        counters,
     };
     let mut first_frame = true;
     let mut catchup = Some(Catchup { after: 0, sent: 0 });
@@ -399,12 +407,16 @@ impl Session<'_> {
             .as_deref_mut()
             .filter(|c| c.enabled)
             .and_then(|c| c.encode_server_protobuf(buf, self.p.user_id, self.p.device_id));
-        let r = if let Some(cf) = compact_frame {
-            tokio::time::timeout(limit, conn.write_preencoded(&cf)).await.unwrap_or(Err(Closed))
+        let (written, r) = if let Some(cf) = compact_frame {
+            (cf.len(), tokio::time::timeout(limit, conn.write_preencoded(&cf)).await.unwrap_or(Err(Closed)))
         } else {
-            tokio::time::timeout(limit, conn.write(self.relay.codec, buf)).await.unwrap_or(Err(Closed))
+            (buf.len(), tokio::time::timeout(limit, conn.write(self.relay.codec, buf)).await.unwrap_or(Err(Closed)))
         };
-        if r.is_err() {
+        if r.is_ok() {
+            let n = written as u64;
+            self.counters.bytes_tx.fetch_add(n, std::sync::atomic::Ordering::Relaxed);
+            self.relay.count_tx(n);
+        } else {
             observe_session(b"relay_write_error");
         }
         if self.scratch.capacity() > 2048 {
@@ -498,6 +510,9 @@ impl Session<'_> {
 
     /// §4.6: one inbound codec frame.
     async fn on_frame(&mut self, conn: &mut Conn, raw: &[u8]) -> Result<(), Closed> {
+        let rx_n = raw.len() as u64;
+        self.counters.bytes_rx.fetch_add(rx_n, std::sync::atomic::Ordering::Relaxed);
+        self.relay.count_rx(rx_n);
         let (cf, raw_pb): (wire::ClientFrame, Option<Bytes>) = if raw.first() == Some(&aether_codec::HEADER_COMPACT_V1)
         {
             let compact = self.compact.get_or_insert_with(|| Box::new(crate::compact::CompactSession::new()));
@@ -631,6 +646,8 @@ impl Session<'_> {
             if queued == 0 {
                 return e(Code::UnknownRecipient, "no fan-out recipient has a device");
             }
+            self.counters.messages_sent.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            self.relay.count_message(m.ciphertext.len() as u64, live, queued);
             return Ok(vec![receipt(&m.id, now as u64, live, queued, 0)]);
         }
         let Some(expires_at) = expiry_of(m.expires_at, now) else {
@@ -650,6 +667,8 @@ impl Session<'_> {
         else {
             return Ok(vec![mailbox_full_frame(seq)]);
         };
+        self.counters.messages_sent.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        self.relay.count_message(m.ciphertext.len() as u64, live, queued);
         #[cfg(all(feature = "software-observer", target_os = "linux"))]
         if !msg_id.is_zero() && queued > 0 {
             // Disposable software trials only. A local observer timestamps committed direct

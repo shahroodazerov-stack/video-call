@@ -67,15 +67,15 @@ fun NetworkLabScreen(
                 SettingsInfoRow(stringResource(R.string.settings_network_lab_link), transportLabel(link.transport, link.notMetered))
                 SettingsInfoRow(
                     stringResource(R.string.settings_network_lab_throughput),
-                    state.metrics.throughputKbps?.let { "${it.roundToInt()} kbps" } ?: unknown,
+                    state.metrics.throughputKbps?.let { "${it.roundToInt()} کیلوبیت بر ثانیه" } ?: unknown,
                 )
                 SettingsInfoRow(
                     stringResource(R.string.settings_network_lab_rtt),
-                    state.metrics.rttMillis?.let { "${it.roundToInt()} ms" } ?: unknown,
+                    state.metrics.rttMillis?.let { "${it.roundToInt()} میلی‌ثانیه" } ?: unknown,
                 )
                 SettingsInfoRow(
                     stringResource(R.string.settings_network_lab_loss),
-                    state.metrics.lossRatio?.let { String.format(Locale.ROOT, "%.1f %%", it * PERCENT) } ?: unknown,
+                    state.metrics.lossRatio?.let { String.format(Locale.ROOT, "%.1f ٪", it * PERCENT) } ?: unknown,
                 )
             }
         }
@@ -90,7 +90,7 @@ fun NetworkLabScreen(
                 state.samples.forEach { sample ->
                     SettingsInfoRow(
                         stringResource(R.string.settings_network_lab_probe_n, sample.index),
-                        sample.rttMillis?.let { "$it ms" } ?: stringResource(R.string.settings_network_lab_probe_lost),
+                        sample.rttMillis?.let { "$it میلی‌ثانیه" } ?: stringResource(R.string.settings_network_lab_probe_lost),
                     )
                 }
                 SettingsPrimaryButton(
@@ -118,11 +118,11 @@ private fun profileLabel(profile: NetworkProfile): Int = when (profile) {
 private fun transportLabel(transport: LinkTransport, notMetered: Boolean): String {
     val name = when (transport) {
         LinkTransport.NONE -> stringResource(R.string.settings_network_lab_offline)
-        LinkTransport.WIFI -> "Wi-Fi"
+        LinkTransport.WIFI -> "بی‌سیم"
         LinkTransport.CELLULAR -> stringResource(R.string.settings_network_lab_cellular)
-        LinkTransport.ETHERNET -> "Ethernet"
-        LinkTransport.BLUETOOTH -> "Bluetooth"
-        LinkTransport.VPN -> "VPN"
+        LinkTransport.ETHERNET -> "شبکه سیمی"
+        LinkTransport.BLUETOOTH -> "ارتباط نزدیک"
+        LinkTransport.VPN -> "شبکه خصوصی"
         LinkTransport.OTHER -> stringResource(R.string.settings_network_lab_unknown)
     }
     if (transport == LinkTransport.NONE) return name
@@ -135,9 +135,16 @@ private fun connectionLabel(state: ConnectionState): String = when (state) {
     ConnectionState.Offline -> stringResource(R.string.settings_network_lab_offline)
     ConnectionState.Stopped -> stringResource(R.string.settings_network_lab_stopped)
     is ConnectionState.Connecting -> stringResource(R.string.settings_network_lab_connecting, state.attempt)
-    is ConnectionState.Connected -> stringResource(R.string.settings_network_lab_connected, state.transport.name.lowercase(Locale.ROOT))
+    is ConnectionState.Connected -> stringResource(R.string.settings_network_lab_connected, relayTransportName(state.transport.name))
     is ConnectionState.WaitingToRetry -> stringResource(R.string.settings_network_lab_retry, (state.delayMillis / MILLIS).toInt())
     is ConnectionState.CircuitOpen -> stringResource(R.string.settings_network_lab_circuit, (state.remainingMillis / MILLIS).toInt())
+}
+
+private fun relayTransportName(raw: String): String = when (raw.lowercase(Locale.ROOT)) {
+    "quic", "http3" -> "گذرگاه سریع"
+    "stealth", "reality", "cdn", "bridge" -> "مسیر پنهان"
+    "tcp", "tls", "websocket" -> "مسیر امن"
+    else -> "مسیر رمزنگاری‌شده"
 }
 
 private const val PERCENT = 100

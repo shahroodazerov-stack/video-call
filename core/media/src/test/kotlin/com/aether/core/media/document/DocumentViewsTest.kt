@@ -37,10 +37,10 @@ class DocumentViewsTest {
         rule.setContent {
             AetherTheme { DocumentBubble(DocumentBubbleModel(info, DocumentTransfer.READY), onClick = { opened++ }) }
         }
-        rule.onNodeWithText("PDF").assertIsDisplayed()
+        rule.onNodeWithText("سند چاپی").assertIsDisplayed()
         rule.onNodeWithText("report.pdf").assertIsDisplayed()
-        rule.onNodeWithText("2.4 MB · 12 pages").assertIsDisplayed()
-        rule.onNodeWithContentDescription("Open document report.pdf").performClick()
+        rule.onNodeWithText("2.4 مگابایت · 12 صفحه").assertIsDisplayed()
+        rule.onNodeWithContentDescription("باز کردن سند report.pdf").performClick()
         assertEquals(1, opened)
     }
 
@@ -50,8 +50,8 @@ class DocumentViewsTest {
         rule.setContent {
             AetherTheme { DocumentBubble(DocumentBubbleModel(info, DocumentTransfer.DOWNLOADING, progress = 0.5f), onClick = {}) }
         }
-        rule.onNodeWithText("2 KB / 4 KB").assertIsDisplayed()
-        rule.onNodeWithText("AUDIO").assertDoesNotExist()
+        rule.onNodeWithText("2 کیلوبایت / 4 کیلوبایت").assertIsDisplayed()
+        rule.onNodeWithText("صدا").assertDoesNotExist()
     }
 
     @Test
@@ -79,7 +79,7 @@ class DocumentViewsTest {
         val info = DocumentInfo("big.log", "text/plain", file.length(), DocumentKind.TEXT)
         rule.setContent { AetherTheme { DocumentPreview(file, info, dispatchers) } }
         rule.waitForIdle()
-        rule.onNodeWithText("Preview shows the first 512 KB").assertExists()
+        rule.onNodeWithText("پیش‌نمایش تنها ۵۱۲ کیلوبایت نخست را نشان می‌دهد").assertExists()
     }
 
     @Test
@@ -88,7 +88,7 @@ class DocumentViewsTest {
         val info = DocumentInfo("blob.txt", "text/plain", file.length(), DocumentKind.TEXT)
         rule.setContent { AetherTheme { DocumentPreview(file, info, dispatchers) } }
         rule.waitForIdle()
-        rule.onNodeWithText("Binary file — no preview").assertIsDisplayed()
+        rule.onNodeWithText("پرونده خام — بدون پیش‌نمایش").assertIsDisplayed()
     }
 
     @Test
@@ -97,14 +97,14 @@ class DocumentViewsTest {
         val info = DocumentInfo("gone.txt", "text/plain", 0, DocumentKind.TEXT)
         rule.setContent { AetherTheme { DocumentPreview(missing, info, dispatchers) } }
         rule.waitForIdle()
-        rule.onNodeWithText("This document can’t be previewed").assertIsDisplayed()
+        rule.onNodeWithText("نمایش پیش‌نمایش این سند ممکن نیست").assertIsDisplayed()
     }
 
     @Test
     fun archivesHaveNoInlinePreview() {
         val info = DocumentInfo("a.zip", "application/zip", 10, DocumentKind.ARCHIVE)
         rule.setContent { AetherTheme { DocumentPreview(tmp.newFile("a.zip"), info, dispatchers) } }
-        rule.onNodeWithText("This document can’t be previewed").assertIsDisplayed()
+        rule.onNodeWithText("نمایش پیش‌نمایش این سند ممکن نیست").assertIsDisplayed()
     }
 
     @Test
@@ -114,7 +114,7 @@ class DocumentViewsTest {
         rule.setContent { AetherTheme { DocumentPreview(file, info, dispatchers) } }
         rule.waitForIdle()
         rule.onNodeWithText("track.mp3").assertIsDisplayed()
-        rule.onNodeWithText("Unknown artist").assertIsDisplayed()
+        rule.onNodeWithText("هنرمند ناشناس").assertIsDisplayed()
         rule.onNodeWithText("0:00 / 1:05").assertIsDisplayed()
     }
 }

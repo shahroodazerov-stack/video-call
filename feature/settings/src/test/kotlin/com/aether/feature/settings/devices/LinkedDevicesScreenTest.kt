@@ -33,16 +33,16 @@ class LinkedDevicesScreenTest {
     @Test
     fun devicesShowPlatformActivityAndCity() {
         show(LinkedDevicesSamples.primary)
-        rule.onNodeWithText("This device · Active now").assertIsDisplayed()
-        rule.onNodeWithText("Android · Active 25 min ago · Lisbon").assertIsDisplayed()
-        rule.onNodeWithText("Desktop", substring = false).assertIsDisplayed()
+        rule.onNodeWithText("این دستگاه · هم‌اکنون فعال").assertIsDisplayed()
+        rule.onNodeWithText("گوشی همراه · فعال در 25 دقیقه پیش · Lisbon").assertIsDisplayed()
+        rule.onNodeWithText("رایانه رومیزی", substring = false).assertIsDisplayed()
     }
 
     @Test
     fun linkingAndOneTapLogoutAreOfferedOnThePrimary() {
         show(LinkedDevicesSamples.primary)
         rule.onNodeWithTag(LinkedDevicesTestTags.LINK).performClick()
-        rule.onNodeWithContentDescription("Log out Galaxy Tab S10").performClick()
+        rule.onNodeWithContentDescription("خروج Galaxy Tab S10").performClick()
         assertEquals(listOf("link", "logout:2"), log)
     }
 
@@ -51,6 +51,6 @@ class LinkedDevicesScreenTest {
         show(LinkedDevicesSamples.companion)
         rule.onNodeWithTag(LinkedDevicesTestTags.LINK).assertDoesNotExist()
         rule.onNodeWithTag(LinkedDevicesTestTags.logOut(1)).assertDoesNotExist()
-        rule.onNodeWithText("New devices are linked from your primary phone.").assertIsDisplayed()
+        rule.onNodeWithText("دستگاه‌های تازه تنها از گوشی اصلی پیوند داده می‌شوند.").assertIsDisplayed()
     }
 }

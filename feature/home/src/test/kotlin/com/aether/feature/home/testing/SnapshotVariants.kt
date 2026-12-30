@@ -22,12 +22,12 @@ import com.aether.core.designsystem.theme.AetherTheme
 import com.github.takahirom.roborazzi.captureRoboImage
 import java.util.Locale
 
-/** Snapshot matrix shared by every home screen: light, dark, right-to-left and 200 % font scale. */
-enum class SnapshotVariant(val palette: AetherPalette, val rtl: Boolean, val fontScale: Float) {
-    Light(AetherPalette.PorcelainStudio, false, 1f),
-    Dark(AetherPalette.ObsidianVelvet, false, 1f),
-    Rtl(AetherPalette.PorcelainStudio, true, 1f),
-    FontScale200(AetherPalette.ObsidianVelvet, false, 2f),
+/** Snapshot matrix shared by every home screen: light, dark, right-to-left and 200 % font scale (Pure Persian RTL). */
+enum class SnapshotVariant(val palette: AetherPalette, val rtl: Boolean = true, val fontScale: Float = 1f) {
+    Light(AetherPalette.PorcelainStudio),
+    Dark(AetherPalette.ObsidianVelvet),
+    Rtl(AetherPalette.PorcelainStudio),
+    FontScale200(AetherPalette.ObsidianVelvet, fontScale = 2f),
 }
 
 private const val ROOT = "snapshot-root"
@@ -60,12 +60,12 @@ private fun VariantEnvironment(variant: SnapshotVariant, content: @Composable ()
     val baseConfiguration = LocalConfiguration.current
     val baseDensity = LocalDensity.current
     val density = Density(baseDensity.density, baseDensity.fontScale * variant.fontScale)
-    if (!variant.rtl) {
-        CompositionLocalProvider(LocalDensity provides density, content = content)
-        return
-    }
+    val locale = Locale.forLanguageTag("fa-IR")
     val localized = remember(baseConfiguration) {
-        val config = Configuration(baseConfiguration).apply { setLayoutDirection(Locale.forLanguageTag("ar")) }
+        val config = Configuration(baseConfiguration).apply {
+            setLocale(locale)
+            setLayoutDirection(locale)
+        }
         baseContext.createConfigurationContext(config) to config
     }
     CompositionLocalProvider(

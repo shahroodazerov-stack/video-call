@@ -1,0 +1,175 @@
+name: Publish Downloads (Windows Server & Android APK)
+
+# Builds and publishes the double-click Windows 11 laptop server bundle (aether-windows-server.zip)
+# and the universal 100% Pure Persian Android APK (payamresan-android.apk) to the rolling `latest`
+# GitHub Release on every push to `main` (and on manual dispatch).
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: publish-downloads-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows-server:
+    name: Build Windows laptop server bundle
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend-rs
+      - name: Build aether-server.exe (release)
+        working-directory: backend-rs
+        run: cargo build --release --locked -p aether-server
+      - name: Package double-click Windows server bundle
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $stage = Join-Path $env:RUNNER_TEMP "aether-windows-server"
+          if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+
+          Copy-Item "backend-rs\target\release\aether-server.exe" (Join-Path $stage "aether-server.exe")
+          Copy-Item "backend-rs\deploy\windows\setup-laptop-server.ps1" (Join-Path $stage "setup-laptop-server.ps1")
+          Copy-Item "backend-rs\deploy\windows\restore-laptop-power.ps1" (Join-Path $stage "restore-laptop-power.ps1")
+          Copy-Item "backend-rs\deploy\windows\start-aether.ps1" (Join-Path $stage "start-aether.ps1")
+          Copy-Item "backend-rs\deploy\windows\aether.env.laptop" (Join-Path $stage "aether.env")
+          Copy-Item "backend-rs\deploy\windows\README.md" (Join-Path $stage "README.md")
+
+          New-Item -ItemType Directory -Force -Path "dist" | Out-Null
+          $zipPath = Join-Path (Resolve-Path "dist") "aether-windows-server.zip"
+          if (Test-Path $zipPath) { Remove-Item -Force $zipPath }
+          Compress-Archive -Path (Join-Path $stage "*") -DestinationPath $zipPath -Force
+          Get-Item $zipPath | Format-List Name, Length
+      - name: Upload Windows server artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: windows-server-bundle
+          path: dist/aether-windows-server.zip
+          if-no-files-found: error
+
+  build-android-apk:
+    name: Build Android universal APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      GRADLE_OPTS: -Dorg.gradle.daemon=false
+      AETHER_RELEASE_API_URL: ${{ vars.AETHER_RELEASE_API_URL || 'https://chat.example.org' }}
+      AETHER_RELEASE_RP_ID: ${{ vars.AETHER_RELEASE_RP_ID || 'chat.example.org' }}
+      AETHER_PRIVACY_POLICY_URL: ${{ vars.AETHER_PRIVACY_POLICY_URL || '' }}
+      AETHER_FIREBASE_PROJECT_ID: ${{ vars.AETHER_FIREBASE_PROJECT_ID || '' }}
+      AETHER_FIREBASE_APP_ID: ${{ vars.AETHER_FIREBASE_APP_ID || '' }}
+      AETHER_FIREBASE_API_KEY: ${{ vars.AETHER_FIREBASE_API_KEY || '' }}
+      AETHER_FIREBASE_SENDER_ID: ${{ vars.AETHER_FIREBASE_SENDER_ID || '' }}
+      KEYSTORE_B64: ${{ secrets.AETHER_RELEASE_KEYSTORE_B64 }}
+      AETHER_KEYSTORE_PASSWORD: ${{ secrets.AETHER_RELEASE_KEYSTORE_PASSWORD }}
+      AETHER_KEY_ALIAS: ${{ secrets.AETHER_RELEASE_KEY_ALIAS }}
+      AETHER_KEY_PASSWORD: ${{ secrets.AETHER_RELEASE_KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Materialise release keystore when configured
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            umask 077
+            echo "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+            echo "AETHER_KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          fi
+      - name: Assemble universal release APK
+        run: |
+          set -euo pipefail
+          scripts/gradle_retry.sh :app:assembleRelease -Paether.abiSplits=false
+          mkdir -p dist
+          apk="$(ls app/build/outputs/apk/release/*.apk | head -n 1)"
+          test -f "$apk"
+          cp "$apk" dist/payamresan-android.apk
+          ls -lh dist/payamresan-android.apk
+      - name: Remove temporary keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks"
+      - name: Upload Android APK artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: android-apk-bundle
+          path: dist/payamresan-android.apk
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish rolling latest GitHub Release
+    needs: [build-windows-server, build-android-apk]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+      - uses: actions/download-artifact@v5
+        with:
+          name: windows-server-bundle
+          path: dist
+      - uses: actions/download-artifact@v5
+        with:
+          name: android-apk-bundle
+          path: dist
+      - name: Compute SHA-256 checksums
+        run: |
+          set -euo pipefail
+          (cd dist && sha256sum aether-windows-server.zip payamresan-android.apk > SHA256SUMS.txt)
+          cat dist/SHA256SUMS.txt
+      - name: Create or update rolling latest release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          short_sha="${GITHUB_SHA::7}"
+          printf '%s\n' \
+            "Automated rolling builds from \`main\` (\`${short_sha}\`)." \
+            "" \
+            "### Direct Downloads" \
+            "- **Windows 11/10 Laptop Server (Double-Click Ready):** \`aether-windows-server.zip\` — unzip to any folder and double-click \`aether-server.exe\`. Automatically configures closed-lid Wi-Fi standby on Windows 11 and opens the live Pure-Persian operator dashboard at \`http://127.0.0.1:9464/\`." \
+            "- **Android App («پیام‌رسان», 100% Pure Persian RTL):** \`payamresan-android.apk\` — universal signed APK (\`arm64-v8a\`, \`armeabi-v7a\`, \`x86_64\`)." \
+            "- **Checksums:** \`SHA256SUMS.txt\`" \
+            > "$RUNNER_TEMP/release-notes.md"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -f latest "$GITHUB_SHA"
+          git push -f origin refs/tags/latest
+
+          if gh release view latest >/dev/null 2>&1; then
+            gh release edit latest \
+              --title "Latest Builds (Windows Server & Android APK)" \
+              --notes-file "$RUNNER_TEMP/release-notes.md" \
+              --latest
+            gh release upload latest \
+              dist/aether-windows-server.zip \
+              dist/payamresan-android.apk \
+              dist/SHA256SUMS.txt \
+              --clobber
+          else
+            gh release create latest \
+              dist/aether-windows-server.zip \
+              dist/payamresan-android.apk \
+              dist/SHA256SUMS.txt \
+              --target "$GITHUB_SHA" \
+              --title "Latest Builds (Windows Server & Android APK)" \
+              --notes-file "$RUNNER_TEMP/release-notes.md" \
+              --latest
+          fi

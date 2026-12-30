@@ -48,12 +48,12 @@ class ChatExportScreenTest {
                 ChatExportScreen(ChatExportUiState(outcome = ExportOutcome.Done(1, 0, 3)), actions, onBack = {})
             }
         }
-        rule.onNodeWithText("Exported 1 message\n3 files weren't on this phone and were left out").assertExists()
+        rule.onNodeWithText("1 پیام برون‌ریزی شد\n3 پرونده روی این گوشی نبود و کنار گذاشته شد").assertExists()
     }
 
     @Test
     fun failureIsShown() {
         rule.setContent { GroupsUnderTest { ChatExportScreen(ChatExportUiState(outcome = ExportOutcome.Failed), actions, onBack = {}) } }
-        rule.onNodeWithText("Couldn't write the export. Try another location.").assertExists()
+        rule.onNodeWithText("نوشتن پرونده برون‌ریزی ممکن نشد. مسیر دیگری برگزینید.").assertExists()
     }
 }

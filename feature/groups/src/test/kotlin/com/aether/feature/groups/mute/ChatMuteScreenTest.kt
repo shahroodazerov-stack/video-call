@@ -44,7 +44,7 @@ class ChatMuteScreenTest {
             }
         }
         rule.onNodeWithTag(MuteTags.duration(MuteDuration.WEEK_1)).assertIsSelected()
-        rule.onNodeWithText("Until 12/24/26, 9:00 AM").assertExists()
+        rule.onNodeWithText("تا 12/24/26, 9:00 AM").assertExists()
         rule.onNodeWithTag(MuteTags.MENTIONS).assertIsOn()
         rule.onNodeWithTag(MuteTags.OFF).performClick()
         assertEquals(listOf("unmute"), actions.calls)

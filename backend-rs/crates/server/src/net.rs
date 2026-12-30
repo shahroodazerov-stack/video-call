@@ -58,6 +58,8 @@ pub struct Limits {
     pub per_network: Arc<crate::peers::PeerLimit>,
     /// Connection counters (shared with `/metrics`).
     pub gauge: Arc<crate::metrics::ConnGauge>,
+    /// Live peer connection registry (shared with the local operator dashboard).
+    pub peers: Option<Arc<crate::telemetry::PeerRegistry>>,
 }
 
 impl Default for Limits {
@@ -77,6 +79,7 @@ impl Default for Limits {
             socket_buf_bytes: None,
             alt_svc: None,
             gauge: Arc::default(),
+            peers: None,
         }
     }
 }
@@ -189,6 +192,7 @@ pub async fn serve<H: Handler>(
         let builder = builder.clone();
         let watcher = graceful.watcher();
         let open = limits.gauge.open();
+        let peer_handle = limits.peers.as_ref().map(|reg| reg.register(peer, "tcp"));
         let slow_flights = slow_flights.clone();
         let mut stopping = shutdown.clone();
         tokio::spawn(async move {
@@ -200,6 +204,7 @@ pub async fn serve<H: Handler>(
             let negotiated = tokio::select! {
                 result = handshake(&acceptor, tcp, limits.header_timeout, &slow_flights, limits.delayed_hello) => result,
                 _ = stopping.changed() => return,
+                () = crate::telemetry::wait_kicked(peer_handle.as_ref()) => return,
             };
 
             let Some(mut tls) = negotiated else {
@@ -242,6 +247,7 @@ pub async fn serve<H: Handler>(
                 tokio::select! {
                     _ = crate::direct::serve(tls, &*handler, peer, first_deadline, _header_slot) => {},
                     _ = stopping.changed() => {},
+                    () = crate::telemetry::wait_kicked(peer_handle.as_ref()) => {},
                 }
                 return;
             }
@@ -289,10 +295,14 @@ pub async fn serve<H: Handler>(
             tokio::pin!(conn);
             tokio::select! {
                 _ = &mut conn => return,
+                () = crate::telemetry::wait_kicked(peer_handle.as_ref()) => return,
                 () = tokio::time::sleep(first_deadline) => {}
             }
             if requested.load(Ordering::Relaxed) {
-                let _ = conn.await;
+                tokio::select! {
+                    _ = conn => {}
+                    () = crate::telemetry::wait_kicked(peer_handle.as_ref()) => {}
+                }
             }
         });
     }

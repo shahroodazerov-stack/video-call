@@ -191,6 +191,7 @@ async fn hibernated_stealth_session_reattaches_and_replays_losslessly() {
     let runtime_limits = StealthRuntimeLimits {
         socket_buf_bytes: Some(16 * 1024),
         resumable: ResumableLimits { max_hot_sessions: 0, ..ResumableLimits::micro(64 * 1024) },
+        ..StealthRuntimeLimits::default()
     };
     let server_task = tokio::spawn(serve_gateway_stealth_with_limits(
         listener,

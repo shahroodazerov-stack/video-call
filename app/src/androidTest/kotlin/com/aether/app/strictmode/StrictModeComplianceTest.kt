@@ -29,7 +29,7 @@ class StrictModeComplianceTest {
             InstrumentationRegistry.getInstrumentation().waitForIdleSync()
             SystemClock.sleep(SETTLE_MS)
         }
-        val ours = ViolationLog.fromAetherCode()
+        val ours = ViolationLog.fromAetherCode().filterNot { it.type == DebugDiagnosticsInitializer.ANR_TYPE }
         assertTrue("StrictMode violations in Aether code: $ours", ours.isEmpty())
         val stalls = ViolationLog.all().drop(earlier).filter { it.type == DebugDiagnosticsInitializer.ANR_TYPE }
         assertTrue("main thread stalls: $stalls", stalls.isEmpty())

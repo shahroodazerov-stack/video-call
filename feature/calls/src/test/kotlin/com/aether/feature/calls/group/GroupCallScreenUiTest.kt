@@ -72,7 +72,7 @@ class GroupCallScreenUiTest {
     fun spotlightShowsTheFilmstripAndPresenter() {
         rule.setContent { AetherTheme { GroupCallScreen(SampleGroupModels.spotlight(), actions) } }
         rule.onNodeWithTag(GroupCallTestTags.FILMSTRIP).assertIsDisplayed()
-        rule.onNodeWithText("Cleo is presenting").assertIsDisplayed()
+        rule.onNodeWithText("Cleo در حال ارائه است").assertIsDisplayed()
         rule.onNodeWithTag(GroupCallTestTags.LAYOUT).performClick()
         assertEquals("mode:${GroupLayoutMode.GRID}", events.last())
     }
@@ -90,7 +90,7 @@ class GroupCallScreenUiTest {
     @Test
     fun pagerAppearsBeyondEightMembers() {
         rule.setContent { AetherTheme { GroupCallScreen(SampleGroupModels.grid().copy(pageCount = 2), actions) } }
-        rule.onNodeWithText("Page 1 of 2").assertIsDisplayed()
+        rule.onNodeWithText("برگه 1 از 2").assertIsDisplayed()
         rule.onNodeWithTag(GroupCallTestTags.NEXT_PAGE).performClick()
         assertEquals("page:1", events.last())
     }
@@ -99,7 +99,7 @@ class GroupCallScreenUiTest {
     fun connectingStatusIsShown() {
         val connecting = GroupCallUiModel(phase = GroupCallPhase.CONNECTING, tiles = persistentListOf())
         rule.setContent { AetherTheme { GroupCallScreen(connecting, actions) } }
-        rule.onNodeWithText("Connecting…").assertIsDisplayed()
+        rule.onNodeWithText("در حال برقراری ارتباط…").assertIsDisplayed()
     }
 
     @Test
@@ -111,8 +111,8 @@ class GroupCallScreenUiTest {
         )
         val devices = actions.copy(onSelectRoute = { events += "route:$it" }, onFlipCamera = { events += "flip" })
         rule.setContent { AetherTheme { GroupCallScreen(model, devices) } }
-        rule.onNodeWithContentDescription("Speaker").performClick()
-        rule.onNodeWithContentDescription("Flip").performClick()
+        rule.onNodeWithContentDescription("بلندگو").performClick()
+        rule.onNodeWithContentDescription("چرخش دوربین").performClick()
         assertEquals(listOf("route:EARPIECE", "flip"), events.filterNot { it.startsWith("size") })
     }
 }

@@ -5,91 +5,115 @@ import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
-import org.junit.jupiter.api.DynamicTest
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.TestFactory
 import org.w3c.dom.Element
 
-/** Every default (English) string and plural must exist, with the same positional arguments, in every shipped translation. */
+/**
+ * Automated Zero-Latin Pure Persian UI guard.
+ *
+ * Enforces across every Android module (app, core, and feature):
+ * 1. Every translatable string and plural uses Pure Persian with zero Latin letters (`A-Z`, `a-z`) and zero ASCII digits (`0-9`).
+ * 2. The app name is `پیام‌رسان`.
+ * 3. Only the `fa` locale is shipped in `locales_config.xml` and no legacy `values-{ar,es,fr,hi}` resource folders exist.
+ */
 class TranslationCompletenessTest {
-    private val res = File("src/main/res")
+    private val moduleRes = File("src/main/res")
+    private val repoRoot: File = generateSequence(File(".").canonicalFile) { it.parentFile }
+        .first { File(it, "settings.gradle.kts").isFile }
 
-    private data class Entry(val kind: String, val args: Set<String>, val quantities: Set<String>)
-
-    private fun load(dir: String): Map<String, Entry> {
-        val file = File(res, "$dir/strings.xml")
-        assertTrue(file.isFile, "missing ${file.path}")
-        val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file)
-        val root = doc.documentElement
-        val out = LinkedHashMap<String, Entry>()
-        val children = root.childNodes
-        for (i in 0 until children.length) {
-            val el = children.item(i) as? Element ?: continue
-            if (el.getAttribute("translatable") == "false") continue
-            val name = el.getAttribute("name")
-            out[name] = when (el.tagName) {
-                "string" -> Entry("string", args(el.textContent), emptySet())
-                "plurals" -> {
-                    val items = el.getElementsByTagName("item")
-                    val quantities = (0 until items.length).map { (items.item(it) as Element).getAttribute("quantity") }.toSet()
-                    val other = (0 until items.length).map { items.item(it) as Element }.first { it.getAttribute("quantity") == "other" }
-                    Entry("plurals", args(other.textContent), quantities)
-                }
-                else -> continue
-            }
-        }
-        return out
+    private fun allDefaultStringFiles(): List<File> {
+        val roots = listOf(File(repoRoot, "app"), File(repoRoot, "core"), File(repoRoot, "feature"))
+        return roots.flatMap { base ->
+            if (!base.isDirectory) return@flatMap emptyList()
+            base.walkTopDown()
+                .filter { it.isFile && it.extension == "xml" && it.parentFile?.name == "values" }
+                .filter { it.path.replace('\\', '/').contains("/src/main/res/values/") }
+                .toList()
+        }.sortedBy { it.path }
     }
 
-    private fun args(text: String): Set<String> = ARG.findAll(text).map { it.value }.toSet()
+    @Test
+    fun `every translatable Android UI string across all modules contains zero Latin letters and zero ASCII digits`() {
+        val xmlFiles = allDefaultStringFiles()
+        assertTrue(xmlFiles.size >= 15, "expected at least 15 values/*.xml files, found ${xmlFiles.size}")
+        val latinViolations = mutableListOf<String>()
+        val digitViolations = mutableListOf<String>()
+        var checkedStrings = 0
+        var appName: String? = null
 
-    @TestFactory
-    fun `every default key is translated with matching arguments`(): List<DynamicTest> {
-        val english = load("values")
-        assertTrue(english.size > 300, "default strings look truncated")
-        return TRANSLATIONS.map { (dir, requiredQuantities) ->
-            DynamicTest.dynamicTest(dir) {
-                val translated = load(dir)
-                val missing = english.keys - translated.keys
-                val extra = translated.keys - english.keys
-                assertEquals(emptySet<String>(), missing, "$dir is missing keys")
-                assertEquals(emptySet<String>(), extra, "$dir has keys that no longer exist in English")
-                english.forEach { (name, entry) ->
-                    val other = translated.getValue(name)
-                    assertEquals(entry.kind, other.kind, "$dir/$name changed type")
-                    assertEquals(entry.args, other.args, "$dir/$name has different positional arguments")
-                    if (entry.kind == "plurals") {
-                        assertTrue(other.quantities.containsAll(requiredQuantities), "$dir/$name lacks quantities $requiredQuantities")
+        val factory = DocumentBuilderFactory.newInstance()
+        for (file in xmlFiles) {
+            val doc = factory.newDocumentBuilder().parse(file)
+            val root = doc.documentElement
+            if (root.tagName != "resources") continue
+            val relPath = file.relativeTo(repoRoot).path.replace('\\', '/')
+            val children = root.childNodes
+            for (i in 0 until children.length) {
+                val el = children.item(i) as? Element ?: continue
+                if (el.getAttribute("translatable") == "false") continue
+                val entries = when (el.tagName) {
+                    "string" -> listOf(el.getAttribute("name") to el.textContent)
+                    "plurals" -> {
+                        val pname = el.getAttribute("name")
+                        val items = el.getElementsByTagName("item")
+                        (0 until items.length).map { idx ->
+                            val item = items.item(idx) as Element
+                            "$pname[${item.getAttribute("quantity")}]" to item.textContent
+                        }
+                    }
+                    else -> emptyList()
+                }
+                for ((name, raw) in entries) {
+                    checkedStrings++
+                    if (relPath == "app/src/main/res/values/strings.xml" && name == "app_name") {
+                        appName = raw.trim()
+                    }
+                    val cleaned = ESCAPE_SEQUENCE.replace(PRINTF_SPECIFIER.replace(raw, ""), "")
+                    if (LATIN_LETTER.containsMatchIn(cleaned)) {
+                        latinViolations += "$relPath:$name -> $raw"
+                    }
+                    if (ASCII_DIGIT.containsMatchIn(cleaned)) {
+                        digitViolations += "$relPath:$name -> $raw"
                     }
                 }
             }
         }
+
+        assertTrue(checkedStrings > 1_000, "expected > 1000 strings audited, got $checkedStrings")
+        assertEquals("پیام‌رسان", appName, "app_name must be پیام‌رسان")
+        assertEquals(emptyList<String>(), latinViolations, "Found Latin letters in UI strings")
+        assertEquals(emptyList<String>(), digitViolations, "Found ASCII digits in UI strings")
     }
 
     @Test
-    fun `default strings only use positional arguments`() {
-        val file = File(res, "values/strings.xml").readText()
-        assertTrue(!Regex("%[sd]").containsMatchIn(file), "use %1\$s / %1\$d so translators can reorder arguments")
+    fun `default settings strings only use positional arguments`() {
+        val file = File(moduleRes, "values/strings.xml").readText()
+        assertTrue(!Regex("%[sd]").containsMatchIn(file), "use %1\$s / %1\$d positional arguments")
     }
 
     @Test
-    fun `locales config lists exactly the shipped languages`() {
-        val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(File(res, "xml/locales_config.xml"))
+    fun `locales config ships only Persian and no legacy non-Persian resource directories remain`() {
+        val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(File(moduleRes, "xml/locales_config.xml"))
         val locales = doc.getElementsByTagName("locale")
         val tags = (0 until locales.length).map { (locales.item(it) as Element).getAttribute("android:name") }.toSet()
-        assertEquals(AppLanguage.entries.map { it.tag }.toSet(), tags)
-        AppLanguage.entries.filter { it != AppLanguage.English }.forEach { language ->
-            assertTrue(File(res, "values-${language.tag}/strings.xml").isFile, "no translation for ${language.tag}")
+        assertEquals(setOf("fa"), tags)
+        assertEquals(setOf("fa"), AppLanguage.entries.map { it.tag }.toSet())
+
+        val legacyDirs = listOf("app", "core", "feature").flatMap { dir ->
+            File(repoRoot, dir).walkTopDown()
+                .filter { it.isDirectory && it.name in LEGACY_LOCALE_DIRS }
+                .filter { it.path.replace('\\', '/').contains("/src/main/res/") }
+                .map { it.relativeTo(repoRoot).path }
+                .toList()
         }
+        assertEquals(emptyList<String>(), legacyDirs, "Legacy non-Persian resource directories must be removed")
     }
 
     private companion object {
-        val ARG = Regex("%\\d\\$[sd]")
-        val TRANSLATIONS = mapOf(
-            "values-es" to setOf("one", "other"),
-            "values-fr" to setOf("one", "other"),
-            "values-hi" to setOf("one", "other"),
-            "values-ar" to setOf("zero", "one", "two", "few", "many", "other"),
-        )
+        val PRINTF_SPECIFIER = Regex("%(\\d+\\$)?[-#+ 0,(]*\\d*(\\.\\d+)?[sdfxXoebBhHcCaAgG%]")
+        val ESCAPE_SEQUENCE = Regex("\\\\[nt'\"@\\\\]")
+        val LATIN_LETTER = Regex("[A-Za-z]")
+        val ASCII_DIGIT = Regex("[0-9]")
+        val LEGACY_LOCALE_DIRS = setOf("values-ar", "values-es", "values-fr", "values-hi")
     }
 }

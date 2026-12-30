@@ -244,6 +244,32 @@ class HttpAccountApi(
         ).toDevice()
     }
 
+    /** `POST /v1/auth/passcode/register`: creates an account using the server's join passcode (Argon2id verified server-side). */
+    suspend fun finishPasscodeRegistration(
+        passcode: String,
+        registration: DeviceRegistrationRequest,
+        username: String? = null,
+        deliveryKey: ByteArray? = null,
+    ): RegisteredDevice {
+        val r = registration.wire()
+        val body = PasscodeRegisterBody(
+            passcode = passcode,
+            username = username?.trim()?.takeIf { it.isNotEmpty() },
+            deliveryKey = deliveryKey?.let(::enc),
+            identityKey = r.identityKey,
+            identityAgreementKey = r.agreementKey,
+            identityAgreementSignature = r.agreementSignature,
+            authKey = r.authKey,
+            registrationId = r.registrationId,
+        )
+        return anonymous(
+            "v1/auth/passcode/register",
+            body,
+            PasscodeRegisterBody.serializer(),
+            Registered.serializer(),
+        ).toDevice()
+    }
+
     /** `GET /v1/devices` (authenticated). */
     override suspend fun listDevices(selfDeviceId: Int): List<LinkedDevice> {
         val response = authed.execute(HttpRequest.get(authed.url("v1/devices"), category = TrafficCategory.SYNC))
@@ -633,6 +659,18 @@ class HttpAccountApi(
     private class AnonymousRegisterBody(
         val challenge: String,
         @SerialName("pow_nonce") val powNonce: Long,
+        val username: String? = null,
+        @SerialName("delivery_key") val deliveryKey: String? = null,
+        @SerialName("identity_key") val identityKey: String,
+        @SerialName("identity_agreement_key") val identityAgreementKey: String,
+        @SerialName("identity_agreement_signature") val identityAgreementSignature: String,
+        @SerialName("auth_key") val authKey: String,
+        @SerialName("registration_id") val registrationId: Int,
+    )
+
+    @Serializable
+    private class PasscodeRegisterBody(
+        val passcode: String,
         val username: String? = null,
         @SerialName("delivery_key") val deliveryKey: String? = null,
         @SerialName("identity_key") val identityKey: String,

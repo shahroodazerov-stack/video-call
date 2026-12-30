@@ -84,7 +84,7 @@ class FloatingVideoPlayerTest {
         rule.setContent { AetherTheme { FloatingVideoPlayer(controller, onExpand = {}) } }
         rule.runOnIdle { controller.popOut(uri, "msg-4", aspect = PORTRAIT) }
         rule.waitForIdle()
-        rule.onNodeWithContentDescription("Close video").assertDoesNotExist()
+        rule.onNodeWithContentDescription("بستن نماهنگ").assertDoesNotExist()
         val root = rule.onRoot().fetchSemanticsNode().size
         val (w, h) = FloatingWindowMath.size(PORTRAIT, root.width.toFloat())
         val margin = with(rule.density) { 12.dp.toPx() }
@@ -92,7 +92,7 @@ class FloatingVideoPlayerTest {
             FloatingCorner.BOTTOM_END, w, h, root.width.toFloat(), root.height.toFloat(), margin, 0f, 0f,
         )
         rule.onRoot().performTouchInput { click(Offset(window.left + w / 2, window.top + h / 4)) }
-        rule.onNodeWithContentDescription("Close video").assertExists()
+        rule.onNodeWithContentDescription("بستن نماهنگ").assertExists()
         rule.runOnIdle { controller.close() }
     }
 
@@ -110,7 +110,7 @@ class FloatingVideoPlayerTest {
         val margin = with(rule.density) { 12.dp.toPx() }
         val top = root.height - h - margin
         rule.onRoot().performTouchInput { click(Offset(margin + w / 2, top + h / 4)) }
-        rule.onNodeWithContentDescription("Close video").assertExists()
+        rule.onNodeWithContentDescription("بستن نماهنگ").assertExists()
         rule.runOnIdle { controller.close() }
     }
 
@@ -123,7 +123,7 @@ class FloatingVideoPlayerTest {
         }
         rule.waitForIdle()
         rule.onRoot().performTouchInput { click(center) }
-        rule.onNodeWithContentDescription("Close video").assertDoesNotExist()
+        rule.onNodeWithContentDescription("بستن نماهنگ").assertDoesNotExist()
         rule.runOnIdle { controller.close() }
     }
 

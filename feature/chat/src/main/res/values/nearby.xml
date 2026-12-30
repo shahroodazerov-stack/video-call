@@ -1,11 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="nearby_title">Nearby delivery</string>
-    <string name="nearby_info">Offline chat with %1$s. Discovery lasts two minutes. Only approve the matching code shown on the intended device. Pairing shares your account and device IDs. Both people must have verified identities.</string>
-    <string name="nearby_start">Start discovery</string>
-    <string name="nearby_stop">Stop discovery</string>
-    <string name="nearby_confirm">I verified code %1$s on the other device</string>
-    <string name="nearby_reject">Reject connection</string>
-    <string name="nearby_offer">Offer oldest queued text to this peer</string>
-    <string name="nearby_failed">Nearby transfer unavailable. Your queued messages stay in the outbox.</string>
-    <string name="nearby_queued">Offered nearby. Waiting for a recipient receipt.</string>
+    <string name="nearby_title">تحویل از نزدیک</string>
+    <string name="nearby_info">گفتگوی برون‌خط با %1$s. جستجوی دستگاه‌های نزدیک دو دقیقه ادامه می‌یابد. تنها شناسه همخوان نمایش‌داده‌شده روی دستگاه موردنظر را بپذیرید. جفت‌سازی شناسه حساب و دستگاه شما را به اشتراک می‌گذارد و هر دو نفر باید هویت تأییدشده داشته باشند.</string>
+    <string name="nearby_start">آغاز جستجو</string>
+    <string name="nearby_stop">توقف جستجو</string>
+    <string name="nearby_confirm">شناسه %1$s را روی دستگاه دیگر تأیید کردم</string>
+    <string name="nearby_reject">رد اتصال</string>
+    <string name="nearby_offer">ارسال کهنه‌ترین پیام در صف به این دستگاه</string>
+    <string name="nearby_failed">انتقال از نزدیک در دسترس نیست. پیام‌های شما در صف ارسال می‌مانند.</string>
+    <string name="nearby_queued">از نزدیک پیشنهاد شد. در انتظار رسید گیرنده.</string>
 </resources>

@@ -71,52 +71,52 @@ class PhotoEditorScreenTest {
     @Test
     fun drawingAStrokeAndPressingDoneDeliversTheDocument() {
         launch()
-        rule.onNodeWithText("Draw").assertIsDisplayed()
+        rule.onNodeWithText("قلم").assertIsDisplayed()
         rule.onRoot().performTouchInput {
             swipe(Offset(centerX - 60f, centerY - 20f), Offset(centerX + 60f, centerY + 20f), durationMillis = 200)
         }
         rule.mainClock.advanceTimeBy(100)
-        rule.onAllNodesWithText("Done")[0].performClick()
+        rule.onAllNodesWithText("تأیید")[0].performClick()
         val doc = checkNotNull(done)
         assertTrue(doc.layers.single() is EditorLayer.Stroke)
         assertEquals(BrushKind.PEN, (doc.layers.single() as EditorLayer.Stroke).kind)
 
-        rule.onNodeWithText("Cancel").performClick()
+        rule.onNodeWithText("لغو").performClick()
         assertEquals(1, cancelled)
     }
 
     @Test
     fun stampsAddLayersThatCanBeUndoneAndRedone() {
         launch()
-        rule.onNodeWithText("Emoji").performScrollTo().performClick()
+        rule.onNodeWithText("شکلک").performScrollTo().performClick()
         rule.onNodeWithText(PhotoEditorState.STAMPS.first()).performScrollTo().performClick()
         rule.mainClock.advanceTimeBy(100)
-        rule.onNodeWithText("Undo").performClick()
-        rule.onAllNodesWithText("Done")[0].performClick()
+        rule.onNodeWithText("واگرد").performClick()
+        rule.onAllNodesWithText("تأیید")[0].performClick()
         assertTrue(checkNotNull(done).layers.isEmpty())
 
-        rule.onNodeWithText("Redo").performClick()
-        rule.onAllNodesWithText("Done")[0].performClick()
+        rule.onNodeWithText("ازنو").performClick()
+        rule.onAllNodesWithText("تأیید")[0].performClick()
         assertTrue(checkNotNull(done).layers.single() is EditorLayer.Stamp)
 
         // Dragging the stamp moves it instead of drawing.
         rule.onRoot().performTouchInput { swipe(center, Offset(centerX + 40f, centerY), durationMillis = 200) }
         rule.mainClock.advanceTimeBy(100)
-        rule.onAllNodesWithText("Done")[0].performClick()
+        rule.onAllNodesWithText("تأیید")[0].performClick()
         assertTrue(checkNotNull(done).layers.single() is EditorLayer.Stamp)
     }
 
     @Test
     fun cropToolRotatesAppliesAspectAndDragsTheFrame() {
         launch()
-        rule.onNodeWithText("Crop").performClick()
-        rule.onNodeWithText("Rotate").performClick()
+        rule.onNodeWithText("برش").performClick()
+        rule.onNodeWithText("چرخش").performClick()
         rule.onNodeWithText("1:1").performScrollTo().performClick()
-        rule.onNodeWithText("Free").performScrollTo().performClick()
-        rule.onNodeWithText("Original").assertExists()
+        rule.onNodeWithText("آزاد").performScrollTo().performClick()
+        rule.onNodeWithText("اصلی").assertExists()
         rule.onRoot().performTouchInput { swipe(center, Offset(centerX + 30f, centerY + 30f), durationMillis = 200) }
         rule.mainClock.advanceTimeBy(100)
-        rule.onAllNodesWithText("Done")[0].performClick()
+        rule.onAllNodesWithText("تأیید")[0].performClick()
         val doc = checkNotNull(done)
         assertEquals(1, doc.rotationQuarterTurns)
         assertEquals(AspectPreset.FREE, doc.aspect)
@@ -125,18 +125,18 @@ class PhotoEditorScreenTest {
     @Test
     fun textToolCommitsTypedText() {
         launch()
-        rule.onNodeWithText("Highlighter").performScrollTo().performClick()
-        rule.onNodeWithText("Blur faces").performScrollTo().performClick()
+        rule.onNodeWithText("برجسته‌ساز").performScrollTo().performClick()
+        rule.onNodeWithText("تار کردن چهره‌ها").performScrollTo().performClick()
         rule.onRoot().performTouchInput {
             swipe(Offset(centerX - 40f, centerY), Offset(centerX + 40f, centerY), durationMillis = 200)
         }
-        rule.onNodeWithText("Pixelate").performScrollTo().performClick()
-        rule.onNodeWithText("Text").performScrollTo().performClick()
-        rule.onNodeWithText("Type something").assertIsDisplayed()
+        rule.onNodeWithText("شطرنجی کردن").performScrollTo().performClick()
+        rule.onNodeWithText("متن").performScrollTo().performClick()
+        rule.onNodeWithText("چیزی بنویسید").assertIsDisplayed()
         rule.onNode(hasSetTextAction()).performTextInput("hello")
-        rule.onAllNodesWithText("Done")[1].performClick()
+        rule.onAllNodesWithText("تأیید")[1].performClick()
         rule.mainClock.advanceTimeBy(100)
-        rule.onAllNodesWithText("Done")[0].performClick()
+        rule.onAllNodesWithText("تأیید")[0].performClick()
         val layers = checkNotNull(done).layers
         assertEquals("hello", (layers.last() as EditorLayer.Text).text)
         assertEquals(BrushKind.BLUR, (layers.first() as EditorLayer.Stroke).kind)

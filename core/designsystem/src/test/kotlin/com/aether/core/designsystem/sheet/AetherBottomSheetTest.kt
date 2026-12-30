@@ -53,7 +53,7 @@ class AetherBottomSheetTest {
         }
         rule.onNodeWithText("Sheet body").assertExists()
         // The sheet covers the scrim's centre, so dispatch the accessibility click action directly.
-        rule.onNodeWithContentDescription("Dismiss").performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithContentDescription("بستن").performSemanticsAction(SemanticsActions.OnClick)
         rule.waitForIdle()
         assertEquals(true, dismissed)
         rule.onNodeWithText("Sheet body").assertDoesNotExist()
@@ -81,7 +81,7 @@ class AetherBottomSheetTest {
                 ) { Text("Bubble") }
             }
         }
-        rule.onNodeWithContentDescription("React with 😂").performClick()
+        rule.onNodeWithContentDescription("واکنش با 😂").performClick()
         rule.onNodeWithText("Delete").performClick()
         assertEquals("😂", reaction)
         assertEquals("delete", action)

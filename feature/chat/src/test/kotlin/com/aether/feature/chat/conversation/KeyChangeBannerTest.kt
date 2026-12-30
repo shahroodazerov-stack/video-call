@@ -28,7 +28,7 @@ class KeyChangeBannerTest {
                 KeyChangeBanner("Bob", onAccept = { clicks += "accept" }, onView = { clicks += "view" })
             }
         }
-        rule.onNodeWithText("Bob's safety number changed").assertIsDisplayed()
+        rule.onNodeWithText("شماره ایمنی Bob تغییر کرد").assertIsDisplayed()
         rule.onNodeWithTag("key-change-view").performClick()
         rule.onNodeWithTag("key-change-accept").performClick()
         assertEquals(listOf("view", "accept"), clicks)

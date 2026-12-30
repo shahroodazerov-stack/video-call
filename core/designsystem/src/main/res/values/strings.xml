@@ -1,33 +1,33 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="aether_nav_chats">Chats</string>
-    <string name="aether_nav_stories">Stories</string>
-    <string name="aether_nav_calls">Calls</string>
-    <string name="aether_nav_communities">Communities</string>
+    <string name="aether_nav_chats">گفتگوها</string>
+    <string name="aether_nav_stories">داستان‌ها</string>
+    <string name="aether_nav_calls">تماس‌ها</string>
+    <string name="aether_nav_communities">انجمن‌ها</string>
     <plurals name="aether_unread_badge_description">
-        <item quantity="one">%d unread</item>
-        <item quantity="other">%d unread</item>
+        <item quantity="one">%d خوانده‌نشده</item>
+        <item quantity="other">%d خوانده‌نشده</item>
     </plurals>
-    <string name="aether_badge_overflow">99+</string>
-    <string name="aether_audio_play">Play voice message</string>
-    <string name="aether_audio_pause">Pause voice message</string>
-    <string name="aether_audio_speed">Playback speed %1$s</string>
-    <string name="aether_audio_scrubber">Voice message position</string>
-    <string name="aether_audio_recording">Recording voice message</string>
-    <string name="aether_net_offline">Offline — Queued</string>
+    <string name="aether_badge_overflow">۹۹+</string>
+    <string name="aether_audio_play">پخش پیام صوتی</string>
+    <string name="aether_audio_pause">توقف پیام صوتی</string>
+    <string name="aether_audio_speed">سرعت پخش %1$s</string>
+    <string name="aether_audio_scrubber">موقعیت پخش پیام صوتی</string>
+    <string name="aether_audio_recording">در حال ضبط پیام صوتی</string>
+    <string name="aether_net_offline">برون‌خط — در صف ارسال</string>
     <plurals name="aether_net_offline_queued">
-        <item quantity="one">Offline — %d Queued</item>
-        <item quantity="other">Offline — %d Queued</item>
+        <item quantity="one">برون‌خط — %d مورد در صف</item>
+        <item quantity="other">برون‌خط — %d مورد در صف</item>
     </plurals>
-    <string name="aether_net_survival">2G Survival Mode · Audio Optimized</string>
-    <string name="aether_net_connecting">Connecting…</string>
-    <string name="aether_net_reconnecting">Reconnecting…</string>
-    <string name="aether_sheet_handle">Drag handle, double tap to resize</string>
-    <string name="aether_sheet_dismiss">Dismiss</string>
-    <string name="aether_reaction_description">React with %1$s</string>
-    <string name="aether_list_detail_empty">Select a conversation</string>
-    <string name="aether_lightbox_close">Close media viewer</string>
-    <string name="aether_open_settings">Open settings</string>
-    <!-- Set by the app build from aether.privacyPolicyUrl; empty until the operator publishes a policy. -->
+    <string name="aether_net_survival">حالت پایداری کم‌سرعت · صدا در اولویت</string>
+    <string name="aether_net_connecting">در حال اتصال…</string>
+    <string name="aether_net_reconnecting">در حال اتصال دوباره…</string>
+    <string name="aether_sheet_handle">دستگیره کشیدنی، برای تغییر اندازه دو بار ضربه بزنید</string>
+    <string name="aether_sheet_dismiss">بستن</string>
+    <string name="aether_reaction_description">واکنش با %1$s</string>
+    <string name="aether_list_detail_empty">یک گفتگو انتخاب کنید</string>
+    <string name="aether_lightbox_close">بستن نمایشگر رسانه</string>
+    <string name="aether_open_settings">باز کردن تنظیمات</string>
+    <!-- نشانی سیاست حریم خصوصی در صورت تنظیم هنگام ساخت برنامه -->
     <string name="aether_privacy_policy_url" translatable="false"></string>
 </resources>

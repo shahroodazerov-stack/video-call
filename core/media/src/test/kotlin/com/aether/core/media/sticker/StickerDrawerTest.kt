@@ -75,20 +75,20 @@ class StickerDrawerTest {
     @Test
     fun recentsPacksAndFavoritesTabsRouteTapsAndLongPresses() {
         show(mockk { every { isEnabled } returns false })
-        rule.onNodeWithText("GIFs").assertDoesNotExist()
+        rule.onNodeWithText("متحرک‌ها").assertDoesNotExist()
         rule.onNodeWithContentDescription("😀").performClick()
-        rule.onNodeWithContentDescription("Sticker").performTouchInput { longClick() }
+        rule.onNodeWithContentDescription("برچسب").performTouchInput { longClick() }
         assertEquals(listOf("r1"), picked.map { it.id })
         assertEquals(listOf("r2"), favorited.map { it.id })
 
-        rule.onNodeWithText("Favorites").performClick()
-        rule.onNodeWithText("Nothing here yet").assertIsDisplayed()
+        rule.onNodeWithText("برگزیده‌ها").performClick()
+        rule.onNodeWithText("هنوز موردی وجود ندارد").assertIsDisplayed()
 
         rule.onNodeWithText("Cats").performClick()
         rule.onNodeWithContentDescription("🐱").performClick()
         assertEquals("p1", picked.last().id)
 
-        rule.onNodeWithText("Create from photo").performClick()
+        rule.onNodeWithText("ساخت از نگاره").performClick()
         assertEquals(1, creates)
     }
 
@@ -104,10 +104,10 @@ class StickerDrawerTest {
             coEvery { preview(match { it.id != "f2" }) } returns previewFile
         }
         show(gifs)
-        rule.onNodeWithText("GIFs").performClick()
+        rule.onNodeWithText("متحرک‌ها").performClick()
         rule.mainClock.advanceTimeBy(400)
         rule.waitForIdle()
-        rule.onNodeWithText("Search GIFs").assertIsDisplayed()
+        rule.onNodeWithText("جستجوی نگاره‌های متحرک").assertIsDisplayed()
         rule.waitUntil(5_000) { rule.onAllNodesWithContentDescription("gif f3").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithContentDescription("gif f1").performClick()
 
@@ -126,11 +126,11 @@ class StickerDrawerTest {
             coEvery { featured(any(), any()) } throws IOException("proxy down")
         }
         show(gifs)
-        rule.onNodeWithText("GIFs").performClick()
+        rule.onNodeWithText("متحرک‌ها").performClick()
         rule.mainClock.advanceTimeBy(400)
         rule.waitForIdle()
-        rule.onNodeWithText("Search GIFs").assertIsDisplayed()
-        rule.onNodeWithText("Recent").performClick()
+        rule.onNodeWithText("جستجوی نگاره‌های متحرک").assertIsDisplayed()
+        rule.onNodeWithText("اخیر").performClick()
         rule.onNodeWithContentDescription("😀").assertIsDisplayed()
     }
 }

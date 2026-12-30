@@ -63,20 +63,20 @@ class VideoTrimmerScreenTest {
         rule.setContent { AetherTheme { VideoTrimmerScreen(source, trimmer, VideoPreset.STANDARD, onDone = { results += it }) } }
         rule.waitForIdle()
         rule.onNodeWithText("0:20", substring = true).assertIsDisplayed()
-        rule.onNodeWithText("Sound on").performClick()
-        rule.onNodeWithText("Mute").performClick()
+        rule.onNodeWithText("با صدا").performClick()
+        rule.onNodeWithText("بی‌صدا").performClick()
 
         val handles = rule.onNodeWithTag(TIMELINE_TAG)
         handles.performTouchInput { swipeRight(startX = left + 2f, endX = centerX - 20f) }
         handles.performTouchInput { swipeLeft(startX = right - 2f, endX = centerX + 20f) }
         rule.waitForIdle()
 
-        rule.onNodeWithText("GIF").performClick()
-        rule.onNodeWithText("Sound on").assertDoesNotExist()
-        rule.onNodeWithText("WebP loop").performClick()
-        rule.onNodeWithText("Video").performClick()
-        rule.onNodeWithText("GIF").performClick()
-        rule.onNodeWithText("Done").performClick()
+        rule.onNodeWithText("نگاره متحرک").performClick()
+        rule.onNodeWithText("با صدا").assertDoesNotExist()
+        rule.onNodeWithText("حلقه کم‌حجم").performClick()
+        rule.onNodeWithText("نماهنگ").performClick()
+        rule.onNodeWithText("نگاره متحرک").performClick()
+        rule.onNodeWithText("تأیید").performClick()
         rule.waitForIdle()
 
         assertEquals(listOf<TrimResult>(animation), results)
@@ -91,11 +91,11 @@ class VideoTrimmerScreenTest {
         val trimmer = trimmer()
         rule.setContent { AetherTheme { VideoTrimmerScreen(source, trimmer, VideoPreset.STANDARD, onDone = {}) } }
         rule.waitForIdle()
-        rule.onNodeWithContentDescription("Trim start").performSemanticsAction(SemanticsActions.SetProgress) { it(0.25f) }
-        rule.onNodeWithContentDescription("Trim end").performSemanticsAction(SemanticsActions.SetProgress) { it(0.75f) }
+        rule.onNodeWithContentDescription("آغاز برش").performSemanticsAction(SemanticsActions.SetProgress) { it(0.25f) }
+        rule.onNodeWithContentDescription("پایان برش").performSemanticsAction(SemanticsActions.SetProgress) { it(0.75f) }
         rule.waitForIdle()
-        rule.onNodeWithText("GIF").performClick()
-        rule.onNodeWithText("Done").performClick()
+        rule.onNodeWithText("نگاره متحرک").performClick()
+        rule.onNodeWithText("تأیید").performClick()
         rule.waitForIdle()
         val range = slot<TrimRange>()
         coVerify { trimmer.export(source, capture(range), TrimOutput.GIF, any(), VideoPreset.STANDARD) }
@@ -110,9 +110,9 @@ class VideoTrimmerScreenTest {
             AetherTheme { VideoTrimmerScreen(source, trimmer(exportFails = true), VideoPreset.STANDARD, onDone = { results += it }) }
         }
         rule.waitForIdle()
-        rule.onNodeWithText("Done").performClick()
+        rule.onNodeWithText("تأیید").performClick()
         rule.waitForIdle()
-        rule.onNodeWithText("Done").assertIsDisplayed()
+        rule.onNodeWithText("تأیید").assertIsDisplayed()
         assertTrue(results.isEmpty())
     }
 
@@ -125,6 +125,6 @@ class VideoTrimmerScreenTest {
         }
         rule.setContent { AetherTheme { VideoTrimmerScreen(source, trimmer, VideoPreset.STANDARD, onDone = {}) } }
         rule.waitForIdle()
-        rule.onNodeWithText("Done").assertDoesNotExist()
+        rule.onNodeWithText("تأیید").assertDoesNotExist()
     }
 }

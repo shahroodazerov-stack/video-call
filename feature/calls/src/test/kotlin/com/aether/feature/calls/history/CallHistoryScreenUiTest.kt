@@ -42,9 +42,9 @@ class CallHistoryScreenUiTest {
     @Test
     fun rowsShowOutcomeQualityAndCallBack() {
         show(HistorySamples.rows, unread = 2)
-        rule.onNodeWithText("Outgoing · Video · 12:04 · Good quality").assertIsDisplayed()
-        rule.onNodeWithText("Missed · Voice").assertIsDisplayed()
-        rule.onNodeWithText("Group call").assertIsDisplayed()
+        rule.onNodeWithText("خروجی · تصویری · 12:04 · کیفیت خوب").assertIsDisplayed()
+        rule.onNodeWithText("بی‌پاسخ · صوتی").assertIsDisplayed()
+        rule.onNodeWithText("تماس گروهی").assertIsDisplayed()
         rule.onNodeWithText("2").assertIsDisplayed()
         rule.onNodeWithTag(HistoryTestTags.callBack("01HX0000000000000000000003")).assertDoesNotExist()
         rule.onNodeWithTag(HistoryTestTags.callBack("01HX0000000000000000000002")).performClick()
@@ -55,7 +55,7 @@ class CallHistoryScreenUiTest {
     @Test
     fun ongoingCallBannerReturnsToTheCall() {
         show(emptyList(), banner = CallBannerModel("c0ffee", "Alex Rivera", "4:12", muted = false, video = false, pulsing = true))
-        rule.onNodeWithText("No calls yet").assertIsDisplayed()
+        rule.onNodeWithText("هنوز تماسی ثبت نشده است").assertIsDisplayed()
         rule.onNodeWithTag(HistoryTestTags.BANNER).performClick()
         assertEquals(listOf("open:c0ffee"), events)
     }

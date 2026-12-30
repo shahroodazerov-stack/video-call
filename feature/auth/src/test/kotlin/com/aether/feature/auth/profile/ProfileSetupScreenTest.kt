@@ -45,7 +45,7 @@ class ProfileSetupScreenTest {
     @Test
     fun usernameStatusIsSpelledOut() {
         show(ProfileSamples.form)
-        rule.onNodeWithText("\u2066@ada\u2069 is available").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("شناسه \u2066@ada\u2069 در دسترس است").performScrollTo().assertIsDisplayed()
         rule.onNodeWithTag(ProfileSetupTestTags.CONTINUE).performScrollTo().assertIsEnabled().performClick()
         assertEquals(listOf("save"), log)
     }
@@ -53,7 +53,7 @@ class ProfileSetupScreenTest {
     @Test
     fun aTakenHandleBlocksContinue() {
         show(ProfileSamples.taken)
-        rule.onNodeWithText("\u2066@taken_name\u2069 is already taken").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("شناسه \u2066@taken_name\u2069 پیش‌تر گرفته شده است").performScrollTo().assertIsDisplayed()
         rule.onNodeWithTag(ProfileSetupTestTags.CONTINUE).assertIsNotEnabled()
     }
 
@@ -91,9 +91,9 @@ class ProfileSetupScreenTest {
     fun editingFromSettingsHasBackAndSave() {
         var back = 0
         rule.setContent { AetherTheme { ProfileSetupScreen(ProfileSamples.form, ProfileSamples.actions(log), onBack = { back++ }) } }
-        rule.onNodeWithText("Edit profile").assertIsDisplayed()
+        rule.onNodeWithText("ویرایش نمایه").assertIsDisplayed()
         rule.onNodeWithTag(ProfileSetupTestTags.BACK).performClick()
         assertEquals(1, back)
-        rule.onNodeWithText("Save").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("ذخیره").performScrollTo().assertIsDisplayed()
     }
 }

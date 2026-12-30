@@ -20,7 +20,7 @@ class WebAuthnJsonTest {
         assertEquals("__79", parsed.getValue("challenge").jsonPrimitive.content)
         val rp = parsed.getValue("rp").jsonObject
         assertEquals("aether.test", rp.getValue("id").jsonPrimitive.content)
-        assertEquals("Aether", rp.getValue("name").jsonPrimitive.content)
+        assertEquals("پیام‌رسان", rp.getValue("name").jsonPrimitive.content)
         val user = parsed.getValue("user").jsonObject
         assertEquals("AQIDBA", user.getValue("id").jsonPrimitive.content)
         assertEquals("01USER", user.getValue("name").jsonPrimitive.content)

@@ -130,10 +130,10 @@ class SwipeAndPeekTest {
         showRow(HomeSamples.ada)
         val row = rule.onNodeWithTag(HomeTestTags.row(HomeSamples.ada.id))
         val labels = row.fetchSemanticsNode().config[SemanticsActions.CustomActions].map { it.label }
-        assertEquals(listOf("Mark as read", "Unpin", "Mute", "Archive"), labels)
+        assertEquals(listOf("نشانه‌گذاری به‌عنوان خوانده‌شده", "برداشتن سنجاق", "بی‌صدا کردن", "بایگانی کردن"), labels)
         row.fetchSemanticsNode().config[SemanticsActions.CustomActions][3].action()
         row.performSemanticsAction(SemanticsActions.OnLongClick)
-        assertEquals("Quick peek", row.fetchSemanticsNode().config[SemanticsActions.OnLongClick].label)
+        assertEquals("نگاه سریع", row.fetchSemanticsNode().config[SemanticsActions.OnLongClick].label)
         assertEquals(listOf("ToggleArchive", "peek"), log)
     }
 
@@ -145,7 +145,7 @@ class SwipeAndPeekTest {
         rule.onNodeWithTag(HomeTestTags.peekMessage("p1")).assertExists()
         rule.onNodeWithTag(HomeTestTags.peekMessage("p3")).assertExists()
         rule.onNode(SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, "Ada Lovelace")).assertExists()
-        rule.onNodeWithContentDescription("Close preview").assertExists()
+        rule.onNodeWithContentDescription("بستن پیش‌نمایش").assertExists()
         rule.onNodeWithTag(HomeTestTags.PEEK_CLOSE).performClick()
         rule.onNodeWithTag(HomeTestTags.PEEK_OPEN).performClick()
         assertEquals(listOf("close-peek", "close-peek", "chat:c-ada"), log)

@@ -54,13 +54,13 @@ class GroupPermissionsScreenTest {
     fun adminSeesTheDecryptedLog() {
         show(GroupSamples.permissions())
         rule.onNodeWithTag(PermissionsTags.LIST).performScrollToNode(hasTestTag(PermissionsTags.LOG_ROW))
-        rule.onNodeWithText("Amara Okafor removed a former member").assertExists()
+        rule.onNodeWithText("Amara Okafor، عضو پیشین را حذف کرد").assertExists()
     }
 
     @Test
     fun membersSeeReadOnlySettingsAndNoLog() {
         show(GroupSamples.permissions(canEdit = false))
-        rule.onNodeWithText("Only admins can change these settings.").assertExists()
+        rule.onNodeWithText("تنها مدیران می‌توانند این تنظیمات را تغییر دهند.").assertExists()
         rule.onNodeWithTag(PermissionsTags.toggle(GroupAction.SEND_MESSAGES)).assertIsNotEnabled().performClick()
         rule.onAllNodesWithTag(PermissionsTags.LOG_ROW).assertCountEquals(0)
         assertEquals(emptyList<String>(), actions.calls)

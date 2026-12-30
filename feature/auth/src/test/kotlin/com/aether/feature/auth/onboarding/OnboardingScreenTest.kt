@@ -52,14 +52,14 @@ class OnboardingScreenTest {
     @Test
     fun nextWalksThroughAllThreePagesThenGetStartedFinishes() {
         show()
-        rule.onNodeWithText("Next").performClick()
+        rule.onNodeWithText("بعدی").performClick()
         rule.waitForIdle()
         rule.onNodeWithTag(OnboardingTestTags.title(OnboardingPage.Speed)).assertIsDisplayed()
-        rule.onNodeWithText("Next").performClick()
+        rule.onNodeWithText("بعدی").performClick()
         rule.waitForIdle()
         rule.onNodeWithTag(OnboardingTestTags.title(OnboardingPage.Craft)).assertIsDisplayed()
         assertEquals(0, started)
-        rule.onNodeWithText("Get started").performClick()
+        rule.onNodeWithText("آغاز به کار").performClick()
         assertEquals(1, started)
     }
 
@@ -69,7 +69,7 @@ class OnboardingScreenTest {
         rule.onNodeWithTag(OnboardingTestTags.PAGER).performTouchInput { swipeLeft() }
         rule.waitForIdle()
         rule.onNodeWithTag(OnboardingTestTags.title(OnboardingPage.Speed)).assertIsDisplayed()
-        rule.onNodeWithTag(OnboardingTestTags.INDICATOR).assert(hasContentDescription("Page 2 of 3"))
+        rule.onNodeWithTag(OnboardingTestTags.INDICATOR).assert(hasContentDescription("برگه 2 از 3"))
     }
 
     @Test

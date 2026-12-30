@@ -33,7 +33,7 @@ class ArchivedScreenTest {
                 )
             }
         }
-        compose.onNodeWithText("Archived").assertExists()
+        compose.onNodeWithText("بایگانی‌شده‌ها").assertExists()
         compose.onNodeWithText(rows[0].title, useUnmergedTree = true).performClick()
         assertEquals(listOf(rows[0].id), opened)
     }

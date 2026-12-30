@@ -68,7 +68,7 @@ class ActiveCallScreenUiTest {
     @Test
     fun incomingVideoCallOffersVoiceVideoAndDecline() {
         show(CallScreenMapper.map(callState(CallPhase.RINGING_LOCAL, video = true, direction = CallDirectionKind.INCOMING), 0))
-        rule.onNodeWithText("Incoming video call").assertIsDisplayed()
+        rule.onNodeWithText("تماس تصویری ورودی").assertIsDisplayed()
         rule.onNodeWithTag(CallTestTags.ANSWER_VIDEO).performClick()
         rule.onNodeWithTag(CallTestTags.ANSWER).performClick()
         rule.onNodeWithTag(CallTestTags.DECLINE).performClick()
@@ -80,7 +80,7 @@ class ActiveCallScreenUiTest {
     fun escalationConsentAcceptsOrKeepsAudioOnly() {
         val request = com.aether.core.webrtc.session.VideoUpgradeRequest("Alex Rivera")
         show(CallScreenMapper.map(callState().copy(incomingVideoRequest = request), 0))
-        rule.onNodeWithText("Alex Rivera wants to turn on video").assertIsDisplayed()
+        rule.onNodeWithText("Alex Rivera می‌خواهد تصویر را روشن کند").assertIsDisplayed()
         rule.onNodeWithTag(CallTestTags.CONSENT_AUDIO_ONLY).performClick()
         rule.onNodeWithTag(CallTestTags.CONSENT_ACCEPT).performClick()
         assertEquals(listOf("declineVideo", "acceptVideo"), events)
@@ -89,7 +89,7 @@ class ActiveCallScreenUiTest {
     @Test
     fun pendingEscalationShowsAWaitingPill() {
         show(CallScreenMapper.map(callState().copy(outgoingVideoRequestPending = true), 0))
-        rule.onNodeWithText("Waiting for Alex Rivera to accept video…").assertIsDisplayed()
+        rule.onNodeWithText("در انتظار پذیرش تصویر توسط Alex Rivera…").assertIsDisplayed()
     }
 
     @Test
@@ -107,12 +107,12 @@ class ActiveCallScreenUiTest {
     fun telemetryBadgeOpensCallStatistics() {
         val telemetry = CallTelemetry("opus", null, 84, 2.5f, 18, 20, relayed = true, signalBars = 3)
         show(CallScreenMapper.map(callState().copy(telemetry = telemetry), 0))
-        rule.onNodeWithText("38 kbps").assertIsDisplayed()
+        rule.onNodeWithText("38 کیلوبیت بر ثانیه").assertIsDisplayed()
         rule.onNodeWithTag(CallTestTags.SIGNAL_BADGE).performClick()
         rule.waitForIdle()
         rule.onNodeWithTag(CallTestTags.TELEMETRY).assertExists()
-        rule.onNodeWithText("84 ms").assertExists()
-        rule.onNodeWithText("TURN relay").assertExists()
+        rule.onNodeWithText("84 میلی‌ثانیه").assertExists()
+        rule.onNodeWithText("بازپخش امن").assertExists()
     }
 
     @Test
@@ -125,7 +125,7 @@ class ActiveCallScreenUiTest {
     @Test
     fun captionsNeedingAModelOfferTheDownload() {
         show(CallScreenMapper.map(callState(), 0), CaptionsUiModel(CaptionStatus.NEEDS_MODEL))
-        rule.onNodeWithText("Download model").performClick()
+        rule.onNodeWithText("دریافت بسته گفتار").performClick()
         assertEquals(listOf("install"), events)
     }
 
@@ -151,7 +151,7 @@ class ActiveCallScreenUiTest {
     @Test
     fun weakSignalPillAppearsWhenTheFsmPausesVideo() {
         show(CallScreenMapper.map(callState(video = true).copy(videoPausedByNetwork = true), 0))
-        rule.onNodeWithText("Weak signal · Voice prioritized").assertIsDisplayed()
+        rule.onNodeWithText("ارتباط ضعیف · اولویت با صدا").assertIsDisplayed()
     }
 
     @Test
@@ -165,7 +165,7 @@ class ActiveCallScreenUiTest {
     fun screenShareDialogOffersAudioOnlyWhereSupported() {
         var choice: Boolean? = null
         rule.setContent { AetherTheme { ScreenShareDialog(onDismiss = {}, onShare = { choice = it }, systemAudio = true) } }
-        rule.onNodeWithText("Share screen and audio").performClick()
+        rule.onNodeWithText("اشتراک نمایشگر همراه با صدا").performClick()
         assertEquals(true, choice)
         assertTrue(systemAudioShareSupported(29))
         assertFalse(systemAudioShareSupported(28))

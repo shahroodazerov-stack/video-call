@@ -89,23 +89,23 @@ class GallerySheetTest {
     fun fullAccessShowsGridAndSendsNumberedSelectionWithHdToggle() {
         grant(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO)
         show()
-        rule.onNodeWithText("Gallery").assertIsDisplayed()
-        rule.onNodeWithText("All photos").assertIsDisplayed()
-        rule.onNodeWithContentDescription("Video, 0:12", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("نگارخانه").assertIsDisplayed()
+        rule.onNodeWithText("همه نگاره‌ها").assertIsDisplayed()
+        rule.onNodeWithContentDescription("نماهنگ، 0:12", substring = true).assertIsDisplayed()
 
-        rule.onAllNodesWithContentDescription("Photo, ", substring = true)[1].performClick()
-        rule.onNodeWithContentDescription("Video, 0:12", substring = true).performClick()
+        rule.onAllNodesWithContentDescription("نگاره، ", substring = true)[1].performClick()
+        rule.onNodeWithContentDescription("نماهنگ، 0:12", substring = true).performClick()
         rule.onNodeWithText("1").assertIsDisplayed()
         rule.onNodeWithText("2").assertIsDisplayed()
-        rule.onNodeWithText("Send 2").assertIsDisplayed()
-        rule.onAllNodesWithText("2G", substring = true)[0].assertIsDisplayed()
+        rule.onNodeWithText("ارسال 2 مورد").assertIsDisplayed()
+        rule.onAllNodesWithText("نسل دوم", substring = true)[0].assertIsDisplayed()
 
         // Deselect and reselect, then flip HD on and send.
-        rule.onAllNodesWithContentDescription("Photo, ", substring = true)[1].performClick()
-        rule.onNodeWithText("Send 1").assertIsDisplayed()
-        rule.onAllNodesWithContentDescription("Photo, ", substring = true)[0].performClick()
-        rule.onNodeWithText("HD").performClick()
-        rule.onNodeWithText("Send 2").performClick()
+        rule.onAllNodesWithContentDescription("نگاره، ", substring = true)[1].performClick()
+        rule.onNodeWithText("ارسال 1 مورد").assertIsDisplayed()
+        rule.onAllNodesWithContentDescription("نگاره، ", substring = true)[0].performClick()
+        rule.onNodeWithText("کیفیت بالا").performClick()
+        rule.onNodeWithText("ارسال 2 مورد").performClick()
 
         val selection = sent.single()
         assertEquals(ImageSendQuality.HD, selection.quality)
@@ -116,10 +116,10 @@ class GallerySheetTest {
     fun captionGoesOutWithTheSelection() {
         grant(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO)
         show(captions = true)
-        rule.onNodeWithContentDescription("Add a caption").assertDoesNotExist()
-        rule.onAllNodesWithContentDescription("Photo, ", substring = true)[0].performClick()
-        rule.onNodeWithContentDescription("Add a caption").performTextInput(" At the lake ")
-        rule.onNodeWithText("Send 1").performClick()
+        rule.onNodeWithContentDescription("افزودن شرح").assertDoesNotExist()
+        rule.onAllNodesWithContentDescription("نگاره، ", substring = true)[0].performClick()
+        rule.onNodeWithContentDescription("افزودن شرح").performTextInput(" At the lake ")
+        rule.onNodeWithText("ارسال 1 مورد").performClick()
         assertEquals("At the lake", sent.single().caption)
     }
 
@@ -127,16 +127,16 @@ class GallerySheetTest {
     fun partialAccessOffersToSelectMorePhotos() {
         grant(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
         show()
-        rule.onNodeWithText("Select more photos").assertIsDisplayed().performClick()
-        rule.onAllNodesWithContentDescription("Photo, ", substring = true)[0].assertIsDisplayed()
+        rule.onNodeWithText("انتخاب نگاره‌های بیشتر").assertIsDisplayed().performClick()
+        rule.onAllNodesWithContentDescription("نگاره، ", substring = true)[0].assertIsDisplayed()
     }
 
     @Test
     fun noAccessShowsPermissionPrompt() {
         show()
-        rule.onNodeWithText("Allow access to show your recent photos here").assertIsDisplayed()
-        rule.onNodeWithText("Allow").performClick()
-        rule.onNodeWithText("All photos").performClick()
+        rule.onNodeWithText("برای نمایش نگاره‌های اخیر در اینجا دسترسی بدهید").assertIsDisplayed()
+        rule.onNodeWithText("اجازه دادن").performClick()
+        rule.onNodeWithText("همه نگاره‌ها").performClick()
         assertTrue(sent.isEmpty())
     }
 

@@ -44,9 +44,9 @@ class AetherBottomNavPillTest {
                 )
             }
         }
-        rule.onNodeWithContentDescription("Chats, 3 unread").assertIsSelected()
-        rule.onNodeWithContentDescription("Calls").performClick()
-        rule.onNodeWithContentDescription("Calls").assertIsSelected()
+        rule.onNodeWithContentDescription("گفتگوها, 3 خوانده‌نشده").assertIsSelected()
+        rule.onNodeWithContentDescription("تماس‌ها").performClick()
+        rule.onNodeWithContentDescription("تماس‌ها").assertIsSelected()
     }
 
     @Test
@@ -59,7 +59,7 @@ class AetherBottomNavPillTest {
                 }
             }
         }
-        rule.onNodeWithText("Chats").assertDoesNotExist()
-        rule.onNodeWithContentDescription("Chats").assertIsSelected()
+        rule.onNodeWithText("گفتگوها").assertDoesNotExist()
+        rule.onNodeWithContentDescription("گفتگوها").assertIsSelected()
     }
 }

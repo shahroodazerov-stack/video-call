@@ -58,6 +58,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
@@ -76,6 +77,12 @@ object PhoneAuthTestTags {
     const val PASSKEY_RECOVER = "auth-passkey-recover"
     const val ANONYMOUS_CREATE = "auth-anonymous-create"
     const val STEALTH_BRIDGES = "auth-stealth-bridges"
+    const val PASSCODE_LOGIN = "auth-passcode-login"
+    const val PASSCODE_INPUT = "auth-passcode-input"
+    const val PASSCODE_CONTINUE = "auth-passcode-continue"
+    const val PASSCODE_NAME_INPUT = "auth-passcode-name-input"
+    const val PASSCODE_SUBMIT = "auth-passcode-submit"
+    const val PASSCODE_BACK = "auth-passcode-back"
     const val PICKER = "auth-country-picker"
     const val PICKER_SEARCH = "auth-country-search"
     const val CODE = "auth-code"
@@ -103,6 +110,12 @@ class PhoneAuthActions(
     val onSkipEnrollment: () -> Unit,
     val onCreateAnonymousAccount: (() -> Unit)? = null,
     val onOpenStealthBridges: (() -> Unit)? = null,
+    val onOpenPasscodeLogin: (() -> Unit)? = null,
+    val onPasscodeChanged: (String) -> Unit = {},
+    val onContinuePasscode: () -> Unit = {},
+    val onDisplayNameChanged: (String) -> Unit = {},
+    val onSubmitPasscodeSignUp: () -> Unit = {},
+    val onBackFromPasscode: () -> Unit = {},
 )
 
 @Composable
@@ -130,6 +143,8 @@ fun PhoneAuthScreen(state: PhoneAuthUiState, actions: PhoneAuthActions, modifier
                         AuthStep.Code -> CodeStep(state, actions)
                         AuthStep.Pin -> PinStep(state, actions)
                         AuthStep.EnrollPasskey -> EnrollStep(state, actions)
+                        AuthStep.Passcode -> PasscodeStep(state, actions)
+                        AuthStep.PasscodeName -> PasscodeNameStep(state, actions)
                     }
                     state.error?.let { ErrorText(it) }
                 }
@@ -147,6 +162,7 @@ fun PhoneAuthScreen(state: PhoneAuthUiState, actions: PhoneAuthActions, modifier
         }
     }
     BackHandler(enabled = state.step == AuthStep.Code || state.step == AuthStep.Pin) { actions.onEditNumber() }
+    BackHandler(enabled = state.step == AuthStep.Passcode || state.step == AuthStep.PasscodeName) { actions.onBackFromPasscode() }
 }
 
 @Composable
@@ -248,6 +264,19 @@ private fun PhoneStep(state: PhoneAuthUiState, actions: PhoneAuthActions, onOpen
         ) { Text(stringResource(R.string.auth_stealth_bridges), color = colors.inkSecondary) }
     }
     PrivacyPolicyLink(stringResource(com.aether.core.designsystem.R.string.aether_privacy_policy_url))
+    actions.onOpenPasscodeLogin?.let { openPasscode ->
+        TextButton(
+            onClick = openPasscode,
+            enabled = !state.busy,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).testTag(PhoneAuthTestTags.PASSCODE_LOGIN),
+        ) {
+            Text(
+                stringResource(R.string.auth_passcode_link),
+                color = colors.inkTertiary,
+                style = AetherTheme.typography.caption,
+            )
+        }
+    }
 }
 
 /** The policy one agrees to by signing up; absent until the build is given its address. */
@@ -328,6 +357,58 @@ private fun EnrollStep(state: PhoneAuthUiState, actions: PhoneAuthActions) {
     ) { Text(stringResource(R.string.auth_enroll_skip), color = AetherTheme.colors.accent) }
 }
 
+@Composable
+private fun PasscodeStep(state: PhoneAuthUiState, actions: PhoneAuthActions) {
+    Title(stringResource(R.string.auth_passcode_title))
+    Body(stringResource(R.string.auth_passcode_body))
+    AuthTextField(
+        value = state.passcode,
+        onValueChange = actions.onPasscodeChanged,
+        label = stringResource(R.string.auth_passcode_label),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Next),
+        keyboardActions = KeyboardActions(onNext = { actions.onContinuePasscode() }, onDone = { actions.onContinuePasscode() }),
+        fieldTag = PhoneAuthTestTags.PASSCODE_INPUT,
+        textDirection = TextDirection.Ltr,
+        visualTransformation = PasswordVisualTransformation(),
+    )
+    PrimaryButton(
+        text = stringResource(R.string.auth_continue),
+        enabled = state.canContinuePasscode,
+        tag = PhoneAuthTestTags.PASSCODE_CONTINUE,
+        onClick = actions.onContinuePasscode,
+    )
+    TextButton(
+        onClick = actions.onBackFromPasscode,
+        enabled = !state.busy,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(PhoneAuthTestTags.PASSCODE_BACK),
+    ) { Text(stringResource(R.string.auth_passcode_back), color = AetherTheme.colors.inkSecondary) }
+}
+
+@Composable
+private fun PasscodeNameStep(state: PhoneAuthUiState, actions: PhoneAuthActions) {
+    Title(stringResource(R.string.auth_passcode_name_title))
+    Body(stringResource(R.string.auth_passcode_name_body))
+    AuthTextField(
+        value = state.displayName,
+        onValueChange = actions.onDisplayNameChanged,
+        label = stringResource(R.string.auth_passcode_name_label),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { actions.onSubmitPasscodeSignUp() }),
+        fieldTag = PhoneAuthTestTags.PASSCODE_NAME_INPUT,
+    )
+    PrimaryButton(
+        text = stringResource(R.string.auth_passcode_enter),
+        enabled = state.canSubmitPasscodeName,
+        tag = PhoneAuthTestTags.PASSCODE_SUBMIT,
+        onClick = actions.onSubmitPasscodeSignUp,
+    )
+    TextButton(
+        onClick = actions.onBackFromPasscode,
+        enabled = !state.busy,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(PhoneAuthTestTags.PASSCODE_BACK),
+    ) { Text(stringResource(R.string.auth_passcode_back), color = AetherTheme.colors.inkSecondary) }
+}
+
 /** Six digit cells over one invisible text field (OTP/PIN); [masked] shows dots instead of digits. */
 @Composable
 private fun DigitBoxes(value: String, onValueChange: (String) -> Unit, label: String, masked: Boolean, enabled: Boolean, tag: String) {
@@ -389,6 +470,7 @@ private fun ErrorText(error: AuthError) {
         is AuthError.RateLimited -> error.retryAfterSeconds?.let { stringResource(R.string.auth_error_rate_limited_seconds, it.toInt()) }
             ?: stringResource(R.string.auth_error_rate_limited)
         AuthError.WrongPin -> stringResource(R.string.auth_error_wrong_pin)
+        AuthError.WrongPasscode -> stringResource(R.string.auth_error_wrong_passcode)
         AuthError.AccountSuspended -> stringResource(R.string.auth_error_suspended)
         AuthError.SmsUnavailable -> stringResource(R.string.auth_error_sms_unavailable)
         AuthError.NoPasskey -> stringResource(R.string.auth_error_no_passkey)

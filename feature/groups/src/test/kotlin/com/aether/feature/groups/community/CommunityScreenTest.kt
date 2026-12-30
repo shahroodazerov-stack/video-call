@@ -31,7 +31,7 @@ class CommunityScreenTest {
         val opened = mutableListOf<String>()
         val state = GroupSamples.community()
         rule.setContent { GroupsUnderTest { CommunityScreen(state, actions, {}, { opened += it }, SnackbarHostState()) } }
-        rule.onNodeWithText("Only admins can post here").performClick()
+        rule.onNodeWithText("تنها مدیران می‌توانند در اینجا بنویسند").performClick()
         rule.onNodeWithText("Events").performClick()
         assertEquals(listOf(state.announcement!!.groupId, state.topics[1].groupId), opened)
         rule.onNodeWithTag(CommunityTags.LIST).performScrollToNode(hasTestTag(CommunityTags.ADD_TOPIC))

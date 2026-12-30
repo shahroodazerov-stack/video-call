@@ -70,11 +70,11 @@ class GroupInfoScreenTest {
                 selectedMember = MemberActionsUi(target, persistentListOf(GroupRole.MODERATOR), canRemove = true),
             ),
         )
-        rule.onNodeWithText("Make moderator", substring = true).performClick()
+        rule.onNodeWithText("ارتقا به ناظر", substring = true).performClick()
         assertEquals("role:${target.userId}:MODERATOR", actions.calls.last())
-        rule.onNodeWithText("Remove from group", substring = true).performClick()
+        rule.onNodeWithText("حذف از گروه", substring = true).performClick()
         assertEquals("remove:${target.userId}", actions.calls.last())
-        rule.onNodeWithText("Report ${target.name}").performClick()
+        rule.onNodeWithText("گزارش ${target.name}").performClick()
         assertEquals("report:${target.userId}", navigation.last())
     }
 

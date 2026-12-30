@@ -116,6 +116,7 @@ pub fn build(cfg: &Config, clock: Clock) -> Result<Services, String> {
             pepper: cfg.phone_pepper.clone(),
             dev_otp: cfg.dev_otp.clone(),
             rp: RelyingParty { id: cfg.webauthn_rp_id.clone(), origins: cfg.webauthn_origins.clone() },
+            join_passcode: cfg.join_passcode.clone(),
         },
     );
     auth.set_sender_certificates(aether_auth::sealed::SenderCertificates::new(

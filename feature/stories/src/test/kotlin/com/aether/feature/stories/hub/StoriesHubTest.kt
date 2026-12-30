@@ -61,7 +61,7 @@ class StoriesHubTest {
         val opened = mutableListOf<String>()
         var created = 0
         rule.setContent { StoriesUnderTest { StoriesHubScreen(StorySamples.hub(), { opened += it }, { created++ }, onBack = {}) } }
-        rule.onNodeWithText("3 new · 5 min").assertIsDisplayed()
+        rule.onNodeWithText("3 تازه · 5 دقیقه پیش").assertIsDisplayed()
         rule.onNodeWithTag(StoriesHubTestTags.author(StorySamples.userId(1))).performClick()
         rule.onNodeWithTag(StoriesHubTestTags.MY_STORY).performClick()
         rule.onNodeWithTag(StoriesHubTestTags.ADD).performClick()

@@ -40,8 +40,8 @@ class GroupInviteScreenTest {
     @Test
     fun adminSharesResetsAndApproves() {
         show(GroupSamples.invite())
-        rule.onNodeWithContentDescription("QR code to join Lisbon trip").assertExists()
-        rule.onNodeWithText("Share link").performClick()
+        rule.onNodeWithContentDescription("رمزینه برای پیوستن به Lisbon trip").assertExists()
+        rule.onNodeWithText("هم‌رسانی پیوند").performClick()
         assertEquals(listOf(GroupSamples.INVITE_URI), shared)
         rule.onNodeWithTag(InviteTags.RESET).performClick()
         val emeka = GroupSamples.userId(4)
@@ -55,7 +55,7 @@ class GroupInviteScreenTest {
     @Test
     fun withoutALinkAdminsCreateOne() {
         show(GroupSamples.invite(withLink = false, requests = 0))
-        rule.onNodeWithText("No one is waiting").assertExists()
+        rule.onNodeWithText("کسی در انتظار نیست").assertExists()
         rule.onNodeWithTag(InviteTags.CREATE).performClick()
         assertEquals(listOf("reset"), actions.calls)
     }
@@ -79,7 +79,7 @@ class GroupInviteScreenTest {
         rule.onNodeWithTag(InviteTags.JOIN).performClick()
         assertEquals(1, requested)
         state = state.copy(joinState = JoinState.REQUESTED)
-        rule.onNodeWithText("Request sent. You'll be added when an admin accepts it.").assertExists()
+        rule.onNodeWithText("درخواست فرستاده شد. پس از تأیید مدیر افزوده خواهید شد.").assertExists()
         rule.onNodeWithTag(InviteTags.JOIN).assertDoesNotExist()
         state = state.copy(joinState = JoinState.JOINED)
         rule.onNodeWithTag(InviteTags.JOIN).performClick()
@@ -91,7 +91,7 @@ class GroupInviteScreenTest {
         rule.setContent {
             GroupsUnderTest { JoinGroupScreen(JoinGroupUiState(valid = false), {}, {}, {}, SnackbarHostState()) }
         }
-        rule.onNodeWithText("This invite link is not valid.").assertExists()
+        rule.onNodeWithText("این پیوند دعوت معتبر نیست.").assertExists()
         rule.onNodeWithTag(InviteTags.JOIN).assertDoesNotExist()
     }
 }

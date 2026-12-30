@@ -35,7 +35,7 @@ class LinkDeviceScreenTest {
         show(LinkSamples.scanning)
         rule.onNodeWithTag(LinkDeviceTestTags.SCANNER).assertIsDisplayed()
         assertTrue(scannerShown)
-        rule.onNodeWithContentDescription("Back").performClick()
+        rule.onNodeWithContentDescription("بازگشت").performClick()
         assertEquals(listOf("back"), log)
     }
 
@@ -43,7 +43,7 @@ class LinkDeviceScreenTest {
     fun codesAreGroupedAndReadDigitByDigit() {
         show(LinkSamples.approved)
         rule.onNodeWithTag(LinkDeviceTestTags.CODE).assertTextEquals("204 817")
-        rule.onNodeWithContentDescription("Verification code 2 0 4 8 1 7").assertIsDisplayed()
+        rule.onNodeWithContentDescription("شناسه تأیید 2 0 4 8 1 7").assertIsDisplayed()
         rule.onNodeWithTag(LinkDeviceTestTags.DONE).performClick()
         assertEquals(listOf("done"), log)
     }
@@ -51,7 +51,7 @@ class LinkDeviceScreenTest {
     @Test
     fun theCompanionShowsItsQrAndAsksToCompare() {
         show(LinkSamples.showQr)
-        rule.onNodeWithContentDescription("QR code for linking this device").assertIsDisplayed()
+        rule.onNodeWithContentDescription("رمزینه برای پیوند دادن این دستگاه").assertIsDisplayed()
     }
 
     @Test
@@ -65,7 +65,7 @@ class LinkDeviceScreenTest {
     @Test
     fun failuresExplainAndRetry() {
         show(LinkSamples.failed)
-        rule.onNodeWithTag(LinkDeviceTestTags.ERROR).assertTextEquals("That QR code is not an Aether link code.")
+        rule.onNodeWithTag(LinkDeviceTestTags.ERROR).assertTextEquals("این رمزینه، رمزینه پیوند پیام‌رسان نیست.")
         rule.onNodeWithTag(LinkDeviceTestTags.RETRY).performClick()
         assertEquals(listOf("retry"), log)
     }

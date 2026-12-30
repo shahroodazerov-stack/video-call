@@ -1,9 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="note_warning">Experimental audio · %1$d bytes before encryption. Delivery time unknown. Only use if your recipient has Codec 2 support. Check speech before sending.</string>
-    <string name="note_send">Send experimental audio file</string>
-    <string name="note_label">Delayed voice note · Codec 2</string>
-    <string name="note_play">Play low-rate audio</string>
-    <string name="note_stop">Stop playback</string>
-    <string name="note_download">Download voice note</string>
-    <string name="note_unavailable">Audio unavailable. Use normal voice or ask for text.</string>
+    <string name="note_warning">صدای آزمایشی کم‌حجم · %1$d بایت پیش از رمزنگاری. زمان تحویل نامشخص است. تنها زمانی به کار ببرید که گیرنده از صدای فوق‌فشرده پشتیبانی کند. پیش از ارسال گفتار را بررسی نمایید.</string>
+    <string name="note_send">ارسال پرونده صوتی فوق‌فشرده</string>
+    <string name="note_label">یادداشت صوتی با تأخیر · فوق‌فشرده</string>
+    <string name="note_play">پخش صدای فوق‌فشرده</string>
+    <string name="note_stop">توقف پخش</string>
+    <string name="note_download">دریافت یادداشت صوتی</string>
+    <string name="note_unavailable">پخش این صدا در دسترس نیست. از پیام صوتی عادی یا متن استفاده کنید.</string>
 </resources>

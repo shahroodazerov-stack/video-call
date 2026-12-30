@@ -54,7 +54,7 @@ class AetherLightboxHostTest {
         rule.waitForIdle()
         assertEquals(media, opened)
         val closeAction = SemanticsMatcher("close action") {
-            it.config.getOrNull(SemanticsActions.OnClick)?.label == "Close media viewer"
+            it.config.getOrNull(SemanticsActions.OnClick)?.label == "بستن نمایشگر رسانه"
         }
         rule.onNode(closeAction).performSemanticsAction(SemanticsActions.OnClick)
         rule.waitForIdle()

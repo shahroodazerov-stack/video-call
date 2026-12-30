@@ -30,10 +30,10 @@ import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** Phase 176 variants: Arabic right-to-left, and 200 % font scale (largest Android accessibility size). */
-enum class SettingsSnapshotVariant(val palette: AetherPalette, val locale: Locale?, val fontScale: Float) {
-    RtlArabic(AetherPalette.PorcelainStudio, Locale.forLanguageTag("ar"), 1f),
-    FontScale200(AetherPalette.ObsidianVelvet, null, 2f),
+/** Settings screenshot variants: Pure Persian RTL and 200% font scale (largest Android accessibility size). */
+enum class SettingsSnapshotVariant(val palette: AetherPalette, val locale: Locale, val fontScale: Float) {
+    RtlPersian(AetherPalette.PorcelainStudio, Locale.forLanguageTag("fa-IR"), 1f),
+    FontScale200(AetherPalette.ObsidianVelvet, Locale.forLanguageTag("fa-IR"), 2f),
 }
 
 /**
@@ -49,21 +49,27 @@ class SettingsScreenshotTest(private val screen: SettingsScreenSample, private v
 
     @Test
     fun snapshot() {
-        rule.mainClock.autoAdvance = false
-        rule.setContent {
-            VariantEnvironment(variant) {
-                AetherTheme(palette = variant.palette) {
-                    Box(Modifier.testTag(TAG).fillMaxSize().background(AetherTheme.colors.canvas)) { screen.Render() }
+        val previous = Locale.getDefault()
+        Locale.setDefault(variant.locale)
+        try {
+            rule.mainClock.autoAdvance = false
+            rule.setContent {
+                VariantEnvironment(variant) {
+                    AetherTheme(palette = variant.palette) {
+                        Box(Modifier.testTag(TAG).fillMaxSize().background(AetherTheme.colors.canvas)) { screen.Render() }
+                    }
                 }
             }
+            rule.mainClock.advanceTimeBy(SETTLE_MILLIS)
+            repeat(BACKGROUND_SETTLE_ROUNDS) {
+                Thread.sleep(BACKGROUND_SETTLE_SLEEP_MILLIS)
+                rule.mainClock.advanceTimeByFrame()
+            }
+            rule.waitForIdle()
+            rule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/${variant.name}/${screen.name}.png")
+        } finally {
+            Locale.setDefault(previous)
         }
-        rule.mainClock.advanceTimeBy(SETTLE_MILLIS)
-        repeat(BACKGROUND_SETTLE_ROUNDS) {
-            Thread.sleep(BACKGROUND_SETTLE_SLEEP_MILLIS)
-            rule.mainClock.advanceTimeByFrame()
-        }
-        rule.waitForIdle()
-        rule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/${variant.name}/${screen.name}.png")
     }
 
     companion object {
@@ -80,7 +86,7 @@ class SettingsScreenshotTest(private val screen: SettingsScreenSample, private v
     }
 }
 
-/** Swaps in a localized context/configuration (so `stringResource` resolves `values-ar`) and scales fonts. */
+/** Swaps in a Persian RTL context/configuration and scales fonts. */
 @Composable
 private fun VariantEnvironment(variant: SettingsSnapshotVariant, content: @Composable () -> Unit) {
     val baseContext = LocalContext.current
@@ -88,24 +94,18 @@ private fun VariantEnvironment(variant: SettingsSnapshotVariant, content: @Compo
     val baseDensity = LocalDensity.current
     val locale = variant.locale
     val localized = remember(locale, baseConfiguration) {
-        locale?.let {
-            val config = Configuration(baseConfiguration).apply {
-                setLocale(it)
-                setLayoutDirection(it)
-            }
-            baseContext.createConfigurationContext(config) to config
+        val config = Configuration(baseConfiguration).apply {
+            setLocale(locale)
+            setLayoutDirection(locale)
         }
+        baseContext.createConfigurationContext(config) to config
     }
     val density = Density(baseDensity.density, baseDensity.fontScale * variant.fontScale)
-    if (localized == null) {
-        CompositionLocalProvider(LocalDensity provides density, content = content)
-    } else {
-        CompositionLocalProvider(
-            LocalContext provides localized.first,
-            LocalConfiguration provides localized.second,
-            LocalLayoutDirection provides LayoutDirection.Rtl,
-            LocalDensity provides density,
-            content = content,
-        )
-    }
+    CompositionLocalProvider(
+        LocalContext provides localized.first,
+        LocalConfiguration provides localized.second,
+        LocalLayoutDirection provides LayoutDirection.Rtl,
+        LocalDensity provides density,
+        content = content,
+    )
 }

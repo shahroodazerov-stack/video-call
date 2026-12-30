@@ -30,6 +30,9 @@ interface AuthRepository {
 
     /** Creates a phone-less blackout account via lightweight proof-of-work (zero SMS, zero Play Services). */
     suspend fun createAnonymousAccount()
+
+    /** Creates an account using the server join passcode and the user's chosen display name. */
+    suspend fun registerWithPasscode(passcode: String, displayName: String)
 }
 
 class AccountAuthRepository @Inject constructor(
@@ -65,5 +68,9 @@ class AccountAuthRepository @Inject constructor(
 
     override suspend fun createAnonymousAccount() {
         accounts.registerAnonymous()
+    }
+
+    override suspend fun registerWithPasscode(passcode: String, displayName: String) {
+        accounts.registerWithPasscode(passcode = passcode, displayName = displayName)
     }
 }

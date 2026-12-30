@@ -50,7 +50,7 @@ class PhoneAuthScreenTest {
                 }
             }
         }
-        rule.onNodeWithText("Privacy policy").performClick()
+        rule.onNodeWithText("سیاست حریم خصوصی").performClick()
         assertEquals(listOf("https://example.org/privacy"), opened)
     }
 
@@ -86,7 +86,7 @@ class PhoneAuthScreenTest {
     @Test
     fun codeStepShowsTheCountdownAndForwardsDigits() {
         show(AuthSamples.code)
-        rule.onNodeWithText("Resend code in 42 s").assertIsDisplayed()
+        rule.onNodeWithText("ارسال دوباره پس از 42 ثانیه").assertIsDisplayed()
         rule.onNodeWithTag(PhoneAuthTestTags.RESEND).assertIsNotEnabled()
         rule.onNodeWithTag(PhoneAuthTestTags.CODE).performTextInput("5")
         assertTrue(log.single().startsWith("code:"))
@@ -104,7 +104,7 @@ class PhoneAuthScreenTest {
     @Test
     fun pinStepMasksDigitsAndShowsTheWrongPinError() {
         show(AuthSamples.pin)
-        rule.onNodeWithText("Two-Step Verification").assertIsDisplayed()
+        rule.onNodeWithText("تأیید دومرحله‌ای").assertIsDisplayed()
         val shown = rule.onNodeWithTag(PhoneAuthTestTags.PIN).fetchSemanticsNode().config[SemanticsProperties.Text].map { it.text }
         assertEquals(listOf("•", "•", "•", "", "", ""), shown)
         rule.onNodeWithTag(PhoneAuthTestTags.ERROR).assertIsDisplayed()

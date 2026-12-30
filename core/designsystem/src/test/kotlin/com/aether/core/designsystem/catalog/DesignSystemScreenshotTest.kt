@@ -30,12 +30,12 @@ import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** Rendering variants every component is captured in. */
-enum class SnapshotVariant(val palette: AetherPalette, val locale: Locale? = null, val fontScale: Float = 1f) {
+/** Rendering variants every component is captured in (Pure Persian RTL with Vazirmatn). */
+enum class SnapshotVariant(val palette: AetherPalette, val locale: Locale = Locale.forLanguageTag("fa-IR"), val fontScale: Float = 1f) {
     Light(AetherPalette.PorcelainStudio),
     Dark(AetherPalette.ObsidianVelvet),
     Amoled(AetherPalette.AmoledPitch),
-    RtlArabic(AetherPalette.PorcelainStudio, locale = Locale.forLanguageTag("ar")),
+    RtlPersian(AetherPalette.PorcelainStudio),
     FontScale200(AetherPalette.ObsidianVelvet, fontScale = 2f),
 }
 
@@ -99,23 +99,18 @@ private fun VariantEnvironment(variant: SnapshotVariant, content: @Composable ()
     val baseDensity = LocalDensity.current
     val locale = variant.locale
     val localized = remember(locale, baseConfiguration) {
-        if (locale == null) {
-            null
-        } else {
-            val config = Configuration(baseConfiguration).apply { setLocale(locale) }
-            baseContext.createConfigurationContext(config) to config
+        val config = Configuration(baseConfiguration).apply {
+            setLocale(locale)
+            setLayoutDirection(locale)
         }
+        baseContext.createConfigurationContext(config) to config
     }
     val density = Density(baseDensity.density, baseDensity.fontScale * variant.fontScale)
-    if (localized == null) {
-        CompositionLocalProvider(LocalDensity provides density, content = content)
-    } else {
-        CompositionLocalProvider(
-            LocalContext provides localized.first,
-            LocalConfiguration provides localized.second,
-            LocalLayoutDirection provides LayoutDirection.Rtl,
-            LocalDensity provides density,
-            content = content,
-        )
-    }
+    CompositionLocalProvider(
+        LocalContext provides localized.first,
+        LocalConfiguration provides localized.second,
+        LocalLayoutDirection provides LayoutDirection.Rtl,
+        LocalDensity provides density,
+        content = content,
+    )
 }

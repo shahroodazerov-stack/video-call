@@ -158,6 +158,24 @@ class AccountManager(
         }
     }
 
+    /**
+     * Join-passcode registration (`POST /v1/auth/passcode/register`): verifies the operator passcode server-side
+     * (Argon2id) and registers this device immediately with the user's chosen [displayName].
+     */
+    suspend fun registerWithPasscode(
+        passcode: String,
+        displayName: String,
+        username: String? = null,
+        deliveryKey: ByteArray? = null,
+    ): AccountState.Registered = register(displayName) { req ->
+        api.finishPasscodeRegistration(
+            passcode = passcode.trim(),
+            registration = req,
+            username = username,
+            deliveryKey = deliveryKey,
+        )
+    }
+
     /** Uploads the initial prekey set if the registration-time upload did not complete. Returns true when published. */
     suspend fun publishPreKeysIfNeeded(): Boolean = withContext(dispatchers.default) {
         mutex.withLock {

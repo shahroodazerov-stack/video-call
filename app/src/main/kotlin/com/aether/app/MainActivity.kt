@@ -1,6 +1,8 @@
 package com.aether.app
 
+import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -113,6 +115,17 @@ class MainActivity :
     private val startup: StartupViewModel by viewModels()
     private val deepLink = MutableStateFlow<DeepLinkRequest?>(null)
 
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(newBase)
+        val persian = java.util.Locale.forLanguageTag("fa-IR")
+        applyOverrideConfiguration(
+            Configuration().apply {
+                setLocale(persian)
+                setLayoutDirection(persian)
+            },
+        )
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         val splash = installSplashScreen()
         enableEdgeToEdge()
@@ -138,7 +151,10 @@ class MainActivity :
             )
             val ecoActive = remember(stealth) { MemoryTrimCoordinator.resolveEcoActive(this@MainActivity, stealth) }
             current?.let { preferences ->
-                CompositionLocalProvider(LocalAetherEcoMode provides ecoActive) {
+                CompositionLocalProvider(
+                    LocalAetherEcoMode provides ecoActive,
+                    androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Rtl,
+                ) {
                     AetherTheme(preferences) {
                         AppAccessibility(accessibilityPreferences) { ProvideSafeUriHandler { LockedContent() } }
                     }

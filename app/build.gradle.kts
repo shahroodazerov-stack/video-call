@@ -159,9 +159,9 @@ android {
     packaging {
         jniLibs { useLegacyPackaging = true }
     }
-    // Library translations beyond the five shipped languages (must match res/xml/locales_config.xml) are stripped.
+    // Library translations beyond Pure Persian (matching res/xml/locales_config.xml) are stripped.
     androidResources {
-        localeFilters += listOf("en", "es", "ar", "hi", "fr")
+        localeFilters += listOf("fa")
     }
     // Phase 194: the APK signing block would otherwise carry an encrypted (randomised) dependency report, which
     // makes two builds of the same commit differ byte-for-byte. Play still receives it inside the App Bundle.

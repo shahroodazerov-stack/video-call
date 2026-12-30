@@ -32,14 +32,60 @@ use aether_store::Store;
 use http::StatusCode;
 use http::header::{self, HeaderValue};
 use sha2::{Digest, Sha256};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::collections::HashMap;
+use std::net::SocketAddr;
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use subtle::ConstantTimeEq;
 use tokio::sync::watch;
 
 pub use bus::{Bus, Delivery, REVOKE_MARKER};
 pub use conn::MAX_FRAME;
+
+/// Aggregate relay telemetry counters for metrics & the operator dashboard.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct RelayStats {
+    pub online: usize,
+    pub messages_sent: u64,
+    pub messages_delivered: u64,
+    pub messages_queued: u64,
+    pub message_bytes: u64,
+    pub voice_calls_started: u64,
+    pub video_calls_started: u64,
+    pub call_signals_total: u64,
+    pub bytes_rx: u64,
+    pub bytes_tx: u64,
+    pub rate_limited: u64,
+}
+
+/// Snapshot of one currently connected authenticated relay session.
+#[derive(Debug, Clone)]
+pub struct ActiveRelaySession {
+    pub user_id: String,
+    pub device_id: u8,
+    pub peer_ip: String,
+    pub peer_port: u16,
+    pub transport: &'static str,
+    pub connected_at_secs: i64,
+    pub bytes_rx: u64,
+    pub bytes_tx: u64,
+    pub messages_sent: u64,
+}
+
+#[derive(Default)]
+pub(crate) struct SessionCounters {
+    pub(crate) bytes_rx: AtomicU64,
+    pub(crate) bytes_tx: AtomicU64,
+    pub(crate) messages_sent: AtomicU64,
+}
+
+struct SessionEntry {
+    peer: Option<SocketAddr>,
+    transport: &'static str,
+    connected_at_secs: i64,
+    counters: Arc<SessionCounters>,
+}
 
 /// The stream transport's content type.
 pub const STREAM_CONTENT_TYPE: &str = "application/vnd.aether.frames";
@@ -66,6 +112,19 @@ pub trait Waker: Send + Sync {
     fn cancel(&self, user: Ulid, device: u8);
 }
 
+#[derive(Default)]
+struct RelayCounters {
+    messages_sent: AtomicU64,
+    messages_delivered: AtomicU64,
+    messages_queued: AtomicU64,
+    message_bytes: AtomicU64,
+    voice_calls_started: AtomicU64,
+    video_calls_started: AtomicU64,
+    call_signals_total: AtomicU64,
+    bytes_rx: AtomicU64,
+    bytes_tx: AtomicU64,
+}
+
 /// The relay service.
 pub struct Relay {
     store: Store,
@@ -79,9 +138,11 @@ pub struct Relay {
     waker: std::sync::OnceLock<Arc<dyn Waker>>,
     send_limits: std::sync::OnceLock<SendLimits>,
     parked: budget::Parked,
-    rate_limited: std::sync::atomic::AtomicU64,
+    rate_limited: AtomicU64,
     restart_spread_ms: std::sync::atomic::AtomicU32,
     liveness: std::sync::OnceLock<Liveness>,
+    counters: RelayCounters,
+    sessions: Mutex<HashMap<(Ulid, u8), SessionEntry>>,
 }
 
 /// How long a silent session is believed. A phone that lost its network leaves a connection that looks open for as
@@ -120,9 +181,11 @@ impl Relay {
             stop: watch::channel(false).0,
             send_limits: std::sync::OnceLock::new(),
             parked: budget::Parked::default(),
-            rate_limited: std::sync::atomic::AtomicU64::new(0),
+            rate_limited: AtomicU64::new(0),
             restart_spread_ms: std::sync::atomic::AtomicU32::new(DEFAULT_RESTART_SPREAD_MS),
             liveness: std::sync::OnceLock::new(),
+            counters: RelayCounters::default(),
+            sessions: Mutex::new(HashMap::new()),
         })
     }
 
@@ -167,6 +230,77 @@ impl Relay {
         self.rate_limited.fetch_add(1, Ordering::Relaxed);
     }
 
+    pub(crate) fn count_rx(&self, bytes: u64) {
+        self.counters.bytes_rx.fetch_add(bytes, Ordering::Relaxed);
+    }
+
+    pub(crate) fn count_tx(&self, bytes: u64) {
+        self.counters.bytes_tx.fetch_add(bytes, Ordering::Relaxed);
+    }
+
+    pub(crate) fn count_message(&self, ciphertext_bytes: u64, delivered: u32, queued: u32) {
+        self.counters.messages_sent.fetch_add(1, Ordering::Relaxed);
+        self.counters.message_bytes.fetch_add(ciphertext_bytes, Ordering::Relaxed);
+        self.counters.messages_delivered.fetch_add(u64::from(delivered), Ordering::Relaxed);
+        self.counters.messages_queued.fetch_add(u64::from(queued), Ordering::Relaxed);
+    }
+
+    pub(crate) fn count_call_signal(&self) {
+        self.counters.call_signals_total.fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub(crate) fn count_call_offer(&self, video: bool) {
+        if video {
+            self.counters.video_calls_started.fetch_add(1, Ordering::Relaxed);
+        } else {
+            self.counters.voice_calls_started.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+
+    /// Aggregate relay statistics snapshot.
+    pub fn stats(&self) -> RelayStats {
+        RelayStats {
+            online: self.online.load(Ordering::Relaxed),
+            messages_sent: self.counters.messages_sent.load(Ordering::Relaxed),
+            messages_delivered: self.counters.messages_delivered.load(Ordering::Relaxed),
+            messages_queued: self.counters.messages_queued.load(Ordering::Relaxed),
+            message_bytes: self.counters.message_bytes.load(Ordering::Relaxed),
+            voice_calls_started: self.counters.voice_calls_started.load(Ordering::Relaxed),
+            video_calls_started: self.counters.video_calls_started.load(Ordering::Relaxed),
+            call_signals_total: self.counters.call_signals_total.load(Ordering::Relaxed),
+            bytes_rx: self.counters.bytes_rx.load(Ordering::Relaxed),
+            bytes_tx: self.counters.bytes_tx.load(Ordering::Relaxed),
+            rate_limited: self.rate_limited.load(Ordering::Relaxed),
+        }
+    }
+
+    /// Snapshot of every currently active authenticated relay session.
+    pub fn active_sessions(&self) -> Vec<ActiveRelaySession> {
+        let Ok(map) = self.sessions.lock() else {
+            return Vec::new();
+        };
+        map.iter()
+            .map(|((user, dev), entry)| ActiveRelaySession {
+                user_id: user.to_string(),
+                device_id: *dev,
+                peer_ip: entry.peer.map_or_else(|| "unknown".into(), |a| a.ip().to_string()),
+                peer_port: entry.peer.map_or(0, |a| a.port()),
+                transport: entry.transport,
+                connected_at_secs: entry.connected_at_secs,
+                bytes_rx: entry.counters.bytes_rx.load(Ordering::Relaxed),
+                bytes_tx: entry.counters.bytes_tx.load(Ordering::Relaxed),
+                messages_sent: entry.counters.messages_sent.load(Ordering::Relaxed),
+            })
+            .collect()
+    }
+
+    /// Disconnects a live authenticated session immediately. Returns `true` if the session was active.
+    pub fn kick_session(&self, user: Ulid, device: u8) -> bool {
+        let active = self.sessions.lock().map(|m| m.contains_key(&(user, device))).unwrap_or(false);
+        self.bus.revoke(user, device);
+        active
+    }
+
     /// Sessions currently running.
     pub fn online(&self) -> usize {
         self.online.load(Ordering::Relaxed)
@@ -205,6 +339,7 @@ impl Relay {
     }
 
     async fn serve_ws(self: Arc<Self>, mut req: Request) -> Response {
+        let peer = req.extensions().get::<aether_core::http::RemoteAddr>().map(|a| a.0);
         let (p, live) = match self.admit(&req) {
             Ok(a) => a,
             Err(r) => return r,
@@ -223,7 +358,7 @@ impl Relay {
         let relay = self;
         tokio::spawn(async move {
             if let Ok(upgraded) = on_upgrade.await {
-                relay.run(p, live, conn::Conn::websocket(upgraded)).await;
+                relay.run(p, live, conn::Conn::websocket(upgraded), peer, "ws").await;
             }
         });
         let mut r = http::Response::new(aether_core::http::empty());
@@ -241,12 +376,13 @@ impl Relay {
     }
 
     async fn serve_stream(self: Arc<Self>, req: Request) -> Response {
+        let peer = req.extensions().get::<aether_core::http::RemoteAddr>().map(|a| a.0);
         let (p, live) = match self.admit(&req) {
             Ok(a) => a,
             Err(r) => return r,
         };
         let (conn, body) = conn::Conn::stream(req);
-        tokio::spawn(self.run(p, live, conn));
+        tokio::spawn(self.run(p, live, conn, peer, "stream"));
         // Returned at once so the 200 headers go out before any frame (Cronet waits for them, G-16).
         let mut r = http::Response::new(boxed(body));
         let h = r.headers_mut();
@@ -342,6 +478,8 @@ impl Relay {
         let deliver_at = if m.deliver_at > 0 { m.deliver_at as i64 } else { 0 };
         let (msg_id, deliver_at) =
             if m.flags & session::FLAG_EPHEMERAL != 0 { (Ulid([0; 16]), 0) } else { (id, deliver_at) };
+        let cipher_len = m.ciphertext.len() as u64;
+        self.count_rx(body.len() as u64);
         let (live, queued) = match self.route(recipient, &devices, msg_id, frame, deliver_at, expires_at).await {
             Ok(Some(counts)) => counts,
             Ok(None) => {
@@ -350,6 +488,7 @@ impl Relay {
             }
             Err(_) => return ApiError::internal().into_response(),
         };
+        self.count_message(cipher_len, live, queued);
         let registered = match m.recipient_device {
             0 => 0,
             _ => self.devices_of(recipient, 0, None).map_or(0, |d| d.len() as u32),
@@ -361,13 +500,33 @@ impl Relay {
             queued_devices: queued,
             recipient_devices: registered,
         };
-        protobuf(StatusCode::ACCEPTED, receipt.encode_to_vec())
+        let resp_bytes = receipt.encode_to_vec();
+        self.count_tx(resp_bytes.len() as u64);
+        protobuf(StatusCode::ACCEPTED, resp_bytes)
     }
 
-    async fn run(self: Arc<Self>, p: Principal, live: bus::Subscription, conn: conn::Conn) {
+    async fn run(
+        self: Arc<Self>,
+        p: Principal,
+        live: bus::Subscription,
+        conn: conn::Conn,
+        peer: Option<SocketAddr>,
+        transport: &'static str,
+    ) {
+        let counters = Arc::new(SessionCounters::default());
+        let entry =
+            SessionEntry { peer, transport, connected_at_secs: self.clock.now_secs(), counters: counters.clone() };
+        if let Ok(mut map) = self.sessions.lock() {
+            map.insert((p.user_id, p.device_id), entry);
+        }
         self.online.fetch_add(1, Ordering::Relaxed);
-        session::run(&self, p, live, conn).await;
+        session::run(&self, p, live, conn, counters.clone()).await;
         self.online.fetch_sub(1, Ordering::Relaxed);
+        if let Ok(mut map) = self.sessions.lock()
+            && map.get(&(p.user_id, p.device_id)).is_some_and(|e| Arc::ptr_eq(&e.counters, &counters))
+        {
+            map.remove(&(p.user_id, p.device_id));
+        }
     }
 }
 

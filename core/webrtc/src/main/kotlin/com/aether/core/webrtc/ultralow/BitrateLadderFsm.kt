@@ -5,19 +5,19 @@ import java.util.Locale
 /** Five continuous calling gears spanning `1 Mbps -> 320 bit/s` without dropping the call. */
 enum class CallGear(val level: Int, val minUplinkBps: Long, val label: String) {
     /** `320–700 b/s`: 100% on-device Persian/English Semantic Speech (ASR -> compressed text+prosody -> captions/TTS). */
-    G1_SEMANTIC_BLACKOUT(level = 1, minUplinkBps = 320L, label = "Semantic Speech"),
+    G1_SEMANTIC_BLACKOUT(level = 1, minUplinkBps = 320L, label = "گفتار معنایی"),
 
     /** `700 b/s – 4 kbps`: live Codec2 450/700C or built-in LPC-10 voice (+ optional 1–2 fps face ticks). */
-    G2_SUB2K_VOICE(level = 2, minUplinkBps = 700L, label = "Sub-2k Voice"),
+    G2_SUB2K_VOICE(level = 2, minUplinkBps = 700L, label = "صدای فوق‌فشرده"),
 
     /** `4–15 kbps`: live Codec2 1300 / LPC-10 1600 + GPU Face-Mesh Talking Head OR Surroundings ROI micro-video. */
-    G3_TALKING_HEAD_OR_ROI(level = 3, minUplinkBps = 4_000L, label = "Face-Mesh"),
+    G3_TALKING_HEAD_OR_ROI(level = 3, minUplinkBps = 4_000L, label = "نگاره چهره"),
 
     /** `15–150 kbps`: Opus 6–12 kbps + adaptive low-res pixel video / ROI micro-video. */
-    G4_LOW_PIXEL_VIDEO(level = 4, minUplinkBps = 15_000L, label = "Low-Rate Video"),
+    G4_LOW_PIXEL_VIDEO(level = 4, minUplinkBps = 15_000L, label = "تصویر کم‌مصرف"),
 
     /** `> 150 kbps`: HD Video + Opus 16–32 kbps. */
-    G5_HD_VIDEO(level = 5, minUplinkBps = 150_000L, label = "HD Video"),
+    G5_HD_VIDEO(level = 5, minUplinkBps = 150_000L, label = "تصویر شفاف"),
     ;
 
     companion object {
@@ -60,28 +60,28 @@ data class BitrateLadderState(
     val effectiveUplinkBps: Long,
     val sinceMs: Long,
 ) {
-    /** Calm, transparent mode pill shown in the call UI (e.g. `"Face-Mesh · 2.4 kbps"` or `"Semantic Speech · 320 b/s"`). */
+    /** Calm, transparent mode pill shown in the call UI in Pure Persian. */
     val modePill: String
         get() {
             val rateStr = formatRate(effectiveUplinkBps)
             val prefix = when {
-                gear == CallGear.G1_SEMANTIC_BLACKOUT -> "Semantic Speech"
-                gear == CallGear.G2_SUB2K_VOICE && playoutMode == CallPlayoutMode.AUTO_BURST_WALKIE -> "Walkie Voice"
-                gear == CallGear.G2_SUB2K_VOICE -> "Sub-2k Voice"
-                visualMode == VisualCallMode.AUDIO_ONLY -> "Stealth Voice"
-                gear == CallGear.G3_TALKING_HEAD_OR_ROI && visualMode == VisualCallMode.SURROUNDINGS_ROI -> "Surroundings"
-                gear == CallGear.G3_TALKING_HEAD_OR_ROI -> "Face-Mesh"
-                gear == CallGear.G4_LOW_PIXEL_VIDEO -> "Low-Rate Video"
-                else -> "HD Video"
+                gear == CallGear.G1_SEMANTIC_BLACKOUT -> "گفتار معنایی"
+                gear == CallGear.G2_SUB2K_VOICE && playoutMode == CallPlayoutMode.AUTO_BURST_WALKIE -> "صدای نوبتی"
+                gear == CallGear.G2_SUB2K_VOICE -> "صدای فوق‌فشرده"
+                visualMode == VisualCallMode.AUDIO_ONLY -> "صدای پنهان"
+                gear == CallGear.G3_TALKING_HEAD_OR_ROI && visualMode == VisualCallMode.SURROUNDINGS_ROI -> "نمای پیرامون"
+                gear == CallGear.G3_TALKING_HEAD_OR_ROI -> "نگاره چهره"
+                gear == CallGear.G4_LOW_PIXEL_VIDEO -> "تصویر کم‌مصرف"
+                else -> "تصویر شفاف"
             }
             return "$prefix · $rateStr"
         }
 
     companion object {
         fun formatRate(bps: Long): String = when {
-            bps < 1_000L -> "${bps.coerceAtLeast(0L)} b/s"
-            bps < 100_000L -> String.format(Locale.US, "%.1f kbps", bps / 1_000.0)
-            else -> "${bps / 1_000L} kbps"
+            bps < 1_000L -> "${bps.coerceAtLeast(0L)} بیت بر ثانیه"
+            bps < 100_000L -> String.format(Locale.US, "%.1f کیلوبیت بر ثانیه", bps / 1_000.0)
+            else -> "${bps / 1_000L} کیلوبیت بر ثانیه"
         }
     }
 }

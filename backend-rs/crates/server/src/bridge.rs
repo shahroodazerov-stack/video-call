@@ -91,15 +91,17 @@ impl ResumableLimits {
 }
 
 /// Optional runtime tuning applied to stealth listeners (e.g. `AETHER_PROFILE=micro`).
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Clone, Default)]
 pub struct StealthRuntimeLimits {
     pub socket_buf_bytes: Option<usize>,
     pub resumable: ResumableLimits,
+    pub peers: Option<Arc<crate::telemetry::PeerRegistry>>,
+    pub calls: Option<Arc<EphemeralCallRouter>>,
 }
 
 impl StealthRuntimeLimits {
     pub fn micro(socket_buf_bytes: Option<usize>, replay_pool_bytes: usize) -> Self {
-        Self { socket_buf_bytes, resumable: ResumableLimits::micro(replay_pool_bytes) }
+        Self { socket_buf_bytes, resumable: ResumableLimits::micro(replay_pool_bytes), peers: None, calls: None }
     }
 }
 
@@ -371,7 +373,8 @@ pub async fn serve_gateway_stealth_with_limits<H: Handler>(
 ) {
     let permits = Arc::new(Semaphore::new(cfg.max_connections));
     let resumable = ResumableStore::with_limits(runtime_limits.resumable);
-    let calls = EphemeralCallRouter::new();
+    let calls = runtime_limits.calls.clone().unwrap_or_else(EphemeralCallRouter::new);
+    let peers = runtime_limits.peers.clone();
     let cfg = Arc::new(cfg);
 
     let sweep_store = resumable.clone();
@@ -409,6 +412,7 @@ pub async fn serve_gateway_stealth_with_limits<H: Handler>(
         };
         tune_slow_tcp(&tcp, false);
         tune_socket_buffers(&tcp, runtime_limits.socket_buf_bytes);
+        let peer_handle = peers.as_ref().map(|reg| reg.register(peer, "stealth"));
         let cfg = cfg.clone();
         let handler = handler.clone();
         let resumable = resumable.clone();
@@ -420,6 +424,7 @@ pub async fn serve_gateway_stealth_with_limits<H: Handler>(
             tokio::select! {
                 _ = handle_gateway_conn(tcp, peer, &cfg, &*handler, &resumable, &calls) => {},
                 _ = stop.changed() => {},
+                () = crate::telemetry::wait_kicked(peer_handle.as_ref()) => {},
             }
         });
     }
@@ -449,6 +454,7 @@ pub async fn serve_edge_bridge_with_limits(
     let cfg = Arc::new(cfg);
     let upstream = Arc::new(upstream);
     let socket_buf_bytes = runtime_limits.socket_buf_bytes;
+    let peers = runtime_limits.peers.clone();
 
     loop {
         let permit = tokio::select! {
@@ -470,6 +476,7 @@ pub async fn serve_edge_bridge_with_limits(
         };
         tune_slow_tcp(&tcp, false);
         tune_socket_buffers(&tcp, socket_buf_bytes);
+        let peer_handle = peers.as_ref().map(|reg| reg.register(peer, "stealth"));
         let cfg = cfg.clone();
         let upstream = upstream.clone();
         let mut stop = shutdown.clone();
@@ -477,8 +484,9 @@ pub async fn serve_edge_bridge_with_limits(
             let _permit = permit;
             let _slot = slot;
             tokio::select! {
-                _ = handle_bridge_hop_conn(tcp, &cfg, &upstream, socket_buf_bytes) => {},
+                _ = handle_bridge_hop_conn(tcp, &cfg, &upstream, socket_buf_bytes, peer_handle.as_ref()) => {},
                 _ = stop.changed() => {},
+                () = crate::telemetry::wait_kicked(peer_handle.as_ref()) => {},
             }
         });
     }
@@ -491,6 +499,7 @@ async fn handle_bridge_hop_conn(
     cfg: &StealthListenerConfig,
     upstream: &BridgeHopTarget,
     socket_buf_bytes: Option<usize>,
+    peer_handle: Option<&crate::telemetry::PeerHandle>,
 ) {
     let mut peek = [0u8; 4];
     let n = match tokio::time::timeout(HANDSHAKE_TIMEOUT, tcp.peek(&mut peek)).await {
@@ -504,14 +513,14 @@ async fn handle_bridge_hop_conn(
         if let Ok(Ok(Some(client_stream))) =
             tokio::time::timeout(HANDSHAKE_TIMEOUT, cdn_server_accept(tcp, &cdn_cfg, now)).await
         {
-            let _ = forward_stream_to_hop(client_stream, upstream, socket_buf_bytes).await;
+            let _ = forward_stream_to_hop(client_stream, upstream, socket_buf_bytes, peer_handle).await;
         }
         return;
     }
 
     match tokio::time::timeout(HANDSHAKE_TIMEOUT, server_accept(tcp, &cfg.reality, now, None)).await {
         Ok(Ok(AcceptOutcome::Authenticated { stream, .. })) => {
-            let _ = forward_stream_to_hop(*stream, upstream, socket_buf_bytes).await;
+            let _ = forward_stream_to_hop(*stream, upstream, socket_buf_bytes, peer_handle).await;
         }
         Ok(Ok(AcceptOutcome::Probe { stream, initial_bytes })) => {
             let _ = splice_to_cover(stream, &initial_bytes, &cfg.reality.cover_origin, COVER_CONNECT_TIMEOUT).await;
@@ -527,6 +536,7 @@ async fn forward_stream_to_hop<S: AsyncRead + AsyncWrite + Unpin>(
     mut downstream: StealthRecordStream<S>,
     upstream: &BridgeHopTarget,
     socket_buf_bytes: Option<usize>,
+    peer_handle: Option<&crate::telemetry::PeerHandle>,
 ) -> io::Result<()> {
     let up_tcp = tokio::time::timeout(UPSTREAM_TIMEOUT, TcpStream::connect(&upstream.addr))
         .await
@@ -546,6 +556,9 @@ async fn forward_stream_to_hop<S: AsyncRead + AsyncWrite + Unpin>(
         tokio::select! {
             r = downstream.recv_frame_into(&mut down_buf) => match r {
                 Ok(true) => {
+                    if let Some(h) = peer_handle {
+                        h.add_rx(down_buf.len() as u64);
+                    }
                     up_stream.send_frame(&down_buf).await.map_err(|e| io::Error::other(e.to_string()))?;
                     if down_buf.capacity() > IDLE_SCRATCH_CAP {
                         down_buf = Vec::new();
@@ -556,6 +569,9 @@ async fn forward_stream_to_hop<S: AsyncRead + AsyncWrite + Unpin>(
             },
             r = up_stream.recv_frame_into(&mut up_buf) => match r {
                 Ok(true) => {
+                    if let Some(h) = peer_handle {
+                        h.add_tx(up_buf.len() as u64);
+                    }
                     downstream.send_frame(&up_buf).await.map_err(|e| io::Error::other(e.to_string()))?;
                     if up_buf.capacity() > IDLE_SCRATCH_CAP {
                         up_buf = Vec::new();

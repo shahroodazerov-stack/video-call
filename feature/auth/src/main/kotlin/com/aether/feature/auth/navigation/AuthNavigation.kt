@@ -29,6 +29,7 @@ fun NavGraphBuilder.authGraph(navigator: AetherNavigator) {
             onExit = { exit ->
                 when (exit) {
                     AuthExit.ProfileSetup -> navigator.navigate(AetherDestination.RestoreBackup)
+                    AuthExit.Home -> navigator.navigate(AetherDestination.Home, popUpToHome = true)
                 }
             },
             onOpenStealthBridges = { navigator.navigate(AetherDestination.StealthBridges) },

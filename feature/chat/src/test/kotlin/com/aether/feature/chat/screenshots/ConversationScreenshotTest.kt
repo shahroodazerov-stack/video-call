@@ -38,11 +38,11 @@ import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** Theme × direction variants of the conversation goldens. */
-enum class ConversationVariant(val palette: AetherPalette, val locale: Locale?) {
-    Light(AetherPalette.PorcelainStudio, null),
-    Dark(AetherPalette.ObsidianVelvet, null),
-    RtlArabic(AetherPalette.ObsidianVelvet, Locale.forLanguageTag("ar")),
+/** Theme × direction variants of the conversation goldens (Pure Persian RTL). */
+enum class ConversationVariant(val palette: AetherPalette, val locale: Locale = Locale.forLanguageTag("fa-IR")) {
+    Light(AetherPalette.PorcelainStudio),
+    Dark(AetherPalette.ObsidianVelvet),
+    RtlPersian(AetherPalette.ObsidianVelvet),
 }
 
 /** Conversation states covered by the goldens (Phases 089–109). */
@@ -86,23 +86,23 @@ class ConversationScreenshotTest(private val scenario: ConversationScenario, pri
     }
 
     private fun stateFor(scenario: ConversationScenario): ConversationUiState = when (scenario) {
-        ConversationScenario.Timeline -> baseState.copy(
-            threadParticipants = persistentMapOf(POLL_ID to persistentListOf("bob", "carol")),
+        ConversationScenario.Timeline -> persianBaseState.copy(
+            threadParticipants = persistentMapOf(POLL_ID to persistentListOf("آرش", "مریم")),
         )
-        ConversationScenario.ReplyingWithPin -> baseState.copy(
+        ConversationScenario.ReplyingWithPin -> persianBaseState.copy(
             composer = ComposerUi(
-                text = "Sounds good",
+                text = "بسیار خوب، پس هماهنگ شدیم",
                 replyTo = ReplyPreviewUi(
                     rows.messageId(2),
-                    "alice",
+                    "سارا",
                     isOwn = false,
-                    snippet = "Are we still on for lunch?",
+                    snippet = "امروز هنوز برای ناهار قرار داریم؟",
                     kind = MessageKind.TEXT,
                 ),
             ),
-            pinned = persistentListOf(PinnedUi(rows.messageId(1), "Meeting moved to 3pm", MessageKind.TEXT)),
+            pinned = persistentListOf(PinnedUi(rows.messageId(1), "نشست به ساعت ۳ پس‌ازظهر جابه‌جا شد", MessageKind.TEXT)),
         )
-        ConversationScenario.Selection -> baseState.copy(selection = persistentSetOf(rows.messageId(3), rows.messageId(5)))
+        ConversationScenario.Selection -> persianBaseState.copy(selection = persistentSetOf(rows.messageId(3), rows.messageId(5)))
     }
 
     companion object {
@@ -111,27 +111,47 @@ class ConversationScreenshotTest(private val scenario: ConversationScenario, pri
         private const val BACKGROUND_SETTLE_SLEEP_MILLIS = 40L
         private const val DAY_MILLIS = 86_400_000L
 
+        private val persianBaseState = baseState.copy(
+            header = baseState.header?.copy(title = "سارا"),
+        )
+
+        private val persianPoll = samplePoll().copy(
+            question = "ناهار کجا برویم؟",
+            options = persistentListOf(
+                com.aether.feature.chat.model.PollOptionUi(0, "چلوکباب", 2, 2 / 3f, selectedBySelf = true, isCorrect = false),
+                com.aether.feature.chat.model.PollOptionUi(1, "آش رشته", 1, 1 / 3f, selectedBySelf = false, isCorrect = false),
+            ),
+        )
+
         private val POLL_ID = message(4).id
 
         /** Newest first, as the reverse timeline expects. */
         private val rows: List<TimelineItem> = listOf(
-            item(message(8, outgoing = true, body = "Retrying when I'm back online", failed = true, tick = MessageTickStatus.Failed)),
-            item(message(7, outgoing = true, body = "See you there", tick = MessageTickStatus.Read)),
-            item(message(6, outgoing = true, body = "**Perfect**, I'll book a table for _three_", tick = MessageTickStatus.Read)),
+            item(
+                message(
+                    8,
+                    outgoing = true,
+                    body = "به‌محض بازگشت شبکه دوباره فرستاده می‌شود",
+                    failed = true,
+                    tick = MessageTickStatus.Failed,
+                ),
+            ),
+            item(message(7, outgoing = true, body = "آنجا می‌بینمت", tick = MessageTickStatus.Read)),
+            item(message(6, outgoing = true, body = "**عالیه**، میز برای _سه نفر_ آماده می‌کنم", tick = MessageTickStatus.Read)),
             item(message(5, revoked = true, body = null)),
-            item(message(4, kind = MessageKind.POLL, body = null, poll = samplePoll(), threadReplies = 2)),
+            item(message(4, kind = MessageKind.POLL, body = null, poll = persianPoll, threadReplies = 2)),
             TimelineItem.UnreadDivider(4),
             item(
                 message(
                     3,
                     outgoing = true,
-                    body = "Lunch tomorrow? `12:30` works for me",
+                    body = "فردا برای ناهار چطوره؟ ساعت `۱۲:۳۰` برای من خوبه",
                     reactions = persistentListOf(ReactionPillUi("👍", 2, includesSelf = false, pending = false)),
                     tick = MessageTickStatus.Delivered,
                 ),
             ),
-            item(message(2, body = "Are we still on for lunch?", edited = true)),
-            item(message(1, body = "Meeting moved to 3pm", starred = true)),
+            item(message(2, body = "امروز هنوز برای ناهار قرار داریم؟", edited = true)),
+            item(message(1, body = "نشست به ساعت ۳ پس‌ازظهر جابه‌جا شد", starred = true)),
             TimelineItem.DayDivider((BASE_MILLIS - DAY_MILLIS) / DAY_MILLIS),
         )
 
@@ -145,13 +165,9 @@ class ConversationScreenshotTest(private val scenario: ConversationScenario, pri
     }
 }
 
-/** Swaps in a localized context/configuration so `stringResource` resolves `values-ar` and layout runs right-to-left. */
+/** Swaps in a Persian RTL context/configuration so layout runs right-to-left. */
 @Composable
-private fun Localized(locale: Locale?, content: @Composable () -> Unit) {
-    if (locale == null) {
-        content()
-        return
-    }
+private fun Localized(locale: Locale, content: @Composable () -> Unit) {
     val baseContext = LocalContext.current
     val baseConfiguration = LocalConfiguration.current
     val localized = remember(locale, baseConfiguration) {

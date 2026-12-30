@@ -289,17 +289,17 @@ private fun BridgePoolRow(bridge: BridgeItemUi, onRemove: () -> Unit) {
     ) {
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                text = "${bridge.id} · $modeLabel",
+                text = modeLabel,
                 style = AetherTheme.typography.body,
                 color = AetherTheme.colors.ink,
             )
             Text(
-                text = "${bridge.coverSni} (${bridge.endpointHost}:${bridge.port})",
+                text = "مسیر رمزنگاری‌شده پنهان",
                 style = AetherTheme.typography.caption,
                 color = AetherTheme.colors.inkSecondary,
             )
             Text(
-                text = bridge.latencyMillis?.let { "$statusText · $it ms" } ?: statusText,
+                text = bridge.latencyMillis?.let { "$statusText · $it میلی‌ثانیه" } ?: statusText,
                 style = AetherTheme.typography.caption,
                 color = if (bridge.isActive) AetherTheme.colors.accent else AetherTheme.colors.inkTertiary,
             )

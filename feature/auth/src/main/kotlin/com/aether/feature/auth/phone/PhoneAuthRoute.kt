@@ -39,6 +39,12 @@ fun PhoneAuthRoute(
             onSkipEnrollment = viewModel::skipPasskeyEnrollment,
             onCreateAnonymousAccount = viewModel::createAnonymousAccount,
             onOpenStealthBridges = { currentOnOpenStealth() },
+            onOpenPasscodeLogin = viewModel::openPasscodeLogin,
+            onPasscodeChanged = viewModel::onPasscodeChanged,
+            onContinuePasscode = viewModel::continueFromPasscode,
+            onDisplayNameChanged = viewModel::onDisplayNameChanged,
+            onSubmitPasscodeSignUp = viewModel::submitPasscodeSignUp,
+            onBackFromPasscode = viewModel::backFromPasscode,
         )
     }
     PhoneAuthScreen(state, actions)

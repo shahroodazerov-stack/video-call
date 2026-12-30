@@ -45,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -355,22 +356,33 @@ fun SettingsSliderRow(
     }
 }
 
-/** Static label/value pair (e.g. a status). Merged into one announcement. */
+/** Static label/value pair (e.g. a status). Merged into one announcement; stacks vertically at large font scales. */
 @Composable
 fun SettingsInfoRow(title: String, value: String, modifier: Modifier = Modifier, valueColor: Color = AetherTheme.colors.inkSecondary) {
     val announcement = "$title, $value"
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = rowMinHeight())
-            .clearAndSetSemantics { contentDescription = announcement }
-            .padding(horizontal = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(title, style = AetherTheme.typography.bodyEmphasis, color = AetherTheme.colors.ink, modifier = Modifier.weight(1f))
-        Text(value, style = AetherTheme.typography.body, color = valueColor)
+    val baseModifier = modifier
+        .fillMaxWidth()
+        .heightIn(min = rowMinHeight())
+        .clearAndSetSemantics { contentDescription = announcement }
+        .padding(horizontal = 16.dp, vertical = 8.dp)
+    if (LocalDensity.current.fontScale >= LARGE_FONT_SCALE) {
+        Column(modifier = baseModifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(title, style = AetherTheme.typography.bodyEmphasis, color = AetherTheme.colors.ink)
+            Text(value, style = AetherTheme.typography.body, color = valueColor)
+        }
+    } else {
+        Row(
+            modifier = baseModifier,
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(title, style = AetherTheme.typography.bodyEmphasis, color = AetherTheme.colors.ink, modifier = Modifier.weight(1f))
+            Text(value, style = AetherTheme.typography.body, color = valueColor)
+        }
     }
 }
+
+private const val LARGE_FONT_SCALE = 1.5f
 
 /** Primary pill button in the accent colour with a 48dp minimum height. */
 @Composable

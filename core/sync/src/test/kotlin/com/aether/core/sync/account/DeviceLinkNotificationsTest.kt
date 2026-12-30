@@ -32,7 +32,7 @@ class DeviceLinkNotificationsTest {
         assertEquals(DeviceLinkNotifications.CHANNEL_ID, posted.channelId)
         assertEquals(NotificationCompat.CATEGORY_STATUS, posted.category)
         val text = posted.extras.getCharSequence(NotificationCompat.EXTRA_TEXT).toString()
-        assertTrue(text.startsWith("Galaxy Tab can now read"))
+        assertTrue(text.startsWith("دستگاه Galaxy Tab اکنون می‌تواند پیام‌های شما را بخواند"))
     }
 
     @Test
@@ -44,7 +44,7 @@ class DeviceLinkNotificationsTest {
         assertEquals(1, manager.notificationChannels.size)
         val texts = shadowOf(manager).allNotifications.map { it.extras.getCharSequence(NotificationCompat.EXTRA_TEXT).toString() }
         assertEquals(2, texts.size)
-        assertTrue(texts.all { it.startsWith("A new device can now read") })
+        assertTrue(texts.all { it.startsWith("دستگاه تازه‌ای اکنون می‌تواند پیام‌های شما را بخواند") })
     }
 
     @Test

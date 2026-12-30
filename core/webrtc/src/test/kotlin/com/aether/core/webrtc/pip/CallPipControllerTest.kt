@@ -54,7 +54,7 @@ class CallPipControllerTest {
     fun paramsCarryRatioActionsAndAutoEnter() {
         val params = controller.params(spec)
         assertEquals(Rational(9, 16), params.aspectRatio)
-        assertEquals(listOf("Mute", "Hang up"), params.actions.map { it.title.toString() })
+        assertEquals(listOf("بی‌صدا", "قطع تماس"), params.actions.map { it.title.toString() })
         assertTrue(params.isAutoEnterEnabled)
         assertTrue(params.isSeamlessResizeEnabled)
     }

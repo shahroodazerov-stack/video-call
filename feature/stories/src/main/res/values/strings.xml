@@ -1,86 +1,87 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Viewer (Phase 162) -->
-    <string name="stories_close">Close stories</string>
-    <string name="stories_reply_hint">Reply privately…</string>
-    <string name="stories_reply_send">Send reply</string>
-    <string name="stories_reply_cancel">Cancel reply</string>
-    <string name="stories_react">React with %1$s</string>
-    <string name="stories_reaction_sent">Reaction sent</string>
-    <string name="stories_delete">Delete story</string>
-    <string name="stories_report">Report</string>
-    <string name="stories_loading_hd">Loading HD</string>
-    <string name="stories_media_pending">Waiting for the network</string>
-    <string name="stories_progress">Story %1$d of %2$d</string>
-    <string name="stories_text_card">Text story: %1$s</string>
-    <string name="stories_photo">Photo story</string>
-    <string name="stories_video">Video story</string>
-    <string name="stories_just_now">now</string>
+    <!-- نمایشگر داستان‌ها -->
+    <string name="stories_close">بستن داستان‌ها</string>
+    <string name="stories_reply_hint">پاسخ خصوصی…</string>
+    <string name="stories_reply_send">ارسال پاسخ</string>
+    <string name="stories_reply_cancel">لغو پاسخ</string>
+    <string name="stories_react">واکنش با %1$s</string>
+    <string name="stories_reaction_sent">واکنش ارسال شد</string>
+    <string name="stories_delete">حذف داستان</string>
+    <string name="stories_report">گزارش تخلف</string>
+    <string name="stories_loading_hd">در حال بارگذاری کیفیت بالا</string>
+    <string name="stories_media_pending">در انتظار برقراری شبکه</string>
+    <string name="stories_progress">داستان %1$d از %2$d</string>
+    <string name="stories_text_card">داستان متنی: %1$s</string>
+    <string name="stories_photo">داستان نگاره‌ای</string>
+    <string name="stories_video">داستان تصویری</string>
+    <string name="stories_just_now">اکنون</string>
     <plurals name="stories_minutes_ago">
-        <item quantity="one">%d min</item>
-        <item quantity="other">%d min</item>
+        <item quantity="one">%d دقیقه پیش</item>
+        <item quantity="other">%d دقیقه پیش</item>
     </plurals>
     <plurals name="stories_hours_ago">
-        <item quantity="one">%d h</item>
-        <item quantity="other">%d h</item>
+        <item quantity="one">%d ساعت پیش</item>
+        <item quantity="other">%d ساعت پیش</item>
     </plurals>
     <plurals name="stories_seen_by">
-        <item quantity="one">Seen by %d</item>
-        <item quantity="other">Seen by %d</item>
+        <item quantity="one">دیده‌شده توسط %d نفر</item>
+        <item quantity="other">دیده‌شده توسط %d نفر</item>
     </plurals>
-    <string name="stories_viewers_title">Viewers</string>
-    <string name="stories_viewers_empty">No views yet</string>
-    <string name="stories_viewers_close">Hide viewers</string>
+    <string name="stories_viewers_title">بینندگان</string>
+    <string name="stories_viewers_empty">هنوز بازدیدی ثبت نشده است</string>
+    <string name="stories_viewers_close">پنهان کردن بینندگان</string>
 
-    <!-- Hub -->
-    <string name="stories_title">Stories</string>
-    <string name="stories_back">Back</string>
-    <string name="stories_my_story">My story</string>
-    <string name="stories_add">Add a story</string>
-    <string name="stories_empty">No stories from your contacts in the last 24 hours</string>
+    <!-- صفحه داستان‌ها -->
+    <string name="stories_title">داستان‌ها</string>
+    <string name="stories_back">بازگشت</string>
+    <string name="stories_my_story">داستان من</string>
+    <string name="stories_add">افزودن داستان</string>
+    <string name="stories_empty">در ۲۴ ساعت گذشته داستانی از مخاطبان شما منتشر نشده است</string>
     <plurals name="stories_new_count">
-        <item quantity="one">%d new</item>
-        <item quantity="other">%d new</item>
+        <item quantity="one">%d تازه</item>
+        <item quantity="other">%d تازه</item>
     </plurals>
-    <string name="stories_all_seen">All seen</string>
-    <!-- Creator studio (Phase 163) -->
-    <string name="studio_title">New story</string>
-    <string name="studio_close">Discard story</string>
-    <string name="studio_mode_text">Text</string>
-    <string name="studio_mode_photo">Photo</string>
-    <string name="studio_text_hint">Type something</string>
-    <string name="studio_caption_hint">Add a caption</string>
-    <string name="studio_font">Font: %1$s</string>
-    <string name="studio_gradient">Background %1$s</string>
-    <string name="studio_pick_photo">Choose from gallery</string>
-    <string name="studio_take_photo">Take a photo</string>
-    <string name="studio_edit_photo">Draw and add text</string>
-    <string name="studio_remove_photo">Remove photo</string>
-    <string name="studio_post">Share</string>
-    <string name="studio_posting">Sharing…</string>
-    <string name="studio_share_with">Share with: %1$s</string>
-    <string name="studio_audience_title">Who can see this story</string>
-    <string name="studio_audience_all">My contacts</string>
-    <string name="studio_audience_except">My contacts except…</string>
-    <string name="studio_audience_close">Close friends</string>
-    <string name="studio_audience_only">Only share with…</string>
-    <string name="studio_audience_done">Done</string>
-    <string name="studio_list_edit">Edit list</string>
-    <string name="studio_list_title_except">Hide story from</string>
-    <string name="studio_list_title_close">Close friends</string>
-    <string name="studio_list_title_only">Share only with</string>
-    <string name="studio_list_save">Save</string>
-    <string name="studio_list_empty">Add contacts to share stories with them</string>
+    <string name="stories_all_seen">همه دیده شدند</string>
+
+    <!-- کارگاه ساخت داستان -->
+    <string name="studio_title">داستان تازه</string>
+    <string name="studio_close">دور انداختن داستان</string>
+    <string name="studio_mode_text">متن</string>
+    <string name="studio_mode_photo">نگاره</string>
+    <string name="studio_text_hint">چیزی بنویسید</string>
+    <string name="studio_caption_hint">افزودن شرح</string>
+    <string name="studio_font">قلم: %1$s</string>
+    <string name="studio_gradient">پس‌زمینه %1$s</string>
+    <string name="studio_pick_photo">انتخاب از نگارخانه</string>
+    <string name="studio_take_photo">گرفتن نگاره</string>
+    <string name="studio_edit_photo">نقاشی و افزودن متن</string>
+    <string name="studio_remove_photo">حذف نگاره</string>
+    <string name="studio_post">انتشار</string>
+    <string name="studio_posting">در حال انتشار…</string>
+    <string name="studio_share_with">نمایش برای: %1$s</string>
+    <string name="studio_audience_title">چه کسانی این داستان را ببینند</string>
+    <string name="studio_audience_all">مخاطبان من</string>
+    <string name="studio_audience_except">مخاطبان من به‌جز…</string>
+    <string name="studio_audience_close">دوستان نزدیک</string>
+    <string name="studio_audience_only">فقط نمایش برای…</string>
+    <string name="studio_audience_done">انجام شد</string>
+    <string name="studio_list_edit">ویرایش فهرست</string>
+    <string name="studio_list_title_except">پنهان کردن داستان از</string>
+    <string name="studio_list_title_close">دوستان نزدیک</string>
+    <string name="studio_list_title_only">نمایش فقط برای</string>
+    <string name="studio_list_save">ذخیره</string>
+    <string name="studio_list_empty">برای هم‌رسانی داستان‌ها ابتدا مخاطب بیفزایید</string>
     <plurals name="studio_list_count">
-        <item quantity="one">%d person</item>
-        <item quantity="other">%d people</item>
+        <item quantity="one">%d نفر</item>
+        <item quantity="other">%d نفر</item>
     </plurals>
-    <string name="studio_error_photo">That photo could not be prepared. Try another one.</string>
-    <string name="studio_error_post">The story could not be saved. Try again.</string>
-    <string name="studio_error_video">Videos can\'t be shared as stories. Choose a photo instead.</string>
-    <string name="studio_error_camera">Camera permission is needed to take a photo.</string>
-    <string name="studio_preparing">Preparing photo…</string>
-    <string name="stories_mute">Mute status updates</string>
-    <string name="stories_unmute">Unmute status updates</string>
-    <string name="stories_muted">Muted</string>
+    <string name="studio_error_photo">آماده‌سازی این نگاره ممکن نشد. نگاره دیگری برگزینید.</string>
+    <string name="studio_error_post">ذخیره داستان ممکن نشد. دوباره تلاش کنید.</string>
+    <string name="studio_error_video">نماهنگ به‌عنوان داستان قابل انتشار نیست. به‌جای آن نگاره انتخاب کنید.</string>
+    <string name="studio_error_camera">برای گرفتن نگاره به دسترسی دوربین نیاز است.</string>
+    <string name="studio_preparing">در حال آماده‌سازی نگاره…</string>
+    <string name="stories_mute">بی‌صدا کردن داستان‌ها</string>
+    <string name="stories_unmute">لغو بی‌صدا کردن داستان‌ها</string>
+    <string name="stories_muted">بی‌صداشده</string>
 </resources>
