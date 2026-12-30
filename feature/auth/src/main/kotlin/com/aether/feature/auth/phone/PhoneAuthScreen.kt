@@ -154,7 +154,7 @@ fun PhoneAuthScreen(state: PhoneAuthUiState, actions: PhoneAuthActions, modifier
                 },
                 backLabel = stringResource(R.string.auth_passcode_back),
                 backModifier = Modifier.testTag(PhoneAuthTestTags.PASSCODE_BACK),
-                error = state.error,
+                error = state.error?.toString(),
             ) {
                 when (step) {
                     AuthStep.Phone -> PhoneStep(state, actions, onOpenPicker = { pickerOpen = true })

@@ -55,8 +55,8 @@ import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.auth.R
 
 /**
- * One step on the way in: a way back, a title, and a single thing to do on an otherwise empty page. When [error]
- * turns up the whole page shakes its head.
+ * One step on the way in: a way back, a title, and a single thing to do on an otherwise empty page. When [error],
+ * the name of what went wrong, turns up the whole page shakes its head.
  */
 @Composable
 internal fun AuthPage(
@@ -64,7 +64,7 @@ internal fun AuthPage(
     onBack: (() -> Unit)? = null,
     backModifier: Modifier = Modifier,
     backLabel: String = stringResource(R.string.link_back),
-    error: Any? = null,
+    error: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
@@ -191,7 +191,7 @@ internal fun PeekPebble(visible: Boolean, onToggle: () -> Unit, modifier: Modifi
 }
 
 /** Shakes sideways, like a head, whenever [error] becomes something new. */
-internal fun Modifier.shakesHead(error: Any?): Modifier = composed {
+internal fun Modifier.shakesHead(error: String?): Modifier = composed {
     val haptics = AetherTheme.haptics
     val motion = AetherTheme.motion
     val still = motion.reducedMotion || AetherTheme.ecoMode

@@ -121,6 +121,8 @@ import com.aether.feature.chat.model.PollUi
 import com.aether.feature.chat.ui.ChatFormatters
 import java.io.File
 import java.util.Locale
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.launch
 
@@ -556,7 +558,7 @@ private fun LocationCard(messageId: String, location: LocationUi, actions: Messa
     InsetCard(
         icon = AetherIcon.Location,
         title = location.label ?: stringResource(R.string.chat_location),
-        details = listOf(location.address ?: "%.5f, %.5f".format(Locale.ROOT, location.latitude, location.longitude)),
+        details = persistentListOf(location.address ?: "%.5f, %.5f".format(Locale.ROOT, location.latitude, location.longitude)),
         action = stringResource(R.string.chat_open_in_maps),
         ink = ink,
         onClick = { actions.onOpenLocation(location) },
@@ -578,7 +580,7 @@ private fun ContactCard(contact: ContactUi, actions: MessageContentActions, ink:
     InsetCard(
         icon = AetherIcon.Person,
         title = contact.displayName,
-        details = listOfNotNull(contact.phoneNumbers.firstOrNull()),
+        details = listOfNotNull(contact.phoneNumbers.firstOrNull()).toImmutableList(),
         action = stringResource(if (contact.aetherUserId != null) R.string.chat_contact_message else R.string.chat_contact_add),
         ink = ink,
         onClick = { actions.onOpenContact(contact) },
@@ -591,7 +593,7 @@ private fun EventCard(message: MessageUiModel, event: EventUi, actions: MessageC
     InsetCard(
         icon = AetherIcon.Calendar,
         title = event.title,
-        details = listOfNotNull(event.whenText, event.location),
+        details = listOfNotNull(event.whenText, event.location).toImmutableList(),
         action = stringResource(R.string.chat_event_open),
         ink = ink,
         onClick = { actions.onOpenEvent(message) },
@@ -604,7 +606,7 @@ private fun EventCard(message: MessageUiModel, event: EventUi, actions: MessageC
 private fun InsetCard(
     icon: AetherIcon,
     title: String,
-    details: List<String>,
+    details: ImmutableList<String>,
     action: String,
     ink: BubbleInk,
     onClick: () -> Unit,

@@ -52,7 +52,7 @@ fun ChangeNumberScreen(
     onConfirm: () -> Unit,
     onBack: () -> Unit,
 ) {
-    AuthPage(onBack = onBack, backLabel = stringResource(R.string.auth_change_back), error = state.error) {
+    AuthPage(onBack = onBack, backLabel = stringResource(R.string.auth_change_back), error = state.error?.name) {
         Title(stringResource(R.string.auth_change_title))
         when (state.step) {
             ChangeNumberStep.Number -> {

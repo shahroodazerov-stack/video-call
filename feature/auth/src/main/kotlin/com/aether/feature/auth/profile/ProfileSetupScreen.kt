@@ -110,7 +110,7 @@ fun ProfileSetupScreen(
             onBack = onBack,
             backLabel = stringResource(R.string.profile_back),
             backModifier = Modifier.testTag(ProfileSetupTestTags.BACK),
-            error = state.error,
+            error = state.error?.name,
         ) {
             Title(stringResource(if (onBack != null) R.string.profile_edit_title else R.string.profile_title))
             AvatarPicker(state, actions)

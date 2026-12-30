@@ -1,6 +1,7 @@
 package com.aether.core.designsystem.matter
 
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.Stable
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
@@ -139,7 +140,11 @@ data class MatterShape(
     }
 }
 
-/** Where a finger dents a surface and how deep: 1 is fully pressed, below 0 it springs outwards. */
+/**
+ * Where a finger dents a surface and how deep: 1 is fully pressed, below 0 it springs outwards. Implementations keep
+ * their values in snapshot state, so a surface redraws on its own when they move.
+ */
+@Stable
 interface Dent {
     /** Touch point in pixels from the top left of the surface. */
     val x: Float
