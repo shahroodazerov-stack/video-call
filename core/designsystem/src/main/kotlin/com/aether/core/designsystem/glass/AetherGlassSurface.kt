@@ -14,10 +14,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageShader
-import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
@@ -121,7 +118,7 @@ fun Modifier.glassFinish(
     isDark: Boolean = true,
     light: SpatialLightState = SpatialLightState.StudioDefault,
 ): Modifier = drawWithCache {
-    val noiseBrush = if (eco) null else ShaderBrush(ImageShader(NoiseTexture.tile, TileMode.Repeated, TileMode.Repeated))
+    val noiseBrush = if (eco) null else NoiseTexture.brush
     val outline = shape.createOutline(size, layoutDirection, this)
     // Outlines are clipped by the surface shape, so stroking at 2× leaves the exact desired thickness inside the edge.
     val hairlineStroke = Stroke(width = (spec.hairlineWidth * 2f).toPx())

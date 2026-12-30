@@ -4,16 +4,17 @@ import android.graphics.RuntimeShader
 import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageShader
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -343,14 +344,24 @@ private class OpticalCrystalNode(
         if (!eco && elevationGlowAlpha > 0f) {
             drawUnderSurfaceCaustic(causticColor, light, elevationGlowAlpha)
         }
-        clipPath(geometry.path) {
-            val runner = if (drawContext.canvas.nativeCanvas.isHardwareAccelerated) obtainShaderRunner() else null
-            if (runner != null) {
-                runner.draw(this, startColor, endColor, specularColor, causticColor, light)
-            } else {
-                drawCrystalFallback(startColor, endColor, specularColor, causticColor, light, eco)
+        val runner = if (drawContext.canvas.nativeCanvas.isHardwareAccelerated) obtainShaderRunner() else null
+        val clip = geometry.genericPath
+        if (clip != null) {
+            clipPath(clip) {
+                if (runner != null) {
+                    runner.draw(this, null, startColor, endColor, specularColor, causticColor, light)
+                } else {
+                    drawCrystalFallback(null, startColor, endColor, specularColor, causticColor, light, eco)
+                }
+                drawCrystalBevelAndRim(geometry.outline, specularColor, causticColor, light, eco, highContrastBorder, clipped = true)
             }
-            drawCrystalBevelAndRim(geometry.outline, specularColor, causticColor, light, eco, highContrastBorder)
+        } else {
+            if (runner != null) {
+                runner.draw(this, geometry.outline, startColor, endColor, specularColor, causticColor, light)
+            } else {
+                drawCrystalFallback(geometry.outline, startColor, endColor, specularColor, causticColor, light, eco)
+            }
+            drawCrystalBevelAndRim(geometry.outline, specularColor, causticColor, light, eco, highContrastBorder, clipped = false)
         }
         drawContent()
     }
@@ -425,7 +436,6 @@ private class CarvedCeramicNode(
     private val geometryCache = CachedShapeGeometry()
     private var shaderAttempted = false
     private var shaderRunner: CeramicShaderRunner? = null
-    private var cachedNoiseBrush: ShaderBrush? = null
 
     override fun ContentDrawScope.draw() {
         if (size.width <= 0f || size.height <= 0f) {
@@ -433,15 +443,25 @@ private class CarvedCeramicNode(
             return
         }
         val geometry = geometryCache.resolve(shape, size, layoutDirection, this)
-        clipPath(geometry.path) {
-            val runner = if (drawContext.canvas.nativeCanvas.isHardwareAccelerated) obtainShaderRunner() else null
-            if (runner != null) {
-                runner.draw(this, surfaceColor, elevatedTint, bevelLightColor, bevelShadowColor, light)
-            } else {
-                val noise = if (eco) null else obtainNoiseBrush()
-                drawCeramicFallback(surfaceColor, elevatedTint, bevelLightColor, light, eco, noise)
+        val runner = if (drawContext.canvas.nativeCanvas.isHardwareAccelerated) obtainShaderRunner() else null
+        val noise = if (eco) null else NoiseTexture.brush
+        val clip = geometry.genericPath
+        if (clip != null) {
+            clipPath(clip) {
+                if (runner != null) {
+                    runner.draw(this, null, surfaceColor, elevatedTint, bevelLightColor, bevelShadowColor, light)
+                } else {
+                    drawCeramicFallback(null, surfaceColor, elevatedTint, bevelLightColor, light, eco, noise)
+                }
+                drawCeramicChamfers(geometry.outline, bevelLightColor, bevelShadowColor, light, eco, highContrastBorder, clipped = true)
             }
-            drawCeramicChamfers(geometry.outline, bevelLightColor, bevelShadowColor, light, eco, highContrastBorder)
+        } else {
+            if (runner != null) {
+                runner.draw(this, geometry.outline, surfaceColor, elevatedTint, bevelLightColor, bevelShadowColor, light)
+            } else {
+                drawCeramicFallback(geometry.outline, surfaceColor, elevatedTint, bevelLightColor, light, eco, noise)
+            }
+            drawCeramicChamfers(geometry.outline, bevelLightColor, bevelShadowColor, light, eco, highContrastBorder, clipped = false)
         }
         drawContent()
     }
@@ -449,7 +469,6 @@ private class CarvedCeramicNode(
     override fun onDetach() {
         shaderRunner = null
         shaderAttempted = false
-        cachedNoiseBrush = null
     }
 
     private fun obtainShaderRunner(): CeramicShaderRunner? {
@@ -461,19 +480,12 @@ private class CarvedCeramicNode(
         }
         return shaderRunner
     }
-
-    private fun obtainNoiseBrush(): ShaderBrush {
-        val existing = cachedNoiseBrush
-        if (existing != null) return existing
-        return ShaderBrush(ImageShader(NoiseTexture.tile, TileMode.Repeated, TileMode.Repeated)).also {
-            cachedNoiseBrush = it
-        }
-    }
 }
 
 private interface CrystalShaderRunner {
     fun draw(
         scope: DrawScope,
+        outline: Outline?,
         startColor: Color,
         endColor: Color,
         specularColor: Color,
@@ -490,6 +502,7 @@ private class AgslCrystalShaderRunner(
 
     override fun draw(
         scope: DrawScope,
+        outline: Outline?,
         startColor: Color,
         endColor: Color,
         specularColor: Color,
@@ -506,13 +519,14 @@ private class AgslCrystalShaderRunner(
         shader.setColorUniform("uColorEnd", endColor.toArgb())
         shader.setColorUniform("uSpecular", specularColor.toArgb())
         shader.setColorUniform("uCaustic", causticColor.toArgb())
-        scope.drawRect(brush = brush)
+        if (outline != null) scope.drawOutline(outline = outline, brush = brush) else scope.drawRect(brush = brush)
     }
 }
 
 private interface CeramicShaderRunner {
     fun draw(
         scope: DrawScope,
+        outline: Outline?,
         surfaceColor: Color,
         elevatedTint: Color,
         bevelLightColor: Color,
@@ -529,6 +543,7 @@ private class AgslCeramicShaderRunner(
 
     override fun draw(
         scope: DrawScope,
+        outline: Outline?,
         surfaceColor: Color,
         elevatedTint: Color,
         bevelLightColor: Color,
@@ -545,11 +560,11 @@ private class AgslCeramicShaderRunner(
         shader.setColorUniform("uElevated", elevatedTint.toArgb())
         shader.setColorUniform("uBevelLight", bevelLightColor.toArgb())
         shader.setColorUniform("uBevelShadow", bevelShadowColor.toArgb())
-        scope.drawRect(brush = brush)
+        if (outline != null) scope.drawOutline(outline = outline, brush = brush) else scope.drawRect(brush = brush)
     }
 }
 
-private data class ShapeGeometry(val outline: Outline, val path: Path)
+private data class ShapeGeometry(val outline: Outline, val genericPath: Path?)
 
 private class CachedShapeGeometry {
     private var lastShape: Shape? = null
@@ -568,19 +583,80 @@ private class CachedShapeGeometry {
             return current
         }
         val outline = shape.createOutline(size, layoutDirection, density)
-        val path = Path().apply {
-            when (outline) {
-                is Outline.Rectangle -> addRect(outline.rect)
-                is Outline.Rounded -> addRoundRect(outline.roundRect)
-                is Outline.Generic -> addPath(outline.path)
-            }
+        val genericPath = if (outline is Outline.Generic) {
+            Path().apply { addPath(outline.path) }
+        } else {
+            null
         }
-        return ShapeGeometry(outline, path).also {
+        return ShapeGeometry(outline, genericPath).also {
             lastShape = shape
             lastSize = size
             lastDirection = layoutDirection
             cached = it
         }
+    }
+}
+
+internal fun insetOutline(outline: Outline, insetPx: Float): Outline {
+    if (insetPx <= 0f) return outline
+    return when (outline) {
+        is Outline.Rectangle -> {
+            val r = outline.rect
+            val dx = insetPx.coerceAtMost(r.width * 0.5f)
+            val dy = insetPx.coerceAtMost(r.height * 0.5f)
+            val left = r.left + dx
+            val top = r.top + dy
+            Outline.Rectangle(Rect(left, top, (r.right - dx).coerceAtLeast(left), (r.bottom - dy).coerceAtLeast(top)))
+        }
+        is Outline.Rounded -> {
+            val rr = outline.roundRect
+            val dx = insetPx.coerceAtMost(rr.width * 0.5f)
+            val dy = insetPx.coerceAtMost(rr.height * 0.5f)
+            val left = rr.left + dx
+            val top = rr.top + dy
+            Outline.Rounded(
+                RoundRect(
+                    left = left,
+                    top = top,
+                    right = (rr.right - dx).coerceAtLeast(left),
+                    bottom = (rr.bottom - dy).coerceAtLeast(top),
+                    topLeftCornerRadius = shrinkCorner(rr.topLeftCornerRadius, dx, dy),
+                    topRightCornerRadius = shrinkCorner(rr.topRightCornerRadius, dx, dy),
+                    bottomRightCornerRadius = shrinkCorner(rr.bottomRightCornerRadius, dx, dy),
+                    bottomLeftCornerRadius = shrinkCorner(rr.bottomLeftCornerRadius, dx, dy),
+                ),
+            )
+        }
+        is Outline.Generic -> outline
+    }
+}
+
+private fun shrinkCorner(cr: CornerRadius, dx: Float, dy: Float): CornerRadius =
+    CornerRadius((cr.x - dx).coerceAtLeast(0f), (cr.y - dy).coerceAtLeast(0f))
+
+private fun DrawScope.fillSurface(outline: Outline?, brush: Brush, alpha: Float = 1f) {
+    if (outline != null) {
+        drawOutline(outline = outline, brush = brush, alpha = alpha)
+    } else {
+        drawRect(brush = brush, alpha = alpha)
+    }
+}
+
+private fun DrawScope.strokeInnerOutline(outline: Outline, brush: Brush, clippedWidthDp: Float, clipped: Boolean) {
+    if (clipped) {
+        drawOutline(outline = outline, brush = brush, style = Stroke(width = clippedWidthDp.dp.toPx()))
+    } else {
+        val visiblePx = (clippedWidthDp * 0.5f).dp.toPx()
+        drawOutline(outline = insetOutline(outline, visiblePx * 0.5f), brush = brush, style = Stroke(width = visiblePx))
+    }
+}
+
+private fun DrawScope.strokeInnerOutline(outline: Outline, color: Color, clippedWidthDp: Float, clipped: Boolean) {
+    if (clipped) {
+        drawOutline(outline = outline, color = color, style = Stroke(width = clippedWidthDp.dp.toPx()))
+    } else {
+        val visiblePx = (clippedWidthDp * 0.5f).dp.toPx()
+        drawOutline(outline = insetOutline(outline, visiblePx * 0.5f), color = color, style = Stroke(width = visiblePx))
     }
 }
 
@@ -612,6 +688,7 @@ private fun DrawScope.drawUnderSurfaceCaustic(
 }
 
 private fun DrawScope.drawCrystalFallback(
+    outline: Outline?,
     startColor: Color,
     endColor: Color,
     specularColor: Color,
@@ -620,7 +697,8 @@ private fun DrawScope.drawCrystalFallback(
     eco: Boolean,
 ) {
     val (start, end) = directionalGradientPoints(light, size)
-    drawRect(
+    fillSurface(
+        outline = outline,
         brush = Brush.linearGradient(
             colors = listOf(startColor, endColor),
             start = start,
@@ -629,7 +707,8 @@ private fun DrawScope.drawCrystalFallback(
     )
     if (eco) return
     val specRadius = (max(size.width, size.height) * 0.72f).coerceAtLeast(1f)
-    drawRect(
+    fillSurface(
+        outline = outline,
         brush = Brush.radialGradient(
             0.0f to specularColor.copy(alpha = 0.20f),
             0.42f to specularColor.copy(alpha = 0.06f),
@@ -639,7 +718,8 @@ private fun DrawScope.drawCrystalFallback(
         ),
     )
     val causticRadius = (max(size.width, size.height) * 0.65f).coerceAtLeast(1f)
-    drawRect(
+    fillSurface(
+        outline = outline,
         brush = Brush.radialGradient(
             0.0f to causticColor.copy(alpha = 0.16f),
             0.55f to causticColor.copy(alpha = 0.04f),
@@ -657,10 +737,9 @@ private fun DrawScope.drawCrystalBevelAndRim(
     light: SpatialLightState,
     eco: Boolean,
     highContrastBorder: Color?,
+    clipped: Boolean,
 ) {
     val (start, end) = directionalGradientPoints(light, size)
-    // Clipped inside shape: a 2.2dp stroke yields an exact 1.1dp physical top bevel hairline.
-    val bevelStroke = Stroke(width = CRYSTAL_BEVEL_STROKE_DP.dp.toPx())
     val bevelBrush = Brush.linearGradient(
         0.0f to specularColor.copy(alpha = if (eco) 0.36f else 0.58f),
         0.48f to specularColor.copy(alpha = if (eco) 0.10f else 0.14f),
@@ -668,10 +747,9 @@ private fun DrawScope.drawCrystalBevelAndRim(
         start = start,
         end = end,
     )
-    drawOutline(outline = outline, brush = bevelBrush, style = bevelStroke)
+    strokeInnerOutline(outline, bevelBrush, CRYSTAL_BEVEL_STROKE_DP, clipped)
 
     if (!eco) {
-        val rimStroke = Stroke(width = FRESNEL_RIM_STROKE_DP.dp.toPx())
         val fresnelBrush = Brush.linearGradient(
             0.0f to Color.Transparent,
             0.52f to causticColor.copy(alpha = 0.08f),
@@ -679,19 +757,16 @@ private fun DrawScope.drawCrystalBevelAndRim(
             start = start,
             end = end,
         )
-        drawOutline(outline = outline, brush = fresnelBrush, style = rimStroke)
+        strokeInnerOutline(outline, fresnelBrush, FRESNEL_RIM_STROKE_DP, clipped)
     }
 
     if (highContrastBorder != null) {
-        drawOutline(
-            outline = outline,
-            color = highContrastBorder,
-            style = Stroke(width = HIGH_CONTRAST_STROKE_DP.dp.toPx()),
-        )
+        strokeInnerOutline(outline, highContrastBorder, HIGH_CONTRAST_STROKE_DP, clipped)
     }
 }
 
 private fun DrawScope.drawCeramicFallback(
+    outline: Outline?,
     surfaceColor: Color,
     elevatedTint: Color,
     bevelLightColor: Color,
@@ -700,7 +775,8 @@ private fun DrawScope.drawCeramicFallback(
     noiseBrush: ShaderBrush?,
 ) {
     val (start, end) = directionalGradientPoints(light, size)
-    drawRect(
+    fillSurface(
+        outline = outline,
         brush = Brush.linearGradient(
             colors = listOf(elevatedTint, surfaceColor),
             start = start,
@@ -709,7 +785,8 @@ private fun DrawScope.drawCeramicFallback(
     )
     if (eco) return
     val sheenRadius = (max(size.width, size.height) * 0.78f).coerceAtLeast(1f)
-    drawRect(
+    fillSurface(
+        outline = outline,
         brush = Brush.radialGradient(
             0.0f to bevelLightColor.copy(alpha = 0.07f),
             0.60f to Color.Transparent,
@@ -718,7 +795,7 @@ private fun DrawScope.drawCeramicFallback(
         ),
     )
     if (noiseBrush != null) {
-        drawRect(brush = noiseBrush, alpha = CERAMIC_NOISE_ALPHA)
+        fillSurface(outline = outline, brush = noiseBrush, alpha = CERAMIC_NOISE_ALPHA)
     }
 }
 
@@ -729,10 +806,9 @@ private fun DrawScope.drawCeramicChamfers(
     light: SpatialLightState,
     eco: Boolean,
     highContrastBorder: Color?,
+    clipped: Boolean,
 ) {
     val (start, end) = directionalGradientPoints(light, size)
-    // Clipped inside shape: a 2dp stroke leaves an exact 1dp hairline champagne chamfer on the lit rim.
-    val chamferStroke = Stroke(width = CERAMIC_CHAMFER_STROKE_DP.dp.toPx())
     val lightChamferBrush = Brush.linearGradient(
         0.0f to bevelLightColor.copy(alpha = if (eco) 0.34f else 0.58f),
         0.46f to bevelLightColor.copy(alpha = if (eco) 0.08f else 0.14f),
@@ -740,7 +816,7 @@ private fun DrawScope.drawCeramicChamfers(
         start = start,
         end = end,
     )
-    drawOutline(outline = outline, brush = lightChamferBrush, style = chamferStroke)
+    strokeInnerOutline(outline, lightChamferBrush, CERAMIC_CHAMFER_STROKE_DP, clipped)
 
     val shadowChamferBrush = Brush.linearGradient(
         0.0f to Color.Transparent,
@@ -749,14 +825,10 @@ private fun DrawScope.drawCeramicChamfers(
         start = start,
         end = end,
     )
-    drawOutline(outline = outline, brush = shadowChamferBrush, style = chamferStroke)
+    strokeInnerOutline(outline, shadowChamferBrush, CERAMIC_CHAMFER_STROKE_DP, clipped)
 
     if (highContrastBorder != null) {
-        drawOutline(
-            outline = outline,
-            color = highContrastBorder,
-            style = Stroke(width = HIGH_CONTRAST_STROKE_DP.dp.toPx()),
-        )
+        strokeInnerOutline(outline, highContrastBorder, HIGH_CONTRAST_STROKE_DP, clipped)
     }
 }
 

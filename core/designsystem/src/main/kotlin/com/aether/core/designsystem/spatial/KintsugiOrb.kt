@@ -55,6 +55,7 @@ fun KintsugiOrb(
     showOrbitalRing: Boolean = true,
     showVeins: Boolean = true,
     interactiveTilt: Boolean = true,
+    fillCanvas: Boolean = false,
     centerContent: (@Composable BoxScope.() -> Unit)? = null,
 ) {
     val eco = AetherTheme.ecoMode
@@ -91,7 +92,11 @@ fun KintsugiOrb(
             val minDim = min(size.width, size.height)
             if (minDim <= 0f) return@Canvas
             val center = Offset(size.width * 0.5f, size.height * 0.5f)
-            val radius = minDim * if (showOrbitalRing) RINGED_RADIUS_RATIO else FULL_RADIUS_RATIO
+            val radius = minDim * when {
+                showOrbitalRing -> RINGED_RADIUS_RATIO
+                fillCanvas -> AVATAR_FILL_RADIUS_RATIO
+                else -> FULL_RADIUS_RATIO
+            }
 
             if (showOrbitalRing) {
                 drawKintsugiOrbitalHalf(
@@ -104,18 +109,20 @@ fun KintsugiOrb(
                 )
             }
 
-            if (!eco) {
+            if (!eco && !fillCanvas) {
                 drawKintsugiCaustic(center, radius, primaryColor, light)
             }
 
             drawKintsugiSphereBody(center, radius, primaryColor, deepColor, goldColor, light, eco)
 
-            paths.sphereClip.reset()
-            paths.sphereClip.addOval(Rect(center = center, radius = radius))
-            clipPath(paths.sphereClip) {
-                if (showVeins) {
+            if (showVeins) {
+                paths.sphereClip.reset()
+                paths.sphereClip.addOval(Rect(center = center, radius = radius))
+                clipPath(paths.sphereClip) {
                     drawKintsugiVeins(paths, center, radius, deepColor, goldColor, light, eco)
+                    drawKintsugiOpticalDome(center, radius, primaryColor, goldColor, light, eco)
                 }
+            } else {
                 drawKintsugiOpticalDome(center, radius, primaryColor, goldColor, light, eco)
             }
 
@@ -464,6 +471,7 @@ private val BurnishedBronze = Color(0xFF8C6D3F)
 private const val DEFAULT_ORB_SIZE_DP = 48f
 private const val RINGED_RADIUS_RATIO = 0.37f
 private const val FULL_RADIUS_RATIO = 0.46f
+private const val AVATAR_FILL_RADIUS_RATIO = 0.4968f
 private const val ORBIT_RX_RATIO = 1.28f
 private const val ORBIT_RY_RATIO = 0.40f
 private const val ORBIT_TILT_DEGREES = -22f

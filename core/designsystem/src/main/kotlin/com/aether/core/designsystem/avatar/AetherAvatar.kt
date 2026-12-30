@@ -27,7 +27,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -77,7 +76,6 @@ private val NishapurGemDeep = Color(0xFF08353B)
 private val GemBeadShadow = Color(0xFF042422)
 private const val GEM_BLEND_PRIMARY = 0.30f
 private const val GEM_BLEND_DEEP = 0.36f
-private const val KINTSUGI_FILL_SCALE = 1.08f
 
 /**
  * Hybrid optical-glass & Kintsugi gemstone avatar: photos render inside a 3D convex optical-glass lens,
@@ -125,13 +123,14 @@ fun AvatarImage(model: AvatarUiModel, modifier: Modifier = Modifier) {
         contentAlignment = Alignment.Center,
     ) {
         KintsugiOrb(
-            modifier = Modifier.fillMaxSize().scale(KINTSUGI_FILL_SCALE),
+            modifier = Modifier.fillMaxSize(),
             primaryColor = primaryGem,
             deepColor = deepGem,
             goldColor = colors.specularHighlight,
             showOrbitalRing = false,
             showVeins = initials.isEmpty(),
             interactiveTilt = !eco,
+            fillCanvas = true,
         )
         MonogramText(initials)
         if (model.imageUrl != null) {

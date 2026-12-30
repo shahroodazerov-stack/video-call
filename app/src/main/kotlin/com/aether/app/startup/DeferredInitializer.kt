@@ -58,7 +58,8 @@ class DeferredInitializer @Inject constructor(
             val eco = MemoryTrimCoordinator.resolveEcoActive(context, prefs)
             AetherDatabaseMemory.ecoBudgetEnabled = eco
             MemoryTrimRegistry.setEcoMode(eco)
-            if (!eco && !prefs.stealthEnabled && !prefs.iranBlackoutMode) {
+            val activeBridgeTunnel = (prefs.stealthEnabled || prefs.iranBlackoutMode) && prefs.bridgeUris.isNotEmpty()
+            if (!eco && !activeBridgeTunnel) {
                 StartupTrace.measureStep("cronet") { installCronetProvider() }
             }
         }

@@ -2,11 +2,14 @@ package com.aether.core.designsystem.glass
 
 import android.graphics.Bitmap
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.ImageShader
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asImageBitmap
 
 /**
  * Deterministic monochrome grain tile used by frosted surfaces. The tile is tiny (64×64) and generated once per
- * process, then drawn with a repeating `ImageShader`, so frames allocate nothing.
+ * process, then drawn with a single shared repeating `ImageShader`, so frames allocate nothing.
  */
 object NoiseTexture {
     const val TILE_SIZE = 64
@@ -31,5 +34,9 @@ object NoiseTexture {
 
     val tile: ImageBitmap by lazy {
         Bitmap.createBitmap(generatePixels(), TILE_SIZE, TILE_SIZE, Bitmap.Config.ARGB_8888).asImageBitmap()
+    }
+
+    val brush: ShaderBrush by lazy {
+        ShaderBrush(ImageShader(tile, TileMode.Repeated, TileMode.Repeated))
     }
 }

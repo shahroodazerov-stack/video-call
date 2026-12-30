@@ -56,9 +56,15 @@ object MeshRendering {
     /** Snapshots are rendered at reduced resolution; the gradient is smooth so upscaling is lossless to the eye. */
     const val SNAPSHOT_DOWNSCALE = 4
 
-    fun mode(sdkInt: Int, animate: Boolean, lowPower: Boolean, reducedMotion: Boolean): MeshRenderMode = when {
+    fun mode(
+        sdkInt: Int,
+        animate: Boolean,
+        lowPower: Boolean,
+        reducedMotion: Boolean,
+        softwareEmulatedGpu: Boolean = com.aether.core.designsystem.spatial.SpatialLightMath.isSoftwareEmulatedGpu(),
+    ): MeshRenderMode = when {
         !animate || lowPower || reducedMotion -> MeshRenderMode.StaticSnapshot
-        sdkInt >= Build.VERSION_CODES.TIRAMISU -> MeshRenderMode.Shader
+        sdkInt >= Build.VERSION_CODES.TIRAMISU && !softwareEmulatedGpu -> MeshRenderMode.Shader
         else -> MeshRenderMode.Canvas
     }
 }

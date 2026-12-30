@@ -61,7 +61,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -442,7 +441,6 @@ private fun ParticipantTile(
     modifier: Modifier = Modifier,
     compact: Boolean = false,
 ) {
-    val eco = AetherTheme.ecoMode
     val glow by animateFloatAsState(tile.glow, label = "speaker-glow")
     val you = stringResource(R.string.group_call_you)
     val name = if (tile.isLocal) you else tile.name
@@ -456,18 +454,6 @@ private fun ParticipantTile(
     Box(
         modifier
             .padding(2.dp)
-            .then(
-                if (eco) {
-                    Modifier
-                } else {
-                    Modifier.shadow(
-                        elevation = if (compact) 12.dp else 8.dp,
-                        shape = shape,
-                        ambientColor = Color.Black,
-                        spotColor = Color.Black,
-                    )
-                },
-            )
             .clip(shape)
             .background(Color(0xA610151D))
             .tileGoldBevel(cornerRadius = cornerRadius, strokeWidth = bezelWidth, bezelColor = bezelBase)

@@ -182,7 +182,7 @@ fun CallControlPill(modifier: Modifier = Modifier, content: @Composable () -> Un
         shape = RoundedCornerShape(34.dp),
         tint = CallColors.SmokedGlassTint,
         border = CallColors.ChampagneGoldHairline,
-        shadowElevation = 18.dp,
+        shadowElevation = 12.dp,
     ) {
         Row(
             modifier = Modifier

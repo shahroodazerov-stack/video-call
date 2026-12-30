@@ -20,7 +20,11 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
@@ -421,6 +425,48 @@ class SpatialShadersAndOrbsTest {
         }
         rule.onNodeWithTag("kintsugi-eco").assertIsDisplayed()
         rule.onNodeWithTag("kintsugi-reduced").assertIsDisplayed()
+    }
+
+    @Test
+    fun insetOutlineShrinksRectAndRoundedAndLeavesGenericUnchanged() {
+        val rect = Outline.Rectangle(Rect(0f, 0f, 100f, 40f))
+        assertEquals(rect, insetOutline(rect, 0f))
+        val insetRect = insetOutline(rect, 4f) as Outline.Rectangle
+        assertEquals(Rect(4f, 4f, 96f, 36f), insetRect.rect)
+
+        val clampedRect = insetOutline(rect, 80f) as Outline.Rectangle
+        assertEquals(50f, clampedRect.rect.left, 0.001f)
+        assertEquals(50f, clampedRect.rect.right, 0.001f)
+        assertEquals(20f, clampedRect.rect.top, 0.001f)
+        assertEquals(20f, clampedRect.rect.bottom, 0.001f)
+
+        val rounded = Outline.Rounded(RoundRect(0f, 0f, 100f, 40f, 12f, 12f))
+        val insetRounded = insetOutline(rounded, 4f) as Outline.Rounded
+        assertEquals(4f, insetRounded.roundRect.left, 0.001f)
+        assertEquals(96f, insetRounded.roundRect.right, 0.001f)
+        assertEquals(8f, insetRounded.roundRect.topLeftCornerRadius.x, 0.001f)
+
+        val generic = Outline.Generic(Path())
+        assertEquals(generic, insetOutline(generic, 4f))
+    }
+
+    @Test
+    fun kintsugiOrbFillCanvasWithoutVeinsRendersCleanly() {
+        rule.setContent {
+            AetherTheme(palette = AetherPalette.ObsidianVelvet) {
+                KintsugiOrb(
+                    modifier = Modifier.size(64.dp).testTag("kintsugi-avatar-fill"),
+                    showOrbitalRing = false,
+                    showVeins = false,
+                    interactiveTilt = false,
+                    fillCanvas = true,
+                ) {
+                    Text("س")
+                }
+            }
+        }
+        rule.onNodeWithTag("kintsugi-avatar-fill").assertIsDisplayed()
+        rule.onNodeWithText("س").assertIsDisplayed()
     }
 
     @Test
