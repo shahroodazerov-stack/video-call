@@ -11,6 +11,9 @@ sealed interface CallControlMessage {
     data class CameraOn(val on: Boolean) : CallControlMessage
     data class Held(val held: Boolean) : CallControlMessage
 
+    /** The sender's video shows its screen, not its camera. */
+    data class Presenting(val on: Boolean) : CallControlMessage
+
     /** The call goes on in a room, because the sender adds someone. */
     data class MoveTo(val link: CallLink) : CallControlMessage
 
@@ -18,6 +21,7 @@ sealed interface CallControlMessage {
         is Muted -> byteArrayOf(TYPE_MUTED, flag(muted))
         is CameraOn -> byteArrayOf(TYPE_CAMERA, flag(on))
         is Held -> byteArrayOf(TYPE_HELD, flag(held))
+        is Presenting -> byteArrayOf(TYPE_PRESENTING, flag(on))
         is MoveTo -> byteArrayOf(TYPE_MOVE) + link.encoded().toByteArray()
     }
 
@@ -26,6 +30,7 @@ sealed interface CallControlMessage {
         private const val TYPE_CAMERA: Byte = 2
         private const val TYPE_HELD: Byte = 3
         private const val TYPE_MOVE: Byte = 4
+        private const val TYPE_PRESENTING: Byte = 5
 
         /** Returns `null` for unknown/garbled messages (forward compatible). */
         fun decode(bytes: ByteArray): CallControlMessage? {
@@ -36,6 +41,7 @@ sealed interface CallControlMessage {
                 TYPE_MUTED -> Muted(on)
                 TYPE_CAMERA -> CameraOn(on)
                 TYPE_HELD -> Held(on)
+                TYPE_PRESENTING -> Presenting(on)
                 else -> null
             }
         }

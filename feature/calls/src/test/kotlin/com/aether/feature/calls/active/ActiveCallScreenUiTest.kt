@@ -21,6 +21,7 @@ import com.aether.core.webrtc.captions.CaptionStatus
 import com.aether.core.webrtc.session.CallDirectionKind
 import com.aether.core.webrtc.session.CallPhase
 import com.aether.core.webrtc.session.CallTelemetry
+import com.aether.core.webrtc.session.ScreenShareProblem
 import com.aether.feature.calls.screenshare.ScreenCaptureContract
 import com.aether.feature.calls.screenshare.systemAudioShareSupported
 import com.aether.feature.calls.testing.callState
@@ -168,6 +169,23 @@ class ActiveCallScreenUiTest {
         show(CallScreenMapper.map(callState().copy(screenSharing = true), 0))
         rule.onNodeWithTag(CallTestTags.STOP_SHARING).performClick()
         assertEquals(listOf("stopShare"), events)
+    }
+
+    @Test
+    fun aScreenThatCannotBeSharedSaysWhy() {
+        show(CallScreenMapper.map(callState().copy(screenShareProblem = ScreenShareProblem.DECLINED), 0))
+        rule.onNodeWithText("Alex Rivera نمایشگر شما را نپذیرفت").assertIsDisplayed()
+        rule.onNodeWithTag(CallTestTags.STOP_SHARING).assertDoesNotExist()
+    }
+
+    @Test
+    fun aPeerWhoWantsToShareAsksForTheScreenAndNotForTheCamera() {
+        val request = com.aether.core.webrtc.session.VideoUpgradeRequest("Alex Rivera")
+        show(CallScreenMapper.map(callState().copy(incomingVideoRequest = request, remoteScreenSharing = true), 0))
+        rule.onNodeWithText("Alex Rivera می‌خواهد نمایشگر خود را به شما نشان دهد").assertIsDisplayed()
+        rule.onNodeWithText("دوربین شما خاموش می‌ماند.").assertIsDisplayed()
+        rule.onNodeWithTag(CallTestTags.CONSENT_ACCEPT).performClick()
+        assertEquals(listOf("acceptVideo"), events)
     }
 
     @Test

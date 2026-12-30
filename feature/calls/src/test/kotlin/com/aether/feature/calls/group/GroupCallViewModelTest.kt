@@ -4,6 +4,7 @@ import com.aether.core.common.time.FakeClock
 import com.aether.core.webrtc.group.FloatingReaction
 import com.aether.core.webrtc.group.GroupCallPhase
 import com.aether.core.webrtc.group.layout.GroupLayoutMode
+import com.aether.core.webrtc.session.ScreenShareProblem
 import com.aether.feature.calls.engine.CallTarget
 import com.aether.feature.calls.testing.FakeAudioFeatures
 import com.aether.feature.calls.testing.FakeGroupEngine
@@ -79,6 +80,19 @@ class GroupCallViewModelTest {
         assertTrue(model.tiles.single().screenShare)
         assertEquals("c", model.tiles.single().id)
         assertEquals("Cleo", model.presenter)
+    }
+
+    @Test
+    fun aSharedScreenIsDrawnAgainWhenItsPictureArrives() = runTest(main.dispatcher) {
+        val cleo = member("c", name = "Cleo", screen = true)
+        engine.stateFlow.value = groupState(member("a", local = true), cleo)
+        val vm = viewModel()
+        assertEquals(false, vm.state.value.tiles.single().videoReady)
+        engine.stateFlow.value = groupState(member("a", local = true), cleo.copy(screenReady = true))
+            .copy(screenShareProblem = ScreenShareProblem.WEAK_NETWORK)
+        runCurrent()
+        assertTrue(vm.state.value.tiles.single().videoReady)
+        assertEquals(ScreenShareProblem.WEAK_NETWORK, vm.state.value.screenShareProblem)
     }
 
     @Test

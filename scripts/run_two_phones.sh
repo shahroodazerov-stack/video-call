@@ -259,7 +259,11 @@ once together s2_calls s2_calls || failed=1
 once together s2_video s2_video || failed=1
 once together s2_weakLink s2_weakLink || failed=1
 # In case that stage was cut short with its network limit still on.
-for device in wlan0 eth0; do adb -s "$anna" shell tc qdisc del dev "$device" root 2>/dev/null || true; done
+unlimit() { for device in wlan0 eth0; do adb -s "$anna" shell tc qdisc del dev "$device" root 2>/dev/null || true; done; }
+unlimit
+once together s2_shareScreen s2_shareScreen || failed=1
+unlimit
+adb -s "$anna" shell wm user-rotation free || true
 once together s2_switchNetwork s2_switchNetwork || failed=1
 adb -s "$anna" shell svc wifi enable
 once together s2_lockedRing s2_lockedRing || failed=1
@@ -273,6 +277,7 @@ adb -s "$ben" shell pm clear "$app" >/dev/null
 once together s6_oldFriend s6_newPhone
 once together s7_group s7_group || failed=1
 once together s7_joinLater s7_joinLater || failed=1
+once together s7_shareScreen s7_shareScreen || failed=1
 once together s8_photo s8_photo || failed=1
 
 # Anna's second device takes over Ben's phone. The code it shows is carried to the first one, as a camera would.

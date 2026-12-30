@@ -107,11 +107,11 @@ class LiveKitGroupCallEngine @Inject constructor(
     }
 
     override fun startScreenShare(request: ScreenShareRequest) {
-        manager.active.value?.startScreenShare(request)
+        manager.startScreenShare(request)
     }
 
     override fun stopScreenShare() {
-        manager.active.value?.stopScreenShare()
+        manager.stopScreenShare()
     }
 
     override fun videoSource(participantId: String, screenShare: Boolean): VideoSource? =

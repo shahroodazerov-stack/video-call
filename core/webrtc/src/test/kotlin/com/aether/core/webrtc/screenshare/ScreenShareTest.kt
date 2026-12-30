@@ -38,4 +38,26 @@ class ScreenShareTest {
         assertEquals(0, normal and CallServiceTypes.MEDIA_PROJECTION)
         assertEquals(0, CallServiceTypes.forCall(28, false, true, true, true, screenSharing = true))
     }
+
+    @Test
+    fun `the capture follows a phone that is turned`() {
+        val sizer = ScreenCaptureSizer(1080 to 2400)
+        assertEquals(864 to 1920, sizer.size)
+        sizer.onContent(1080, 2400)
+        sizer.onDisplay(2400, 1080)
+        assertEquals(1920 to 864, sizer.size, "the whole display was captured, so its new shape counts")
+        sizer.onDisplay(0, 0)
+        assertEquals(1920 to 864, sizer.size, "a display that is not there changes nothing")
+    }
+
+    @Test
+    fun `the capture takes the shape of a single shared app`() {
+        val sizer = ScreenCaptureSizer(1080 to 2400)
+        sizer.onContent(1080, 1080)
+        assertEquals(1080 to 1080, sizer.size)
+        sizer.onDisplay(2400, 1080)
+        assertEquals(1080 to 1080, sizer.size, "the app says itself when it changes")
+        sizer.onContent(2400, 1080)
+        assertEquals(1920 to 864, sizer.size)
+    }
 }

@@ -10,6 +10,7 @@ import com.aether.core.webrtc.session.CallPhase
 import com.aether.core.webrtc.session.CallTelemetry
 import com.aether.core.webrtc.session.CallUiState
 import com.aether.core.webrtc.session.CameraFacing
+import com.aether.core.webrtc.session.ScreenShareProblem
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
@@ -92,6 +93,9 @@ data class CallScreenUiModel(
     val videoRequestDeclined: Boolean = false,
     val addFailed: Boolean = false,
     val screenSharing: Boolean = false,
+    /** The remote video is the peer's screen: shown whole, never cropped. */
+    val remoteScreenSharing: Boolean = false,
+    val screenShareProblem: ScreenShareProblem? = null,
     val noiseMode: NoiseSuppressionMode = NoiseSuppressionMode.STANDARD,
     val endReason: CallEndReason? = null,
 ) {
@@ -127,7 +131,8 @@ object CallScreenMapper {
             elapsed = elapsed,
             videoCall = state.videoCall,
             localVideoOn = videoFlowing && state.localVideoEnabled,
-            remoteVideoVisible = videoFlowing && state.remoteVideoActive,
+            // Our weak uplink says nothing of what reaches us, and a paused screen can still be read.
+            remoteVideoVisible = state.remoteVideoActive && (videoFlowing || state.showsRemoteScreen()),
             frontCamera = state.cameraFacing == CameraFacing.FRONT,
             micMuted = state.micMuted,
             remoteMuted = state.remoteMuted,
@@ -142,8 +147,12 @@ object CallScreenMapper {
             videoRequestDeclined = state.videoRequestDeclined,
             addFailed = state.addFailed,
             screenSharing = state.screenSharing,
+            remoteScreenSharing = state.remoteScreenSharing,
+            screenShareProblem = state.screenShareProblem,
             noiseMode = noiseMode,
             endReason = state.endReason,
         )
     }
+
+    private fun CallUiState.showsRemoteScreen() = remoteScreenSharing && videoCall && !audioOnlySaver
 }

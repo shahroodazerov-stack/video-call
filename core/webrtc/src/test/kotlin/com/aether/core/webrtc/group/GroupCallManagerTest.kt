@@ -295,4 +295,42 @@ class GroupCallManagerTest {
         assertEquals("ارتباط قطع شد", calls.state.value?.error)
         assertEquals(1, ended.size)
     }
+
+    @Test
+    fun aSharedScreenGetsItsServiceTypeFirstAndGivesItBackWhenRefused() = runTest {
+        val order = mutableListOf<String>()
+        coEvery { foreground.awaitMediaProjectionType(any()) } answers {
+            order += "type"
+            true
+        }
+        every { anyConstructed<LiveKitGroupCall>().startScreenShare(any()) } answers {
+            order += "capture"
+            Job().apply { complete() }
+        }
+        every { anyConstructed<LiveKitGroupCall>().stopScreenShare() } returns Job()
+        val calls = manager()
+        calls.join(CallRoom.Group(group), "Design crew", "Me", video = true)
+        runCurrent()
+        connectWith()
+        shown.clear()
+        calls.startScreenShare(mockk())
+        runCurrent()
+        assertEquals(listOf("type", "capture"), order)
+        assertTrue(shown.first().screenSharing)
+        assertEquals("nothing is captured, so the type goes", false, shown.last().screenSharing)
+
+        every { anyConstructed<LiveKitGroupCall>().startScreenShare(any()) } answers {
+            roomState.value = roomState.value.copy(screenSharing = true)
+            Job().apply { complete() }
+        }
+        calls.startScreenShare(mockk())
+        runCurrent()
+        assertTrue(shown.last().screenSharing)
+        calls.stopScreenShare("another call")
+        verify(exactly = 0) { anyConstructed<LiveKitGroupCall>().stopScreenShare() }
+        calls.stopScreenShare(id)
+        verify(exactly = 1) { anyConstructed<LiveKitGroupCall>().stopScreenShare() }
+        calls.leave()
+        runCurrent()
+    }
 }

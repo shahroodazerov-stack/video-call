@@ -69,6 +69,17 @@ data class CallTelemetry(
     val signalBars: Int,
 )
 
+enum class ScreenShareProblem {
+    /** The network carries voice only (2G). */
+    WEAK_NETWORK,
+
+    /** Android did not allow the capture, or the room did not take it. */
+    REFUSED,
+
+    /** The peer of a voice call did not want to see it. */
+    DECLINED,
+}
+
 /** Mid-call video escalation consent (Phase 150). */
 data class VideoUpgradeRequest(val fromName: String) {
     val prompt: String get() = "$fromName wants to turn on video"
@@ -107,6 +118,10 @@ data class CallUiState(
     val lastHandoverBlipMs: Long? = null,
     /** We are presenting our screen (drives the floating red "Stop sharing" pill). */
     val screenSharing: Boolean = false,
+    /** The peer's video is its screen, to be shown whole. */
+    val remoteScreenSharing: Boolean = false,
+    /** Why the screen is not shared although the user asked for it; gone after a few seconds. */
+    val screenShareProblem: ScreenShareProblem? = null,
     /** Someone could not be added to the call. */
     val addFailed: Boolean = false,
     val endReason: CallEndReason? = null,

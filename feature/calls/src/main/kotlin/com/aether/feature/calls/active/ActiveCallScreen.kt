@@ -240,9 +240,13 @@ private fun ActiveCallContent(
         if (model.screenSharing) {
             StopSharingPill(actions.onStopSharing, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 64.dp))
         }
+        model.screenShareProblem?.let {
+            ScreenShareNotice(it, model.peerName, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 64.dp))
+        }
         VideoUpgradeConsentLayer(
             requester = model.videoRequestFrom,
             fallbackName = model.peerName,
+            screen = model.remoteScreenSharing,
             onAccept = actions.onAcceptVideo,
             onAudioOnly = actions.onDeclineVideo,
             modifier = Modifier.align(Alignment.Center),
@@ -268,6 +272,7 @@ private fun ActiveCallContent(
 private fun VideoUpgradeConsentLayer(
     requester: String?,
     fallbackName: String,
+    screen: Boolean,
     onAccept: () -> Unit,
     onAudioOnly: () -> Unit,
     modifier: Modifier = Modifier,
@@ -282,6 +287,7 @@ private fun VideoUpgradeConsentLayer(
             fromName = requester ?: fallbackName,
             onAccept = onAccept,
             onAudioOnly = onAudioOnly,
+            screen = screen,
         )
     }
 }

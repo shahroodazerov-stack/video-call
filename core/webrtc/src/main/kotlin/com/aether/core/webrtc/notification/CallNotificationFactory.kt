@@ -81,6 +81,10 @@ class CallNotificationFactory @Inject constructor(
             builder.setFullScreenIntent(open(model, CallIntents.ACTION_SHOW_INCOMING), true)
         } else {
             builder.addAction(Notification.Action.Builder(muteIcon(model), muteLabel(model), toggleMute(model)).build())
+            if (model.screenSharing) {
+                val icon = Icon.createWithResource(context, R.drawable.ic_call_stop_sharing)
+                builder.addAction(Notification.Action.Builder(icon, stopSharingLabel(), stopSharing(model)).build())
+            }
             model.connectedAtMillis?.let { builder.setWhen(it).setUsesChronometer(true).setShowWhen(true) }
         }
         return builder.build()
@@ -109,6 +113,9 @@ class CallNotificationFactory @Inject constructor(
             builder.setFullScreenIntent(open(model, CallIntents.ACTION_SHOW_INCOMING), true)
         } else {
             builder.addAction(NotificationCompat.Action(muteIconRes(model), muteLabel(model), toggleMute(model)))
+            if (model.screenSharing) {
+                builder.addAction(NotificationCompat.Action(R.drawable.ic_call_stop_sharing, stopSharingLabel(), stopSharing(model)))
+            }
             model.connectedAtMillis?.let { builder.setWhen(it).setUsesChronometer(true).setShowWhen(true) }
         }
         return builder.build()
@@ -135,6 +142,8 @@ class CallNotificationFactory @Inject constructor(
     private fun decline(model: CallNotificationModel) = broadcast(model, CallIntents.ACTION_DECLINE)
     private fun hangUp(model: CallNotificationModel) = broadcast(model, CallIntents.ACTION_HANG_UP)
     private fun toggleMute(model: CallNotificationModel) = broadcast(model, CallIntents.ACTION_TOGGLE_MUTE)
+    private fun stopSharing(model: CallNotificationModel) = broadcast(model, CallIntents.ACTION_STOP_SHARING)
+    private fun stopSharingLabel() = context.getString(R.string.webrtc_stop_sharing)
 
     fun broadcast(model: CallNotificationModel, action: String): PendingIntent = broadcast(model.callId, action)
 

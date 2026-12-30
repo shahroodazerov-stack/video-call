@@ -1,11 +1,14 @@
 package com.aether.core.webrtc.group
 
+import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
 import com.aether.core.common.time.FakeClock
 import com.aether.core.webrtc.e2ee.useSenderKeyIndex
 import com.aether.core.webrtc.engine.CallAudioTaps
 import com.aether.core.webrtc.engine.PeerConnectionFactoryProvider
 import com.aether.core.webrtc.net.CallNetworkProfile
+import com.aether.core.webrtc.screenshare.ScreenShareRequest
+import com.aether.core.webrtc.session.ScreenShareProblem
 import com.aether.core.webrtc.testing.FakeKeyDistributor
 import com.aether.core.webrtc.testing.FakeNetworkSignals
 import io.livekit.android.LiveKit
@@ -96,6 +99,21 @@ class LiveKitGroupCallTest {
         network.profile.value = CallNetworkProfile.STANDARD_4G
         testScheduler.runCurrent()
         coVerify(exactly = 1) { local.setCameraEnabled(true) }
+        call.leave()
+        testScheduler.runCurrent()
+    }
+
+    @Test
+    fun aNetworkTooSlowForAScreenSaysSoForAMoment() = runTest {
+        network.profile.value = CallNetworkProfile.SURVIVAL_2G
+        val call = call()
+        call.connect(video = false)
+        call.startScreenShare(ScreenShareRequest(Intent(), withSystemAudio = false))
+        testScheduler.runCurrent()
+        assertEquals(ScreenShareProblem.WEAK_NETWORK, call.state.value.screenShareProblem)
+        assertFalse(call.state.value.screenSharing)
+        testScheduler.advanceTimeBy(6_001)
+        assertEquals(null, call.state.value.screenShareProblem)
         call.leave()
         testScheduler.runCurrent()
     }

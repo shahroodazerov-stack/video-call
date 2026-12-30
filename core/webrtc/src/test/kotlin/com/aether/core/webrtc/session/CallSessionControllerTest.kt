@@ -1,7 +1,5 @@
 package com.aether.core.webrtc.session
 
-import android.content.Intent
-import com.aether.core.common.time.FakeClock
 import com.aether.core.proto.wire.CallSignal
 import com.aether.core.webrtc.audio.AudioRoute
 import com.aether.core.webrtc.degradation.DegradationState
@@ -11,24 +9,12 @@ import com.aether.core.webrtc.ice.IceCandidateSpec
 import com.aether.core.webrtc.ice.IceLinkState
 import com.aether.core.webrtc.net.CallNetworkProfile
 import com.aether.core.webrtc.net.NetworkHandover
-import com.aether.core.webrtc.screenshare.ScreenShareRequest
 import com.aether.core.webrtc.stats.CallStatsSample
-import com.aether.core.webrtc.testing.FakeAudioRouting
-import com.aether.core.webrtc.testing.FakeIdentity
-import com.aether.core.webrtc.testing.FakeKeyDistributor
-import com.aether.core.webrtc.testing.FakeNetworkSignals
-import com.aether.core.webrtc.testing.FakePeerSessionFactory
-import com.aether.core.webrtc.testing.FakeSignalingTransport
-import com.google.protobuf.ByteString
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.TestResult
-import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
-import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
@@ -37,83 +23,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class CallSessionControllerTest {
-    private val peerId = ByteArray(16) { 2 }
-    private val callId = ByteArray(16) { 9 }
-    private val transport = FakeSignalingTransport()
-    private val factory = FakePeerSessionFactory()
-    private val network = FakeNetworkSignals()
-    private val keys = FakeKeyDistributor()
-    private val audio = FakeAudioRouting()
-    private val clock = FakeClock()
-
-    private val controllers = mutableListOf<CallSessionController>()
-
-    /** Ends every controller even when an assertion fails, so their 1 s stats loops do not keep the scheduler busy. */
-    private fun callTest(body: suspend TestScope.() -> Unit): TestResult = runTest {
-        try {
-            body()
-        } finally {
-            controllers.forEach { it.fail() }
-            runCurrent()
-        }
-    }
-
-    private fun TestScope.controller(
-        direction: CallDirectionKind,
-        video: Boolean,
-        timeouts: CallTimeouts = CallTimeouts(),
-        relayOnly: Boolean = false,
-        remoteDevice: Int = 3,
-    ): CallSessionController = CallSessionController(
-        callId = callId,
-        direction = direction,
-        peer = CallPeer(peerId, "Alex"),
-        initialVideo = video,
-        deps = CallSessionDeps(
-            transport = transport,
-            peerSessionFactory = factory,
-            iceServers = { emptyList() },
-            network = network,
-            keyDistributor = keys,
-            audioRouting = audio,
-            identity = FakeIdentity(),
-            clock = clock,
-            dispatcher = StandardTestDispatcher(testScheduler),
-            timeouts = timeouts,
-            relayOnly = { relayOnly },
-        ),
-        initialRemoteDevice = remoteDevice,
-    ).also { controllers += it }
-
-    private fun signal(build: CallSignal.Builder.() -> Unit): CallSignal = CallSignal.newBuilder()
-        .setCallId(ByteString.copyFrom(callId))
-        .setFromUser(ByteString.copyFrom(peerId))
-        .setFromDevice(3)
-        .apply(build)
-        .build()
-
-    private fun offer(sdp: String = "remote-offer", video: Boolean = false) =
-        signal { setOffer(CallSignal.SdpOffer.newBuilder().setSdp(sdp).setVideo(video)) }
-
-    private fun answer(sdp: String = "remote-answer") = signal { setAnswer(CallSignal.SdpAnswer.newBuilder().setSdp(sdp)) }
-
-    private fun hangup(reason: CallSignal.HangupDetail.Reason) =
-        signal { setHangup(CallSignal.HangupDetail.newBuilder().setReason(reason)) }
-
-    private fun sentCases() = transport.sent.map { it.payloadCase }
-
-    private fun TestScope.connectOutgoing(video: Boolean): CallSessionController {
-        val c = controller(CallDirectionKind.OUTGOING, video)
-        c.start()
-        runCurrent()
-        c.onSignal(answer())
-        runCurrent()
-        factory.last.events.tryEmit(PeerEvent.IceState(IceLinkState.CONNECTED))
-        runCurrent()
-        return c
-    }
-
+class CallSessionControllerTest : CallSessionFixture() {
     @Test
     fun `protect IP address forces relay-only ICE on the peer connection`() = callTest {
         controller(CallDirectionKind.OUTGOING, video = false).start()
@@ -656,41 +566,6 @@ class CallSessionControllerTest {
         assertEquals(before + 2, factory.last.log.size)
         c.hangUp()
         runCurrent()
-    }
-
-    @Test
-    fun `screen share replaces the camera and offers video on a voice call`() = callTest {
-        val c = connectOutgoing(video = false)
-        val request = ScreenShareRequest(Intent(), withSystemAudio = true)
-        c.startScreenShare(request)
-        runCurrent()
-        assertTrue(factory.last.sharing)
-        assertTrue(c.state.value.screenSharing)
-        assertTrue(transport.sent.last().offer.video, "voice call renegotiates to carry the screen")
-        assertEquals(CallControlMessage.CameraOn(true), CallControlMessage.decode(factory.last.sentData.last()))
-
-        factory.last.onShareStopped?.invoke()
-        runCurrent()
-        assertFalse(c.state.value.screenSharing, "revoked projection stops sharing")
-        assertFalse(factory.last.sharing)
-    }
-
-    @Test
-    fun `screen share is not started before the call connects or when capture fails`() = callTest {
-        val c = controller(CallDirectionKind.OUTGOING, video = true)
-        c.start()
-        runCurrent()
-        c.startScreenShare(ScreenShareRequest(Intent(), withSystemAudio = false))
-        runCurrent()
-        assertFalse(c.state.value.screenSharing)
-        c.onSignal(answer())
-        runCurrent()
-        factory.last.events.tryEmit(PeerEvent.IceState(IceLinkState.CONNECTED))
-        factory.last.shareSucceeds = false
-        runCurrent()
-        c.startScreenShare(ScreenShareRequest(Intent(), withSystemAudio = false))
-        runCurrent()
-        assertFalse(c.state.value.screenSharing)
     }
 
     private fun ringing(device: Int) = signal {

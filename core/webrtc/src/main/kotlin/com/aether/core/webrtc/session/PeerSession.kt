@@ -64,8 +64,11 @@ interface PeerSession {
     suspend fun setCameraEnabled(enabled: Boolean): Boolean
     suspend fun switchCamera(): Boolean
 
-    /** Pauses/resumes video *encoding* without tearing down the track (degradation FSM). */
-    fun setVideoSendAllowed(allowed: Boolean)
+    /**
+     * Pauses/resumes video *encoding* without tearing down the track (degradation FSM). [slideshow] keeps the rate of
+     * what is sent under what a very weak link carries beside the voice.
+     */
+    fun setVideoSendAllowed(allowed: Boolean, slideshow: Boolean = false)
     fun applyAudio(opus: OpusParameters, profile: CallNetworkProfile)
     fun applyNetworkProfile(profile: CallNetworkProfile)
 

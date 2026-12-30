@@ -15,6 +15,7 @@ import com.aether.core.webrtc.notification.CallActionHandler
 import com.aether.core.webrtc.notification.CallForegroundController
 import com.aether.core.webrtc.notification.CallNotificationKind
 import com.aether.core.webrtc.notification.CallNotificationModel
+import com.aether.core.webrtc.screenshare.ScreenShareRequest
 import com.aether.core.webrtc.session.CallDirectionKind
 import com.aether.core.webrtc.session.CallEndReason
 import com.aether.core.webrtc.session.CallLifecycleListener
@@ -321,12 +322,43 @@ class GroupCallManager @Inject constructor(
         video = cameraOn,
         connectedAtMillis = connectedAtMillis,
         muted = micMuted,
+        screenSharing = screenSharing || sharePending,
     )
 
     override fun decline(callId: String) = hangUp(callId)
 
     override fun hangUp(callId: String) {
         if (current(callId) != null) leave()
+    }
+
+    /** Until the service has the type a screen capture needs, no room can say that the screen is shared. */
+    @Volatile private var sharePending = false
+
+    /** Phase 155: promotes the call service to mediaProjection, then starts presenting. */
+    fun startScreenShare(request: ScreenShareRequest): Job = scope.launch {
+        val live = _active.value ?: return@launch
+        val call = _state.value?.takeIf { it.isActive } ?: return@launch
+        sharePending = true
+        try {
+            showNotification(call)
+            if (!foreground.awaitMediaProjectionType()) {
+                SafeLogger.w(TAG) { "mediaProjection foreground service unavailable; not sharing" }
+            }
+            // Without the type Android refuses the capture itself, which the room then reports to the user.
+            live.startScreenShare(request).join()
+        } finally {
+            sharePending = false
+            // In step again: with the type for as long as the screen is shared, without it when it could not be.
+            _state.value?.takeIf { it.isActive }?.let { showNotification(it.copy(screenSharing = live.state.value.screenSharing)) }
+        }
+    }
+
+    fun stopScreenShare() {
+        _active.value?.stopScreenShare()
+    }
+
+    override fun stopScreenShare(callId: String) {
+        if (current(callId) != null) stopScreenShare()
     }
 
     override fun toggleMute(callId: String) {

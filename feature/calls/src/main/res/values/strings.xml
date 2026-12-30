@@ -83,6 +83,12 @@
     <string name="call_share_body">همه چیز روی نمایشگر شما، از جمله اعلان‌ها، تا زمان توقف برای طرف مقابل نمایش داده می‌شود.</string>
     <string name="call_share_screen_only">اشتراک نمایشگر</string>
     <string name="call_share_with_audio">اشتراک نمایشگر همراه با صدا</string>
+    <string name="call_share_request">%1$s می‌خواهد نمایشگر خود را به شما نشان دهد</string>
+    <string name="call_share_request_body">دوربین شما خاموش می‌ماند.</string>
+    <string name="call_share_weak_network">اینترنت برای اشتراک نمایشگر خیلی ضعیف است</string>
+    <string name="call_share_refused">اشتراک نمایشگر آغاز نشد. دوباره تلاش کنید.</string>
+    <string name="call_share_declined">%1$s نمایشگر شما را نپذیرفت</string>
+    <string name="call_share_waiting">در انتظار تصویر نمایشگر…</string>
     <string name="call_cancel">لغو</string>
     <string name="call_captions_listening">در حال گوش دادن…</string>
     <string name="call_captions_starting">در حال آغاز زیرنویس زنده…</string>

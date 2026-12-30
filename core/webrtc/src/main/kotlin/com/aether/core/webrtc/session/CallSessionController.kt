@@ -5,6 +5,7 @@ import com.aether.core.common.navigation.CallLink
 import com.aether.core.common.toHex
 import com.aether.core.proto.wire.CallSignal
 import com.aether.core.webrtc.audio.AudioRoute
+import com.aether.core.webrtc.degradation.AudioOnlyReason
 import com.aether.core.webrtc.degradation.DegradationMonitor
 import com.aether.core.webrtc.degradation.DegradationState
 import com.aether.core.webrtc.e2ee.CallKeyEnvelope
@@ -111,6 +112,16 @@ class CallSessionController(
     private var describeJob: Job? = null
     private var degradation: DegradationState? = null
     private var makingOffer = false
+
+    /** The camera gives way to a shared screen and comes back after it. */
+    private var cameraAfterShare = false
+
+    /** The video we asked the peer for on a voice call is our screen. */
+    private var offeredScreen = false
+
+    /** What the peer said of its camera or screen, also before its answer makes this a video call. */
+    private var peerSendsVideo = false
+    private var shareProblemJob: Job? = null
 
     /** The connection as last reported, also while the call is on hold and its phase does not show it. */
     private var link = IceLinkState.NEW
@@ -290,6 +301,9 @@ class CallSessionController(
 
     fun selectAudioRoute(route: AudioRoute) = launch { deps.audioRouting.select(route) }
 
+    /** The user's camera is on, or will be once the shared screen that took its place ends. */
+    val wantsCamera: Boolean get() = state.value.localVideoEnabled || cameraAfterShare
+
     fun flipCamera() = launch {
         val s = session ?: return@launch
         if (!state.value.localVideoEnabled) return@launch
@@ -306,6 +320,11 @@ class CallSessionController(
         val s = session ?: return@launch
         val current = state.value
         when {
+            // One video at a time: asking for the camera ends the presentation.
+            enabled && current.screenSharing -> {
+                cameraAfterShare = true
+                stopScreenShareNow()
+            }
             enabled && !current.videoCall -> requestVideoUpgradeNow(s)
             current.videoCall -> {
                 enableCamera(s, enabled)
@@ -325,7 +344,7 @@ class CallSessionController(
         if (isUnanswered() || held == (state.value.phase == CallPhase.ON_HOLD)) return@launch
         s.setMicrophoneEnabled(!held && !state.value.micMuted)
         s.setPlaybackEnabled(!held)
-        s.setVideoSendAllowed(!held && state.value.localVideoEnabled && (degradation?.videoAllowed ?: true))
+        applyVideoSending(s, held)
         s.sendData(CallControlMessage.Held(held).encode())
         if (held) {
             _state.update { it.copy(phase = CallPhase.ON_HOLD) }
@@ -334,6 +353,19 @@ class CallSessionController(
             // The connection may have been made or lost meanwhile.
             onIceState(link)
         }
+    }
+
+    /**
+     * Whether our camera or screen goes out now. On a link too weak for video the camera stops, but a shared screen goes
+     * on as a slideshow: most of the time it stands still and costs next to nothing.
+     */
+    private fun applyVideoSending(s: PeerSession, held: Boolean = state.value.phase == CallPhase.ON_HOLD) {
+        val current = state.value
+        val link = degradation
+        val carriesVideo = link?.videoAllowed ?: true
+        val slideshow = current.screenSharing && !carriesVideo && link?.reason == AudioOnlyReason.WEAK_SIGNAL
+        val wanted = current.screenSharing || current.localVideoEnabled
+        s.setVideoSendAllowed(!held && wanted && (carriesVideo || slideshow), slideshow)
     }
 
     // ---------------------------------------------------------------------------------------------- Phase 155
@@ -345,14 +377,26 @@ class CallSessionController(
      */
     fun startScreenShare(request: ScreenShareRequest) = launch {
         val s = session ?: return@launch
-        val phase = state.value.phase
-        if (phase != CallPhase.CONNECTED && phase != CallPhase.RECONNECTING) return@launch
-        if (!profile.allowsVideo || state.value.screenSharing) return@launch
+        val before = state.value
+        if (before.phase != CallPhase.CONNECTED && before.phase != CallPhase.RECONNECTING || before.screenSharing) return@launch
+        reportShareProblem(null)
+        if (!profile.allowsVideo) {
+            reportShareProblem(ScreenShareProblem.WEAK_NETWORK)
+            return@launch
+        }
         val started = s.startScreenShare(request) { scope.launch { stopScreenShareNow() } }
-        if (!started) return@launch
+        if (!started) {
+            reportShareProblem(ScreenShareProblem.REFUSED)
+            return@launch
+        }
+        cameraAfterShare = before.localVideoEnabled
         _state.update { it.copy(screenSharing = true, localVideoEnabled = false) }
+        applyVideoSending(s)
+        // Before the offer below, so that the peer is asked about a screen and not about cameras.
+        s.sendData(CallControlMessage.Presenting(true).encode())
         s.sendData(CallControlMessage.CameraOn(true).encode())
         if (!state.value.videoCall && !state.value.outgoingVideoRequestPending) {
+            offeredScreen = true
             _state.update { it.copy(outgoingVideoRequestPending = true, videoRequestDeclined = false) }
             renegotiate(s, withVideo = true)
         }
@@ -360,11 +404,49 @@ class CallSessionController(
 
     fun stopScreenShare() = launch { stopScreenShareNow() }
 
-    private fun stopScreenShareNow() {
+    private suspend fun stopScreenShareNow() {
+        val s = session ?: return
         if (!state.value.screenSharing) return
-        session?.stopScreenShare()
-        session?.sendData(CallControlMessage.CameraOn(false).encode())
+        s.stopScreenShare()
         _state.update { it.copy(screenSharing = false) }
+        s.sendData(CallControlMessage.Presenting(false).encode())
+        if (cameraAfterShare) {
+            cameraAfterShare = false
+            enableCamera(s, true)
+        } else {
+            applyVideoSending(s)
+            s.sendData(CallControlMessage.CameraOn(false).encode())
+            endUnusedVideo(s)
+        }
+    }
+
+    /** A call without any camera or screen left is a voice call again, as when the last camera is switched off. */
+    private suspend fun endUnusedVideo(s: PeerSession) {
+        val now = state.value
+        if (now.videoCall && !now.localVideoEnabled && !now.screenSharing && !now.remoteVideoActive) downgradeToVoiceNow(s)
+    }
+
+    private fun reportShareProblem(problem: ScreenShareProblem?) {
+        shareProblemJob?.cancel()
+        _state.update { it.copy(screenShareProblem = problem) }
+        if (problem == null) return
+        shareProblemJob = scope.launch {
+            delay(SHARE_PROBLEM_MS)
+            _state.update { it.copy(screenShareProblem = null) }
+        }
+    }
+
+    /** The peer's answer to our screen on a voice call. A viewer's own camera stays off, so its answer says nothing of it. */
+    private suspend fun onScreenAnswered(s: PeerSession, accepted: Boolean) {
+        offeredScreen = false
+        _state.update { it.copy(outgoingVideoRequestPending = false, videoCall = true, remoteVideoActive = accepted && peerSendsVideo) }
+        if (!accepted && state.value.screenSharing) {
+            stopScreenShareNow()
+            reportShareProblem(ScreenShareProblem.DECLINED)
+        } else {
+            // Stopped before the peer answered.
+            endUnusedVideo(s)
+        }
     }
 
     // ---------------------------------------------------------------------------------------------- Phase 150
@@ -376,10 +458,13 @@ class CallSessionController(
         if (state.value.incomingVideoRequest == null) return@launch
         pendingRemoteOffer = null
         s.setRemoteOffer(offer)
-        enableCamera(s, true)
+        // Looking at the peer's screen takes no camera of ours; the button turns it on later.
+        val screen = state.value.remoteScreenSharing
+        if (!screen) enableCamera(s, true)
         val sdp = makeAnswer(s, withVideo = true)
         send { setAnswer(CallSignal.SdpAnswer.newBuilder().setSdp(sdp)) }
-        _state.update { it.copy(incomingVideoRequest = null, videoCall = true) }
+        // What the peer said of its video before this was a video call counts now.
+        _state.update { it.copy(incomingVideoRequest = null, videoCall = true, remoteVideoActive = peerSendsVideo) }
     }
 
     /** Declines the escalation ("Audio Only"): answers without sending our video; the peer may still show theirs. */
@@ -453,9 +538,17 @@ class CallSessionController(
             return
         }
         s.setRemoteOffer(signal.offer.sdp)
+        if (!wantsVideo && current.incomingVideoRequest != null) {
+            // Taken back before we answered it.
+            pendingRemoteOffer = null
+            _state.update { it.copy(incomingVideoRequest = null) }
+        }
         if (!wantsVideo && current.videoCall) {
             enableCamera(s, false)
             _state.update { it.copy(videoCall = false, localVideoEnabled = false, remoteVideoActive = false) }
+            // Ours started just as the peer, seeing no video, went back to voice.
+            cameraAfterShare = false
+            stopScreenShareNow()
         }
         val sdp = makeAnswer(s, withVideo = state.value.videoCall)
         send { setAnswer(CallSignal.SdpAnswer.newBuilder().setSdp(sdp)) }
@@ -469,6 +562,7 @@ class CallSessionController(
         if (!makingOffer && !offerPending) return false
         if (direction == CallDirectionKind.OUTGOING) return true
         offerPending = false
+        offeredScreen = false
         _state.update { it.copy(outgoingVideoRequestPending = false) }
         return false
     }
@@ -494,6 +588,7 @@ class CallSessionController(
                     scope.launch { restartIce() }
                 }
             }
+            offeredScreen -> onScreenAnswered(s, accepted = s.remoteOffersVideo(signal.answer.sdp))
             current.outgoingVideoRequestPending -> {
                 val accepted = s.remoteOffersVideo(signal.answer.sdp)
                 _state.update {
@@ -624,7 +719,13 @@ class CallSessionController(
             }
             is PeerEvent.DataReceived -> when (val msg = CallControlMessage.decode(event.bytes)) {
                 is CallControlMessage.Muted -> _state.update { it.copy(remoteMuted = msg.muted) }
-                is CallControlMessage.CameraOn -> _state.update { it.copy(remoteVideoActive = msg.on && it.videoCall) }
+                is CallControlMessage.CameraOn -> {
+                    peerSendsVideo = msg.on
+                    _state.update { it.copy(remoteVideoActive = msg.on && it.videoCall) }
+                    // It gave up before we answered: nothing is left to ask our user.
+                    if (!msg.on && state.value.incomingVideoRequest != null) declineVideoUpgrade()
+                }
+                is CallControlMessage.Presenting -> _state.update { it.copy(remoteScreenSharing = msg.on) }
                 // When both add someone at once, both sides must pick the same room.
                 is CallControlMessage.MoveTo -> {
                     val keepsOwnRoom = moving && deps.identity.userId.toHex() < peer.userId.toHex()
@@ -635,7 +736,9 @@ class CallSessionController(
             }
             PeerEvent.DataChannelOpen -> {
                 session?.sendData(CallControlMessage.Muted(state.value.micMuted).encode())
-                session?.sendData(CallControlMessage.CameraOn(state.value.localVideoEnabled).encode())
+                val now = state.value
+                if (now.screenSharing) session?.sendData(CallControlMessage.Presenting(true).encode())
+                session?.sendData(CallControlMessage.CameraOn(now.localVideoEnabled || now.screenSharing).encode())
             }
         }
     }
@@ -687,8 +790,7 @@ class CallSessionController(
     private fun onDegradation(degraded: DegradationState) {
         degradation = degraded
         val s = session ?: return
-        val current = state.value
-        s.setVideoSendAllowed(degraded.videoAllowed && current.localVideoEnabled && current.phase != CallPhase.ON_HOLD)
+        applyVideoSending(s)
         s.applyAudio(OpusProfiles.forProfile(profile, degraded = degraded.protectAudio), profile)
         _state.update {
             it.copy(networkPill = if (it.videoCall) degraded.pill else null, videoPausedByNetwork = it.videoCall && !degraded.videoAllowed)
@@ -736,7 +838,8 @@ class CallSessionController(
         val ok = s.setCameraEnabled(enabled && profile.allowsVideo)
         val on = enabled && ok
         _state.update { it.copy(localVideoEnabled = on) }
-        s.sendData(CallControlMessage.CameraOn(on).encode())
+        applyVideoSending(s)
+        s.sendData(CallControlMessage.CameraOn(on || state.value.screenSharing).encode())
         return on
     }
 
@@ -872,6 +975,7 @@ class CallSessionController(
         private const val RESTART_AGAIN_MS = 8_000L
         private const val MOVE_TIMEOUT_MS = 3_000L
         private const val HANGUP_SEND_MS = 30_000L
+        private const val SHARE_PROBLEM_MS = 6_000L
 
         fun participantId(userId: ByteArray, deviceId: Int): String = "${userId.toHex()}:$deviceId"
     }

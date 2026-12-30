@@ -32,7 +32,9 @@ class GroupCallTest {
         val plan3g = TileSubscriptionPlanner.plan(publications, visible, CallNetworkProfile.CONSTRAINED_3G)
         assertEquals(4, plan3g.values.count { it.subscribed })
         assertTrue(plan3g.getValue("TR_SS").subscribed)
-        assertEquals(TileQuality.LOW, plan3g.getValue("TR_SS").quality, "3G caps every layer at LOW")
+        assertEquals(TileQuality.MEDIUM, plan3g.getValue("TR_SS").quality, "text needs more than the smallest layer")
+        val cameras3g = plan3g.filter { (sid, tile) -> sid != "TR_SS" && tile.subscribed }.values
+        assertEquals(setOf(TileQuality.LOW), cameras3g.map { it.quality }.toSet(), "3G caps every camera at LOW")
         assertEquals(9, TileSubscriptionPlanner.plan(publications, visible, CallNetworkProfile.STANDARD_4G).values.count { it.subscribed })
         assertEquals(0, TileSubscriptionPlanner.plan(publications, visible, CallNetworkProfile.SURVIVAL_2G).values.count { it.subscribed })
         val saver = TileSubscriptionPlanner.plan(publications, visible, CallNetworkProfile.UNLIMITED_WIFI, audioOnlySaver = true)

@@ -15,6 +15,7 @@ import com.aether.core.webrtc.group.layout.GroupLayoutMode
 import com.aether.core.webrtc.group.layout.GroupLayoutPlanner
 import com.aether.core.webrtc.group.layout.SpeakerRanker
 import com.aether.core.webrtc.screenshare.ScreenShareRequest
+import com.aether.core.webrtc.session.ScreenShareProblem
 import com.aether.feature.calls.active.CaptionsUiModel
 import com.aether.feature.calls.engine.CallAudioFeatures
 import com.aether.feature.calls.engine.CallTarget
@@ -55,6 +56,8 @@ data class GroupTileUi(
     val cameraOn: Boolean = false,
     val handRaised: Boolean = false,
     val screenShare: Boolean = false,
+    /** The picture is here: a tile drawn before it arrived has to be drawn again. */
+    val videoReady: Boolean = false,
     val pinned: Boolean = false,
 )
 
@@ -77,6 +80,7 @@ data class GroupCallUiModel(
     val audioRoute: AudioRoute? = null,
     val audioRoutes: ImmutableList<AudioRoute> = persistentListOf(),
     val screenSharing: Boolean = false,
+    val screenShareProblem: ScreenShareProblem? = null,
     val spatialAudio: Boolean = false,
     /** Headphones are connected, so the spatial toggle is offered (Phase 156). */
     val spatialAvailable: Boolean = false,
@@ -229,8 +233,14 @@ class GroupCallViewModel @Inject constructor(
             mode = layout.mode,
             tiles = layout.tiles.mapNotNull { rect ->
                 members[rect.participantId]?.let {
-                    tile(it, layoutPrefs.pinned)
-                        .copy(x = rect.x, y = rect.y, width = rect.width, height = rect.height, screenShare = rect.screenShare)
+                    tile(it, layoutPrefs.pinned).copy(
+                        x = rect.x,
+                        y = rect.y,
+                        width = rect.width,
+                        height = rect.height,
+                        screenShare = rect.screenShare,
+                        videoReady = if (rect.screenShare) it.screenReady else it.cameraReady,
+                    )
                 }
             }.toImmutableList(),
             filmstrip = layout.filmstrip.mapNotNull { id -> members[id]?.let { tile(it, layoutPrefs.pinned) } }.toImmutableList(),
@@ -243,6 +253,7 @@ class GroupCallViewModel @Inject constructor(
             audioRoute = call.audioRoute,
             audioRoutes = call.audioRoutes,
             screenSharing = call.screenSharing,
+            screenShareProblem = call.screenShareProblem,
             spatialAudio = call.spatialAudio,
             spatialAvailable = spatialAvailable,
             handRaised = handRaised,
@@ -263,6 +274,7 @@ class GroupCallViewModel @Inject constructor(
         micOn = p.micOn,
         cameraOn = p.cameraOn,
         handRaised = p.handRaised,
+        videoReady = p.cameraReady,
         pinned = p.id == pinned,
     )
 

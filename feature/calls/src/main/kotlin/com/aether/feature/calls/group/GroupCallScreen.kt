@@ -101,6 +101,7 @@ import com.aether.core.webrtc.group.layout.GroupLayoutMode
 import com.aether.feature.calls.R
 import com.aether.feature.calls.active.CallMeshColors
 import com.aether.feature.calls.active.CaptionsOverlay
+import com.aether.feature.calls.active.ScreenShareNotice
 import com.aether.feature.calls.active.StopSharingPill
 import com.aether.feature.calls.active.ToolChip
 import com.aether.feature.calls.active.routeGlyph
@@ -271,6 +272,9 @@ private fun GroupCallContent(
         FloatingReactions(model, Modifier.align(Alignment.CenterStart).padding(start = 16.dp))
         if (model.screenSharing) {
             StopSharingPill(actions.onStopSharing, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 64.dp))
+        }
+        model.screenShareProblem?.let {
+            ScreenShareNotice(it, model.title, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 64.dp))
         }
     }
 }

@@ -311,7 +311,14 @@ internal fun ToolChip(
 
 /** Phase 150 consent prompt: "Alex wants to turn on video — Accept / Audio only". */
 @Composable
-internal fun VideoUpgradeConsent(fromName: String, onAccept: () -> Unit, onAudioOnly: () -> Unit, modifier: Modifier = Modifier) {
+internal fun VideoUpgradeConsent(
+    fromName: String,
+    onAccept: () -> Unit,
+    onAudioOnly: () -> Unit,
+    modifier: Modifier = Modifier,
+    /** The peer asks to show its screen, not to turn on the cameras. */
+    screen: Boolean = false,
+) {
     AetherGlassSurface(
         modifier = modifier.padding(horizontal = 20.dp).widthIn(max = 420.dp).testTag(CallTestTags.CONSENT),
         shape = RoundedCornerShape(28.dp),
@@ -321,13 +328,13 @@ internal fun VideoUpgradeConsent(fromName: String, onAccept: () -> Unit, onAudio
     ) {
         Column(Modifier.padding(20.dp).semantics { liveRegion = LiveRegionMode.Assertive }) {
             Text(
-                stringResource(R.string.call_video_request, fromName),
+                stringResource(if (screen) R.string.call_share_request else R.string.call_video_request, fromName),
                 style = AetherTheme.typography.title,
                 color = CallColors.OnMedia,
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                stringResource(R.string.call_video_request_body),
+                stringResource(if (screen) R.string.call_share_request_body else R.string.call_video_request_body),
                 style = AetherTheme.typography.bodySmall,
                 color = CallColors.OnMediaSecondary,
             )
