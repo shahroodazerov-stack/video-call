@@ -3,10 +3,9 @@ package com.aether.core.media.camera
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.camera.view.PreviewView
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -16,6 +15,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,13 +26,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -44,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -65,9 +62,23 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aether.core.common.log.SafeLogger
-import com.aether.core.designsystem.glass.AetherGlassSurface
+import com.aether.core.designsystem.controls.AetherDialog
+import com.aether.core.designsystem.controls.AetherPebble
+import com.aether.core.designsystem.controls.AetherSlider
+import com.aether.core.designsystem.controls.AetherTextButton
+import com.aether.core.designsystem.controls.EmptyState
+import com.aether.core.designsystem.controls.OverlayNote
+import com.aether.core.designsystem.controls.OverlayPebble
+import com.aether.core.designsystem.controls.PebbleStyle
+import com.aether.core.designsystem.controls.TextButtonRole
 import com.aether.core.designsystem.icon.AetherIcon
-import com.aether.core.designsystem.icon.AetherIcons
+import com.aether.core.designsystem.icon.image
+import com.aether.core.designsystem.matter.Give
+import com.aether.core.designsystem.matter.MatterShape
+import com.aether.core.designsystem.matter.matter
+import com.aether.core.designsystem.matter.rememberPress
+import com.aether.core.designsystem.matter.soapBubble
+import com.aether.core.designsystem.matter.squish
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.media.R
 import com.aether.core.media.editor.PhotoEditorRenderer
@@ -75,6 +86,7 @@ import com.aether.core.media.editor.PhotoEditorScreen
 import com.aether.core.media.gallery.MediaCaptionField
 import com.aether.core.media.thumbnail.MediaThumbnail
 import com.aether.core.media.thumbnail.ThumbnailLoader
+import com.aether.core.media.ui.MediaChip
 import com.aether.core.media.voice.formatVoiceDuration
 import java.io.IOException
 import java.util.Locale
@@ -161,9 +173,10 @@ fun AetherCameraScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                RoundIcon(
+                OverlayPebble(
                     AetherIcon.FlipCamera,
                     stringResource(R.string.media_camera_flip),
+                    size = 56.dp,
                     enabled = state.canFlip,
                     onClick = engine::flip,
                 )
@@ -189,17 +202,14 @@ fun AetherCameraScreen(
                     },
                 )
                 if (carousel.shots.isNotEmpty()) {
-                    Box(
-                        Modifier
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(colors.accent)
-                            .clickable(role = Role.Button) { onSend(carousel.shots) }
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                    ) {
-                        Text(stringResource(R.string.media_camera_send, carousel.shots.size), color = colors.onAccent)
-                    }
+                    AetherPebble(
+                        onClick = { onSend(carousel.shots) },
+                        contentDescription = stringResource(R.string.media_camera_send, carousel.shots.size),
+                        size = 56.dp,
+                        style = PebbleStyle.Mine,
+                    ) { Icon(AetherIcon.Send.image, contentDescription = null, modifier = Modifier.size(25.dp)) }
                 } else {
-                    Box(Modifier.size(44.dp))
+                    Spacer(Modifier.size(56.dp))
                 }
             }
         }
@@ -221,52 +231,28 @@ fun AetherCameraScreen(
 
 @Composable
 private fun CameraError(modifier: Modifier) {
-    Text(
-        stringResource(R.string.media_camera_error),
-        modifier,
-        style = AetherTheme.typography.title,
-        color = AetherTheme.colors.ink,
-    )
+    EmptyState(AetherIcon.Camera.image, stringResource(R.string.media_camera_error), modifier)
 }
 
 @Composable
-private fun Notice(text: String) {
-    Text(
-        text,
-        style = AetherTheme.typography.label,
-        color = AetherTheme.colors.ink,
-        modifier = Modifier
-            .background(AetherTheme.colors.surfaceGlass, RoundedCornerShape(16.dp))
-            .padding(horizontal = 14.dp, vertical = 8.dp)
-            .semantics { liveRegion = LiveRegionMode.Polite },
-    )
-}
+private fun Notice(text: String) = OverlayNote(text, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
 
 @Composable
 private fun DiscardDialog(onDiscard: () -> Unit, onKeep: () -> Unit) {
-    AlertDialog(
+    AetherDialog(
         onDismissRequest = onKeep,
         title = { Text(stringResource(R.string.media_camera_discard_title)) },
         text = { Text(stringResource(R.string.media_camera_discard_body)) },
-        confirmButton = { TextButton(onClick = onDiscard) { Text(stringResource(R.string.media_camera_discard)) } },
-        dismissButton = { TextButton(onClick = onKeep) { Text(stringResource(R.string.media_editor_cancel)) } },
+        confirmButton = {
+            AetherTextButton(onDiscard, role = TextButtonRole.Danger) { Text(stringResource(R.string.media_camera_discard)) }
+        },
+        dismissButton = { AetherTextButton(onKeep) { Text(stringResource(R.string.media_editor_cancel)) } },
     )
 }
 
 @Composable
-private fun EditChip(onClick: () -> Unit) {
-    val colors = AetherTheme.colors
-    Box(
-        Modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(colors.surfaceGlass)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 8.dp)
-            .testTag("camera-edit"),
-    ) {
-        Text(stringResource(R.string.media_camera_edit), color = colors.ink)
-    }
-}
+private fun EditChip(onClick: () -> Unit) =
+    MediaChip(stringResource(R.string.media_camera_edit), selected = false, Modifier.testTag("camera-edit"), onClick = onClick)
 
 /**
  * Full-screen editor over the camera; the flattened result replaces the capture in the carousel. The render runs in
@@ -305,38 +291,19 @@ private fun ShotEditor(
 private fun TopBar(state: CameraUiState, engine: CameraCaptureEngine, onClose: () -> Unit, modifier: Modifier) {
     Row(
         modifier.fillMaxWidth().padding(16.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RoundIcon(AetherIcon.Close, stringResource(R.string.media_camera_close), onClick = onClose)
+        OverlayPebble(AetherIcon.Close, stringResource(R.string.media_camera_close), onClick = onClose)
         if (state.hasFlash) FlashButton(state.flash, enabled = !state.isRecording, onClick = engine::cycleFlash)
-        if (state.isRecording) {
-            Text(formatVoiceDuration(state.recordedMs), style = AetherTheme.typography.telemetry, color = AetherTheme.colors.error)
-        }
+        Spacer(Modifier.weight(1f))
+        if (state.isRecording) OverlayNote(formatVoiceDuration(state.recordedMs), color = AetherTheme.colors.error)
         if (state.availableModes.size > 1) {
-            AetherGlassSurface(shape = RoundedCornerShape(18.dp)) {
-                Row(Modifier.padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    CaptureMode.entries.filter { it in state.availableModes }.forEach { mode ->
-                        val selected = mode == state.mode
-                        Text(
-                            stringResource(mode.label()),
-                            style = AetherTheme.typography.label,
-                            color = if (selected) AetherTheme.colors.onAccent else AetherTheme.colors.ink,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(if (selected) AetherTheme.colors.accent else AetherTheme.colors.surfaceGlass)
-                                .selectable(selected = selected, role = Role.RadioButton) { engine.setMode(mode) }
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
-                        )
-                    }
-                }
+            CaptureMode.entries.filter { it in state.availableModes }.forEach { mode ->
+                MediaChip(stringResource(mode.label()), selected = mode == state.mode, choice = true) { engine.setMode(mode) }
             }
         }
-        Text(
-            String.format(Locale.ROOT, "%.1f×", state.zoomRatio),
-            style = AetherTheme.typography.telemetry,
-            color = AetherTheme.colors.ink,
-        )
+        OverlayNote(String.format(Locale.ROOT, "%.1f×", state.zoomRatio))
     }
 }
 
@@ -349,13 +316,13 @@ private fun FlashButton(flash: FlashMode, enabled: Boolean, onClick: () -> Unit)
     }
     Box {
         val icon = if (flash == FlashMode.OFF) AetherIcon.FlashOff else AetherIcon.Flash
-        RoundIcon(icon, stringResource(label), enabled = enabled, onClick = onClick)
+        OverlayPebble(icon, stringResource(label), enabled = enabled, onClick = onClick)
         if (flash == FlashMode.AUTO) {
             Text(
                 "A",
                 style = AetherTheme.typography.caption,
                 color = AetherTheme.colors.ink,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 6.dp, bottom = 2.dp).clearAndSetSemantics {},
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 9.dp, bottom = 5.dp).clearAndSetSemantics {},
             )
         }
     }
@@ -365,12 +332,8 @@ private fun FlashButton(flash: FlashMode, enabled: Boolean, onClick: () -> Unit)
 private fun ExposureSlider(state: CameraUiState, engine: CameraCaptureEngine, modifier: Modifier) {
     val label = stringResource(R.string.media_camera_exposure)
     Column(modifier.padding(end = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            CameraMath.evLabel(state.exposureIndex, state.exposureStepNum, state.exposureStepDen),
-            style = AetherTheme.typography.telemetry,
-            color = AetherTheme.colors.ink,
-        )
-        Slider(
+        OverlayNote(CameraMath.evLabel(state.exposureIndex, state.exposureStepNum, state.exposureStepDen))
+        AetherSlider(
             value = CameraMath.exposureSlider(state.exposureIndex, state.exposureMin, state.exposureMax),
             onValueChange = engine::setExposure,
             valueRange = -1f..1f,
@@ -397,13 +360,14 @@ private fun Shutter(
     val photoLabel = stringResource(R.string.media_camera_take_photo)
     val videoLabel = stringResource(R.string.media_camera_record_video)
     val stopLabel = stringResource(R.string.media_camera_stop_video)
-    val ring = if (state.isRecording) AetherTheme.colors.error else AetherTheme.colors.ink
+    val press = rememberPress()
+    val size by animateDpAsState(if (state.isRecording) 104.dp else 88.dp, AetherTheme.motion.orbBloom(), label = "shutter")
+    val seed by animateDpAsState(if (state.isRecording) 58.dp else 22.dp, AetherTheme.motion.orbBloom(), label = "shutterSeed")
     Box(
         Modifier
-            .size(if (state.isRecording) 88.dp else 76.dp)
-            .border(BorderStroke(4.dp, ring), CircleShape)
-            .padding(8.dp)
-            .background(if (state.isRecording) AetherTheme.colors.error else AetherTheme.colors.ink, CircleShape)
+            .size(size)
+            .squish(press, enabled = enabled, give = Give.Soft)
+            .soapBubble(flowing = true, hero = false, seed = SHUTTER_SEED, press = press)
             .semantics {
                 contentDescription = label
                 role = Role.Button
@@ -439,7 +403,11 @@ private fun Shutter(
                     if (holding) onVideoStop() else onPhoto()
                 }
             },
-    )
+        contentAlignment = Alignment.Center,
+    ) {
+        val core = if (state.isRecording) AetherTheme.matter.danger else AetherTheme.matter.mine
+        Spacer(Modifier.size(seed).matter(core, MatterShape.Capsule))
+    }
 }
 
 @Composable
@@ -450,53 +418,32 @@ private fun Carousel(carousel: ShotCarousel, thumbnails: ThumbnailLoader, onSele
             val selected = index == carousel.selected
             val shotName = if (shot.isVideo) R.string.media_camera_shot_video else R.string.media_camera_shot_photo
             val shotLabel = stringResource(shotName, index + 1)
-            Box(
-                Modifier
-                    .size(56.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .border(if (selected) 2.dp else 0.dp, AetherTheme.colors.accent, RoundedCornerShape(10.dp))
-                    .selectable(selected = selected, role = Role.Tab) { onSelect(index) }
-                    .semantics { contentDescription = shotLabel },
-            ) {
-                MediaThumbnail(shot.uri, shot.isVideo, thumbnails, Modifier.fillMaxSize(), maxEdge = 160)
-                if (shot.isVideo) {
-                    Text(
-                        formatVoiceDuration(shot.durationMs),
-                        style = AetherTheme.typography.caption,
-                        color = AetherTheme.colors.ink,
-                        modifier = Modifier.align(Alignment.BottomStart).padding(2.dp),
-                    )
+            Box(Modifier.size(66.dp)) {
+                Box(
+                    Modifier
+                        .align(Alignment.BottomStart)
+                        .size(58.dp)
+                        .squish(give = Give.Soft)
+                        .clip(RoundedCornerShape(17.dp))
+                        .then(if (selected) Modifier.border(3.dp, AetherTheme.colors.ink, RoundedCornerShape(17.dp)) else Modifier)
+                        .selectable(selected = selected, role = Role.Tab) { onSelect(index) }
+                        .semantics { contentDescription = shotLabel },
+                ) {
+                    MediaThumbnail(shot.uri, shot.isVideo, thumbnails, Modifier.fillMaxSize(), maxEdge = 160)
+                    if (shot.isVideo) {
+                        Text(
+                            formatVoiceDuration(shot.durationMs),
+                            style = AetherTheme.typography.caption,
+                            color = Color.White,
+                            modifier = Modifier.align(Alignment.BottomStart).padding(horizontal = 6.dp, vertical = 3.dp),
+                        )
+                    }
                 }
                 if (selected) {
-                    Box(
-                        Modifier
-                            .align(Alignment.TopEnd)
-                            .size(20.dp)
-                            .background(AetherTheme.colors.surfaceGlass, CircleShape)
-                            .clickable(role = Role.Button) { onRemove(index) }
-                            .semantics { contentDescription = removeLabel },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(AetherIcons.vector(AetherIcon.Close), contentDescription = null, tint = AetherTheme.colors.ink)
-                    }
+                    OverlayPebble(AetherIcon.Close, removeLabel, Modifier.align(Alignment.TopEnd), size = 28.dp) { onRemove(index) }
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun RoundIcon(icon: AetherIcon, label: String, enabled: Boolean = true, onClick: () -> Unit) {
-    Box(
-        Modifier
-            .size(44.dp)
-            .background(AetherTheme.colors.surfaceGlass, CircleShape)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = label }
-            .graphicsLayer { alpha = if (enabled) 1f else DISABLED_ALPHA },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(AetherIcons.vector(icon), contentDescription = null, tint = AetherTheme.colors.ink)
     }
 }
 
@@ -509,5 +456,5 @@ private fun CaptureMode.label(): Int = when (this) {
 private const val TAG = "CameraScreen"
 private const val NOTICE_MS = 4_000L
 private const val HOLD_FOR_VIDEO_MS = 350L
-private const val DISABLED_ALPHA = 0.4f
+private const val SHUTTER_SEED = 2.6f
 private val SliderLength = 180.dp

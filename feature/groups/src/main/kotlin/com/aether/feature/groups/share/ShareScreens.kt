@@ -1,12 +1,9 @@
 package com.aether.feature.groups.share
 
-import android.app.DatePickerDialog
-import android.app.TimePickerDialog
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.provider.CalendarContract
 import android.provider.ContactsContract
-import android.text.format.DateFormat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -14,53 +11,51 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.HelpOutline
-import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.Contacts
-import androidx.compose.material.icons.rounded.EventAvailable
-import androidx.compose.material.icons.rounded.EventBusy
-import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.aether.core.designsystem.controls.AetherSecondaryCeramicButton
-import com.aether.core.designsystem.scaffold.AetherScaffold
+import com.aether.core.designsystem.avatar.AetherAvatar
+import com.aether.core.designsystem.avatar.AvatarUiModel
+import com.aether.core.designsystem.controls.AetherChip
+import com.aether.core.designsystem.controls.AetherMomentDrums
+import com.aether.core.designsystem.controls.AetherQuietButton
+import com.aether.core.designsystem.controls.AetherRow
+import com.aether.core.designsystem.controls.AetherSnackbarHost
+import com.aether.core.designsystem.controls.AetherTextField
+import com.aether.core.designsystem.controls.EmptyState
+import com.aether.core.designsystem.controls.SectionTitle
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
+import com.aether.core.designsystem.scaffold.AetherPage
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.sync.share.RsvpResponse
 import com.aether.feature.groups.R
-import com.aether.feature.groups.common.GroupsCard
-import com.aether.feature.groups.common.GroupsEmptyState
 import com.aether.feature.groups.common.GroupsRow
-import com.aether.feature.groups.common.GroupsTextField
-import com.aether.feature.groups.common.GroupsTopBar
-import com.aether.feature.groups.common.PrimaryPillButton
-import com.aether.feature.groups.common.SectionHeader
+import com.aether.feature.groups.common.PageButton
+import com.aether.feature.groups.common.PageMargin
+import com.aether.feature.groups.common.PageNote
+import com.aether.feature.groups.common.PersonRow
 import java.time.LocalDate
-import java.time.LocalTime
 
 // region Contact cards
 
@@ -94,87 +89,92 @@ fun ShareContactScreen(
     snackbar: SnackbarHostState,
     onPickPhoneContact: () -> Unit,
 ) {
-    AetherScaffold(
-        topBar = { GroupsTopBar(title = stringResource(R.string.groups_share_contact_title), subtitle = null, onBack = onBack) },
-        overlay = { SnackbarHost(snackbar) },
-    ) { padding ->
-        val picked = state.picked
-        if (picked != null) {
-            PickedContactPreview(picked, state.working, actions, Modifier.padding(padding))
-            return@AetherScaffold
-        }
-        LazyColumn(Modifier.fillMaxSize().testTag(ShareTags.CONTACT_LIST), contentPadding = padding) {
-            item(key = "search") {
-                GroupsTextField(
+    AetherPage(
+        title = stringResource(R.string.groups_share_contact_title),
+        onBack = onBack,
+        listModifier = Modifier.testTag(ShareTags.CONTACT_LIST),
+        overlay = { AetherSnackbarHost(snackbar) },
+        below = {
+            if (state.picked == null) {
+                AetherTextField(
                     state.query,
                     actions::onQuery,
-                    stringResource(R.string.groups_share_contact_search),
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    fieldTag = ShareTags.CONTACT_SEARCH,
+                    placeholder = stringResource(R.string.groups_share_contact_search),
+                    leading = { Icon(AetherIcon.Search.image, contentDescription = null, tint = AetherTheme.colors.inkSecondary) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = PageMargin, vertical = 6.dp).testTag(ShareTags.CONTACT_SEARCH),
                 )
             }
-            item(key = "phone") {
-                GroupsCard(Modifier.padding(vertical = 4.dp)) {
-                    GroupsRow(
-                        title = stringResource(R.string.groups_share_contact_phone),
-                        subtitle = stringResource(R.string.groups_share_contact_phone_hint),
-                        icon = Icons.Rounded.Contacts,
-                        onClick = onPickPhoneContact,
-                        modifier = Modifier.testTag(ShareTags.PICK_PHONE),
-                    )
-                }
+        },
+    ) {
+        val picked = state.picked
+        if (picked != null) {
+            item(key = "picked") { PickedContactPreview(picked, state.working, actions) }
+            return@AetherPage
+        }
+        item(key = "phone") {
+            GroupsRow(
+                title = stringResource(R.string.groups_share_contact_phone),
+                subtitle = stringResource(R.string.groups_share_contact_phone_hint),
+                icon = AetherIcon.ContactCard.image,
+                onClick = onPickPhoneContact,
+                modifier = Modifier.testTag(ShareTags.PICK_PHONE),
+            )
+        }
+        item(key = "header") { SectionTitle(stringResource(R.string.groups_share_contact_aether)) }
+        if (state.contacts.isEmpty()) {
+            item(key = "empty") {
+                EmptyState(
+                    icon = AetherIcon.Person.image,
+                    title = stringResource(R.string.groups_share_contact_empty),
+                    body = stringResource(R.string.groups_share_contact_aether_hint),
+                )
             }
-            item(key = "header") { SectionHeader(stringResource(R.string.groups_share_contact_aether)) }
-            if (state.contacts.isEmpty()) {
-                item(key = "empty") {
-                    GroupsEmptyState(
-                        stringResource(R.string.groups_share_contact_empty),
-                        stringResource(R.string.groups_share_contact_aether_hint),
-                    )
-                }
-            }
-            items(state.contacts, key = { it.userId }) { contact ->
-                GroupsCard(Modifier.padding(vertical = 3.dp), elevated = false) {
-                    GroupsRow(
-                        title = contact.displayName,
-                        subtitle = contact.username?.let { "@$it" },
-                        icon = Icons.Rounded.Person,
-                        onClick = if (state.working) null else ({ actions.onShareAether(contact) }),
-                        modifier = Modifier.testTag(ShareTags.contact(contact.userId)),
-                    )
-                }
-            }
+        }
+        items(state.contacts, key = { it.userId }) { contact ->
+            PersonRow(
+                id = contact.userId,
+                name = contact.displayName,
+                username = contact.username,
+                avatarPath = null,
+                enabled = !state.working,
+                onClick = { actions.onShareAether(contact) },
+                modifier = Modifier.animateItem().testTag(ShareTags.contact(contact.userId)),
+            )
         }
     }
 }
 
 @Composable
-private fun PickedContactPreview(picked: PickedContactUi, working: Boolean, actions: ShareContactActions, modifier: Modifier) {
-    Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        GroupsCard(horizontalMargin = 0.dp) {
-            GroupsRow(title = picked.displayName, subtitle = picked.organization, icon = Icons.Rounded.Person)
-            val detail = Modifier.padding(horizontal = 66.dp, vertical = 4.dp)
-            picked.phoneNumbers.forEach { Text(it, style = AetherTheme.typography.body, color = AetherTheme.colors.ink, modifier = detail) }
-            picked.emails.forEach {
-                Text(it, style = AetherTheme.typography.body, color = AetherTheme.colors.inkSecondary, modifier = detail)
-            }
-            Spacer(Modifier.size(8.dp))
-        }
+private fun PickedContactPreview(picked: PickedContactUi, working: Boolean, actions: ShareContactActions) {
+    val colors = AetherTheme.colors
+    Column(
+        Modifier.fillMaxWidth().padding(top = 18.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        AetherAvatar(AvatarUiModel(picked.displayName, picked.displayName, null), size = 132.dp, contentDescription = null)
         Text(
-            stringResource(R.string.groups_share_contact_privacy),
-            style = AetherTheme.typography.caption,
-            color = AetherTheme.colors.inkTertiary,
+            picked.displayName,
+            style = AetherTheme.typography.headline,
+            color = colors.ink,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = 14.dp).semantics { heading() },
         )
-        PrimaryPillButton(
+        picked.organization?.let { Text(it, style = AetherTheme.typography.body, color = colors.inkSecondary) }
+        picked.phoneNumbers.forEach { Text("\u2068$it\u2069", style = AetherTheme.typography.body, color = colors.ink) }
+        picked.emails.forEach { Text(it, style = AetherTheme.typography.body, color = colors.inkSecondary) }
+        PageNote(stringResource(R.string.groups_share_contact_privacy), Modifier.padding(top = 14.dp))
+        PageButton(
             text = stringResource(R.string.groups_share_contact_send),
             onClick = actions::onSendPicked,
             busy = working,
-            modifier = Modifier.fillMaxWidth().testTag(ShareTags.SEND_CONTACT),
+            modifier = Modifier.testTag(ShareTags.SEND_CONTACT),
         )
-        AetherSecondaryCeramicButton(
+        AetherQuietButton(
             text = stringResource(R.string.groups_cancel),
             onClick = actions::onClearPicked,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = PageMargin),
         )
     }
 }
@@ -199,17 +199,6 @@ fun CreateEventRoute(onBack: () -> Unit, viewModel: CreateEventViewModel = hiltV
         actions = viewModel,
         onBack = onBack,
         snackbar = snackbar,
-        onPickDate = {
-            val date = state.date
-            val onSet = DatePickerDialog.OnDateSetListener { _, y, m, d -> viewModel.onDate(LocalDate.of(y, m + 1, d)) }
-            DatePickerDialog(context, onSet, date.year, date.monthValue - 1, date.dayOfMonth)
-                .show()
-        },
-        onPickTime = {
-            val is24 = DateFormat.is24HourFormat(context)
-            TimePickerDialog(context, { _, h, min -> viewModel.onTime(LocalTime.of(h, min)) }, state.time.hour, state.time.minute, is24)
-                .show()
-        },
     )
 }
 
@@ -220,74 +209,80 @@ fun CreateEventScreen(
     actions: CreateEventActions,
     onBack: () -> Unit,
     snackbar: SnackbarHostState,
-    onPickDate: () -> Unit,
-    onPickTime: () -> Unit,
 ) {
-    AetherScaffold(
-        topBar = { GroupsTopBar(title = stringResource(R.string.groups_event_create_title), subtitle = null, onBack = onBack) },
-        overlay = { SnackbarHost(snackbar) },
-    ) { padding ->
-        Column(
-            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            GroupsTextField(state.title, actions::onTitle, stringResource(R.string.groups_event_title), fieldTag = ShareTags.EVENT_TITLE)
-            GroupsCard(horizontalMargin = 0.dp) {
-                GroupsRow(
-                    title = state.dateLabel,
-                    icon = Icons.Rounded.CalendarMonth,
-                    onClick = onPickDate,
-                    modifier = Modifier.testTag(ShareTags.EVENT_DATE),
-                )
-                if (state.length != EventLength.ALL_DAY) {
-                    GroupsRow(
-                        title = state.timeLabel,
-                        icon = Icons.Rounded.Schedule,
-                        onClick = onPickTime,
-                        modifier = Modifier.testTag(ShareTags.EVENT_TIME),
+    AetherPage(
+        title = stringResource(R.string.groups_event_create_title),
+        onBack = onBack,
+        spacing = 14.dp,
+        overlay = { AetherSnackbarHost(snackbar) },
+    ) {
+        item(key = "title") {
+            AetherTextField(
+                state.title,
+                actions::onTitle,
+                label = stringResource(R.string.groups_event_title),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = PageMargin).testTag(ShareTags.EVENT_TITLE),
+            )
+        }
+        item(key = "length") {
+            FlowRow(
+                Modifier.fillMaxWidth().padding(horizontal = PageMargin),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                EventLength.entries.forEach { length ->
+                    AetherChip(
+                        label = stringResource(length.label()),
+                        selected = state.length == length,
+                        role = Role.RadioButton,
+                        onClick = { actions.onLength(length) },
+                        modifier = Modifier.testTag(ShareTags.length(length)),
                     )
                 }
-                FlowRow(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    EventLength.entries.forEach { length ->
-                        FilterChip(
-                            selected = state.length == length,
-                            onClick = { actions.onLength(length) },
-                            label = { Text(stringResource(length.label())) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = AetherTheme.colors.accent.copy(alpha = 0.18f),
-                                selectedLabelColor = AetherTheme.colors.ink,
-                                labelColor = AetherTheme.colors.inkSecondary,
-                            ),
-                            modifier = Modifier.testTag(ShareTags.length(length)),
-                        )
-                    }
-                }
             }
-            GroupsTextField(
+        }
+        item(key = "moment") {
+            val today = remember { LocalDate.now() }
+            AetherMomentDrums(
+                day = state.date,
+                time = state.time.takeIf { state.length != EventLength.ALL_DAY },
+                onChange = { day, time ->
+                    if (day != state.date) actions.onDate(day)
+                    if (time != null && time != state.time) actions.onTime(time)
+                },
+                first = minOf(today, state.date),
+                days = DAYS_AHEAD,
+                modifier = Modifier.padding(horizontal = PageMargin).testTag(ShareTags.EVENT_MOMENT),
+            )
+        }
+        item(key = "place") {
+            AetherTextField(
                 state.location,
                 actions::onLocation,
-                stringResource(R.string.groups_event_location),
-                fieldTag = ShareTags.EVENT_LOCATION,
+                label = stringResource(R.string.groups_event_location),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = PageMargin).testTag(ShareTags.EVENT_LOCATION),
             )
-            GroupsTextField(
+        }
+        item(key = "notes") {
+            AetherTextField(
                 state.notes,
                 actions::onNotes,
-                stringResource(R.string.groups_event_notes),
+                label = stringResource(R.string.groups_event_notes),
                 singleLine = false,
                 minLines = 2,
-                fieldTag = ShareTags.EVENT_NOTES,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = PageMargin).testTag(ShareTags.EVENT_NOTES),
             )
-            PrimaryPillButton(
+        }
+        item(key = "send") {
+            PageButton(
                 text = stringResource(R.string.groups_event_send),
                 onClick = actions::onSend,
                 enabled = state.canSend,
                 busy = state.working,
-                modifier = Modifier.fillMaxWidth().testTag(ShareTags.EVENT_SEND),
+                modifier = Modifier.testTag(ShareTags.EVENT_SEND),
             )
-            Spacer(Modifier.size(24.dp))
         }
     }
 }
@@ -313,65 +308,59 @@ fun EventRoute(onBack: () -> Unit, viewModel: EventViewModel = hiltViewModel()) 
 
 @Composable
 fun EventScreen(state: EventUiState, actions: EventActions, onBack: () -> Unit, onAddToCalendar: () -> Unit) {
-    AetherScaffold(
-        topBar = { GroupsTopBar(title = stringResource(R.string.groups_event_title_bar), subtitle = state.organizer, onBack = onBack) },
-    ) { padding ->
+    val colors = AetherTheme.colors
+    AetherPage(
+        title = stringResource(R.string.groups_event_title_bar),
+        subtitle = state.organizer,
+        onBack = onBack,
+        listModifier = Modifier.testTag(ShareTags.EVENT_LIST),
+    ) {
         if (!state.loading && state.title.isEmpty()) {
-            GroupsEmptyState(stringResource(R.string.groups_event_missing), "", Modifier.padding(padding))
-            return@AetherScaffold
+            item(key = "missing") { EmptyState(AetherIcon.CalendarOff.image, stringResource(R.string.groups_event_missing)) }
+            return@AetherPage
         }
-        LazyColumn(Modifier.fillMaxSize().testTag(ShareTags.EVENT_LIST), contentPadding = padding) {
-            item(key = "summary") {
-                GroupsCard(Modifier.padding(top = 8.dp, bottom = 10.dp), elevated = true) {
-                    Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(state.title, style = AetherTheme.typography.title, color = AetherTheme.colors.ink)
-                        Text(state.whenText, style = AetherTheme.typography.body, color = AetherTheme.colors.inkSecondary)
-                        state.location?.let { Text(it, style = AetherTheme.typography.body, color = AetherTheme.colors.inkSecondary) }
-                        state.notes?.let { Text(it, style = AetherTheme.typography.bodySmall, color = AetherTheme.colors.inkTertiary) }
-                    }
-                }
+        item(key = "summary") {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = PageMargin, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(state.title, style = AetherTheme.typography.headline, color = colors.ink)
+                Text(state.whenText, style = AetherTheme.typography.body, color = colors.ink)
+                state.location?.let { Text(it, style = AetherTheme.typography.body, color = colors.inkSecondary) }
+                state.notes?.let { Text(it, style = AetherTheme.typography.bodySmall, color = colors.inkSecondary) }
             }
-            item(key = "rsvp") {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    RsvpResponse.entries.forEach { response ->
-                        FilterChip(
-                            selected = state.mine == response,
-                            onClick = { actions.onRespond(response) },
-                            label = { Text(stringResource(response.label(), response.count(state))) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = AetherTheme.colors.accent.copy(alpha = 0.18f),
-                                selectedLabelColor = AetherTheme.colors.ink,
-                                labelColor = AetherTheme.colors.inkSecondary,
-                            ),
-                            modifier = Modifier.testTag(ShareTags.rsvp(response)),
-                        )
-                    }
-                }
-            }
-            item(key = "add") {
-                GroupsCard(Modifier.padding(vertical = 12.dp)) {
-                    GroupsRow(
-                        title = stringResource(R.string.groups_event_add_to_calendar),
-                        icon = Icons.Rounded.EventAvailable,
-                        onClick = onAddToCalendar,
-                        modifier = Modifier.testTag(ShareTags.ADD_TO_CALENDAR),
+        }
+        item(key = "rsvp") {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = PageMargin, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                RsvpResponse.entries.forEach { response ->
+                    AetherChip(
+                        label = stringResource(response.label(), response.count(state)),
+                        selected = state.mine == response,
+                        role = Role.RadioButton,
+                        onClick = { actions.onRespond(response) },
+                        modifier = Modifier.testTag(ShareTags.rsvp(response)),
                     )
                 }
             }
-            if (state.responses.isNotEmpty()) item(key = "who") { SectionHeader(stringResource(R.string.groups_event_responses)) }
-            items(state.responses, key = { it.userId }) { row ->
-                GroupsCard(Modifier.padding(vertical = 3.dp), elevated = false) {
-                    GroupsRow(
-                        title = row.name,
-                        subtitle = stringResource(row.response.answer()),
-                        icon = when (row.response) {
-                            RsvpResponse.GOING -> Icons.Rounded.EventAvailable
-                            RsvpResponse.MAYBE -> Icons.AutoMirrored.Rounded.HelpOutline
-                            RsvpResponse.DECLINED -> Icons.Rounded.EventBusy
-                        },
-                    )
-                }
-            }
+        }
+        item(key = "add") {
+            GroupsRow(
+                title = stringResource(R.string.groups_event_add_to_calendar),
+                icon = AetherIcon.Calendar.image,
+                onClick = onAddToCalendar,
+                modifier = Modifier.testTag(ShareTags.ADD_TO_CALENDAR),
+            )
+        }
+        if (state.responses.isNotEmpty()) item(key = "who") { SectionTitle(stringResource(R.string.groups_event_responses)) }
+        items(state.responses, key = { it.userId }) { row ->
+            AetherRow(
+                title = row.name,
+                subtitle = stringResource(row.response.answer()),
+                leading = { AetherAvatar(AvatarUiModel(row.userId, row.name, null), size = 48.dp, contentDescription = null) },
+            )
         }
     }
 }
@@ -407,8 +396,7 @@ object ShareTags {
     const val PICK_PHONE = "share-contact-phone"
     const val SEND_CONTACT = "share-contact-send"
     const val EVENT_TITLE = "event-title"
-    const val EVENT_DATE = "event-date"
-    const val EVENT_TIME = "event-time"
+    const val EVENT_MOMENT = "event-moment"
     const val EVENT_LOCATION = "event-location"
     const val EVENT_NOTES = "event-notes"
     const val EVENT_SEND = "event-send"
@@ -419,5 +407,8 @@ object ShareTags {
     fun length(length: EventLength) = "event-length-${length.name}"
     fun rsvp(response: RsvpResponse) = "event-rsvp-${response.name}"
 }
+
+/** An event can be set for any day of the coming year. */
+private const val DAYS_AHEAD = 366
 
 // endregion

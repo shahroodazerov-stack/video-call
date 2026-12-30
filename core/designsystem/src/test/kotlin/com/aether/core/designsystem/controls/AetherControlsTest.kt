@@ -47,17 +47,15 @@ import com.aether.core.designsystem.bubble.BubbleGeometry
 import com.aether.core.designsystem.bubble.ClusterPosition
 import com.aether.core.designsystem.bubble.MessageBubbleUiModel
 import com.aether.core.designsystem.bubble.ReplyQuote
-import com.aether.core.designsystem.glass.AetherGlassSurface
-import com.aether.core.designsystem.glass.LocalAetherHighContrast
 import com.aether.core.designsystem.haptics.HapticEvent
 import com.aether.core.designsystem.icon.AetherIcon
 import com.aether.core.designsystem.icon.AetherIconSize
 import com.aether.core.designsystem.icon.AetherIcons
 import com.aether.core.designsystem.icon.MessageTickStatus
+import com.aether.core.designsystem.matter.MatterSet
 import com.aether.core.designsystem.status.AetherNetworkStatusPill
 import com.aether.core.designsystem.status.NetworkPillStatus
 import com.aether.core.designsystem.status.NetworkPillUiState
-import com.aether.core.designsystem.tactile.TactileSound
 import com.aether.core.designsystem.theme.AetherColorSchemes
 import com.aether.core.designsystem.theme.AetherPalette
 import com.aether.core.designsystem.theme.AetherTheme
@@ -72,7 +70,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+@Config(sdk = [35], qualifiers = "w411dp-h891dp")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class AetherControlsTest {
 
@@ -80,40 +78,39 @@ class AetherControlsTest {
     val rule = createComposeRule()
 
     @Test
-    fun ceramicCardSupportsStaticElevatedAndClickableModes() {
+    fun trayCanBeStillOrClickable() {
         var clicks = 0
         rule.setContent {
-            AetherTheme(palette = AetherPalette.ObsidianVelvet) {
+            AetherTheme(palette = AetherPalette.Night) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AetherCeramicCard(modifier = Modifier.testTag("static-card")) {
-                        Text("کارت سرامیکی", modifier = Modifier.padding(12.dp))
+                    AetherTray(modifier = Modifier.testTag("still-tray")) {
+                        Text("سینی", modifier = Modifier.padding(12.dp))
                     }
-                    AetherCeramicCard(
-                        modifier = Modifier.testTag("click-card"),
-                        elevated = true,
+                    AetherTray(
+                        modifier = Modifier.testTag("click-tray"),
                         onClick = { clicks++ },
                     ) {
-                        Text("کارت برجسته", modifier = Modifier.padding(12.dp))
+                        Text("سینی فشردنی", modifier = Modifier.padding(12.dp))
                     }
                 }
             }
         }
-        rule.onNodeWithTag("static-card").assertIsDisplayed()
-        rule.onNodeWithTag("click-card").assertIsDisplayed().performClick()
+        rule.onNodeWithTag("still-tray").assertIsDisplayed()
+        rule.onNodeWithTag("click-tray").assertIsDisplayed().performClick()
         rule.runOnIdle { assertEquals(1, clicks) }
     }
 
     @Test
-    fun crystalAndSecondaryButtonsHandleClicksDisabledAndLoadingStates() {
+    fun buttonsHandleClicksDisabledAndLoadingStates() {
         var primaryClicks = 0
         var secondaryClicks = 0
         var loading by mutableStateOf(false)
         var enabled by mutableStateOf(true)
         rule.setContent {
-            AetherTheme(palette = AetherPalette.ObsidianVelvet) {
+            AetherTheme(palette = AetherPalette.Night) {
                 CompositionLocalProvider(LocalAetherEcoMode provides true) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        AetherCrystalButton(
+                        AetherButton(
                             text = "ارسال",
                             onClick = { primaryClicks++ },
                             enabled = enabled,
@@ -123,7 +120,7 @@ class AetherControlsTest {
                             },
                             modifier = Modifier.testTag("primary-btn"),
                         )
-                        AetherSecondaryCeramicButton(
+                        AetherQuietButton(
                             text = "انصراف",
                             onClick = { secondaryClicks++ },
                             enabled = enabled,
@@ -156,28 +153,28 @@ class AetherControlsTest {
     }
 
     @Test
-    fun orbButtonRendersAllFourStylesActiveAndDisabledStates() {
-        val clicked = mutableListOf<OrbStyle>()
+    fun pebblesRenderEveryStyleActiveAndDisabled() {
+        val clicked = mutableListOf<PebbleStyle>()
         rule.setContent {
-            AetherTheme(palette = AetherPalette.ObsidianVelvet) {
+            AetherTheme(palette = AetherPalette.Night) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OrbStyle.entries.forEach { style ->
-                            AetherOrbButton(
+                        PebbleStyle.entries.forEach { style ->
+                            AetherPebble(
                                 onClick = { clicked += style },
-                                contentDescription = "orb-${style.name}",
+                                contentDescription = "pebble-${style.name}",
                                 style = style,
-                                active = style == OrbStyle.TurquoiseCrystal,
-                                haptic = if (style == OrbStyle.RubyDanger) HapticEvent.CallRubyEnd else HapticEvent.CeramicTap,
+                                active = style == PebbleStyle.Mine,
+                                haptic = if (style == PebbleStyle.Danger) HapticEvent.CallEnd else HapticEvent.Tap,
                             ) {
                                 Icon(AetherIcons.vector(AetherIcon.Mic, AetherIconSize.Compact), contentDescription = null)
                             }
                         }
                     }
-                    AetherOrbButton(
-                        onClick = { clicked += OrbStyle.SmokedGlass },
-                        contentDescription = "orb-disabled",
-                        style = OrbStyle.SmokedGlass,
+                    AetherPebble(
+                        onClick = { clicked += PebbleStyle.Quiet },
+                        contentDescription = "pebble-disabled",
+                        style = PebbleStyle.Quiet,
                         enabled = false,
                     ) {
                         Icon(AetherIcons.vector(AetherIcon.MicOff, AetherIconSize.Compact), contentDescription = null)
@@ -185,39 +182,47 @@ class AetherControlsTest {
                 }
             }
         }
-        OrbStyle.entries.forEach { style ->
-            val node = rule.onNodeWithContentDescription("orb-${style.name}")
+        PebbleStyle.entries.forEach { style ->
+            val node = rule.onNodeWithContentDescription("pebble-${style.name}")
             node.assertIsDisplayed()
-            if (style == OrbStyle.TurquoiseCrystal) node.assertIsSelected()
+            if (style == PebbleStyle.Mine) node.assertIsSelected()
             node.performClick()
         }
-        rule.onNodeWithContentDescription("orb-disabled").assertIsNotEnabled()
-        rule.runOnIdle { assertEquals(OrbStyle.entries, clicked) }
-
-        val scheme = AetherColorSchemes.obsidianVelvet
-        assertEquals(TactileSound.CrystalPop, OrbStyleMath.soundFor(OrbStyle.TurquoiseCrystal))
-        assertEquals(TactileSound.SoftChime, OrbStyleMath.soundFor(OrbStyle.BrushedGold))
-        assertEquals(TactileSound.CeramicClick, OrbStyleMath.soundFor(OrbStyle.SmokedGlass))
-        assertEquals(TactileSound.CeramicClick, OrbStyleMath.soundFor(OrbStyle.RubyDanger))
-        OrbStyle.entries.forEach { style ->
-            assertTrue(OrbStyleMath.resolve(style, active = true, enabled = true, colors = scheme).glowAlpha > 0f)
-            assertEquals(0f, OrbStyleMath.resolve(style, active = false, enabled = false, colors = scheme).glowAlpha, 1e-5f)
-        }
+        rule.onNodeWithContentDescription("pebble-disabled").assertIsNotEnabled()
+        rule.runOnIdle { assertEquals(PebbleStyle.entries, clicked) }
     }
 
     @Test
-    fun crystalSwitchTogglesStateWithSwitchSemanticsAndRespectsDisabled() {
+    fun pebbleSkinsFollowMeaning() {
+        val colors = AetherColorSchemes.night
+        val matter = MatterSet.of(colors)
+        fun skin(
+            style: PebbleStyle,
+            active: Boolean = false,
+            enabled: Boolean = true,
+        ) = PebbleSkin.of(style, active, enabled, colors, matter)
+        assertEquals(matter.control, skin(PebbleStyle.Quiet).matter)
+        assertEquals(matter.mine, skin(PebbleStyle.Quiet, active = true).matter)
+        assertEquals(matter.mine, skin(PebbleStyle.Film, active = true).matter)
+        assertEquals(null, skin(PebbleStyle.Film).matter)
+        assertEquals(matter.danger, skin(PebbleStyle.Danger, active = true).matter)
+        assertEquals(matter.accept, skin(PebbleStyle.Accept).matter)
+        PebbleStyle.entries.forEach { assertEquals(matter.dormant, skin(it, enabled = false).matter) }
+    }
+
+    @Test
+    fun switchTogglesStateWithSwitchSemanticsAndRespectsDisabled() {
         var checked by mutableStateOf(false)
         var disabledClicks = 0
         rule.setContent {
-            AetherTheme(palette = AetherPalette.ObsidianVelvet) {
+            AetherTheme(palette = AetherPalette.Night) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    AetherCrystalSwitch(
+                    AetherSwitch(
                         checked = checked,
                         onCheckedChange = { checked = it },
                         modifier = Modifier.testTag("switch-active"),
                     )
-                    AetherCrystalSwitch(
+                    AetherSwitch(
                         checked = true,
                         onCheckedChange = { disabledClicks++ },
                         enabled = false,
@@ -236,14 +241,14 @@ class AetherControlsTest {
     }
 
     @Test
-    fun crystalSliderSupportsTapDragAccessibilitySetProgressAndSteps() {
+    fun sliderSupportsTapDragAccessibilitySetProgressAndSteps() {
         var sliderValue by mutableFloatStateOf(12f)
         var finishedCount = 0
         var disabledChanges = 0
         rule.setContent {
-            AetherTheme(palette = AetherPalette.ObsidianVelvet) {
+            AetherTheme(palette = AetherPalette.Night) {
                 Column(Modifier.width(280.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    AetherCrystalSlider(
+                    AetherSlider(
                         value = sliderValue,
                         onValueChange = { sliderValue = it },
                         valueRange = 8f..24f,
@@ -251,7 +256,7 @@ class AetherControlsTest {
                         onValueChangeFinished = { finishedCount++ },
                         modifier = Modifier.fillMaxWidth().testTag("slider-stepped"),
                     )
-                    AetherCrystalSlider(
+                    AetherSlider(
                         value = 0.5f,
                         onValueChange = { disabledChanges++ },
                         enabled = false,
@@ -283,34 +288,34 @@ class AetherControlsTest {
     }
 
     @Test
-    fun crystalSliderMathHandlesRangesStepsRtlAndEdgeCases() {
-        assertEquals(0.5f, CrystalSliderMath.valueToFraction(15f, 10f..20f), 1e-5f)
-        assertEquals(0f, CrystalSliderMath.valueToFraction(Float.NaN, 0f..1f), 1e-5f)
-        assertEquals(0f, CrystalSliderMath.valueToFraction(5f, 5f..5f), 1e-5f)
-        assertEquals(16f, CrystalSliderMath.fractionToValue(0.49f, 8f..24f, steps = 3), 1e-4f)
-        assertEquals(8f, CrystalSliderMath.fractionToValue(Float.NaN, 8f..24f, steps = 3), 1e-4f)
-        assertEquals(0.5f, CrystalSliderMath.fractionForX(100f, 200f, 10f, rtl = false), 1e-5f)
-        assertEquals(0f, CrystalSliderMath.fractionForX(190f, 200f, 10f, rtl = true), 1e-5f)
-        assertEquals(1f, CrystalSliderMath.fractionForX(10f, 200f, 10f, rtl = true), 1e-5f)
-        assertEquals(2, CrystalSliderMath.detentBucket(0.5f, steps = 3))
-        assertEquals(6, CrystalSliderMath.detentBucket(0.5f, steps = 0))
+    fun sliderMathHandlesRangesStepsRtlAndEdgeCases() {
+        assertEquals(0.5f, SliderMath.valueToFraction(15f, 10f..20f), 1e-5f)
+        assertEquals(0f, SliderMath.valueToFraction(Float.NaN, 0f..1f), 1e-5f)
+        assertEquals(0f, SliderMath.valueToFraction(5f, 5f..5f), 1e-5f)
+        assertEquals(16f, SliderMath.fractionToValue(0.49f, 8f..24f, steps = 3), 1e-4f)
+        assertEquals(8f, SliderMath.fractionToValue(Float.NaN, 8f..24f, steps = 3), 1e-4f)
+        assertEquals(0.5f, SliderMath.fractionForX(100f, 200f, 10f, rtl = false), 1e-5f)
+        assertEquals(0f, SliderMath.fractionForX(190f, 200f, 10f, rtl = true), 1e-5f)
+        assertEquals(1f, SliderMath.fractionForX(10f, 200f, 10f, rtl = true), 1e-5f)
+        assertEquals(2, SliderMath.detentBucket(0.5f, steps = 3))
+        assertEquals(6, SliderMath.detentBucket(0.5f, steps = 0))
     }
 
     @Test
-    fun upgradedPrimitivesRenderInLightHighContrastAndRtlModes() {
+    fun componentsRenderInLightHighContrastAndRtlModes() {
         rule.mainClock.autoAdvance = false
         rule.setContent {
             CompositionLocalProvider(
                 LocalLayoutDirection provides LayoutDirection.Rtl,
                 LocalAetherHighContrast provides true,
             ) {
-                AetherTheme(palette = AetherPalette.PorcelainStudio) {
+                AetherTheme(palette = AetherPalette.Day) {
                     var sw by remember { mutableStateOf(true) }
                     Column(Modifier.width(320.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         AetherMessageBubble(
                             model = MessageBubbleUiModel(
                                 id = "m1",
-                                text = "بلور فیروزه‌ای تراش‌خورده",
+                                text = "پیام من",
                                 isOutgoing = true,
                                 timestamp = "۱۲:۳۰",
                                 position = ClusterPosition.Single,
@@ -323,7 +328,7 @@ class AetherControlsTest {
                         AetherMessageBubble(
                             model = MessageBubbleUiModel(
                                 id = "m2",
-                                text = "سرامیک تراش‌خورده",
+                                text = "پیام او",
                                 isOutgoing = false,
                                 timestamp = "۱۲:۳۱",
                                 position = ClusterPosition.Single,
@@ -345,27 +350,27 @@ class AetherControlsTest {
                                 size = 48.dp,
                             )
                         }
-                        AetherGlassSurface(modifier = Modifier.fillMaxWidth().testTag("light-glass")) {
-                            Text("شیشه مات", modifier = Modifier.padding(10.dp))
+                        AetherTray(modifier = Modifier.fillMaxWidth().testTag("light-tray")) {
+                            Text("شیشه", modifier = Modifier.padding(10.dp))
                         }
-                        AetherCrystalButton(text = "در حال پردازش", onClick = {}, loading = true)
+                        AetherButton(text = "در حال پردازش", onClick = {}, loading = true)
                         AetherNetworkStatusPill(NetworkPillUiState(NetworkPillStatus.Connecting))
-                        AetherCrystalSwitch(checked = sw, onCheckedChange = { sw = it }, modifier = Modifier.testTag("rtl-switch"))
-                        AetherCrystalSlider(value = 0.6f, onValueChange = {}, modifier = Modifier.testTag("rtl-slider"))
+                        AetherSwitch(checked = sw, onCheckedChange = { sw = it }, modifier = Modifier.testTag("rtl-switch"))
+                        AetherSlider(value = 0.6f, onValueChange = {}, modifier = Modifier.testTag("rtl-slider"))
                     }
                 }
             }
         }
         rule.mainClock.advanceTimeBy(400L)
-        rule.onNodeWithText("بلور فیروزه‌ای تراش‌خورده").assertIsDisplayed()
-        rule.onNodeWithText("سرامیک تراش‌خورده").assertIsDisplayed()
-        rule.onNodeWithTag("light-glass").assertIsDisplayed()
+        rule.onNodeWithText("پیام من").assertIsDisplayed()
+        rule.onNodeWithText("پیام او").assertIsDisplayed()
+        rule.onNodeWithTag("light-tray").assertIsDisplayed()
         rule.onNodeWithTag("rtl-switch").assertIsOn()
         rule.onNodeWithTag("rtl-slider").assertIsDisplayed()
     }
 
     @Test
-    fun crystalSwitchSliderAndOrbButtonsRenderAcrossStatesAndEcoMode() {
+    fun controlsRenderAcrossStatesAndEcoMode() {
         var eco by mutableStateOf(false)
         var highContrast by mutableStateOf(false)
         var checked by mutableStateOf(true)
@@ -374,31 +379,31 @@ class AetherControlsTest {
         rule.mainClock.autoAdvance = false
         rule.setContent {
             hostView = LocalView.current
-            AetherTheme(palette = AetherPalette.ObsidianVelvet) {
+            AetherTheme(palette = AetherPalette.Night) {
                 CompositionLocalProvider(
                     LocalAetherEcoMode provides eco,
                     LocalAetherHighContrast provides highContrast,
                 ) {
                     Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        AetherCrystalSwitch(checked = checked, onCheckedChange = { checked = it })
-                        AetherCrystalSwitch(checked = !checked, onCheckedChange = {}, enabled = false)
-                        AetherCrystalSlider(value = sliderVal, onValueChange = { sliderVal = it }, steps = 4)
-                        AetherCrystalSlider(value = 0.25f, onValueChange = {}, enabled = false)
+                        AetherSwitch(checked = checked, onCheckedChange = { checked = it })
+                        AetherSwitch(checked = !checked, onCheckedChange = {}, enabled = false)
+                        AetherSlider(value = sliderVal, onValueChange = { sliderVal = it }, steps = 4)
+                        AetherSlider(value = 0.25f, onValueChange = {}, enabled = false)
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            OrbStyle.entries.forEach { style ->
-                                AetherOrbButton(
+                            PebbleStyle.entries.forEach { style ->
+                                AetherPebble(
                                     onClick = {},
                                     contentDescription = style.name,
                                     style = style,
-                                    active = style == OrbStyle.TurquoiseCrystal,
+                                    active = style == PebbleStyle.Mine,
                                 ) {
                                     Text("•")
                                 }
                             }
                         }
-                        AetherCeramicCard(onClick = {}, elevated = true) { Text("سرامیک") }
-                        AetherCrystalButton(text = "تایید", onClick = {})
-                        AetherSecondaryCeramicButton(text = "انصراف", onClick = {})
+                        AetherTray(onClick = {}) { Text("سینی") }
+                        AetherButton(text = "تایید", onClick = {})
+                        AetherQuietButton(text = "انصراف", onClick = {})
                     }
                 }
             }

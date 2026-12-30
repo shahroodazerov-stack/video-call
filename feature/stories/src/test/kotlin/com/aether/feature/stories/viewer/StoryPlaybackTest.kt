@@ -83,7 +83,7 @@ class StoryPlaybackTest {
         val dir = Files.createTempDirectory("story").toFile()
         val preview = File(dir, "p.webp").apply { writeBytes(byteArrayOf(1)) }
         val full = File(dir, "f.webp")
-        val spec = StoryGradient.Ember.style(StoryFont.Serif).encode()
+        val spec = StoryGradient.Pomegranate.style(StoryFont.Serif).encode()
         val item = story(3, StoryMediaType.IMAGE) { it.copy(previewLocalPath = preview.path, localPath = full.path, styleSpec = spec) }
 
         val previewOnly = StoryPlayback.slide(item, now)

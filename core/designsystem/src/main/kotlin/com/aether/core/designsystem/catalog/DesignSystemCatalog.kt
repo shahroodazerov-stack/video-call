@@ -23,9 +23,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -39,6 +39,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.aether.core.designsystem.adaptive.AetherEmptyDetail
 import com.aether.core.designsystem.audio.AetherAudioScrubber
 import com.aether.core.designsystem.audio.AetherVoiceRecorderWaveform
@@ -47,22 +48,33 @@ import com.aether.core.designsystem.avatar.AetherAvatar
 import com.aether.core.designsystem.avatar.AetherGroupAvatar
 import com.aether.core.designsystem.avatar.AvatarUiModel
 import com.aether.core.designsystem.avatar.StoryRingState
+import com.aether.core.designsystem.bubble.AetherBubbleSurface
 import com.aether.core.designsystem.bubble.AetherMessageBubble
 import com.aether.core.designsystem.bubble.ClusterPosition
 import com.aether.core.designsystem.bubble.MessageBubbleUiModel
 import com.aether.core.designsystem.bubble.ReplyQuote
-import com.aether.core.designsystem.glass.AetherGlassSurface
-import com.aether.core.designsystem.glass.LocalAetherHazeState
-import com.aether.core.designsystem.glass.aetherGlassSource
-import com.aether.core.designsystem.glass.rememberAetherGlassState
+import com.aether.core.designsystem.controls.AetherBadge
+import com.aether.core.designsystem.controls.AetherButton
+import com.aether.core.designsystem.controls.AetherPebble
+import com.aether.core.designsystem.controls.AetherQuietButton
+import com.aether.core.designsystem.controls.AetherSlider
+import com.aether.core.designsystem.controls.AetherSwitch
+import com.aether.core.designsystem.controls.BubbleLoader
+import com.aether.core.designsystem.controls.BubbleMenu
+import com.aether.core.designsystem.controls.BubbleMenuItem
+import com.aether.core.designsystem.controls.ButtonRole
+import com.aether.core.designsystem.controls.PebbleStyle
+import com.aether.core.designsystem.controls.TypingBubbles
 import com.aether.core.designsystem.icon.AetherIcon
 import com.aether.core.designsystem.icon.AetherIcons
 import com.aether.core.designsystem.icon.AnimatedMessageTick
 import com.aether.core.designsystem.icon.MessageTickStatus
-import com.aether.core.designsystem.navigation.AetherBadge
-import com.aether.core.designsystem.navigation.AetherBottomNavPill
-import com.aether.core.designsystem.navigation.AetherNavDestination
-import com.aether.core.designsystem.navigation.AetherNavItem
+import com.aether.core.designsystem.matter.MatterShape
+import com.aether.core.designsystem.matter.SculptedText
+import com.aether.core.designsystem.matter.matter
+import com.aether.core.designsystem.matter.soapBubble
+import com.aether.core.designsystem.physics.BubblePool
+import com.aether.core.designsystem.physics.PoolBubble
 import com.aether.core.designsystem.placeholder.ChatListItemSkeleton
 import com.aether.core.designsystem.placeholder.ConversationSkeleton
 import com.aether.core.designsystem.placeholder.ShimmerHost
@@ -77,7 +89,9 @@ import com.aether.core.designsystem.status.AetherNetworkStatusPill
 import com.aether.core.designsystem.status.NetworkPillStatus
 import com.aether.core.designsystem.status.NetworkPillUiState
 import com.aether.core.designsystem.theme.AetherTheme
-import com.aether.core.designsystem.wallpaper.AetherMeshGradient
+import com.aether.core.designsystem.theme.prefs.WallpaperSettings
+import com.aether.core.designsystem.wallpaper.AetherChatWallpaper
+import com.aether.core.designsystem.wallpaper.FilmWallpaper
 import java.util.Base64
 import kotlin.math.PI
 import kotlin.math.abs
@@ -94,14 +108,17 @@ enum class CatalogComponent(val title: String) {
     MessageTicks("نشان‌های تحویل"),
     MessageBubbles("حباب‌های پیام"),
     Avatars("نمایه و حلقه داستان"),
-    NavigationPill("نوار پیمایش شناور"),
+    Sculpted("نوشته‌های برجسته"),
+    Controls("دکمه و کلید"),
+    Pool("استخر حباب‌ها"),
+    Menu("فهرست حبابی"),
     NetworkStatus("نشان وضعیت شبکه"),
     AudioScrubber("پخش‌کننده پیام صوتی"),
     VoiceRecorder("موج زنده ضبط صدا"),
     Skeletons("پیکره بارگذاری"),
     ThumbHashPlaceholder("پیش‌نمایش تار نگاره"),
-    GlassSurface("لایه شیشه‌ای"),
-    MeshGradient("پس‌زمینه طیف‌رنگ"),
+    Materials("جنس‌ها"),
+    Wallpaper("پس‌زمینه گفتگو"),
     BottomSheet("برگه پایینی"),
     ActionOverlay("فهرست کارهای پیام"),
     EmptyDetail("بخش گفتگوی خالی"),
@@ -117,8 +134,6 @@ data class CatalogSamples(
     val outgoingLong: String,
     val outgoingShort: String,
     val typeSample: String,
-    val glassTitle: String,
-    val glassBody: String,
     val sheetTitle: String,
     val sheetBody: String,
     val people: ImmutableList<String>,
@@ -132,8 +147,6 @@ data class CatalogSamples(
             outgoingLong = "ساعت هشت اونجام — از مسیر دورتر میام چون پل بسته است",
             outgoingShort = "باشه",
             typeSample = "آرامش و خوانایی کامل ۰۱۲۳۴۵۶۷۸۹",
-            glassTitle = "لایه شیشه‌ای مات",
-            glassBody = "پس‌زمینه تار با بافت نرم و لبه درخشان",
             sheetTitle = "هم‌رسانی با",
             sheetBody = "برای باز شدن کامل به بالا بکشید",
             people = persistentListOf("سارا رضایی", "آرش کریمی", "مریم نوری", "سهراب راد", "نیلوفر مهر"),
@@ -190,14 +203,17 @@ fun CatalogComponentSample(component: CatalogComponent, modifier: Modifier = Mod
             CatalogComponent.MessageTicks -> TicksSample()
             CatalogComponent.MessageBubbles -> BubblesSample(samples)
             CatalogComponent.Avatars -> AvatarsSample(samples)
-            CatalogComponent.NavigationPill -> NavPillSample()
+            CatalogComponent.Sculpted -> SculptedSample()
+            CatalogComponent.Controls -> ControlsSample()
+            CatalogComponent.Pool -> PoolSample(samples)
+            CatalogComponent.Menu -> MenuSample()
             CatalogComponent.NetworkStatus -> NetworkSample()
             CatalogComponent.AudioScrubber -> AudioSample()
             CatalogComponent.VoiceRecorder -> RecorderSample()
             CatalogComponent.Skeletons -> SkeletonSample()
             CatalogComponent.ThumbHashPlaceholder -> ThumbHashSample()
-            CatalogComponent.GlassSurface -> GlassSample(samples)
-            CatalogComponent.MeshGradient -> MeshSample()
+            CatalogComponent.Materials -> MaterialsSample()
+            CatalogComponent.Wallpaper -> WallpaperSample()
             CatalogComponent.BottomSheet -> SheetSample(samples)
             CatalogComponent.ActionOverlay -> OverlaySample(samples)
             CatalogComponent.EmptyDetail -> Box(Modifier.fillMaxWidth().height(160.dp)) { AetherEmptyDetail() }
@@ -211,7 +227,7 @@ private fun PaletteSample() {
     val c = AetherTheme.colors
     val roles = listOf(
         "پس‌زمینه" to c.canvas, "لایه" to c.surface, "برجسته" to c.surfaceElevated, "نوشته" to c.ink,
-        "تأکید" to c.accent, "آغاز ارسالی" to c.outgoingBubbleStart, "پایان ارسالی" to c.outgoingBubbleEnd,
+        "تأکید" to c.accent, "ارسالی" to c.outgoingBubble, "کنترل" to c.control,
         "دریافتی" to c.incomingBubble, "خوانده‌شده" to c.tickRead, "هشدار" to c.alert, "خطا" to c.error,
         "برخط" to c.online,
     )
@@ -256,7 +272,7 @@ private fun IconsSample() {
 private fun TicksSample() {
     Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
         MessageTickStatus.entries.forEach { status ->
-            Box(Modifier.clip(CircleShape).background(AetherTheme.colors.outgoingBubbleStart).padding(8.dp)) {
+            Box(Modifier.clip(CircleShape).background(AetherTheme.colors.outgoingBubble).padding(8.dp)) {
                 AnimatedMessageTick(status, contentDescription = status.name)
             }
         }
@@ -302,23 +318,59 @@ private fun AvatarsSample(s: CatalogSamples) {
 }
 
 @Composable
-private fun NavPillSample() {
-    val items = persistentListOf(
-        AetherNavItem(AetherNavDestination.Chats, unreadCount = 3),
-        AetherNavItem(AetherNavDestination.Stories),
-        AetherNavItem(AetherNavDestination.Calls, unreadCount = 120),
-        AetherNavItem(AetherNavDestination.Communities),
-    )
-    var selected by remember { mutableStateOf(AetherNavDestination.Chats) }
-    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-        AetherBottomNavPill(items = items, selected = selected, onSelect = { selected = it })
-        Spacer(Modifier.height(12.dp))
+private fun SculptedSample() {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SculptedText("گفتگوها")
+        SculptedText("۱۲:۴۵", size = 34.sp, matter = AetherTheme.matter.danger)
+    }
+}
+
+@Composable
+private fun ControlsSample() {
+    var on by remember { mutableStateOf(true) }
+    var amount by remember { mutableFloatStateOf(0.4f) }
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            PebbleStyle.entries.forEachIndexed { index, style ->
+                AetherPebble(onClick = {}, contentDescription = style.name, style = style, seed = index.toFloat()) {
+                    Icon(AetherIcons.vector(AetherIcon.Calls), contentDescription = null)
+                }
+            }
+        }
+        AetherButton("شروع کن", onClick = {}, modifier = Modifier.fillMaxWidth())
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            AetherQuietButton("بعداً", onClick = {})
+            AetherButton("حذف", onClick = {}, role = ButtonRole.Danger)
+            AetherButton("ناموجود", onClick = {}, enabled = false)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            AetherSwitch(on, { on = it })
+            AetherSwitch(!on, { on = !it })
             AetherBadge(count = 1)
             AetherBadge(count = 42)
-            AetherBadge(count = 1_000)
+            AetherBadge(count = 1_000, quiet = true)
+            TypingBubbles()
+            BubbleLoader(AetherTheme.colors.ink)
         }
+        AetherSlider(amount, { amount = it }, steps = 4)
     }
+}
+
+@Composable
+private fun PoolSample(s: CatalogSamples) {
+    val bubbles = remember(s) { s.people.mapIndexed { index, name -> PoolBubble(name, 1f - index * 0.2f) }.toImmutableList() }
+    BubblePool(bubbles, onClick = {}, modifier = Modifier.fillMaxWidth().height(170.dp)) { name, diameter, press ->
+        AetherAvatar(AvatarUiModel(id = name, displayName = name), size = diameter, press = press)
+    }
+}
+
+@Composable
+private fun MenuSample() {
+    val items = persistentListOf(
+        BubbleMenuItem("chat", "گفتگوی تازه", AetherIcons.vector(AetherIcon.Chats)),
+        BubbleMenuItem("group", "گروه تازه", AetherIcons.vector(AetherIcon.Communities)),
+    )
+    BubbleMenu(expanded = true, items = items, onPick = {})
 }
 
 @Composable
@@ -341,32 +393,21 @@ private val SampleWaveform: ImmutableList<Float> = List(96) { i ->
 
 @Composable
 private fun AudioSample() {
-    val colors = AetherTheme.colors
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(Modifier.clip(RoundedCornerShape(20.dp)).background(colors.incomingBubble).padding(10.dp)) {
-            AetherAudioScrubber(
-                samples = SampleWaveform,
-                progress = 0.35f,
-                isPlaying = false,
-                speed = PlaybackSpeed.Normal,
-                durationLabel = "0:42",
-                onPlayPause = {},
-                onSeek = {},
-                onSpeedChange = {},
-            )
-        }
-        Box(Modifier.clip(RoundedCornerShape(20.dp)).background(colors.outgoingBubbleStart).padding(10.dp)) {
-            AetherAudioScrubber(
-                samples = SampleWaveform,
-                progress = 0.7f,
-                isPlaying = true,
-                speed = PlaybackSpeed.Fast,
-                durationLabel = "1:05",
-                onPlayPause = {},
-                onSeek = {},
-                onSpeedChange = {},
-                isOutgoing = true,
-            )
+    Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        listOf(false, true).forEach { outgoing ->
+            AetherBubbleSurface(ClusterPosition.Single, outgoing, Modifier.fillMaxWidth()) {
+                AetherAudioScrubber(
+                    samples = SampleWaveform,
+                    progress = if (outgoing) 0.7f else 0.35f,
+                    isPlaying = outgoing,
+                    speed = if (outgoing) PlaybackSpeed.Fast else PlaybackSpeed.Normal,
+                    durationLabel = if (outgoing) "1:05" else "0:42",
+                    onPlayPause = {},
+                    onSeek = {},
+                    onSpeedChange = {},
+                    isOutgoing = outgoing,
+                )
+            }
         }
     }
 }
@@ -398,37 +439,49 @@ private fun ThumbHashSample() {
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun GlassSample(s: CatalogSamples) {
-    val haze = rememberAetherGlassState()
-    Box(Modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(24.dp))) {
-        AetherMeshGradient(modifier = Modifier.fillMaxSize().aetherGlassSource(haze), animate = false)
-        AetherGlassSurface(modifier = Modifier.align(Alignment.Center).padding(20.dp).fillMaxWidth(), hazeState = haze) {
-            Column(Modifier.padding(18.dp)) {
-                Text(s.glassTitle, style = AetherTheme.typography.title, color = AetherTheme.colors.ink)
-                Text(s.glassBody, style = AetherTheme.typography.bodySmall, color = AetherTheme.colors.inkSecondary)
-            }
+private fun MaterialsSample() {
+    val matter = AetherTheme.matter
+    val all = listOf(
+        matter.mine,
+        matter.theirs,
+        matter.tray,
+        matter.control,
+        matter.raised,
+        matter.well,
+        matter.danger,
+        matter.accept,
+        matter.dormant,
+    )
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        all.forEach { Spacer(Modifier.size(96.dp, 64.dp).matter(it, MatterShape.Tray)) }
+        Spacer(Modifier.size(120.dp).soapBubble(flowing = true))
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun WallpaperSample() {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilmWallpaper.entries.forEach { film ->
+            AetherChatWallpaper(
+                settings = WallpaperSettings(film = film),
+                modifier = Modifier.size(84.dp, 150.dp).clip(RoundedCornerShape(18.dp)),
+            )
         }
     }
 }
 
 @Composable
-private fun MeshSample() {
-    AetherMeshGradient(modifier = Modifier.fillMaxWidth().height(160.dp).clip(RoundedCornerShape(24.dp)), animate = false)
-}
-
-@Composable
 private fun SheetSample(s: CatalogSamples) {
     val state = rememberAetherSheetState(initial = SheetDetent.Half)
-    val haze = rememberAetherGlassState()
     Box(Modifier.fillMaxWidth().height(320.dp).clip(RoundedCornerShape(24.dp))) {
-        AetherMeshGradient(modifier = Modifier.fillMaxSize().aetherGlassSource(haze), animate = false)
-        CompositionLocalProvider(LocalAetherHazeState provides haze) {
-            AetherBottomSheet(state = state, onDismissRequest = {}) {
-                Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
-                    Text(s.sheetTitle, style = AetherTheme.typography.title, color = AetherTheme.colors.ink)
-                    Text(s.sheetBody, style = AetherTheme.typography.body, color = AetherTheme.colors.inkSecondary)
-                }
+        AetherChatWallpaper(settings = WallpaperSettings(film = FilmWallpaper.Aurora))
+        AetherBottomSheet(state = state, onDismissRequest = {}) {
+            Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
+                Text(s.sheetTitle, style = AetherTheme.typography.title, color = AetherTheme.colors.ink)
+                Text(s.sheetBody, style = AetherTheme.typography.body, color = AetherTheme.colors.inkSecondary)
             }
         }
     }
@@ -447,7 +500,7 @@ private fun OverlaySample(s: CatalogSamples) {
     )
     val model = MessageBubbleUiModel("o", s.outgoingTop, true, "21:05", ClusterPosition.Single, MessageTickStatus.Read)
     var anchor by remember { mutableStateOf<Rect?>(null) }
-    Box(Modifier.fillMaxWidth().height(400.dp).clip(RoundedCornerShape(24.dp)).background(AetherTheme.colors.canvas)) {
+    Box(Modifier.fillMaxWidth().height(440.dp).clip(RoundedCornerShape(24.dp)).background(AetherTheme.colors.canvas)) {
         Box(
             Modifier.align(Alignment.Center).width(220.dp).padding(horizontal = 8.dp)
                 .onGloballyPositioned { anchor = it.boundsInWindow() },

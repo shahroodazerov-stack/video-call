@@ -46,8 +46,8 @@
     </plurals>
     <!-- انتخاب‌گر گفتگو برای هم‌رسانی -->
     <string name="share_target_label">ارسال با پیام‌رسان</string>
-    <string name="picker_title_share">ارسال به…</string>
-    <string name="picker_title_voice_note">یادداشت صوتی برای…</string>
+    <string name="picker_title_share">ارسال به</string>
+    <string name="picker_title_voice_note">یادداشت صوتی برای</string>
     <string name="picker_back">بازگشت</string>
     <string name="picker_search">جستجو در گفتگوها</string>
     <string name="picker_send">ارسال</string>

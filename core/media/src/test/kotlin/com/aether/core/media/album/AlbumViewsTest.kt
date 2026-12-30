@@ -26,6 +26,7 @@ import io.mockk.coEvery
 import io.mockk.mockk
 import java.util.Base64
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -64,12 +65,19 @@ class AlbumViewsTest {
             }
         }
         rule.onNodeWithText("Trip").assertIsDisplayed()
-        rule.onNodeWithText("1:15").assertIsDisplayed()
+        rule.onNodeWithText("1:15").assertDoesNotExist()
         rule.onNodeWithContentDescription("Photo 3").performClick()
         rule.onNodeWithContentDescription("Photo 1").performClick()
         rule.onNodeWithContentDescription("Video 2").performTouchInput { click(center) }
         assertEquals(listOf(2, 0), opened)
         assertEquals(listOf(1), cancelled)
+    }
+
+    @Test
+    fun aVideoShowsItsLengthOnceItHasArrived() {
+        val arrived = items.map { it.copy(progress = null) }.toImmutableList()
+        rule.setContent { AetherTheme { AlbumMosaic(arrived, thumbnails, onOpen = {}) } }
+        rule.onNodeWithText("1:15").assertIsDisplayed()
     }
 
     @Test

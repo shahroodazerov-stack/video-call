@@ -5,30 +5,29 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.aether.core.designsystem.controls.AetherRow
+import com.aether.core.designsystem.controls.IconBead
+import com.aether.core.designsystem.controls.SelectionBead
 import com.aether.core.designsystem.sheet.AetherBottomSheet
 import com.aether.core.designsystem.sheet.AetherSheetState
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.webrtc.audio.AudioRoute
 import com.aether.core.webrtc.audio.ns.NoiseSuppressionMode
 import com.aether.feature.calls.R
-import com.aether.feature.calls.ui.CallGlyphIcon
+import com.aether.feature.calls.ui.vector
 
 /** Which bottom sheet of the 1:1 call screen is open. */
 enum class CallSheet { NONE, ROUTES, TELEMETRY, NOISE }
@@ -59,7 +58,7 @@ private fun SheetTitle(text: String) {
         text = text,
         style = AetherTheme.typography.title,
         color = AetherTheme.colors.ink,
-        modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp).semantics { heading() },
+        modifier = Modifier.padding(horizontal = 24.dp, vertical = 14.dp).semantics { heading() },
     )
 }
 
@@ -73,7 +72,7 @@ private fun RouteSheet(model: CallScreenUiModel, onSelect: (AudioRoute) -> Unit)
             summary = null,
             selected = route == model.audioRoute,
             onClick = { onSelect(route) },
-            leading = { CallGlyphIcon(routeGlyph(route), tint = AetherTheme.colors.ink) },
+            icon = routeGlyph(route).vector,
             tag = CallTestTags.route(route),
         )
     }
@@ -99,7 +98,7 @@ private fun TelemetrySheet(model: CallScreenUiModel) {
     SheetTitle(stringResource(R.string.call_telemetry_title))
     val t = model.telemetry
     val unknown = stringResource(R.string.call_telemetry_unknown)
-    Column(Modifier.padding(horizontal = 24.dp).testTag(CallTestTags.TELEMETRY), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.padding(horizontal = 24.dp).testTag(CallTestTags.TELEMETRY), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         StatRow(stringResource(R.string.call_telemetry_audio_codec), t?.audioCodec ?: unknown)
         StatRow(stringResource(R.string.call_telemetry_video_codec), t?.videoCodec ?: unknown)
         StatRow(
@@ -134,7 +133,7 @@ private fun TelemetrySheet(model: CallScreenUiModel) {
 private fun StatRow(label: String, value: String) {
     Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
         Text(label, style = AetherTheme.typography.body, color = AetherTheme.colors.inkSecondary, modifier = Modifier.weight(1f))
-        Text(value, style = AetherTheme.typography.telemetry, color = AetherTheme.colors.ink)
+        Text(value, style = AetherTheme.typography.label, color = AetherTheme.colors.ink)
     }
 }
 
@@ -145,31 +144,18 @@ private fun ChoiceRow(
     selected: Boolean,
     onClick: () -> Unit,
     tag: String,
-    leading: (@Composable () -> Unit)? = null,
+    icon: ImageVector? = null,
 ) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 56.dp)
-            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
-            .testTag(tag)
-            .padding(horizontal = 24.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        leading?.invoke()
-        Column(Modifier.weight(1f)) {
-            Text(title, style = AetherTheme.typography.bodyEmphasis, color = AetherTheme.colors.ink)
-            if (summary != null) Text(summary, style = AetherTheme.typography.bodySmall, color = AetherTheme.colors.inkSecondary)
-        }
-        if (selected) {
-            Icon(
-                Icons.Rounded.Check,
-                contentDescription = stringResource(R.string.call_route_selected),
-                tint = AetherTheme.colors.accent,
-            )
-        }
-    }
+    AetherRow(
+        title = title,
+        subtitle = summary,
+        onClick = onClick,
+        checked = selected,
+        role = Role.RadioButton,
+        leading = icon?.let { { IconBead(it) } },
+        trailing = { SelectionBead(selected) },
+        modifier = Modifier.testTag(tag),
+    )
 }
 
 internal fun routeLabel(route: AudioRoute): Int = when (route) {

@@ -1,7 +1,6 @@
 package com.aether.core.media.album
 
 import android.net.Uri
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -22,9 +21,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -38,20 +35,21 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import com.aether.core.designsystem.controls.AetherRing
+import com.aether.core.designsystem.controls.DarkStudio
+import com.aether.core.designsystem.controls.OverlayNote
+import com.aether.core.designsystem.controls.OverlayPebble
 import com.aether.core.designsystem.icon.AetherIcon
-import com.aether.core.designsystem.icon.AetherIcons
 import com.aether.core.designsystem.lightbox.ZoomMath
 import com.aether.core.designsystem.lightbox.ZoomState
 import com.aether.core.designsystem.placeholder.ThumbHashBytes
@@ -92,8 +90,8 @@ fun AlbumMosaic(
     caption: String? = null,
     onCancelTransfer: (Int) -> Unit = {},
     maxHeight: Dp = 420.dp,
-    spacing: Dp = 2.dp,
-    cornerRadius: Dp = 16.dp,
+    spacing: Dp = 3.dp,
+    cornerRadius: Dp = 19.dp,
 ) {
     val density = LocalDensity.current
     Column(modifier) {
@@ -144,44 +142,20 @@ private fun Tile(
     ) {
         item.thumbHash?.let { ThumbHashImage(it, Modifier.fillMaxSize()) }
         item.localUri?.let { MediaThumbnail(it, item.isVideo, thumbnails, Modifier.fillMaxSize(), maxEdge = TILE_EDGE) }
-        if (item.isVideo && item.durationMs > 0) {
-            Text(
-                formatVoiceDuration(item.durationMs),
-                style = AetherTheme.typography.caption,
-                color = Color.White,
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(6.dp)
-                    .background(Color.Black.copy(alpha = CHIP_ALPHA), RoundedCornerShape(8.dp))
-                    .padding(horizontal = 6.dp, vertical = 2.dp),
-            )
+        // While it travels the ring owns the tile; on a small one the two would touch.
+        if (item.isVideo && item.durationMs > 0 && item.progress == null) {
+            OverlayNote(formatVoiceDuration(item.durationMs), Modifier.align(Alignment.TopStart).padding(6.dp))
         }
         item.progress?.let { p -> ProgressRing(p, onCancel, Modifier.align(Alignment.Center)) }
     }
 }
 
-/** Transfer ring with a cancel glyph; [progress] in [0, 1]. */
+/** A glass bead that fills its rim while something travels; pressing it calls the transfer off. */
 @Composable
 fun ProgressRing(progress: Float, onCancel: () -> Unit, modifier: Modifier = Modifier) {
-    val accent = Color.White
-    Box(
-        modifier
-            .size(44.dp)
-            .background(Color.Black.copy(alpha = CHIP_ALPHA), CircleShape)
-            .clickable(role = Role.Button, onClick = onCancel),
-        contentAlignment = Alignment.Center,
-    ) {
-        Canvas(Modifier.size(36.dp)) {
-            val stroke = Stroke(2.5.dp.toPx())
-            drawArc(accent.copy(alpha = TRACK_ALPHA), 0f, FULL_TURN, false, style = stroke)
-            drawArc(accent, START_ANGLE, progress.coerceIn(MIN_SWEEP, 1f) * FULL_TURN, false, style = stroke)
-        }
-        Icon(
-            AetherIcons.vector(AetherIcon.Close),
-            contentDescription = stringResource(R.string.media_transfer_cancel),
-            tint = accent,
-            modifier = Modifier.size(16.dp),
-        )
+    Box(modifier.size(58.dp), contentAlignment = Alignment.Center) {
+        OverlayPebble(AetherIcon.Close, stringResource(R.string.media_transfer_cancel), size = 46.dp, onClick = onCancel)
+        AetherRing(progress, Modifier.fillMaxSize(), color = Color.White)
     }
 }
 
@@ -197,7 +171,7 @@ fun AlbumLightbox(
     onPlayVideo: (Int) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
-) {
+) = DarkStudio {
     val pager = rememberPagerState(initialPage = initialIndex.coerceIn(0, items.lastIndex)) { items.size }
     var zoomed by remember { mutableStateOf(false) }
     Box(modifier.fillMaxSize().background(Color.Black)) {
@@ -209,23 +183,16 @@ fun AlbumLightbox(
                 onPlay = { onPlayVideo(page) },
             )
         }
-        Text(
+        OverlayNote(
             "${pager.currentPage + 1} / ${items.size}",
-            style = AetherTheme.typography.telemetry,
-            color = Color.White,
-            modifier = Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(16.dp),
+            Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(16.dp),
         )
-        Box(
-            Modifier
-                .align(Alignment.TopEnd)
-                .safeDrawingPadding()
-                .padding(8.dp)
-                .size(44.dp)
-                .clickable(role = Role.Button, onClick = onDismiss),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(AetherIcons.vector(AetherIcon.Close), contentDescription = stringResource(R.string.media_album_close), tint = Color.White)
-        }
+        OverlayPebble(
+            AetherIcon.Close,
+            stringResource(R.string.media_album_close),
+            Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(12.dp),
+            onClick = onDismiss,
+        )
     }
 }
 
@@ -282,13 +249,7 @@ private fun ZoomablePage(item: AlbumItem, thumbnails: ThumbnailLoader, onZoomCha
             item.localUri?.let { MediaThumbnail(it, item.isVideo, thumbnails, Modifier.fillMaxSize(), maxEdge = FULL_EDGE) }
         }
         if (item.isVideo) {
-            Box(
-                Modifier.size(64.dp).background(Color.Black.copy(alpha = CHIP_ALPHA), CircleShape)
-                    .clickable(role = Role.Button, onClick = onPlay),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(AetherIcons.vector(AetherIcon.Play), contentDescription = stringResource(R.string.media_pip_play), tint = Color.White)
-            }
+            OverlayPebble(AetherIcon.Play, stringResource(R.string.media_pip_play), size = 76.dp, onClick = onPlay)
         }
     }
 }
@@ -299,12 +260,7 @@ private fun cellShape(corners: Int, radius: Dp): RoundedCornerShape {
     return RoundedCornerShape(r(AlbumCell.TOP_START), r(AlbumCell.TOP_END), r(AlbumCell.BOTTOM_END), r(AlbumCell.BOTTOM_START))
 }
 
-private val InnerCorner = 4.dp
+private val InnerCorner = 7.dp
 
 private const val TILE_EDGE = 512
 private const val FULL_EDGE = 2048
-private const val CHIP_ALPHA = 0.5f
-private const val TRACK_ALPHA = 0.3f
-private const val FULL_TURN = 360f
-private const val START_ANGLE = -90f
-private const val MIN_SWEEP = 0.02f

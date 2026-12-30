@@ -2,19 +2,17 @@ package com.aether.feature.settings.storage
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -22,18 +20,25 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.aether.core.designsystem.avatar.AetherAvatar
+import com.aether.core.designsystem.avatar.AvatarUiModel
+import com.aether.core.designsystem.controls.AetherDialog
+import com.aether.core.designsystem.controls.AetherRow
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
+import com.aether.core.designsystem.matter.SculptedText
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.media.autodownload.AutoDownloadCategory
 import com.aether.core.media.autodownload.AutoDownloadMatrix
 import com.aether.core.media.autodownload.AutoDownloadNetwork
 import com.aether.feature.settings.R
-import com.aether.feature.settings.ui.SettingsNavigationRow
+import com.aether.feature.settings.ui.SettingsMargin
+import com.aether.feature.settings.ui.SettingsNote
+import com.aether.feature.settings.ui.SettingsNotice
 import com.aether.feature.settings.ui.SettingsPrimaryButton
 import com.aether.feature.settings.ui.SettingsRadioRow
 import com.aether.feature.settings.ui.SettingsScreenScaffold
@@ -89,7 +94,7 @@ fun StorageDashboardScreen(state: StorageUiState, onBack: () -> Unit, actions: S
             }
         },
     ) {
-        item { UsageSection(state) }
+        item { UsageSection(state) { chatId -> confirming = CONFIRM_CHAT_PREFIX + chatId } }
         item {
             CleanupSection(
                 state = state,
@@ -119,43 +124,36 @@ internal fun formatBytes(bytes: Long): String {
     }
 }
 
+/** How much there is, in large figures, over the raft of chats it is made of. */
 @Composable
-private fun UsageSection(state: StorageUiState) {
-    SettingsSection(title = stringResource(R.string.settings_storage_usage)) {
-        val total = formatBytes(state.totalMediaBytes)
-        Row(
-            Modifier.fillMaxWidth().padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            StorageDonut(
+private fun UsageSection(state: StorageUiState, onPick: (String) -> Unit) {
+    val total = formatBytes(state.totalMediaBytes)
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = SettingsMargin, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        SculptedText(total, size = 44.sp)
+        Text(
+            pluralStringResource(R.plurals.settings_storage_files, state.totalFiles, state.totalFiles),
+            style = AetherTheme.typography.body,
+            color = AetherTheme.colors.inkSecondary,
+        )
+        val names = remember(state.chats) { state.chats.associate { it.chatId to it.title } }
+        val others = stringResource(R.string.settings_storage_other_chats)
+        val hidden = stringResource(R.string.settings_storage_hidden_chat)
+        if (state.slices.isNotEmpty()) {
+            StorageRaft(
                 slices = state.slices,
+                names = { slice -> if (slice.chatId == null) others else names[slice.chatId] ?: hidden },
                 description = stringResource(R.string.settings_storage_chart_description, total),
-                modifier = Modifier.testTag(StorageTestTags.DONUT),
+                onPick = { if (state.running == null) onPick(it) },
+                modifier = Modifier.padding(vertical = 18.dp).testTag(StorageTestTags.RAFT),
             )
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(total, style = AetherTheme.typography.display, color = AetherTheme.colors.ink)
-                Text(
-                    pluralStringResource(R.plurals.settings_storage_files, state.totalFiles, state.totalFiles),
-                    style = AetherTheme.typography.bodySmall,
-                    color = AetherTheme.colors.inkSecondary,
-                )
-                val colors = sliceColors()
-                val names = state.chats.associate { it.chatId to it.title }
-                state.slices.forEachIndexed { index, slice ->
-                    val label = when {
-                        slice.chatId == null -> stringResource(R.string.settings_storage_other_chats)
-                        else -> names[slice.chatId] ?: stringResource(R.string.settings_storage_hidden_chat)
-                    }
-                    LegendRow(colors.forSlice(index, slice), label, formatBytes(slice.bytes))
-                }
-            }
         }
         Text(
             stringResource(R.string.settings_storage_cache_size, formatBytes(state.cacheBytes)),
             style = AetherTheme.typography.bodySmall,
             color = AetherTheme.colors.inkSecondary,
-            modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp),
         )
     }
 }
@@ -166,7 +164,10 @@ private fun CleanupSection(state: StorageUiState, onCleanLarge: () -> Unit, onCl
         title = stringResource(R.string.settings_storage_cleanup),
         footer = stringResource(R.string.settings_storage_cleanup_footer),
     ) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = SettingsMargin, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
             val busy = state.running != null
             SettingsPrimaryButton(
                 text = stringResource(
@@ -192,30 +193,18 @@ private fun CleanupSection(state: StorageUiState, onCleanLarge: () -> Unit, onCl
                 enabled = !busy,
                 modifier = Modifier.fillMaxWidth().testTag(StorageTestTags.CLEAR_CACHE),
             )
-            state.lastResult?.let { result -> CleanupResultLine(result, onDismissResult) }
+        }
+        state.lastResult?.let { result ->
+            SettingsNotice(cleanupText(result), onDismissResult, textTag = StorageTestTags.RESULT, failed = !result.succeeded)
         }
     }
 }
 
 @Composable
-private fun CleanupResultLine(result: CleanupResult, onDismiss: () -> Unit) {
-    val text = if (result.succeeded) {
-        pluralStringResource(R.plurals.settings_storage_freed, result.files, formatBytes(result.freedBytes), result.files)
-    } else {
-        stringResource(R.string.settings_storage_failed)
-    }
-    Row(
-        Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text,
-            style = AetherTheme.typography.bodySmall,
-            color = if (result.succeeded) AetherTheme.colors.online else AetherTheme.colors.error,
-            modifier = Modifier.weight(1f).testTag(StorageTestTags.RESULT),
-        )
-        SettingsSecondaryButton(text = stringResource(R.string.settings_action_dismiss), onClick = onDismiss)
-    }
+private fun cleanupText(result: CleanupResult): String = if (result.succeeded) {
+    pluralStringResource(R.plurals.settings_storage_freed, result.files, formatBytes(result.freedBytes), result.files)
+} else {
+    stringResource(R.string.settings_storage_failed)
 }
 
 @Composable
@@ -282,25 +271,25 @@ private fun SavingsSection(state: StorageUiState, onPeriod: (SavingsPeriod) -> U
 private fun ChatsSection(state: StorageUiState, onClear: (String) -> Unit) {
     SettingsSection(title = stringResource(R.string.settings_storage_by_chat)) {
         if (state.chats.isEmpty()) {
-            Text(
-                stringResource(R.string.settings_storage_empty),
-                style = AetherTheme.typography.body,
-                color = AetherTheme.colors.inkSecondary,
-                modifier = Modifier.padding(16.dp),
-            )
+            SettingsNote(stringResource(R.string.settings_storage_empty))
         }
         state.chats.forEach { chat ->
-            SettingsNavigationRow(
-                title = chat.title ?: stringResource(R.string.settings_storage_hidden_chat),
-                summary = stringResource(
+            val name = chat.title ?: stringResource(R.string.settings_storage_hidden_chat)
+            AetherRow(
+                title = name,
+                subtitle = stringResource(
                     R.string.settings_storage_chat_summary,
                     formatBytes(chat.bytes),
                     pluralStringResource(R.plurals.settings_storage_files, chat.files, chat.files),
                 ),
-                icon = Icons.Filled.Delete,
-                showChevron = false,
                 enabled = state.running == null,
                 onClick = { onClear(chat.chatId) },
+                leading = {
+                    AetherAvatar(AvatarUiModel(id = chat.chatId, displayName = name), size = 46.dp, contentDescription = null)
+                },
+                trailing = {
+                    Icon(AetherIcon.Delete.image, null, Modifier.size(20.dp), tint = AetherTheme.colors.inkSecondary)
+                },
                 modifier = Modifier.testTag(StorageTestTags.chat(chat.chatId)),
             )
         }
@@ -331,10 +320,8 @@ private fun StorageConfirmDialog(key: String, state: StorageUiState, actions: St
             actions.onClearMediaCache,
         )
     }
-    AlertDialog(
+    AetherDialog(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(28.dp),
-        containerColor = AetherTheme.colors.surfaceElevated,
         title = { Text(title, style = AetherTheme.typography.title, color = AetherTheme.colors.ink) },
         text = { Text(body, style = AetherTheme.typography.body, color = AetherTheme.colors.inkSecondary) },
         confirmButton = {
@@ -366,7 +353,7 @@ private fun SavingsCodec.labelRes() = when (this) {
 private const val PERCENT = 100
 
 object StorageTestTags {
-    const val DONUT = "storage-donut"
+    const val RAFT = "storage-raft"
     const val CLEAN_LARGE = "storage-clean-large"
     const val CLEAR_CACHE = "storage-clear-cache"
     const val CONFIRM = "storage-confirm"

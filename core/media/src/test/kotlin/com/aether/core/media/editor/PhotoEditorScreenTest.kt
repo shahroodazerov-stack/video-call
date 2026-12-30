@@ -7,7 +7,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -76,12 +76,12 @@ class PhotoEditorScreenTest {
             swipe(Offset(centerX - 60f, centerY - 20f), Offset(centerX + 60f, centerY + 20f), durationMillis = 200)
         }
         rule.mainClock.advanceTimeBy(100)
-        rule.onAllNodesWithText("تأیید")[0].performClick()
+        rule.onNodeWithContentDescription("تأیید").performClick()
         val doc = checkNotNull(done)
         assertTrue(doc.layers.single() is EditorLayer.Stroke)
         assertEquals(BrushKind.PEN, (doc.layers.single() as EditorLayer.Stroke).kind)
 
-        rule.onNodeWithText("لغو").performClick()
+        rule.onNodeWithContentDescription("لغو").performClick()
         assertEquals(1, cancelled)
     }
 
@@ -91,18 +91,18 @@ class PhotoEditorScreenTest {
         rule.onNodeWithText("شکلک").performScrollTo().performClick()
         rule.onNodeWithText(PhotoEditorState.STAMPS.first()).performScrollTo().performClick()
         rule.mainClock.advanceTimeBy(100)
-        rule.onNodeWithText("واگرد").performClick()
-        rule.onAllNodesWithText("تأیید")[0].performClick()
+        rule.onNodeWithContentDescription("واگرد").performClick()
+        rule.onNodeWithContentDescription("تأیید").performClick()
         assertTrue(checkNotNull(done).layers.isEmpty())
 
-        rule.onNodeWithText("ازنو").performClick()
-        rule.onAllNodesWithText("تأیید")[0].performClick()
+        rule.onNodeWithContentDescription("ازنو").performClick()
+        rule.onNodeWithContentDescription("تأیید").performClick()
         assertTrue(checkNotNull(done).layers.single() is EditorLayer.Stamp)
 
         // Dragging the stamp moves it instead of drawing.
         rule.onRoot().performTouchInput { swipe(center, Offset(centerX + 40f, centerY), durationMillis = 200) }
         rule.mainClock.advanceTimeBy(100)
-        rule.onAllNodesWithText("تأیید")[0].performClick()
+        rule.onNodeWithContentDescription("تأیید").performClick()
         assertTrue(checkNotNull(done).layers.single() is EditorLayer.Stamp)
     }
 
@@ -116,7 +116,7 @@ class PhotoEditorScreenTest {
         rule.onNodeWithText("اصلی").assertExists()
         rule.onRoot().performTouchInput { swipe(center, Offset(centerX + 30f, centerY + 30f), durationMillis = 200) }
         rule.mainClock.advanceTimeBy(100)
-        rule.onAllNodesWithText("تأیید")[0].performClick()
+        rule.onNodeWithContentDescription("تأیید").performClick()
         val doc = checkNotNull(done)
         assertEquals(1, doc.rotationQuarterTurns)
         assertEquals(AspectPreset.FREE, doc.aspect)
@@ -134,9 +134,9 @@ class PhotoEditorScreenTest {
         rule.onNodeWithText("متن").performScrollTo().performClick()
         rule.onNodeWithText("چیزی بنویسید").assertIsDisplayed()
         rule.onNode(hasSetTextAction()).performTextInput("hello")
-        rule.onAllNodesWithText("تأیید")[1].performClick()
+        rule.onNodeWithText("تأیید").performClick()
         rule.mainClock.advanceTimeBy(100)
-        rule.onAllNodesWithText("تأیید")[0].performClick()
+        rule.onNodeWithContentDescription("تأیید").performClick()
         val layers = checkNotNull(done).layers
         assertEquals("hello", (layers.last() as EditorLayer.Text).text)
         assertEquals(BrushKind.BLUR, (layers.first() as EditorLayer.Stroke).kind)

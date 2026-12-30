@@ -6,12 +6,12 @@ import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.ColorFilter
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
-import androidx.glance.GlanceTheme
 import androidx.glance.Image
 import androidx.glance.ImageProvider
 import androidx.glance.LocalContext
@@ -25,6 +25,7 @@ import androidx.glance.appwidget.lazy.LazyColumn
 import androidx.glance.appwidget.lazy.items
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
+import androidx.glance.color.ColorProvider
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
@@ -44,10 +45,14 @@ import androidx.glance.text.TextStyle
 import com.aether.app.MainActivity
 import com.aether.app.R
 import com.aether.core.common.navigation.AetherLinks
+import com.aether.core.designsystem.matter.MatterPictures
+import com.aether.core.designsystem.theme.AetherColorSchemes
+import com.aether.core.designsystem.theme.AetherPalette
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
+import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.Flow
 
 /** Widgets are created by the launcher, not by Hilt; they reach the graph through this entry point. */
@@ -73,7 +78,7 @@ internal object WidgetIntents {
 }
 
 /**
- * Phase 178 — "Chats" glass widget: pinned chats first, then the most recent, each with its unread badge; tapping a
+ * Phase 178 — "Chats" widget: pinned chats first, then the most recent, each with its unread badge; tapping a
  * row opens that conversation. Shows names and counts only, never message text, and only the unread total when
  * Notification Studio hides all content.
  */
@@ -82,7 +87,7 @@ class ChatsWidget : GlanceAppWidget() {
         val states = widgetData(context)
         provideContent {
             val state by states.collectAsState(initial = null)
-            GlanceTheme { ChatsWidgetContent(state) }
+            ChatsWidgetContent(state)
         }
     }
 }
@@ -93,7 +98,7 @@ class QuickVoiceNoteWidget : GlanceAppWidget() {
         val states = widgetData(context)
         provideContent {
             val state by states.collectAsState(initial = null)
-            GlanceTheme { QuickVoiceNoteContent(state) }
+            QuickVoiceNoteContent(state)
         }
     }
 }
@@ -106,14 +111,27 @@ class QuickVoiceNoteWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = QuickVoiceNoteWidget()
 }
 
-private val ROW_HEIGHT = 48.dp
+private val ROW_HEIGHT = 52.dp
+
+/** The colours of the app by day and by night; a widget follows the phone, since it cannot ask the app. */
+private object WidgetInk {
+    private val day = AetherColorSchemes.forPalette(AetherPalette.Day)
+    private val night = AetherColorSchemes.forPalette(AetherPalette.Night)
+    val canvas = ColorProvider(day.canvas, night.canvas)
+    val ink = ColorProvider(day.ink, night.ink)
+    val inkSecondary = ColorProvider(day.inkSecondary, night.inkSecondary)
+    val badge = ColorProvider(day.outgoingBubble, night.outgoingBubble)
+    val onBadge = ColorProvider(day.onOutgoingBubble, night.onOutgoingBubble)
+    val muted = ColorProvider(day.control, night.control)
+    val onMuted = ColorProvider(day.onControl, night.onControl)
+}
 
 @Composable
-private fun Glass(onClick: Action, content: @Composable () -> Unit) {
+private fun Ground(onClick: Action, content: @Composable () -> Unit) {
     Box(
         GlanceModifier.fillMaxSize()
-            .cornerRadius(24.dp)
-            .background(GlanceTheme.colors.widgetBackground)
+            .cornerRadius(28.dp)
+            .background(WidgetInk.canvas)
             .padding(12.dp)
             .clickable(onClick),
     ) { content() }
@@ -122,7 +140,7 @@ private fun Glass(onClick: Action, content: @Composable () -> Unit) {
 @Composable
 private fun ChatsWidgetContent(state: ChatsWidgetState?) {
     val context = LocalContext.current
-    Glass(onClick = actionStartActivity(WidgetIntents.openApp(context))) {
+    Ground(onClick = actionStartActivity(WidgetIntents.openApp(context))) {
         Column(GlanceModifier.fillMaxSize()) {
             val ready = state as? ChatsWidgetState.Ready
             Header(
@@ -153,12 +171,12 @@ private fun Header(title: String, unread: Int) {
             ImageProvider(R.drawable.ic_notification),
             contentDescription = null,
             modifier = GlanceModifier.size(20.dp),
-            colorFilter = ColorFilter.tint(GlanceTheme.colors.primary),
+            colorFilter = ColorFilter.tint(WidgetInk.ink),
         )
         Spacer(GlanceModifier.width(8.dp))
         Text(
             title,
-            style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Bold),
+            style = TextStyle(color = WidgetInk.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold),
             modifier = GlanceModifier.defaultWeight(),
         )
         if (unread > 0) {
@@ -181,13 +199,13 @@ private fun ChatRow(chat: WidgetChat) {
             .semantics { contentDescription = description },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Initial(chat.title)
+        PersonBubble(chat)
         Spacer(GlanceModifier.width(10.dp))
         Text(
             chat.title,
             maxLines = 1,
             style = TextStyle(
-                color = GlanceTheme.colors.onSurface,
+                color = WidgetInk.ink,
                 fontSize = 14.sp,
                 fontWeight = if (chat.unread > 0) FontWeight.Bold else FontWeight.Normal,
             ),
@@ -198,7 +216,7 @@ private fun ChatRow(chat: WidgetChat) {
                 ImageProvider(R.drawable.ic_widget_pin),
                 contentDescription = context.getString(R.string.widget_pinned),
                 modifier = GlanceModifier.size(16.dp),
-                colorFilter = ColorFilter.tint(GlanceTheme.colors.onSurfaceVariant),
+                colorFilter = ColorFilter.tint(WidgetInk.inkSecondary),
             )
             Spacer(GlanceModifier.width(6.dp))
         }
@@ -206,36 +224,38 @@ private fun ChatRow(chat: WidgetChat) {
     }
 }
 
+/** The same bubble the person has inside the app. */
 @Composable
-private fun Initial(title: String) {
-    Box(
-        GlanceModifier.size(32.dp).cornerRadius(16.dp).background(GlanceTheme.colors.primaryContainer),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            title.removePrefix("@").take(1).uppercase(),
-            style = TextStyle(color = GlanceTheme.colors.onPrimaryContainer, fontSize = 14.sp, fontWeight = FontWeight.Medium),
-        )
+private fun PersonBubble(chat: WidgetChat) {
+    val context = LocalContext.current
+    val picture = remember(chat.chatId, chat.title) {
+        MatterPictures.person(context, id = chat.chatId, name = chat.title.removePrefix("@"), side = context.px(PERSON))
     }
+    Image(ImageProvider(picture), contentDescription = null, modifier = GlanceModifier.size(PERSON.dp))
 }
+
+private fun Context.px(dp: Int): Int = (dp * resources.displayMetrics.density).roundToInt()
 
 @Composable
 private fun Badge(count: Int, description: String?, muted: Boolean = false) {
     val label = if (count > MAX_BADGE) "$MAX_BADGE+" else count.toString()
     Box(
         GlanceModifier.height(22.dp).cornerRadius(11.dp)
-            .background(if (muted) GlanceTheme.colors.outline else GlanceTheme.colors.primary)
+            .background(if (muted) WidgetInk.muted else WidgetInk.badge)
             .padding(horizontal = 7.dp)
             .let { if (description != null) it.semantics { contentDescription = description } else it },
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, style = TextStyle(color = GlanceTheme.colors.onPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold))
+        Text(
+            label,
+            style = TextStyle(color = if (muted) WidgetInk.onMuted else WidgetInk.onBadge, fontSize = 12.sp, fontWeight = FontWeight.Bold),
+        )
     }
 }
 
 @Composable
 private fun Message(text: String) {
-    Text(text, style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 14.sp))
+    Text(text, style = TextStyle(color = WidgetInk.inkSecondary, fontSize = 14.sp))
 }
 
 @Composable
@@ -248,10 +268,11 @@ private fun QuickVoiceNoteContent(state: ChatsWidgetState?) {
     } else {
         actionStartActivity(WidgetIntents.openApp(context))
     }
-    Glass(onClick = tap) {
+    Ground(onClick = tap) {
         Column(GlanceModifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+            val bubble = remember { MatterPictures.bubble(side = context.px(MIC_BUBBLE), seed = MIC_SEED) }
             Box(
-                GlanceModifier.size(56.dp).cornerRadius(28.dp).background(GlanceTheme.colors.primary)
+                GlanceModifier.size(MIC_BUBBLE.dp).background(ImageProvider(bubble))
                     .clickable(tap)
                     .semantics { contentDescription = context.getString(R.string.widget_voice_note_action) },
                 contentAlignment = Alignment.Center,
@@ -260,14 +281,14 @@ private fun QuickVoiceNoteContent(state: ChatsWidgetState?) {
                     ImageProvider(R.drawable.ic_widget_mic),
                     contentDescription = null,
                     modifier = GlanceModifier.size(28.dp),
-                    colorFilter = ColorFilter.tint(GlanceTheme.colors.onPrimary),
+                    colorFilter = ColorFilter.tint(WidgetInk.ink),
                 )
             }
             Spacer(GlanceModifier.height(6.dp))
             Text(
                 context.getString(if (signedIn) R.string.widget_voice_note_title else R.string.widget_signed_out),
                 maxLines = 2,
-                style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 13.sp, fontWeight = FontWeight.Medium),
+                style = TextStyle(color = WidgetInk.ink, fontSize = 13.sp, fontWeight = FontWeight.Medium),
             )
             if (ready != null && !ready.hideNames) {
                 Spacer(GlanceModifier.height(6.dp))
@@ -278,9 +299,9 @@ private fun QuickVoiceNoteContent(state: ChatsWidgetState?) {
                             .semantics { contentDescription = context.getString(R.string.widget_voice_note_to, chat.title) },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Initial(chat.title)
+                        PersonBubble(chat)
                         Spacer(GlanceModifier.width(8.dp))
-                        Text(chat.title, maxLines = 1, style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 13.sp))
+                        Text(chat.title, maxLines = 1, style = TextStyle(color = WidgetInk.ink, fontSize = 13.sp))
                     }
                 }
             }
@@ -288,5 +309,9 @@ private fun QuickVoiceNoteContent(state: ChatsWidgetState?) {
     }
 }
 
+/** Diameters, in dp. */
+private const val PERSON = 40
+private const val MIC_BUBBLE = 76
+private const val MIC_SEED = 2.8f
 private const val MAX_BADGE = 99
 private const val VOICE_SHORTCUTS = 3

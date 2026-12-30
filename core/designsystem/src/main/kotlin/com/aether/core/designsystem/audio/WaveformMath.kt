@@ -1,5 +1,6 @@
 package com.aether.core.designsystem.audio
 
+import kotlin.math.exp
 import kotlin.math.max
 
 /** Voice-note playback speeds, cycled by the speed pill. */
@@ -58,4 +59,12 @@ object WaveformMath {
         }
         return out
     }
+
+    /** Swell of a bar [distance] reaches away from a finger: 1 under it, slightly negative beside it, 0 far off. */
+    fun swellAt(distance: Float): Float {
+        val square = distance * distance
+        return (1f - square * TROUGH) * exp(-square)
+    }
+
+    private const val TROUGH = 0.7f
 }

@@ -1,7 +1,10 @@
 package com.aether.feature.groups.share
 
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -57,7 +60,6 @@ class ShareScreensTest {
 
     @Test
     fun theEventFormHidesTheTimeForAllDayEvents() {
-        var times = 0
         rule.setContent {
             GroupsUnderTest {
                 CreateEventScreen(
@@ -65,16 +67,14 @@ class ShareScreensTest {
                     actions,
                     {},
                     SnackbarHostState(),
-                    onPickDate = {},
-                    onPickTime = { times++ },
                 )
             }
         }
-        rule.onNodeWithTag(ShareTags.EVENT_TIME).assertDoesNotExist()
+        rule.onNodeWithText("تمام روز").assertIsSelected()
+        rule.onAllNodesWithContentDescription("دقیقه").assertCountEquals(0)
         rule.onNodeWithTag(ShareTags.length(EventLength.HOURS_2)).performClick()
         rule.onNodeWithTag(ShareTags.EVENT_SEND).performScrollTo().performClick()
         assertEquals(listOf("length:HOURS_2", "send"), actions.calls)
-        assertEquals(0, times)
     }
 
     @Test

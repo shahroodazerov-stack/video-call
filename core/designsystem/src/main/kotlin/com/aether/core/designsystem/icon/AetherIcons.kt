@@ -22,6 +22,8 @@ enum class AetherIconSize(val size: Dp, val strokeWidth: Float) {
  */
 object AetherIcons {
     const val VIEWPORT = 24f
+    /** Icons that point along the reading direction and turn around in right-to-left layouts. */
+    private val DIRECTIONAL = setOf(AetherIcon.Back, AetherIcon.Next, AetherIcon.Send, AetherIcon.Exit, AetherIcon.List)
     private val cache = ConcurrentHashMap<Pair<AetherIcon, AetherIconSize>, ImageVector>()
 
     fun vector(icon: AetherIcon, size: AetherIconSize = AetherIconSize.Regular): ImageVector =
@@ -34,6 +36,7 @@ object AetherIcons {
             defaultHeight = size.size,
             viewportWidth = VIEWPORT,
             viewportHeight = VIEWPORT,
+            autoMirror = icon in DIRECTIONAL,
         )
         icon.paths.forEach { data ->
             builder.addPath(
@@ -75,3 +78,6 @@ object AetherIcons {
     val Adjust get() = vector(AetherIcon.Adjust)
     val Undo get() = vector(AetherIcon.Undo)
 }
+
+/** The drawable of this icon at its regular optical size. */
+val AetherIcon.image: ImageVector get() = AetherIcons.vector(this)

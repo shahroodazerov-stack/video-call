@@ -50,12 +50,13 @@ class AetherTypographyTest {
     }
 
     @Test
-    fun `numeric roles use tabular numerals and prose roles do not`() {
+    fun `numbers that count use tabular numerals and resting text does not`() {
         val typography = AetherTypography.forFontScale()
-        listOf(typography.timestamp, typography.callTimer, typography.safetyNumber, typography.telemetry).forEach {
+        listOf(typography.callTimer, typography.safetyNumber, typography.telemetry).forEach {
             assertEquals(TabularNumerals, it.fontFeatureSettings)
         }
         assertNull(typography.body.fontFeatureSettings)
+        assertNull(typography.timestamp.fontFeatureSettings)
     }
 
     @Test

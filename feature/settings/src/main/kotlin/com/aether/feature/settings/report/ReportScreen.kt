@@ -19,9 +19,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.aether.core.designsystem.controls.AetherTray
+import com.aether.core.designsystem.matter.MatterShape
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.network.report.ReportReason
 import com.aether.feature.settings.R
+import com.aether.feature.settings.ui.SettingsMargin
 import com.aether.feature.settings.ui.SettingsPrimaryButton
 import com.aether.feature.settings.ui.SettingsRadioRow
 import com.aether.feature.settings.ui.SettingsScreenScaffold
@@ -68,7 +71,7 @@ fun ReportScreen(state: ReportUiState, actions: ReportActions, onBack: () -> Uni
                 SettingsPrimaryButton(
                     stringResource(R.string.report_done),
                     onBack,
-                    Modifier.fillMaxWidth().testTag(ReportTestTags.DONE),
+                    Modifier.fillMaxWidth().padding(horizontal = SettingsMargin).testTag(ReportTestTags.DONE),
                 )
             }
             return@SettingsScreenScaffold
@@ -91,7 +94,7 @@ fun ReportScreen(state: ReportUiState, actions: ReportActions, onBack: () -> Uni
                 onValueChange = actions.onNote,
                 label = stringResource(R.string.report_note),
                 singleLine = false,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = SettingsMargin),
                 fieldTag = ReportTestTags.NOTE,
             )
         }
@@ -115,7 +118,7 @@ fun ReportScreen(state: ReportUiState, actions: ReportActions, onBack: () -> Uni
                     stringResource(error.message()),
                     style = AetherTheme.typography.body,
                     color = AetherTheme.colors.error,
-                    modifier = Modifier.padding(horizontal = 8.dp).testTag(ReportTestTags.ERROR)
+                    modifier = Modifier.padding(horizontal = SettingsMargin).testTag(ReportTestTags.ERROR)
                         .semantics { liveRegion = LiveRegionMode.Polite },
                 )
             }
@@ -125,7 +128,7 @@ fun ReportScreen(state: ReportUiState, actions: ReportActions, onBack: () -> Uni
                 text = stringResource(if (state.sending) R.string.report_sending else R.string.report_send),
                 onClick = actions.onSend,
                 enabled = state.canSend,
-                modifier = Modifier.fillMaxWidth().testTag(ReportTestTags.SEND),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = SettingsMargin).testTag(ReportTestTags.SEND),
             )
         }
     }
@@ -143,14 +146,20 @@ private fun MessagesSection(state: ReportUiState, actions: ReportActions) {
         )
         if (state.includeMessages) {
             state.messages.forEach { message ->
-                Text(
-                    message.text ?: stringResource(R.string.report_message_media),
-                    style = AetherTheme.typography.bodySmall,
-                    color = if (message.text == null) AetherTheme.colors.inkSecondary else AetherTheme.colors.ink,
-                    maxLines = MESSAGE_LINES,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                )
+                AetherTray(
+                    shape = MatterShape.Field,
+                    matter = AetherTheme.matter.theirs,
+                    modifier = Modifier.padding(horizontal = SettingsMargin, vertical = 4.dp),
+                ) {
+                    Text(
+                        message.text ?: stringResource(R.string.report_message_media),
+                        style = AetherTheme.typography.body,
+                        color = AetherTheme.colors.onIncomingBubble,
+                        maxLines = MESSAGE_LINES,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    )
+                }
             }
         }
     }
@@ -158,7 +167,12 @@ private fun MessagesSection(state: ReportUiState, actions: ReportActions) {
 
 @Composable
 private fun Note(text: String, modifier: Modifier = Modifier) {
-    Text(text, style = AetherTheme.typography.body, color = AetherTheme.colors.ink, modifier = modifier.padding(horizontal = 8.dp))
+    Text(
+        text,
+        style = AetherTheme.typography.body,
+        color = AetherTheme.colors.ink,
+        modifier = modifier.padding(horizontal = SettingsMargin),
+    )
 }
 
 @StringRes

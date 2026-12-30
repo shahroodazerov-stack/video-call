@@ -50,7 +50,7 @@ class SystemNoticeRowTest {
             notice(8, outgoing = true).copy(senderName = "Bob", securityNotice = SecurityNoticeUi(SecurityNoticeKind.VERIFIED)),
         )
         rule.setContent {
-            AetherTheme(palette = AetherPalette.ObsidianVelvet) {
+            AetherTheme(palette = AetherPalette.Night) {
                 val formatters = ChatFormatters(LocalContext.current.resources, Locale.US, ZoneId.of("UTC"))
                 Column { rows.forEach { SystemNoticeRow(it, formatters) } }
             }

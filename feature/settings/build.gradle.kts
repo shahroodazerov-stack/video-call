@@ -17,7 +17,6 @@ dependencies {
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.biometric)
     implementation(libs.androidx.activity.compose)
-    implementation(libs.androidx.compose.material.iconsCore)
     implementation(libs.androidx.credentials)
     implementation(libs.androidx.credentials.playServices)
     implementation(libs.androidx.work.runtime)

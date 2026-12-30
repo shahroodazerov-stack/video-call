@@ -7,13 +7,11 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -28,7 +26,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.aether.core.common.log.SafeLogger
-import com.aether.core.designsystem.controls.AetherCeramicCard
+import com.aether.core.designsystem.controls.AetherDialog
+import com.aether.core.designsystem.controls.AetherTextButton
+import com.aether.core.designsystem.controls.AetherTray
+import com.aether.core.designsystem.controls.TextButtonRole
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.calls.R
 
@@ -70,17 +71,15 @@ fun FullScreenCallsCard(modifier: Modifier = Modifier) {
     if (rememberFullScreenCallsAllowed()) return
     val context = LocalContext.current
     val colors = AetherTheme.colors
-    AetherCeramicCard(
-        modifier = modifier.fillMaxWidth().testTag(FULL_SCREEN_CARD_TAG),
-        shape = RoundedCornerShape(22.dp),
-        elevated = true,
-    ) {
-        Column(Modifier.fillMaxWidth().padding(start = 14.dp, top = 8.dp, end = 14.dp, bottom = 2.dp)) {
+    AetherTray(modifier = modifier.fillMaxWidth().testTag(FULL_SCREEN_CARD_TAG)) {
+        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(stringResource(R.string.full_screen_title), style = AetherTheme.typography.bodyEmphasis, color = colors.ink)
             Text(stringResource(R.string.full_screen_body), style = AetherTheme.typography.bodySmall, color = colors.inkSecondary)
-            TextButton(onClick = { FullScreenCalls.openSettings(context) }) {
-                Text(stringResource(R.string.full_screen_allow), color = colors.accent)
-            }
+            AetherTextButton(
+                onClick = { FullScreenCalls.openSettings(context) },
+                role = TextButtonRole.Primary,
+                modifier = Modifier.padding(top = 6.dp),
+            ) { Text(stringResource(R.string.full_screen_allow)) }
         }
     }
 }
@@ -96,17 +95,17 @@ fun FullScreenCallsPrompt(ask: Boolean, onAsked: () -> Unit) {
         onAsked()
     }
     if (!open) return
-    AlertDialog(
+    AetherDialog(
         onDismissRequest = { open = false },
         title = { Text(stringResource(R.string.full_screen_title)) },
         text = { Text(stringResource(R.string.full_screen_body)) },
         confirmButton = {
-            TextButton(onClick = {
+            AetherTextButton(role = TextButtonRole.Primary, onClick = {
                 open = false
                 FullScreenCalls.openSettings(context)
             }) { Text(stringResource(R.string.full_screen_allow)) }
         },
-        dismissButton = { TextButton(onClick = { open = false }) { Text(stringResource(R.string.full_screen_later)) } },
+        dismissButton = { AetherTextButton(onClick = { open = false }) { Text(stringResource(R.string.full_screen_later)) } },
     )
 }
 

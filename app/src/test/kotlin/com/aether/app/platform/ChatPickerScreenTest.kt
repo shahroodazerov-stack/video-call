@@ -68,7 +68,7 @@ class ChatPickerScreenTest {
                 onBack = {},
             )
         }
-        compose.onNodeWithText("یادداشت صوتی برای…").assertExists()
+        compose.onNodeWithText("یادداشت صوتی برای").assertExists()
         compose.onNodeWithTag(ChatPickerTags.SEND).assertDoesNotExist()
         compose.onNodeWithTag(ChatPickerTags.row("c1")).performClick()
         assertEquals(listOf("c1"), picks)

@@ -64,6 +64,12 @@ class AetherSheetState(
     var target: SheetDetent by mutableStateOf(initial)
         private set
 
+    /** Height of the content as a fraction of the container. A sheet never opens further than it has something to show. */
+    internal var contentFraction: Float by mutableFloatStateOf(1f)
+
+    /** What is really visible: [currentFraction], but not more than the content. */
+    val shownFraction: Float get() = minOf(currentFraction, contentFraction)
+
     val isVisible: Boolean get() = currentFraction > 0f || target != SheetDetent.Hidden
     val maxFraction: Float get() = detents.maxOf { it.fraction }
     val minVisibleDetent: SheetDetent get() = detents.filter { it != SheetDetent.Hidden }.minBy { it.fraction }
@@ -77,9 +83,9 @@ class AetherSheetState(
 
     /** Moves the sheet by [deltaFraction] immediately (drag / nested scroll); returns the delta actually applied. */
     fun dispatchRawDelta(deltaFraction: Float): Float {
-        val before = currentFraction
-        currentFraction = (before + deltaFraction).coerceIn(0f, maxFraction)
-        return currentFraction - before
+        val shown = shownFraction
+        currentFraction = (shown + deltaFraction).coerceIn(0f, minOf(maxFraction, contentFraction.coerceAtLeast(shown)))
+        return currentFraction - shown
     }
 
     /** Cancels any running settle animation so a new gesture takes over without a fight. */

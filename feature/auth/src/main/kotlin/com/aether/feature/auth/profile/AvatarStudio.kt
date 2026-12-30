@@ -1,27 +1,28 @@
 package com.aether.feature.auth.profile
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.border
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -29,129 +30,113 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import com.aether.core.designsystem.controls.AetherCeramicCard
-import com.aether.core.designsystem.controls.AetherCrystalSlider
-import com.aether.core.designsystem.controls.AetherSecondaryCeramicButton
+import com.aether.core.designsystem.controls.AetherQuietButton
+import com.aether.core.designsystem.controls.AetherSlider
+import com.aether.core.designsystem.matter.soapBubble
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.auth.R
-import com.aether.feature.auth.phone.PrimaryButton
-import com.aether.feature.auth.ui.AuthAtelierBackground
-import com.aether.feature.auth.ui.AuthConvexAvatarBezel
+import com.aether.feature.auth.ui.PrimaryButton
+import com.aether.feature.auth.ui.Title
 import kotlin.math.roundToInt
 
 /**
- * The avatar studio: the photo fills a square viewport with a circular mask; drag to move, pinch or slide to zoom.
- * The small convex bezels beside the crystal zoom slider are a live preview of the exact pixels that will be saved,
- * at the sizes the avatar appears in profiles and chat lists.
+ * Placing a photo in a bubble: drag to move it, pinch or slide to zoom. What is inside the bubble is what gets saved;
+ * the two small ones show it at the sizes it will have in a profile and in the chat list.
  */
 @Composable
 internal fun AvatarStudio(studio: StudioState, busy: Boolean, actions: ProfileSetupActions, modifier: Modifier = Modifier) {
-    val colors = AetherTheme.colors
+    val canvas = AetherTheme.colors.canvas
     val onGesture by rememberUpdatedState(actions.onCropGesture)
-    Box(modifier.fillMaxSize().testTag(ProfileSetupTestTags.STUDIO)) {
-        AuthAtelierBackground(spotlightYFraction = 0.24f)
-        Column(
-            modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(
-                stringResource(R.string.studio_title),
-                style = AetherTheme.typography.headline,
-                color = colors.ink,
-                modifier = Modifier.semantics { heading() },
-            )
-            val viewportLabel = stringResource(R.string.studio_viewport)
-            Box(
-                modifier = Modifier
-                    .weight(1f, fill = false)
-                    .widthIn(max = 420.dp)
-                    .fillMaxWidth()
-                    .aspectRatio(1f)
-                    .clip(ViewportShape)
-                    .border(1.dp, colors.specularHighlight.copy(alpha = 0.36f), ViewportShape)
-                    .pointerInput(Unit) {
-                        detectTransformGestures { _, pan, zoom, _ ->
-                            onGesture(pan.x / size.width, pan.y / size.height, zoom)
-                        }
-                    }
-                    .semantics { contentDescription = viewportLabel }
-                    .testTag(ProfileSetupTestTags.STUDIO_VIEWPORT),
-            ) {
-                CropViewport(studio, colors.canvas.copy(alpha = SCRIM_ALPHA), colors.specularHighlight)
-            }
-            AetherCeramicCard(shape = ControlsCardShape, modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    val zoomLabel = stringResource(R.string.studio_zoom)
-                    AetherCrystalSlider(
-                        value = studio.crop.zoom,
-                        onValueChange = actions.onZoomChanged,
-                        valueRange = 1f..AvatarCrop.MAX_ZOOM,
-                        modifier = Modifier
-                            .weight(1f)
-                            .semantics { contentDescription = zoomLabel }
-                            .testTag(ProfileSetupTestTags.STUDIO_ZOOM),
-                    )
-                    val previewLabel = stringResource(R.string.studio_preview)
-                    Row(
-                        modifier = Modifier
-                            .semantics(mergeDescendants = true) { contentDescription = previewLabel }
-                            .testTag(ProfileSetupTestTags.STUDIO_PREVIEW),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        AuthConvexAvatarBezel(size = 58.dp) {
-                            CroppedPreview(studio.image, studio.rect, Modifier.fillMaxSize())
-                        }
-                        AuthConvexAvatarBezel(size = 36.dp) {
-                            CroppedPreview(studio.image, studio.rect, Modifier.fillMaxSize())
-                        }
-                    }
+    Column(
+        modifier
+            .fillMaxSize()
+            .background(canvas)
+            .testTag(ProfileSetupTestTags.STUDIO)
+            .safeDrawingPadding()
+            .padding(horizontal = 24.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Title(stringResource(R.string.studio_title))
+        val viewportLabel = stringResource(R.string.studio_viewport)
+        Box(
+            modifier = Modifier
+                .weight(4f, fill = false)
+                .widthIn(max = 420.dp)
+                .aspectRatio(1f)
+                .soapBubble(filled = true, flowing = true, seed = 1.6f)
+                .pointerInput(Unit) {
+                    detectTransformGestures { _, pan, zoom, _ -> onGesture(pan.x / size.width, pan.y / size.height, zoom) }
                 }
-            }
+                .semantics { contentDescription = viewportLabel }
+                .testTag(ProfileSetupTestTags.STUDIO_VIEWPORT),
+        ) {
+            CropViewport(studio, canvas)
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            val zoomLabel = stringResource(R.string.studio_zoom)
+            AetherSlider(
+                value = studio.crop.zoom,
+                onValueChange = actions.onZoomChanged,
+                valueRange = 1f..AvatarCrop.MAX_ZOOM,
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics { contentDescription = zoomLabel }
+                    .testTag(ProfileSetupTestTags.STUDIO_ZOOM),
+            )
+            val previewLabel = stringResource(R.string.studio_preview)
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier
+                    .semantics(mergeDescendants = true) { contentDescription = previewLabel }
+                    .testTag(ProfileSetupTestTags.STUDIO_PREVIEW),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                AetherSecondaryCeramicButton(
-                    text = stringResource(R.string.studio_cancel),
-                    onClick = actions.onStudioCancelled,
+                CroppedPreview(studio.image, studio.rect, Modifier.size(62.dp).soapBubble(filled = true))
+                CroppedPreview(studio.image, studio.rect, Modifier.size(38.dp).soapBubble(filled = true))
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AetherQuietButton(
+                text = stringResource(R.string.studio_cancel),
+                onClick = actions.onStudioCancelled,
+                enabled = !busy,
+                modifier = Modifier.testTag(ProfileSetupTestTags.STUDIO_CANCEL),
+            )
+            Box(Modifier.weight(1f)) {
+                PrimaryButton(
+                    text = stringResource(R.string.studio_use),
                     enabled = !busy,
-                    modifier = Modifier.testTag(ProfileSetupTestTags.STUDIO_CANCEL),
+                    tag = ProfileSetupTestTags.STUDIO_USE,
+                    onClick = actions.onCropConfirmed,
+                    loading = busy,
                 )
-                Box(Modifier.weight(1f)) {
-                    PrimaryButton(
-                        text = stringResource(R.string.studio_use),
-                        enabled = !busy,
-                        tag = ProfileSetupTestTags.STUDIO_USE,
-                        onClick = actions.onCropConfirmed,
-                        loading = busy,
-                    )
-                }
             }
         }
     }
 }
 
-/** The whole photo, cover-scaled and moved by the crop, under a scrim with a circular window and gold ring. */
+/** The whole photo, cover-scaled and moved by the crop. Outside the round window it fades into the page. */
 @Composable
-private fun CropViewport(studio: StudioState, scrim: Color, ring: Color) {
-    Canvas(Modifier.fillMaxSize()) {
+private fun CropViewport(studio: StudioState, page: Color) {
+    Canvas(Modifier.fillMaxSize().clipToBounds()) {
         val viewport = size.minDimension
         val crop = studio.crop
         val scale = AvatarCrop.baseScale(crop, viewport) * crop.zoom
@@ -165,13 +150,12 @@ private fun CropViewport(studio: StudioState, scrim: Color, ring: Color) {
             dstSize = IntSize(width.roundToInt(), height.roundToInt()),
             filterQuality = FilterQuality.High,
         )
-        val window = Path().apply {
+        val outside = Path().apply {
             fillType = PathFillType.EvenOdd
             addRect(Rect(Offset.Zero, size))
             addOval(Rect(Offset.Zero, size))
         }
-        drawPath(window, scrim)
-        drawCircle(ring, radius = viewport / 2f - RING_WIDTH_PX / 2f, style = Stroke(RING_WIDTH_PX))
+        drawPath(outside, page.copy(alpha = OUTSIDE_ALPHA))
     }
 }
 
@@ -192,7 +176,4 @@ internal fun CroppedPreview(image: ImageBitmap, rect: CropRect, modifier: Modifi
     }
 }
 
-private val ViewportShape = RoundedCornerShape(24.dp)
-private val ControlsCardShape = RoundedCornerShape(22.dp)
-private const val SCRIM_ALPHA = 0.64f
-private const val RING_WIDTH_PX = 3.5f
+private const val OUTSIDE_ALPHA = 0.86f

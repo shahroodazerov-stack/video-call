@@ -1,20 +1,17 @@
 package com.aether.feature.chat.scheduled
 
+import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Send
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -22,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -32,15 +30,22 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.aether.core.common.id.Ulid
+import com.aether.core.designsystem.bubble.AetherBubbleSurface
+import com.aether.core.designsystem.bubble.ClusterPosition
+import com.aether.core.designsystem.bubble.bubbleInk
+import com.aether.core.designsystem.bubble.maxWidthFraction
+import com.aether.core.designsystem.controls.AetherPebble
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
 import com.aether.core.designsystem.scaffold.AetherScaffold
+import com.aether.core.designsystem.sheet.AetherSheet
+import com.aether.core.designsystem.sheet.SheetTitle
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.sync.chat.MessageRepository
 import com.aether.feature.chat.R
-import com.aether.feature.chat.sheets.ChatSheet
 import com.aether.feature.chat.sheets.DateTimePicker
 import com.aether.feature.chat.sheets.SheetButton
 import com.aether.feature.chat.sheets.SheetField
-import com.aether.feature.chat.sheets.SheetTitle
 import com.aether.feature.chat.ui.ChatTopBar
 import com.aether.feature.chat.ui.EmptyNote
 import com.aether.feature.chat.ui.rememberChatFormatters
@@ -121,12 +126,11 @@ fun ScheduledScreen(
 ) {
     val formatters = rememberChatFormatters()
     var sheet by remember { mutableStateOf<ScheduledSheet?>(null) }
-    val colors = AetherTheme.colors
     AetherScaffold(
         modifier = Modifier.testTag("scheduled"),
         topBar = { ChatTopBar(stringResource(R.string.chat_scheduled_title), onBack) },
         overlay = {
-            ChatSheet(visible = sheet != null, onDismiss = { sheet = null }) {
+            AetherSheet(visible = sheet != null, onDismiss = { sheet = null }) {
                 when (val current = sheet) {
                     is ScheduledSheet.Reschedule -> {
                         SheetTitle(stringResource(R.string.chat_scheduled_reschedule))
@@ -153,43 +157,70 @@ fun ScheduledScreen(
             contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding()),
             modifier = Modifier.fillMaxSize(),
         ) {
-            if (items.isEmpty()) item(key = "empty") { EmptyNote(stringResource(R.string.chat_scheduled_empty)) }
+            if (items.isEmpty()) item(key = "empty") { EmptyNote(stringResource(R.string.chat_scheduled_empty), icon = AetherIcon.Clock) }
             items(items, key = { it.id }) { item ->
-                Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp).testTag("scheduled-${item.id}")) {
-                    Text(
-                        stringResource(R.string.chat_scheduled_for, formatters.dateTime(item.scheduledAtMillis)),
-                        style = AetherTheme.typography.caption,
-                        color = colors.accent,
-                    )
-                    Text(item.text, style = AetherTheme.typography.body, color = colors.ink)
-                    Row {
-                        IconButton(onClick = { onSendNow(item.id) }, modifier = Modifier.testTag("scheduled-send-${item.id}")) {
-                            Icon(
-                                Icons.AutoMirrored.Rounded.Send,
-                                contentDescription = stringResource(R.string.chat_scheduled_send_now),
-                                tint = colors.ink,
-                            )
-                        }
-                        IconButton(onClick = { sheet = ScheduledSheet.Reschedule(item.id) }) {
-                            Icon(
-                                Icons.Rounded.Schedule,
-                                contentDescription = stringResource(R.string.chat_scheduled_reschedule),
-                                tint = colors.ink,
-                            )
-                        }
-                        IconButton(onClick = { sheet = ScheduledSheet.Edit(item) }) {
-                            Icon(Icons.Rounded.Edit, contentDescription = stringResource(R.string.chat_scheduled_edit), tint = colors.ink)
-                        }
-                        IconButton(onClick = { onDelete(item.id) }, modifier = Modifier.testTag("scheduled-delete-${item.id}")) {
-                            Icon(
-                                Icons.Rounded.Delete,
-                                contentDescription = stringResource(R.string.chat_scheduled_delete),
-                                tint = colors.error,
-                            )
-                        }
-                    }
-                }
+                ScheduledItem(
+                    item,
+                    stringResource(R.string.chat_scheduled_for, formatters.dateTime(item.scheduledAtMillis)),
+                    onSendNow = { onSendNow(item.id) },
+                    onReschedule = { sheet = ScheduledSheet.Reschedule(item.id) },
+                    onEdit = { sheet = ScheduledSheet.Edit(item) },
+                    onDelete = { onDelete(item.id) },
+                    modifier = Modifier.animateItem(),
+                )
             }
         }
     }
+}
+
+/** A message that waits: it already looks like yours, with what can still be done to it underneath. */
+@Composable
+private fun ScheduledItem(
+    item: ScheduledUi,
+    due: String,
+    onSendNow: () -> Unit,
+    onReschedule: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp).testTag("scheduled-${item.id}"),
+        horizontalAlignment = Alignment.End,
+    ) {
+        AetherBubbleSurface(ClusterPosition.Single, isOutgoing = true, modifier = Modifier.maxWidthFraction(0.86f)) {
+            Text(
+                item.text,
+                style = AetherTheme.typography.body,
+                color = bubbleInk(isOutgoing = true).primary,
+                modifier = Modifier.padding(horizontal = 17.dp, vertical = 11.dp),
+            )
+        }
+        Row(
+            Modifier.padding(top = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            Text(
+                due,
+                style = AetherTheme.typography.caption,
+                color = AetherTheme.colors.inkSecondary,
+                modifier = Modifier.padding(end = 6.dp),
+            )
+            Tool(AetherIcon.Delete, R.string.chat_scheduled_delete, Modifier.testTag("scheduled-delete-${item.id}"), onClick = onDelete)
+            Tool(AetherIcon.Clock, R.string.chat_scheduled_reschedule, onClick = onReschedule)
+            Tool(AetherIcon.Draw, R.string.chat_scheduled_edit, onClick = onEdit)
+            Tool(AetherIcon.Send, R.string.chat_scheduled_send_now, Modifier.testTag("scheduled-send-${item.id}"), onClick = onSendNow)
+        }
+    }
+}
+
+@Composable
+private fun Tool(icon: AetherIcon, @StringRes label: Int, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    AetherPebble(
+        onClick,
+        stringResource(label),
+        modifier,
+        size = 44.dp,
+    ) { Icon(icon.image, contentDescription = null, modifier = Modifier.size(19.dp)) }
 }

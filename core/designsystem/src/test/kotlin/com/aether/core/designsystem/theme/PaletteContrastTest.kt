@@ -31,12 +31,10 @@ class PaletteContrastTest {
 
     @ParameterizedTest
     @MethodSource("schemes")
-    fun `bubble text is AA across the full outgoing gradient and AAA on incoming`(scheme: AetherColorScheme) {
-        listOf(scheme.outgoingBubbleStart, scheme.outgoingBubbleEnd).forEach { stop ->
-            assertContrast(scheme, "onOutgoing", scheme.onOutgoingBubble, stop, WcagLevel.AA)
-            assertContrast(scheme, "onOutgoingSecondary", scheme.onOutgoingBubbleSecondary, stop, WcagLevel.AA)
-            assertContrast(scheme, "tickRead", scheme.tickRead, stop, WcagLevel.UiComponent)
-        }
+    fun `bubble text is AA on outgoing and AAA on incoming`(scheme: AetherColorScheme) {
+        assertContrast(scheme, "onOutgoing", scheme.onOutgoingBubble, scheme.outgoingBubble, WcagLevel.AA)
+        assertContrast(scheme, "onOutgoingSecondary", scheme.onOutgoingBubbleSecondary, scheme.outgoingBubble, WcagLevel.AA)
+        assertContrast(scheme, "tickRead", scheme.tickRead, scheme.outgoingBubble, WcagLevel.UiComponent)
         assertContrast(scheme, "onIncoming", scheme.onIncomingBubble, scheme.incomingBubble, WcagLevel.AAA)
         assertContrast(scheme, "onIncomingSecondary", scheme.onIncomingBubbleSecondary, scheme.incomingBubble, WcagLevel.AA)
     }
@@ -57,26 +55,23 @@ class PaletteContrastTest {
     fun `blending with arbitrary dynamic seeds preserves WCAG guarantees`(scheme: AetherColorScheme) {
         seeds().forEach { seed ->
             val blended = DynamicColorBlending.blend(scheme, seed, strength = 1f)
-            listOf(blended.outgoingBubbleStart, blended.outgoingBubbleEnd).forEach { stop ->
-                assertContrast(blended, "blended onOutgoing", blended.onOutgoingBubble, stop, WcagLevel.AA)
-                assertContrast(blended, "blended tickRead", blended.tickRead, stop, WcagLevel.UiComponent)
-            }
+            assertContrast(blended, "blended onOutgoing", blended.onOutgoingBubble, blended.outgoingBubble, WcagLevel.AA)
+            assertContrast(blended, "blended tickRead", blended.tickRead, blended.outgoingBubble, WcagLevel.UiComponent)
+            assertContrast(blended, "blended onControl", blended.onControl, blended.control, WcagLevel.AAA)
             assertContrast(blended, "blended ink", blended.ink, blended.canvas, WcagLevel.AAA)
             assertContrast(blended, "blended onAccent", blended.onAccent, blended.accent, WcagLevel.AA)
-            assertEquals(scheme.meshColors.size, blended.meshColors.size)
         }
     }
 
     @ParameterizedTest
     @MethodSource("schemes")
-    fun `3d ceramic and gemstone material tokens are well formed and ruby danger meets UI contrast`(scheme: AetherColorScheme) {
-        assertEquals(1f, scheme.specularHighlight.alpha)
-        assertEquals(1f, scheme.causticGlow.alpha)
-        assertEquals(1f, scheme.rubyDanger.alpha)
-        assertTrue(scheme.ceramicBevelLight.alpha in 0.1f..0.95f, "${scheme.palette}: bevelLight alpha")
-        assertTrue(scheme.ceramicBevelShadow.alpha in 0.1f..0.95f, "${scheme.palette}: bevelShadow alpha")
-        assertContrast(scheme, "rubyDanger/canvas", scheme.rubyDanger, scheme.canvas, WcagLevel.UiComponent)
-        assertContrast(scheme, "white/rubyDanger", Color.White, scheme.rubyDanger, WcagLevel.UiComponent)
+    fun `controls and signals stay readable`(scheme: AetherColorScheme) {
+        assertContrast(scheme, "onControl", scheme.onControl, scheme.control, WcagLevel.AAA)
+        assertContrast(scheme, "ink/well", scheme.ink, scheme.well, WcagLevel.AAA)
+        assertContrast(scheme, "onSignal/danger", scheme.onSignal, scheme.danger, WcagLevel.AA)
+        assertContrast(scheme, "onSignal/accept", scheme.onSignal, scheme.accept, WcagLevel.UiComponent)
+        assertContrast(scheme, "ink/elevated", scheme.ink, scheme.surfaceElevated, WcagLevel.AAA)
+        assertTrue(scheme.filmThickness in 0.2f..0.7f, "${scheme.palette}: film thickness")
     }
 
     @ParameterizedTest
@@ -88,10 +83,9 @@ class PaletteContrastTest {
 
     @ParameterizedTest
     @MethodSource("schemes")
-    fun `full strength dynamic blend pulls causticGlow toward seed primary`(scheme: AetherColorScheme) {
+    fun `full strength dynamic blend pulls messages to the seed`(scheme: AetherColorScheme) {
         val seed = seeds().first()
-        val blended = DynamicColorBlending.blend(scheme, seed, strength = 1f)
-        assertEquals(seed.primary, blended.causticGlow)
+        assertEquals(seed.primary, DynamicColorBlending.blend(scheme, seed, strength = 1f).outgoingBubble)
     }
 
     companion object {

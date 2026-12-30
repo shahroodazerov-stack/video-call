@@ -118,6 +118,6 @@ fun MediaThumbnail(uri: Uri, isVideo: Boolean, loader: ThumbnailLoader, modifier
     if (current != null) {
         Image(current, contentDescription = null, contentScale = ContentScale.Crop, modifier = modifier)
     } else {
-        Box(modifier.background(AetherTheme.colors.surfaceGlass))
+        Box(modifier.background(AetherTheme.colors.surface))
     }
 }

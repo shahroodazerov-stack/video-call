@@ -24,7 +24,7 @@ class LiveShareBarTest {
     fun theBarStopsTheShare() {
         var stops = 0
         rule.setContent {
-            AetherTheme(palette = AetherPalette.ObsidianVelvet) {
+            AetherTheme(palette = AetherPalette.Night) {
                 LiveShareBar(Instant.parse("2026-12-21T14:30:00Z"), onStop = { stops++ })
             }
         }

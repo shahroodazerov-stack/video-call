@@ -13,17 +13,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.calls.R
 import com.aether.feature.calls.active.OutgoingCall
 import com.aether.feature.calls.engine.CallTarget
 import com.aether.feature.calls.engine.CallTargetResolver
 import com.aether.feature.calls.group.GroupCallRoute
-import com.aether.feature.calls.ui.CallColors
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.delay
@@ -72,7 +73,12 @@ fun StartCallRoute(chatId: String, video: Boolean, onFinished: () -> Unit, viewM
                 onFinished()
             }
             Box(Modifier.fillMaxSize().background(Color.Black).padding(32.dp), contentAlignment = Alignment.Center) {
-                Text(stringResource(R.string.start_call_unavailable), color = CallColors.OnMedia)
+                Text(
+                    stringResource(R.string.start_call_unavailable),
+                    style = AetherTheme.typography.title,
+                    color = Color.White,
+                    textAlign = TextAlign.Center,
+                )
             }
         }
         is StartCallState.Ready -> when (val target = current.target) {

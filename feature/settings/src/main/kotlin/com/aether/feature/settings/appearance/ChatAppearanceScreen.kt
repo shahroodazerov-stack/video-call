@@ -1,11 +1,7 @@
 package com.aether.feature.settings.appearance
 
 import androidx.compose.animation.Crossfade
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -13,36 +9,30 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.aether.core.designsystem.matter.Dent
 import com.aether.core.designsystem.theme.AetherChatThemeOverride
-import com.aether.core.designsystem.theme.AetherColorSchemes
 import com.aether.core.designsystem.theme.AetherPalette
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.designsystem.theme.ChatThemeOverride
-import com.aether.core.designsystem.wallpaper.MeshWallpaperPreset
+import com.aether.core.designsystem.wallpaper.FilmWallpaper
 import com.aether.feature.settings.R
 import com.aether.feature.settings.theme.ChatPreviewPane
+import com.aether.feature.settings.theme.ColourDrop
+import com.aether.feature.settings.theme.LookOption
+import com.aether.feature.settings.theme.PaletteWorld
 import com.aether.feature.settings.theme.WallpaperGallery
 import com.aether.feature.settings.theme.labelRes
+import com.aether.feature.settings.ui.SettingsMargin
 import com.aether.feature.settings.ui.SettingsScreenScaffold
 import com.aether.feature.settings.ui.SettingsSecondaryButton
 import com.aether.feature.settings.ui.SettingsSection
@@ -76,7 +66,7 @@ fun ChatAppearanceScreen(
     onBack: () -> Unit,
     onPalette: (AetherPalette?) -> Unit,
     onGradient: (GradientPreset?) -> Unit,
-    onWallpaper: (MeshWallpaperPreset?) -> Unit,
+    onWallpaper: (FilmWallpaper?) -> Unit,
     onReset: () -> Unit,
 ) {
     val appDefault = stringResource(R.string.settings_chat_appearance_app_default)
@@ -89,7 +79,10 @@ fun ChatAppearanceScreen(
             // Overrides switch instantly: the preview is re-themed on the very next frame, crossfading the pane.
             Crossfade(targetState = state.toOverride(), animationSpec = AetherTheme.motion.fade(), label = "chat-preview") { override ->
                 AetherChatThemeOverride(override) {
-                    ChatPreviewPane(stringResource(R.string.settings_chat_appearance_preview), Modifier.fillMaxWidth())
+                    ChatPreviewPane(
+                        stringResource(R.string.settings_chat_appearance_preview),
+                        Modifier.fillMaxWidth().padding(horizontal = SettingsMargin),
+                    )
                 }
             }
         }
@@ -100,13 +93,11 @@ fun ChatAppearanceScreen(
                     selected = state.palette,
                     key = { it?.name ?: "default" },
                     label = { palette -> palette?.let { stringResource(it.labelRes()) } ?: appDefault },
-                    brush = { palette ->
-                        val scheme = palette?.let { AetherColorSchemes.forPalette(it) }
-                        if (scheme == null) null else Brush.linearGradient(listOf(scheme.canvas, scheme.outgoingBubbleStart))
-                    },
                     onSelect = onPalette,
                     tag = { "appearance-palette-${it?.name ?: "default"}" },
-                )
+                ) { palette, press ->
+                    if (palette == null) ColourDrop(null, press) else PaletteWorld(palette, press, size = 72.dp)
+                }
             }
         }
         item(key = "gradient") {
@@ -116,15 +107,14 @@ fun ChatAppearanceScreen(
                     selected = state.gradient,
                     key = { it?.name ?: "default" },
                     label = { preset -> preset?.let { stringResource(it.labelRes()) } ?: appDefault },
-                    brush = { preset -> preset?.let { Brush.linearGradient(listOf(Color(it.start), Color(it.end))) } },
                     onSelect = onGradient,
                     tag = { "appearance-gradient-${it?.name ?: "default"}" },
-                )
+                ) { preset, press -> ColourDrop(preset?.let { Color(it.start) }, press) }
             }
         }
         item(key = "wallpaper") {
             SettingsSection(title = stringResource(R.string.settings_chat_appearance_wallpaper)) {
-                WallpaperGallery(selected = state.wallpaper, onSelect = onWallpaper, lowPower = false, appDefaultLabel = appDefault)
+                WallpaperGallery(selected = state.wallpaper, onSelect = onWallpaper, appDefaultLabel = appDefault)
             }
         }
         item(key = "reset") {
@@ -132,7 +122,7 @@ fun ChatAppearanceScreen(
                 text = stringResource(R.string.settings_chat_appearance_reset),
                 onClick = onReset,
                 enabled = !state.isDefault,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = SettingsMargin),
             )
         }
     }
@@ -147,51 +137,31 @@ internal fun GradientPreset.labelRes(): Int = when (this) {
     GradientPreset.Graphite -> R.string.settings_gradient_graphite
 }
 
-/** Horizontal single-choice row of circular swatches; a `null` brush renders the "app default" swatch. */
+/** A single choice among looks that lie side by side. */
 @Composable
 private fun <T> SwatchRow(
     options: ImmutableList<T>,
     selected: T,
     key: (T) -> String,
     label: @Composable (T) -> String,
-    brush: (T) -> Brush?,
     onSelect: (T) -> Unit,
     tag: (T) -> String,
+    look: @Composable (T, Dent) -> Unit,
 ) {
-    val colors = AetherTheme.colors
     LazyRow(
         Modifier.fillMaxWidth().selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        contentPadding = PaddingValues(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.Bottom,
     ) {
         items(options, key = key) { option ->
-            val isSelected = option == selected
-            Column(
-                Modifier
-                    .width(76.dp)
-                    .selectable(selected = isSelected, role = Role.RadioButton, onClick = { onSelect(option) })
-                    .testTag(tag(option)),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                val fill = brush(option)
-                Box(
-                    Modifier
-                        .size(52.dp)
-                        .clip(CircleShape)
-                        .then(if (fill != null) Modifier.background(fill) else Modifier.background(colors.surfaceElevated))
-                        .border(if (isSelected) 3.dp else 1.dp, if (isSelected) colors.accent else colors.hairline, CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (fill == null) Icon(Icons.Filled.Settings, contentDescription = null, tint = colors.inkSecondary)
-                }
-                Text(
-                    label(option),
-                    style = AetherTheme.typography.labelSmall,
-                    color = colors.ink,
-                    maxLines = 2,
-                    modifier = Modifier.padding(top = 6.dp),
-                )
-            }
+            LookOption(
+                label = label(option),
+                selected = option == selected,
+                onSelect = { onSelect(option) },
+                tag = tag(option),
+                width = 84.dp,
+            ) { press -> look(option, press) }
         }
     }
 }

@@ -1,44 +1,23 @@
 package com.aether.feature.chat.info
 
-import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Chat
-import androidx.compose.material.icons.rounded.Block
-import androidx.compose.material.icons.rounded.Call
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.DeleteSweep
-import androidx.compose.material.icons.rounded.Flag
-import androidx.compose.material.icons.rounded.Group
-import androidx.compose.material.icons.rounded.IosShare
-import androidx.compose.material.icons.rounded.Notifications
-import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Security
-import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.Timer
-import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,16 +29,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.SavedStateHandle
@@ -80,9 +57,25 @@ import com.aether.core.common.time.Clock
 import com.aether.core.database.model.MessageType
 import com.aether.core.designsystem.avatar.AetherAvatar
 import com.aether.core.designsystem.avatar.AvatarUiModel
-import com.aether.core.designsystem.glass.AetherGlassSurface
+import com.aether.core.designsystem.controls.AetherButton
+import com.aether.core.designsystem.controls.AetherChip
+import com.aether.core.designsystem.controls.AetherPebble
+import com.aether.core.designsystem.controls.AetherRow
+import com.aether.core.designsystem.controls.AetherSwitch
+import com.aether.core.designsystem.controls.ButtonRole
+import com.aether.core.designsystem.controls.IconBead
+import com.aether.core.designsystem.controls.PebbleStyle
+import com.aether.core.designsystem.controls.SectionTitle
+import com.aether.core.designsystem.controls.SelectionBead
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
+import com.aether.core.designsystem.matter.Give
+import com.aether.core.designsystem.matter.rememberPress
+import com.aether.core.designsystem.matter.squish
 import com.aether.core.designsystem.placeholder.ThumbHashImage
 import com.aether.core.designsystem.scaffold.AetherScaffold
+import com.aether.core.designsystem.sheet.AetherSheet
+import com.aether.core.designsystem.sheet.SheetTitle
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.sync.chat.ChatHistoryEraser
 import com.aether.core.sync.chat.ChatRepository
@@ -91,9 +84,7 @@ import com.aether.core.sync.chat.MessageRules
 import com.aether.feature.chat.R
 import com.aether.feature.chat.model.MessageUiMapper
 import com.aether.feature.chat.model.MessageUiModel
-import com.aether.feature.chat.sheets.ChatSheet
 import com.aether.feature.chat.sheets.SheetRow
-import com.aether.feature.chat.sheets.SheetTitle
 import com.aether.feature.chat.ui.ChatFormatters
 import com.aether.feature.chat.ui.ChatTopBar
 import com.aether.feature.chat.ui.EmptyNote
@@ -293,19 +284,19 @@ fun ContactInfoScreen(
         modifier = Modifier.testTag("contact-info"),
         topBar = { ChatTopBar(stringResource(R.string.chat_info_title), onBack) },
         overlay = {
-            ChatSheet(visible = timerSheet, onDismiss = { timerSheet = false }) {
+            AetherSheet(visible = timerSheet, onDismiss = { timerSheet = false }) {
                 TimerPicker(state.disappearingSeconds, formatters) {
                     onDisappearing(it)
                     timerSheet = false
                 }
             }
-            ChatSheet(visible = blockSheet, onDismiss = { blockSheet = false }) {
+            AetherSheet(visible = blockSheet, onDismiss = { blockSheet = false }) {
                 BlockConfirm(state.name, state.isBlocked) {
                     onBlock(!state.isBlocked)
                     blockSheet = false
                 }
             }
-            ChatSheet(visible = eraseSheet != null, onDismiss = { eraseSheet = null }) {
+            AetherSheet(visible = eraseSheet != null, onDismiss = { eraseSheet = null }) {
                 val clear = eraseSheet ?: true
                 EraseConfirm(clear) {
                     onErase(clear)
@@ -342,14 +333,13 @@ fun ContactInfoScreen(
 @Composable
 private fun GroupsInCommon(groups: ImmutableList<CommonGroupUi>, onNavigate: (AetherDestination) -> Unit) {
     Column(Modifier.fillMaxWidth().testTag("info-common-groups")) {
-        Text(
-            stringResource(R.string.chat_info_common_groups, groups.size),
-            style = AetherTheme.typography.labelSmall,
-            color = AetherTheme.colors.accent,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-        )
+        SectionTitle(stringResource(R.string.chat_info_common_groups, groups.size))
         groups.forEach { group ->
-            SheetRow(Icons.Rounded.Group, group.name, { onNavigate(AetherDestination.Chat(group.chatId)) })
+            AetherRow(
+                title = group.name,
+                onClick = { onNavigate(AetherDestination.Chat(group.chatId)) },
+                leading = { AetherAvatar(AvatarUiModel(group.chatId, group.name), size = 44.dp, contentDescription = null) },
+            )
         }
     }
 }
@@ -357,63 +347,49 @@ private fun GroupsInCommon(groups: ImmutableList<CommonGroupUi>, onNavigate: (Ae
 @Composable
 private fun ProfileHeader(state: ContactInfoUiState, onOpenChat: ((chatId: String) -> AetherDestination) -> Unit) {
     val colors = AetherTheme.colors
-    val avatar = AvatarUiModel(state.userId, state.name, imageUrl = state.avatarPath)
-    Box(Modifier.fillMaxWidth().height(260.dp)) {
-        // Full-bleed blurred avatar backdrop (blur needs API 31; older devices show it dimmed instead).
-        val blur = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            Modifier.blur(40.dp)
-        } else {
-            Modifier.graphicsLayer { alpha = BACKDROP_ALPHA }
+    val press = rememberPress()
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        AetherAvatar(
+            AvatarUiModel(state.userId, state.name, imageUrl = state.avatarPath),
+            Modifier.padding(top = 4.dp, bottom = 10.dp).squish(press, give = Give.Soft),
+            size = 172.dp,
+            press = press,
+        )
+        Text(state.name, style = AetherTheme.typography.headline, color = colors.ink, textAlign = TextAlign.Center)
+        state.username?.let {
+            Text(stringResource(R.string.chat_info_username, it), style = AetherTheme.typography.body, color = colors.inkSecondary)
         }
-        if (state.avatarPath != null) {
-            AsyncImage(
-                File(state.avatarPath),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize().then(blur),
+        state.about?.takeIf { it.isNotBlank() }?.let {
+            Text(
+                it,
+                style = AetherTheme.typography.body,
+                color = colors.ink,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 6.dp),
             )
-        } else {
-            AetherAvatar(avatar, size = 260.dp, contentDescription = null, modifier = Modifier.align(Alignment.Center).then(blur))
         }
-        Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            AetherAvatar(avatar, size = 96.dp)
-            Spacer(Modifier.height(8.dp))
-            Text(state.name, style = AetherTheme.typography.headline, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            state.username?.let { Text(
-                stringResource(R.string.chat_info_username, it),
-                style = AetherTheme.typography.bodySmall,
-                color = colors.inkSecondary,
-            ) }
-        }
-    }
-    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-        HeaderAction(Icons.AutoMirrored.Rounded.Chat, stringResource(R.string.chat_info_message)) {
-            onOpenChat { AetherDestination.Chat(it) }
-        }
-        HeaderAction(Icons.Rounded.Call, stringResource(R.string.chat_voice_call)) {
-            onOpenChat { AetherDestination.StartCall(it, video = false) }
-        }
-        HeaderAction(Icons.Rounded.Videocam, stringResource(R.string.chat_video_call)) {
-            onOpenChat { AetherDestination.StartCall(it, video = true) }
-        }
-    }
-    state.about?.takeIf { it.isNotBlank() }?.let {
-        Column(Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
-            Text(stringResource(R.string.chat_info_about), style = AetherTheme.typography.labelSmall, color = colors.inkSecondary)
-            Text(it, style = AetherTheme.typography.body, color = colors.ink)
+        Row(Modifier.padding(top = 16.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+            HeaderAction(AetherIcon.Chats, stringResource(R.string.chat_info_message), PebbleStyle.Mine) {
+                onOpenChat { AetherDestination.Chat(it) }
+            }
+            HeaderAction(AetherIcon.Calls, stringResource(R.string.chat_voice_call)) {
+                onOpenChat { AetherDestination.StartCall(it, video = false) }
+            }
+            HeaderAction(AetherIcon.VideoOn, stringResource(R.string.chat_video_call)) {
+                onOpenChat { AetherDestination.StartCall(it, video = true) }
+            }
         }
     }
 }
 
 @Composable
-private fun HeaderAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        AetherGlassSurface(Modifier.size(52.dp), shape = RoundedCornerShape(18.dp)) {
-            IconButton(onClick = onClick, modifier = Modifier.align(Alignment.Center)) {
-                Icon(icon, contentDescription = label, tint = AetherTheme.colors.accent)
-            }
-        }
-        Text(label, style = AetherTheme.typography.caption, color = AetherTheme.colors.inkSecondary)
+private fun HeaderAction(icon: AetherIcon, label: String, style: PebbleStyle = PebbleStyle.Quiet, onClick: () -> Unit) {
+    AetherPebble(onClick, label, size = 68.dp, style = style) {
+        Icon(icon.image, contentDescription = null, modifier = Modifier.size(27.dp))
     }
 }
 
@@ -426,67 +402,60 @@ private fun SettingsCards(
     onTimer: () -> Unit,
 ) {
     val colors = AetherTheme.colors
-    AetherGlassSurface(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), shape = RoundedCornerShape(22.dp)) {
-        Column {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clickable(role = Role.Button) { onNavigate(AetherDestination.SafetyNumber(state.userId)) }
-                    .padding(horizontal = 20.dp, vertical = 14.dp)
-                    .testTag("info-safety"),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(Icons.Rounded.Security, contentDescription = null, tint = if (state.isVerified) colors.online else colors.ink)
-                Spacer(Modifier.width(16.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.chat_info_safety), style = AetherTheme.typography.body, color = colors.ink)
-                    Text(
-                        if (state.isVerified) stringResource(R.string.chat_info_safety_verified) else stringResource(
-                            R.string.chat_info_safety_unverified,
-                            state.name,
-                        ),
-                        style = AetherTheme.typography.caption,
-                        color = if (state.isVerified) colors.online else colors.inkSecondary,
-                    )
-                }
-            }
-            val chatId = state.chatId
-            if (chatId != null) {
-                SheetRow(
-                    Icons.Rounded.Search,
-                    stringResource(R.string.chat_info_search),
-                    { onNavigate(AetherDestination.Search(chatId)) },
-                    tag = "info-search",
-                )
-                SheetRow(
-                    Icons.Rounded.Palette,
-                    stringResource(R.string.chat_info_appearance),
-                    { onNavigate(AetherDestination.ChatAppearance(chatId)) },
-                )
-                SheetRow(
-                    Icons.Rounded.Notifications,
-                    stringResource(R.string.chat_info_notifications),
-                    { onNavigate(AetherDestination.ChatMute(chatId)) },
-                )
-                val timer = state.disappearingSeconds?.let(formatters::timer) ?: stringResource(R.string.chat_info_off)
-                SheetRow(Icons.Rounded.Timer, stringResource(R.string.chat_info_disappearing) + " · " + timer, onTimer, tag = "info-timer")
-                ScreenSecurityRow(state.isScreenSecure, onScreenSecure)
-                SheetRow(
-                    Icons.Rounded.IosShare,
-                    stringResource(R.string.chat_info_export),
-                    { onNavigate(AetherDestination.ChatExport(chatId)) },
-                    tag = "info-export",
-                )
+    Column {
+        AetherRow(
+            title = stringResource(R.string.chat_info_safety),
+            subtitle = if (state.isVerified) {
+                stringResource(R.string.chat_info_safety_verified)
             } else {
-                Text(
-                    stringResource(R.string.chat_info_no_chat),
-                    style = AetherTheme.typography.caption,
-                    color = colors.inkSecondary,
-                    modifier = Modifier.padding(20.dp),
-                )
-            }
-            SheetRow(Icons.Rounded.Star, stringResource(R.string.chat_info_starred), { onNavigate(AetherDestination.StarredMessages) })
+                stringResource(R.string.chat_info_safety_unverified, state.name)
+            },
+            onClick = { onNavigate(AetherDestination.SafetyNumber(state.userId)) },
+            leading = {
+                if (state.isVerified) {
+                    IconBead(AetherIcon.Shield.image, matter = AetherTheme.matter.accept, tint = colors.onSignal)
+                } else {
+                    IconBead(AetherIcon.Shield.image)
+                }
+            },
+            modifier = Modifier.testTag("info-safety"),
+        )
+        val chatId = state.chatId
+        if (chatId != null) {
+            SheetRow(
+                AetherIcon.Search.image,
+                stringResource(R.string.chat_info_search),
+                { onNavigate(AetherDestination.Search(chatId)) },
+                tag = "info-search",
+            )
+            SheetRow(
+                AetherIcon.Palette.image,
+                stringResource(R.string.chat_info_appearance),
+                { onNavigate(AetherDestination.ChatAppearance(chatId)) },
+            )
+            SheetRow(
+                AetherIcon.Bell.image,
+                stringResource(R.string.chat_info_notifications),
+                { onNavigate(AetherDestination.ChatMute(chatId)) },
+            )
+            val timer = state.disappearingSeconds?.let(formatters::timer) ?: stringResource(R.string.chat_info_off)
+            SheetRow(AetherIcon.Timer.image, stringResource(R.string.chat_info_disappearing) + " · " + timer, onTimer, tag = "info-timer")
+            ScreenSecurityRow(state.isScreenSecure, onScreenSecure)
+            SheetRow(
+                AetherIcon.Share.image,
+                stringResource(R.string.chat_info_export),
+                { onNavigate(AetherDestination.ChatExport(chatId)) },
+                tag = "info-export",
+            )
+        } else {
+            Text(
+                stringResource(R.string.chat_info_no_chat),
+                style = AetherTheme.typography.bodySmall,
+                color = colors.inkSecondary,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+            )
         }
+        SheetRow(AetherIcon.Star.image, stringResource(R.string.chat_info_starred), { onNavigate(AetherDestination.StarredMessages) })
     }
 }
 
@@ -499,40 +468,31 @@ private fun BlockCard(
     onReport: () -> Unit,
     onClick: () -> Unit,
 ) {
-    AetherGlassSurface(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), shape = RoundedCornerShape(22.dp)) {
-        Column {
-            if (hasChat) {
-                val clear = stringResource(R.string.chat_info_clear)
-                SheetRow(Icons.Rounded.DeleteSweep, clear, { onErase(true) }, destructive = true, tag = "info-clear")
-                val delete = stringResource(R.string.chat_info_delete)
-                SheetRow(Icons.Rounded.Delete, delete, { onErase(false) }, destructive = true, tag = "info-delete")
-            }
-            val label = if (blocked) stringResource(R.string.chat_info_unblock, name) else stringResource(R.string.chat_info_block, name)
-            SheetRow(Icons.Rounded.Block, label, onClick, destructive = !blocked, tag = "info-block")
-            SheetRow(Icons.Rounded.Flag, stringResource(R.string.chat_info_report, name), onReport, destructive = true, tag = "info-report")
+    Column(Modifier.padding(vertical = 10.dp)) {
+        if (hasChat) {
+            val clear = stringResource(R.string.chat_info_clear)
+            SheetRow(AetherIcon.Delete.image, clear, { onErase(true) }, destructive = true, tag = "info-clear")
+            val delete = stringResource(R.string.chat_info_delete)
+            SheetRow(AetherIcon.Delete.image, delete, { onErase(false) }, destructive = true, tag = "info-delete")
         }
+        val label = if (blocked) stringResource(R.string.chat_info_unblock, name) else stringResource(R.string.chat_info_block, name)
+        SheetRow(AetherIcon.Block.image, label, onClick, destructive = !blocked, tag = "info-block")
+        SheetRow(AetherIcon.Flag.image, stringResource(R.string.chat_info_report, name), onReport, destructive = true, tag = "info-report")
     }
 }
 
 @Composable
 private fun ScreenSecurityRow(secure: Boolean, onChange: (Boolean) -> Unit) {
-    val colors = AetherTheme.colors
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .toggleable(secure, role = Role.Switch, onValueChange = onChange)
-            .padding(horizontal = 20.dp, vertical = 10.dp)
-            .testTag("info-screen-secure"),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(Icons.Rounded.Security, contentDescription = null, tint = colors.ink)
-        Spacer(Modifier.width(16.dp))
-        Column(Modifier.weight(1f)) {
-            Text(stringResource(R.string.chat_info_screen_secure), style = AetherTheme.typography.body, color = colors.ink)
-            Text(stringResource(R.string.chat_info_screen_secure_body), style = AetherTheme.typography.caption, color = colors.inkSecondary)
-        }
-        Switch(checked = secure, onCheckedChange = null)
-    }
+    AetherRow(
+        title = stringResource(R.string.chat_info_screen_secure),
+        subtitle = stringResource(R.string.chat_info_screen_secure_body),
+        checked = secure,
+        role = Role.Switch,
+        onClick = { onChange(!secure) },
+        leading = { IconBead(AetherIcon.Lock.image) },
+        trailing = { AetherSwitch(checked = secure, onCheckedChange = null) },
+        modifier = Modifier.testTag("info-screen-secure"),
+    )
 }
 
 @Composable
@@ -544,12 +504,11 @@ private fun EraseConfirm(clear: Boolean, onConfirm: () -> Unit) {
         color = AetherTheme.colors.inkSecondary,
         modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
     )
-    SheetRow(
-        if (clear) Icons.Rounded.DeleteSweep else Icons.Rounded.Delete,
+    AetherButton(
         stringResource(if (clear) R.string.chat_info_clear else R.string.chat_info_delete),
         onConfirm,
-        destructive = true,
-        tag = "info-erase-confirm",
+        Modifier.fillMaxWidth().padding(20.dp).testTag("info-erase-confirm"),
+        role = ButtonRole.Danger,
     )
 }
 
@@ -562,12 +521,11 @@ private fun BlockConfirm(name: String, blocked: Boolean, onConfirm: () -> Unit) 
         color = AetherTheme.colors.inkSecondary,
         modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
     )
-    SheetRow(
-        Icons.Rounded.Block,
+    AetherButton(
         stringResource(if (blocked) R.string.chat_info_unblock_confirm else R.string.chat_info_block_confirm),
         onConfirm,
-        destructive = !blocked,
-        tag = "info-block-confirm",
+        Modifier.fillMaxWidth().padding(20.dp).testTag("info-block-confirm"),
+        role = if (blocked) ButtonRole.Primary else ButtonRole.Danger,
     )
 }
 
@@ -577,36 +535,22 @@ private fun TimerPicker(current: Long?, formatters: ChatFormatters, onPick: (Lon
     val options = listOf<Long?>(null) + MessageRules.DISAPPEARING_TIMERS
     options.forEach { seconds ->
         val label = seconds?.let(formatters::timer) ?: stringResource(R.string.chat_info_off)
-        Row(
-            Modifier.fillMaxWidth().clickable(role = Role.RadioButton) { onPick(seconds) }.padding(
-                horizontal = 20.dp,
-                vertical = 12.dp,
-            ).testTag("timer-${seconds ?: 0}"),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(label, style = AetherTheme.typography.body, color = AetherTheme.colors.ink, modifier = Modifier.weight(1f))
-            if (seconds == current) Icon(Icons.Rounded.Check, contentDescription = null, tint = AetherTheme.colors.accent)
-        }
+        AetherRow(
+            title = label,
+            checked = seconds == current,
+            role = Role.RadioButton,
+            onClick = { onPick(seconds) },
+            trailing = { SelectionBead(seconds == current) },
+            modifier = Modifier.testTag("timer-${seconds ?: 0}"),
+        )
     }
 }
 
 @Composable
 internal fun SharedTabs(selected: SharedTab, onTab: (SharedTab) -> Unit) {
-    val colors = AetherTheme.colors
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 8.dp)) {
         SharedTab.entries.forEach { tab ->
-            val active = tab == selected
-            Text(
-                stringResource(tab.label),
-                style = AetherTheme.typography.labelSmall,
-                color = if (active) colors.onAccent else colors.ink,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(if (active) colors.accent else colors.surfaceElevated)
-                    .clickable(role = Role.Tab) { onTab(tab) }
-                    .padding(horizontal = 14.dp, vertical = 8.dp)
-                    .testTag("tab-${tab.name}"),
-            )
+            AetherChip(stringResource(tab.label), tab == selected, { onTab(tab) }, Modifier.testTag("tab-${tab.name}"), bare = true)
         }
     }
 }
@@ -620,13 +564,13 @@ internal fun LazyListScope.sharedItems(
     onNavigate: (AetherDestination) -> Unit,
 ) {
     if (shared.itemCount == 0) {
-        item(key = "shared-empty") { EmptyNote(stringResource(R.string.chat_info_tab_empty)) }
+        item(key = "shared-empty") { EmptyNote(stringResource(R.string.chat_info_tab_empty), icon = AetherIcon.Photo) }
         return
     }
     if (tab == SharedTab.MEDIA) {
         val rows = (shared.itemCount + GRID - 1) / GRID
         items(count = rows, key = { "row-$it" }) { row ->
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 for (col in 0 until GRID) {
                     val index = row * GRID + col
                     val message = if (index < shared.itemCount) shared[index] else null
@@ -648,28 +592,21 @@ internal fun LazyListScope.sharedItems(
                     message.attachments.firstOrNull()?.durationMs ?: 0,
                 )
             }
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clickable(role = Role.Button) { chatId?.let { onNavigate(AetherDestination.Chat(it, message.id)) } }
-                    .padding(horizontal = 20.dp, vertical = 10.dp)
-                    .testTag("shared-${message.id}"),
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        title,
-                        style = AetherTheme.typography.body,
-                        color = AetherTheme.colors.ink,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+            AetherRow(
+                title = title,
+                subtitle = formatters.dateTime(message.timestampMillis),
+                onClick = { chatId?.let { onNavigate(AetherDestination.Chat(it, message.id)) } },
+                leading = {
+                    IconBead(
+                        when (tab) {
+                            SharedTab.DOCS -> AetherIcon.Document.image
+                            SharedTab.LINKS -> AetherIcon.Link.image
+                            else -> AetherIcon.Mic.image
+                        },
                     )
-                    Text(
-                        formatters.dateTime(message.timestampMillis),
-                        style = AetherTheme.typography.caption,
-                        color = AetherTheme.colors.inkSecondary,
-                    )
-                }
-            }
+                },
+                modifier = Modifier.testTag("shared-${message.id}"),
+            )
         }
     }
 }
@@ -681,8 +618,9 @@ private fun MediaTile(message: MessageUiModel, onClick: () -> Unit) {
     val label = stringResource(if (isVideo) R.string.chat_video else R.string.chat_photo)
     val tile = Modifier.fillMaxSize()
         .semantics { contentDescription = label }
-        .clip(RoundedCornerShape(6.dp))
-        .background(AetherTheme.colors.surfaceElevated)
+        .squish(give = Give.Stiff)
+        .clip(RoundedCornerShape(18.dp))
+        .background(AetherTheme.colors.surface)
         .clickable(role = Role.Image, onClick = onClick)
         .testTag("media-${message.id}")
     Box(tile) {
@@ -697,4 +635,3 @@ private fun MediaTile(message: MessageUiModel, onClick: () -> Unit) {
 }
 
 private const val GRID = 3
-private const val BACKDROP_ALPHA = 0.35f

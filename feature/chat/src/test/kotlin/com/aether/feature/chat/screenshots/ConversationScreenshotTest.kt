@@ -40,9 +40,9 @@ import org.robolectric.annotation.GraphicsMode
 
 /** Theme × direction variants of the conversation goldens (Pure Persian RTL). */
 enum class ConversationVariant(val palette: AetherPalette, val locale: Locale = Locale.forLanguageTag("fa-IR")) {
-    Light(AetherPalette.PorcelainStudio),
-    Dark(AetherPalette.ObsidianVelvet),
-    RtlPersian(AetherPalette.ObsidianVelvet),
+    Light(AetherPalette.Day),
+    Dark(AetherPalette.Night),
+    RtlPersian(AetherPalette.Night),
 }
 
 /** Conversation states covered by the goldens (Phases 089–109). */

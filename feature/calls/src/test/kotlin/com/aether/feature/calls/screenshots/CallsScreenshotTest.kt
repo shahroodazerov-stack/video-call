@@ -100,28 +100,28 @@ private fun persianGroupSpotlight() = GroupCallUiModel(
 
 /** Every call surface the snapshot suite covers (Pure Persian RTL). */
 enum class CallScreenSample(val palette: AetherPalette) {
-    VoiceLive(AetherPalette.ObsidianVelvet) {
+    VoiceLive(AetherPalette.Night) {
         @Composable
         override fun Render() = ActiveCallScreen(
             CallScreenMapper.map(persianCallState(connectedAt = CONNECTED_AT).copy(telemetry = Telemetry), CONNECTED_AT + 252_000),
             ActiveCallActions(),
         )
     },
-    IncomingVideo(AetherPalette.ObsidianVelvet) {
+    IncomingVideo(AetherPalette.Night) {
         @Composable
         override fun Render() = ActiveCallScreen(
             CallScreenMapper.map(persianCallState(CallPhase.RINGING_LOCAL, video = true, direction = CallDirectionKind.INCOMING), 0),
             ActiveCallActions(),
         )
     },
-    EscalationConsent(AetherPalette.ObsidianVelvet) {
+    EscalationConsent(AetherPalette.Night) {
         @Composable
         override fun Render() = ActiveCallScreen(
             CallScreenMapper.map(persianCallState().copy(incomingVideoRequest = VideoUpgradeRequest("سارا امینی")), CONNECTED_AT + 61_000),
             ActiveCallActions(),
         )
     },
-    CaptionsAndIsolation(AetherPalette.ObsidianVelvet) {
+    CaptionsAndIsolation(AetherPalette.Night) {
         @Composable
         override fun Render() = ActiveCallScreen(
             CallScreenMapper.map(
@@ -133,19 +133,19 @@ enum class CallScreenSample(val palette: AetherPalette) {
             captions = CaptionsUiModel(CaptionStatus.RUNNING, persistentListOf("نسخه تازه آماده شده است", "بسیار عالی، بفرستیم")),
         )
     },
-    GroupGrid(AetherPalette.ObsidianVelvet) {
+    GroupGrid(AetherPalette.Night) {
         @Composable
         override fun Render() = GroupCallScreen(persianGroupGrid(), GroupCallActions())
     },
-    GroupSpotlight(AetherPalette.ObsidianVelvet) {
+    GroupSpotlight(AetherPalette.Night) {
         @Composable
         override fun Render() = GroupCallScreen(persianGroupSpotlight(), GroupCallActions())
     },
-    PushToTalk(AetherPalette.ObsidianVelvet) {
+    PushToTalk(AetherPalette.Night) {
         @Composable
         override fun Render() = PushToTalkScreen(PttScreenModel(PttPhase.REMOTE_TALKING, talkerName = "بهار کاظمی"), {}, {}, {})
     },
-    History(AetherPalette.PorcelainStudio) {
+    History(AetherPalette.Day) {
         @Composable
         override fun Render() = CallHistoryScreen(
             filter = HistoryFilter.ALL,

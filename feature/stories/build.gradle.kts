@@ -16,7 +16,6 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.datastore.preferences)
-    implementation(libs.androidx.compose.material.iconsExtended)
     implementation(libs.coil.compose)
 
     testImplementation(libs.roborazzi)

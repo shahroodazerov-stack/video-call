@@ -49,4 +49,14 @@ class SheetDetentResolverTest {
         state.dispatchRawDelta(-2f)
         assertEquals(0f, state.currentFraction)
     }
+
+    @Test
+    fun `a sheet opens no further than its content and moves with the finger from there`() {
+        val state = AetherSheetState(Expanded, persistentListOf(Hidden, Half, Expanded))
+        state.contentFraction = 0.4f
+        assertEquals(0.4f, state.shownFraction)
+        assertEquals(0f, state.dispatchRawDelta(0.2f), 1e-5f)
+        assertEquals(-0.1f, state.dispatchRawDelta(-0.1f), 1e-5f)
+        assertEquals(0.3f, state.shownFraction, 1e-5f)
+    }
 }

@@ -12,7 +12,6 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import com.aether.core.designsystem.theme.AetherTheme
@@ -75,6 +74,8 @@ class ActiveCallScreenUiTest {
         rule.setContent { AetherTheme { ActiveCallScreen(model, actions, captions = captions, inPip = inPip, video = video) } }
     }
 
+    private fun openTools() = rule.onNodeWithTag(CallTestTags.MORE).performClick()
+
     @Test
     fun incomingVideoCallOffersVoiceVideoAndDecline() {
         show(CallScreenMapper.map(callState(CallPhase.RINGING_LOCAL, video = true, direction = CallDirectionKind.INCOMING), 0))
@@ -105,6 +106,8 @@ class ActiveCallScreenUiTest {
     @Test
     fun noiseChipCyclesOnTapAndOpensTheModeSheetOnLongPress() {
         show(CallScreenMapper.map(callState(), 0, NoiseSuppressionMode.STANDARD))
+        rule.onNodeWithTag(CallTestTags.NOISE).assertDoesNotExist()
+        openTools()
         rule.onNodeWithTag(CallTestTags.NOISE).performClick()
         assertEquals(listOf("noise:VOICE_ISOLATION"), events)
         rule.onNodeWithTag(CallTestTags.NOISE).performTouchInput { longClick() }
@@ -173,10 +176,11 @@ class ActiveCallScreenUiTest {
     @Test
     fun toolsAndControlsReachTheirActions() {
         show(CallScreenMapper.map(callState(), 0))
+        openTools()
         rule.onNodeWithTag(CallTestTags.SHARE_SCREEN).performClick()
         rule.onNodeWithTag(CallTestTags.WATCH).performClick()
-        rule.onNodeWithTag(CallTestTags.ADD).performScrollTo().performClick()
-        rule.onNodeWithTag(CallTestTags.CAPTIONS).performScrollTo().performClick()
+        rule.onNodeWithTag(CallTestTags.ADD).performClick()
+        rule.onNodeWithTag(CallTestTags.CAPTIONS).performClick()
         rule.onNodeWithTag(CallTestTags.MUTE).performClick()
         rule.onNodeWithTag(CallTestTags.HANG_UP).performClick()
         assertEquals(listOf("share", "watch", "add", "captions", "mute", "hangUp"), events)

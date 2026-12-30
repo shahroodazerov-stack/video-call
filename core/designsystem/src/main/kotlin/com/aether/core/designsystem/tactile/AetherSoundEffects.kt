@@ -23,19 +23,19 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-/** Subtle opt-in ceramic and optical-crystal acoustic cues paired with tactile controls. */
+/** Quiet, opt-in sounds of the bubbles. */
 enum class TactileSound {
-    /** Crisp, dry matte-ceramic tap for cards, buttons, and navigation tabs. */
-    CeramicClick,
+    /** Dry tap of a control. */
+    Tap,
 
-    /** Rising crystalline confirmation pop for primary CTAs and message sends. */
-    CrystalPop,
+    /** Rising blip of a drop letting go: the main action, a sent message, a burst bubble. */
+    Pop,
 
-    /** Precision mechanical watch-crown tick for switches, sliders, and palette detents. */
-    DetentTick,
+    /** One notch of a switch or slider. */
+    Detent,
 
-    /** Serene harmonic bell shimmer for elevated reveal moments. */
-    SoftChime,
+    /** Two soft notes when something opens. */
+    Chime,
 }
 
 /** Semantic tactile audio triggers. Obtain via [LocalAetherSoundEffects]; disabled by default. */
@@ -53,7 +53,7 @@ object NoOpAetherSoundEffects : AetherSoundEffects {
 
 /**
  * Pure Kotlin DSP synthesizing short (16–26 ms), whisper-quiet (< -18 dBFS) 16-bit PCM sine-decay buffers
- * for ceramic and crystal interactions with zero bundled audio assets.
+ * with zero bundled audio assets.
  */
 object TactileWaveformSynth {
     const val DEFAULT_SAMPLE_RATE = 22_050
@@ -74,7 +74,7 @@ object TactileWaveformSynth {
     )
 
     private fun specFor(sound: TactileSound): VoiceSpec = when (sound) {
-        TactileSound.CeramicClick -> VoiceSpec(
+        TactileSound.Tap -> VoiceSpec(
             durationMs = 18.0,
             gain = 0.085,
             startHz = 1420.0,
@@ -86,19 +86,19 @@ object TactileWaveformSynth {
             attackMs = 1.5,
             decayRate = 5.2,
         )
-        TactileSound.CrystalPop -> VoiceSpec(
+        TactileSound.Pop -> VoiceSpec(
             durationMs = 24.0,
             gain = 0.095,
-            startHz = 980.0,
-            endHz = 1680.0,
-            harmonicHz = 2940.0,
-            harmonicGain = 0.32,
+            startHz = 520.0,
+            endHz = 1640.0,
+            harmonicHz = 2460.0,
+            harmonicGain = 0.14,
             bodyHz = 0.0,
             bodyGain = 0.0,
             attackMs = 1.8,
             decayRate = 4.4,
         )
-        TactileSound.DetentTick -> VoiceSpec(
+        TactileSound.Detent -> VoiceSpec(
             durationMs = 16.0,
             gain = 0.075,
             startHz = 2250.0,
@@ -110,7 +110,7 @@ object TactileWaveformSynth {
             attackMs = 0.8,
             decayRate = 6.2,
         )
-        TactileSound.SoftChime -> VoiceSpec(
+        TactileSound.Chime -> VoiceSpec(
             durationMs = 26.0,
             gain = 0.088,
             startHz = 1174.66,

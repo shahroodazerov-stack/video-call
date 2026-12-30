@@ -1,20 +1,8 @@
 package com.aether.feature.groups.mute
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AlternateEmail
-import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.Notifications
-import androidx.compose.material.icons.rounded.NotificationsOff
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -22,8 +10,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -33,17 +19,17 @@ import androidx.navigation.toRoute
 import com.aether.core.common.id.Ulid
 import com.aether.core.common.navigation.AetherDestination
 import com.aether.core.common.time.Clock
-import com.aether.core.designsystem.controls.AetherCrystalSwitch
-import com.aether.core.designsystem.scaffold.AetherScaffold
-import com.aether.core.designsystem.theme.AetherTheme
+import com.aether.core.designsystem.controls.SectionTitle
+import com.aether.core.designsystem.controls.SelectionBead
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
+import com.aether.core.designsystem.scaffold.AetherPage
 import com.aether.core.sync.chat.ChatMuteRepository
 import com.aether.core.sync.chat.MuteDuration
 import com.aether.core.sync.chat.MuteState
 import com.aether.feature.groups.R
-import com.aether.feature.groups.common.GroupsCard
 import com.aether.feature.groups.common.GroupsRow
-import com.aether.feature.groups.common.GroupsTopBar
-import com.aether.feature.groups.common.SectionHeader
+import com.aether.feature.groups.common.SwitchRow
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -134,17 +120,11 @@ fun ChatMuteRoute(onBack: () -> Unit, onCustomAlerts: () -> Unit, viewModel: Cha
 /** Phase 117 — per-chat mute (1 h, 8 h, 1 week, always) with the "still notify on @mentions and replies" override. */
 @Composable
 fun ChatMuteScreen(state: ChatMuteUiState, actions: ChatMuteActions, onBack: () -> Unit, onCustomAlerts: () -> Unit) {
-    AetherScaffold(
-        topBar = { GroupsTopBar(title = stringResource(R.string.groups_mute_title), subtitle = null, onBack = onBack) },
-    ) { padding ->
-        Column(
-            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            GroupsCard(horizontalMargin = 0.dp) {
+    AetherPage(title = stringResource(R.string.groups_mute_title), onBack = onBack) {
+        item(key = "windows") {
+            Column(Modifier.selectableGroup()) {
                 Option(
-                    title = stringResource(R.string.groups_mute_off),
-                    subtitle = null,
+                    stringResource(R.string.groups_mute_off),
                     selected = state.selected == null,
                     tag = MuteTags.OFF,
                     onClick = actions::onUnmute,
@@ -160,29 +140,22 @@ fun ChatMuteScreen(state: ChatMuteUiState, actions: ChatMuteActions, onBack: () 
                     )
                 }
             }
-            SectionHeader(stringResource(R.string.groups_mute_exceptions))
-            GroupsCard(horizontalMargin = 0.dp) {
-                GroupsRow(
+        }
+        item(key = "exceptions") {
+            Column {
+                SectionTitle(stringResource(R.string.groups_mute_exceptions))
+                SwitchRow(
                     title = stringResource(R.string.groups_mute_mentions),
                     subtitle = stringResource(R.string.groups_mute_mentions_hint),
-                    icon = Icons.Rounded.AlternateEmail,
-                    tactile = true,
-                    modifier = Modifier
-                        .toggleable(state.notifyOnMentions, role = Role.Switch, onValueChange = actions::onMentionOverride)
-                        .testTag(MuteTags.MENTIONS),
-                ) {
-                    AetherCrystalSwitch(
-                        checked = state.notifyOnMentions,
-                        onCheckedChange = actions::onMentionOverride,
-                        modifier = Modifier.clearAndSetSemantics {},
-                    )
-                }
-            }
-            GroupsCard(horizontalMargin = 0.dp) {
+                    icon = AetherIcon.At.image,
+                    checked = state.notifyOnMentions,
+                    onChange = actions::onMentionOverride,
+                    modifier = Modifier.testTag(MuteTags.MENTIONS),
+                )
                 GroupsRow(
                     title = stringResource(R.string.groups_mute_custom_alerts),
                     subtitle = stringResource(R.string.groups_mute_custom_alerts_hint),
-                    icon = Icons.Rounded.MusicNote,
+                    icon = AetherIcon.Music.image,
                     onClick = onCustomAlerts,
                     modifier = Modifier.testTag(MuteTags.CUSTOM_ALERTS),
                 )
@@ -192,20 +165,17 @@ fun ChatMuteScreen(state: ChatMuteUiState, actions: ChatMuteActions, onBack: () 
 }
 
 @Composable
-private fun Option(title: String, subtitle: String?, selected: Boolean, tag: String, onClick: () -> Unit) {
+private fun Option(title: String, selected: Boolean, tag: String, onClick: () -> Unit, subtitle: String? = null) {
     GroupsRow(
         title = title,
         subtitle = subtitle,
-        icon = if (tag == MuteTags.OFF) Icons.Rounded.Notifications else Icons.Rounded.NotificationsOff,
-        tactile = true,
-        modifier = Modifier.selectable(selected, role = Role.RadioButton, onClick = onClick).testTag(tag),
-    ) {
-        RadioButton(
-            selected = selected,
-            onClick = null,
-            colors = RadioButtonDefaults.colors(selectedColor = AetherTheme.colors.accent),
-        )
-    }
+        icon = if (tag == MuteTags.OFF) AetherIcon.Bell.image else AetherIcon.BellOff.image,
+        checked = selected,
+        role = Role.RadioButton,
+        onClick = onClick,
+        modifier = Modifier.testTag(tag),
+        trailing = { SelectionBead(selected) },
+    )
 }
 
 private fun MuteDuration.label(): Int = when (this) {

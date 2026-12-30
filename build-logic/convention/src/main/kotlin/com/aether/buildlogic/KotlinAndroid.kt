@@ -57,6 +57,8 @@ internal fun Project.configureKotlinAndroid(commonExtension: CommonExtension<*, 
         maxHeapSize = "2g"
         jvmArgs("-XX:+UseParallelGC")
         systemProperty("robolectric.logging.enabled", "false")
+        // The interface is drawn, not themed: tests need the real drawing code, not the stand-in that returns no bitmaps.
+        systemProperty("robolectric.graphicsMode", "NATIVE")
     }
 }
 

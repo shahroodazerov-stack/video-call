@@ -211,8 +211,6 @@ private fun Scenario(scenario: GroupsScenario) {
             RecordingShareActions(),
             onBack = {},
             snackbar = remember { SnackbarHostState() },
-            onPickDate = {},
-            onPickTime = {},
         )
         GroupsScenario.Event -> EventScreen(GroupSamples.event(), RecordingShareActions(), onBack = {}, onAddToCalendar = {})
         GroupsScenario.ChatMute -> ChatMuteScreen(

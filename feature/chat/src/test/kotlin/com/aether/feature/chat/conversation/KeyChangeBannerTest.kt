@@ -24,7 +24,7 @@ class KeyChangeBannerTest {
     fun acceptAndViewReachTheirActions() {
         val clicks = mutableListOf<String>()
         rule.setContent {
-            AetherTheme(palette = AetherPalette.ObsidianVelvet) {
+            AetherTheme(palette = AetherPalette.Night) {
                 KeyChangeBanner("Bob", onAccept = { clicks += "accept" }, onView = { clicks += "view" })
             }
         }
