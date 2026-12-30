@@ -4,9 +4,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,6 +25,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.aether.core.common.id.Ulid
 import com.aether.core.common.log.SafeLogger
+import com.aether.core.designsystem.controls.AetherSnackbarHost
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
 import com.aether.core.designsystem.scaffold.AetherScaffold
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.sync.chat.BroadcastLists
@@ -199,7 +199,7 @@ fun BroadcastListRoute(
                 )
             }
         },
-        overlay = { SnackbarHost(snackbar) },
+        overlay = { AetherSnackbarHost(snackbar) },
     ) { padding ->
         ContactPicker(state.query, state.contacts, state.selected, viewModel::onQueryChange, viewModel::onToggle, padding) {
             item(key = "name") {
@@ -225,7 +225,7 @@ fun BroadcastListRoute(
                     GroupsCard(Modifier.padding(vertical = 4.dp)) {
                         GroupsRow(
                             title = stringResource(R.string.groups_broadcast_delete),
-                            icon = Icons.Rounded.Delete,
+                            icon = AetherIcon.Delete.image,
                             destructive = true,
                             onClick = viewModel::onDelete,
                             modifier = Modifier.testTag(BroadcastListTags.DELETE),

@@ -31,21 +31,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.rounded.ViewSidebar
-import androidx.compose.material.icons.rounded.ClosedCaption
-import androidx.compose.material.icons.rounded.DataSaverOn
-import androidx.compose.material.icons.rounded.EmojiEmotions
-import androidx.compose.material.icons.rounded.GridView
-import androidx.compose.material.icons.rounded.PanTool
-import androidx.compose.material.icons.rounded.PersonAdd
-import androidx.compose.material.icons.rounded.SpatialAudioOff
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -86,11 +74,14 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.aether.core.designsystem.avatar.AetherAvatar
 import com.aether.core.designsystem.avatar.AvatarUiModel
-import com.aether.core.designsystem.controls.AetherOrbButton
-import com.aether.core.designsystem.controls.OrbStyle
-import com.aether.core.designsystem.glass.AetherGlassSurface
+import com.aether.core.designsystem.controls.AetherIconButton
+import com.aether.core.designsystem.controls.AetherPebble
+import com.aether.core.designsystem.controls.AetherTray
+import com.aether.core.designsystem.controls.PebbleStyle
 import com.aether.core.designsystem.haptics.HapticEvent
 import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
+import com.aether.core.designsystem.matter.MatterShape
 import com.aether.core.designsystem.spatial.AcousticSculptureOrb
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.designsystem.wallpaper.AetherMeshGradient
@@ -510,7 +501,7 @@ private fun ParticipantTile(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    Icons.Rounded.PanTool,
+                    AetherIcon.Hand.image,
                     contentDescription = null,
                     tint = CallColors.ChampagneGold,
                     modifier = Modifier.size(if (compact) 13.dp else 16.dp),
@@ -553,20 +544,20 @@ private fun buildTileDescription(tile: GroupTileUi, name: String): String = buil
 @Composable
 private fun Pager(model: GroupCallUiModel, actions: GroupCallActions) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = { actions.onPage(model.page - 1) }, enabled = model.page > 0) {
-            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, stringResource(R.string.group_call_previous_page), tint = CallColors.OnMedia)
+        AetherIconButton(onClick = { actions.onPage(model.page - 1) }, enabled = model.page > 0) {
+            Icon(AetherIcon.Back.image, stringResource(R.string.group_call_previous_page))
         }
         Text(
             stringResource(R.string.group_call_page, model.page + 1, model.pageCount),
             style = AetherTheme.typography.labelSmall,
             color = CallColors.ChampagneGold,
         )
-        IconButton(
+        AetherIconButton(
             onClick = { actions.onPage(model.page + 1) },
             enabled = model.page < model.pageCount - 1,
             modifier = Modifier.testTag(GroupCallTestTags.NEXT_PAGE),
         ) {
-            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, stringResource(R.string.group_call_next_page), tint = CallColors.OnMedia)
+            Icon(AetherIcon.Next.image, stringResource(R.string.group_call_next_page))
         }
     }
 }
@@ -578,11 +569,10 @@ private fun ReactionPicker(onReact: (String) -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
     ) {
         CallInteraction.ALLOWED.forEach { emoji ->
-            AetherOrbButton(
+            AetherPebble(
                 onClick = { onReact(emoji) },
                 contentDescription = emoji,
                 size = 48.dp,
-                style = OrbStyle.SmokedGlass,
                 haptic = HapticEvent.ReactionPop,
                 modifier = Modifier.testTag(GroupCallTestTags.reaction(emoji)),
             ) {
@@ -597,12 +587,9 @@ private fun FloatingReactions(model: GroupCallUiModel, modifier: Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         model.reactions.takeLast(MAX_VISIBLE_REACTIONS).forEach { reaction ->
             val label = stringResource(R.string.group_call_reaction_from, reaction.name, reaction.emoji)
-            AetherGlassSurface(
+            AetherTray(
                 modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = label },
-                shape = CircleShape,
-                tint = CallColors.SmokedGlassTint,
-                border = CallColors.ChampagneGoldHairline,
-                shadowElevation = 10.dp,
+                shape = MatterShape.Capsule,
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -633,7 +620,7 @@ private fun GroupTools(
         val spotlight = model.mode == GroupLayoutMode.SPOTLIGHT
         if (model.canInvite) {
             ToolChip(
-                glyph = CallGlyph.Vector(Icons.Rounded.PersonAdd),
+                glyph = CallGlyph.Vector(AetherIcon.PersonAdd.image),
                 label = stringResource(R.string.call_action_add),
                 description = stringResource(R.string.call_add_title),
                 active = false,
@@ -645,7 +632,7 @@ private fun GroupTools(
             )
         }
         ToolChip(
-            glyph = CallGlyph.Vector(if (spotlight) Icons.AutoMirrored.Rounded.ViewSidebar else Icons.Rounded.GridView),
+            glyph = CallGlyph.Vector(if (spotlight) AetherIcon.ScreenShare.image else AetherIcon.Grid.image),
             label = stringResource(if (spotlight) R.string.group_call_layout_spotlight else R.string.group_call_layout_grid),
             description = stringResource(if (spotlight) R.string.group_call_layout_spotlight else R.string.group_call_layout_grid),
             active = spotlight,
@@ -657,7 +644,7 @@ private fun GroupTools(
         )
         if (model.spatialAvailable) {
             ToolChip(
-                glyph = CallGlyph.Vector(Icons.Rounded.SpatialAudioOff),
+                glyph = CallGlyph.Vector(AetherIcon.Wave.image),
                 label = stringResource(R.string.group_call_spatial),
                 description = stringResource(R.string.group_call_spatial_description),
                 active = model.spatialAudio,
@@ -669,7 +656,7 @@ private fun GroupTools(
             )
         }
         ToolChip(
-            glyph = CallGlyph.Vector(Icons.Rounded.ClosedCaption),
+            glyph = CallGlyph.Vector(AetherIcon.Caption.image),
             label = stringResource(R.string.call_action_captions),
             description = stringResource(R.string.call_action_captions),
             active = model.captions.enabled,
@@ -680,7 +667,7 @@ private fun GroupTools(
             tag = GroupCallTestTags.CAPTIONS,
         )
         ToolChip(
-            glyph = CallGlyph.Vector(Icons.Rounded.PanTool),
+            glyph = CallGlyph.Vector(AetherIcon.Hand.image),
             label = stringResource(R.string.group_call_hand),
             description = stringResource(R.string.group_call_hand),
             active = model.handRaised,
@@ -691,7 +678,7 @@ private fun GroupTools(
             tag = GroupCallTestTags.HAND,
         )
         ToolChip(
-            glyph = CallGlyph.Vector(Icons.Rounded.EmojiEmotions),
+            glyph = CallGlyph.Vector(AetherIcon.Smile.image),
             label = stringResource(R.string.group_call_react),
             description = stringResource(R.string.group_call_react),
             active = false,
@@ -699,7 +686,7 @@ private fun GroupTools(
             tag = GroupCallTestTags.REACT,
         )
         ToolChip(
-            glyph = CallGlyph.Vector(Icons.Rounded.DataSaverOn),
+            glyph = CallGlyph.Vector(AetherIcon.Drop.image),
             label = stringResource(R.string.call_action_saver),
             description = stringResource(R.string.call_saver_description),
             active = model.audioOnlySaver,
@@ -762,8 +749,8 @@ private fun GroupControls(model: GroupCallUiModel, actions: GroupCallActions, on
                 glyph = CallGlyph.Aether(AetherIcon.CallDecline),
                 label = stringResource(R.string.group_call_leave),
                 background = CallColors.HangUp,
-                style = OrbStyle.RubyDanger,
-                haptic = HapticEvent.CallRubyEnd,
+                style = PebbleStyle.Danger,
+                haptic = HapticEvent.CallEnd,
                 onClick = actions.onLeave,
                 modifier = Modifier.testTag(GroupCallTestTags.LEAVE),
             )

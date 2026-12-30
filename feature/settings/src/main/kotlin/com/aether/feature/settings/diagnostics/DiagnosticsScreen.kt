@@ -8,8 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -22,6 +20,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.settings.R
 import com.aether.feature.settings.ui.SettingsInfoRow
@@ -113,7 +113,7 @@ fun DiagnosticsScreen(state: DiagnosticsUiState, onBack: () -> Unit, actions: Di
                     SettingsNavigationRow(
                         title = report.exceptionType,
                         summary = rememberDateTime(report.occurredAtEpochMillis),
-                        icon = Icons.Filled.Warning,
+                        icon = AetherIcon.Warning.image,
                         iconTint = AetherTheme.colors.error,
                         onClick = { actions.inspect(report.id) },
                         modifier = Modifier.testTag(DiagnosticsTestTags.report(report.id)),

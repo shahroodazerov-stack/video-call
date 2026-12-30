@@ -10,11 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -42,6 +38,9 @@ import com.aether.core.database.prefs.BackupFrequency
 import com.aether.core.database.prefs.BackupMethod
 import com.aether.core.database.prefs.BackupRunStatus
 import com.aether.core.database.prefs.BackupVerificationStatus
+import com.aether.core.designsystem.controls.AetherIconButton
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.settings.R
 import com.aether.feature.settings.security.formatTime
@@ -207,8 +206,8 @@ private fun MessageBanner(message: BackupMessage, onDismiss: () -> Unit) {
             color = if (negative) AetherTheme.colors.error else AetherTheme.colors.online,
             modifier = Modifier.weight(1f),
         )
-        IconButton(onClick = onDismiss, modifier = Modifier.settingsTouchTarget()) {
-            Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.settings_action_dismiss))
+        AetherIconButton(onClick = onDismiss, modifier = Modifier.settingsTouchTarget()) {
+            Icon(AetherIcon.Close.image, contentDescription = stringResource(R.string.settings_action_dismiss))
         }
     }
 }
@@ -303,14 +302,14 @@ private fun ActionsSection(state: BackupUiState, actions: BackupActions, onTestK
             SettingsNavigationRow(
                 title = stringResource(R.string.settings_backup_test_key),
                 summary = stringResource(R.string.settings_backup_test_key_summary),
-                icon = Icons.Filled.Lock,
+                icon = AetherIcon.Lock.image,
                 onClick = onTestKey,
             )
         }
         SettingsNavigationRow(
             title = stringResource(R.string.settings_backup_disable),
             iconTint = AetherTheme.colors.error,
-            icon = Icons.Filled.Close,
+            icon = AetherIcon.Close.image,
             showChevron = false,
             onClick = onTurnOff,
             modifier = Modifier.testTag(BackupTestTags.DISABLE),

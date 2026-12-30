@@ -29,8 +29,8 @@ import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.withResumed
 import com.aether.app.R
-import com.aether.core.designsystem.controls.AetherCeramicCard
-import com.aether.core.designsystem.controls.AetherCrystalButton
+import com.aether.core.designsystem.controls.AetherButton
+import com.aether.core.designsystem.controls.AetherTray
 import com.aether.core.designsystem.icon.AetherIcons
 import com.aether.core.designsystem.spatial.KintsugiOrb
 import com.aether.core.designsystem.spatial.LocalSpatialLight
@@ -52,8 +52,8 @@ fun AppLockScreen(activity: FragmentActivity, onUnlocked: () -> Unit) {
             .fillMaxSize()
             .background(colors.canvas)
             .lockStudioAtmosphere(
-                causticColor = colors.causticGlow,
-                specularColor = colors.specularHighlight,
+                causticColor = colors.accent,
+                specularColor = colors.inkTertiary,
                 isDark = colors.isDark,
                 light = light,
                 enabled = !eco,
@@ -70,9 +70,9 @@ fun AppLockScreen(activity: FragmentActivity, onUnlocked: () -> Unit) {
         ) {
             KintsugiOrb(
                 modifier = Modifier.size(136.dp),
-                primaryColor = colors.outgoingBubbleEnd,
-                deepColor = colors.outgoingBubbleStart,
-                goldColor = colors.specularHighlight,
+                primaryColor = colors.outgoingBubble,
+                deepColor = colors.outgoingBubble,
+                goldColor = colors.inkTertiary,
                 showOrbitalRing = true,
                 interactiveTilt = true,
             ) {
@@ -83,10 +83,7 @@ fun AppLockScreen(activity: FragmentActivity, onUnlocked: () -> Unit) {
                     modifier = Modifier.size(34.dp),
                 )
             }
-            AetherCeramicCard(
-                modifier = Modifier.fillMaxWidth(),
-                elevated = true,
-            ) {
+            AetherTray(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -101,7 +98,7 @@ fun AppLockScreen(activity: FragmentActivity, onUnlocked: () -> Unit) {
                         textAlign = TextAlign.Center,
                         modifier = Modifier.semantics { heading() },
                     )
-                    AetherCrystalButton(
+                    AetherButton(
                         text = stringResource(R.string.app_lock_unlock),
                         onClick = { unlock(activity, title, onUnlocked) },
                         modifier = Modifier.fillMaxWidth(),

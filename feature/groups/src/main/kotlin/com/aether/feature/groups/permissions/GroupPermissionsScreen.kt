@@ -16,9 +16,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,10 +33,13 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.aether.core.designsystem.controls.AetherCrystalSwitch
+import com.aether.core.designsystem.controls.AetherSnackbarHost
+import com.aether.core.designsystem.controls.AetherSwitch
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
+import com.aether.core.designsystem.matter.squish
 import com.aether.core.designsystem.placeholder.ChatListItemSkeleton
 import com.aether.core.designsystem.scaffold.AetherScaffold
-import com.aether.core.designsystem.tactile.aetherTactilePress
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.sync.groups.AdminAction
 import com.aether.core.sync.groups.GroupAction
@@ -74,7 +74,7 @@ fun GroupPermissionsScreen(
 ) {
     AetherScaffold(
         topBar = { GroupsTopBar(title = stringResource(R.string.groups_permissions_title), subtitle = state.groupName, onBack = onBack) },
-        overlay = { SnackbarHost(snackbar) },
+        overlay = { AetherSnackbarHost(snackbar) },
     ) { padding ->
         if (state.loading) {
             Column(Modifier.padding(padding)) { repeat(SKELETON_ROWS) { ChatListItemSkeleton() } }
@@ -142,7 +142,7 @@ private fun LazyListScope.adminLog(state: GroupPermissionsUiState) {
         GroupsCard {
             GroupsRow(
                 stringResource(R.string.groups_admin_log_hint),
-                icon = Icons.Rounded.Lock,
+                icon = AetherIcon.Lock.image,
                 subtitle = if (state.log.isEmpty()) stringResource(R.string.groups_admin_log_empty) else null,
             )
         }
@@ -169,7 +169,7 @@ private fun SwitchRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .aetherTactilePress(enabled = enabled, causticColor = AetherTheme.colors.specularHighlight)
+            .squish(enabled = enabled)
             .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)
             .testTag(tag)
             .heightIn(min = 56.dp)
@@ -180,7 +180,7 @@ private fun SwitchRow(
             Text(title, style = AetherTheme.typography.bodyEmphasis, color = AetherTheme.colors.ink)
             if (subtitle != null) Text(subtitle, style = AetherTheme.typography.bodySmall, color = AetherTheme.colors.inkSecondary)
         }
-        AetherCrystalSwitch(
+        AetherSwitch(
             checked = checked,
             onCheckedChange = onChange,
             enabled = enabled,
@@ -199,17 +199,14 @@ private fun SlowModePicker(selected: SlowMode, enabled: Boolean, onSelect: (Slow
     ) {
         SlowMode.entries.forEach { mode ->
             val isSelected = mode == selected
-            val borderColor = if (isSelected) colors.specularHighlight.copy(alpha = 0.55f) else colors.hairline
+            val borderColor = if (isSelected) colors.inkTertiary.copy(alpha = 0.55f) else colors.hairline
             Box(
                 Modifier
                     .weight(1f)
                     .heightIn(min = 44.dp)
-                    .aetherTactilePress(
-                        enabled = enabled,
-                        causticColor = if (isSelected) colors.causticGlow else colors.specularHighlight,
-                    )
+                    .squish(enabled = enabled)
                     .clip(shape)
-                    .background(if (isSelected) colors.outgoingBubbleEnd else colors.surface)
+                    .background(if (isSelected) colors.outgoingBubble else colors.surface)
                     .border(0.75.dp, borderColor, shape)
                     .selectable(selected = isSelected, enabled = enabled, role = Role.RadioButton, onClick = { onSelect(mode) })
                     .testTag(PermissionsTags.slowMode(mode)),

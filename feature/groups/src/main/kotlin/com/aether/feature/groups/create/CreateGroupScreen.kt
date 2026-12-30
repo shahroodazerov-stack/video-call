@@ -34,15 +34,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AddAPhoto
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -66,11 +59,14 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aether.core.designsystem.avatar.AetherAvatar
 import com.aether.core.designsystem.avatar.AvatarUiModel
-import com.aether.core.designsystem.controls.AetherCeramicCard
-import com.aether.core.designsystem.controls.AetherOrbButton
-import com.aether.core.designsystem.controls.OrbStyle
+import com.aether.core.designsystem.controls.AetherPebble
+import com.aether.core.designsystem.controls.AetherSnackbarHost
+import com.aether.core.designsystem.controls.AetherTray
+import com.aether.core.designsystem.controls.BubbleLoader
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
+import com.aether.core.designsystem.matter.squish
 import com.aether.core.designsystem.scaffold.AetherScaffold
-import com.aether.core.designsystem.tactile.aetherTactilePress
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.sync.groups.GroupLimits
 import com.aether.feature.groups.R
@@ -179,7 +175,7 @@ fun CreateGroupScreen(
                 }
             }
         },
-        overlay = { SnackbarHost(snackbar) },
+        overlay = { AetherSnackbarHost(snackbar) },
     ) { padding ->
         AnimatedContent(
             targetState = state.step,
@@ -225,7 +221,7 @@ internal fun ContactPicker(
             OutlinedTextField(
                 value = query,
                 onValueChange = onQueryChange,
-                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                leadingIcon = { Icon(AetherIcon.Search.image, contentDescription = null) },
                 placeholder = { Text(stringResource(R.string.groups_search_contacts)) },
                 singleLine = true,
                 shape = RoundedCornerShape(18.dp),
@@ -273,7 +269,7 @@ private fun SelectedChip(contact: ContactUi, onRemove: () -> Unit) {
     Column(
         Modifier
             .width(64.dp)
-            .aetherTactilePress(causticColor = colors.specularHighlight)
+            .squish()
             .clickable(role = Role.Button, onClickLabel = remove, onClick = onRemove),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -285,10 +281,10 @@ private fun SelectedChip(contact: ContactUi, onRemove: () -> Unit) {
                     .size(20.dp)
                     .clip(CircleShape)
                     .background(colors.surfaceElevated)
-                    .border(0.75.dp, colors.specularHighlight.copy(alpha = 0.5f), CircleShape),
+                    .border(0.75.dp, colors.inkTertiary.copy(alpha = 0.5f), CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Rounded.Close, contentDescription = remove, tint = colors.ink, modifier = Modifier.size(12.dp))
+                Icon(AetherIcon.Close.image, contentDescription = remove, tint = colors.ink, modifier = Modifier.size(12.dp))
             }
         }
         Text(contact.name, style = AetherTheme.typography.caption, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -298,13 +294,11 @@ private fun SelectedChip(contact: ContactUi, onRemove: () -> Unit) {
 @Composable
 private fun ContactRow(contact: ContactUi, selected: Boolean, onClick: () -> Unit) {
     val colors = AetherTheme.colors
-    AetherCeramicCard(
+    AetherTray(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp)
-            .aetherTactilePress(causticColor = if (selected) colors.causticGlow else colors.specularHighlight),
-        shape = ContactCardShape,
-        elevated = selected,
+            .squish(),
     ) {
         Row(
             Modifier
@@ -334,8 +328,8 @@ private fun ContactRow(contact: ContactUi, selected: Boolean, onClick: () -> Uni
                     .then(
                         if (selected) {
                             Modifier
-                                .background(colors.outgoingBubbleEnd)
-                                .border(0.75.dp, colors.specularHighlight.copy(alpha = 0.5f), CircleShape)
+                                .background(colors.outgoingBubble)
+                                .border(0.75.dp, colors.inkTertiary.copy(alpha = 0.5f), CircleShape)
                         } else {
                             Modifier.border(1.5.dp, colors.inkTertiary, CircleShape)
                         },
@@ -343,7 +337,7 @@ private fun ContactRow(contact: ContactUi, selected: Boolean, onClick: () -> Uni
                 contentAlignment = Alignment.Center,
             ) {
                 if (selected) {
-                    Icon(Icons.Rounded.Check, contentDescription = null, tint = colors.onOutgoingBubble, modifier = Modifier.size(16.dp))
+                    Icon(AetherIcon.Check.image, contentDescription = null, tint = colors.onOutgoingBubble, modifier = Modifier.size(16.dp))
                 }
             }
         }
@@ -405,31 +399,30 @@ private fun IconPicker(state: CreateGroupUiState, actions: CreateGroupActions) {
         Box(
             Modifier
                 .size(112.dp)
-                .aetherTactilePress(causticColor = colors.causticGlow)
+                .squish()
                 .clip(CircleShape)
                 .background(colors.outgoingBubbleBrush, alpha = 0.22f)
-                .border(1.25.dp, colors.specularHighlight.copy(alpha = 0.45f), CircleShape)
+                .border(1.25.dp, colors.inkTertiary.copy(alpha = 0.45f), CircleShape)
                 .clickable(role = Role.Button, onClickLabel = label, onClick = actions::onPickIcon)
                 .testTag(CreateGroupTags.ICON),
             contentAlignment = Alignment.Center,
         ) {
             val icon = state.icon
             when {
-                state.processingIcon -> CircularProgressIndicator(color = colors.accent)
+                state.processingIcon -> BubbleLoader()
                 icon != null -> Image(icon, contentDescription = label, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                else -> Icon(Icons.Rounded.AddAPhoto, contentDescription = label, tint = colors.accent, modifier = Modifier.size(36.dp))
+                else -> Icon(AetherIcon.Camera.image, contentDescription = label, tint = colors.accent, modifier = Modifier.size(36.dp))
             }
         }
         if (state.icon != null) {
             val remove = stringResource(R.string.groups_remove_icon)
-            AetherOrbButton(
+            AetherPebble(
                 onClick = actions::onRemoveIcon,
                 contentDescription = remove,
                 size = 32.dp,
-                style = OrbStyle.SmokedGlass,
                 modifier = Modifier.align(Alignment.TopEnd),
             ) {
-                Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(AetherIcon.Close.image, contentDescription = null, modifier = Modifier.size(16.dp))
             }
         }
     }

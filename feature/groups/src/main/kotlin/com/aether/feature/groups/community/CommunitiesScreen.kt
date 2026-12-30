@@ -6,9 +6,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -22,7 +19,9 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
-import com.aether.core.designsystem.controls.OrbStyle
+import com.aether.core.designsystem.controls.PebbleStyle
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
 import com.aether.core.designsystem.placeholder.ChatListItemSkeleton
 import com.aether.core.designsystem.scaffold.AetherScaffold
 import com.aether.core.designsystem.theme.AetherTheme
@@ -86,10 +85,10 @@ fun CommunitiesScreen(state: CommunitiesUiState, onBack: () -> Unit, onOpen: (St
         topBar = {
             GroupsTopBar(title = stringResource(R.string.groups_communities_title), onBack = onBack) {
                 GroupsHeaderOrbAction(
-                    icon = Icons.Rounded.Add,
+                    icon = AetherIcon.Add.image,
                     contentDescription = stringResource(R.string.groups_communities_new),
                     onClick = onCreate,
-                    style = OrbStyle.TurquoiseCrystal,
+                    style = PebbleStyle.Mine,
                     modifier = Modifier.testTag(CommunitiesTags.CREATE),
                 )
             }
@@ -114,7 +113,7 @@ fun CommunitiesScreen(state: CommunitiesUiState, onBack: () -> Unit, onOpen: (St
                             community.name,
                             subtitle = community.description?.takeIf { it.isNotBlank() }
                                 ?: pluralStringResource(R.plurals.groups_communities_topics, community.topicCount, community.topicCount),
-                            icon = Icons.Rounded.Groups,
+                            icon = AetherIcon.Communities.image,
                             onClick = { onOpen(community.id) },
                             modifier = Modifier.testTag(CommunitiesTags.row(community.id)),
                         )

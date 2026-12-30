@@ -14,12 +14,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,15 +41,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.aether.core.designsystem.controls.AetherOrbButton
-import com.aether.core.designsystem.controls.OrbStyle
-import com.aether.core.designsystem.glass.AetherGlassSurface
+import com.aether.core.designsystem.controls.AetherPebble
+import com.aether.core.designsystem.controls.AetherTray
+import com.aether.core.designsystem.controls.PebbleStyle
 import com.aether.core.designsystem.haptics.HapticEvent
 import com.aether.core.designsystem.icon.AetherIcon
 import com.aether.core.designsystem.icon.AetherIcons
-import com.aether.core.designsystem.tactile.TactilePressSpec
-import com.aether.core.designsystem.tactile.TactileSound
-import com.aether.core.designsystem.tactile.aetherTactilePress
+import com.aether.core.designsystem.icon.image
+import com.aether.core.designsystem.matter.MatterShape
+import com.aether.core.designsystem.matter.squish
 import com.aether.core.designsystem.theme.AetherColorSchemes
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.designsystem.theme.LocalAetherColors
@@ -83,7 +80,7 @@ fun CallDarkMediaScope(content: @Composable () -> Unit) {
     if (colors.isDark) {
         content()
     } else {
-        CompositionLocalProvider(LocalAetherColors provides AetherColorSchemes.obsidianVelvet, content = content)
+        CompositionLocalProvider(LocalAetherColors provides AetherColorSchemes.night, content = content)
     }
 }
 
@@ -126,21 +123,21 @@ fun CallControlButton(
 ) {
     val isActive = checked == true
     val resolvedStyle = style ?: when {
-        background == CallColors.HangUp -> OrbStyle.RubyDanger
-        background == CallColors.Answer -> OrbStyle.TurquoiseCrystal
-        isActive -> OrbStyle.TurquoiseCrystal
-        else -> OrbStyle.SmokedGlass
+        background == CallColors.HangUp -> PebbleStyle.Danger
+        background == CallColors.Answer -> PebbleStyle.Mine
+        isActive -> PebbleStyle.Mine
+        else -> PebbleStyle.Quiet
     }
     val resolvedHaptic = haptic ?: when (resolvedStyle) {
-        OrbStyle.RubyDanger -> HapticEvent.CallRubyEnd
-        OrbStyle.TurquoiseCrystal -> if (background == CallColors.Answer) HapticEvent.CrystalSendPop else HapticEvent.MechanicalDetent
-        OrbStyle.BrushedGold -> HapticEvent.CeramicTap
-        OrbStyle.SmokedGlass -> HapticEvent.CeramicTap
+        PebbleStyle.Danger -> HapticEvent.CallEnd
+        PebbleStyle.Mine -> if (background == CallColors.Answer) HapticEvent.PrimaryTap else HapticEvent.Detent
+        PebbleStyle.Quiet -> HapticEvent.Tap
+        PebbleStyle.Quiet -> HapticEvent.Tap
     }
     val iconTint = when (resolvedStyle) {
-        OrbStyle.RubyDanger, OrbStyle.TurquoiseCrystal -> Color.White
-        OrbStyle.BrushedGold -> Color(0xFF0B0E12)
-        OrbStyle.SmokedGlass -> CallColors.ChampagneGold
+        PebbleStyle.Danger, PebbleStyle.Mine -> Color.White
+        PebbleStyle.Quiet -> Color(0xFF0B0E12)
+        PebbleStyle.Quiet -> CallColors.ChampagneGold
     }.copy(alpha = if (enabled) 1f else DISABLED_ALPHA)
 
     Column(
@@ -150,7 +147,7 @@ fun CallControlButton(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        AetherOrbButton(
+        AetherPebble(
             onClick = onClick,
             contentDescription = label,
             size = size,
@@ -177,13 +174,7 @@ fun CallControlButton(
 /** Floating smoked-glass hardware dock with brushed champagne-gold hairline bezel hosting the spherical call controls. */
 @Composable
 fun CallControlPill(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    AetherGlassSurface(
-        modifier = modifier.padding(horizontal = 8.dp),
-        shape = RoundedCornerShape(34.dp),
-        tint = CallColors.SmokedGlassTint,
-        border = CallColors.ChampagneGoldHairline,
-        shadowElevation = 12.dp,
-    ) {
+    AetherTray(modifier = modifier.padding(horizontal = 8.dp)) {
         Row(
             modifier = Modifier
                 .horizontalScroll(rememberScrollState())
@@ -209,11 +200,7 @@ fun CallIdentityPill(
 ) {
     val interactive = if (onClick != null) {
         Modifier
-            .aetherTactilePress(
-                enabled = true,
-                spec = IdentityPillTactileSpec,
-                causticColor = CallColors.ChampagneGold,
-            )
+            .squish()
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -227,15 +214,12 @@ fun CallIdentityPill(
     } else {
         Modifier
     }
-    AetherGlassSurface(
+    AetherTray(
         modifier = modifier
             .padding(horizontal = 16.dp)
             .widthIn(max = 360.dp)
             .then(interactive),
-        shape = CircleShape,
-        tint = CallColors.SmokedGlassTint,
-        border = CallColors.ChampagneGoldHairline,
-        shadowElevation = 12.dp,
+        shape = MatterShape.Capsule,
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
@@ -243,7 +227,7 @@ fun CallIdentityPill(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Icon(
-                imageVector = Icons.Rounded.Lock,
+                imageVector = AetherIcon.Lock.image,
                 contentDescription = null,
                 tint = CallColors.ChampagneGold,
                 modifier = Modifier.size(14.dp),
@@ -278,7 +262,7 @@ fun CallIdentityPill(
 /** Discreet smoked-glass signal-health pill; tap opens the detailed telemetry sheet. */
 @Composable
 fun SignalHealthBadge(bars: Int, kbps: Int, description: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    AetherGlassSurface(
+    AetherTray(
         modifier = modifier
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
@@ -290,9 +274,7 @@ fun SignalHealthBadge(bars: Int, kbps: Int, description: String, onClick: () -> 
                 contentDescription = description
                 stateDescription = "$bars/$MAX_BARS · $kbps"
             },
-        shape = CircleShape,
-        tint = CallColors.SmokedGlassTint,
-        border = CallColors.ChampagneGoldHairline,
+        shape = MatterShape.Capsule,
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -323,14 +305,6 @@ fun SignalBars(bars: Int, modifier: Modifier = Modifier) {
         }
     }
 }
-
-private val IdentityPillTactileSpec = TactilePressSpec(
-    pressedScale = 0.965f,
-    maxTiltDegrees = 3.2f,
-    rippleMaxRadiusDp = 96f,
-    hapticEvent = HapticEvent.CeramicTap,
-    sound = TactileSound.CeramicClick,
-)
 
 private const val MAX_BARS = 4
 private const val DISABLED_ALPHA = 0.4f

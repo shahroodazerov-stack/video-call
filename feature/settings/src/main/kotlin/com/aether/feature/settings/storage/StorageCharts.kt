@@ -39,7 +39,7 @@ import kotlinx.collections.immutable.persistentListOf
 @Composable
 internal fun sliceColors(): ImmutableList<Color> {
     val c = AetherTheme.colors
-    return persistentListOf(c.accent, c.outgoingBubbleEnd, c.storyRingStart, c.storyRingEnd, c.closeFriends, c.inkTertiary)
+    return persistentListOf(c.accent, c.outgoingBubble, c.accent, c.accent, c.closeFriends, c.inkTertiary)
 }
 
 internal fun ImmutableList<Color>.forSlice(index: Int, slice: StorageSlice): Color =

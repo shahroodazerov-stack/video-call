@@ -17,8 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -45,32 +43,22 @@ import com.aether.core.database.model.GroupRole
 import com.aether.core.designsystem.avatar.AetherAvatar
 import com.aether.core.designsystem.avatar.AetherGroupAvatar
 import com.aether.core.designsystem.avatar.AvatarUiModel
-import com.aether.core.designsystem.controls.AetherCeramicCard
-import com.aether.core.designsystem.controls.AetherCrystalButton
-import com.aether.core.designsystem.controls.AetherOrbButton
-import com.aether.core.designsystem.controls.OrbStyle
-import com.aether.core.designsystem.glass.AetherGlassSurface
-import com.aether.core.designsystem.haptics.HapticEvent
+import com.aether.core.designsystem.controls.AetherButton
+import com.aether.core.designsystem.controls.AetherPebble
+import com.aether.core.designsystem.controls.AetherTray
+import com.aether.core.designsystem.controls.PebbleStyle
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
+import com.aether.core.designsystem.matter.squish
 import com.aether.core.designsystem.sheet.AetherSheetState
 import com.aether.core.designsystem.sheet.SheetDetent
 import com.aether.core.designsystem.sheet.rememberAetherSheetState
-import com.aether.core.designsystem.tactile.TactilePressSpec
-import com.aether.core.designsystem.tactile.TactileSound
-import com.aether.core.designsystem.tactile.aetherTactilePress
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.groups.R
 import kotlinx.collections.immutable.ImmutableList
 
 private val GroupsCardShape = RoundedCornerShape(22.dp)
 private val GroupsIconTileShape = RoundedCornerShape(12.dp)
-private val GroupsRowTactileSpec = TactilePressSpec(
-    pressedScale = 0.985f,
-    maxTiltDegrees = 2.4f,
-    rippleMaxRadiusDp = 128f,
-    hapticEvent = HapticEvent.CeramicTap,
-    sound = TactileSound.CeramicClick,
-)
-
 /** Smoked-glass floating top bar with a 3D orb back button, title/subtitle stack, and trailing orb actions. */
 @Composable
 fun GroupsTopBar(
@@ -81,11 +69,7 @@ fun GroupsTopBar(
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val colors = AetherTheme.colors
-    AetherGlassSurface(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-        shape = RoundedCornerShape(26.dp),
-        shadowElevation = 8.dp,
-    ) {
+    AetherTray(modifier = modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -93,14 +77,9 @@ fun GroupsTopBar(
                 .padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            AetherOrbButton(
-                onClick = onBack,
-                contentDescription = stringResource(R.string.groups_back),
-                size = 40.dp,
-                style = OrbStyle.SmokedGlass,
-            ) {
+            AetherPebble(onClick = onBack, contentDescription = stringResource(R.string.groups_back), size = 40.dp) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                    imageVector = AetherIcon.Back.image,
                     contentDescription = null,
                     modifier = Modifier.size(20.dp),
                 )
@@ -141,10 +120,10 @@ fun GroupsHeaderOrbAction(
     contentDescription: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    style: OrbStyle = OrbStyle.SmokedGlass,
+    style: OrbStyle = PebbleStyle.Quiet,
     enabled: Boolean = true,
 ) {
-    AetherOrbButton(
+    AetherPebble(
         onClick = onClick,
         contentDescription = contentDescription,
         modifier = modifier,
@@ -152,11 +131,7 @@ fun GroupsHeaderOrbAction(
         style = style,
         enabled = enabled,
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            modifier = Modifier.size(20.dp),
-        )
+        Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(20.dp))
     }
 }
 
@@ -179,12 +154,10 @@ fun GroupsCard(
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    AetherCeramicCard(
+    AetherTray(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = horizontalMargin),
-        shape = GroupsCardShape,
-        elevated = elevated,
         onClick = onClick,
     ) {
         Column(
@@ -209,11 +182,7 @@ fun GroupsRow(
 ) {
     val colors = AetherTheme.colors
     val tactileModifier = if (tactile) {
-        Modifier.aetherTactilePress(
-            enabled = true,
-            spec = GroupsRowTactileSpec,
-            causticColor = if (destructive) colors.rubyDanger else colors.specularHighlight,
-        )
+        Modifier.squish()
     } else {
         Modifier
     }
@@ -258,13 +227,7 @@ fun PrimaryPillButton(
     enabled: Boolean = true,
     busy: Boolean = false,
 ) {
-    AetherCrystalButton(
-        text = text,
-        onClick = onClick,
-        modifier = modifier,
-        enabled = enabled,
-        loading = busy,
-    )
+    AetherButton(text = text, onClick = onClick, modifier = modifier, enabled = enabled, loading = busy)
 }
 
 /** Compact role chip shown next to staff members. */

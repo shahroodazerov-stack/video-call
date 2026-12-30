@@ -9,8 +9,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,6 +20,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
 import com.aether.core.designsystem.sheet.AetherBottomSheet
 import com.aether.core.designsystem.sheet.AetherSheetState
 import com.aether.core.designsystem.theme.AetherTheme
@@ -164,7 +164,7 @@ private fun ChoiceRow(
         }
         if (selected) {
             Icon(
-                Icons.Rounded.Check,
+                AetherIcon.Check.image,
                 contentDescription = stringResource(R.string.call_route_selected),
                 tint = AetherTheme.colors.accent,
             )

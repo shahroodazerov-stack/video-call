@@ -9,10 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.GroupAdd
 import androidx.compose.material3.Icon
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,7 +25,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.aether.core.designsystem.controls.AetherCeramicCard
+import com.aether.core.designsystem.controls.AetherSnackbarHost
+import com.aether.core.designsystem.controls.AetherTray
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
 import com.aether.core.designsystem.scaffold.AetherScaffold
 import com.aether.core.designsystem.spatial.KintsugiOrb
 import com.aether.core.designsystem.theme.AetherTheme
@@ -63,13 +63,13 @@ fun JoinGroupScreen(
     val colors = AetherTheme.colors
     AetherScaffold(
         topBar = { GroupsTopBar(title = stringResource(R.string.groups_join_title), onBack = onBack) },
-        overlay = { SnackbarHost(snackbar) },
+        overlay = { AetherSnackbarHost(snackbar) },
     ) { padding ->
         Box(
             Modifier.fillMaxSize().padding(padding).padding(24.dp),
             contentAlignment = Alignment.Center,
         ) {
-            AetherCeramicCard(modifier = Modifier.fillMaxWidth(), elevated = true) {
+            AetherTray(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 28.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -77,13 +77,13 @@ fun JoinGroupScreen(
                 ) {
                     KintsugiOrb(
                         modifier = Modifier.size(92.dp),
-                        primaryColor = colors.outgoingBubbleEnd,
-                        deepColor = colors.outgoingBubbleStart,
-                        goldColor = colors.specularHighlight,
+                        primaryColor = colors.outgoingBubble,
+                        deepColor = colors.outgoingBubble,
+                        goldColor = colors.inkTertiary,
                         showOrbitalRing = false,
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.GroupAdd,
+                            imageVector = AetherIcon.Communities.image,
                             contentDescription = null,
                             tint = colors.onOutgoingBubble,
                             modifier = Modifier.size(30.dp),

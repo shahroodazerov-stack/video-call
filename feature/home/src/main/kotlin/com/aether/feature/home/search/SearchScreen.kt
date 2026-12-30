@@ -1,59 +1,36 @@
 package com.aether.feature.home.search
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -61,25 +38,24 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.aether.core.designsystem.avatar.AetherAvatar
-import com.aether.core.designsystem.controls.AetherCeramicCard
-import com.aether.core.designsystem.controls.AetherOrbButton
-import com.aether.core.designsystem.controls.OrbStyle
-import com.aether.core.designsystem.glass.AetherGlassSurface
-import com.aether.core.designsystem.glass.GlassSpec
-import com.aether.core.designsystem.glass.LocalAetherHazeState
-import com.aether.core.designsystem.glass.aetherGlassSource
-import com.aether.core.designsystem.glass.rememberAetherGlassState
-import com.aether.core.designsystem.haptics.HapticEvent
+import com.aether.core.designsystem.controls.AetherChip
+import com.aether.core.designsystem.controls.AetherRow
+import com.aether.core.designsystem.controls.AetherTextField
+import com.aether.core.designsystem.controls.BackPebble
+import com.aether.core.designsystem.controls.PlayBubble
+import com.aether.core.designsystem.controls.SectionTitle
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
+import com.aether.core.designsystem.matter.Give
+import com.aether.core.designsystem.matter.rememberPress
+import com.aether.core.designsystem.matter.squish
+import com.aether.core.designsystem.matter.swell
+import com.aether.core.designsystem.scaffold.AetherScaffold
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.home.R
-import com.aether.feature.home.ui.ChatSlabShape
-import com.aether.feature.home.ui.SmartFilterPill
 import com.aether.feature.home.ui.kindLabel
-import com.aether.feature.home.ui.orbIconTint
-import com.aether.feature.home.ui.scrollDepthParallax
 
 object SearchTestTags {
     const val FIELD = "search-field"
@@ -102,329 +78,130 @@ class SearchActions(
     val onOpenPerson: (userId: String, chatId: String?) -> Unit,
 )
 
-/** Phase 088 — global instant search: a recessed smoked-glass capsule and filter pills over carved-ceramic result slabs. */
+/** Looks through people, chats and messages on this phone while the query is being typed. */
 @Composable
 fun SearchScreen(state: SearchUiState, actions: SearchActions, modifier: Modifier = Modifier, autoFocus: Boolean = true) {
-    val colors = AetherTheme.colors
-    val haze = rememberAetherGlassState()
-    val insets = WindowInsets.safeDrawing.asPaddingValues()
     val focus = remember { FocusRequester() }
-    val density = LocalDensity.current
-    val listState = rememberLazyListState()
-    val parallaxEnabled = !AetherTheme.motion.reducedMotion && !AetherTheme.ecoMode
-    var barHeight by remember { mutableStateOf(BAR_HEIGHT) }
     if (autoFocus) LaunchedEffect(Unit) { focus.requestFocus() }
-    CompositionLocalProvider(LocalAetherHazeState provides haze) {
-        Box(modifier.fillMaxSize().background(colors.canvas)) {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize().aetherGlassSource(haze).testTag(SearchTestTags.LIST),
-                contentPadding = PaddingValues(top = barHeight + 8.dp, bottom = insets.calculateBottomPadding() + 28.dp),
-            ) {
-                when {
-                    state.idle -> item(key = "idle") { Hint(stringResource(R.string.search_idle), SearchTestTags.IDLE) }
-                    state.noResults -> item(key = "empty") {
-                        Hint(stringResource(R.string.search_empty, state.query.trim()), SearchTestTags.EMPTY)
-                    }
-                    else -> results(state, actions, listState, parallaxEnabled)
+    AetherScaffold(modifier = modifier, topBar = { SearchHeader(state, actions, focus) }) { insets ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().testTag(SearchTestTags.LIST),
+            contentPadding = PaddingValues(top = insets.calculateTopPadding() + 8.dp, bottom = insets.calculateBottomPadding() + 28.dp),
+        ) {
+            when {
+                state.idle -> item(key = "idle") { Hint(AetherIcon.Search, stringResource(R.string.search_idle), SearchTestTags.IDLE) }
+                state.noResults -> item(key = "empty") {
+                    Hint(AetherIcon.Help, stringResource(R.string.search_empty, state.query.trim()), SearchTestTags.EMPTY)
                 }
+                else -> results(state, actions)
             }
-            SearchHeaderBar(
-                state = state,
-                actions = actions,
-                topInset = insets.calculateTopPadding(),
-                focusRequester = focus,
-                onMeasured = { barHeight = with(density) { it.toDp() } },
-            )
         }
     }
 }
 
 @Composable
-private fun SearchHeaderBar(
-    state: SearchUiState,
-    actions: SearchActions,
-    topInset: Dp,
-    focusRequester: FocusRequester,
-    onMeasured: (Int) -> Unit,
-) {
-    val colors = AetherTheme.colors
-    val placeholder = state.scopedTitle?.let { stringResource(R.string.search_in_chat, it) }
-        ?: stringResource(R.string.search_placeholder)
-    AetherGlassSurface(
-        modifier = Modifier.fillMaxWidth().onSizeChanged { onMeasured(it.height) },
-        shape = RectangleShape,
-        tint = colors.surfaceGlass,
-        spec = SearchHeaderGlassSpec,
-    ) {
-        Column(Modifier.padding(top = topInset)) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                AetherOrbButton(
-                    onClick = actions.onBack,
-                    contentDescription = stringResource(R.string.search_back),
-                    size = SEARCH_BACK_ORB_SIZE,
-                    style = OrbStyle.SmokedGlass,
-                    haptic = HapticEvent.CeramicTap,
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = null,
-                        tint = orbIconTint(colors),
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-                SearchInputCapsule(
-                    query = state.query,
-                    placeholder = placeholder,
-                    onQuery = actions.onQuery,
-                    focusRequester = focusRequester,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            Row(
-                modifier = Modifier
-                    .horizontalScroll(rememberScrollState())
-                    .padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                SearchFilter.entries.forEach { chip ->
-                    SmartFilterPill(
-                        label = filterLabel(chip),
-                        selected = state.filter == chip,
-                        tag = SearchTestTags.chip(chip),
-                        onClick = { actions.onFilter(chip) },
-                        role = Role.Checkbox,
-                        selectable = true,
-                    )
-                }
-            }
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(0.75.dp)
-                    .background(colors.specularHighlight.copy(alpha = SEARCH_HEADER_RIM_ALPHA)),
-            )
-        }
-    }
-}
-
-@Composable
-private fun SearchInputCapsule(
-    query: String,
-    placeholder: String,
-    onQuery: (String) -> Unit,
-    focusRequester: FocusRequester,
-    modifier: Modifier = Modifier,
-) {
-    val colors = AetherTheme.colors
-    var focused by remember { mutableStateOf(false) }
-    AetherGlassSurface(
-        modifier = modifier,
-        shape = CircleShape,
-        tint = colors.surface,
-        hazeState = null,
-        spec = SearchCapsuleGlassSpec,
-        border = if (focused) colors.specularHighlight.copy(alpha = SEARCH_FOCUS_RIM_ALPHA) else colors.hairline,
-    ) {
+private fun SearchHeader(state: SearchUiState, actions: SearchActions, focus: FocusRequester) {
+    val placeholder = state.scopedTitle?.let { stringResource(R.string.search_in_chat, it) } ?: stringResource(R.string.search_placeholder)
+    Column {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = SEARCH_CAPSULE_HEIGHT)
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Icon(
-                imageVector = Icons.Filled.Search,
-                contentDescription = null,
-                tint = if (focused) colors.accent else colors.inkSecondary,
-                modifier = Modifier.size(18.dp),
-            )
-            BasicTextField(
-                value = query,
-                onValueChange = onQuery,
-                singleLine = true,
-                textStyle = AetherTheme.typography.body.copy(color = colors.ink),
-                cursorBrush = SolidColor(colors.accent),
+            BackPebble(actions.onBack, contentDescription = stringResource(R.string.search_back))
+            AetherTextField(
+                value = state.query,
+                onValueChange = actions.onQuery,
+                placeholder = placeholder,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                modifier = Modifier
-                    .weight(1f)
-                    .focusRequester(focusRequester)
-                    .onFocusChanged { focused = it.isFocused }
-                    .semantics { contentDescription = placeholder }
-                    .testTag(SearchTestTags.FIELD),
-                decorationBox = { innerTextField ->
-                    Box(contentAlignment = Alignment.CenterStart) {
-                        if (query.isEmpty()) {
-                            Text(
-                                text = placeholder,
-                                style = AetherTheme.typography.body,
-                                color = colors.inkSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        innerTextField()
-                    }
-                },
+                leading = { Icon(AetherIcon.Search.image, contentDescription = null, modifier = Modifier.size(20.dp)) },
+                modifier = Modifier.weight(1f).focusRequester(focus).testTag(SearchTestTags.FIELD),
             )
+        }
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SearchFilter.entries.forEach { filter ->
+                AetherChip(
+                    label = filterLabel(filter),
+                    selected = state.filter == filter,
+                    onClick = { actions.onFilter(filter) },
+                    bare = true,
+                    role = Role.Checkbox,
+                    modifier = Modifier.testTag(SearchTestTags.chip(filter)),
+                )
+            }
         }
     }
 }
 
-private fun LazyListScope.results(
-    state: SearchUiState,
-    actions: SearchActions,
-    listState: LazyListState,
-    parallaxEnabled: Boolean,
-) {
+private fun LazyListScope.results(state: SearchUiState, actions: SearchActions) {
     if (state.people.isNotEmpty()) {
-        item(key = "people-header") { Section(R.string.search_people) }
+        item(key = "people-header") { SectionTitle(stringResource(R.string.search_people)) }
         items(state.people, key = { "p-${it.userId}" }) { person ->
-            val key = "p-${person.userId}"
-            ResultRow(
+            AetherRow(
                 title = person.name,
                 subtitle = person.username?.let { "@$it" },
-                avatar = { AetherAvatar(person.avatar, size = 46.dp, contentDescription = null) },
-                tag = SearchTestTags.person(person.userId),
+                subtitleLines = 1,
                 onClick = { actions.onOpenPerson(person.userId, person.chatId) },
-                modifier = Modifier.scrollDepthParallax(key, listState, parallaxEnabled),
+                modifier = Modifier.testTag(SearchTestTags.person(person.userId)),
+                leading = { AetherAvatar(person.avatar, size = 50.dp, contentDescription = null) },
             )
         }
     }
     if (state.chats.isNotEmpty()) {
-        item(key = "chats-header") { Section(R.string.search_chats) }
+        item(key = "chats-header") { SectionTitle(stringResource(R.string.search_chats)) }
         items(state.chats, key = { "c-${it.chatId}" }) { chat ->
-            val key = "c-${chat.chatId}"
-            ResultRow(
+            AetherRow(
                 title = chat.title,
-                subtitle = null,
-                avatar = { AetherAvatar(chat.avatar, size = 46.dp, contentDescription = null) },
-                tag = SearchTestTags.chat(chat.chatId),
                 onClick = { actions.onOpenChat(chat.chatId, null) },
-                modifier = Modifier.scrollDepthParallax(key, listState, parallaxEnabled),
+                modifier = Modifier.testTag(SearchTestTags.chat(chat.chatId)),
+                leading = { AetherAvatar(chat.avatar, size = 50.dp, contentDescription = null) },
             )
         }
     }
     if (state.messages.isNotEmpty()) {
-        item(key = "messages-header") { Section(R.string.search_messages) }
-        items(state.messages, key = { "m-${it.id}" }) { message ->
-            MessageResult(
-                message = message,
-                actions = actions,
-                modifier = Modifier.scrollDepthParallax("m-${message.id}", listState, parallaxEnabled),
-            )
-        }
-    }
-}
-
-@Composable
-private fun Section(title: Int) {
-    Text(
-        text = stringResource(title),
-        style = AetherTheme.typography.labelSmall,
-        color = AetherTheme.colors.inkSecondary,
-        modifier = Modifier
-            .padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 6.dp)
-            .semantics { heading() },
-    )
-}
-
-@Composable
-private fun ResultRow(
-    title: String,
-    subtitle: String?,
-    avatar: @Composable () -> Unit,
-    tag: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    AetherCeramicCard(
-        onClick = onClick,
-        shape = ChatSlabShape,
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp)
-            .testTag(tag),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 11.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            avatar()
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = title,
-                    style = AetherTheme.typography.bodyEmphasis,
-                    color = AetherTheme.colors.ink,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                subtitle?.let {
-                    Text(
-                        text = it,
-                        style = AetherTheme.typography.bodySmall,
-                        color = AetherTheme.colors.inkSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
+        item(key = "messages-header") { SectionTitle(stringResource(R.string.search_messages)) }
+        items(state.messages, key = { "m-${it.id}" }) { MessageResult(it, actions) }
     }
 }
 
 @Composable
 private fun MessageResult(message: MessageResultUi, actions: SearchActions, modifier: Modifier = Modifier) {
     val colors = AetherTheme.colors
-    AetherCeramicCard(
-        onClick = { actions.onOpenChat(message.chatId, message.id) },
-        shape = ChatSlabShape,
+    val press = rememberPress()
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp)
-            .testTag(SearchTestTags.message(message.id)),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = message.chatTitle,
-                    style = AetherTheme.typography.bodyEmphasis,
-                    color = colors.ink,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f).padding(end = 8.dp),
-                )
-                Text(
-                    text = message.time,
-                    style = AetherTheme.typography.timestamp,
-                    color = colors.inkSecondary,
-                )
+            .squish(press, give = Give.Stiff)
+            .swell(press)
+            .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button) {
+                actions.onOpenChat(message.chatId, message.id)
             }
+            .testTag(SearchTestTags.message(message.id))
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = highlighted(message),
-                style = AetherTheme.typography.bodySmall,
-                color = colors.inkSecondary,
-                maxLines = 2,
+                text = message.chatTitle,
+                style = AetherTheme.typography.bodyEmphasis,
+                color = colors.ink,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.testTag(SearchTestTags.snippet(message.id)),
+                modifier = Modifier.weight(1f).padding(end = 8.dp),
             )
+            Text(text = message.time, style = AetherTheme.typography.timestamp, color = colors.inkSecondary)
         }
+        Text(
+            text = highlighted(message),
+            style = AetherTheme.typography.bodySmall,
+            color = colors.inkSecondary,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.testTag(SearchTestTags.snippet(message.id)),
+        )
     }
 }
 
@@ -452,22 +229,17 @@ private fun highlighted(message: MessageResultUi): AnnotatedString {
 }
 
 @Composable
-private fun Hint(text: String, tag: String) {
-    AetherCeramicCard(
-        shape = RoundedCornerShape(24.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 18.dp),
-    ) {
+private fun Hint(icon: AetherIcon, text: String, tag: String) {
+    Column(Modifier.fillMaxWidth().padding(36.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        PlayBubble(120.dp, Modifier.padding(bottom = 22.dp), seed = icon.ordinal * 0.6f) {
+            Icon(icon.image, contentDescription = null, tint = AetherTheme.colors.ink, modifier = Modifier.size(34.dp))
+        }
         Text(
             text = text,
             style = AetherTheme.typography.body,
             color = AetherTheme.colors.inkSecondary,
             textAlign = TextAlign.Center,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 22.dp, vertical = 26.dp)
-                .testTag(tag),
+            modifier = Modifier.testTag(tag),
         )
     }
 }
@@ -484,23 +256,4 @@ private fun filterLabel(filter: SearchFilter): String = stringResource(
     },
 )
 
-private val BAR_HEIGHT = 132.dp
-private val SEARCH_BACK_ORB_SIZE = 42.dp
-private val SEARCH_CAPSULE_HEIGHT = 46.dp
 private const val MATCH_ALPHA = 0.24f
-private const val SEARCH_FOCUS_RIM_ALPHA = 0.56f
-private const val SEARCH_HEADER_RIM_ALPHA = 0.16f
-
-private val SearchHeaderGlassSpec = GlassSpec(
-    blurRadius = 26.dp,
-    noiseAlpha = 0.035f,
-    highlightAlpha = 0.18f,
-    hairlineWidth = 0.75.dp,
-)
-
-private val SearchCapsuleGlassSpec = GlassSpec(
-    blurRadius = 14.dp,
-    noiseAlpha = 0.025f,
-    highlightAlpha = 0.14f,
-    hairlineWidth = 0.75.dp,
-)

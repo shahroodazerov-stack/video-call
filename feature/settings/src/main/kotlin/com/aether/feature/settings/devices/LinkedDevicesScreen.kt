@@ -6,13 +6,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountBox
-import androidx.compose.material.icons.filled.Phone
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -26,6 +21,11 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aether.core.database.model.DevicePlatform
+import com.aether.core.designsystem.controls.AetherTextButton
+import com.aether.core.designsystem.controls.BubbleLoader
+import com.aether.core.designsystem.controls.TextButtonRole
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.settings.R
 import com.aether.feature.settings.security.labelRes
@@ -124,18 +124,19 @@ private fun DeviceRow(device: LinkedDeviceUi, state: LinkedDevicesUiState, onLog
         }
         if (!device.isCurrent && state.isPrimary) {
             if (state.removing == device.deviceId) {
-                CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+                BubbleLoader()
             } else {
                 val description = stringResource(R.string.linked_devices_log_out_description, name)
-                TextButton(
+                AetherTextButton(
                     onClick = { onLogOut(device.deviceId) },
                     enabled = state.removing == null,
                     modifier = Modifier
                         .settingsTouchTarget()
                         .semantics { contentDescription = description }
                         .testTag(LinkedDevicesTestTags.logOut(device.deviceId)),
+                    role = TextButtonRole.Danger,
                 ) {
-                    Text(stringResource(R.string.linked_devices_log_out), color = colors.error)
+                    Text(stringResource(R.string.linked_devices_log_out))
                 }
             }
         }
@@ -163,8 +164,8 @@ private fun date(millis: Long): String {
 }
 
 private fun DevicePlatform.icon() = when (this) {
-    DevicePlatform.ANDROID, DevicePlatform.IOS -> Icons.Filled.Phone
-    else -> Icons.Filled.AccountBox
+    DevicePlatform.ANDROID, DevicePlatform.IOS -> AetherIcon.Calls.image
+    else -> AetherIcon.ContactCard.image
 }
 
 private const val MINUTE = 60_000L

@@ -1,51 +1,45 @@
 package com.aether.feature.chat.sheets
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AccessTime
-import androidx.compose.material.icons.rounded.CameraAlt
-import androidx.compose.material.icons.rounded.Checklist
-import androidx.compose.material.icons.rounded.DeleteForever
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.Event
-import androidx.compose.material.icons.rounded.NightsStay
-import androidx.compose.material.icons.rounded.NotificationsOff
-import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.PhotoLibrary
-import androidx.compose.material.icons.rounded.Place
-import androidx.compose.material.icons.rounded.Poll
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material.icons.rounded.WbSunny
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aether.core.designsystem.avatar.AetherAvatar
 import com.aether.core.designsystem.avatar.AvatarUiModel
+import com.aether.core.designsystem.controls.AetherButton
+import com.aether.core.designsystem.controls.AetherChip
+import com.aether.core.designsystem.controls.AetherPebble
+import com.aether.core.designsystem.controls.AetherQuietButton
+import com.aether.core.designsystem.controls.AetherRow
+import com.aether.core.designsystem.controls.ButtonRole
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.sync.chat.ReminderPreset
 import com.aether.feature.chat.R
@@ -65,55 +59,25 @@ fun ReactorsContent(reactors: ImmutableList<ReactorUi>, onRemoveOwn: (String) ->
     val colors = AetherTheme.colors
     val counts = remember(reactors) { reactors.groupingBy { it.emoji }.eachCount().toList() }
     SheetTitle(stringResource(R.string.chat_who_reacted))
-    LazyRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        item { FilterChip(stringResource(R.string.chat_reaction_all, reactors.size), filter == null) { filter = null } }
-        items(counts, key = { it.first }) { (emoji, count) -> FilterChip("$emoji $count", filter == emoji) { filter = emoji } }
+    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp)) {
+        item { ReactionFilter(stringResource(R.string.chat_reaction_all, reactors.size), filter == null) { filter = null } }
+        items(counts, key = { it.first }) { (emoji, count) -> ReactionFilter("$emoji $count", filter == emoji) { filter = emoji } }
     }
     LazyColumn(Modifier.fillMaxWidth().testTag("reactors-list")) {
         items(reactors.filter { filter == null || it.emoji == filter }, key = { it.userId + it.emoji }) { reactor ->
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clickable(enabled = reactor.isSelf, role = Role.Button) { onRemoveOwn(reactor.emoji) }
-                    .padding(horizontal = 20.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                AetherAvatar(AvatarUiModel(id = reactor.userId, displayName = reactor.name), size = 36.dp)
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        if (reactor.isSelf) stringResource(R.string.chat_you) else reactor.name,
-                        style = AetherTheme.typography.body,
-                        color = colors.ink,
-                    )
-                    if (reactor.isSelf) {
-                        Text(
-                            stringResource(R.string.chat_reaction_tap_to_remove),
-                            style = AetherTheme.typography.caption,
-                            color = colors.inkSecondary,
-                        )
-                    }
-                }
-                Text(reactor.emoji, fontSize = 22.sp)
-            }
+            AetherRow(
+                title = if (reactor.isSelf) stringResource(R.string.chat_you) else reactor.name,
+                subtitle = if (reactor.isSelf) stringResource(R.string.chat_reaction_tap_to_remove) else null,
+                onClick = if (reactor.isSelf) ({ onRemoveOwn(reactor.emoji) }) else null,
+                leading = { AetherAvatar(AvatarUiModel(id = reactor.userId, displayName = reactor.name), size = 44.dp) },
+                trailing = { Text(reactor.emoji, fontSize = 26.sp) },
+            )
         }
     }
 }
 
 @Composable
-private fun FilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    val colors = AetherTheme.colors
-    Text(
-        label,
-        style = AetherTheme.typography.labelSmall,
-        color = if (selected) colors.onAccent else colors.ink,
-        modifier = Modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(if (selected) colors.accent else colors.surfaceElevated)
-            .clickable(role = Role.Tab, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-    )
-}
+private fun ReactionFilter(label: String, selected: Boolean, onClick: () -> Unit) = AetherChip(label, selected, onClick, bare = true)
 
 /** Phase 101 — local audit trail: the current text plus every superseded version with its edit time. */
 @Composable
@@ -122,7 +86,7 @@ fun EditHistoryContent(current: String, versions: ImmutableList<EditVersionUi>, 
     SheetTitle(stringResource(R.string.chat_edit_history_title))
     LazyColumn(Modifier.fillMaxWidth().testTag("edit-history")) {
         item {
-            HistoryEntry(stringResource(R.string.chat_edit_history_current), current, colors.accent)
+            HistoryEntry(stringResource(R.string.chat_edit_history_current), current, colors.ink)
         }
         items(versions, key = { it.version }) { version ->
             HistoryEntry(
@@ -157,21 +121,14 @@ fun MessageInfoContent(receipts: ImmutableList<ReceiptUi>, formatters: ChatForma
     }
     LazyColumn(Modifier.fillMaxWidth().testTag("message-info")) {
         items(receipts, key = { it.userId }) { receipt ->
-            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                AetherAvatar(AvatarUiModel(id = receipt.userId, displayName = receipt.name), size = 36.dp)
-                Spacer(Modifier.width(12.dp))
-                Column {
-                    Text(receipt.name, style = AetherTheme.typography.body, color = colors.ink)
-                    Text(
-                        stringResource(
-                            if (receipt.read) R.string.chat_info_read else R.string.chat_info_delivered,
-                            formatters.dateTime(receipt.atMillis),
-                        ),
-                        style = AetherTheme.typography.caption,
-                        color = colors.inkSecondary,
-                    )
-                }
-            }
+            AetherRow(
+                title = receipt.name,
+                subtitle = stringResource(
+                    if (receipt.read) R.string.chat_info_read else R.string.chat_info_delivered,
+                    formatters.dateTime(receipt.atMillis),
+                ),
+                leading = { AetherAvatar(AvatarUiModel(id = receipt.userId, displayName = receipt.name), size = 44.dp) },
+            )
         }
     }
 }
@@ -188,7 +145,7 @@ fun VotersContent(poll: PollUi, voters: ImmutableList<VoterUi>) {
                 Text(
                     "${option.text} · ${optionVoters.size}",
                     style = AetherTheme.typography.labelSmall,
-                    color = if (option.isCorrect && poll.isQuiz) colors.online else colors.accent,
+                    color = if (option.isCorrect && poll.isQuiz) colors.online else colors.inkSecondary,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
                 )
             }
@@ -203,11 +160,10 @@ fun VotersContent(poll: PollUi, voters: ImmutableList<VoterUi>) {
                 }
             }
             items(optionVoters, key = { "${option.index}-${it.userId}" }) { voter ->
-                Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    AetherAvatar(AvatarUiModel(id = voter.userId, displayName = voter.name), size = 30.dp)
-                    Spacer(Modifier.width(12.dp))
-                    Text(voter.name.ifEmpty { stringResource(R.string.chat_you) }, style = AetherTheme.typography.body, color = colors.ink)
-                }
+                AetherRow(
+                    title = voter.name.ifEmpty { stringResource(R.string.chat_you) },
+                    leading = { AetherAvatar(AvatarUiModel(id = voter.userId, displayName = voter.name), size = 40.dp) },
+                )
             }
         }
     }
@@ -222,24 +178,24 @@ fun ReminderContent(now: () -> Instant, onPreset: (ReminderPreset) -> Unit, onCu
         DateTimePicker(stringResource(R.string.chat_confirm), now, onCustom)
     } else {
         SheetRow(
-            Icons.Rounded.AccessTime,
+            AetherIcon.Clock.image,
             stringResource(R.string.chat_remind_hour),
             { onPreset(ReminderPreset.IN_ONE_HOUR) },
             tag = "remind-hour",
         )
         SheetRow(
-            Icons.Rounded.NightsStay,
+            AetherIcon.Moon.image,
             stringResource(R.string.chat_remind_tonight),
             { onPreset(ReminderPreset.TONIGHT) },
             tag = "remind-tonight",
         )
         SheetRow(
-            Icons.Rounded.WbSunny,
+            AetherIcon.Adjust.image,
             stringResource(R.string.chat_remind_tomorrow),
             { onPreset(ReminderPreset.TOMORROW_MORNING) },
             tag = "remind-tomorrow",
         )
-        SheetRow(Icons.Rounded.Event, stringResource(R.string.chat_remind_custom), { custom = true }, tag = "remind-custom")
+        SheetRow(AetherIcon.Calendar.image, stringResource(R.string.chat_remind_custom), { custom = true }, tag = "remind-custom")
     }
 }
 
@@ -247,28 +203,36 @@ fun ReminderContent(now: () -> Instant, onPreset: (ReminderPreset) -> Unit, onCu
 @Composable
 fun DeleteContent(canRevoke: Boolean, onDeleteForMe: () -> Unit, onDeleteForEveryone: () -> Unit) {
     SheetTitle(stringResource(R.string.chat_delete_title))
-    if (canRevoke) {
-        SheetRow(
-            Icons.Rounded.DeleteForever,
-            stringResource(R.string.chat_delete_for_everyone),
-            onDeleteForEveryone,
-            destructive = true,
-            tag = "delete-everyone",
-        )
+    Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (canRevoke) {
+            AetherButton(
+                stringResource(R.string.chat_delete_for_everyone),
+                onDeleteForEveryone,
+                Modifier.fillMaxWidth().testTag("delete-everyone"),
+                role = ButtonRole.Danger,
+            )
+            AetherQuietButton(stringResource(R.string.chat_delete_for_me), onDeleteForMe, Modifier.fillMaxWidth().testTag("delete-me"))
+        } else {
+            AetherButton(
+                stringResource(R.string.chat_delete_for_me),
+                onDeleteForMe,
+                Modifier.fillMaxWidth().testTag("delete-me"),
+                role = ButtonRole.Danger,
+            )
+        }
     }
-    SheetRow(Icons.Rounded.DeleteOutline, stringResource(R.string.chat_delete_for_me), onDeleteForMe, destructive = true, tag = "delete-me")
 }
 
 /** Phase 104 — long-press Send power menu. */
 @Composable
 fun SendOptionsContent(onSilent: () -> Unit, onSchedule: () -> Unit, onViewOnce: () -> Unit) {
     SheetTitle(stringResource(R.string.chat_send_options))
-    SheetRow(Icons.Rounded.NotificationsOff, stringResource(R.string.chat_send_silently), onSilent, tag = "send-silent")
-    SheetRow(Icons.Rounded.Schedule, stringResource(R.string.chat_schedule_send), onSchedule, tag = "send-schedule")
-    SheetRow(Icons.Rounded.Visibility, stringResource(R.string.chat_send_view_once), onViewOnce, tag = "send-view-once")
+    SheetRow(AetherIcon.BellOff.image, stringResource(R.string.chat_send_silently), onSilent, tag = "send-silent")
+    SheetRow(AetherIcon.Clock.image, stringResource(R.string.chat_schedule_send), onSchedule, tag = "send-schedule")
+    SheetRow(AetherIcon.Eye.image, stringResource(R.string.chat_send_view_once), onViewOnce, tag = "send-view-once")
 }
 
-/** Attachment sheet entries: camera and location (other features, by route), poll and checklist composers. */
+/** What can be sent besides words, as a cluster of bubbles to pick from. */
 @Composable
 fun AttachContent(
     onCamera: () -> Unit,
@@ -281,15 +245,61 @@ fun AttachContent(
     onDocument: () -> Unit = {},
     /** Polls and checklists need answers everyone sees, which a broadcast list has not. */
     canPoll: Boolean = true,
+    onCheckIn: (() -> Unit)? = null,
+    onLanguages: (() -> Unit)? = null,
+    onNearby: (() -> Unit)? = null,
 ) {
+    val choices = buildList {
+        add(AttachChoice(AetherIcon.Photo, R.string.chat_attach_gallery, "attach-gallery", onGallery))
+        add(AttachChoice(AetherIcon.Camera, R.string.chat_attach_camera, "attach-camera", onCamera))
+        add(AttachChoice(AetherIcon.Document, R.string.chat_attach_document, "attach-document", onDocument))
+        add(AttachChoice(AetherIcon.Location, R.string.chat_location, "attach-location", onLocation))
+        add(AttachChoice(AetherIcon.Person, R.string.chat_contact, "attach-contact", onContact))
+        add(AttachChoice(AetherIcon.Calendar, R.string.chat_event, "attach-event", onEvent))
+        if (canPoll) {
+            add(AttachChoice(AetherIcon.Poll, R.string.chat_attach_poll, "attach-poll", onPoll))
+            add(AttachChoice(AetherIcon.Checklist, R.string.chat_attach_checklist, "attach-checklist", onChecklist))
+        }
+        onCheckIn?.let { add(AttachChoice(AetherIcon.CheckRing, R.string.check_in, "attach-check-in", it)) }
+        onNearby?.let { add(AttachChoice(AetherIcon.Bluetooth, R.string.nearby_title, "attach-nearby", it)) }
+        onLanguages?.let { add(AttachChoice(AetherIcon.Caption, R.string.speech_packs, "attach-languages", it)) }
+    }
     SheetTitle(stringResource(R.string.chat_attach))
-    SheetRow(Icons.Rounded.PhotoLibrary, stringResource(R.string.chat_attach_gallery), onGallery, tag = "attach-gallery")
-    SheetRow(Icons.Rounded.CameraAlt, stringResource(R.string.chat_attach_camera), onCamera, tag = "attach-camera")
-    SheetRow(Icons.Rounded.Description, stringResource(R.string.chat_attach_document), onDocument, tag = "attach-document")
-    SheetRow(Icons.Rounded.Place, stringResource(R.string.chat_location), onLocation, tag = "attach-location")
-    SheetRow(Icons.Rounded.Person, stringResource(R.string.chat_contact), onContact, tag = "attach-contact")
-    SheetRow(Icons.Rounded.Event, stringResource(R.string.chat_event), onEvent, tag = "attach-event")
-    if (!canPoll) return
-    SheetRow(Icons.Rounded.Poll, stringResource(R.string.chat_attach_poll), onPoll, tag = "attach-poll")
-    SheetRow(Icons.Rounded.Checklist, stringResource(R.string.chat_attach_checklist), onChecklist, tag = "attach-checklist")
+    Column(
+        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        choices.chunked(ATTACH_COLUMNS).forEach { line ->
+            Row(Modifier.fillMaxWidth()) {
+                line.forEachIndexed { column, choice ->
+                    // Every other column hangs lower, so the bubbles nest instead of standing in rank and file.
+                    AttachBubble(choice, Modifier.weight(1f).padding(top = if (column % 2 == 1) 20.dp else 0.dp))
+                }
+                repeat(ATTACH_COLUMNS - line.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
 }
+
+@Immutable
+private class AttachChoice(val icon: AetherIcon, @StringRes val label: Int, val tag: String, val onClick: () -> Unit)
+
+@Composable
+private fun AttachBubble(choice: AttachChoice, modifier: Modifier) {
+    val label = stringResource(choice.label)
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        AetherPebble(choice.onClick, label, Modifier.testTag(choice.tag), size = 70.dp) {
+            Icon(choice.icon.image, contentDescription = null, modifier = Modifier.size(27.dp))
+        }
+        Text(
+            label,
+            style = AetherTheme.typography.labelSmall,
+            color = AetherTheme.colors.inkSecondary,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            modifier = Modifier.clearAndSetSemantics {},
+        )
+    }
+}
+
+private const val ATTACH_COLUMNS = 4

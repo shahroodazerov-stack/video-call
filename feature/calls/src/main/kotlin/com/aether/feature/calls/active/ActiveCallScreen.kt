@@ -21,11 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Bluetooth
-import androidx.compose.material.icons.rounded.DataSaverOn
-import androidx.compose.material.icons.rounded.Headphones
-import androidx.compose.material.icons.rounded.PhoneInTalk
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -53,9 +48,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.aether.core.designsystem.avatar.AetherAvatar
 import com.aether.core.designsystem.avatar.AvatarUiModel
-import com.aether.core.designsystem.controls.OrbStyle
+import com.aether.core.designsystem.controls.PebbleStyle
 import com.aether.core.designsystem.haptics.HapticEvent
 import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
 import com.aether.core.designsystem.sheet.SheetDetent
 import com.aether.core.designsystem.sheet.rememberAetherSheetState
 import com.aether.core.designsystem.spatial.AcousticSculptureOrb
@@ -625,7 +621,7 @@ private fun CallControls(model: CallScreenUiModel, actions: ActiveCallActions, o
                 modifier = Modifier.testTag(CallTestTags.VIDEO),
             )
             CallControlButton(
-                glyph = CallGlyph.Vector(Icons.Rounded.DataSaverOn),
+                glyph = CallGlyph.Vector(AetherIcon.Drop.image),
                 label = stringResource(R.string.call_action_saver),
                 checked = model.audioOnlySaver,
                 enabled = model.controlsEnabled,
@@ -639,8 +635,8 @@ private fun CallControls(model: CallScreenUiModel, actions: ActiveCallActions, o
                 glyph = CallGlyph.Aether(AetherIcon.CallDecline),
                 label = stringResource(R.string.call_action_end),
                 background = CallColors.HangUp,
-                style = OrbStyle.RubyDanger,
-                haptic = HapticEvent.CallRubyEnd,
+                style = PebbleStyle.Danger,
+                haptic = HapticEvent.CallEnd,
                 onClick = actions.onHangUp,
                 modifier = Modifier.testTag(CallTestTags.HANG_UP),
             )
@@ -679,10 +675,10 @@ private fun RouteButton(model: CallScreenUiModel, actions: ActiveCallActions, on
 }
 
 fun routeGlyph(route: AudioRoute): CallGlyph = when (route) {
-    AudioRoute.EARPIECE -> CallGlyph.Vector(Icons.Rounded.PhoneInTalk)
+    AudioRoute.EARPIECE -> CallGlyph.Vector(AetherIcon.Calls.image)
     AudioRoute.SPEAKER -> CallGlyph.Aether(AetherIcon.Speaker)
-    AudioRoute.WIRED_HEADSET -> CallGlyph.Vector(Icons.Rounded.Headphones)
-    AudioRoute.BLUETOOTH -> CallGlyph.Vector(Icons.Rounded.Bluetooth)
+    AudioRoute.WIRED_HEADSET -> CallGlyph.Vector(AetherIcon.Headphones.image)
+    AudioRoute.BLUETOOTH -> CallGlyph.Vector(AetherIcon.Bluetooth.image)
 }
 
 private val BasaltVoid = Color(0xFF090C10)

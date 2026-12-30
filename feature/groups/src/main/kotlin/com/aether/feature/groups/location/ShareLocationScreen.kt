@@ -14,16 +14,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.MyLocation
-import androidx.compose.material.icons.rounded.Place
-import androidx.compose.material.icons.rounded.ShareLocation
-import androidx.compose.material.icons.rounded.StopCircle
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,7 +36,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.aether.core.designsystem.controls.AetherCeramicCard
+import com.aether.core.designsystem.controls.AetherSnackbarHost
+import com.aether.core.designsystem.controls.AetherTray
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
 import com.aether.core.designsystem.scaffold.AetherScaffold
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.sync.location.AndroidLocationSource
@@ -97,7 +93,7 @@ fun ShareLocationScreen(
             GroupsTopBar(title = stringResource(R.string.groups_location_title), subtitle = null, onBack = onBack) {
                 if (state.permissionGranted) {
                     GroupsHeaderOrbAction(
-                        icon = Icons.Rounded.MyLocation,
+                        icon = AetherIcon.Crosshair.image,
                         contentDescription = stringResource(R.string.groups_location_refresh),
                         onClick = actions::onRefresh,
                         modifier = Modifier.testTag(LocationTags.REFRESH),
@@ -105,7 +101,7 @@ fun ShareLocationScreen(
                 }
             }
         },
-        overlay = { SnackbarHost(snackbar) },
+        overlay = { AetherSnackbarHost(snackbar) },
     ) { padding ->
         Column(
             Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
@@ -148,7 +144,7 @@ private fun PermissionCard(onRequestPermission: () -> Unit) {
         GroupsRow(
             title = stringResource(R.string.groups_location_allow),
             subtitle = stringResource(R.string.groups_location_allow_hint),
-            icon = Icons.Rounded.Place,
+            icon = AetherIcon.Location.image,
             onClick = onRequestPermission,
             modifier = Modifier.testTag(LocationTags.ALLOW),
         )
@@ -162,7 +158,7 @@ private fun LiveCard(state: ShareLocationUiState, actions: ShareLocationActions)
             GroupsRow(
                 title = stringResource(R.string.groups_location_live_until, state.liveUntil),
                 subtitle = stringResource(R.string.groups_location_live_hint),
-                icon = Icons.Rounded.StopCircle,
+                icon = AetherIcon.Stop.image,
                 destructive = true,
                 onClick = actions::onStopLive,
                 modifier = Modifier.testTag(LocationTags.STOP_LIVE),
@@ -190,7 +186,7 @@ private fun LiveCard(state: ShareLocationUiState, actions: ShareLocationActions)
         GroupsRow(
             title = stringResource(R.string.groups_location_start_live),
             subtitle = stringResource(R.string.groups_location_live_hint),
-            icon = Icons.Rounded.ShareLocation,
+            icon = AetherIcon.Location.image,
             onClick = if (state.position != null && !state.working) actions::onStartLive else null,
             modifier = Modifier.testTag(LocationTags.START_LIVE),
         )
@@ -208,11 +204,7 @@ private fun MapPreview(position: PositionUi?, modifier: Modifier = Modifier) {
     val grid = colors.hairline
     val accent = colors.accent
     val description = stringResource(R.string.groups_location_map)
-    AetherCeramicCard(
-        modifier = modifier.semantics { contentDescription = description }.testTag(LocationTags.MAP),
-        shape = RoundedCornerShape(24.dp),
-        elevated = false,
-    ) {
+    AetherTray(modifier = modifier.semantics { contentDescription = description }.testTag(LocationTags.MAP)) {
         Canvas(Modifier.fillMaxSize().background(land)) {
             val pos = position ?: return@Canvas
             val zoom = ZOOM

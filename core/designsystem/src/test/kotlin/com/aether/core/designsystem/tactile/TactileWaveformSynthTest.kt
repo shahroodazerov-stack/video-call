@@ -34,15 +34,15 @@ class TactileWaveformSynthTest {
 
     @Test
     fun `synthesis scales sample count cleanly with custom sample rates`() {
-        val at22k = TactileWaveformSynth.synthesize(TactileSound.CrystalPop, sampleRate = 22_050)
-        val at44k = TactileWaveformSynth.synthesize(TactileSound.CrystalPop, sampleRate = 44_100)
+        val at22k = TactileWaveformSynth.synthesize(TactileSound.Pop, sampleRate = 22_050)
+        val at44k = TactileWaveformSynth.synthesize(TactileSound.Pop, sampleRate = 44_100)
         assertEquals(at22k.size * 2.0, at44k.size.toDouble(), 2.0)
     }
 
     @Test
     fun `invalid sample rate throws IllegalArgumentException`() {
-        assertThrows<IllegalArgumentException> { TactileWaveformSynth.synthesize(TactileSound.CeramicClick, sampleRate = 0) }
-        assertThrows<IllegalArgumentException> { TactileWaveformSynth.synthesize(TactileSound.CeramicClick, sampleRate = -8000) }
+        assertThrows<IllegalArgumentException> { TactileWaveformSynth.synthesize(TactileSound.Tap, sampleRate = 0) }
+        assertThrows<IllegalArgumentException> { TactileWaveformSynth.synthesize(TactileSound.Tap, sampleRate = -8000) }
     }
 
     @Test
@@ -54,13 +54,13 @@ class TactileWaveformSynthTest {
 
     @Test
     fun `no-op and disabled sound effects safely ignore play and release`() {
-        NoOpAetherSoundEffects.play(TactileSound.CeramicClick)
+        NoOpAetherSoundEffects.play(TactileSound.Tap)
         NoOpAetherSoundEffects.release()
 
         val disabled = AndroidAetherSoundEffects(enabled = false)
         TactileSound.entries.forEach { disabled.play(it) }
         disabled.release()
         disabled.release()
-        assertFalse(TactileWaveformSynth.synthesize(TactileSound.DetentTick).all { it == 0.toShort() })
+        assertFalse(TactileWaveformSynth.synthesize(TactileSound.Detent).all { it == 0.toShort() })
     }
 }

@@ -14,12 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.LinkOff
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,8 +34,11 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aether.core.designsystem.avatar.AetherAvatar
 import com.aether.core.designsystem.avatar.AvatarUiModel
-import com.aether.core.designsystem.controls.AetherCrystalButton
-import com.aether.core.designsystem.controls.AetherSecondaryCeramicButton
+import com.aether.core.designsystem.controls.AetherButton
+import com.aether.core.designsystem.controls.AetherQuietButton
+import com.aether.core.designsystem.controls.AetherSnackbarHost
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
 import com.aether.core.designsystem.placeholder.ChatListItemSkeleton
 import com.aether.core.designsystem.scaffold.AetherScaffold
 import com.aether.core.designsystem.theme.AetherTheme
@@ -98,7 +95,7 @@ fun GroupInviteScreen(
 ) {
     AetherScaffold(
         topBar = { GroupsTopBar(title = stringResource(R.string.groups_invite_title), subtitle = state.groupName, onBack = onBack) },
-        overlay = { SnackbarHost(snackbar) },
+        overlay = { AetherSnackbarHost(snackbar) },
     ) { padding ->
         if (state.loading) {
             Column(Modifier.padding(padding)) { repeat(SKELETON_ROWS) { ChatListItemSkeleton() } }
@@ -161,18 +158,18 @@ private fun LinkSection(state: GroupInviteUiState, actions: GroupInviteActions, 
             )
             Spacer(Modifier.height(16.dp))
             GroupsCard {
-                GroupsRow(stringResource(R.string.groups_invite_share), icon = Icons.Rounded.Share, onClick = { onShare(link) })
-                GroupsRow(stringResource(R.string.groups_invite_copy), icon = Icons.Rounded.ContentCopy, onClick = { onCopy(link) })
+                GroupsRow(stringResource(R.string.groups_invite_share), icon = AetherIcon.Share.image, onClick = { onShare(link) })
+                GroupsRow(stringResource(R.string.groups_invite_copy), icon = AetherIcon.Copy.image, onClick = { onCopy(link) })
                 if (state.isAdmin) {
                     GroupsRow(
                         stringResource(R.string.groups_invite_reset),
-                        icon = Icons.Rounded.Refresh,
+                        icon = AetherIcon.Refresh.image,
                         onClick = actions::onResetLink,
                         modifier = Modifier.testTag(InviteTags.RESET),
                     )
                     GroupsRow(
                         stringResource(R.string.groups_invite_revoke),
-                        icon = Icons.Rounded.LinkOff,
+                        icon = AetherIcon.LinkOff.image,
                         destructive = true,
                         onClick = actions::onRevokeLink,
                         modifier = Modifier.testTag(InviteTags.REVOKE),
@@ -215,13 +212,13 @@ private fun JoinRequestCard(request: JoinRequestUi, enabled: Boolean, actions: G
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            AetherSecondaryCeramicButton(
+            AetherQuietButton(
                 text = stringResource(R.string.groups_decline),
                 onClick = { actions.onDecline(request.userId) },
                 enabled = enabled,
                 modifier = Modifier.weight(1f),
             )
-            AetherCrystalButton(
+            AetherButton(
                 text = stringResource(R.string.groups_approve),
                 onClick = { actions.onApprove(request.userId) },
                 enabled = enabled,

@@ -28,11 +28,10 @@ import com.aether.core.designsystem.audio.PlaybackSpeed
 import com.aether.core.designsystem.icon.AetherIcons
 import com.aether.core.designsystem.theme.prefs.WallpaperSettings
 import com.aether.core.designsystem.wallpaper.AetherChatWallpaper
-import com.aether.core.designsystem.wallpaper.MeshWallpaperPreset
+import com.aether.core.designsystem.wallpaper.FilmWallpaper
 import kotlinx.collections.immutable.persistentListOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -56,7 +55,7 @@ class DesignSystemComposablesCoverageTest {
         var seenColors: AetherColorScheme? = null
         var seenWallpaper: WallpaperSettings? = null
         rule.setContent {
-            AetherTheme(palette = AetherPalette.PorcelainStudio) {
+            AetherTheme(palette = AetherPalette.Day) {
                 AetherChatThemeOverride(override) {
                     seenColors = LocalAetherColors.current
                     seenWallpaper = LocalAetherWallpaper.current
@@ -64,39 +63,38 @@ class DesignSystemComposablesCoverageTest {
             }
         }
         rule.runOnIdle {
-            assertEquals(AetherPalette.PorcelainStudio, seenColors?.palette)
-            assertNull(seenWallpaper?.meshColors)
+            assertEquals(AetherPalette.Day, seenColors?.palette)
+            assertEquals(FilmWallpaper.Plain, seenWallpaper?.film)
         }
 
-        override = ChatThemeOverride(palette = AetherPalette.AmoledPitch, wallpaper = MeshWallpaperPreset.Aurora)
+        override = ChatThemeOverride(palette = AetherPalette.Black, wallpaper = FilmWallpaper.Aurora)
         rule.runOnIdle {
-            assertEquals(AetherPalette.AmoledPitch, seenColors?.palette)
-            assertEquals(MeshWallpaperPreset.Aurora.colors(dark = true), seenWallpaper?.meshColors)
+            assertEquals(AetherPalette.Black, seenColors?.palette)
+            assertEquals(FilmWallpaper.Aurora, seenWallpaper?.film)
         }
 
-        override = ChatThemeOverride(palette = AetherPalette.AmoledPitch)
-        rule.runOnIdle { assertNull(seenWallpaper?.meshColors) }
+        override = ChatThemeOverride(palette = AetherPalette.Black)
+        rule.runOnIdle { assertEquals(FilmWallpaper.Plain, seenWallpaper?.film) }
 
-        val base = AetherColorSchemes.forPalette(AetherPalette.PorcelainStudio)
+        val base = AetherColorSchemes.forPalette(AetherPalette.Day)
         override = ChatThemeOverride(outgoingStart = Color.Red, outgoingEnd = Color.Blue)
         rule.runOnIdle {
-            assertEquals(AetherPalette.PorcelainStudio, seenColors?.palette)
-            assertNotEquals(base.outgoingBubbleStart, seenColors?.outgoingBubbleStart)
+            assertEquals(AetherPalette.Day, seenColors?.palette)
+            assertNotEquals(base.outgoingBubble, seenColors?.outgoingBubble)
         }
     }
 
     @Test
-    fun chatWallpaperRendersWithBlurDimAndPresetMesh() {
+    fun chatWallpaperRendersFilmsWithBlurAndDim() {
         var settings by mutableStateOf(WallpaperSettings())
-        // The mesh animates indefinitely; drive the frame clock by hand so Compose can go idle.
         rule.mainClock.autoAdvance = false
         rule.setContent {
-            AetherTheme(palette = AetherPalette.ObsidianVelvet) {
+            AetherTheme(palette = AetherPalette.Night) {
                 AetherChatWallpaper(Modifier.size(120.dp).testTag("wall"), settings = settings)
             }
         }
         rule.onNodeWithTag("wall").assertIsDisplayed()
-        settings = WallpaperSettings(blur = 0.5f, dim = 0.3f, meshColors = MeshWallpaperPreset.Lagoon.colors(dark = true))
+        settings = WallpaperSettings(blur = 0.5f, dim = 0.3f, film = FilmWallpaper.Lagoon)
         rule.mainClock.advanceTimeBy(FRAME_MS)
         rule.onNodeWithTag("wall").assertIsDisplayed()
         settings = WallpaperSettings(lowPower = true)
@@ -111,7 +109,7 @@ class DesignSystemComposablesCoverageTest {
         var playing by mutableStateOf(false)
         var progress by mutableFloatStateOf(0.25f)
         rule.setContent {
-            AetherTheme(palette = AetherPalette.ObsidianVelvet) {
+            AetherTheme(palette = AetherPalette.Night) {
                 Box(Modifier.width(300.dp)) {
                     AetherAudioScrubber(
                         samples = persistentListOf(0.1f, 0.6f, 0.9f, 0.3f, 0.5f),
@@ -152,7 +150,7 @@ class DesignSystemComposablesCoverageTest {
     fun voiceRecorderWaveformDrawsLiveAmplitudes() {
         var amplitudes by mutableStateOf(persistentListOf(0.2f, 0.4f))
         rule.setContent {
-            AetherTheme(palette = AetherPalette.PorcelainStudio) {
+            AetherTheme(palette = AetherPalette.Day) {
                 AetherVoiceRecorderWaveform(amplitudes, Modifier.size(200.dp, 40.dp).testTag("rec"))
             }
         }

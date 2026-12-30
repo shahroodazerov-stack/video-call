@@ -15,13 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Phone
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -54,6 +48,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aether.core.crypto.keystore.KeySecurityLevel
 import com.aether.core.crypto.transparency.AuditEventType
 import com.aether.core.database.model.DevicePlatform
+import com.aether.core.designsystem.controls.AetherDialog
+import com.aether.core.designsystem.controls.AetherIconButton
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.settings.R
 import com.aether.feature.settings.ui.SettingsInfoRow
@@ -167,7 +165,7 @@ fun SecurityCenterScreen(state: SecurityUiState, onBack: () -> Unit, actions: Se
                     SettingsNavigationRow(
                         title = stringResource(R.string.settings_security_enable_pin),
                         summary = stringResource(R.string.settings_security_enable_pin_summary),
-                        icon = Icons.Filled.Lock,
+                        icon = AetherIcon.Lock.image,
                         onClick = { pinDialog = PinDialogMode.Create },
                         modifier = Modifier.testTag(SecurityTestTags.ENABLE_PIN),
                     )
@@ -214,7 +212,7 @@ fun SecurityCenterScreen(state: SecurityUiState, onBack: () -> Unit, actions: Se
                 state.sessions.forEach { session -> SessionRow(session, context) }
                 SettingsNavigationRow(
                     title = stringResource(R.string.settings_root_linked_devices),
-                    icon = Icons.Filled.Phone,
+                    icon = AetherIcon.Calls.image,
                     onClick = actions.onManageDevices,
                 )
             }
@@ -376,8 +374,11 @@ private fun PasskeySection(state: SecurityUiState, actions: SecurityActions, con
                     Text(passkey.label, style = AetherTheme.typography.bodyEmphasis, color = AetherTheme.colors.ink)
                     Text(created, style = AetherTheme.typography.bodySmall, color = AetherTheme.colors.inkSecondary)
                 }
-                IconButton(onClick = { actions.onRemovePasskey(passkey.credentialId) }, modifier = Modifier.settingsTouchTarget()) {
-                    Icon(Icons.Filled.Delete, contentDescription = removeLabel, tint = AetherTheme.colors.error)
+                AetherIconButton(
+                    onClick = { actions.onRemovePasskey(passkey.credentialId) },
+                    modifier = Modifier.settingsTouchTarget(),
+                ) {
+                    Icon(AetherIcon.Delete.image, contentDescription = removeLabel)
                 }
             }
         }
@@ -460,10 +461,8 @@ private fun PinDialog(mode: PinDialogMode, onDismiss: () -> Unit, onConfirm: (Ch
         PinDialogMode.Change -> R.string.settings_security_change_pin
         PinDialogMode.Disable -> R.string.settings_security_disable_pin
     }
-    AlertDialog(
+    AetherDialog(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(28.dp),
-        containerColor = AetherTheme.colors.surfaceElevated,
         title = { Text(stringResource(title), style = AetherTheme.typography.title, color = AetherTheme.colors.ink) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

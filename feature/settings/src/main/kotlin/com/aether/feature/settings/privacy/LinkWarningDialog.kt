@@ -4,10 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -21,6 +17,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.aether.core.common.links.LinkAssessment
 import com.aether.core.common.links.LinkRisk
+import com.aether.core.designsystem.controls.AetherDialog
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.settings.R
 import com.aether.feature.settings.ui.SettingsPrimaryButton
@@ -44,12 +43,10 @@ internal fun LinkRisk.explanationRes(): Int = when (this) {
 @Composable
 fun LinkWarningDialog(assessment: LinkAssessment, onOpenAnyway: () -> Unit, onDismiss: () -> Unit) {
     val colors = AetherTheme.colors
-    AlertDialog(
+    AetherDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag(LINK_WARNING_TAG),
-        shape = RoundedCornerShape(28.dp),
-        containerColor = colors.surfaceElevated,
-        icon = { Icon(Icons.Filled.Warning, contentDescription = null, tint = colors.alert) },
+        icon = { Icon(AetherIcon.Warning.image, contentDescription = null, tint = colors.alert) },
         title = { Text(stringResource(R.string.settings_link_warning_title), style = AetherTheme.typography.title, color = colors.ink) },
         text = {
             Column(

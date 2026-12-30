@@ -10,34 +10,25 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Forward
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -69,11 +60,12 @@ import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemContentType
 import androidx.paging.compose.itemKey
 import com.aether.core.common.navigation.AetherDestination
-import com.aether.core.designsystem.controls.AetherOrbButton
-import com.aether.core.designsystem.controls.OrbStyle
-import com.aether.core.designsystem.glass.AetherGlassSurface
-import com.aether.core.designsystem.glass.GlassSpec
-import com.aether.core.designsystem.haptics.HapticEvent
+import com.aether.core.designsystem.controls.AetherPebble
+import com.aether.core.designsystem.controls.AetherTray
+import com.aether.core.designsystem.controls.PebbleStyle
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
+import com.aether.core.designsystem.matter.recede
 import com.aether.core.designsystem.scaffold.AetherScaffold
 import com.aether.core.designsystem.sheet.AetherMessageActionOverlay
 import com.aether.core.designsystem.sheet.MessageAction
@@ -378,10 +370,12 @@ fun ConversationRoute(
                     onDone = media::sendTrimmed,
                     modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(),
                 )
-                IconButton(
+                AetherPebble(
                     onClick = media::cancelTrim,
-                    modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().testTag("chat-trimmer-close"),
-                ) { Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.chat_trim_cancel)) }
+                    contentDescription = stringResource(R.string.chat_trim_cancel),
+                    modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(16.dp).testTag("chat-trimmer-close"),
+                    style = PebbleStyle.Glass,
+                ) { Icon(AetherIcon.Close.image, contentDescription = null, modifier = Modifier.size(22.dp)) }
             }
         }
     }
@@ -405,7 +399,7 @@ private fun StickerPane(media: ChatMediaViewModel, takeReply: () -> String?) {
     )
 }
 
-/** The attach sheet's Gallery action: the frosted MediaStore picker, animated in and out like every chat sheet. */
+/** The attach sheet's Gallery action: the gallery picker, animated in and out like every chat sheet. */
 @Composable
 private fun ChatGallerySheet(visible: Boolean, media: ChatMediaViewModel, onDismiss: () -> Unit) {
     val state = rememberAetherSheetState(
@@ -449,9 +443,8 @@ private suspend fun scrollToMessage(
 }
 
 /**
- * Phase 089 — conversation shell: chat wallpaper, frosted header, pinned banner, reverse timeline with day/unread
- * dividers and a floating date pill while scrolling, jump-to-bottom FAB with unread badge, composer dock, long-press
- * overlay, selection bar and every sheet. Stateless apart from transient UI state; all writes go to [actions].
+ * The conversation: wallpaper, floating header, pinned messages, the timeline with its days, the way back down, the
+ * composer, the lifted message with its actions, the selection bar and every sheet. Stateless apart from transient UI state; all writes go to [actions].
  */
 @Composable
 @Suppress("LongMethod", "CyclomaticComplexMethod")
@@ -539,7 +532,7 @@ fun ConversationScreen(
         modifier = modifier.testTag("conversation"),
         background = { AetherChatWallpaper() },
         topBar = {
-            Column {
+            Column(Modifier.recede(overlay != null)) {
                 if (state.isSelecting) {
                     SelectionBar(state, items, vm, onDelete = { ids, canRevoke -> sheet = ConversationSheet.Delete(ids, canRevoke) })
                 } else if (header != null) {
@@ -563,7 +556,7 @@ fun ConversationScreen(
         },
         bottomBar = {
             if (recordingVoice && voiceBar != null) {
-                Box(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
+                Box(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                     voiceBar {
                         recordingVoice = false
                         vm.onRecording(active = false, video = false)
@@ -616,12 +609,7 @@ fun ConversationScreen(
                         },
                     ),
                     drawerContent = {
-                        AetherGlassSurface(
-                            modifier = Modifier.fillMaxSize(),
-                            shape = RoundedCornerShape(24.dp),
-                            spec = SelectionGlassSpec,
-                            shadowElevation = 10.dp,
-                        ) {
+                        AetherTray(Modifier.fillMaxSize().padding(horizontal = 10.dp), matter = AetherTheme.matter.raised) {
                             ExpressionDrawer(stickers = actions.stickerDrawer) {
                                 EmojiPicker(emojiCatalog, state.recentEmoji, onPick = vm::insertEmoji)
                             }
@@ -644,7 +632,7 @@ fun ConversationScreen(
             )
         },
     ) { padding ->
-        Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().recede(overlay != null)) {
             Timeline(items, state, isGroup, formatters, rowCallbacks, listState, padding)
             DatePill(items, listState, formatters, Modifier.align(Alignment.TopCenter).padding(top = padding.calculateTopPadding()))
             val showFab by remember { derivedStateOf { TimelineMath.showJumpFab(listState.firstVisibleItemIndex) } }
@@ -702,7 +690,7 @@ private fun Timeline(
                         ),
                         formatters = formatters,
                         callbacks = callbacks,
-                        modifier = Modifier.padding(vertical = if (position.joinsPrevious) 1.dp else 3.dp),
+                        modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = AetherTheme.motion.swipeSnap()),
                     )
                 }
                 is TimelineItem.DayDivider -> DayDividerRow(formatters.day(item.epochDay))
@@ -831,12 +819,6 @@ private fun Toast(text: Int?, onShown: () -> Unit, modifier: Modifier) {
     }
 }
 
-private val SelectionGlassSpec = GlassSpec(
-    blurRadius = 26.dp,
-    highlightAlpha = 0.28f,
-    hairlineWidth = 0.85.dp,
-)
-
 @Composable
 private fun SelectionBar(
     state: ConversationUiState,
@@ -847,73 +829,46 @@ private fun SelectionBar(
     val selected = items.itemSnapshotList.mapNotNull { (it as? TimelineItem.Message)?.message }.filter { it.id in state.selection }
     val loaded = items.itemSnapshotList.mapNotNull { (it as? TimelineItem.Message)?.message }
     val caps = MessageActions.selection(selected, state.header?.canModerate == true)
-    val colors = AetherTheme.colors
-    AetherGlassSurface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-        shape = RoundedCornerShape(28.dp),
-        spec = SelectionGlassSpec,
-        shadowElevation = 10.dp,
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp).testTag("selection-bar"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 6.dp)
-                .testTag("selection-bar"),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            AetherOrbButton(
-                onClick = vm::clearSelection,
-                contentDescription = stringResource(R.string.chat_clear_selection),
-                size = 38.dp,
-                style = OrbStyle.SmokedGlass,
-                haptic = HapticEvent.CeramicTap,
-            ) {
-                Icon(Icons.Rounded.Close, contentDescription = null, tint = colors.ink, modifier = Modifier.size(19.dp))
-            }
-            Spacer(Modifier.width(10.dp))
-            Text(
-                pluralStringResource(R.plurals.chat_selected, state.selection.size, state.selection.size),
-                style = AetherTheme.typography.titleSmall,
-                color = colors.ink,
-                modifier = Modifier.weight(1f),
-            )
-            if (caps.canForward) {
-                IconButton(onClick = { vm.forward(state.selection) }, modifier = Modifier.testTag("selection-forward")) {
-                    Icon(
-                        Icons.AutoMirrored.Rounded.Forward,
-                        contentDescription = stringResource(R.string.chat_action_forward),
-                        tint = colors.ink,
-                    )
-                }
-            }
-            IconButton(onClick = { vm.starSelected(loaded) }, modifier = Modifier.testTag("selection-star")) {
-                Icon(
-                    Icons.Rounded.Star,
-                    contentDescription = stringResource(if (caps.allStarred) R.string.chat_action_unstar else R.string.chat_action_star),
-                    tint = colors.ink,
-                )
-            }
-            if (caps.canCopy) {
-                IconButton(onClick = { vm.copySelected(loaded) }, modifier = Modifier.testTag("selection-copy")) {
-                    Icon(Icons.Rounded.ContentCopy, contentDescription = stringResource(R.string.chat_action_copy), tint = colors.ink)
-                }
-                IconButton(onClick = { vm.shareSelected(loaded) }, modifier = Modifier.testTag("selection-share")) {
-                    Icon(Icons.Rounded.Share, contentDescription = stringResource(R.string.chat_action_share), tint = colors.ink)
-                }
-            }
-            AetherOrbButton(
-                onClick = { onDelete(state.selection.toList(), caps.canRevoke) },
-                contentDescription = stringResource(R.string.chat_action_delete),
-                size = 38.dp,
-                style = OrbStyle.RubyDanger,
-                haptic = HapticEvent.CeramicTap,
-                modifier = Modifier.testTag("selection-delete"),
-            ) {
-                Icon(Icons.Rounded.Delete, contentDescription = null, modifier = Modifier.size(19.dp))
-            }
+        SelectionPebble(AetherIcon.Close, R.string.chat_clear_selection, onClick = vm::clearSelection)
+        Text(
+            pluralStringResource(R.plurals.chat_selected, state.selection.size, state.selection.size),
+            style = AetherTheme.typography.titleSmall,
+            color = AetherTheme.colors.ink,
+            modifier = Modifier.weight(1f).padding(start = 5.dp),
+        )
+        if (caps.canForward) {
+            SelectionPebble(AetherIcon.Forward, R.string.chat_action_forward, Modifier.testTag("selection-forward")) { vm.forward(state.selection) }
         }
+        SelectionPebble(
+            AetherIcon.Star,
+            if (caps.allStarred) R.string.chat_action_unstar else R.string.chat_action_star,
+            Modifier.testTag("selection-star"),
+        ) { vm.starSelected(loaded) }
+        if (caps.canCopy) {
+            SelectionPebble(AetherIcon.Copy, R.string.chat_action_copy, Modifier.testTag("selection-copy")) { vm.copySelected(loaded) }
+            SelectionPebble(AetherIcon.Share, R.string.chat_action_share, Modifier.testTag("selection-share")) { vm.shareSelected(loaded) }
+        }
+        SelectionPebble(AetherIcon.Delete, R.string.chat_action_delete, Modifier.testTag("selection-delete"), PebbleStyle.Danger) {
+            onDelete(state.selection.toList(), caps.canRevoke)
+        }
+    }
+}
+
+@Composable
+private fun SelectionPebble(
+    icon: AetherIcon,
+    @StringRes label: Int,
+    modifier: Modifier = Modifier,
+    style: PebbleStyle = PebbleStyle.Quiet,
+    onClick: () -> Unit,
+) {
+    AetherPebble(onClick, stringResource(label), modifier, size = 46.dp, style = style) {
+        Icon(icon.image, contentDescription = null, modifier = Modifier.size(20.dp))
     }
 }
 
@@ -1067,50 +1022,42 @@ private fun Overlays(
                 close()
             }
             ConversationSheet.Attach -> {
-                Column {
-                    if (state.composer.text.isEmpty() && state.composer.editing == null && state.header != null) {
-                        androidx.compose.material3.TextButton(onClick = { onSheet(ConversationSheet.CheckIn) }) {
-                            Text(stringResource(R.string.check_in))
-                        }
-                    }
-                    androidx.compose.material3.TextButton(onClick = { onSheet(ConversationSheet.Languages) }) {
-                        Text(stringResource(R.string.speech_packs))
-                    }
-                    if (state.header?.peerUserId != null) {
-                        androidx.compose.material3.TextButton(onClick = { onSheet(ConversationSheet.Nearby) }) {
-                            Text(stringResource(R.string.nearby_title))
-                        }
-                    }
-                    AttachContent(
-                        onCamera = {
-                            close()
-                            actions.onNavigate(AetherDestination.Camera(state.header?.chatId))
-                        },
-                        onPoll = { onSheet(ConversationSheet.Poll) },
-                        onChecklist = { onSheet(ConversationSheet.Checklist) },
-                        onLocation = {
-                            close()
-                            state.header?.chatId?.let { actions.onNavigate(AetherDestination.ShareLocation(it)) }
-                        },
-                        onContact = {
-                            close()
-                            state.header?.chatId?.let { actions.onNavigate(AetherDestination.ShareContact(it)) }
-                        },
-                        onEvent = {
-                            close()
-                            state.header?.chatId?.let { actions.onNavigate(AetherDestination.CreateEvent(it)) }
-                        },
-                        onGallery = {
-                            close()
-                            actions.onPickGallery()
-                        },
-                        canPoll = state.header?.isBroadcast != true,
-                        onDocument = {
-                            close()
-                            actions.onPickDocument()
-                        },
-                    )
-                }
+                AttachContent(
+                    onCamera = {
+                        close()
+                        actions.onNavigate(AetherDestination.Camera(state.header?.chatId))
+                    },
+                    onPoll = { onSheet(ConversationSheet.Poll) },
+                    onChecklist = { onSheet(ConversationSheet.Checklist) },
+                    onLocation = {
+                        close()
+                        state.header?.chatId?.let { actions.onNavigate(AetherDestination.ShareLocation(it)) }
+                    },
+                    onContact = {
+                        close()
+                        state.header?.chatId?.let { actions.onNavigate(AetherDestination.ShareContact(it)) }
+                    },
+                    onEvent = {
+                        close()
+                        state.header?.chatId?.let { actions.onNavigate(AetherDestination.CreateEvent(it)) }
+                    },
+                    onGallery = {
+                        close()
+                        actions.onPickGallery()
+                    },
+                    canPoll = state.header?.isBroadcast != true,
+                    onDocument = {
+                        close()
+                        actions.onPickDocument()
+                    },
+                    onCheckIn = if (state.composer.text.isEmpty() && state.composer.editing == null && state.header != null) {
+                        { onSheet(ConversationSheet.CheckIn) }
+                    } else {
+                        null
+                    },
+                    onLanguages = { onSheet(ConversationSheet.Languages) },
+                    onNearby = if (state.header?.peerUserId != null) ({ onSheet(ConversationSheet.Nearby) }) else null,
+                )
             }
             ConversationSheet.Poll -> PollComposerContent { poll ->
                 vm.sendContent(poll)

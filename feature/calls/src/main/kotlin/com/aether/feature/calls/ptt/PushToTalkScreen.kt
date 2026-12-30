@@ -17,9 +17,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -48,15 +45,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.aether.core.designsystem.controls.AetherOrbButton
-import com.aether.core.designsystem.controls.OrbStyle
-import com.aether.core.designsystem.glass.AetherGlassSurface
+import com.aether.core.designsystem.controls.AetherPebble
+import com.aether.core.designsystem.controls.AetherTray
 import com.aether.core.designsystem.haptics.HapticEvent
 import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
+import com.aether.core.designsystem.matter.MatterShape
+import com.aether.core.designsystem.matter.squish
 import com.aether.core.designsystem.spatial.KintsugiOrb
-import com.aether.core.designsystem.tactile.TactilePressSpec
-import com.aether.core.designsystem.tactile.TactileSound
-import com.aether.core.designsystem.tactile.aetherTactilePress
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.designsystem.wallpaper.AetherMeshGradient
 import com.aether.feature.calls.R
@@ -126,28 +122,16 @@ fun PushToTalkScreen(model: PttScreenModel, onPress: () -> Unit, onRelease: () -
 @Composable
 private fun PttTopBar(onBack: () -> Unit) {
     Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
-        AetherGlassSurface(
-            shape = CircleShape,
-            tint = CallColors.SmokedGlassTint,
-            border = CallColors.ChampagneGoldHairline,
-            shadowElevation = 10.dp,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
+        AetherTray(shape = MatterShape.Capsule, modifier = Modifier.fillMaxWidth()) {
             Row(
                 Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                AetherOrbButton(
-                    onClick = onBack,
-                    contentDescription = stringResource(R.string.ptt_leave),
-                    size = 40.dp,
-                    style = OrbStyle.SmokedGlass,
-                ) {
+                AetherPebble(onClick = onBack, contentDescription = stringResource(R.string.ptt_leave), size = 40.dp) {
                     Icon(
-                        Icons.AutoMirrored.Rounded.ArrowBack,
+                        AetherIcon.Back.image,
                         contentDescription = null,
-                        tint = CallColors.ChampagneGold,
                         modifier = Modifier.size(19.dp),
                     )
                 }
@@ -212,11 +196,7 @@ private fun TalkButton(model: PttScreenModel, onPress: () -> Unit, onRelease: ()
             modifier = Modifier
                 .size(216.dp)
                 .scale(scale)
-                .aetherTactilePress(
-                    enabled = enabled,
-                    spec = PttTactileSpec,
-                    causticColor = CallColors.Emerald,
-                )
+                .squish(enabled = enabled)
                 .pointerInput(enabled) {
                     if (!enabled) return@pointerInput
                     detectTapGestures(
@@ -224,7 +204,7 @@ private fun TalkButton(model: PttScreenModel, onPress: () -> Unit, onRelease: ()
                             haptics.onVoiceLock()
                             press()
                             tryAwaitRelease()
-                            haptics.onMechanicalDetent()
+                            haptics.perform(HapticEvent.Detent)
                             release()
                         },
                     )
@@ -236,7 +216,7 @@ private fun TalkButton(model: PttScreenModel, onPress: () -> Unit, onRelease: ()
                     onClick(holdLabel) {
                         if (!enabled) return@onClick false
                         if (talking) {
-                            haptics.onMechanicalDetent()
+                            haptics.perform(HapticEvent.Detent)
                             release()
                         } else {
                             haptics.onVoiceLock()
@@ -293,14 +273,6 @@ private fun PttFloorGlow(tint: Color, alpha: Float, modifier: Modifier = Modifie
         )
     }
 }
-
-private val PttTactileSpec = TactilePressSpec(
-    pressedScale = 0.955f,
-    maxTiltDegrees = 6.5f,
-    rippleMaxRadiusDp = 160f,
-    hapticEvent = HapticEvent.CeramicTap,
-    sound = TactileSound.CrystalPop,
-)
 
 private val PttBasaltVoid = Color(0xFF090C10)
 private val PttIdlePrimary = Color(0xFF14666B)

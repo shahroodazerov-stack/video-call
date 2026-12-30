@@ -18,16 +18,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ExitToApp
-import androidx.compose.material.icons.automirrored.rounded.Message
-import androidx.compose.material.icons.rounded.AdminPanelSettings
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Flag
-import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.PersonAdd
-import androidx.compose.material.icons.rounded.PersonRemove
-import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -60,6 +50,8 @@ import com.aether.core.designsystem.avatar.AetherAvatar
 import com.aether.core.designsystem.avatar.AvatarUiModel
 import com.aether.core.designsystem.controls.AetherCeramicCard
 import com.aether.core.designsystem.controls.OrbStyle
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
 import com.aether.core.designsystem.placeholder.ChatListItemSkeleton
 import com.aether.core.designsystem.scaffold.AetherScaffold
 import com.aether.core.designsystem.sheet.AetherBottomSheet
@@ -180,10 +172,10 @@ fun GroupInfoScreen(
             item(key = "actions") {
                 GroupsCard {
                     if (header.canEditInfo) {
-                        GroupsRow(stringResource(R.string.groups_edit_info), icon = Icons.Rounded.Edit, onClick = { editing = true })
+                        GroupsRow(stringResource(R.string.groups_edit_info), icon = AetherIcon.Draw.image, onClick = { editing = true })
                         GroupsRow(
                             stringResource(R.string.groups_change_icon),
-                            icon = Icons.Rounded.Image,
+                            icon = AetherIcon.Photo.image,
                             onClick = onPickIcon,
                         )
                     }
@@ -191,7 +183,7 @@ fun GroupInfoScreen(
                         GroupsRow(
                             stringResource(R.string.groups_permissions),
                             subtitle = stringResource(R.string.groups_permissions_hint),
-                            icon = Icons.Rounded.AdminPanelSettings,
+                            icon = AetherIcon.Shield.image,
                             onClick = navigation.onPermissions,
                         )
                     }
@@ -207,7 +199,7 @@ fun GroupInfoScreen(
                             } else {
                                 null
                             },
-                            icon = Icons.Rounded.Shield,
+                            icon = AetherIcon.Shield.image,
                             onClick = navigation.onInvite,
                         )
                     }
@@ -221,7 +213,7 @@ fun GroupInfoScreen(
                     GroupsCard {
                         GroupsRow(
                             stringResource(R.string.groups_leave),
-                            icon = Icons.AutoMirrored.Rounded.ExitToApp,
+                            icon = AetherIcon.Exit.image,
                             destructive = true,
                             onClick = { confirmLeave = true },
                         )
@@ -298,7 +290,7 @@ private fun LazyListScope.membersSection(
             SectionHeader(pluralStringResource(R.plurals.groups_member_count, header.memberCount, header.memberCount), Modifier.weight(1f))
             if (header.canAddMembers) {
                 GroupsHeaderOrbAction(
-                    icon = Icons.Rounded.PersonAdd,
+                    icon = AetherIcon.PersonAdd.image,
                     contentDescription = stringResource(R.string.groups_add_members),
                     onClick = onAdd,
                     style = OrbStyle.TurquoiseCrystal,
@@ -371,27 +363,27 @@ private fun MemberSheet(state: GroupInfoUiState, viewModel: GroupInfoActions, on
         }
         GroupsRow(
             stringResource(R.string.groups_message_member, member.name),
-            icon = Icons.AutoMirrored.Rounded.Message,
+            icon = AetherIcon.Chats.image,
             onClick = { viewModel.onMessageMember(member) },
         )
         actions.assignableRoles.forEach { role ->
             GroupsRow(
                 stringResource(roleActionLabel(member.role, role)),
-                icon = Icons.Rounded.AdminPanelSettings,
+                icon = AetherIcon.Shield.image,
                 onClick = { viewModel.onSetRole(member, role) },
             )
         }
         if (actions.canRemove) {
             GroupsRow(
                 stringResource(R.string.groups_remove_member),
-                icon = Icons.Rounded.PersonRemove,
+                icon = AetherIcon.PersonRemove.image,
                 destructive = true,
                 onClick = { viewModel.onRemoveMember(member) },
             )
         }
         GroupsRow(
             stringResource(R.string.groups_report_member, member.name),
-            icon = Icons.Rounded.Flag,
+            icon = AetherIcon.Flag.image,
             destructive = true,
             onClick = {
                 viewModel.onDismissMember()

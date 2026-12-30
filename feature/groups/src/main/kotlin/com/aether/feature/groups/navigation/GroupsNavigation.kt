@@ -1,10 +1,5 @@
 package com.aether.feature.groups.navigation
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.IosShare
-import androidx.compose.material.icons.rounded.Notifications
-import androidx.compose.material.icons.rounded.PhotoLibrary
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -14,6 +9,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
 import com.aether.core.common.navigation.AetherDestination
 import com.aether.core.common.navigation.AetherNavigator
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
 import com.aether.feature.groups.R
 import com.aether.feature.groups.broadcast.BroadcastListRoute
 import com.aether.feature.groups.channel.ChannelRoute
@@ -137,26 +134,26 @@ private fun GroupInfoPowerRows(header: GroupHeaderUi, navigator: AetherNavigator
     // What was shared stays browsable after leaving: the messages are still on this device.
     GroupsRow(
         title = stringResource(R.string.groups_info_shared_media),
-        icon = Icons.Rounded.PhotoLibrary,
+        icon = AetherIcon.Photo.image,
         onClick = { navigator.navigate(AetherDestination.SharedMedia(header.id)) },
         modifier = Modifier.testTag("group-info-shared-media"),
     )
     GroupsRow(
         title = stringResource(R.string.groups_info_search),
-        icon = Icons.Rounded.Search,
+        icon = AetherIcon.Search.image,
         onClick = { navigator.navigate(AetherDestination.Search(header.id)) },
         modifier = Modifier.testTag("group-info-search"),
     )
     if (header.isMember) {
         GroupsRow(
             title = stringResource(R.string.groups_info_notifications),
-            icon = Icons.Rounded.Notifications,
+            icon = AetherIcon.Bell.image,
             onClick = { navigator.navigate(AetherDestination.ChatMute(header.id)) },
             modifier = Modifier.testTag("group-info-notifications"),
         )
         GroupsRow(
             title = stringResource(R.string.groups_info_export),
-            icon = Icons.Rounded.IosShare,
+            icon = AetherIcon.Share.image,
             onClick = { navigator.navigate(AetherDestination.ChatExport(header.id)) },
             modifier = Modifier.testTag("group-info-export"),
         )

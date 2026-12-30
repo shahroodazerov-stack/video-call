@@ -33,7 +33,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -69,18 +68,16 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import com.aether.core.designsystem.controls.AetherCeramicCard
-import com.aether.core.designsystem.controls.AetherCrystalButton
-import com.aether.core.designsystem.controls.AetherSecondaryCeramicButton
-import com.aether.core.designsystem.glass.LocalAetherHighContrast
-import com.aether.core.designsystem.haptics.HapticEvent
+import com.aether.core.designsystem.controls.AetherButton
+import com.aether.core.designsystem.controls.AetherMeter
+import com.aether.core.designsystem.controls.AetherQuietButton
+import com.aether.core.designsystem.controls.AetherTray
+import com.aether.core.designsystem.controls.LocalAetherHighContrast
+import com.aether.core.designsystem.matter.squish
 import com.aether.core.designsystem.spatial.KintsugiOrb
 import com.aether.core.designsystem.spatial.LocalSpatialLight
 import com.aether.core.designsystem.spatial.SpatialLightState
 import com.aether.core.designsystem.spatial.carvedCeramicSurface
-import com.aether.core.designsystem.tactile.TactilePressSpec
-import com.aether.core.designsystem.tactile.TactileSound
-import com.aether.core.designsystem.tactile.aetherTactilePress
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.auth.R
 import com.aether.feature.auth.ui.AuthAtelierBackground
@@ -156,11 +153,7 @@ fun PhoneAuthScreen(state: PhoneAuthUiState, actions: PhoneAuthActions, modifier
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
             Box(Modifier.fillMaxWidth().height(3.dp)) {
                 if (state.busy) {
-                    LinearProgressIndicator(
-                        modifier = Modifier.fillMaxWidth(),
-                        color = colors.causticGlow,
-                        trackColor = colors.hairline.copy(alpha = 0.35f),
-                    )
+                    AetherMeter(progress = null, modifier = Modifier.fillMaxWidth())
                 }
             }
             AnimatedContent(
@@ -239,7 +232,7 @@ internal fun PrimaryButton(
     onClick: () -> Unit,
     loading: Boolean = false,
 ) {
-    AetherCrystalButton(
+    AetherButton(
         text = text,
         onClick = onClick,
         modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag(tag),
@@ -287,14 +280,14 @@ private fun PhoneStep(state: PhoneAuthUiState, actions: PhoneAuthActions, onOpen
         )
         HorizontalDivider(Modifier.weight(1f), color = colors.hairline.copy(alpha = 0.65f))
     }
-    AetherSecondaryCeramicButton(
+    AetherQuietButton(
         text = stringResource(R.string.auth_passkey_create),
         onClick = actions.onCreatePasskeyAccount,
         enabled = !state.busy,
         modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag(PhoneAuthTestTags.PASSKEY_CREATE),
     )
     actions.onCreateAnonymousAccount?.let { createAnonymous ->
-        AetherSecondaryCeramicButton(
+        AetherQuietButton(
             text = stringResource(R.string.auth_anonymous_create),
             onClick = createAnonymous,
             enabled = !state.busy,
@@ -344,22 +337,18 @@ private fun CountrySelectorPill(country: Country?, onOpenPicker: () -> Unit) {
     val highContrastBorder = colors.ink.takeIf { LocalAetherHighContrast.current }
     val description = country?.let { stringResource(R.string.auth_country_button, it.name, it.dialPrefix) }.orEmpty()
     val wellBase = if (colors.isDark) lerp(colors.surface, colors.canvas, 0.28f) else colors.surface
-    val rimColor = highContrastBorder ?: if (colors.isDark) colors.specularHighlight.copy(alpha = 0.42f) else colors.hairline
+    val rimColor = highContrastBorder ?: if (colors.isDark) colors.inkTertiary.copy(alpha = 0.42f) else colors.hairline
 
     Row(
         modifier = Modifier
             .heightIn(min = 58.dp)
-            .aetherTactilePress(
-                enabled = true,
-                spec = CountryPillTactileSpec,
-                causticColor = colors.specularHighlight,
-            )
+            .squish()
             .carvedCeramicSurface(
                 shape = CountryPillShape,
                 surfaceColor = wellBase,
                 elevatedTint = colors.surfaceElevated,
-                bevelLightColor = colors.ceramicBevelLight,
-                bevelShadowColor = colors.ceramicBevelShadow,
+                bevelLightColor = colors.hairline,
+                bevelShadowColor = colors.hairline,
                 light = light,
                 eco = eco,
                 highContrastBorder = highContrastBorder,
@@ -662,17 +651,17 @@ private fun DigitCells(value: String, masked: Boolean, isError: Boolean) {
                 isError -> Modifier.border(1.25.dp, colors.error.copy(alpha = 0.85f), DigitCellShape)
                 active -> Modifier.border(
                     width = 1.5.dp,
-                    brush = Brush.linearGradient(listOf(colors.specularHighlight, colors.causticGlow)),
+                    brush = Brush.linearGradient(listOf(colors.inkTertiary, colors.accent)),
                     shape = DigitCellShape,
                 )
                 char != null -> Modifier.border(
                     width = 1.dp,
-                    color = if (colors.isDark) colors.specularHighlight.copy(alpha = 0.45f) else colors.accent.copy(alpha = 0.45f),
+                    color = if (colors.isDark) colors.inkTertiary.copy(alpha = 0.45f) else colors.accent.copy(alpha = 0.45f),
                     shape = DigitCellShape,
                 )
                 else -> Modifier.border(
                     width = 1.dp,
-                    color = if (colors.isDark) colors.specularHighlight.copy(alpha = 0.22f) else colors.hairline,
+                    color = if (colors.isDark) colors.inkTertiary.copy(alpha = 0.22f) else colors.hairline,
                     shape = DigitCellShape,
                 )
             }
@@ -685,8 +674,8 @@ private fun DigitCells(value: String, masked: Boolean, isError: Boolean) {
                         shape = DigitCellShape,
                         surfaceColor = wellBase,
                         elevatedTint = colors.surfaceElevated,
-                        bevelLightColor = colors.ceramicBevelLight,
-                        bevelShadowColor = colors.ceramicBevelShadow,
+                        bevelLightColor = colors.hairline,
+                        bevelShadowColor = colors.hairline,
                         light = light,
                         eco = eco,
                         highContrastBorder = highContrastBorder,
@@ -782,8 +771,7 @@ private fun CountryPicker(countries: ImmutableList<Country>, onPick: (Country) -
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(filtered, key = { it.regionCode }) { country ->
-                    AetherCeramicCard(
-                        shape = CountryRowShape,
+                    AetherTray(
                         onClick = { onPick(country) },
                         modifier = Modifier.fillMaxWidth().testTag(PhoneAuthTestTags.country(country.regionCode)),
                     ) {
@@ -812,14 +800,6 @@ private val CountryPillShape = RoundedCornerShape(16.dp)
 private val CountryRowShape = RoundedCornerShape(18.dp)
 private val DigitCellShape = RoundedCornerShape(14.dp)
 private val ErrorSurfaceShape = RoundedCornerShape(14.dp)
-private val CountryPillTactileSpec = TactilePressSpec(
-    pressedScale = 0.96f,
-    maxTiltDegrees = 4.0f,
-    rippleMaxRadiusDp = 96f,
-    hapticEvent = HapticEvent.CeramicTap,
-    sound = TactileSound.CeramicClick,
-)
-
 /**
  * Recessed carved-ceramic text field with caption label above it (avoiding Material's floating-label letter-spacing
  * interpolation quirks) and directional turquoise-gold specular focus glow.

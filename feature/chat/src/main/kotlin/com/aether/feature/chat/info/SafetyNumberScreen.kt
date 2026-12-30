@@ -16,10 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -33,6 +30,7 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -41,7 +39,15 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.aether.core.crypto.fingerprint.VerificationResult
-import com.aether.core.designsystem.glass.AetherGlassSurface
+import com.aether.core.designsystem.controls.AetherIconButton
+import com.aether.core.designsystem.controls.AetherTray
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
+import com.aether.core.designsystem.matter.Give
+import com.aether.core.designsystem.matter.Matter
+import com.aether.core.designsystem.matter.MatterShape
+import com.aether.core.designsystem.matter.matter
+import com.aether.core.designsystem.matter.squish
 import com.aether.core.designsystem.scaffold.AetherScaffold
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.media.qr.QrCodeImage
@@ -52,6 +58,7 @@ import com.aether.feature.chat.R
 import com.aether.feature.chat.conversation.copyText
 import com.aether.feature.chat.sheets.SheetButton
 import com.aether.feature.chat.ui.ChatTopBar
+import com.aether.feature.chat.ui.EmptyNote
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.Base64
 import javax.inject.Inject
@@ -210,27 +217,27 @@ fun SafetyNumberScreen(
                 modifier = Modifier.padding(horizontal = 20.dp),
             )
             if (state.loaded && state.groups.isEmpty()) {
-                Text(
-                    stringResource(R.string.chat_safety_unavailable),
-                    style = AetherTheme.typography.body,
-                    color = colors.ink,
-                    modifier = Modifier.padding(20.dp),
-                )
+                EmptyNote(stringResource(R.string.chat_safety_unavailable), icon = AetherIcon.Shield)
                 return@Column
             }
             state.qrText?.let { SafetyQrCard(it, state.name) }
-            AetherGlassSurface(Modifier.fillMaxWidth().padding(horizontal = 16.dp), shape = RoundedCornerShape(22.dp)) {
-                Column(Modifier.fillMaxWidth().padding(20.dp).testTag("safety-digits"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            AetherTray(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp), matter = AetherTheme.matter.well) {
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 20.dp).testTag("safety-digits"),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     state.groups.chunked(GROUPS_PER_ROW).forEach { row ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             row.forEach { Text(it, style = AetherTheme.typography.safetyNumber, color = colors.ink) }
                         }
                     }
-                    IconButton(onClick = { clipScope.launch { clipboard.copyText(state.groups.joinToString(" ")) } }) {
+                    AetherIconButton(
+                        onClick = { clipScope.launch { clipboard.copyText(state.groups.joinToString(" ")) } },
+                    ) {
                         Icon(
-                            Icons.Rounded.ContentCopy,
+                            AetherIcon.Copy.image,
                             contentDescription = stringResource(R.string.chat_safety_copy),
-                            tint = colors.inkSecondary,
                         )
                     }
                 }
@@ -249,20 +256,26 @@ fun SafetyNumberScreen(
 @Composable
 private fun SafetyQrCard(text: String, name: String) {
     val colors = AetherTheme.colors
-    AetherGlassSurface(Modifier.fillMaxWidth().padding(horizontal = 16.dp), shape = RoundedCornerShape(22.dp)) {
-        Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             QrCodeImage(
                 text = text,
                 dark = Color.Black,
                 light = Color.White,
                 contentDescription = stringResource(R.string.chat_safety_qr, name),
-                modifier = Modifier.size(QR_SIZE).clip(RoundedCornerShape(16.dp)).testTag("safety-qr"),
+                modifier = Modifier
+                    .squish(give = Give.Stiff)
+                    .matter(Matter(Color.White), MatterShape(38.dp, edge = 18.dp))
+                    .padding(22.dp)
+                    .size(QR_SIZE)
+                    .testTag("safety-qr"),
             )
             Text(
                 stringResource(R.string.chat_safety_qr_hint, name),
                 style = AetherTheme.typography.bodySmall,
                 color = colors.inkSecondary,
-                modifier = Modifier.padding(top = 12.dp),
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 14.dp),
             )
         }
     }
@@ -277,7 +290,7 @@ private fun ScanSection(
 ) {
     val colors = AetherTheme.colors
     if (state.scanning) {
-        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(QR_SIZE + 60.dp).clip(RoundedCornerShape(22.dp))) {
+        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(QR_SIZE + 60.dp).clip(RoundedCornerShape(34.dp))) {
             scanner(Modifier.fillMaxSize().testTag("safety-scanner"))
         }
         SheetButton(

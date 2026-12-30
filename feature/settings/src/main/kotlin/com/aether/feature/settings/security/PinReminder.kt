@@ -2,8 +2,6 @@ package com.aether.feature.settings.security
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -22,19 +20,20 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.aether.core.common.time.Clock
 import com.aether.core.database.prefs.SecurityPreferencesRepository
+import com.aether.core.designsystem.controls.AetherDialog
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.settings.R
 import com.aether.feature.settings.ui.SettingsPrimaryButton
 import com.aether.feature.settings.ui.SettingsSecondaryButton
 import dagger.hilt.android.lifecycle.HiltViewModel
-import java.util.concurrent.TimeUnit
-import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.util.concurrent.TimeUnit
+import javax.inject.Inject
 
 /** When the periodic two-step PIN check is due (Settings → Security → "PIN reminders"). */
 object PinReminderPolicy {
@@ -104,10 +103,8 @@ fun PinReminderHost(viewModel: PinReminderViewModel = hiltViewModel()) {
 fun PinReminderDialog(state: PinReminderUiState, onLater: () -> Unit, onVerify: (CharArray) -> Unit) {
     var pin by rememberSaveable { mutableStateOf("") }
     val colors = AetherTheme.colors
-    AlertDialog(
+    AetherDialog(
         onDismissRequest = onLater,
-        shape = RoundedCornerShape(28.dp),
-        containerColor = colors.surfaceElevated,
         modifier = Modifier.testTag(PinReminderTags.DIALOG),
         title = { Text(stringResource(R.string.settings_pin_reminder_title), style = AetherTheme.typography.title, color = colors.ink) },
         text = {

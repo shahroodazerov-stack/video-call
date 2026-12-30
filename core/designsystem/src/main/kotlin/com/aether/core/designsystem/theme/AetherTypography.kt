@@ -23,6 +23,9 @@ object AetherFonts {
         Font(R.font.vazirmatn_bold, FontWeight.Bold),
     )
 
+    /** Heavy cinema-poster lettering for the few words set large; its thick strokes are what gets inflated. */
+    val Lalezar: FontFamily = FontFamily(Font(R.font.lalezar, FontWeight.Normal))
+
     /** Monospace for code blocks and numeric grids. */
     val JetBrainsMono: FontFamily = FontFamily(
         Font(R.font.jetbrains_mono_regular, FontWeight.Normal),
@@ -56,6 +59,8 @@ const val TabularNumerals = "tnum"
 /** Aether type ramp. Build with [AetherTypography.forFontScale]. */
 @Immutable
 data class AetherTypography(
+    /** Lettering for `SculptedText`; far too heavy for running text. */
+    val sculpted: TextStyle,
     val display: TextStyle,
     val headline: TextStyle,
     val title: TextStyle,
@@ -126,10 +131,12 @@ data class AetherTypography(
         fun forFontScale(fontScale: Float = 1f): AetherTypography {
             val sans = AetherFonts.Vazirmatn
             val mono = AetherFonts.JetBrainsMono
+            val poster = AetherFonts.Lalezar
             return AetherTypography(
-                display = style(sans, FontWeight.Bold, 32f, 1.28f, fontScale, 0.em),
-                headline = style(sans, FontWeight.SemiBold, 24f, 1.32f, fontScale, 0.em),
-                title = style(sans, FontWeight.SemiBold, 18f, 1.38f, fontScale),
+                sculpted = style(poster, FontWeight.Normal, 46f, 1.30f, fontScale),
+                display = style(poster, FontWeight.Normal, 34f, 1.30f, fontScale),
+                headline = style(sans, FontWeight.Bold, 24f, 1.38f, fontScale),
+                title = style(sans, FontWeight.Bold, 18f, 1.38f, fontScale),
                 titleSmall = style(sans, FontWeight.SemiBold, 16f, 1.40f, fontScale),
                 body = style(sans, FontWeight.Normal, 16f, 1.48f, fontScale),
                 bodyEmphasis = style(sans, FontWeight.Medium, 16f, 1.48f, fontScale),
@@ -138,7 +145,7 @@ data class AetherTypography(
                 labelSmall = style(sans, FontWeight.Medium, 12f, 1.36f, fontScale, 0.em),
                 caption = style(sans, FontWeight.Normal, 12f, 1.36f, fontScale, 0.em),
                 timestamp = style(sans, FontWeight.Medium, 11f, 1.32f, fontScale, 0.em, TabularNumerals),
-                callTimer = style(sans, FontWeight.SemiBold, 28f, 1.25f, fontScale, 0.em, TabularNumerals),
+                callTimer = style(poster, FontWeight.Normal, 32f, 1.25f, fontScale, 0.em, TabularNumerals),
                 code = style(mono, FontWeight.Normal, 14f, 1.5f, fontScale),
                 safetyNumber = style(sans, FontWeight.Medium, 18f, 1.5f, fontScale, 0.04.em, TabularNumerals),
                 telemetry = style(sans, FontWeight.Medium, 12f, 1.35f, fontScale, 0.em, TabularNumerals),

@@ -58,11 +58,27 @@ class BubbleClustererTest {
     }
 
     @Test
-    fun `spacing is 2dp inside clusters and wider between`() {
+    fun `spacing is tight inside clusters and wider between`() {
         val g = BubbleGeometry()
-        assertEquals(2.dp, g.spacingAbove(Middle))
-        assertEquals(2.dp, g.spacingAbove(Bottom))
-        assertEquals(8.dp, g.spacingAbove(Top))
-        assertEquals(8.dp, g.spacingAbove(Single))
+        assertEquals(3.dp, g.spacingAbove(Middle))
+        assertEquals(3.dp, g.spacingAbove(Bottom))
+        assertEquals(14.dp, g.spacingAbove(Top))
+        assertEquals(14.dp, g.spacingAbove(Single))
+    }
+
+    @Test
+    fun `corners tighten on the sender side where bubbles meet`() {
+        val g = BubbleGeometry(outerRadius = 24.dp, innerRadius = 9.dp)
+        val outgoing = g.shape(Middle, isOutgoing = true)
+        assertEquals(listOf(24.dp, 9.dp, 9.dp, 24.dp), listOf(outgoing.topStart, outgoing.topEnd, outgoing.bottomEnd, outgoing.bottomStart))
+        val incoming = g.shape(Top, isOutgoing = false)
+        assertEquals(listOf(24.dp, 24.dp, 24.dp, 9.dp), listOf(incoming.topStart, incoming.topEnd, incoming.bottomEnd, incoming.bottomStart))
+        val lone = g.shape(Single, isOutgoing = true)
+        assertEquals(listOf(24.dp, 24.dp, 24.dp, 24.dp), listOf(lone.topStart, lone.topEnd, lone.bottomEnd, lone.bottomStart))
+    }
+
+    @Test
+    fun `inner radius never exceeds the outer one`() {
+        assertEquals(4.dp, BubbleGeometry(outerRadius = 4.dp, innerRadius = 9.dp).shape(Middle, isOutgoing = true).topEnd)
     }
 }

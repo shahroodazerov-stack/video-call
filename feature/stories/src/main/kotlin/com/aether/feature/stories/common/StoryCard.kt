@@ -16,8 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,15 +42,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aether.core.designsystem.avatar.AetherAvatar
 import com.aether.core.designsystem.avatar.AvatarUiModel
-import com.aether.core.designsystem.controls.AetherCeramicCard
-import com.aether.core.designsystem.glass.GlassSpec
+import com.aether.core.designsystem.controls.AetherTray
 import com.aether.core.designsystem.haptics.HapticEvent
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
+import com.aether.core.designsystem.matter.squish
 import com.aether.core.designsystem.spatial.LocalSpatialLight
 import com.aether.core.designsystem.spatial.SpatialLightMath
 import com.aether.core.designsystem.spatial.SpatialLightState
-import com.aether.core.designsystem.tactile.TactilePressSpec
-import com.aether.core.designsystem.tactile.TactileSound
-import com.aether.core.designsystem.tactile.aetherTactilePress
 import com.aether.core.designsystem.theme.AetherColorScheme
 import com.aether.core.designsystem.theme.AetherColorSchemes
 import com.aether.core.designsystem.theme.AetherFonts
@@ -93,14 +90,6 @@ internal val StorySheetGlassSpec = GlassSpec(
     hairlineWidth = 0.85.dp,
 )
 
-private val StoryCardTactileSpec = TactilePressSpec(
-    pressedScale = 0.972f,
-    maxTiltDegrees = 3.8f,
-    rippleMaxRadiusDp = 132f,
-    hapticEvent = HapticEvent.StoryOrbSpin,
-    sound = TactileSound.CeramicClick,
-)
-
 private const val LINE_HEIGHT = 1.25f
 private const val MUTED_CONTENT_ALPHA = 0.68f
 
@@ -108,7 +97,7 @@ private const val MUTED_CONTENT_ALPHA = 0.68f
 @Composable
 internal fun storyCinemaColors(): AetherColorScheme {
     val current = AetherTheme.colors
-    return if (current.isDark) current else AetherColorSchemes.obsidianVelvet
+    return if (current.isDark) current else AetherColorSchemes.night
 }
 
 /** Font family and weight of a [StoryFont] with subtle editorial drop shadow for full-bleed clarity. */
@@ -186,7 +175,7 @@ fun StoryTextCard(text: String, style: StoryCardStyle, modifier: Modifier = Modi
 /** Brushed champagne-gold top grabber pill for smoked-crystal story sheets. */
 @Composable
 internal fun StorySheetGrabber(modifier: Modifier = Modifier) {
-    val gold = AetherTheme.colors.specularHighlight
+    val gold = AetherTheme.colors.inkTertiary
     val sheen = remember(gold) {
         Brush.horizontalGradient(
             0.0f to gold.copy(alpha = 0.44f),
@@ -203,7 +192,7 @@ internal fun StorySheetGrabber(modifier: Modifier = Modifier) {
 
 /**
  * Sculpted 3D ceramic story card for the Stories Hub: framed with [AetherCeramicCard], a hairline brushed
- * champagne-gold & turquoise bevel on unseen stories, weighted [aetherTactilePress] (`HapticEvent.StoryOrbSpin`),
+ * champagne-gold & turquoise bevel on unseen stories, weighted [aetherTactilePress] (`HapticEvent.StoryOpen`),
  * and a 3D optical-glass / Kintsugi [AetherAvatar].
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -226,14 +215,10 @@ internal fun StoryHubCard(
     val interactionSource = remember { MutableInteractionSource() }
     val contentAlpha = if (muted) MUTED_CONTENT_ALPHA else 1f
 
-    AetherCeramicCard(
+    AetherTray(
         modifier = modifier
             .fillMaxWidth()
-            .aetherTactilePress(
-                enabled = true,
-                spec = StoryCardTactileSpec,
-                causticColor = if (hasUnseen) colors.causticGlow else colors.specularHighlight,
-            )
+            .squish()
             .combinedClickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -243,8 +228,6 @@ internal fun StoryHubCard(
                 onLongClick = onLongClick,
                 onClick = onClick,
             ),
-        shape = StoryHubCardShape,
-        elevated = hasUnseen,
     ) {
         Box(
             Modifier
@@ -253,8 +236,8 @@ internal fun StoryHubCard(
                     if (hasUnseen) {
                         Modifier.unseenGoldBevel(
                             shape = StoryHubCardShape,
-                            gold = colors.specularHighlight,
-                            turquoise = colors.causticGlow,
+                            gold = colors.inkTertiary,
+                            turquoise = colors.accent,
                             light = light,
                             eco = eco,
                         )
@@ -336,9 +319,9 @@ private fun CreateStoryGemBadge() {
     val colors = AetherTheme.colors
     val badgeBrush = remember(colors) {
         Brush.radialGradient(
-            0.0f to lerp(colors.outgoingBubbleEnd, Color.White, 0.24f),
-            0.65f to colors.outgoingBubbleEnd,
-            1.0f to colors.outgoingBubbleStart,
+            0.0f to lerp(colors.outgoingBubble, Color.White, 0.24f),
+            0.65f to colors.outgoingBubble,
+            1.0f to colors.outgoingBubble,
         )
     }
     Box(
@@ -352,7 +335,7 @@ private fun CreateStoryGemBadge() {
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            imageVector = Icons.Rounded.Add,
+            imageVector = AetherIcon.Add.image,
             contentDescription = null,
             tint = colors.onOutgoingBubble,
             modifier = Modifier.size(14.dp),
@@ -365,9 +348,9 @@ private fun UnseenStoryJewelDot() {
     val colors = AetherTheme.colors
     val jewelBrush = remember(colors) {
         Brush.radialGradient(
-            0.0f to lerp(colors.specularHighlight, Color.White, 0.42f),
-            0.55f to colors.causticGlow,
-            1.0f to colors.outgoingBubbleStart,
+            0.0f to lerp(colors.inkTertiary, Color.White, 0.42f),
+            0.55f to colors.accent,
+            1.0f to colors.outgoingBubble,
         )
     }
     Box(Modifier.size(9.dp).clip(CircleShape).background(jewelBrush))

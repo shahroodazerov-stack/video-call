@@ -9,13 +9,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -36,6 +31,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.aether.core.database.prefs.VibrationPattern
+import com.aether.core.designsystem.controls.AetherDialog
+import com.aether.core.designsystem.controls.AetherIconButton
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.settings.R
 import com.aether.feature.settings.ui.SettingsPrimaryButton
@@ -114,10 +113,8 @@ fun VibrationPatternDialog(
 ) {
     var pulses by remember(initial) { mutableStateOf(PatternMath.pulses(initial)) }
     val pattern = PatternMath.fromPulses(pulses)
-    AlertDialog(
+    AetherDialog(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(28.dp),
-        containerColor = AetherTheme.colors.surfaceElevated,
         title = { Text(
             stringResource(R.string.settings_vibration_editor_title),
             style = AetherTheme.typography.title,
@@ -179,8 +176,11 @@ private fun PulseEditor(index: Int, pulse: Pulse, isLast: Boolean, onChange: (Pu
                 color = AetherTheme.colors.ink,
                 modifier = Modifier.weight(1f),
             )
-            IconButton(onClick = onRemove, modifier = Modifier.settingsTouchTarget()) {
-                Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.settings_vibration_remove_pulse, index + 1))
+            AetherIconButton(onClick = onRemove, modifier = Modifier.settingsTouchTarget()) {
+                Icon(
+                    AetherIcon.Delete.image,
+                    contentDescription = stringResource(R.string.settings_vibration_remove_pulse, index + 1),
+                )
             }
         }
         SettingsSliderRow(

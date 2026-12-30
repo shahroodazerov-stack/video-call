@@ -14,17 +14,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -52,6 +47,10 @@ import com.aether.core.database.dao.UserDao
 import com.aether.core.database.entity.ChatEntity
 import com.aether.core.database.entity.UserEntity
 import com.aether.core.database.model.ChatType
+import com.aether.core.designsystem.controls.AetherIconButton
+import com.aether.core.designsystem.controls.AetherTextButton
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Instant
 import javax.inject.Inject
@@ -158,8 +157,11 @@ fun NewChatScreen(
             TopAppBar(
                 title = { Text(stringResource(R.string.new_chat_title), modifier = Modifier.semantics { heading() }) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.picker_back))
+                    AetherIconButton(onClick = onBack) {
+                        Icon(
+                            AetherIcon.Back.image,
+                            contentDescription = stringResource(R.string.picker_back),
+                        )
                     }
                 },
             )
@@ -173,11 +175,11 @@ fun NewChatScreen(
                 label = { Text(stringResource(R.string.new_chat_search)) },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag(NewChatTags.SEARCH),
             )
-            TextButton(
+            AetherTextButton(
                 onClick = onAddContact,
                 modifier = Modifier.padding(horizontal = 8.dp).heightIn(min = 48.dp).testTag(NewChatTags.ADD_CONTACT),
             ) {
-                Icon(Icons.Filled.Add, contentDescription = null)
+                Icon(AetherIcon.Add.image, contentDescription = null)
                 Text(stringResource(R.string.new_chat_add_contact), modifier = Modifier.padding(start = 8.dp))
             }
             if (state.contacts.isEmpty()) {

@@ -1,8 +1,6 @@
 package com.aether.feature.settings.network
 
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -11,6 +9,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.network.nqe.LinkTransport
 import com.aether.core.network.nqe.NetworkProfile
@@ -49,7 +49,7 @@ fun NetworkLabScreen(
                 SettingsNavigationRow(
                     title = stringResource(R.string.settings_stealth_title),
                     summary = stringResource(R.string.settings_stealth_summary),
-                    icon = Icons.Filled.Lock,
+                    icon = AetherIcon.Lock.image,
                     onClick = onOpenStealthBridges,
                     modifier = Modifier.testTag("network-lab-stealth-bridges"),
                 )

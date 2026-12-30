@@ -30,7 +30,7 @@ import androidx.compose.ui.unit.dp
 import com.aether.core.designsystem.bubble.AetherMessageBubble
 import com.aether.core.designsystem.bubble.ClusterPosition
 import com.aether.core.designsystem.bubble.MessageBubbleUiModel
-import com.aether.core.designsystem.glass.LocalAetherHighContrast
+import com.aether.core.designsystem.controls.LocalAetherHighContrast
 import com.aether.core.designsystem.icon.MessageTickStatus
 import com.aether.core.designsystem.spatial.LocalSpatialLight
 import com.aether.core.designsystem.spatial.carvedCeramicSurface
@@ -63,11 +63,11 @@ fun ChatPreviewPane(label: String, modifier: Modifier = Modifier, highlighted: B
     }
     val bezelBorder = when {
         highContrast -> colors.ink
-        highlighted -> colors.specularHighlight
+        highlighted -> colors.inkTertiary
         else -> colors.hairline.copy(alpha = 0.85f)
     }
     val bezelStrokeWidth = if (highlighted || highContrast) 1.75.dp else 1.dp
-    val glowColor = if (colors.isDark) colors.causticGlow else colors.specularHighlight
+    val glowColor = if (colors.isDark) colors.accent else colors.inkTertiary
     val pillBackground = if (colors.isDark) {
         colors.surfaceElevated.copy(alpha = 0.86f)
     } else {
@@ -98,8 +98,8 @@ fun ChatPreviewPane(label: String, modifier: Modifier = Modifier, highlighted: B
                 shape = OuterBezelShape,
                 surfaceColor = lerp(colors.surface, colors.canvas, 0.35f),
                 elevatedTint = colors.surfaceElevated,
-                bevelLightColor = colors.ceramicBevelLight,
-                bevelShadowColor = colors.ceramicBevelShadow,
+                bevelLightColor = colors.hairline,
+                bevelShadowColor = colors.hairline,
                 light = light,
                 eco = eco,
                 highContrastBorder = bezelBorder,
@@ -120,7 +120,7 @@ fun ChatPreviewPane(label: String, modifier: Modifier = Modifier, highlighted: B
                     .align(Alignment.CenterHorizontally)
                     .clip(ModePillShape)
                     .background(pillBackground)
-                    .border(0.8.dp, colors.specularHighlight.copy(alpha = if (highlighted) 0.55f else 0.24f), ModePillShape)
+                    .border(0.8.dp, colors.inkTertiary.copy(alpha = if (highlighted) 0.55f else 0.24f), ModePillShape)
                     .padding(horizontal = 12.dp, vertical = 3.dp),
             ) {
                 Text(

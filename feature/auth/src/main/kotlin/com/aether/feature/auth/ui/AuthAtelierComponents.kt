@@ -23,10 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -67,16 +64,14 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
-import com.aether.core.designsystem.controls.AetherOrbButton
-import com.aether.core.designsystem.controls.OrbStyle
-import com.aether.core.designsystem.glass.LocalAetherHighContrast
-import com.aether.core.designsystem.haptics.HapticEvent
+import com.aether.core.designsystem.controls.AetherPebble
+import com.aether.core.designsystem.controls.LocalAetherHighContrast
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
+import com.aether.core.designsystem.matter.squish
 import com.aether.core.designsystem.spatial.LocalSpatialLight
 import com.aether.core.designsystem.spatial.SpatialLightState
 import com.aether.core.designsystem.spatial.carvedCeramicSurface
-import com.aether.core.designsystem.tactile.TactilePressSpec
-import com.aether.core.designsystem.tactile.TactileSound
-import com.aether.core.designsystem.tactile.aetherTactilePress
 import com.aether.core.designsystem.theme.AetherColorScheme
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.auth.R
@@ -92,7 +87,7 @@ internal data class KintsugiGemColors(
 
 internal fun resolveKintsugiGemColors(
     colors: AetherColorScheme,
-    secondaryAccent: Color = colors.causticGlow,
+    secondaryAccent: Color = colors.accent,
     blendRatio: Float = 0.36f,
 ): KintsugiGemColors {
     val primary = lerp(colors.accent, secondaryAccent, blendRatio.coerceIn(0f, 1f))
@@ -102,7 +97,7 @@ internal fun resolveKintsugiGemColors(
         blue = primary.blue * DEEP_BLUE_FACTOR,
         alpha = 1f,
     )
-    return KintsugiGemColors(primary = primary, deep = deep, gold = colors.specularHighlight)
+    return KintsugiGemColors(primary = primary, deep = deep, gold = colors.inkTertiary)
 }
 
 /**
@@ -122,9 +117,9 @@ internal fun AuthAtelierBackground(
         val skylightCenter = Offset(size.width * 0.5f, size.height * spotlightYFraction)
         val skylightRadius = max(size.width, size.height) * SKYLIGHT_RADIUS_FACTOR
         val skylightTint = if (colors.isDark) {
-            lerp(colors.surfaceElevated, colors.causticGlow, 0.16f).copy(alpha = DARK_SKYLIGHT_ALPHA)
+            lerp(colors.surfaceElevated, colors.accent, 0.16f).copy(alpha = DARK_SKYLIGHT_ALPHA)
         } else {
-            lerp(colors.surface, colors.causticGlow, 0.10f).copy(alpha = LIGHT_SKYLIGHT_ALPHA)
+            lerp(colors.surface, colors.accent, 0.10f).copy(alpha = LIGHT_SKYLIGHT_ALPHA)
         }
         drawCircle(
             brush = Brush.radialGradient(
@@ -161,18 +156,16 @@ internal fun AuthBackOrb(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    AetherOrbButton(
+    AetherPebble(
         onClick = onClick,
         contentDescription = contentDescription,
         modifier = modifier,
         size = 48.dp,
-        style = OrbStyle.SmokedGlass,
         enabled = enabled,
     ) {
         Icon(
-            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+            imageVector = AetherIcon.Back.image,
             contentDescription = null,
-            tint = LocalContentColor.current,
             modifier = Modifier.size(20.dp),
         )
     }
@@ -187,19 +180,17 @@ internal fun AuthPasscodeVisibilityOrb(
     enabled: Boolean = true,
 ) {
     val description = stringResource(if (visible) R.string.auth_passcode_hide else R.string.auth_passcode_show)
-    AetherOrbButton(
+    AetherPebble(
         onClick = onToggle,
         contentDescription = description,
         modifier = modifier,
         size = 40.dp,
-        style = OrbStyle.SmokedGlass,
         active = visible,
         enabled = enabled,
     ) {
         Icon(
             imageVector = if (visible) EyeClosedIcon else EyeOpenIcon,
             contentDescription = null,
-            tint = LocalContentColor.current,
             modifier = Modifier.size(18.dp),
         )
     }
@@ -271,7 +262,7 @@ internal fun AuthCarvedTextField(
     )
     val labelTargetColor = when {
         isError -> colors.error
-        focused -> if (colors.isDark) colors.specularHighlight else colors.accent
+        focused -> if (colors.isDark) colors.inkTertiary else colors.accent
         else -> colors.inkSecondary
     }
     val labelColor by animateColorAsState(
@@ -357,8 +348,8 @@ private fun AuthCarvedFieldWell(
             .fieldFocusBloom(
                 focusProgress = focusProgress,
                 isError = isError,
-                causticColor = colors.causticGlow,
-                specularColor = colors.specularHighlight,
+                causticColor = colors.accent,
+                specularColor = colors.inkTertiary,
                 errorColor = colors.error,
                 eco = eco,
             )
@@ -366,8 +357,8 @@ private fun AuthCarvedFieldWell(
                 shape = fieldShape,
                 surfaceColor = wellBase,
                 elevatedTint = wellElevated,
-                bevelLightColor = colors.ceramicBevelLight,
-                bevelShadowColor = colors.ceramicBevelShadow,
+                bevelLightColor = colors.hairline,
+                bevelShadowColor = colors.hairline,
                 light = light,
                 eco = eco,
                 highContrastBorder = highContrastBorder,
@@ -446,8 +437,8 @@ private fun Modifier.fieldSpecularBorder(
     val brush = when {
         isError -> SolidColor(colors.error.copy(alpha = 0.85f))
         focusProgress > MIN_GLOW_PROGRESS -> {
-            val gold = colors.specularHighlight.copy(alpha = 0.55f + focusProgress * 0.35f)
-            val turq = colors.causticGlow.copy(alpha = 0.32f + focusProgress * 0.48f)
+            val gold = colors.inkTertiary.copy(alpha = 0.55f + focusProgress * 0.35f)
+            val turq = colors.accent.copy(alpha = 0.32f + focusProgress * 0.48f)
             Brush.linearGradient(
                 0.0f to gold,
                 0.52f to turq,
@@ -458,9 +449,9 @@ private fun Modifier.fieldSpecularBorder(
         }
         else -> {
             val restingAlpha = if (colors.isDark) 0.42f else 0.55f
-            val restingTop = if (colors.isDark) colors.specularHighlight.copy(alpha = restingAlpha) else colors.hairline
+            val restingTop = if (colors.isDark) colors.inkTertiary.copy(alpha = restingAlpha) else colors.hairline
             val restingBottom = if (colors.isDark) {
-                colors.specularHighlight.copy(alpha = restingAlpha * 0.52f)
+                colors.inkTertiary.copy(alpha = restingAlpha * 0.52f)
             } else {
                 colors.hairline.copy(alpha = 0.72f)
             }
@@ -499,11 +490,7 @@ internal fun AuthQuietLink(
         modifier = modifier
             .heightIn(min = 48.dp)
             .clip(QuietLinkShape)
-            .aetherTactilePress(
-                enabled = enabled,
-                spec = QuietLinkTactileSpec,
-                causticColor = AetherTheme.colors.specularHighlight,
-            )
+            .squish(enabled = enabled)
             .clickable(
                 enabled = enabled,
                 interactionSource = remember { MutableInteractionSource() },
@@ -539,22 +526,18 @@ internal fun AuthActionPill(
     val rimColor = when {
         highContrastBorder != null -> highContrastBorder
         destructive -> colors.error.copy(alpha = 0.34f)
-        else -> colors.specularHighlight.copy(alpha = 0.30f)
+        else -> colors.inkTertiary.copy(alpha = 0.30f)
     }
     Box(
         modifier = modifier
             .heightIn(min = 42.dp)
-            .aetherTactilePress(
-                enabled = enabled,
-                spec = QuietLinkTactileSpec,
-                causticColor = if (destructive) colors.error else colors.specularHighlight,
-            )
+            .squish(enabled = enabled)
             .carvedCeramicSurface(
                 shape = CircleShape,
                 surfaceColor = colors.surface,
                 elevatedTint = colors.surfaceElevated,
-                bevelLightColor = colors.ceramicBevelLight,
-                bevelShadowColor = colors.ceramicBevelShadow,
+                bevelLightColor = colors.hairline,
+                bevelShadowColor = colors.hairline,
                 light = light,
                 eco = eco,
                 highContrastBorder = rimColor,
@@ -616,9 +599,9 @@ private fun Modifier.convexBezelDecoration(
     val rimStroke = Stroke(width = 1.35.dp.toPx())
     val innerRimStroke = Stroke(width = 1.dp.toPx())
     val rimBrush = Brush.linearGradient(
-        0.0f to colors.specularHighlight.copy(alpha = if (eco) 0.45f else 0.72f),
-        0.48f to colors.causticGlow.copy(alpha = if (eco) 0.16f else 0.36f),
-        1.0f to colors.specularHighlight.copy(alpha = if (eco) 0.22f else 0.34f),
+        0.0f to colors.inkTertiary.copy(alpha = if (eco) 0.45f else 0.72f),
+        0.48f to colors.accent.copy(alpha = if (eco) 0.16f else 0.36f),
+        1.0f to colors.inkTertiary.copy(alpha = if (eco) 0.22f else 0.34f),
         start = Offset.Zero,
         end = Offset(this.size.width, this.size.height),
     )
@@ -627,8 +610,8 @@ private fun Modifier.convexBezelDecoration(
         null
     } else {
         Brush.radialGradient(
-            0.0f to colors.causticGlow.copy(alpha = 0.20f),
-            0.62f to colors.specularHighlight.copy(alpha = 0.08f),
+            0.0f to colors.accent.copy(alpha = 0.20f),
+            0.62f to colors.inkTertiary.copy(alpha = 0.08f),
             1.0f to Color.Transparent,
             center = Offset(center.x, center.y + outerRadius * 0.12f),
             radius = haloRadius,
@@ -661,7 +644,7 @@ private fun Modifier.convexBezelDecoration(
             drawOval(brush = domeBrush, topLeft = domeTopLeft, size = domeSize)
         }
         drawCircle(
-            color = colors.ceramicBevelShadow.copy(alpha = 0.45f),
+            color = colors.hairline.copy(alpha = 0.45f),
             radius = innerRadius,
             center = center,
             style = innerRimStroke,
@@ -715,13 +698,6 @@ private val EyeClosedIcon: ImageVector = buildStrokeIcon(
 
 private val CarvedFieldShape = RoundedCornerShape(16.dp)
 private val QuietLinkShape = RoundedCornerShape(16.dp)
-private val QuietLinkTactileSpec = TactilePressSpec(
-    pressedScale = 0.965f,
-    maxTiltDegrees = 3.2f,
-    rippleMaxRadiusDp = 96f,
-    hapticEvent = HapticEvent.CeramicTap,
-    sound = TactileSound.CeramicClick,
-)
 private val ErrorShakeSequenceDp = listOf(9f, -8f, 5f, -3f)
 private const val ERROR_SHAKE_STEP_MS = 48
 private const val MASKED_LETTER_SPACING_EM = 0.22f

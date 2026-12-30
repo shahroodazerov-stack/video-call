@@ -4,26 +4,23 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.aether.core.designsystem.glass.AetherGlassSurface
-import com.aether.core.designsystem.glass.GlassSpec
+import com.aether.core.designsystem.controls.AetherButton
+import com.aether.core.designsystem.controls.AetherQuietButton
+import com.aether.core.designsystem.controls.AetherTextButton
+import com.aether.core.designsystem.controls.AetherTray
+import com.aether.core.designsystem.controls.ButtonRole
+import com.aether.core.designsystem.controls.TextButtonRole
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.chat.R
-
-private val RequestGlassSpec = GlassSpec(
-    blurRadius = 26.dp,
-    highlightAlpha = 0.26f,
-    hairlineWidth = 0.85.dp,
-)
 
 /**
  * Replaces the composer in a message request: the user decides before anything goes back to a stranger. Block also
@@ -40,28 +37,30 @@ fun RequestBar(
     modifier: Modifier = Modifier,
 ) {
     val colors = AetherTheme.colors
-    AetherGlassSurface(
-        modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp).testTag("request-bar"),
-        shape = RoundedCornerShape(24.dp),
-        spec = RequestGlassSpec,
-        shadowElevation = 10.dp,
-    ) {
-        Column(Modifier.padding(start = 16.dp, end = 6.dp, top = 10.dp, bottom = 2.dp)) {
-            Text(stringResource(R.string.chat_request_title, name), style = AetherTheme.typography.bodyEmphasis, color = colors.ink)
+    AetherTray(modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).testTag("request-bar"), matter = AetherTheme.matter.raised) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(stringResource(R.string.chat_request_title, name), style = AetherTheme.typography.titleSmall, color = colors.ink)
             Text(stringResource(R.string.chat_request_body), style = AetherTheme.typography.bodySmall, color = colors.inkSecondary)
-            // Wraps where the four labels are long or the text is large.
-            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onReport, modifier = Modifier.testTag("request-report")) {
-                    Text(stringResource(R.string.chat_action_report), color = colors.error)
+            Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                AetherQuietButton(
+                    stringResource(R.string.chat_request_delete),
+                    onDelete,
+                    Modifier.weight(1f).testTag("request-delete"),
+                )
+                AetherButton(
+                    stringResource(R.string.chat_request_accept),
+                    onAccept,
+                    Modifier.weight(1f).testTag("request-accept"),
+                    role = ButtonRole.Accept,
+                )
+            }
+            // Wraps where the labels are long or the text is large.
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                AetherTextButton(onReport, Modifier.testTag("request-report"), role = TextButtonRole.Bare) {
+                    Text(stringResource(R.string.chat_action_report))
                 }
-                TextButton(onClick = onBlock, modifier = Modifier.testTag("request-block")) {
+                AetherTextButton(onBlock, Modifier.testTag("request-block"), role = TextButtonRole.Bare) {
                     Text(stringResource(R.string.chat_request_block), color = colors.error)
-                }
-                TextButton(onClick = onDelete, modifier = Modifier.testTag("request-delete")) {
-                    Text(stringResource(R.string.chat_request_delete), color = colors.ink)
-                }
-                TextButton(onClick = onAccept, modifier = Modifier.testTag("request-accept")) {
-                    Text(stringResource(R.string.chat_request_accept), color = colors.accent)
                 }
             }
         }

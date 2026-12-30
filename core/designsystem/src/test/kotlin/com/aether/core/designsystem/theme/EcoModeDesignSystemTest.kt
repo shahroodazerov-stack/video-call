@@ -10,10 +10,10 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
-import com.aether.core.designsystem.glass.AetherGlassSurface
+import com.aether.core.designsystem.controls.AetherTray
 import com.aether.core.designsystem.theme.prefs.WallpaperSettings
 import com.aether.core.designsystem.wallpaper.AetherChatWallpaper
-import com.aether.core.designsystem.wallpaper.MeshWallpaperPreset
+import com.aether.core.designsystem.wallpaper.FilmWallpaper
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -32,12 +32,12 @@ class EcoModeDesignSystemTest {
     val rule = createComposeRule()
 
     @Test
-    fun ecoModeFreezesAnimatedWallpaperAndDisablesGlassBlurSoClockSettlesImmediately() {
+    fun ecoModeKeepsEverythingStillSoClockSettlesImmediately() {
         var defaultEco = true
         var activeEco = false
         // Default autoAdvance = true proves the wallpaper has zero ongoing animation ticks in Eco mode.
         rule.setContent {
-            AetherTheme(palette = AetherPalette.ObsidianVelvet) {
+            AetherTheme(palette = AetherPalette.Night) {
                 defaultEco = AetherTheme.ecoMode
                 CompositionLocalProvider(LocalAetherEcoMode provides true) {
                     activeEco = AetherTheme.ecoMode
@@ -48,10 +48,10 @@ class EcoModeDesignSystemTest {
                                 blur = 0.8f,
                                 dim = 0.25f,
                                 lowPower = false,
-                                meshColors = MeshWallpaperPreset.Lagoon.colors(dark = true),
+                                film = FilmWallpaper.Lagoon,
                             ),
                         )
-                        AetherGlassSurface(modifier = Modifier.size(120.dp, 48.dp).testTag("eco-glass")) {
+                        AetherTray(modifier = Modifier.size(120.dp, 48.dp).testTag("eco-tray"), onClick = {}) {
                             Text("Eco")
                         }
                     }
@@ -59,7 +59,7 @@ class EcoModeDesignSystemTest {
             }
         }
         rule.onNodeWithTag("eco-wall").assertIsDisplayed()
-        rule.onNodeWithTag("eco-glass").assertIsDisplayed()
+        rule.onNodeWithTag("eco-tray").assertIsDisplayed()
         assertFalse(defaultEco)
         assertTrue(activeEco)
     }

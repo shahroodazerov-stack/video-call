@@ -24,7 +24,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -55,13 +54,11 @@ import androidx.compose.ui.unit.sp
 import com.aether.core.designsystem.avatar.AetherAvatar
 import com.aether.core.designsystem.avatar.AvatarUiModel
 import com.aether.core.designsystem.avatar.Monogram
-import com.aether.core.designsystem.controls.AetherCeramicCard
-import com.aether.core.designsystem.haptics.HapticEvent
+import com.aether.core.designsystem.controls.AetherMeter
+import com.aether.core.designsystem.controls.AetherTray
+import com.aether.core.designsystem.matter.squish
 import com.aether.core.designsystem.permission.OpenAppSettingsButton
 import com.aether.core.designsystem.spatial.KintsugiOrb
-import com.aether.core.designsystem.tactile.TactilePressSpec
-import com.aether.core.designsystem.tactile.TactileSound
-import com.aether.core.designsystem.tactile.aetherTactilePress
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.auth.R
 import com.aether.feature.auth.phone.AuthTextField
@@ -128,11 +125,7 @@ fun ProfileSetupScreen(
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
             Box(Modifier.fillMaxWidth().height(3.dp)) {
                 if (state.busy || state.loading) {
-                    LinearProgressIndicator(
-                        modifier = Modifier.fillMaxWidth(),
-                        color = colors.causticGlow,
-                        trackColor = colors.hairline.copy(alpha = 0.35f),
-                    )
+                    AetherMeter(progress = null, modifier = Modifier.fillMaxWidth())
                 }
             }
             Column(
@@ -156,7 +149,7 @@ fun ProfileSetupScreen(
                     Body(stringResource(R.string.profile_body))
                 }
                 AvatarPicker(state, actions)
-                AetherCeramicCard(shape = ProfileCardShape, modifier = Modifier.fillMaxWidth()) {
+                AetherTray(modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier.fillMaxWidth().padding(18.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -233,11 +226,7 @@ private fun AvatarPicker(state: ProfileSetupUiState, actions: ProfileSetupAction
             size = AVATAR_BEZEL_SIZE,
             showGlassDome = hasPhoto,
             modifier = Modifier
-                .aetherTactilePress(
-                    enabled = true,
-                    spec = AvatarPickerTactileSpec,
-                    causticColor = colors.causticGlow,
-                )
+                .squish()
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -393,12 +382,5 @@ private val AVATAR_INNER_SIZE = 112.dp
 private const val KINTSUGI_FILL_SCALE = 1.08f
 private val ProfileCardShape = RoundedCornerShape(24.dp)
 private val ErrorCardShape = RoundedCornerShape(14.dp)
-private val AvatarPickerTactileSpec = TactilePressSpec(
-    pressedScale = 0.94f,
-    maxTiltDegrees = 6.0f,
-    rippleMaxRadiusDp = 128f,
-    hapticEvent = HapticEvent.OrbLift,
-    sound = TactileSound.SoftChime,
-)
 private const val LTR_ISOLATE = "\u2066"
 private const val POP_ISOLATE = "\u2069"

@@ -2,8 +2,6 @@ package com.aether.feature.settings.accessibility
 
 import android.content.Intent
 import android.provider.Settings
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -20,7 +18,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.aether.core.database.prefs.AccessibilityPreferences
 import com.aether.core.database.prefs.AccessibilityPreferencesRepository
-import com.aether.core.designsystem.glass.LocalAetherHighContrast
+import com.aether.core.designsystem.controls.LocalAetherHighContrast
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
 import com.aether.core.designsystem.motion.LocalAetherMotion
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.settings.R
@@ -167,7 +167,7 @@ fun AccessibilityScreen(state: AccessibilityUiState, onBack: () -> Unit, actions
                     SettingsNavigationRow(
                         title = stringResource(R.string.settings_a11y_system),
                         summary = stringResource(R.string.settings_a11y_system_summary),
-                        icon = Icons.Filled.Settings,
+                        icon = AetherIcon.Settings.image,
                         onClick = actions.onOpenSystemSettings,
                     )
                 }

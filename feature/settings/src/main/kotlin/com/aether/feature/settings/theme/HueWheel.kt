@@ -28,7 +28,8 @@ import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.aether.core.designsystem.glass.LocalAetherHighContrast
+import com.aether.core.designsystem.controls.LocalAetherHighContrast
+import com.aether.core.designsystem.haptics.HapticEvent
 import com.aether.core.designsystem.spatial.LocalSpatialLight
 import com.aether.core.designsystem.spatial.SpatialLightState
 import com.aether.core.designsystem.tactile.TactileSound
@@ -105,7 +106,7 @@ fun HueWheel(
                 stateDescription = valueDescription
                 progressBarRangeInfo = ProgressBarRangeInfo(hue ?: 0f, 0f..HueMath.FULL_TURN)
                 setProgress { target ->
-                    latestHaptics.onMechanicalDetent()
+                    latestHaptics.perform(HapticEvent.Detent)
                     latestChange(HueMath.snap(target))
                     latestFinish()
                     true
@@ -113,8 +114,8 @@ fun HueWheel(
             }
             .hueWheelGestures(
                 onTapHue = { nextHue ->
-                    latestHaptics.onMechanicalDetent()
-                    latestSound.play(TactileSound.DetentTick)
+                    latestHaptics.perform(HapticEvent.Detent)
+                    latestSound.play(TactileSound.Detent)
                     latestChange(nextHue)
                     latestFinish()
                 },
@@ -123,7 +124,7 @@ fun HueWheel(
                     val bucket = (nextHue / DETENT_DEGREES).toInt()
                     if (bucket != lastBucket) {
                         lastBucket = bucket
-                        latestHaptics.onMechanicalDetent()
+                        latestHaptics.perform(HapticEvent.Detent)
                     }
                     latestChange(nextHue)
                 },
@@ -149,7 +150,7 @@ fun HueWheel(
 
             // Crisp metallic inner & outer chamfers framing the spectrum channel.
             drawCircle(
-                color = colors.specularHighlight.copy(alpha = 0.28f),
+                color = colors.inkTertiary.copy(alpha = 0.28f),
                 radius = ringRadius + strokePx / 2f,
                 center = center,
                 style = Stroke(width = 0.85.dp.toPx()),
@@ -230,7 +231,7 @@ private fun DrawScope.drawSmokedGlassBezel(
         Brush.linearGradient(listOf(colors.ink, colors.ink))
     } else {
         Brush.linearGradient(
-            0.0f to colors.specularHighlight.copy(alpha = if (eco) 0.34f else 0.60f),
+            0.0f to colors.inkTertiary.copy(alpha = if (eco) 0.34f else 0.60f),
             0.52f to colors.hairline.copy(alpha = 0.45f),
             1.0f to Color.Black.copy(alpha = 0.38f),
             start = Offset.Zero,
@@ -298,7 +299,7 @@ private fun DrawScope.drawCenterGemMedallion(
         )
     }
     drawCircle(
-        color = colors.specularHighlight.copy(alpha = 0.72f),
+        color = colors.inkTertiary.copy(alpha = 0.72f),
         radius = (radius - 0.5.dp.toPx()).coerceAtLeast(1f),
         center = center,
         style = Stroke(width = 1.2.dp.toPx()),
@@ -314,7 +315,7 @@ private fun DrawScope.drawGoldIndicatorBead(
     eco: Boolean,
     highContrast: Boolean,
 ) {
-    val gold = colors.specularHighlight
+    val gold = colors.inkTertiary
     val goldBright = lerp(gold, Color.White, 0.45f)
     val goldDeep = lerp(gold, GoldBronzeShadow, 0.50f)
 

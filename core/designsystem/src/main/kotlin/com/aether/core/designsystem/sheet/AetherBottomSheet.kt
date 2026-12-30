@@ -20,19 +20,16 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -45,24 +42,21 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.aether.core.designsystem.R
-import com.aether.core.designsystem.glass.AetherGlassSurface
-import com.aether.core.designsystem.glass.GlassSpec
-import com.aether.core.designsystem.glass.LocalAetherHazeState
+import com.aether.core.designsystem.controls.contrastOutline
+import com.aether.core.designsystem.haptics.HapticEvent
+import com.aether.core.designsystem.matter.Give
+import com.aether.core.designsystem.matter.MatterShape
+import com.aether.core.designsystem.matter.matter
+import com.aether.core.designsystem.matter.rememberPress
+import com.aether.core.designsystem.matter.squish
 import com.aether.core.designsystem.theme.AetherTheme
-import dev.chrisbanes.haze.HazeStyle
-import dev.chrisbanes.haze.HazeTint
-import dev.chrisbanes.haze.hazeEffect
-import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
-
-private val SheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-private const val BACKDROP_SCRIM_MAX = 1f
+import kotlin.math.roundToInt
 
 /**
- * Smoked optical-crystal bottom sheet with a blurred, dimming backdrop, a brushed champagne-gold top grabber
- * pill and spring-settled detents. Place it as the top-most layer of a full-size container (e.g.
- * [com.aether.core.designsystem.scaffold.AetherScaffold] `overlay`). Inner scrollables hand their overscroll to
- * the sheet through nested scrolling.
+ * A slab that slides up from below, with springy detents and a bead to pull it by. Place it as the top-most layer
+ * of a full-size container (e.g. [com.aether.core.designsystem.scaffold.AetherScaffold] `overlay`). Inner
+ * scrollables hand their overscroll to the sheet through nested scrolling.
  */
 @Composable
 fun AetherBottomSheet(
@@ -80,19 +74,11 @@ fun AetherBottomSheet(
     BoxWithConstraints(modifier.fillMaxSize()) {
         val heightPx = with(LocalDensity.current) { maxHeight.toPx() }.coerceAtLeast(1f)
         val progress = { (state.currentFraction / state.minVisibleDetent.fraction).coerceIn(0f, 1f) }
-        val hazeState = if (AetherTheme.ecoMode) null else LocalAetherHazeState.current
         val dismissLabel = stringResource(R.string.aether_sheet_dismiss)
         Box(
             Modifier
                 .fillMaxSize()
-                .then(
-                    if (hazeState != null) {
-                        Modifier.hazeEffect(hazeState, HazeStyle(colors.canvas, HazeTint(colors.scrim), 20.dp, 0f)) { alpha = progress() }
-                    } else {
-                        Modifier
-                    },
-                )
-                .graphicsLayer { alpha = progress() * BACKDROP_SCRIM_MAX }
+                .graphicsLayer { alpha = progress() }
                 .background(colors.scrim)
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismissRequest)
                 .semantics { contentDescription = dismissLabel },
@@ -101,16 +87,15 @@ fun AetherBottomSheet(
         val nestedScroll = remember(state, heightPx, motion) {
             SheetNestedScroll(state, heightPx) { velocity ->
                 val detent = state.settle(velocity, motion.sheetDetent())
-                haptics.onMechanicalDetent()
+                haptics.perform(HapticEvent.Detent)
                 if (detent == SheetDetent.Hidden) onDismissRequest()
             }
         }
-        val sheetHeight = maxHeight * state.maxFraction
-        AetherGlassSurface(
-            modifier = Modifier
+        Box(
+            Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .height(sheetHeight)
+                .height(maxHeight * state.maxFraction)
                 .offset { IntOffset(0, ((state.maxFraction - state.currentFraction) * heightPx).roundToInt()) }
                 .nestedScroll(nestedScroll)
                 .draggable(
@@ -119,46 +104,38 @@ fun AetherBottomSheet(
                     onDragStarted = { state.stopAnimation() },
                     onDragStopped = { velocity ->
                         val detent = state.settle(-velocity / heightPx, motion.sheetDetent())
-                        haptics.onMechanicalDetent()
+                        haptics.perform(HapticEvent.Detent)
                         if (detent == SheetDetent.Hidden) onDismissRequest()
                     },
-                ),
-            shape = SheetShape,
-            tint = colors.surfaceGlass,
-            spec = GlassSpec(blurRadius = 32.dp, highlightAlpha = 0.28f, hairlineWidth = 0.85.dp),
-            shadowElevation = 18.dp,
-            border = colors.hairline,
-        ) {
-            Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars)) {
-                DragHandle(
-                    onCycle = {
-                        haptics.onMechanicalDetent()
-                        scope.launch { state.animateTo(state.nextDetent(), motion.sheetDetent()) }
-                    },
                 )
-                content()
+                .matter(AetherTheme.matter.raised, MatterShape.Sheet)
+                .contrastOutline(MatterShape.Sheet)
+                .clip(MatterShape.Sheet),
+        ) {
+            CompositionLocalProvider(LocalContentColor provides colors.ink) {
+                Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars)) {
+                    SheetHandle(
+                        onCycle = {
+                            haptics.perform(HapticEvent.Detent)
+                            scope.launch { state.animateTo(state.nextDetent(), motion.sheetDetent()) }
+                        },
+                    )
+                    content()
+                }
             }
         }
     }
 }
 
+/** A groove with a bead of the user's own matter in it. */
 @Composable
-private fun DragHandle(onCycle: () -> Unit) {
+private fun SheetHandle(onCycle: () -> Unit) {
     val label = stringResource(R.string.aether_sheet_handle)
-    val gold = AetherTheme.colors.specularHighlight
-    val goldSheen = remember(gold) {
-        Brush.horizontalGradient(
-            0.0f to gold.copy(alpha = 0.48f),
-            0.35f to gold.copy(alpha = 0.88f),
-            0.52f to lerp(gold, Color.White, 0.34f),
-            0.72f to gold.copy(alpha = 0.84f),
-            1.0f to gold.copy(alpha = 0.48f),
-        )
-    }
+    val press = rememberPress()
     Box(
         Modifier
             .fillMaxWidth()
-            .padding(vertical = 12.dp)
+            .padding(top = 12.dp, bottom = 10.dp)
             .semantics(mergeDescendants = true) {
                 contentDescription = label
                 onClick { onCycle(); true }
@@ -167,9 +144,9 @@ private fun DragHandle(onCycle: () -> Unit) {
     ) {
         Box(
             Modifier
-                .size(width = 40.dp, height = 4.dp)
-                .clip(CircleShape)
-                .background(goldSheen, CircleShape),
+                .size(width = 46.dp, height = 8.dp)
+                .squish(press, give = Give.Soft, haptic = null, sound = null)
+                .matter(AetherTheme.matter.well, MatterShape.Capsule, press),
         )
     }
 }

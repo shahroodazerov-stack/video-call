@@ -62,7 +62,7 @@ class ChatSubScreensTest {
 
     private fun show(content: @Composable () -> Unit) {
         rule.setContent {
-            AetherTheme(palette = AetherPalette.ObsidianVelvet) {
+            AetherTheme(palette = AetherPalette.Night) {
                 CompositionLocalProvider(LocalAetherWallpaper provides WallpaperSettings(lowPower = true), content = content)
             }
         }

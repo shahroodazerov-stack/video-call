@@ -5,21 +5,21 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.aether.core.designsystem.controls.AetherChip
+import com.aether.core.designsystem.controls.AetherDialog
+import com.aether.core.designsystem.controls.AetherTextButton
+import com.aether.core.designsystem.controls.AetherTextField
+import com.aether.core.designsystem.controls.TextButtonRole
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.home.R
 import com.aether.feature.home.model.FolderEditorUi
@@ -34,34 +34,25 @@ import kotlinx.collections.immutable.toImmutableList
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun FolderEditor(editor: FolderEditorUi, events: HomeEvents) {
-    val colors = AetherTheme.colors
-    AlertDialog(
+    AetherDialog(
         onDismissRequest = events.onDismissEditor,
         modifier = Modifier.testTag(HomeTestTags.FOLDER_EDITOR),
-        shape = RoundedCornerShape(28.dp),
-        containerColor = colors.surfaceElevated,
-        titleContentColor = homeTitleColor(colors),
-        textContentColor = colors.inkSecondary,
         title = {
-            Text(
-                text = stringResource(if (editor.id == null) R.string.home_folder_new else R.string.home_folder_edit),
-                style = AetherTheme.typography.title,
-                color = homeTitleColor(colors),
-            )
+            Text(stringResource(if (editor.id == null) R.string.home_folder_new else R.string.home_folder_edit))
         },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                CaptionTextField(
+                AetherTextField(
                     value = editor.name,
                     onValueChange = { events.onEditorChange(editor.copy(name = it.take(MAX_NAME))) },
                     label = stringResource(R.string.home_folder_name),
-                    tag = HomeTestTags.FOLDER_NAME,
+                    modifier = Modifier.testTag(HomeTestTags.FOLDER_NAME),
                 )
-                CaptionTextField(
+                AetherTextField(
                     value = editor.emoji,
                     onValueChange = { events.onEditorChange(editor.copy(emoji = it.take(MAX_EMOJI))) },
                     label = stringResource(R.string.home_folder_emoji),
-                    tag = HomeTestTags.FOLDER_EMOJI,
+                    modifier = Modifier.testTag(HomeTestTags.FOLDER_EMOJI),
                 )
                 RuleSection(stringResource(R.string.home_folder_include), INCLUDE_RULES, editor.include, "include") {
                     events.onEditorChange(editor.toggleInclude(it))
@@ -75,22 +66,26 @@ internal fun FolderEditor(editor: FolderEditorUi, events: HomeEvents) {
             }
         },
         confirmButton = {
-            TextButton(onClick = events.onSaveFolder, enabled = editor.canSave, modifier = Modifier.testTag(HomeTestTags.FOLDER_SAVE)) {
-                Text(
-                    text = stringResource(R.string.home_folder_save),
-                    style = AetherTheme.typography.label,
-                    color = if (editor.canSave) colors.accent else colors.inkTertiary,
-                )
+            AetherTextButton(
+                onClick = events.onSaveFolder,
+                enabled = editor.canSave,
+                modifier = Modifier.testTag(HomeTestTags.FOLDER_SAVE),
+            ) {
+                Text(stringResource(R.string.home_folder_save))
             }
         },
         dismissButton = {
             if (editor.id != null) {
-                TextButton(onClick = events.onDeleteFolder, modifier = Modifier.testTag(HomeTestTags.FOLDER_DELETE)) {
-                    Text(stringResource(R.string.home_folder_delete), style = AetherTheme.typography.label, color = colors.error)
+                AetherTextButton(
+                    onClick = events.onDeleteFolder,
+                    modifier = Modifier.testTag(HomeTestTags.FOLDER_DELETE),
+                    role = TextButtonRole.Danger,
+                ) {
+                    Text(stringResource(R.string.home_folder_delete))
                 }
             } else {
-                TextButton(onClick = events.onDismissEditor) {
-                    Text(stringResource(R.string.home_folder_cancel), style = AetherTheme.typography.label, color = colors.inkSecondary)
+                AetherTextButton(onClick = events.onDismissEditor) {
+                    Text(stringResource(R.string.home_folder_cancel))
                 }
             }
         },
@@ -106,34 +101,20 @@ private fun RuleSection(
     kind: String,
     onToggle: (FolderRule) -> Unit,
 ) {
-    val colors = AetherTheme.colors
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             text = title,
             style = AetherTheme.typography.label,
-            color = colors.inkSecondary,
+            color = AetherTheme.colors.inkSecondary,
             modifier = Modifier.semantics { heading() },
         )
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             rules.forEach { rule ->
-                val isSelected = rule in chosen
-                FilterChip(
-                    selected = isSelected,
+                AetherChip(
+                    label = ruleLabel(rule),
+                    selected = rule in chosen,
                     onClick = { onToggle(rule) },
-                    label = { Text(ruleLabel(rule), style = AetherTheme.typography.labelSmall) },
-                    shape = CircleShape,
-                    colors = FilterChipDefaults.filterChipColors(
-                        containerColor = colors.surface,
-                        labelColor = colors.ink,
-                        selectedContainerColor = colors.outgoingBubbleEnd,
-                        selectedLabelColor = colors.onOutgoingBubble,
-                    ),
-                    border = FilterChipDefaults.filterChipBorder(
-                        enabled = true,
-                        selected = isSelected,
-                        borderColor = colors.hairline,
-                        selectedBorderColor = colors.specularHighlight.copy(alpha = 0.45f),
-                    ),
+                    role = Role.Checkbox,
                     modifier = Modifier.testTag(HomeTestTags.rule(kind, rule)),
                 )
             }

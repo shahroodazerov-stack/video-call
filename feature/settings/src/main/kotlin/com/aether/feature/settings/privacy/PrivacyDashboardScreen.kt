@@ -11,8 +11,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Text
@@ -41,6 +39,8 @@ import com.aether.core.database.prefs.AudienceRule
 import com.aether.core.database.prefs.PrivacySetting
 import com.aether.core.designsystem.avatar.AetherAvatar
 import com.aether.core.designsystem.avatar.AvatarUiModel
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
 import com.aether.core.designsystem.sheet.AetherBottomSheet
 import com.aether.core.designsystem.sheet.SheetDetent
 import com.aether.core.designsystem.sheet.rememberAetherSheetState
@@ -152,7 +152,7 @@ fun PrivacyDashboardScreen(state: PrivacyUiState, onBack: () -> Unit, actions: P
                     SettingsNavigationRow(
                         title = stringResource(row.setting.titleRes()),
                         summary = audienceSummary(row),
-                        icon = Icons.Filled.Lock,
+                        icon = AetherIcon.Lock.image,
                         onClick = {
                             pickingExceptions = false
                             editing = row.setting

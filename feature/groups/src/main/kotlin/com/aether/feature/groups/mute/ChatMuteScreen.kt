@@ -8,11 +8,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AlternateEmail
-import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.Notifications
-import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.runtime.Composable
@@ -33,7 +28,9 @@ import androidx.navigation.toRoute
 import com.aether.core.common.id.Ulid
 import com.aether.core.common.navigation.AetherDestination
 import com.aether.core.common.time.Clock
-import com.aether.core.designsystem.controls.AetherCrystalSwitch
+import com.aether.core.designsystem.controls.AetherSwitch
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
 import com.aether.core.designsystem.scaffold.AetherScaffold
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.sync.chat.ChatMuteRepository
@@ -165,13 +162,13 @@ fun ChatMuteScreen(state: ChatMuteUiState, actions: ChatMuteActions, onBack: () 
                 GroupsRow(
                     title = stringResource(R.string.groups_mute_mentions),
                     subtitle = stringResource(R.string.groups_mute_mentions_hint),
-                    icon = Icons.Rounded.AlternateEmail,
+                    icon = AetherIcon.At.image,
                     tactile = true,
                     modifier = Modifier
                         .toggleable(state.notifyOnMentions, role = Role.Switch, onValueChange = actions::onMentionOverride)
                         .testTag(MuteTags.MENTIONS),
                 ) {
-                    AetherCrystalSwitch(
+                    AetherSwitch(
                         checked = state.notifyOnMentions,
                         onCheckedChange = actions::onMentionOverride,
                         modifier = Modifier.clearAndSetSemantics {},
@@ -182,7 +179,7 @@ fun ChatMuteScreen(state: ChatMuteUiState, actions: ChatMuteActions, onBack: () 
                 GroupsRow(
                     title = stringResource(R.string.groups_mute_custom_alerts),
                     subtitle = stringResource(R.string.groups_mute_custom_alerts_hint),
-                    icon = Icons.Rounded.MusicNote,
+                    icon = AetherIcon.Music.image,
                     onClick = onCustomAlerts,
                     modifier = Modifier.testTag(MuteTags.CUSTOM_ALERTS),
                 )
@@ -196,7 +193,7 @@ private fun Option(title: String, subtitle: String?, selected: Boolean, tag: Str
     GroupsRow(
         title = title,
         subtitle = subtitle,
-        icon = if (tag == MuteTags.OFF) Icons.Rounded.Notifications else Icons.Rounded.NotificationsOff,
+        icon = if (tag == MuteTags.OFF) AetherIcon.Bell.image else AetherIcon.BellOff.image,
         tactile = true,
         modifier = Modifier.selectable(selected, role = Role.RadioButton, onClick = onClick).testTag(tag),
     ) {

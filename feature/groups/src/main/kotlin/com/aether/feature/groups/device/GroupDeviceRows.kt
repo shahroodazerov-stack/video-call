@@ -1,9 +1,5 @@
 package com.aether.feature.groups.device
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.DeleteSweep
-import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -24,6 +20,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.aether.core.common.id.Ulid
 import com.aether.core.designsystem.controls.AetherCrystalSwitch
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.sync.chat.ChatHistoryEraser
 import com.aether.core.sync.chat.ChatRepository
@@ -91,7 +89,7 @@ fun GroupDeviceRows(
     val secure by remember(chatId) { viewModel.observeScreenSecure(chatId) }.collectAsStateWithLifecycle(false)
     GroupsRow(
         title = stringResource(R.string.groups_info_screen_secure),
-        icon = Icons.Rounded.Security,
+        icon = AetherIcon.Shield.image,
         subtitle = stringResource(R.string.groups_info_screen_secure_body),
         onClick = { viewModel.setScreenSecure(chatId, !secure) },
         modifier = Modifier.testTag("group-info-screen-secure"),
@@ -104,7 +102,7 @@ fun GroupDeviceRows(
     }
     GroupsRow(
         title = stringResource(R.string.groups_info_clear_history),
-        icon = Icons.Rounded.DeleteSweep,
+        icon = AetherIcon.Delete.image,
         destructive = true,
         onClick = { confirm = EraseAction.CLEAR },
         modifier = Modifier.testTag("group-info-clear"),
@@ -112,7 +110,7 @@ fun GroupDeviceRows(
     if (!isMember) {
         GroupsRow(
             title = stringResource(R.string.groups_info_delete),
-            icon = Icons.Rounded.Delete,
+            icon = AetherIcon.Delete.image,
             destructive = true,
             onClick = { confirm = EraseAction.DELETE },
             modifier = Modifier.testTag("group-info-delete"),

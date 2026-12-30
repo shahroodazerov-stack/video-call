@@ -6,15 +6,7 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -27,11 +19,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aether.core.database.prefs.LockScreenPrivacy
 import com.aether.core.database.prefs.VibrationPattern
+import com.aether.core.designsystem.controls.AetherDialog
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.settings.R
 import com.aether.feature.settings.ui.SettingsNavigationRow
@@ -170,7 +164,7 @@ fun NotificationStudioScreen(state: NotificationStudioUiState, onBack: () -> Uni
                 SettingsNavigationRow(
                     title = stringResource(R.string.settings_notifications_system),
                     summary = stringResource(R.string.settings_notifications_system_summary),
-                    icon = Icons.Filled.Settings,
+                    icon = AetherIcon.Settings.image,
                     onClick = actions.onOpenSystemSettings,
                 )
             }
@@ -257,7 +251,7 @@ private fun DefaultsSection(title: String, tone: ToneUi, vibration: VibrationPat
         SettingsNavigationRow(
             title = stringResource(R.string.settings_notifications_tone),
             summary = toneLabel(tone),
-            icon = Icons.Filled.Notifications,
+            icon = AetherIcon.Bell.image,
             onClick = onTone,
         )
         SettingsNavigationRow(
@@ -289,7 +283,7 @@ private fun CustomChatsSection(
                     toneLabel(chat.tone, inherited = true),
                     chat.vibration?.let { vibrationSummary(it) } ?: stringResource(R.string.settings_notifications_inherit),
                 ),
-                icon = Icons.Filled.Person,
+                icon = AetherIcon.Person.image,
                 onClick = { onOpen(chat.chatId) },
                 modifier = Modifier.testTag(NotificationTestTags.chat(chat.chatId)),
                 customActions = persistentListOf(
@@ -302,7 +296,7 @@ private fun CustomChatsSection(
         }
         SettingsNavigationRow(
             title = stringResource(R.string.settings_notifications_add_chat),
-            icon = Icons.Filled.Add,
+            icon = AetherIcon.Add.image,
             showChevron = false,
             enabled = canAdd,
             onClick = onAdd,
@@ -319,10 +313,8 @@ private fun ChatNotificationDialog(
     onEditVibration: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
+    AetherDialog(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(28.dp),
-        containerColor = AetherTheme.colors.surfaceElevated,
         title = {
             Text(
                 chat.title ?: stringResource(R.string.settings_channel_unnamed_chat),
@@ -335,7 +327,7 @@ private fun ChatNotificationDialog(
                 SettingsNavigationRow(
                     title = stringResource(R.string.settings_notifications_tone),
                     summary = toneLabel(chat.tone, inherited = true),
-                    icon = Icons.Filled.Notifications,
+                    icon = AetherIcon.Bell.image,
                     onClick = { actions.onPickTone(ToneTarget.chat(chat.chatId), chat.tone.uri) },
                 )
                 SettingsNavigationRow(
@@ -351,7 +343,7 @@ private fun ChatNotificationDialog(
                 )
                 SettingsNavigationRow(
                     title = stringResource(R.string.settings_notifications_channel_settings),
-                    icon = Icons.Filled.Lock,
+                    icon = AetherIcon.Lock.image,
                     onClick = { actions.onOpenChannelSettings(chat.channelId) },
                 )
             }
@@ -372,10 +364,8 @@ private fun ChatNotificationDialog(
 
 @Composable
 private fun ChatPickerDialog(options: ImmutableList<ChatOption>, onPick: (String) -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
+    AetherDialog(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(28.dp),
-        containerColor = AetherTheme.colors.surfaceElevated,
         title = {
             Text(
                 stringResource(R.string.settings_notifications_pick_chat),
@@ -388,7 +378,7 @@ private fun ChatPickerDialog(options: ImmutableList<ChatOption>, onPick: (String
                 options.forEach { option ->
                     SettingsNavigationRow(
                         title = option.title ?: stringResource(R.string.settings_channel_unnamed_chat),
-                        icon = Icons.Filled.Person,
+                        icon = AetherIcon.Person.image,
                         showChevron = false,
                         onClick = { onPick(option.chatId) },
                         modifier = Modifier.testTag(NotificationTestTags.pickChat(option.chatId)),

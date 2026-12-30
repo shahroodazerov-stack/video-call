@@ -23,8 +23,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -55,6 +53,8 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.chat.R
 import com.aether.feature.chat.conversation.copyText
@@ -212,7 +212,7 @@ private fun CodeBlockView(block: MarkdownBlock.CodeBlock, colors: MarkdownColors
                     TokenKind.STRING -> palette.online
                     TokenKind.COMMENT -> colors.ink.copy(alpha = COMMENT_ALPHA)
                     TokenKind.NUMBER -> palette.alert
-                    TokenKind.ANNOTATION -> palette.storyRingEnd
+                    TokenKind.ANNOTATION -> palette.accent
                 }
                 addStyle(
                     SpanStyle(color = color, fontWeight = if (token.kind == TokenKind.KEYWORD) FontWeight.SemiBold else null),
@@ -234,7 +234,7 @@ private fun CodeBlockView(block: MarkdownBlock.CodeBlock, colors: MarkdownColors
             Box(
                 Modifier.clip(RoundedCornerShape(8.dp)).clickable { clipScope.launch { clipboard.copyText(block.code) } }.padding(6.dp),
             ) {
-                Icon(Icons.Rounded.ContentCopy, contentDescription = copyLabel, tint = colors.ink, modifier = Modifier.size(16.dp))
+                Icon(AetherIcon.Copy.image, contentDescription = copyLabel, tint = colors.ink, modifier = Modifier.size(16.dp))
             }
         }
         Text(

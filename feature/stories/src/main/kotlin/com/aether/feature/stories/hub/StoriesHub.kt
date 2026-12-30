@@ -13,9 +13,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,18 +42,17 @@ import com.aether.core.database.entity.UserEntity
 import com.aether.core.database.relation.StoryAuthorSummary
 import com.aether.core.designsystem.avatar.AvatarUiModel
 import com.aether.core.designsystem.avatar.StoryRingState
-import com.aether.core.designsystem.controls.AetherCeramicCard
-import com.aether.core.designsystem.controls.AetherOrbButton
-import com.aether.core.designsystem.controls.OrbStyle
-import com.aether.core.designsystem.glass.AetherGlassSurface
-import com.aether.core.designsystem.glass.GlassSpec
+import com.aether.core.designsystem.controls.AetherPebble
+import com.aether.core.designsystem.controls.AetherTray
+import com.aether.core.designsystem.controls.PebbleStyle
 import com.aether.core.designsystem.haptics.HapticEvent
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
 import com.aether.core.designsystem.scaffold.AetherScaffold
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.sync.stories.StoryRepository
 import com.aether.feature.stories.R
 import com.aether.feature.stories.common.StoryHubCard
-import com.aether.feature.stories.common.StoryHubCardShape
 import com.aether.feature.stories.common.ageLabel
 import com.aether.feature.stories.data.MutedStories
 import com.aether.feature.stories.viewer.StoryPlayback
@@ -160,15 +156,6 @@ class StoriesHubViewModel @Inject constructor(
 }
 
 private val HubTopBarShape = RoundedCornerShape(24.dp)
-private val HubTopBarGlassSpec = GlassSpec(
-    blurRadius = 26.dp,
-    noiseAlpha = 0.04f,
-    highlightAlpha = 0.24f,
-    highlightFalloff = 20.dp,
-    fallbackMinAlpha = 0.90f,
-    hairlineWidth = 0.8.dp,
-)
-
 @Composable
 fun StoriesHubRoute(onOpen: (String) -> Unit, onCreate: () -> Unit, onBack: () -> Unit, viewModel: StoriesHubViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -216,7 +203,7 @@ fun StoriesHubScreen(
             }
             if (!state.loading && state.others.isEmpty() && state.muted.isEmpty()) {
                 item(key = "empty") {
-                    AetherCeramicCard(shape = StoryHubCardShape) {
+                    AetherTray {
                         Text(
                             text = stringResource(R.string.stories_empty),
                             modifier = Modifier.fillMaxWidth().padding(24.dp).testTag(StoriesHubTestTags.EMPTY),
@@ -249,7 +236,7 @@ fun StoriesHubScreen(
                         text = stringResource(R.string.stories_muted),
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp).semantics { heading() },
                         style = AetherTheme.typography.labelSmall,
-                        color = if (colors.isDark) colors.specularHighlight else colors.inkSecondary,
+                        color = if (colors.isDark) colors.inkTertiary else colors.inkSecondary,
                     )
                 }
             }
@@ -274,27 +261,22 @@ fun StoriesHubScreen(
 private fun StoriesHubTopBar(onBack: (() -> Unit)?, onCreate: () -> Unit) {
     val colors = AetherTheme.colors
     Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)) {
-        AetherGlassSurface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = HubTopBarShape,
-            tint = colors.surfaceGlass,
-            spec = HubTopBarGlassSpec,
-            shadowElevation = 10.dp,
-            border = colors.hairline.copy(alpha = 0.5f),
-        ) {
+        AetherTray(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (onBack != null) {
-                    AetherOrbButton(
+                    AetherPebble(
                         onClick = onBack,
                         contentDescription = stringResource(R.string.stories_back),
                         size = 40.dp,
-                        style = OrbStyle.SmokedGlass,
-                        haptic = HapticEvent.CeramicTap,
                     ) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Icon(
+                            AetherIcon.Back.image,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                        )
                     }
                     Spacer(Modifier.width(10.dp))
                 } else {
@@ -309,15 +291,15 @@ private fun StoriesHubTopBar(onBack: (() -> Unit)?, onCreate: () -> Unit) {
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.width(10.dp))
-                AetherOrbButton(
+                AetherPebble(
                     onClick = onCreate,
                     contentDescription = stringResource(R.string.stories_add),
                     modifier = Modifier.testTag(StoriesHubTestTags.ADD),
                     size = 44.dp,
-                    style = OrbStyle.TurquoiseCrystal,
-                    haptic = HapticEvent.CrystalSendPop,
+                    style = PebbleStyle.Mine,
+                    haptic = HapticEvent.PrimaryTap,
                 ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(22.dp))
+                    Icon(AetherIcon.Add.image, contentDescription = null, modifier = Modifier.size(22.dp))
                 }
             }
         }
@@ -337,7 +319,7 @@ private fun StoriesHubAtmosphere() {
                 val radius = max(size.width, size.height) * 0.65f
                 drawRect(
                     brush = Brush.radialGradient(
-                        0.0f to colors.causticGlow.copy(alpha = glowAlpha),
+                        0.0f to colors.accent.copy(alpha = glowAlpha),
                         0.55f to Color.Transparent,
                         center = Offset(size.width * 0.18f, size.height * 0.08f),
                         radius = radius.coerceAtLeast(1f),
@@ -345,7 +327,7 @@ private fun StoriesHubAtmosphere() {
                 )
                 drawRect(
                     brush = Brush.radialGradient(
-                        0.0f to colors.specularHighlight.copy(alpha = goldAlpha),
+                        0.0f to colors.inkTertiary.copy(alpha = goldAlpha),
                         0.55f to Color.Transparent,
                         center = Offset(size.width * 0.88f, size.height * 0.22f),
                         radius = radius.coerceAtLeast(1f),

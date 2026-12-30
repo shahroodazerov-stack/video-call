@@ -16,14 +16,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -46,6 +42,10 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aether.app.R
+import com.aether.core.designsystem.controls.AetherIconButton
+import com.aether.core.designsystem.controls.BubbleLoader
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
 
 /** Stable test tags of the picker (Compose UI tests and the accessibility suite). */
 object ChatPickerTags {
@@ -105,8 +105,11 @@ fun ChatPickerScreen(
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.picker_back))
+                    AetherIconButton(onClick = onBack) {
+                        Icon(
+                            AetherIcon.Back.image,
+                            contentDescription = stringResource(R.string.picker_back),
+                        )
                     }
                 },
             )
@@ -128,7 +131,7 @@ fun ChatPickerScreen(
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(ChatPickerTags.SEND),
                     ) {
                         if (state.sending) {
-                            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                            BubbleLoader()
                         } else {
                             Text(stringResource(R.string.picker_send))
                         }

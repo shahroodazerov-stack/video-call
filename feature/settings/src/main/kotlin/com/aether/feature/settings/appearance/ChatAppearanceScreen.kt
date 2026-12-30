@@ -16,8 +16,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,6 +31,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
 import com.aether.core.designsystem.theme.AetherChatThemeOverride
 import com.aether.core.designsystem.theme.AetherColorSchemes
 import com.aether.core.designsystem.theme.AetherPalette
@@ -102,7 +102,7 @@ fun ChatAppearanceScreen(
                     label = { palette -> palette?.let { stringResource(it.labelRes()) } ?: appDefault },
                     brush = { palette ->
                         val scheme = palette?.let { AetherColorSchemes.forPalette(it) }
-                        if (scheme == null) null else Brush.linearGradient(listOf(scheme.canvas, scheme.outgoingBubbleStart))
+                        if (scheme == null) null else Brush.linearGradient(listOf(scheme.canvas, scheme.outgoingBubble))
                     },
                     onSelect = onPalette,
                     tag = { "appearance-palette-${it?.name ?: "default"}" },
@@ -182,7 +182,7 @@ private fun <T> SwatchRow(
                         .border(if (isSelected) 3.dp else 1.dp, if (isSelected) colors.accent else colors.hairline, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (fill == null) Icon(Icons.Filled.Settings, contentDescription = null, tint = colors.inkSecondary)
+                    if (fill == null) Icon(AetherIcon.Settings.image, contentDescription = null, tint = colors.inkSecondary)
                 }
                 Text(
                     label(option),

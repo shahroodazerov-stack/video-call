@@ -28,9 +28,6 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -67,24 +64,21 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.aether.core.designsystem.controls.AetherCeramicCard
-import com.aether.core.designsystem.controls.AetherCrystalButton
-import com.aether.core.designsystem.controls.AetherCrystalSlider
-import com.aether.core.designsystem.controls.AetherCrystalSwitch
-import com.aether.core.designsystem.controls.AetherOrbButton
-import com.aether.core.designsystem.controls.AetherSecondaryCeramicButton
-import com.aether.core.designsystem.controls.OrbStyle
-import com.aether.core.designsystem.glass.AetherGlassSurface
-import com.aether.core.designsystem.glass.LocalAetherHighContrast
-import com.aether.core.designsystem.haptics.HapticEvent
+import com.aether.core.designsystem.controls.AetherButton
+import com.aether.core.designsystem.controls.AetherPebble
+import com.aether.core.designsystem.controls.AetherQuietButton
+import com.aether.core.designsystem.controls.AetherSlider
+import com.aether.core.designsystem.controls.AetherSwitch
+import com.aether.core.designsystem.controls.AetherTray
+import com.aether.core.designsystem.controls.LocalAetherHighContrast
 import com.aether.core.designsystem.haptics.LocalAetherHaptics
 import com.aether.core.designsystem.haptics.NoOpAetherHaptics
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
+import com.aether.core.designsystem.matter.squish
 import com.aether.core.designsystem.scaffold.AetherScaffold
 import com.aether.core.designsystem.tactile.LocalAetherSoundEffects
 import com.aether.core.designsystem.tactile.NoOpAetherSoundEffects
-import com.aether.core.designsystem.tactile.TactilePressSpec
-import com.aether.core.designsystem.tactile.TactileSound
-import com.aether.core.designsystem.tactile.aetherTactilePress
 import com.aether.core.designsystem.theme.AetherPalette
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.settings.R
@@ -119,30 +113,6 @@ private val SectionShape = RoundedCornerShape(22.dp)
 private val TopBarShape = RoundedCornerShape(28.dp)
 private val FieldShape = RoundedCornerShape(16.dp)
 private val RowMinHeight = 56.dp
-
-private val NavRowTactileSpec = TactilePressSpec(
-    pressedScale = 0.985f,
-    maxTiltDegrees = 2.2f,
-    rippleMaxRadiusDp = 128f,
-    hapticEvent = HapticEvent.CeramicTap,
-    sound = TactileSound.CeramicClick,
-)
-
-private val SwitchRowTactileSpec = TactilePressSpec(
-    pressedScale = 0.985f,
-    maxTiltDegrees = 2.0f,
-    rippleMaxRadiusDp = 124f,
-    hapticEvent = HapticEvent.MechanicalDetent,
-    sound = TactileSound.DetentTick,
-)
-
-private val RadioRowTactileSpec = TactilePressSpec(
-    pressedScale = 0.985f,
-    maxTiltDegrees = 2.0f,
-    rippleMaxRadiusDp = 120f,
-    hapticEvent = HapticEvent.MechanicalDetent,
-    sound = TactileSound.DetentTick,
-)
 
 /** Border used by cards: a hairline normally, a 2dp ink outline when high-contrast outlines are on. */
 @Composable
@@ -196,7 +166,7 @@ fun SettingsScreenScaffold(
 private fun SettingsAtmosphericCanvas() {
     val colors = AetherTheme.colors
     val eco = AetherTheme.ecoMode
-    if (eco || colors.palette == AetherPalette.AmoledPitch) {
+    if (eco || colors.palette == AetherPalette.Black) {
         Box(Modifier.fillMaxSize().background(colors.canvas))
         return
     }
@@ -205,8 +175,8 @@ private fun SettingsAtmosphericCanvas() {
         val topGlowRadius = (size.width * 0.92f).coerceAtLeast(1f)
         drawCircle(
             brush = Brush.radialGradient(
-                0.0f to colors.causticGlow.copy(alpha = if (colors.isDark) 0.075f else 0.055f),
-                0.55f to colors.causticGlow.copy(alpha = if (colors.isDark) 0.025f else 0.018f),
+                0.0f to colors.accent.copy(alpha = if (colors.isDark) 0.075f else 0.055f),
+                0.55f to colors.accent.copy(alpha = if (colors.isDark) 0.025f else 0.018f),
                 1.0f to Color.Transparent,
                 center = Offset(size.width * 0.14f, size.height * 0.08f),
                 radius = topGlowRadius,
@@ -217,8 +187,8 @@ private fun SettingsAtmosphericCanvas() {
         val goldRadius = (size.width * 0.84f).coerceAtLeast(1f)
         drawCircle(
             brush = Brush.radialGradient(
-                0.0f to colors.specularHighlight.copy(alpha = if (colors.isDark) 0.065f else 0.05f),
-                0.58f to colors.specularHighlight.copy(alpha = 0.015f),
+                0.0f to colors.inkTertiary.copy(alpha = if (colors.isDark) 0.065f else 0.05f),
+                0.58f to colors.inkTertiary.copy(alpha = 0.015f),
                 1.0f to Color.Transparent,
                 center = Offset(size.width * 0.88f, size.height * 0.12f),
                 radius = goldRadius,
@@ -233,30 +203,23 @@ private fun SettingsAtmosphericCanvas() {
 fun SettingsTopBar(title: String, onBack: (() -> Unit)?, subtitle: String? = null) {
     val colors = AetherTheme.colors
     val backSize = LocalSettingsVisuals.current.minTouchTarget
-    val titleColor = if (colors.isDark) lerp(colors.ink, colors.specularHighlight, 0.24f) else colors.ink
-    AetherGlassSurface(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-        shape = TopBarShape,
-        shadowElevation = 6.dp,
-        border = if (LocalSettingsVisuals.current.highContrastOutlines) colors.ink else null,
-    ) {
+    val titleColor = if (colors.isDark) lerp(colors.ink, colors.inkTertiary, 0.24f) else colors.ink
+    AetherTray(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (onBack != null) {
-                AetherOrbButton(
+                AetherPebble(
                     onClick = onBack,
                     contentDescription = stringResource(R.string.settings_navigate_back),
                     size = backSize,
-                    style = OrbStyle.SmokedGlass,
                     modifier = Modifier.testTag(SettingsTestTags.BACK),
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        imageVector = AetherIcon.Back.image,
                         contentDescription = null,
-                        tint = colors.ink,
                         modifier = Modifier.size(20.dp),
                     )
                 }
@@ -301,17 +264,14 @@ fun SettingsSection(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = AetherTheme.colors
-    val headerTitleColor = if (colors.isDark) colors.specularHighlight else colors.accent
+    val headerTitleColor = if (colors.isDark) colors.inkTertiary else colors.accent
     val headerTint = if (colors.isDark) {
         colors.surfaceElevated.copy(alpha = 0.48f)
     } else {
         lerp(colors.surface, colors.hairline, 0.24f)
     }
     Column(modifier.fillMaxWidth()) {
-        AetherCeramicCard(
-            modifier = Modifier.fillMaxWidth(),
-            shape = SectionShape,
-        ) {
+        AetherTray(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 if (title != null) {
                     Row(
@@ -367,7 +327,7 @@ private fun SectionHeaderBadge(icon: ImageVector, tint: Color) {
                     radius = r,
                 )
                 drawCircle(
-                    color = colors.specularHighlight.copy(alpha = 0.40f),
+                    color = colors.inkTertiary.copy(alpha = 0.40f),
                     radius = (r - 0.5.dp.toPx()).coerceAtLeast(1f),
                     style = Stroke(width = 0.8.dp.toPx()),
                 )
@@ -382,7 +342,7 @@ private fun SectionHeaderBadge(icon: ImageVector, tint: Color) {
 private fun SectionHeaderDivider() {
     val colors = AetherTheme.colors
     val rim = if (colors.isDark) {
-        lerp(colors.hairline, colors.specularHighlight, 0.24f).copy(alpha = 0.62f)
+        lerp(colors.hairline, colors.inkTertiary, 0.24f).copy(alpha = 0.62f)
     } else {
         colors.hairline.copy(alpha = 0.85f)
     }
@@ -458,7 +418,7 @@ private fun LeadingIcon(icon: ImageVector?, tint: Color) {
                 }
                 drawCircle(
                     brush = Brush.linearGradient(
-                        0.0f to lerp(tint, colors.specularHighlight, 0.42f).copy(alpha = 0.56f),
+                        0.0f to lerp(tint, colors.inkTertiary, 0.42f).copy(alpha = 0.56f),
                         1.0f to Color.Black.copy(alpha = 0.24f),
                         start = Offset.Zero,
                         end = Offset(size.width, size.height),
@@ -493,11 +453,7 @@ fun SettingsNavigationRow(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = rowMinHeight())
-            .aetherTactilePress(
-                enabled = enabled,
-                spec = NavRowTactileSpec,
-                causticColor = colors.specularHighlight,
-            )
+            .squish(enabled = enabled)
             .clickable(
                 enabled = enabled,
                 interactionSource = remember { MutableInteractionSource() },
@@ -514,7 +470,7 @@ fun SettingsNavigationRow(
         RowTexts(title, summary)
         if (showChevron) {
             Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                imageVector = AetherIcon.Next.image,
                 contentDescription = null,
                 tint = colors.inkTertiary,
             )
@@ -523,7 +479,7 @@ fun SettingsNavigationRow(
 }
 
 /**
- * A row whose whole surface toggles a 3D [AetherCrystalSwitch]; exposes `Role.Switch` and an explicit on/off
+ * A row whose whole surface toggles a 3D [AetherSwitch]; exposes `Role.Switch` and an explicit on/off
  * state description on the full row while pruning inner duplicate semantics.
  */
 @Composable
@@ -542,11 +498,7 @@ fun SettingsSwitchRow(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = rowMinHeight())
-            .aetherTactilePress(
-                enabled = enabled,
-                spec = SwitchRowTactileSpec,
-                causticColor = colors.causticGlow,
-            )
+            .squish(enabled = enabled)
             .toggleable(
                 value = checked,
                 enabled = enabled,
@@ -567,7 +519,7 @@ fun SettingsSwitchRow(
                 LocalAetherHaptics provides NoOpAetherHaptics,
                 LocalAetherSoundEffects provides NoOpAetherSoundEffects,
             ) {
-                AetherCrystalSwitch(
+                AetherSwitch(
                     checked = checked,
                     onCheckedChange = onCheckedChange,
                     enabled = enabled,
@@ -591,11 +543,7 @@ fun SettingsRadioRow(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = rowMinHeight())
-            .aetherTactilePress(
-                enabled = true,
-                spec = RadioRowTactileSpec,
-                causticColor = colors.causticGlow,
-            )
+            .squish()
             .selectable(
                 selected = selected,
                 interactionSource = remember { MutableInteractionSource() },
@@ -626,7 +574,7 @@ private fun CrystalRadioGem(selected: Boolean) {
 
         val ringColor = when {
             highContrast -> colors.ink
-            selected -> colors.specularHighlight
+            selected -> colors.inkTertiary
             else -> colors.hairline
         }
         val ringWidth = if (selected || highContrast) 1.5.dp.toPx() else 1.dp.toPx()
@@ -641,8 +589,8 @@ private fun CrystalRadioGem(selected: Boolean) {
             if (!eco) {
                 drawCircle(
                     brush = Brush.radialGradient(
-                        0.0f to colors.causticGlow.copy(alpha = 0.42f),
-                        0.65f to colors.causticGlow.copy(alpha = 0.12f),
+                        0.0f to colors.accent.copy(alpha = 0.42f),
+                        0.65f to colors.accent.copy(alpha = 0.12f),
                         1.0f to Color.Transparent,
                         center = center,
                         radius = radius * 1.35f,
@@ -654,9 +602,9 @@ private fun CrystalRadioGem(selected: Boolean) {
             val beadRadius = radius * 0.56f
             drawCircle(
                 brush = Brush.radialGradient(
-                    0.0f to lerp(colors.causticGlow, Color.White, 0.46f),
+                    0.0f to lerp(colors.accent, Color.White, 0.46f),
                     0.55f to colors.accent,
-                    1.0f to colors.outgoingBubbleStart,
+                    1.0f to colors.outgoingBubble,
                     center = Offset(center.x - beadRadius * 0.25f, center.y - beadRadius * 0.28f),
                     radius = beadRadius * 1.45f,
                 ),
@@ -687,13 +635,13 @@ fun SettingsSliderRow(
     onValueChangeFinished: (() -> Unit)? = null,
 ) {
     val colors = AetherTheme.colors
-    val readoutColor = if (colors.isDark) colors.specularHighlight else colors.accent
+    val readoutColor = if (colors.isDark) colors.inkTertiary else colors.accent
     Column(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(title, style = AetherTheme.typography.bodyEmphasis, color = colors.ink, modifier = Modifier.weight(1f))
             Text(valueLabel, style = AetherTheme.typography.telemetry, color = readoutColor)
         }
-        AetherCrystalSlider(
+        AetherSlider(
             value = value,
             onValueChange = onValueChange,
             valueRange = valueRange,
@@ -741,23 +689,13 @@ private const val LARGE_FONT_SCALE = 1.5f
 /** Primary hand-cut Nishapur turquoise optical-crystal button respecting the active minimum touch target. */
 @Composable
 fun SettingsPrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
-    AetherCrystalButton(
-        text = text,
-        onClick = onClick,
-        modifier = modifier.settingsTouchTarget(),
-        enabled = enabled,
-    )
+    AetherButton(text = text, onClick = onClick, modifier = modifier.settingsTouchTarget(), enabled = enabled)
 }
 
 /** Secondary carved matte ceramic button with brushed champagne-gold rim respecting the active minimum touch target. */
 @Composable
 fun SettingsSecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
-    AetherSecondaryCeramicButton(
-        text = text,
-        onClick = onClick,
-        modifier = modifier.settingsTouchTarget(),
-        enabled = enabled,
-    )
+    AetherQuietButton(text = text, onClick = onClick, modifier = modifier.settingsTouchTarget(), enabled = enabled)
 }
 
 /** Stable test tags shared by UI and screenshot tests. */

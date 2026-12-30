@@ -37,10 +37,9 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import com.aether.core.designsystem.avatar.AetherAvatar
 import com.aether.core.designsystem.avatar.AvatarUiModel
-import com.aether.core.designsystem.controls.AetherCeramicCard
-import com.aether.core.designsystem.controls.AetherCrystalButton
-import com.aether.core.designsystem.controls.AetherSecondaryCeramicButton
-import com.aether.core.designsystem.glass.AetherGlassSurface
+import com.aether.core.designsystem.controls.AetherButton
+import com.aether.core.designsystem.controls.AetherQuietButton
+import com.aether.core.designsystem.controls.AetherTray
 import com.aether.core.designsystem.permission.OpenAppSettingsButton
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.media.qr.QrCodeImage
@@ -167,7 +166,7 @@ private fun DiscoverySection(status: DiscoveryStatus, actions: AddContactActions
 @Composable
 private fun UsernameSection(state: AddContactUiState, actions: AddContactActions) {
     val colors = AetherTheme.colors
-    AetherCeramicCard(shape = SectionCardShape, modifier = Modifier.fillMaxWidth()) {
+    AetherTray(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 AuthTextField(
@@ -184,7 +183,7 @@ private fun UsernameSection(state: AddContactUiState, actions: AddContactActions
                     fieldTag = AddContactTestTags.USERNAME,
                     textDirection = TextDirection.Ltr,
                 )
-                AetherCrystalButton(
+                AetherButton(
                     text = stringResource(R.string.contacts_add),
                     onClick = actions.onAddUsername,
                     enabled = state.canAddUsername,
@@ -208,7 +207,7 @@ private fun UsernameSection(state: AddContactUiState, actions: AddContactActions
 
 @Composable
 private fun CodeSection(selfCode: String?, actions: AddContactActions) {
-    AetherCeramicCard(shape = SectionCardShape, modifier = Modifier.fillMaxWidth()) {
+    AetherTray(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(18.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -224,7 +223,7 @@ private fun CodeSection(selfCode: String?, actions: AddContactActions) {
                     modifier = Modifier.size(200.dp).clip(RoundedCornerShape(20.dp)).testTag(AddContactTestTags.MY_CODE),
                 )
             }
-            AetherSecondaryCeramicButton(
+            AetherQuietButton(
                 text = stringResource(R.string.contacts_scan),
                 onClick = actions.onScan,
                 modifier = Modifier.testTag(AddContactTestTags.SCAN),
@@ -236,11 +235,7 @@ private fun CodeSection(selfCode: String?, actions: AddContactActions) {
 @Composable
 private fun ContactItem(contact: ContactRow, onClick: () -> Unit) {
     val colors = AetherTheme.colors
-    AetherCeramicCard(
-        shape = ContactCardShape,
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth().testTag(AddContactTestTags.contact(contact.id)),
-    ) {
+    AetherTray(onClick = onClick, modifier = Modifier.fillMaxWidth().testTag(AddContactTestTags.contact(contact.id))) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -266,8 +261,7 @@ private fun ContactItem(contact: ContactRow, onClick: () -> Unit) {
 private fun ScannerOverlay(actions: AddContactActions, scanner: @Composable (Modifier) -> Unit) {
     Box(Modifier.fillMaxSize().background(Color.Black).testTag(AddContactTestTags.SCANNER)) {
         scanner(Modifier.fillMaxSize())
-        AetherGlassSurface(
-            shape = RoundedCornerShape(24.dp),
+        AetherTray(
             modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().safeDrawingPadding().padding(20.dp),
         ) {
             Column(
@@ -276,7 +270,7 @@ private fun ScannerOverlay(actions: AddContactActions, scanner: @Composable (Mod
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(stringResource(R.string.contacts_scan_hint), color = AetherTheme.colors.ink, style = AetherTheme.typography.body)
-                AetherSecondaryCeramicButton(
+                AetherQuietButton(
                     text = stringResource(R.string.contacts_scan_close),
                     onClick = actions.onCloseScanner,
                     modifier = Modifier.testTag(AddContactTestTags.SCANNER_CLOSE),

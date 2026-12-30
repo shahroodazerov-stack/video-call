@@ -15,13 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.CallMade
-import androidx.compose.material.icons.automirrored.rounded.CallMissed
-import androidx.compose.material.icons.automirrored.rounded.CallReceived
-import androidx.compose.material.icons.rounded.AddLink
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,21 +40,19 @@ import androidx.paging.compose.itemKey
 import com.aether.core.database.model.CallOutcome
 import com.aether.core.designsystem.avatar.AetherAvatar
 import com.aether.core.designsystem.avatar.AvatarUiModel
-import com.aether.core.designsystem.controls.AetherCeramicCard
-import com.aether.core.designsystem.controls.AetherOrbButton
-import com.aether.core.designsystem.controls.OrbStyle
-import com.aether.core.designsystem.glass.AetherGlassSurface
-import com.aether.core.designsystem.glass.LocalAetherHighContrast
+import com.aether.core.designsystem.controls.AetherPebble
+import com.aether.core.designsystem.controls.AetherTray
+import com.aether.core.designsystem.controls.LocalAetherHighContrast
+import com.aether.core.designsystem.controls.PebbleStyle
 import com.aether.core.designsystem.haptics.HapticEvent
 import com.aether.core.designsystem.icon.AetherIcon
 import com.aether.core.designsystem.icon.AetherIcons
+import com.aether.core.designsystem.icon.image
+import com.aether.core.designsystem.matter.squish
 import com.aether.core.designsystem.scaffold.AetherScaffold
 import com.aether.core.designsystem.spatial.LocalSpatialLight
 import com.aether.core.designsystem.spatial.carvedCeramicSurface
 import com.aether.core.designsystem.spatial.opticalCrystalSurface
-import com.aether.core.designsystem.tactile.TactilePressSpec
-import com.aether.core.designsystem.tactile.TactileSound
-import com.aether.core.designsystem.tactile.aetherTactilePress
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.webrtc.history.CallQualityGrade
 import com.aether.core.webrtc.pip.CallBannerModel
@@ -160,28 +151,21 @@ fun CallHistoryScreen(
 @Composable
 private fun HistoryTopBar(onBack: (() -> Unit)?, onNewLink: () -> Unit) {
     val colors = AetherTheme.colors
-    AetherGlassSurface(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-        shape = RoundedCornerShape(28.dp),
-        border = colors.specularHighlight.copy(alpha = 0.28f),
-        shadowElevation = 6.dp,
-    ) {
+    AetherTray(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
         Row(
             Modifier.heightIn(min = 52.dp).padding(horizontal = 10.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (onBack != null) {
-                AetherOrbButton(
+                AetherPebble(
                     onClick = onBack,
                     contentDescription = stringResource(R.string.history_back),
                     size = 42.dp,
-                    style = OrbStyle.SmokedGlass,
                 ) {
                     Icon(
-                        Icons.AutoMirrored.Rounded.ArrowBack,
+                        AetherIcon.Back.image,
                         contentDescription = null,
-                        tint = colors.ink,
                         modifier = Modifier.size(20.dp),
                     )
                 }
@@ -192,15 +176,15 @@ private fun HistoryTopBar(onBack: (() -> Unit)?, onNewLink: () -> Unit) {
                 color = colors.ink,
                 modifier = Modifier.weight(1f).padding(horizontal = 8.dp).semantics { heading() },
             )
-            AetherOrbButton(
+            AetherPebble(
                 onClick = onNewLink,
                 contentDescription = stringResource(R.string.call_link_new),
                 size = 42.dp,
-                style = OrbStyle.TurquoiseCrystal,
-                haptic = HapticEvent.CrystalSendPop,
+                style = PebbleStyle.Mine,
+                haptic = HapticEvent.PrimaryTap,
                 modifier = Modifier.testTag(HistoryTestTags.NEW_LINK),
             ) {
-                Icon(Icons.Rounded.AddLink, contentDescription = null, tint = colors.onOutgoingBubble, modifier = Modifier.size(20.dp))
+                Icon(AetherIcon.Link.image, contentDescription = null, modifier = Modifier.size(20.dp))
             }
         }
     }
@@ -229,13 +213,13 @@ private fun FilterChip(label: String, selected: Boolean, badge: Int, tag: String
     val surfaceMod = if (selected) {
         Modifier.opticalCrystalSurface(
             shape = shape,
-            startColor = colors.outgoingBubbleStart,
-            endColor = colors.outgoingBubbleEnd,
-            specularColor = colors.specularHighlight,
-            causticColor = colors.causticGlow,
+            startColor = colors.outgoingBubble,
+            endColor = colors.outgoingBubble,
+            specularColor = colors.inkTertiary,
+            causticColor = colors.accent,
             light = light,
             eco = eco,
-            highContrastBorder = if (highContrast) colors.ink else colors.specularHighlight.copy(alpha = 0.42f),
+            highContrastBorder = if (highContrast) colors.ink else colors.inkTertiary.copy(alpha = 0.42f),
             elevationGlowAlpha = 0.22f,
         )
     } else {
@@ -243,8 +227,8 @@ private fun FilterChip(label: String, selected: Boolean, badge: Int, tag: String
             shape = shape,
             surfaceColor = colors.surface,
             elevatedTint = colors.surfaceElevated,
-            bevelLightColor = colors.ceramicBevelLight,
-            bevelShadowColor = colors.ceramicBevelShadow,
+            bevelLightColor = colors.hairline,
+            bevelShadowColor = colors.hairline,
             light = light,
             eco = eco,
             highContrastBorder = if (highContrast) colors.ink else null,
@@ -253,11 +237,7 @@ private fun FilterChip(label: String, selected: Boolean, badge: Int, tag: String
     Row(
         Modifier
             .heightIn(min = 38.dp)
-            .aetherTactilePress(
-                enabled = true,
-                spec = FilterChipTactileSpec,
-                causticColor = if (selected) colors.causticGlow else colors.specularHighlight,
-            )
+            .squish()
             .then(surfaceMod)
             .clip(shape)
             .selectable(
@@ -277,7 +257,7 @@ private fun FilterChip(label: String, selected: Boolean, badge: Int, tag: String
             Box(
                 Modifier
                     .clip(CircleShape)
-                    .background(colors.rubyDanger)
+                    .background(colors.danger)
                     .padding(horizontal = 7.dp, vertical = 1.dp),
             ) {
                 Text(badge.toString(), style = AetherTheme.typography.labelSmall, color = Color.White)
@@ -296,10 +276,7 @@ private fun HistoryRow(row: CallHistoryRowUi, onCallBack: (CallHistoryRowUi) -> 
         row.duration?.let(::add)
         row.quality?.let { add(stringResource(qualityLabel(it))) }
     }.joinToString(" · ")
-    AetherCeramicCard(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        shape = RoundedCornerShape(20.dp),
-    ) {
+    AetherTray(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         Row(
             Modifier
                 .fillMaxWidth()
@@ -322,9 +299,9 @@ private fun HistoryRow(row: CallHistoryRowUi, onCallBack: (CallHistoryRowUi) -> 
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Icon(
                         when {
-                            row.missed -> Icons.AutoMirrored.Rounded.CallMissed
-                            row.incoming -> Icons.AutoMirrored.Rounded.CallReceived
-                            else -> Icons.AutoMirrored.Rounded.CallMade
+                            row.missed -> AetherIcon.CallMissed.image
+                            row.incoming -> AetherIcon.CallIn.image
+                            else -> AetherIcon.CallOut.image
                         },
                         contentDescription = null,
                         tint = if (row.missed) colors.error else colors.inkSecondary,
@@ -341,18 +318,17 @@ private fun HistoryRow(row: CallHistoryRowUi, onCallBack: (CallHistoryRowUi) -> 
             }
             Text(row.timeLabel, style = AetherTheme.typography.timestamp, color = colors.inkTertiary)
             if (row.canCallBack) {
-                AetherOrbButton(
+                AetherPebble(
                     onClick = { onCallBack(row) },
                     contentDescription = stringResource(R.string.history_call_back, name),
                     size = 44.dp,
-                    style = OrbStyle.TurquoiseCrystal,
-                    haptic = HapticEvent.CrystalSendPop,
+                    style = PebbleStyle.Mine,
+                    haptic = HapticEvent.PrimaryTap,
                     modifier = Modifier.testTag(HistoryTestTags.callBack(row.id)),
                 ) {
                     Icon(
                         AetherIcons.vector(if (row.video) AetherIcon.VideoOn else AetherIcon.Calls),
                         contentDescription = null,
-                        tint = colors.onOutgoingBubble,
                         modifier = Modifier.size(20.dp),
                     )
                 }
@@ -360,14 +336,6 @@ private fun HistoryRow(row: CallHistoryRowUi, onCallBack: (CallHistoryRowUi) -> 
         }
     }
 }
-
-private val FilterChipTactileSpec = TactilePressSpec(
-    pressedScale = 0.96f,
-    maxTiltDegrees = 3.8f,
-    rippleMaxRadiusDp = 96f,
-    hapticEvent = HapticEvent.MechanicalDetent,
-    sound = TactileSound.CeramicClick,
-)
 
 private fun outcomeLabel(row: CallHistoryRowUi): Int = when (row.outcome) {
     CallOutcome.MISSED -> R.string.history_missed

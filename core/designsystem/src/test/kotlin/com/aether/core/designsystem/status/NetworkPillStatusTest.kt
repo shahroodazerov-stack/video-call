@@ -31,7 +31,7 @@ class NetworkPillStatusTest {
 
     @Test
     fun `tones map to semantic colors`() {
-        val c = AetherColorSchemes.obsidianVelvet
+        val c = AetherColorSchemes.night
         assertEquals(c.error, NetworkPillStatus.Offline.toneColor(c))
         assertEquals(c.alert, NetworkPillStatus.SurvivalMode2G.toneColor(c))
         assertEquals(c.accent, NetworkPillStatus.Connecting.toneColor(c))

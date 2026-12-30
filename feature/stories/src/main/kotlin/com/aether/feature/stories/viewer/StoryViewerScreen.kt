@@ -33,12 +33,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Send
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Flag
-import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -79,27 +73,20 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.aether.core.designsystem.avatar.AetherAvatar
-import com.aether.core.designsystem.controls.AetherCeramicCard
-import com.aether.core.designsystem.controls.AetherOrbButton
-import com.aether.core.designsystem.controls.OrbStyle
-import com.aether.core.designsystem.glass.AetherGlassSurface
-import com.aether.core.designsystem.glass.LocalAetherHazeState
-import com.aether.core.designsystem.glass.aetherGlassSource
-import com.aether.core.designsystem.glass.rememberAetherGlassState
+import com.aether.core.designsystem.controls.AetherPebble
+import com.aether.core.designsystem.controls.AetherTray
+import com.aether.core.designsystem.controls.PebbleStyle
 import com.aether.core.designsystem.haptics.HapticEvent
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
+import com.aether.core.designsystem.matter.MatterShape
+import com.aether.core.designsystem.matter.squish
 import com.aether.core.designsystem.placeholder.ThumbHashImage
-import com.aether.core.designsystem.tactile.TactilePressSpec
-import com.aether.core.designsystem.tactile.TactileSound
-import com.aether.core.designsystem.tactile.aetherTactilePress
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.designsystem.theme.LocalAetherColors
 import com.aether.feature.stories.R
 import com.aether.feature.stories.common.StoryCinemaObsidian
-import com.aether.feature.stories.common.StoryGlassElevatedTint
-import com.aether.feature.stories.common.StoryGlassTint
 import com.aether.feature.stories.common.StoryIvory
-import com.aether.feature.stories.common.StoryPillGlassSpec
-import com.aether.feature.stories.common.StorySheetGlassSpec
 import com.aether.feature.stories.common.StorySheetGrabber
 import com.aether.feature.stories.common.StoryTextCard
 import com.aether.feature.stories.common.ageLabel
@@ -157,14 +144,6 @@ private val BottomVignetteBrush = Brush.verticalGradient(
     0.0f to Color.Transparent,
     0.45f to Color.Black.copy(alpha = 0.28f),
     1.0f to Color.Black.copy(alpha = 0.66f),
-)
-
-private val ReplyPillTactileSpec = TactilePressSpec(
-    pressedScale = 0.975f,
-    maxTiltDegrees = 3.2f,
-    rippleMaxRadiusDp = 128f,
-    hapticEvent = HapticEvent.CeramicTap,
-    sound = TactileSound.CeramicClick,
 )
 
 private val ViewersSheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
@@ -304,14 +283,11 @@ private fun SlideContent(slide: StorySlideUi) {
             )
         }
         if (slide.isPreview || slide.imagePath == null) {
-            AetherGlassSurface(
+            AetherTray(
                 modifier = Modifier
                     .align(Alignment.Center)
                     .testTag(StoryViewerTestTags.PREVIEW_BADGE),
-                shape = CircleShape,
-                tint = StoryGlassElevatedTint,
-                spec = StoryPillGlassSpec,
-                shadowElevation = 8.dp,
+                shape = MatterShape.Capsule,
             ) {
                 Text(
                     text = stringResource(if (slide.isPreview) R.string.stories_loading_hd else R.string.stories_media_pending),
@@ -395,37 +371,31 @@ private fun Header(state: StoryViewerUiState, actions: StoryViewerActions) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (state.isOwn) {
-                AetherOrbButton(
+                AetherPebble(
                     onClick = actions.onDelete,
                     contentDescription = stringResource(R.string.stories_delete),
                     modifier = Modifier.testTag(StoryViewerTestTags.DELETE),
                     size = 40.dp,
-                    style = OrbStyle.SmokedGlass,
-                    haptic = HapticEvent.CeramicTap,
                 ) {
-                    Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Icon(AetherIcon.Delete.image, contentDescription = null, modifier = Modifier.size(20.dp))
                 }
             } else {
-                AetherOrbButton(
+                AetherPebble(
                     onClick = actions.onReport,
                     contentDescription = stringResource(R.string.stories_report),
                     modifier = Modifier.testTag(StoryViewerTestTags.REPORT),
                     size = 40.dp,
-                    style = OrbStyle.SmokedGlass,
-                    haptic = HapticEvent.CeramicTap,
                 ) {
-                    Icon(Icons.Rounded.Flag, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(AetherIcon.Flag.image, contentDescription = null, modifier = Modifier.size(18.dp))
                 }
             }
-            AetherOrbButton(
+            AetherPebble(
                 onClick = actions.onClose,
                 contentDescription = stringResource(R.string.stories_close),
                 modifier = Modifier.testTag(StoryViewerTestTags.CLOSE),
                 size = 40.dp,
-                style = OrbStyle.SmokedGlass,
-                haptic = HapticEvent.CeramicTap,
             ) {
-                Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(20.dp))
+                Icon(AetherIcon.Close.image, contentDescription = null, modifier = Modifier.size(20.dp))
             }
         }
     }
@@ -435,13 +405,7 @@ private fun Header(state: StoryViewerUiState, actions: StoryViewerActions) {
 private fun AuthorGlassPill(state: StoryViewerUiState, modifier: Modifier = Modifier) {
     val colors = AetherTheme.colors
     val compactSingleLine = AetherTheme.typography.fontScale < COMPACT_HEADER_MAX_FONT_SCALE
-    AetherGlassSurface(
-        modifier = modifier,
-        shape = CircleShape,
-        tint = StoryGlassTint,
-        spec = StoryPillGlassSpec,
-        shadowElevation = 10.dp,
-    ) {
+    AetherTray(modifier = modifier, shape = MatterShape.Capsule) {
         Row(
             modifier = Modifier.padding(start = 5.dp, end = 14.dp, top = 5.dp, bottom = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -465,7 +429,7 @@ private fun AuthorGlassPill(state: StoryViewerUiState, modifier: Modifier = Modi
                         Text(
                             text = "•",
                             style = AetherTheme.typography.caption,
-                            color = colors.specularHighlight.copy(alpha = 0.85f),
+                            color = colors.inkTertiary.copy(alpha = 0.85f),
                             maxLines = 1,
                         )
                         Text(
@@ -524,13 +488,7 @@ private fun ReplyFooter(
             )
         } else {
             state.sentReaction?.let { emoji ->
-                AetherGlassSurface(
-                    modifier = Modifier.align(Alignment.End),
-                    shape = CircleShape,
-                    tint = StoryGlassElevatedTint,
-                    spec = StoryPillGlassSpec,
-                    shadowElevation = 6.dp,
-                ) {
+                AetherTray(modifier = Modifier.align(Alignment.End), shape = MatterShape.Capsule) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -570,15 +528,11 @@ private fun ReplyAndReactionsRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        AetherGlassSurface(
+        AetherTray(
             modifier = Modifier
                 .weight(1f)
                 .heightIn(min = 48.dp)
-                .aetherTactilePress(
-                    enabled = true,
-                    spec = ReplyPillTactileSpec,
-                    causticColor = colors.specularHighlight,
-                )
+                .squish()
                 .clickable(
                     interactionSource = interactionSource,
                     indication = null,
@@ -586,10 +540,7 @@ private fun ReplyAndReactionsRow(
                     onClick = onStartReply,
                 )
                 .testTag(StoryViewerTestTags.REPLY_OPEN),
-            shape = CircleShape,
-            tint = StoryGlassTint,
-            spec = StoryPillGlassSpec,
-            shadowElevation = 12.dp,
+            shape = MatterShape.Capsule,
         ) {
             Box(
                 modifier = Modifier
@@ -613,12 +564,11 @@ private fun ReplyAndReactionsRow(
         ) {
             QuickReactions.forEachIndexed { index, emoji ->
                 val label = stringResource(R.string.stories_react, emoji)
-                AetherOrbButton(
+                AetherPebble(
                     onClick = { onReact(emoji, index) },
                     contentDescription = label,
                     modifier = Modifier.testTag(StoryViewerTestTags.reaction(emoji)),
                     size = 44.dp,
-                    style = OrbStyle.SmokedGlass,
                     active = sentReaction == emoji,
                     haptic = HapticEvent.ReactionPop,
                 ) {
@@ -643,14 +593,7 @@ private fun ReplyComposerRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        AetherGlassSurface(
-            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-            shape = CircleShape,
-            tint = StoryGlassElevatedTint,
-            spec = StoryPillGlassSpec,
-            shadowElevation = 12.dp,
-            border = colors.specularHighlight.copy(alpha = 0.32f),
-        ) {
+        AetherTray(modifier = Modifier.weight(1f).heightIn(min = 48.dp), shape = MatterShape.Capsule) {
             BasicTextField(
                 value = draft,
                 onValueChange = onDraftChange,
@@ -661,7 +604,7 @@ private fun ReplyComposerRow(
                     .testTag(StoryViewerTestTags.REPLY_FIELD),
                 singleLine = true,
                 textStyle = AetherTheme.typography.body.copy(color = StoryIvory),
-                cursorBrush = SolidColor(colors.causticGlow),
+                cursorBrush = SolidColor(colors.accent),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                 keyboardActions = KeyboardActions(onSend = { onSend() }),
                 decorationBox = { inner ->
@@ -680,25 +623,23 @@ private fun ReplyComposerRow(
                 },
             )
         }
-        AetherOrbButton(
+        AetherPebble(
             onClick = onSend,
             contentDescription = stringResource(R.string.stories_reply_send),
             modifier = Modifier.testTag(StoryViewerTestTags.REPLY_SEND),
             size = 44.dp,
-            style = OrbStyle.TurquoiseCrystal,
+            style = PebbleStyle.Mine,
             enabled = draft.isNotBlank(),
-            haptic = HapticEvent.CrystalSendPop,
+            haptic = HapticEvent.PrimaryTap,
         ) {
-            Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = null, modifier = Modifier.size(20.dp))
+            Icon(AetherIcon.Send.image, contentDescription = null, modifier = Modifier.size(20.dp))
         }
-        AetherOrbButton(
+        AetherPebble(
             onClick = onCancel,
             contentDescription = stringResource(R.string.stories_reply_cancel),
             size = 44.dp,
-            style = OrbStyle.SmokedGlass,
-            haptic = HapticEvent.CeramicTap,
         ) {
-            Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(20.dp))
+            Icon(AetherIcon.Close.image, contentDescription = null, modifier = Modifier.size(20.dp))
         }
     }
 }
@@ -720,8 +661,8 @@ private fun ReactionBurstLayer(
 @Composable
 private fun RisingReactionParticleGroup(burst: ReactionBurst, onFinished: () -> Unit) {
     val progress = remember { Animatable(0f) }
-    val glow = AetherTheme.colors.specularHighlight
-    val turquoise = AetherTheme.colors.causticGlow
+    val glow = AetherTheme.colors.inkTertiary
+    val turquoise = AetherTheme.colors.accent
     val currentOnFinished by rememberUpdatedState(onFinished)
 
     LaunchedEffect(burst.id) {
@@ -828,13 +769,9 @@ private fun OwnFooter(state: StoryViewerUiState, actions: StoryViewerActions) {
     val count = state.current?.viewCount ?: 0
     val interactionSource = remember { MutableInteractionSource() }
     Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), contentAlignment = Alignment.Center) {
-        AetherGlassSurface(
+        AetherTray(
             modifier = Modifier
-                .aetherTactilePress(
-                    enabled = true,
-                    spec = ReplyPillTactileSpec,
-                    causticColor = colors.specularHighlight,
-                )
+                .squish()
                 .clickable(
                     interactionSource = interactionSource,
                     indication = null,
@@ -842,19 +779,16 @@ private fun OwnFooter(state: StoryViewerUiState, actions: StoryViewerActions) {
                     onClick = { actions.onShowViewers(true) },
                 )
                 .testTag(StoryViewerTestTags.VIEWERS),
-            shape = CircleShape,
-            tint = StoryGlassTint,
-            spec = StoryPillGlassSpec,
-            shadowElevation = 10.dp,
+            shape = MatterShape.Capsule,
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 18.dp, vertical = 11.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.Visibility,
+                    imageVector = AetherIcon.Eye.image,
                     contentDescription = null,
-                    tint = colors.specularHighlight,
+                    tint = colors.inkTertiary,
                     modifier = Modifier.size(18.dp),
                 )
                 Spacer(Modifier.width(8.dp))
@@ -871,16 +805,11 @@ private fun OwnFooter(state: StoryViewerUiState, actions: StoryViewerActions) {
 @Composable
 private fun ViewersPanel(state: StoryViewerUiState, actions: StoryViewerActions, modifier: Modifier) {
     val colors = AetherTheme.colors
-    AetherGlassSurface(
+    AetherTray(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(max = 440.dp)
             .testTag(StoryViewerTestTags.VIEWERS_SHEET),
-        shape = ViewersSheetShape,
-        tint = colors.surfaceGlass,
-        spec = StorySheetGlassSpec,
-        shadowElevation = 18.dp,
-        border = colors.hairline,
     ) {
         Column(
             modifier = Modifier
@@ -899,14 +828,12 @@ private fun ViewersPanel(state: StoryViewerUiState, actions: StoryViewerActions,
                     style = AetherTheme.typography.title,
                     color = colors.ink,
                 )
-                AetherOrbButton(
+                AetherPebble(
                     onClick = { actions.onShowViewers(false) },
                     contentDescription = stringResource(R.string.stories_viewers_close),
                     size = 38.dp,
-                    style = OrbStyle.SmokedGlass,
-                    haptic = HapticEvent.CeramicTap,
                 ) {
-                    Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(AetherIcon.Close.image, contentDescription = null, modifier = Modifier.size(18.dp))
                 }
             }
             if (state.viewers.isEmpty()) {
@@ -919,7 +846,7 @@ private fun ViewersPanel(state: StoryViewerUiState, actions: StoryViewerActions,
             }
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(state.viewers, key = { it.userId }) { row ->
-                    AetherCeramicCard(shape = RoundedCornerShape(18.dp)) {
+                    AetherTray {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,

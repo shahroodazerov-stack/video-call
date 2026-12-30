@@ -3,9 +3,10 @@ package com.aether.core.designsystem.bubble
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import kotlin.math.abs
+import com.aether.core.designsystem.matter.MatterShape
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
+import kotlin.math.abs
 
 /** Where a bubble sits inside a visual cluster of consecutive messages from one sender. */
 enum class ClusterPosition {
@@ -15,7 +16,7 @@ enum class ClusterPosition {
     Bottom,
     ;
 
-    /** Only the final bubble of a cluster carries the organic tail. */
+    /** Only the final bubble of a cluster sheds the two drops that point at its sender. */
     val hasTail: Boolean get() = this == Single || this == Bottom
 
     val joinsPrevious: Boolean get() = this == Middle || this == Bottom
@@ -56,39 +57,30 @@ object BubbleClusterer {
         }.toImmutableList()
 }
 
-/** Geometry of chat bubbles; [outerRadius] is user-adjustable (Phase 038 corner-radius slider). */
+/** Geometry of chat bubbles; [outerRadius] is user-adjustable. */
 @Immutable
 data class BubbleGeometry(
-    val outerRadius: Dp = 20.dp,
-    val innerRadius: Dp = 6.dp,
-    val clusterSpacing: Dp = 2.dp,
-    val groupSpacing: Dp = 8.dp,
-    val tailWidth: Dp = 7.dp,
-    val tailHeight: Dp = 16.dp,
+    val outerRadius: Dp = 24.dp,
+    val innerRadius: Dp = 9.dp,
+    val clusterSpacing: Dp = 3.dp,
+    val groupSpacing: Dp = 14.dp,
+    /** How far the skin curves inwards before the pillow turns flat. */
+    val swell: Dp = 15.dp,
 ) {
     fun spacingAbove(position: ClusterPosition): Dp = if (position.joinsPrevious) clusterSpacing else groupSpacing
-}
 
-/** Corner radii resolved to physical sides. */
-@Immutable
-data class BubbleCorners(val topLeft: Dp, val topRight: Dp, val bottomRight: Dp, val bottomLeft: Dp) {
-    companion object {
-        /**
-         * Sender-side corners tighten to [BubbleGeometry.innerRadius] where the bubble touches a cluster neighbour;
-         * outgoing bubbles sit on the end side, mirrored under RTL. The tail corner is drawn square-ish
-         * ([BubbleGeometry.innerRadius]) because the tail itself forms the curve.
-         */
-        fun resolve(position: ClusterPosition, isOutgoing: Boolean, isRtl: Boolean, geometry: BubbleGeometry): BubbleCorners {
-            val outer = geometry.outerRadius
-            val inner = geometry.innerRadius
-            val senderTop = if (position.joinsPrevious) inner else outer
-            val senderBottom = if (position.joinsNext || position.hasTail) inner else outer
-            val senderOnRight = isOutgoing != isRtl
-            return if (senderOnRight) {
-                BubbleCorners(topLeft = outer, topRight = senderTop, bottomRight = senderBottom, bottomLeft = outer)
-            } else {
-                BubbleCorners(topLeft = senderTop, topRight = outer, bottomRight = outer, bottomLeft = senderBottom)
-            }
+    /**
+     * Sender-side corners tighten to [innerRadius] where a bubble touches its neighbour in the cluster. Outgoing
+     * bubbles sit on the end side; the shape mirrors itself in right-to-left layouts.
+     */
+    fun shape(position: ClusterPosition, isOutgoing: Boolean): MatterShape {
+        val inner = minOf(innerRadius, outerRadius)
+        val top = if (position.joinsPrevious) inner else outerRadius
+        val bottom = if (position.joinsNext) inner else outerRadius
+        return if (isOutgoing) {
+            MatterShape(topStart = outerRadius, topEnd = top, bottomEnd = bottom, bottomStart = outerRadius, edge = swell)
+        } else {
+            MatterShape(topStart = top, topEnd = outerRadius, bottomEnd = outerRadius, bottomStart = bottom, edge = swell)
         }
     }
 }

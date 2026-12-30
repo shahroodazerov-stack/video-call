@@ -22,18 +22,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Send
-import androidx.compose.material.icons.rounded.AttachFile
-import androidx.compose.material.icons.rounded.ChatBubbleOutline
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.Icon
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -51,15 +42,19 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.aether.core.designsystem.controls.AetherCeramicCard
-import com.aether.core.designsystem.controls.AetherCrystalSwitch
-import com.aether.core.designsystem.controls.AetherOrbButton
-import com.aether.core.designsystem.controls.OrbStyle
-import com.aether.core.designsystem.glass.AetherGlassSurface
+import com.aether.core.designsystem.controls.AetherPebble
+import com.aether.core.designsystem.controls.AetherSnackbarHost
+import com.aether.core.designsystem.controls.AetherSwitch
+import com.aether.core.designsystem.controls.AetherTextButton
+import com.aether.core.designsystem.controls.AetherTray
+import com.aether.core.designsystem.controls.PebbleStyle
+import com.aether.core.designsystem.controls.TextButtonRole
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
+import com.aether.core.designsystem.matter.squish
 import com.aether.core.designsystem.placeholder.ChatListItemSkeleton
 import com.aether.core.designsystem.scaffold.AetherScaffold
 import com.aether.core.designsystem.spatial.KintsugiOrb
-import com.aether.core.designsystem.tactile.aetherTactilePress
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.groups.R
 import com.aether.feature.groups.common.GroupsCard
@@ -128,7 +123,7 @@ fun ChannelScreen(
             GroupsTopBar(title = state.name, subtitle = subtitle, onBack = onBack) {
                 state.link?.let { link ->
                     GroupsHeaderOrbAction(
-                        icon = Icons.Rounded.Share,
+                        icon = AetherIcon.Share.image,
                         contentDescription = stringResource(R.string.groups_channel_share),
                         onClick = { onShare(link) },
                         modifier = Modifier.testTag(ChannelTags.SHARE),
@@ -137,7 +132,7 @@ fun ChannelScreen(
             }
         },
         bottomBar = { if (state.isOwner) OwnerComposer(state, actions) },
-        overlay = { SnackbarHost(snackbar) },
+        overlay = { AetherSnackbarHost(snackbar) },
     ) { padding ->
         when {
             state.loading -> Column(Modifier.padding(padding)) { repeat(SKELETON_ROWS) { ChatListItemSkeleton() } }
@@ -164,7 +159,7 @@ private fun Header(state: ChannelUiState, actions: ChannelActions) {
                 Spacer(Modifier.size(8.dp))
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Lock, contentDescription = null, tint = AetherTheme.colors.inkTertiary, modifier = Modifier.size(14.dp))
+                Icon(AetherIcon.Lock.image, contentDescription = null, tint = AetherTheme.colors.inkTertiary, modifier = Modifier.size(14.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(
                     stringResource(R.string.groups_channel_privacy),
@@ -173,11 +168,12 @@ private fun Header(state: ChannelUiState, actions: ChannelActions) {
                 )
             }
             if (state.subscribed && !state.isOwner) {
-                TextButton(
+                AetherTextButton(
                     onClick = actions::onUnsubscribe,
-                    modifier = Modifier.aetherTactilePress(causticColor = AetherTheme.colors.rubyDanger).testTag(ChannelTags.UNSUBSCRIBE),
+                    modifier = Modifier.squish().testTag(ChannelTags.UNSUBSCRIBE),
+                    role = TextButtonRole.Danger,
                 ) {
-                    Text(stringResource(R.string.groups_channel_unsubscribe), color = AetherTheme.colors.error)
+                    Text(stringResource(R.string.groups_channel_unsubscribe))
                 }
             }
         }
@@ -188,7 +184,7 @@ private fun Header(state: ChannelUiState, actions: ChannelActions) {
 private fun NotSubscribed(state: ChannelUiState, actions: ChannelActions, modifier: Modifier) {
     val colors = AetherTheme.colors
     Box(modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-        AetherCeramicCard(modifier = Modifier.fillMaxWidth(), elevated = true) {
+        AetherTray(modifier = Modifier.fillMaxWidth()) {
             Column(
                 Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 28.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -196,13 +192,13 @@ private fun NotSubscribed(state: ChannelUiState, actions: ChannelActions, modifi
             ) {
                 KintsugiOrb(
                     modifier = Modifier.size(84.dp),
-                    primaryColor = colors.outgoingBubbleEnd,
-                    deepColor = colors.outgoingBubbleStart,
-                    goldColor = colors.specularHighlight,
+                    primaryColor = colors.outgoingBubble,
+                    deepColor = colors.outgoingBubble,
+                    goldColor = colors.inkTertiary,
                     showOrbitalRing = false,
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Lock,
+                        imageVector = AetherIcon.Lock.image,
                         contentDescription = null,
                         tint = colors.onOutgoingBubble,
                         modifier = Modifier.size(28.dp),
@@ -247,7 +243,7 @@ private fun PostCard(post: ChannelPostUi, interactive: Boolean, actions: Channel
                 post.reactions.forEach { chip ->
                     Box(
                         Modifier
-                            .aetherTactilePress(enabled = interactive, causticColor = colors.specularHighlight)
+                            .squish(enabled = interactive)
                             .clip(chipShape)
                             .background(colors.surface)
                             .border(0.75.dp, colors.hairline, chipShape)
@@ -258,7 +254,7 @@ private fun PostCard(post: ChannelPostUi, interactive: Boolean, actions: Channel
                 if (interactive) {
                     Box(
                         Modifier
-                            .aetherTactilePress(causticColor = colors.specularHighlight)
+                            .squish()
                             .clip(chipShape)
                             .background(colors.surface)
                             .border(0.75.dp, colors.hairline, chipShape)
@@ -270,7 +266,7 @@ private fun PostCard(post: ChannelPostUi, interactive: Boolean, actions: Channel
             }
             Spacer(Modifier.size(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Visibility, contentDescription = null, tint = colors.inkTertiary, modifier = Modifier.size(14.dp))
+                Icon(AetherIcon.Eye.image, contentDescription = null, tint = colors.inkTertiary, modifier = Modifier.size(14.dp))
                 Spacer(Modifier.width(4.dp))
                 Text(
                     pluralStringResource(
@@ -283,12 +279,16 @@ private fun PostCard(post: ChannelPostUi, interactive: Boolean, actions: Channel
                     modifier = Modifier.weight(1f),
                 )
                 if (post.hasComments) {
-                    TextButton(
+                    AetherTextButton(
                         onClick = { actions.onComments(post.id) },
-                        modifier = Modifier.aetherTactilePress(causticColor = colors.specularHighlight)
+                        modifier = Modifier.squish()
                             .testTag(ChannelTags.comments(post.id)),
                     ) {
-                        Icon(Icons.Rounded.ChatBubbleOutline, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(
+                            AetherIcon.Chats.image,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
                         Spacer(Modifier.width(6.dp))
                         Text(stringResource(R.string.groups_channel_comments))
                     }
@@ -300,11 +300,7 @@ private fun PostCard(post: ChannelPostUi, interactive: Boolean, actions: Channel
 
 @Composable
 private fun OwnerComposer(state: ChannelUiState, actions: ChannelActions) {
-    AetherGlassSurface(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-        shape = RoundedCornerShape(24.dp),
-        shadowElevation = 8.dp,
-    ) {
+    AetherTray(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.Bottom,
@@ -319,24 +315,23 @@ private fun OwnerComposer(state: ChannelUiState, actions: ChannelActions) {
                 maxLines = 5,
                 fieldTag = ChannelTags.DRAFT,
             )
-            AetherOrbButton(
+            AetherPebble(
                 onClick = { actions.onOpenChat(null) },
                 contentDescription = stringResource(R.string.groups_channel_post_media),
                 size = 42.dp,
-                style = OrbStyle.SmokedGlass,
                 modifier = Modifier.padding(bottom = 4.dp).testTag(ChannelTags.ATTACH),
             ) {
-                Icon(Icons.Rounded.AttachFile, contentDescription = null, modifier = Modifier.size(20.dp))
+                Icon(AetherIcon.Attach.image, contentDescription = null, modifier = Modifier.size(20.dp))
             }
-            AetherOrbButton(
+            AetherPebble(
                 onClick = actions::onPublish,
                 contentDescription = stringResource(R.string.groups_channel_publish),
                 size = 44.dp,
-                style = OrbStyle.TurquoiseCrystal,
+                style = PebbleStyle.Mine,
                 enabled = state.draft.isNotBlank() && !state.working,
                 modifier = Modifier.padding(bottom = 4.dp).testTag(ChannelTags.PUBLISH),
             ) {
-                Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = null, modifier = Modifier.size(20.dp))
+                Icon(AetherIcon.Send.image, contentDescription = null, modifier = Modifier.size(20.dp))
             }
         }
     }
@@ -361,7 +356,7 @@ fun CreateChannelRoute(onBack: () -> Unit, onCreated: (String) -> Unit, viewMode
 fun CreateChannelScreen(state: CreateChannelUiState, actions: CreateChannelActions, onBack: () -> Unit, snackbar: SnackbarHostState) {
     AetherScaffold(
         topBar = { GroupsTopBar(title = stringResource(R.string.groups_channel_new), onBack = onBack) },
-        overlay = { SnackbarHost(snackbar) },
+        overlay = { AetherSnackbarHost(snackbar) },
     ) { padding ->
         LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {
             item(key = "fields") {
@@ -396,7 +391,7 @@ fun CreateChannelScreen(state: CreateChannelUiState, actions: CreateChannelActio
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .aetherTactilePress(causticColor = AetherTheme.colors.specularHighlight)
+                            .squish()
                             .toggleable(value = state.withDiscussion, role = Role.Switch, onValueChange = actions::onDiscussion)
                             .heightIn(min = 56.dp)
                             .padding(horizontal = 16.dp, vertical = 8.dp)
@@ -415,7 +410,7 @@ fun CreateChannelScreen(state: CreateChannelUiState, actions: CreateChannelActio
                                 color = AetherTheme.colors.inkSecondary,
                             )
                         }
-                        AetherCrystalSwitch(
+                        AetherSwitch(
                             checked = state.withDiscussion,
                             onCheckedChange = actions::onDiscussion,
                             modifier = Modifier.clearAndSetSemantics {},

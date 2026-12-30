@@ -1,74 +1,75 @@
 package com.aether.feature.home.ui
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Call
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.State
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
-import com.aether.core.designsystem.controls.AetherCeramicCard
-import com.aether.core.designsystem.controls.AetherCrystalButton
-import com.aether.core.designsystem.controls.AetherOrbButton
-import com.aether.core.designsystem.controls.OrbStyle
-import com.aether.core.designsystem.glass.AetherGlassSurface
-import com.aether.core.designsystem.glass.GlassSpec
-import com.aether.core.designsystem.glass.LocalAetherHazeState
-import com.aether.core.designsystem.glass.aetherGlassSource
-import com.aether.core.designsystem.glass.rememberAetherGlassState
-import com.aether.core.designsystem.haptics.AetherHaptics
+import androidx.compose.ui.unit.sp
+import com.aether.core.designsystem.controls.AetherPebble
+import com.aether.core.designsystem.controls.AetherRow
+import com.aether.core.designsystem.controls.BubbleMenu
+import com.aether.core.designsystem.controls.BubbleMenuItem
+import com.aether.core.designsystem.controls.EmptyState
+import com.aether.core.designsystem.controls.IconBead
+import com.aether.core.designsystem.controls.PebbleStyle
+import com.aether.core.designsystem.controls.PlayBubble
+import com.aether.core.designsystem.controls.SectionTitle
 import com.aether.core.designsystem.haptics.HapticEvent
 import com.aether.core.designsystem.icon.AetherIcon
-import com.aether.core.designsystem.icon.AetherIcons
+import com.aether.core.designsystem.icon.image
+import com.aether.core.designsystem.matter.SculptedText
+import com.aether.core.designsystem.matter.recede
+import com.aether.core.designsystem.scaffold.AetherScaffold
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.home.R
 import com.aether.feature.home.model.ChatRowUi
@@ -79,6 +80,7 @@ import com.aether.feature.home.model.HomeTab
 import com.aether.feature.home.model.HomeUiState
 import com.aether.feature.home.model.VaultUi
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.toImmutableList
 
 object HomeTestTags {
     const val ROOT = "home"
@@ -183,8 +185,8 @@ class HomeEvents(
 )
 
 /**
- * The Home hub. Sculpted carved-ceramic chat slabs scroll with subtle 3D depth parallax under a smoked-glass
- * collapsing header whose champagne-gold title settles cleanly beside spherical action orbs and smart-folder pills.
+ * The conversations. People with a story float in a pool at the top; below it every chat is a line of plain text next
+ * to a bubble. Three controls hang at the bottom, and the film bubble in the middle blows the "new" menu.
  */
 @Composable
 fun HomeScreen(
@@ -195,80 +197,20 @@ fun HomeScreen(
     listState: LazyListState = rememberLazyListState(),
     header: @Composable () -> Unit = {},
 ) {
-    val colors = AetherTheme.colors
-    val haze = rememberAetherGlassState()
-    val density = LocalDensity.current
-    val parallaxEnabled = !AetherTheme.motion.reducedMotion && !AetherTheme.ecoMode
-    val collapseRange = with(density) { (EXPANDED - COLLAPSED).toPx() }
-    val collapse by remember(listState, collapseRange) {
-        derivedStateOf {
-            if (listState.firstVisibleItemIndex > 0) 1f else (listState.firstVisibleItemScrollOffset / collapseRange).coerceIn(0f, 1f)
-        }
-    }
-    val insets = WindowInsets.safeDrawing.asPaddingValues()
-    val pills = pillsHeight()
-    val haptics = AetherTheme.haptics
-    CompositionLocalProvider(LocalAetherHazeState provides haze) {
-        Box(modifier.fillMaxSize().background(colors.canvas).testTag(HomeTestTags.ROOT)) {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize().aetherGlassSource(haze).testTag(HomeTestTags.LIST),
-                contentPadding = PaddingValues(
-                    top = insets.calculateTopPadding() + EXPANDED + pills + 4.dp,
-                    bottom = insets.calculateBottomPadding() + 28.dp,
-                ),
-            ) {
-                item(key = "header") { header() }
-                if (state.tab == HomeTab.Vault && state.vault == VaultUi.Unlocked) {
-                    item(key = "vault-open") { VaultOpenBar(events.onLockVault, events.onAddToVault) }
-                }
-                if (state.stories.isNotEmpty() || state.self != null) {
-                    item(key = "stories") {
-                        StoryStrip(
-                            self = state.self,
-                            stories = state.stories,
-                            onMyStory = actions.onMyStory,
-                            onOpenStory = actions.onOpenStory,
-                            modifier = Modifier.padding(vertical = 8.dp),
-                            onAllStories = actions.onAllStories,
-                        )
-                    }
-                }
-                if (state.requestCount > 0) {
-                    item(key = "requests") {
-                        HomeUtilitySlab(
-                            label = pluralStringResource(R.plurals.home_requests, state.requestCount, state.requestCount),
-                            tag = HomeTestTags.REQUESTS,
-                            onClick = actions.onRequests,
-                        )
-                    }
-                }
-                if (state.pinned.isNotEmpty()) {
-                    item(key = "pinned-header") {
-                        SectionHeader(stringResource(R.string.home_pinned), Modifier.testTag(HomeTestTags.PINNED_HEADER))
-                    }
-                    rows(state.pinned, listState, parallaxEnabled, actions, events, haptics)
-                    item(key = "all-header") { SectionHeader(stringResource(R.string.home_all_chats)) }
-                }
-                rows(state.chats, listState, parallaxEnabled, actions, events, haptics)
-                if (state.archivedCount > 0) {
-                    item(key = "archived") {
-                        HomeUtilitySlab(
-                            label = stringResource(R.string.home_archived, state.archivedCount),
-                            tag = HomeTestTags.ARCHIVED,
-                            onClick = actions.onArchived,
-                        )
-                    }
-                }
-                when {
-                    state.showsVaultGate -> item(key = "vault-gate") { VaultGate(state.vault, events.onVaultPin) }
-                    state.isEmpty && state.tab == HomeTab.All -> item(key = "empty") { EmptyState(actions.onAddContact) }
-                    state.isEmpty -> item(key = "empty-filter") { FilterEmpty(state.tab) }
-                }
-            }
-            TopBar(collapse, insets.calculateTopPadding(), pills, actions) {
-                HomeTabs(state.tab, state.folders, events)
-            }
+    var menu by rememberSaveable { mutableStateOf(false) }
+    val away = menu || state.peek != null || state.vaultPicker != null
+    val collapse = collapseOf(listState)
+    val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val tabs = tabsHeight()
+    BackHandler(enabled = menu) { menu = false }
+    AetherScaffold(
+        modifier = modifier.testTag(HomeTestTags.ROOT),
+        topBar = {
+            HomeTopBar(collapse, actions, Modifier.recede(away)) { HomeTabs(state.tab, state.folders, events) }
+        },
+        bottomBar = { HomeDock(actions, menuOpen = menu, onMenu = { menu = !menu }, modifier = Modifier.recede(away && !menu)) },
+        overlay = {
+            NewMenu(menu, actions, onClose = { menu = false })
             state.peek?.let { peek ->
                 QuickPeek(
                     peek = peek,
@@ -281,283 +223,254 @@ fun HomeScreen(
                 )
             }
             state.vaultPicker?.let { candidates -> VaultPicker(candidates, events.onMoveToVault, events.onCloseVaultPicker) }
+        },
+    ) { insets ->
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize().recede(away).testTag(HomeTestTags.LIST),
+            // The header shrinks while the list scrolls; the list itself must not notice.
+            contentPadding = PaddingValues(top = status + EXPANDED + tabs + 6.dp, bottom = insets.calculateBottomPadding() + 20.dp),
+        ) {
+            homeItems(state, actions, events, header)
         }
     }
     state.editor?.let { FolderEditor(it, events) }
 }
 
-private fun LazyListScope.rows(
-    rows: ImmutableList<ChatRowUi>,
-    listState: LazyListState,
-    parallaxEnabled: Boolean,
-    actions: HomeActions,
-    events: HomeEvents,
-    haptics: AetherHaptics,
-) {
+/** How far the header has shrunk: 0 at the top of the list, 1 once the title has made room. */
+@Composable
+private fun collapseOf(listState: LazyListState): State<Float> {
+    val range = with(LocalDensity.current) { (EXPANDED - COLLAPSED).toPx() }
+    return remember(listState, range) {
+        derivedStateOf {
+            if (listState.firstVisibleItemIndex > 0) 1f else (listState.firstVisibleItemScrollOffset / range).coerceIn(0f, 1f)
+        }
+    }
+}
+
+private fun LazyListScope.homeItems(state: HomeUiState, actions: HomeActions, events: HomeEvents, header: @Composable () -> Unit) {
+    item(key = "header") { header() }
+    if (state.tab == HomeTab.Vault && state.vault == VaultUi.Unlocked) {
+        item(key = "vault-open") { VaultOpenBar(events.onLockVault, events.onAddToVault) }
+    }
+    if (state.stories.isNotEmpty() || state.self != null) {
+        item(key = "stories") {
+            StoryPool(state.self, state.stories, onMyStory = actions.onMyStory, onOpenStory = actions.onOpenStory)
+        }
+    }
+    if (state.requestCount > 0) {
+        item(key = "requests") {
+            HomeLink(
+                label = pluralStringResource(R.plurals.home_requests, state.requestCount, state.requestCount),
+                icon = AetherIcon.PersonAdd,
+                tag = HomeTestTags.REQUESTS,
+                onClick = actions.onRequests,
+            )
+        }
+    }
+    if (state.pinned.isNotEmpty()) {
+        item(key = "pinned-header") {
+            SectionTitle(stringResource(R.string.home_pinned), Modifier.testTag(HomeTestTags.PINNED_HEADER))
+        }
+        rows(state.pinned, actions, events)
+        item(key = "all-header") { SectionTitle(stringResource(R.string.home_all_chats)) }
+    }
+    rows(state.chats, actions, events)
+    if (state.archivedCount > 0) {
+        item(key = "archived") {
+            HomeLink(
+                label = stringResource(R.string.home_archived, state.archivedCount),
+                icon = AetherIcon.Archive,
+                tag = HomeTestTags.ARCHIVED,
+                onClick = actions.onArchived,
+            )
+        }
+    }
+    when {
+        state.showsVaultGate -> item(key = "vault-gate") { VaultGate(state.vault, events.onVaultPin) }
+        state.isEmpty && state.tab == HomeTab.All -> item(key = "empty") { NobodyYet(actions.onAddContact) }
+        state.isEmpty -> item(key = "empty-filter") { NothingHere(state.tab) }
+    }
+}
+
+private fun LazyListScope.rows(rows: ImmutableList<ChatRowUi>, actions: HomeActions, events: HomeEvents) {
     items(rows, key = { it.id }, contentType = { "chat" }) { row ->
+        val haptics = AetherTheme.haptics
         SwipeableChatRow(
             row = row,
             onClick = { actions.onOpenChat(row.id) },
             onLongClick = {
-                haptics.onOrbLift()
+                haptics.perform(HapticEvent.Lift)
                 events.onPeek(row.id)
             },
             onAction = { events.onSwipe(row.id, it) },
             haptics = haptics,
-            modifier = Modifier
-                .animateItem()
-                .scrollDepthParallax(itemKey = row.id, listState = listState, enabled = parallaxEnabled),
+            modifier = Modifier.animateItem(),
         )
     }
 }
 
+/** A way to another list: requests above the chats, the archive below them. */
 @Composable
-private fun HomeUtilitySlab(label: String, tag: String, onClick: () -> Unit) {
-    AetherCeramicCard(
+private fun HomeLink(label: String, icon: AetherIcon, tag: String, onClick: () -> Unit) {
+    AetherRow(
+        title = label,
         onClick = onClick,
-        shape = RoundedCornerShape(18.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp)
-            .testTag(tag),
-    ) {
-        Text(
-            text = label,
-            style = AetherTheme.typography.label,
-            color = AetherTheme.colors.accent,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-        )
-    }
-}
-
-@Composable
-private fun SectionHeader(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text = text,
-        style = AetherTheme.typography.labelSmall,
-        color = AetherTheme.colors.inkSecondary,
-        modifier = modifier
-            .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 6.dp)
-            .semantics { heading() },
+        modifier = Modifier.testTag(tag),
+        leading = { IconBead(icon.image, Modifier.padding(horizontal = 6.dp)) },
+        trailing = {
+            Icon(AetherIcon.Next.image, contentDescription = null, tint = AetherTheme.colors.inkTertiary, modifier = Modifier.size(18.dp))
+        },
     )
 }
 
 @Composable
-private fun TopBar(collapse: Float, topInset: Dp, pills: Dp, actions: HomeActions, tabs: @Composable () -> Unit) {
-    val type = AetherTheme.typography
-    val colors = AetherTheme.colors
-    val height = lerp(EXPANDED, COLLAPSED, collapse)
-    val totalHeight = topInset + height + pills
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(totalHeight)
-            .testTag(HomeTestTags.TOP_BAR),
-    ) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(colors.canvas.copy(alpha = (1f - collapse * 0.40f).coerceIn(0f, 1f))),
-        )
-        if (collapse > COLLAPSE_GLASS_THRESHOLD) {
-            AetherGlassSurface(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer { alpha = collapse },
-                shape = RectangleShape,
-                tint = colors.surfaceGlass,
-                spec = TopBarGlassSpec,
-                content = {},
-            )
-            Box(
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .height(0.75.dp)
-                    .background(colors.specularHighlight.copy(alpha = TOP_BAR_RIM_ALPHA * collapse)),
-            )
-        }
-        Box(Modifier.fillMaxSize().padding(top = topInset, bottom = pills)) {
-            Row(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(end = 14.dp, top = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                BarAction(Icons.Filled.Search, stringResource(R.string.home_search), HomeTestTags.SEARCH, actions.onSearch)
-                BarAction(Icons.Filled.Call, stringResource(R.string.home_calls), HomeTestTags.CALLS, actions.onCalls)
-                NewMenu(actions)
-                BarAction(Icons.Filled.Settings, stringResource(R.string.home_settings), HomeTestTags.SETTINGS, actions.onSettings)
-            }
-            // Interpolate the size only: the two styles mix em and sp letter spacing, which TextStyle.lerp rejects.
-            val style: TextStyle = type.display.copy(
-                fontSize = lerp(type.display.fontSize, type.title.fontSize, collapse),
-                lineHeight = TextUnit.Unspecified,
-            )
-            Text(
+private fun HomeTopBar(collapse: State<Float>, actions: HomeActions, modifier: Modifier, tabs: @Composable () -> Unit) {
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    Column(modifier.fillMaxWidth().testTag(HomeTestTags.TOP_BAR)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .layout { measurable, constraints ->
+                    val height = lerp(EXPANDED, COLLAPSED, collapse.value).roundToPx()
+                    val row = measurable.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
+                    layout(row.width, height) { row.place(0, (height - row.height) / 2) }
+                }
+                .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            SculptedText(
                 text = stringResource(R.string.home_title),
-                style = style,
-                color = homeTitleColor(colors),
+                size = TITLE_SIZE,
                 modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(start = 16.dp, bottom = lerp(10.dp, 16.dp, collapse))
-                    .semantics { heading() }
+                    .weight(1f)
+                    .graphicsLayer {
+                        scaleX = 1f - collapse.value * TITLE_SHRINK
+                        scaleY = scaleX
+                        transformOrigin = TransformOrigin(if (rtl) 1f else 0f, 0.5f)
+                    }
                     .testTag(HomeTestTags.TITLE),
             )
+            HomePebble(AetherIcon.Search, R.string.home_search, HomeTestTags.SEARCH, actions.onSearch)
+            HomePebble(AetherIcon.Settings, R.string.home_settings, HomeTestTags.SETTINGS, actions.onSettings)
         }
-        Box(Modifier.align(Alignment.BottomStart)) { tabs() }
+        tabs()
     }
 }
 
 @Composable
-private fun FilterEmpty(tab: HomeTab) {
-    AetherCeramicCard(
-        shape = RoundedCornerShape(24.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 16.dp),
+private fun HomePebble(icon: AetherIcon, label: Int, tag: String, onClick: () -> Unit, modifier: Modifier = Modifier, size: Dp = 48.dp) {
+    AetherPebble(onClick, contentDescription = stringResource(label), modifier = modifier.testTag(tag), size = size) {
+        Icon(icon.image, contentDescription = null, modifier = Modifier.size(size * 0.44f))
+    }
+}
+
+/** Calls on one side, stories on the other and the bubble that starts something new between them. */
+@Composable
+private fun HomeDock(actions: HomeActions, menuOpen: Boolean, onMenu: () -> Unit, modifier: Modifier = Modifier) {
+    val turn by animateFloatAsState(if (menuOpen) QUARTER_AND_HALF else 0f, AetherTheme.motion.orbBloom(), label = "newTurn")
+    Row(
+        modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 12.dp, top = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
     ) {
+        val sides = Modifier.recede(menuOpen)
+        HomePebble(AetherIcon.Calls, R.string.home_calls, HomeTestTags.CALLS, actions.onCalls, sides, DOCK_PEBBLE)
+        AetherPebble(
+            onClick = onMenu,
+            contentDescription = stringResource(R.string.home_new),
+            size = 74.dp,
+            style = PebbleStyle.Film,
+            haptic = HapticEvent.PrimaryTap,
+            modifier = Modifier.testTag(HomeTestTags.ADD_CONTACT),
+        ) {
+            Icon(
+                AetherIcon.Add.image,
+                contentDescription = null,
+                modifier = Modifier.size(30.dp).graphicsLayer { rotationZ = turn },
+            )
+        }
+        val onAllStories = actions.onAllStories
+        if (onAllStories == null) {
+            Spacer(Modifier.size(DOCK_PEBBLE))
+        } else {
+            HomePebble(AetherIcon.Stories, R.string.home_all_stories, HomeTestTags.ALL_STORIES, onAllStories, sides, DOCK_PEBBLE)
+        }
+    }
+}
+
+/** What can be started: a chat, a group, a channel, a community, or a new contact; and two places one looks for here. */
+@Composable
+private fun NewMenu(open: Boolean, actions: HomeActions, onClose: () -> Unit) {
+    val entries = listOf(
+        Triple(HomeTestTags.LINKED_DEVICES, R.string.home_linked_devices, AetherIcon.ScreenShare) to actions.onLinkedDevices,
+        Triple(HomeTestTags.STARRED, R.string.home_starred, AetherIcon.Star) to actions.onStarred,
+        Triple(HomeTestTags.NEW_CONTACT, R.string.home_add_contact, AetherIcon.PersonAdd) to actions.onAddContact,
+        Triple(HomeTestTags.NEW_COMMUNITY, R.string.home_new_community, AetherIcon.Hash) to actions.onNewCommunity,
+        Triple(HomeTestTags.NEW_CHANNEL, R.string.home_new_channel, AetherIcon.Megaphone) to actions.onNewChannel,
+        Triple(HomeTestTags.NEW_BROADCAST, R.string.home_new_broadcast, AetherIcon.List) to actions.onNewBroadcast,
+        Triple(HomeTestTags.NEW_GROUP, R.string.home_new_group, AetherIcon.Communities) to actions.onNewGroup,
+        Triple(HomeTestTags.NEW_CHAT, R.string.home_new_chat, AetherIcon.Chats) to actions.onNewChat,
+    )
+    val items = entries.map { (entry, _) -> BubbleMenuItem(entry.first, stringResource(entry.second), entry.third.image) }.toImmutableList()
+    val close = stringResource(R.string.home_folder_cancel)
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+        if (open) {
+            Spacer(
+                Modifier
+                    .fillMaxSize()
+                    .clickable(remember { MutableInteractionSource() }, indication = null, onClickLabel = close, onClick = onClose),
+            )
+        }
+        BubbleMenu(
+            expanded = open,
+            items = items,
+            onPick = { picked ->
+                onClose()
+                entries.first { it.first.first == picked.id }.second()
+            },
+            modifier = Modifier
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .padding(bottom = MENU_CLEARANCE)
+                .verticalScroll(rememberScrollState(), reverseScrolling = true)
+                .padding(horizontal = 16.dp),
+            stream = true,
+        )
+    }
+}
+
+@Composable
+private fun NobodyYet(onAddContact: () -> Unit) {
+    EmptyState(
+        icon = AetherIcon.Chats.image,
+        title = stringResource(R.string.home_empty_title),
+        body = stringResource(R.string.home_empty_body),
+        actionLabel = stringResource(R.string.home_add_contact),
+        onAction = onAddContact,
+        actionModifier = Modifier.testTag(HomeTestTags.EMPTY_ADD),
+        modifier = Modifier.testTag(HomeTestTags.EMPTY),
+    )
+}
+
+@Composable
+private fun NothingHere(tab: HomeTab) {
+    Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        PlayBubble(112.dp, Modifier.padding(bottom = 20.dp), seed = tab.key.length * 0.9f)
         Text(
             text = stringResource(if (tab == HomeTab.Vault) R.string.home_vault_empty else R.string.home_folder_empty),
             style = AetherTheme.typography.body,
             color = AetherTheme.colors.inkSecondary,
             textAlign = TextAlign.Center,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 28.dp)
-                .testTag(HomeTestTags.FOLDER_EMPTY),
+            modifier = Modifier.testTag(HomeTestTags.FOLDER_EMPTY),
         )
     }
 }
 
-/**
- * "+" opens what can be started: a chat with a contact, a group, a channel, the communities list (which also creates
- * one), or adding someone new.
- */
-@Composable
-private fun NewMenu(actions: HomeActions) {
-    val colors = AetherTheme.colors
-    var open by remember { mutableStateOf(false) }
-    Box {
-        BarAction(Icons.Filled.Add, stringResource(R.string.home_new), HomeTestTags.ADD_CONTACT) { open = true }
-        DropdownMenu(
-            expanded = open,
-            onDismissRequest = { open = false },
-            shape = RoundedCornerShape(20.dp),
-            containerColor = colors.surfaceElevated,
-            border = BorderStroke(0.75.dp, colors.hairline),
-        ) {
-            listOf(
-                Triple(R.string.home_new_chat, HomeTestTags.NEW_CHAT, actions.onNewChat),
-                Triple(R.string.home_new_group, HomeTestTags.NEW_GROUP, actions.onNewGroup),
-                Triple(R.string.home_new_broadcast, HomeTestTags.NEW_BROADCAST, actions.onNewBroadcast),
-                Triple(R.string.home_new_channel, HomeTestTags.NEW_CHANNEL, actions.onNewChannel),
-                Triple(R.string.home_new_community, HomeTestTags.NEW_COMMUNITY, actions.onNewCommunity),
-                Triple(R.string.home_add_contact, HomeTestTags.NEW_CONTACT, actions.onAddContact),
-                Triple(R.string.home_starred, HomeTestTags.STARRED, actions.onStarred),
-                Triple(R.string.home_linked_devices, HomeTestTags.LINKED_DEVICES, actions.onLinkedDevices),
-            ).forEach { (label, tag, action) ->
-                DropdownMenuItem(
-                    text = { Text(stringResource(label), style = AetherTheme.typography.bodySmall, color = colors.ink) },
-                    onClick = {
-                        open = false
-                        action()
-                    },
-                    modifier = Modifier.testTag(tag),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun BarAction(icon: ImageVector, label: String, tag: String, onClick: () -> Unit) {
-    val colors = AetherTheme.colors
-    AetherOrbButton(
-        onClick = onClick,
-        contentDescription = label,
-        size = ACTION_ORB_SIZE,
-        style = OrbStyle.SmokedGlass,
-        haptic = HapticEvent.CeramicTap,
-        modifier = Modifier.testTag(tag),
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = orbIconTint(colors),
-            modifier = Modifier.size(20.dp),
-        )
-    }
-}
-
-@Composable
-private fun EmptyState(onAddContact: () -> Unit) {
-    val colors = AetherTheme.colors
-    AetherCeramicCard(
-        shape = RoundedCornerShape(26.dp),
-        elevated = true,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 16.dp)
-            .testTag(HomeTestTags.EMPTY),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 28.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            AetherGlassSurface(
-                modifier = Modifier.size(60.dp),
-                shape = CircleShape,
-                tint = colors.surfaceGlass,
-                hazeState = null,
-                border = colors.hairline,
-            ) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = AetherIcons.vector(AetherIcon.Chats),
-                        contentDescription = null,
-                        tint = colors.accent,
-                        modifier = Modifier.size(26.dp),
-                    )
-                }
-            }
-            Text(
-                text = stringResource(R.string.home_empty_title),
-                style = AetherTheme.typography.title,
-                color = homeTitleColor(colors),
-                textAlign = TextAlign.Center,
-            )
-            Text(
-                text = stringResource(R.string.home_empty_body),
-                style = AetherTheme.typography.body,
-                color = colors.inkSecondary,
-                textAlign = TextAlign.Center,
-            )
-            AetherCrystalButton(
-                text = stringResource(R.string.home_add_contact),
-                onClick = onAddContact,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 4.dp)
-                    .testTag(HomeTestTags.EMPTY_ADD),
-            )
-        }
-    }
-}
-
-private val EXPANDED = 114.dp
-private val COLLAPSED = 66.dp
-private val ACTION_ORB_SIZE = 42.dp
-private const val COLLAPSE_GLASS_THRESHOLD = 0.02f
-private const val TOP_BAR_RIM_ALPHA = 0.18f
-
-private val TopBarGlassSpec = GlassSpec(
-    blurRadius = 26.dp,
-    noiseAlpha = 0.035f,
-    highlightAlpha = 0.18f,
-    hairlineWidth = 0.75.dp,
-)
+private val EXPANDED = 98.dp
+private val COLLAPSED = 58.dp
+private val TITLE_SIZE = 54.sp
+private const val TITLE_SHRINK = 0.46f
+private val DOCK_PEBBLE = 56.dp
+private val MENU_CLEARANCE = 104.dp
+private const val QUARTER_AND_HALF = 135f

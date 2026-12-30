@@ -55,17 +55,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.aether.core.designsystem.controls.AetherCrystalButton
-import com.aether.core.designsystem.haptics.HapticEvent
+import com.aether.core.designsystem.controls.AetherButton
+import com.aether.core.designsystem.matter.squish
 import com.aether.core.designsystem.motion.AetherMotionScheme
 import com.aether.core.designsystem.motion.LocalAetherMotion
 import com.aether.core.designsystem.spatial.KintsugiOrb
 import com.aether.core.designsystem.spatial.LocalSpatialLight
 import com.aether.core.designsystem.spatial.SpatialLightMath
 import com.aether.core.designsystem.spatial.SpatialLightState
-import com.aether.core.designsystem.tactile.TactilePressSpec
-import com.aether.core.designsystem.tactile.TactileSound
-import com.aether.core.designsystem.tactile.aetherTactilePress
 import com.aether.core.designsystem.theme.AetherColorScheme
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.designsystem.wallpaper.AetherMeshGradient
@@ -113,14 +110,14 @@ object OnboardingMesh {
         )
         OnboardingPage.Speed -> persistentListOf(
             colors.canvas,
-            colors.outgoingBubbleStart.copy(alpha = ACCENT_ALPHA),
+            colors.outgoingBubble.copy(alpha = ACCENT_ALPHA),
             colors.meshColors[2],
-            colors.outgoingBubbleEnd.copy(alpha = ACCENT_ALPHA),
+            colors.outgoingBubble.copy(alpha = ACCENT_ALPHA),
         )
         OnboardingPage.Craft -> persistentListOf(
-            colors.storyRingStart.copy(alpha = ACCENT_ALPHA),
+            colors.accent.copy(alpha = ACCENT_ALPHA),
             colors.canvas,
-            colors.storyRingEnd.copy(alpha = ACCENT_ALPHA),
+            colors.accent.copy(alpha = ACCENT_ALPHA),
             colors.meshColors[3],
         )
     }
@@ -182,7 +179,7 @@ fun OnboardingScreen(
                 pager = pager,
                 modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = indicatorPad),
             )
-            AetherCrystalButton(
+            AetherButton(
                 text = stringResource(if (page.isLast) R.string.onboarding_get_started else R.string.onboarding_next),
                 onClick = {
                     if (page.isLast) {
@@ -218,7 +215,7 @@ private fun OnboardingHeader(onSkip: () -> Unit) {
         Text(
             text = stringResource(R.string.onboarding_brand_name),
             style = AetherTheme.typography.titleSmall,
-            color = if (colors.isDark) colors.specularHighlight.copy(alpha = 0.88f) else colors.ink.copy(alpha = 0.84f),
+            color = if (colors.isDark) colors.inkTertiary.copy(alpha = 0.88f) else colors.ink.copy(alpha = 0.84f),
         )
         AuthQuietLink(
             text = stringResource(R.string.onboarding_skip),
@@ -249,7 +246,7 @@ private fun OnboardingStudioVignette(colors: AetherColorScheme) {
             val spotlightRadius = size.width * 0.78f
             drawCircle(
                 brush = Brush.radialGradient(
-                    0.0f to colors.causticGlow.copy(alpha = 0.14f),
+                    0.0f to colors.accent.copy(alpha = 0.14f),
                     0.55f to colors.surfaceElevated.copy(alpha = 0.08f),
                     1.0f to Color.Transparent,
                     center = spotlightCenter,
@@ -306,11 +303,7 @@ private fun OnboardingHeroOrb(
             modifier = Modifier
                 .size(orbSize)
                 .graphicsLayer { translationY = hoverOffsetDp.dp.toPx() }
-                .aetherTactilePress(
-                    enabled = true,
-                    spec = HeroOrbTactileSpec,
-                    causticColor = colors.causticGlow,
-                )
+                .squish()
                 .testTag(OnboardingTestTags.HERO_ORB),
             contentAlignment = Alignment.Center,
         ) {
@@ -379,16 +372,16 @@ private fun CausticFloorReflection(
 }
 
 private fun heroGemColorsFor(page: OnboardingPage, colors: AetherColorScheme): KintsugiGemColors = when (page) {
-    OnboardingPage.Privacy -> resolveKintsugiGemColors(colors, secondaryAccent = colors.causticGlow, blendRatio = 0.36f)
+    OnboardingPage.Privacy -> resolveKintsugiGemColors(colors, secondaryAccent = colors.accent, blendRatio = 0.36f)
     OnboardingPage.Speed -> resolveKintsugiGemColors(colors, secondaryAccent = colors.online, blendRatio = 0.30f)
-    OnboardingPage.Craft -> resolveKintsugiGemColors(colors, secondaryAccent = colors.storyRingEnd, blendRatio = 0.44f)
+    OnboardingPage.Craft -> resolveKintsugiGemColors(colors, secondaryAccent = colors.accent, blendRatio = 0.44f)
 }
 
 @Composable
 private fun OnboardingPageContent(page: OnboardingPage, revealed: Boolean) {
     val typography = AetherTheme.typography
     val colors = AetherTheme.colors
-    val eyebrowColor = if (colors.isDark) colors.specularHighlight else colors.alert
+    val eyebrowColor = if (colors.isDark) colors.inkTertiary else colors.alert
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val viewportHeight = maxHeight
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
@@ -457,12 +450,12 @@ private fun PageIndicator(pager: PagerState, modifier: Modifier = Modifier) {
                 label = "dot-size",
             )
             val fill by animateColorAsState(
-                targetValue = if (selected) colors.causticGlow else colors.surfaceElevated,
+                targetValue = if (selected) colors.accent else colors.surfaceElevated,
                 animationSpec = AetherTheme.motion.fade(),
                 label = "dot-color",
             )
             val rim by animateColorAsState(
-                targetValue = if (selected) colors.specularHighlight else colors.hairline,
+                targetValue = if (selected) colors.inkTertiary else colors.hairline,
                 animationSpec = AetherTheme.motion.fade(),
                 label = "dot-rim",
             )
@@ -473,7 +466,7 @@ private fun PageIndicator(pager: PagerState, modifier: Modifier = Modifier) {
                     val glowRadius = (radius * 1.9f).coerceAtLeast(1f)
                     drawCircle(
                         brush = Brush.radialGradient(
-                            0.0f to colors.causticGlow.copy(alpha = 0.42f),
+                            0.0f to colors.accent.copy(alpha = 0.42f),
                             1.0f to Color.Transparent,
                             center = center,
                             radius = glowRadius,
@@ -503,14 +496,6 @@ private fun PageIndicator(pager: PagerState, modifier: Modifier = Modifier) {
         }
     }
 }
-
-private val HeroOrbTactileSpec = TactilePressSpec(
-    pressedScale = 0.94f,
-    maxTiltDegrees = 7.0f,
-    rippleMaxRadiusDp = 160f,
-    hapticEvent = HapticEvent.OrbLift,
-    sound = TactileSound.SoftChime,
-)
 
 private val HERO_ORB_SIZE = 188.dp
 private val COMPACT_ORB_SIZE = 116.dp

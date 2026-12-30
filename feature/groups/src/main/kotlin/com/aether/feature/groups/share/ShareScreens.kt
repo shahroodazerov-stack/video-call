@@ -23,17 +23,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.HelpOutline
-import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.Contacts
-import androidx.compose.material.icons.rounded.EventAvailable
-import androidx.compose.material.icons.rounded.EventBusy
-import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,7 +38,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.aether.core.designsystem.controls.AetherSecondaryCeramicButton
+import com.aether.core.designsystem.controls.AetherQuietButton
+import com.aether.core.designsystem.controls.AetherSnackbarHost
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
 import com.aether.core.designsystem.scaffold.AetherScaffold
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.sync.share.RsvpResponse
@@ -96,7 +90,7 @@ fun ShareContactScreen(
 ) {
     AetherScaffold(
         topBar = { GroupsTopBar(title = stringResource(R.string.groups_share_contact_title), subtitle = null, onBack = onBack) },
-        overlay = { SnackbarHost(snackbar) },
+        overlay = { AetherSnackbarHost(snackbar) },
     ) { padding ->
         val picked = state.picked
         if (picked != null) {
@@ -118,7 +112,7 @@ fun ShareContactScreen(
                     GroupsRow(
                         title = stringResource(R.string.groups_share_contact_phone),
                         subtitle = stringResource(R.string.groups_share_contact_phone_hint),
-                        icon = Icons.Rounded.Contacts,
+                        icon = AetherIcon.ContactCard.image,
                         onClick = onPickPhoneContact,
                         modifier = Modifier.testTag(ShareTags.PICK_PHONE),
                     )
@@ -138,7 +132,7 @@ fun ShareContactScreen(
                     GroupsRow(
                         title = contact.displayName,
                         subtitle = contact.username?.let { "@$it" },
-                        icon = Icons.Rounded.Person,
+                        icon = AetherIcon.Person.image,
                         onClick = if (state.working) null else ({ actions.onShareAether(contact) }),
                         modifier = Modifier.testTag(ShareTags.contact(contact.userId)),
                     )
@@ -152,7 +146,7 @@ fun ShareContactScreen(
 private fun PickedContactPreview(picked: PickedContactUi, working: Boolean, actions: ShareContactActions, modifier: Modifier) {
     Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         GroupsCard(horizontalMargin = 0.dp) {
-            GroupsRow(title = picked.displayName, subtitle = picked.organization, icon = Icons.Rounded.Person)
+            GroupsRow(title = picked.displayName, subtitle = picked.organization, icon = AetherIcon.Person.image)
             val detail = Modifier.padding(horizontal = 66.dp, vertical = 4.dp)
             picked.phoneNumbers.forEach { Text(it, style = AetherTheme.typography.body, color = AetherTheme.colors.ink, modifier = detail) }
             picked.emails.forEach {
@@ -171,7 +165,7 @@ private fun PickedContactPreview(picked: PickedContactUi, working: Boolean, acti
             busy = working,
             modifier = Modifier.fillMaxWidth().testTag(ShareTags.SEND_CONTACT),
         )
-        AetherSecondaryCeramicButton(
+        AetherQuietButton(
             text = stringResource(R.string.groups_cancel),
             onClick = actions::onClearPicked,
             modifier = Modifier.fillMaxWidth(),
@@ -225,7 +219,7 @@ fun CreateEventScreen(
 ) {
     AetherScaffold(
         topBar = { GroupsTopBar(title = stringResource(R.string.groups_event_create_title), subtitle = null, onBack = onBack) },
-        overlay = { SnackbarHost(snackbar) },
+        overlay = { AetherSnackbarHost(snackbar) },
     ) { padding ->
         Column(
             Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
@@ -235,14 +229,14 @@ fun CreateEventScreen(
             GroupsCard(horizontalMargin = 0.dp) {
                 GroupsRow(
                     title = state.dateLabel,
-                    icon = Icons.Rounded.CalendarMonth,
+                    icon = AetherIcon.Calendar.image,
                     onClick = onPickDate,
                     modifier = Modifier.testTag(ShareTags.EVENT_DATE),
                 )
                 if (state.length != EventLength.ALL_DAY) {
                     GroupsRow(
                         title = state.timeLabel,
-                        icon = Icons.Rounded.Schedule,
+                        icon = AetherIcon.Clock.image,
                         onClick = onPickTime,
                         modifier = Modifier.testTag(ShareTags.EVENT_TIME),
                     )
@@ -352,7 +346,7 @@ fun EventScreen(state: EventUiState, actions: EventActions, onBack: () -> Unit, 
                 GroupsCard(Modifier.padding(vertical = 12.dp)) {
                     GroupsRow(
                         title = stringResource(R.string.groups_event_add_to_calendar),
-                        icon = Icons.Rounded.EventAvailable,
+                        icon = AetherIcon.CalendarCheck.image,
                         onClick = onAddToCalendar,
                         modifier = Modifier.testTag(ShareTags.ADD_TO_CALENDAR),
                     )
@@ -365,9 +359,9 @@ fun EventScreen(state: EventUiState, actions: EventActions, onBack: () -> Unit, 
                         title = row.name,
                         subtitle = stringResource(row.response.answer()),
                         icon = when (row.response) {
-                            RsvpResponse.GOING -> Icons.Rounded.EventAvailable
-                            RsvpResponse.MAYBE -> Icons.AutoMirrored.Rounded.HelpOutline
-                            RsvpResponse.DECLINED -> Icons.Rounded.EventBusy
+                            RsvpResponse.GOING -> AetherIcon.CalendarCheck.image
+                            RsvpResponse.MAYBE -> AetherIcon.Help.image
+                            RsvpResponse.DECLINED -> AetherIcon.CalendarOff.image
                         },
                     )
                 }

@@ -15,7 +15,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -34,7 +33,8 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.aether.core.designsystem.controls.AetherCeramicCard
+import com.aether.core.designsystem.controls.AetherMeter
+import com.aether.core.designsystem.controls.AetherTray
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.auth.R
 import com.aether.feature.auth.phone.AuthTextField
@@ -86,11 +86,7 @@ fun ChangeNumberScreen(
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
             Box(Modifier.fillMaxWidth().height(3.dp)) {
                 if (state.busy) {
-                    LinearProgressIndicator(
-                        modifier = Modifier.fillMaxWidth(),
-                        color = colors.causticGlow,
-                        trackColor = colors.hairline.copy(alpha = 0.35f),
-                    )
+                    AetherMeter(progress = null, modifier = Modifier.fillMaxWidth())
                 }
             }
             Column(
@@ -110,7 +106,7 @@ fun ChangeNumberScreen(
                 when (state.step) {
                     ChangeNumberStep.Number -> {
                         Body(stringResource(R.string.auth_change_body))
-                        AetherCeramicCard(shape = ChangeNumberCardShape, modifier = Modifier.fillMaxWidth()) {
+                        AetherTray(modifier = Modifier.fillMaxWidth()) {
                             Box(Modifier.fillMaxWidth().padding(18.dp)) {
                                 Field(
                                     state.number,
@@ -130,7 +126,7 @@ fun ChangeNumberScreen(
                         )
                     }
                     ChangeNumberStep.Code -> {
-                        AetherCeramicCard(shape = ChangeNumberCardShape, modifier = Modifier.fillMaxWidth()) {
+                        AetherTray(modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                                 Field(state.code, onCodeChanged, R.string.auth_code_label, ChangeNumberTestTags.CODE, KeyboardType.Number)
                                 if (state.needsPin) {

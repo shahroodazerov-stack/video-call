@@ -32,8 +32,8 @@ import org.robolectric.annotation.GraphicsMode
 
 /** Settings screenshot variants: Pure Persian RTL and 200% font scale (largest Android accessibility size). */
 enum class SettingsSnapshotVariant(val palette: AetherPalette, val locale: Locale, val fontScale: Float) {
-    RtlPersian(AetherPalette.PorcelainStudio, Locale.forLanguageTag("fa-IR"), 1f),
-    FontScale200(AetherPalette.ObsidianVelvet, Locale.forLanguageTag("fa-IR"), 2f),
+    RtlPersian(AetherPalette.Day, Locale.forLanguageTag("fa-IR"), 1f),
+    FontScale200(AetherPalette.Night, Locale.forLanguageTag("fa-IR"), 2f),
 }
 
 /**

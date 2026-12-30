@@ -1,31 +1,18 @@
 package com.aether.feature.chat.forward
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.RadioButtonUnchecked
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -38,8 +25,10 @@ import com.aether.core.common.id.Ulid
 import com.aether.core.database.model.ChatType
 import com.aether.core.designsystem.avatar.AetherAvatar
 import com.aether.core.designsystem.avatar.AvatarUiModel
+import com.aether.core.designsystem.controls.AetherRow
+import com.aether.core.designsystem.controls.AetherSwitch
+import com.aether.core.designsystem.controls.SelectionBead
 import com.aether.core.designsystem.scaffold.AetherScaffold
-import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.sync.chat.ChatRepository
 import com.aether.core.sync.chat.MessageRepository
 import com.aether.feature.chat.R
@@ -170,21 +159,21 @@ fun ForwardScreen(
     onSend: () -> Unit,
     onBack: () -> Unit,
 ) {
-    val colors = AetherTheme.colors
     AetherScaffold(
         modifier = Modifier.testTag("forward"),
         topBar = { ChatTopBar(stringResource(R.string.chat_forward_title), onBack) },
         bottomBar = {
             Column {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        stringResource(R.string.chat_forward_hide_sender),
-                        style = AetherTheme.typography.body,
-                        color = colors.ink,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Switch(checked = state.hideSender, onCheckedChange = onHideSender, modifier = Modifier.testTag("forward-hide-sender"))
-                }
+                AetherRow(
+                    title = stringResource(R.string.chat_forward_hide_sender),
+                    trailing = {
+                        AetherSwitch(
+                            checked = state.hideSender,
+                            onCheckedChange = onHideSender,
+                            modifier = Modifier.testTag("forward-hide-sender"),
+                        )
+                    },
+                )
                 SheetButton(
                     stringResource(R.string.chat_forward_send),
                     enabled = state.canSend,
@@ -206,24 +195,14 @@ fun ForwardScreen(
             ) }
             items(state.targets, key = { it.chatId }) { target ->
                 val selected = target.chatId in state.selected
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable(role = Role.Checkbox) { onToggle(target.chatId) }
-                        .semantics { this.selected = selected }
-                        .padding(horizontal = 20.dp, vertical = 10.dp)
-                        .testTag("forward-target-${target.chatId}"),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    AetherAvatar(AvatarUiModel(target.avatarId, target.title), size = 40.dp)
-                    Spacer(Modifier.width(12.dp))
-                    Text(target.title, style = AetherTheme.typography.body, color = colors.ink, modifier = Modifier.weight(1f))
-                    Icon(
-                        if (selected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                        contentDescription = null,
-                        tint = if (selected) colors.accent else colors.inkTertiary,
-                    )
-                }
+                AetherRow(
+                    title = target.title,
+                    checked = selected,
+                    onClick = { onToggle(target.chatId) },
+                    leading = { AetherAvatar(AvatarUiModel(target.avatarId, target.title), size = 50.dp, contentDescription = null) },
+                    trailing = { SelectionBead(selected) },
+                    modifier = Modifier.testTag("forward-target-${target.chatId}").semantics { this.selected = selected },
+                )
             }
         }
     }

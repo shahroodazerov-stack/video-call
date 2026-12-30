@@ -6,9 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -29,6 +26,8 @@ import androidx.compose.ui.unit.dp
 import androidx.credentials.exceptions.GetCredentialUnsupportedException
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.aether.core.designsystem.controls.AetherDialog
+import com.aether.core.designsystem.controls.AetherMeter
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.settings.R
 import com.aether.feature.settings.ui.SettingsPrimaryButton
@@ -103,7 +102,7 @@ fun RestoreBackupScreen(
 private fun Waiting(text: String, progress: Float?) {
     Text(text, style = AetherTheme.typography.body, color = AetherTheme.colors.ink)
     val bar = Modifier.fillMaxWidth().testTag(RestoreTestTags.PROGRESS)
-    if (progress == null) LinearProgressIndicator(bar) else LinearProgressIndicator({ progress }, bar)
+    if (progress == null) AetherMeter(progress = null, bar) else AetherMeter(progress = null, { progress }, bar)
 }
 
 @Composable
@@ -146,10 +145,8 @@ private fun Offer(state: RestoreUiState, onRestoreWithKey: (String) -> Unit, onU
 
 @Composable
 private fun SkipDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
+    AetherDialog(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(28.dp),
-        containerColor = AetherTheme.colors.surfaceElevated,
         title = {
             Text(
                 stringResource(R.string.settings_restore_skip_title),

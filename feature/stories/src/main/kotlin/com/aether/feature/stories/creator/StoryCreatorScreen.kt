@@ -27,20 +27,12 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AddPhotoAlternate
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Draw
-import androidx.compose.material.icons.rounded.Group
-import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
@@ -70,35 +62,29 @@ import coil3.compose.AsyncImage
 import com.aether.core.database.model.AudienceListType
 import com.aether.core.database.model.StoryAudience
 import com.aether.core.designsystem.avatar.AetherAvatar
-import com.aether.core.designsystem.controls.AetherCeramicCard
-import com.aether.core.designsystem.controls.AetherCrystalButton
-import com.aether.core.designsystem.controls.AetherOrbButton
-import com.aether.core.designsystem.controls.OrbStyle
-import com.aether.core.designsystem.glass.AetherGlassSurface
-import com.aether.core.designsystem.glass.LocalAetherHazeState
-import com.aether.core.designsystem.glass.aetherGlassSource
-import com.aether.core.designsystem.glass.rememberAetherGlassState
-import com.aether.core.designsystem.haptics.HapticEvent
+import com.aether.core.designsystem.controls.AetherButton
+import com.aether.core.designsystem.controls.AetherPebble
+import com.aether.core.designsystem.controls.AetherTextButton
+import com.aether.core.designsystem.controls.AetherTray
+import com.aether.core.designsystem.controls.BubbleLoader
+import com.aether.core.designsystem.controls.PebbleStyle
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
+import com.aether.core.designsystem.matter.MatterShape
+import com.aether.core.designsystem.matter.squish
 import com.aether.core.designsystem.spatial.LocalSpatialLight
 import com.aether.core.designsystem.spatial.SpatialLightMath
 import com.aether.core.designsystem.spatial.SpatialLightState
 import com.aether.core.designsystem.spatial.opticalCrystalSurface
-import com.aether.core.designsystem.tactile.TactilePressSpec
-import com.aether.core.designsystem.tactile.TactileSound
-import com.aether.core.designsystem.tactile.aetherTactilePress
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.designsystem.theme.LocalAetherColors
 import com.aether.feature.stories.R
 import com.aether.feature.stories.common.StoryCinemaObsidian
 import com.aether.feature.stories.common.StoryFont
 import com.aether.feature.stories.common.StoryGlassElevatedTint
-import com.aether.feature.stories.common.StoryGlassTint
 import com.aether.feature.stories.common.StoryGradient
 import com.aether.feature.stories.common.StoryIvory
-import com.aether.feature.stories.common.StoryPillGlassSpec
-import com.aether.feature.stories.common.StorySheetGlassSpec
 import com.aether.feature.stories.common.StorySheetGrabber
-import com.aether.feature.stories.common.StoryToolbarGlassSpec
 import com.aether.feature.stories.common.storyAtmosphereCanvas
 import com.aether.feature.stories.common.storyCinemaColors
 import com.aether.feature.stories.common.textStyle
@@ -147,22 +133,6 @@ private val PhotoBottomVignette = Brush.verticalGradient(
     1.0f to Color.Black.copy(alpha = 0.62f),
 )
 
-private val DetentTactileSpec = TactilePressSpec(
-    pressedScale = 0.94f,
-    maxTiltDegrees = 5.0f,
-    rippleMaxRadiusDp = 96f,
-    hapticEvent = HapticEvent.MechanicalDetent,
-    sound = TactileSound.DetentTick,
-)
-
-private val StudioPillTactileSpec = TactilePressSpec(
-    pressedScale = 0.972f,
-    maxTiltDegrees = 3.5f,
-    rippleMaxRadiusDp = 128f,
-    hapticEvent = HapticEvent.CeramicTap,
-    sound = TactileSound.CeramicClick,
-)
-
 /** The creator studio; pickers, the camera and the overlay editor are launched by [StoryCreatorRoute]. */
 @Composable
 fun StoryCreatorScreen(state: StoryCreatorUiState, actions: StoryCreatorActions, modifier: Modifier = Modifier) {
@@ -206,17 +176,12 @@ fun StoryCreatorScreen(state: StoryCreatorUiState, actions: StoryCreatorActions,
 @Composable
 private fun ErrorBanner(@StringRes error: Int, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
     val colors = AetherTheme.colors
-    AetherGlassSurface(
+    AetherTray(
         modifier = modifier
             .statusBarsPadding()
             .padding(top = 68.dp, start = 16.dp, end = 16.dp)
             .clickable(onClick = onDismiss)
             .testTag(StoryCreatorTestTags.ERROR),
-        shape = RoundedCornerShape(18.dp),
-        tint = StoryGlassElevatedTint,
-        spec = StoryPillGlassSpec,
-        shadowElevation = 10.dp,
-        border = colors.rubyDanger.copy(alpha = 0.55f),
     ) {
         Text(
             text = stringResource(error),
@@ -238,25 +203,16 @@ private fun BusyOverlay(posting: Boolean) {
             .testTag(StoryCreatorTestTags.BUSY),
         contentAlignment = Alignment.Center,
     ) {
-        AetherGlassSurface(
-            shape = RoundedCornerShape(22.dp),
-            tint = StoryGlassElevatedTint,
-            spec = StoryToolbarGlassSpec,
-            shadowElevation = 16.dp,
-        ) {
+        AetherTray {
             Column(
                 modifier = Modifier.padding(horizontal = 28.dp, vertical = 22.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (staticIndicator) {
-                    CircularProgressIndicator(
-                        progress = { STATIC_PROGRESS_FRACTION },
-                        color = colors.causticGlow,
-                        strokeWidth = 3.dp,
-                    )
+                    BubbleLoader()
                 } else {
-                    CircularProgressIndicator(color = colors.causticGlow, strokeWidth = 3.dp)
+                    BubbleLoader()
                 }
                 Text(
                     text = stringResource(if (posting) R.string.studio_posting else R.string.studio_preparing),
@@ -277,40 +233,34 @@ private fun TopBar(state: StoryCreatorUiState, actions: StoryCreatorActions, mod
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AetherOrbButton(
+        AetherPebble(
             onClick = actions.onClose,
             contentDescription = stringResource(R.string.studio_close),
             modifier = Modifier.testTag(StoryCreatorTestTags.CLOSE),
             size = 42.dp,
-            style = OrbStyle.SmokedGlass,
-            haptic = HapticEvent.CeramicTap,
         ) {
-            Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(20.dp))
+            Icon(AetherIcon.Close.image, contentDescription = null, modifier = Modifier.size(20.dp))
         }
         Spacer(Modifier.weight(1f))
         ModeSelectorPill(currentMode = state.mode, onSelect = actions.onMode)
         Spacer(Modifier.weight(1f))
         if (state.mode == CreatorMode.Photo && state.photo != null) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                AetherOrbButton(
+                AetherPebble(
                     onClick = actions.onEditPhoto,
                     contentDescription = stringResource(R.string.studio_edit_photo),
                     modifier = Modifier.testTag(StoryCreatorTestTags.EDIT_PHOTO),
                     size = 42.dp,
-                    style = OrbStyle.SmokedGlass,
-                    haptic = HapticEvent.CeramicTap,
                 ) {
-                    Icon(Icons.Rounded.Draw, contentDescription = null, modifier = Modifier.size(19.dp))
+                    Icon(AetherIcon.Draw.image, contentDescription = null, modifier = Modifier.size(19.dp))
                 }
-                AetherOrbButton(
+                AetherPebble(
                     onClick = actions.onRemovePhoto,
                     contentDescription = stringResource(R.string.studio_remove_photo),
                     modifier = Modifier.testTag(StoryCreatorTestTags.REMOVE_PHOTO),
                     size = 42.dp,
-                    style = OrbStyle.SmokedGlass,
-                    haptic = HapticEvent.CeramicTap,
                 ) {
-                    Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Icon(AetherIcon.Close.image, contentDescription = null, modifier = Modifier.size(20.dp))
                 }
             }
         } else {
@@ -324,12 +274,7 @@ private fun ModeSelectorPill(currentMode: CreatorMode, onSelect: (CreatorMode) -
     val colors = AetherTheme.colors
     val eco = AetherTheme.ecoMode
     val light = if (eco) SpatialLightState.StudioDefault else LocalSpatialLight.current
-    AetherGlassSurface(
-        shape = CircleShape,
-        tint = StoryGlassTint,
-        spec = StoryPillGlassSpec,
-        shadowElevation = 10.dp,
-    ) {
+    AetherTray(shape = MatterShape.Capsule) {
         Row(
             modifier = Modifier.padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -340,22 +285,18 @@ private fun ModeSelectorPill(currentMode: CreatorMode, onSelect: (CreatorMode) -
                 val tabInteraction = remember { MutableInteractionSource() }
                 Box(
                     modifier = Modifier
-                        .aetherTactilePress(
-                            enabled = true,
-                            spec = DetentTactileSpec,
-                            causticColor = if (selected) colors.causticGlow else colors.specularHighlight,
-                        )
+                        .squish()
                         .then(
                             if (selected) {
                                 Modifier.opticalCrystalSurface(
                                     shape = CircleShape,
-                                    startColor = colors.outgoingBubbleStart,
-                                    endColor = colors.outgoingBubbleEnd,
-                                    specularColor = colors.specularHighlight,
-                                    causticColor = colors.causticGlow,
+                                    startColor = colors.outgoingBubble,
+                                    endColor = colors.outgoingBubble,
+                                    specularColor = colors.inkTertiary,
+                                    causticColor = colors.accent,
                                     light = light,
                                     eco = eco,
-                                    highContrastBorder = colors.specularHighlight.copy(alpha = 0.36f),
+                                    highContrastBorder = colors.inkTertiary.copy(alpha = 0.36f),
                                     elevationGlowAlpha = 0.24f,
                                 )
                             } else {
@@ -433,7 +374,7 @@ private fun PhotoCanvas(state: StoryCreatorUiState, actions: StoryCreatorActions
                         val radius = max(size.width, size.height) * 0.62f
                         drawRect(
                             brush = Brush.radialGradient(
-                                0.0f to colors.causticGlow.copy(alpha = 0.14f),
+                                0.0f to colors.accent.copy(alpha = 0.14f),
                                 0.52f to Color.Transparent,
                                 center = Offset(size.width * 0.5f, size.height * 0.38f),
                                 radius = radius.coerceAtLeast(1f),
@@ -449,17 +390,17 @@ private fun PhotoCanvas(state: StoryCreatorUiState, actions: StoryCreatorActions
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 SourceCard(
-                    icon = Icons.Rounded.AddPhotoAlternate,
+                    icon = AetherIcon.Photo.image,
                     label = R.string.studio_pick_photo,
                     tag = StoryCreatorTestTags.PICK_PHOTO,
-                    accentStyle = OrbStyle.TurquoiseCrystal,
+                    accentStyle = PebbleStyle.Mine,
                     onClick = actions.onPickPhoto,
                 )
                 SourceCard(
-                    icon = Icons.Rounded.PhotoCamera,
+                    icon = AetherIcon.Camera.image,
                     label = R.string.studio_take_photo,
                     tag = StoryCreatorTestTags.TAKE_PHOTO,
-                    accentStyle = OrbStyle.BrushedGold,
+                    accentStyle = PebbleStyle.Quiet,
                     onClick = actions.onTakePhoto,
                 )
             }
@@ -476,17 +417,13 @@ private fun PhotoCanvas(state: StoryCreatorUiState, actions: StoryCreatorActions
         Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(128.dp).background(PhotoTopVignette))
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(180.dp).background(PhotoBottomVignette))
         val hint = stringResource(R.string.studio_caption_hint)
-        AetherGlassSurface(
+        AetherTray(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
                 .imePadding()
                 .padding(bottom = 86.dp, start = 20.dp, end = 20.dp)
                 .fillMaxWidth(),
-            shape = CaptionPillShape,
-            tint = StoryGlassTint,
-            spec = StoryPillGlassSpec,
-            shadowElevation = 10.dp,
         ) {
             BasicTextField(
                 value = state.text,
@@ -497,7 +434,7 @@ private fun PhotoCanvas(state: StoryCreatorUiState, actions: StoryCreatorActions
                     .semantics { contentDescription = hint }
                     .testTag(StoryCreatorTestTags.CAPTION_FIELD),
                 textStyle = AetherTheme.typography.body.copy(color = StoryIvory, textAlign = TextAlign.Center),
-                cursorBrush = SolidColor(colors.causticGlow),
+                cursorBrush = SolidColor(colors.accent),
                 decorationBox = { inner ->
                     Box(contentAlignment = Alignment.Center) {
                         if (state.text.isEmpty()) {
@@ -523,28 +460,24 @@ private fun SourceCard(
     val interactionSource = remember { MutableInteractionSource() }
     val orbBrush = remember(colors, accentStyle) {
         when (accentStyle) {
-            OrbStyle.TurquoiseCrystal -> Brush.radialGradient(
-                0.0f to lerp(colors.outgoingBubbleEnd, Color.White, 0.24f),
-                0.62f to colors.outgoingBubbleEnd,
-                1.0f to colors.outgoingBubbleStart,
+            PebbleStyle.Mine -> Brush.radialGradient(
+                0.0f to lerp(colors.outgoingBubble, Color.White, 0.24f),
+                0.62f to colors.outgoingBubble,
+                1.0f to colors.outgoingBubble,
             )
             else -> Brush.radialGradient(
-                0.0f to lerp(colors.specularHighlight, Color.White, 0.34f),
-                0.62f to colors.specularHighlight,
+                0.0f to lerp(colors.inkTertiary, Color.White, 0.34f),
+                0.62f to colors.inkTertiary,
                 1.0f to Color(0xFF6B532B),
             )
         }
     }
-    val iconTint = if (accentStyle == OrbStyle.TurquoiseCrystal) colors.onOutgoingBubble else StoryCinemaObsidian
+    val iconTint = if (accentStyle == PebbleStyle.Mine) colors.onOutgoingBubble else StoryCinemaObsidian
 
-    AetherCeramicCard(
+    AetherTray(
         modifier = Modifier
             .fillMaxWidth()
-            .aetherTactilePress(
-                enabled = true,
-                spec = StudioPillTactileSpec,
-                causticColor = if (accentStyle == OrbStyle.TurquoiseCrystal) colors.causticGlow else colors.specularHighlight,
-            )
+            .squish()
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -552,8 +485,6 @@ private fun SourceCard(
                 onClick = onClick,
             )
             .testTag(tag),
-        shape = SourceCardShape,
-        elevated = true,
     ) {
         Row(
             modifier = Modifier
@@ -594,13 +525,7 @@ private fun BottomBar(state: StoryCreatorUiState, actions: StoryCreatorActions, 
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (state.mode == CreatorMode.Text) {
-            AetherGlassSurface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = ToolbarTrayShape,
-                tint = StoryGlassTint,
-                spec = StoryToolbarGlassSpec,
-                shadowElevation = 12.dp,
-            ) {
+            AetherTray(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -630,15 +555,11 @@ private fun BottomBar(state: StoryCreatorUiState, actions: StoryCreatorActions, 
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            AetherGlassSurface(
+            AetherTray(
                 modifier = Modifier
                     .weight(1f)
                     .heightIn(min = 52.dp)
-                    .aetherTactilePress(
-                        enabled = true,
-                        spec = StudioPillTactileSpec,
-                        causticColor = colors.specularHighlight,
-                    )
+                    .squish()
                     .clickable(
                         interactionSource = audienceInteraction,
                         indication = null,
@@ -646,10 +567,7 @@ private fun BottomBar(state: StoryCreatorUiState, actions: StoryCreatorActions, 
                         onClick = { actions.onChooseAudience(true) },
                     )
                     .testTag(StoryCreatorTestTags.AUDIENCE),
-                shape = CircleShape,
-                tint = StoryGlassTint,
-                spec = StoryPillGlassSpec,
-                shadowElevation = 10.dp,
+                shape = MatterShape.Capsule,
             ) {
                 Row(
                     modifier = Modifier
@@ -659,9 +577,9 @@ private fun BottomBar(state: StoryCreatorUiState, actions: StoryCreatorActions, 
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Group,
+                        imageVector = AetherIcon.Communities.image,
                         contentDescription = null,
-                        tint = colors.specularHighlight,
+                        tint = colors.inkTertiary,
                         modifier = Modifier.size(19.dp),
                     )
                     Spacer(Modifier.width(8.dp))
@@ -674,7 +592,7 @@ private fun BottomBar(state: StoryCreatorUiState, actions: StoryCreatorActions, 
                     )
                 }
             }
-            AetherCrystalButton(
+            AetherButton(
                 text = stringResource(R.string.studio_post),
                 onClick = actions.onPost,
                 modifier = Modifier.testTag(StoryCreatorTestTags.POST),
@@ -693,22 +611,18 @@ private fun FontOrbChip(font: StoryFont, selected: Boolean, onClick: () -> Unit)
     val interactionSource = remember { MutableInteractionSource() }
     Box(
         modifier = Modifier
-            .aetherTactilePress(
-                enabled = true,
-                spec = DetentTactileSpec,
-                causticColor = if (selected) colors.causticGlow else colors.specularHighlight,
-            )
+            .squish()
             .then(
                 if (selected) {
                     Modifier.opticalCrystalSurface(
                         shape = CircleShape,
-                        startColor = colors.outgoingBubbleStart,
-                        endColor = colors.outgoingBubbleEnd,
-                        specularColor = colors.specularHighlight,
-                        causticColor = colors.causticGlow,
+                        startColor = colors.outgoingBubble,
+                        endColor = colors.outgoingBubble,
+                        specularColor = colors.inkTertiary,
+                        causticColor = colors.accent,
                         light = light,
                         eco = eco,
-                        highContrastBorder = colors.specularHighlight.copy(alpha = 0.45f),
+                        highContrastBorder = colors.inkTertiary.copy(alpha = 0.45f),
                         elevationGlowAlpha = 0.22f,
                     )
                 } else {
@@ -750,11 +664,7 @@ private fun GradientGemDot(gradient: StoryGradient, selected: Boolean, onClick: 
     Box(
         modifier = Modifier
             .size(38.dp)
-            .aetherTactilePress(
-                enabled = true,
-                spec = DetentTactileSpec,
-                causticColor = if (selected) colors.specularHighlight else startGem,
-            )
+            .squish()
             .clip(CircleShape)
             .selectable(
                 selected = selected,
@@ -779,9 +689,9 @@ private fun GradientGemDot(gradient: StoryGradient, selected: Boolean, onClick: 
                 val haloStroke = Stroke(width = 2.dp.toPx())
                 drawCircle(
                     brush = Brush.linearGradient(
-                        0.0f to lerp(colors.specularHighlight, Color.White, 0.36f),
-                        0.55f to colors.specularHighlight,
-                        1.0f to colors.causticGlow,
+                        0.0f to lerp(colors.inkTertiary, Color.White, 0.36f),
+                        0.55f to colors.inkTertiary,
+                        1.0f to colors.accent,
                         start = Offset.Zero,
                         end = Offset(size.width, size.height),
                     ),
@@ -839,15 +749,10 @@ private fun audienceLabel(audience: StoryAudience): String = stringResource(
 @Composable
 private fun AudienceSheet(state: StoryCreatorUiState, actions: StoryCreatorActions, modifier: Modifier) {
     val colors = AetherTheme.colors
-    AetherGlassSurface(
+    AetherTray(
         modifier = modifier
             .fillMaxWidth()
             .testTag(StoryCreatorTestTags.AUDIENCE_SHEET),
-        shape = CreatorSheetShape,
-        tint = colors.surfaceGlass,
-        spec = StorySheetGlassSpec,
-        shadowElevation = 18.dp,
-        border = colors.hairline,
     ) {
         Column(
             modifier = Modifier
@@ -877,7 +782,7 @@ private fun AudienceSheet(state: StoryCreatorUiState, actions: StoryCreatorActio
                 }
             }
             Spacer(Modifier.height(14.dp))
-            AetherCrystalButton(
+            AetherButton(
                 text = stringResource(R.string.studio_audience_done),
                 onClick = { actions.onChooseAudience(false) },
                 modifier = Modifier
@@ -900,14 +805,10 @@ private fun AudienceOptionCard(
     val colors = AetherTheme.colors
     val rowInteraction = remember { MutableInteractionSource() }
     val listType = StoryCreatorUiState.listOf(audience)
-    AetherCeramicCard(
+    AetherTray(
         modifier = Modifier
             .fillMaxWidth()
-            .aetherTactilePress(
-                enabled = true,
-                spec = DetentTactileSpec,
-                causticColor = if (selected) colors.causticGlow else colors.specularHighlight,
-            )
+            .squish()
             .selectable(
                 selected = selected,
                 interactionSource = rowInteraction,
@@ -916,8 +817,6 @@ private fun AudienceOptionCard(
                 onClick = onSelect,
             )
             .testTag(StoryCreatorTestTags.audience(audience)),
-        shape = RoundedCornerShape(18.dp),
-        elevated = selected,
     ) {
         Row(
             modifier = Modifier
@@ -946,15 +845,11 @@ private fun AudienceOptionCard(
                 }
             }
             if (listType != null && onEditList != null) {
-                TextButton(
+                AetherTextButton(
                     onClick = onEditList,
                     modifier = Modifier.testTag(StoryCreatorTestTags.editList(listType)),
                 ) {
-                    Text(
-                        text = stringResource(R.string.studio_list_edit),
-                        style = AetherTheme.typography.label,
-                        color = colors.accent,
-                    )
+                    Text(text = stringResource(R.string.studio_list_edit), style = AetherTheme.typography.label)
                 }
             }
         }
@@ -969,16 +864,11 @@ private fun ListEditor(editor: AudienceListEditorUi, actions: StoryCreatorAction
         AudienceListType.ONLY_SHARE_WITH -> R.string.studio_list_title_only
         else -> R.string.studio_list_title_close
     }
-    AetherGlassSurface(
+    AetherTray(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(max = 580.dp)
             .testTag(StoryCreatorTestTags.LIST_EDITOR),
-        shape = CreatorSheetShape,
-        tint = colors.surfaceGlass,
-        spec = StorySheetGlassSpec,
-        shadowElevation = 18.dp,
-        border = colors.hairline,
     ) {
         Column(
             modifier = Modifier
@@ -991,14 +881,12 @@ private fun ListEditor(editor: AudienceListEditorUi, actions: StoryCreatorAction
                 modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                AetherOrbButton(
+                AetherPebble(
                     onClick = actions.onCancelList,
                     contentDescription = stringResource(R.string.stories_close),
                     size = 38.dp,
-                    style = OrbStyle.SmokedGlass,
-                    haptic = HapticEvent.CeramicTap,
                 ) {
-                    Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(AetherIcon.Close.image, contentDescription = null, modifier = Modifier.size(18.dp))
                 }
                 Spacer(Modifier.width(12.dp))
                 Text(
@@ -1010,14 +898,14 @@ private fun ListEditor(editor: AudienceListEditorUi, actions: StoryCreatorAction
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.width(8.dp))
-                AetherCrystalButton(
+                AetherButton(
                     text = stringResource(R.string.studio_list_save),
                     onClick = actions.onSaveList,
                     modifier = Modifier.testTag(StoryCreatorTestTags.LIST_SAVE),
                 )
             }
             if (editor.contacts.isEmpty()) {
-                AetherCeramicCard(shape = RoundedCornerShape(18.dp)) {
+                AetherTray {
                     Text(
                         text = stringResource(R.string.studio_list_empty),
                         modifier = Modifier.fillMaxWidth().padding(18.dp),
@@ -1043,14 +931,10 @@ private fun ListEditor(editor: AudienceListEditorUi, actions: StoryCreatorAction
 private fun MemberCheckboxCard(contact: StudioContactUi, checked: Boolean, onToggle: () -> Unit) {
     val colors = AetherTheme.colors
     val toggleInteraction = remember { MutableInteractionSource() }
-    AetherCeramicCard(
+    AetherTray(
         modifier = Modifier
             .fillMaxWidth()
-            .aetherTactilePress(
-                enabled = true,
-                spec = DetentTactileSpec,
-                causticColor = if (checked) colors.causticGlow else colors.specularHighlight,
-            )
+            .squish()
             .toggleable(
                 value = checked,
                 interactionSource = toggleInteraction,
@@ -1059,8 +943,6 @@ private fun MemberCheckboxCard(contact: StudioContactUi, checked: Boolean, onTog
                 onValueChange = { onToggle() },
             )
             .testTag(StoryCreatorTestTags.member(contact.userId)),
-        shape = RoundedCornerShape(18.dp),
-        elevated = checked,
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),

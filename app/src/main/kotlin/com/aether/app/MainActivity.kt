@@ -63,8 +63,8 @@ import com.aether.core.database.prefs.AccessibilityPreferencesRepository
 import com.aether.core.database.prefs.NotificationPreferencesRepository
 import com.aether.core.database.prefs.SecurityPreferencesRepository
 import com.aether.core.database.prefs.StealthPreferencesRepository
-import com.aether.core.designsystem.controls.AetherCeramicCard
-import com.aether.core.designsystem.controls.AetherCrystalButton
+import com.aether.core.designsystem.controls.AetherButton
+import com.aether.core.designsystem.controls.AetherTray
 import com.aether.core.designsystem.icon.AetherIcons
 import com.aether.core.designsystem.input.IncognitoKeyboard
 import com.aether.core.designsystem.spatial.ProvideSpatialLight
@@ -77,9 +77,9 @@ import com.aether.core.webrtc.notification.LockScreenCallWindow
 import com.aether.feature.calls.navigation.callsGraph
 import com.aether.feature.settings.security.PinReminderHost
 import dagger.hilt.android.AndroidEntryPoint
-import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import javax.inject.Inject
 
 @AndroidEntryPoint
 class MainActivity :
@@ -299,11 +299,10 @@ private fun SecureStorageUnavailable(onRetry: () -> Unit) {
             .padding(24.dp),
         contentAlignment = Alignment.Center,
     ) {
-        AetherCeramicCard(
+        AetherTray(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 420.dp),
-            elevated = true,
         ) {
             Column(
                 modifier = Modifier
@@ -315,7 +314,7 @@ private fun SecureStorageUnavailable(onRetry: () -> Unit) {
                 Icon(
                     imageVector = AetherIcons.LockShield,
                     contentDescription = null,
-                    tint = colors.specularHighlight,
+                    tint = colors.inkTertiary,
                     modifier = Modifier.size(36.dp),
                 )
                 Text(
@@ -331,7 +330,7 @@ private fun SecureStorageUnavailable(onRetry: () -> Unit) {
                     color = colors.inkSecondary,
                     textAlign = TextAlign.Center,
                 )
-                AetherCrystalButton(
+                AetherButton(
                     text = stringResource(R.string.secure_storage_retry),
                     onClick = onRetry,
                     modifier = Modifier.fillMaxWidth(),

@@ -7,7 +7,6 @@ import androidx.annotation.OptIn
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,11 +34,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -47,7 +46,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.progressBarRangeInfo
@@ -62,8 +60,13 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import com.aether.core.common.log.SafeLogger
+import com.aether.core.designsystem.matter.MatterShape
+import com.aether.core.designsystem.matter.drawMatter
+import com.aether.core.designsystem.matter.rememberStudioLight
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.media.R
+import com.aether.core.media.ui.MediaChip
+import com.aether.core.media.ui.OverlayNote
 import com.aether.core.media.video.VideoInfo
 import com.aether.core.media.video.VideoPreset
 import com.aether.core.media.voice.formatVoiceDuration
@@ -131,17 +134,11 @@ fun VideoTrimmerScreen(
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             AndroidView(
                 factory = { TextureView(it).also(player::setVideoTextureView) },
-                modifier = Modifier.aspectRatio(video.displayWidth.toFloat() / video.displayHeight).clip(RoundedCornerShape(12.dp)),
+                modifier = Modifier.aspectRatio(video.displayWidth.toFloat() / video.displayHeight).clip(RoundedCornerShape(22.dp)),
             )
-            Text(
+            OverlayNote(
                 "${formatVoiceDuration(range.lengthMs)} · ${formatApproxBytes(estimate)}",
-                style = AetherTheme.typography.telemetry,
-                color = colors.ink,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(8.dp)
-                    .background(colors.surfaceGlass, RoundedCornerShape(10.dp))
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                Modifier.align(Alignment.TopEnd).padding(10.dp),
             )
         }
         Timeline(
@@ -161,12 +158,12 @@ fun VideoTrimmerScreen(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (video.hasAudio && output == TrimOutput.VIDEO) {
                 val sound = stringResource(if (mute) R.string.media_trim_mute else R.string.media_trim_unmute)
-                Pill(sound, mute, choice = true) { mute = !mute }
+                MediaChip(sound, mute, choice = true) { mute = !mute }
             }
-            TrimOutput.entries.forEach { o -> Pill(stringResource(o.label()), output == o, choice = true) { output = o } }
+            TrimOutput.entries.forEach { o -> MediaChip(stringResource(o.label()), output == o, choice = true) { output = o } }
             Box(Modifier.weight(1f))
-            Pill(stringResource(if (exporting) R.string.media_trim_exporting else R.string.media_trim_done), true) {
-                if (exporting) return@Pill
+            MediaChip(stringResource(if (exporting) R.string.media_trim_exporting else R.string.media_trim_done), selected = true) {
+                if (exporting) return@MediaChip
                 exporting = true
                 failed = false
                 player.pause()
@@ -189,18 +186,20 @@ fun VideoTrimmerScreen(
 private fun Timeline(strip: List<Bitmap?>, range: TrimRange, onStart: (Float) -> Unit, onEnd: (Float) -> Unit) {
     val startLabel = stringResource(R.string.media_trim_start_handle)
     val endLabel = stringResource(R.string.media_trim_end_handle)
-    val accent = AetherTheme.colors.accent
+    val frame = AetherTheme.matter.mine
+    val grip = AetherTheme.colors.onOutgoingBubble
+    val light = rememberStudioLight()
     val current by rememberUpdatedState(range)
     // The range is reset when the frame rate arrives, so the running gesture must call the latest callbacks.
     val currentOnStart by rememberUpdatedState(onStart)
     val currentOnEnd by rememberUpdatedState(onEnd)
-    BoxWithConstraints(Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(8.dp))) {
+    BoxWithConstraints(Modifier.fillMaxWidth().height(68.dp)) {
         val widthPx = constraints.maxWidth.toFloat()
-        Row(Modifier.fillMaxSize()) {
-            strip.forEach { frame ->
+        Row(Modifier.fillMaxSize().padding(vertical = 5.dp).clip(RoundedCornerShape(16.dp))) {
+            strip.forEach { still ->
                 Box(Modifier.weight(1f).fillMaxHeight().background(AetherTheme.colors.surfaceGlass)) {
-                    if (frame != null) {
-                        Image(frame.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    if (still != null) {
+                        Image(still.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                     }
                 }
             }
@@ -226,12 +225,16 @@ private fun Timeline(strip: List<Bitmap?>, range: TrimRange, onStart: (Float) ->
             val l = range.startFraction * size.width
             val r = range.endFraction * size.width
             val dim = Color.Black.copy(alpha = DIM_ALPHA)
-            drawRect(dim, Offset.Zero, Size(l, size.height))
-            drawRect(dim, Offset(r, 0f), Size(size.width - r, size.height))
+            val pad = 5.dp.toPx()
+            val band = size.height - pad * 2f
+            drawRect(dim, Offset(0f, pad), Size(l, band))
+            drawRect(dim, Offset(r, pad), Size(size.width - r, band))
             val handle = HANDLE_WIDTH.toPx()
-            drawRect(accent, Offset(l, 0f), Size(r - l, size.height), style = Stroke(handle / 2))
-            drawRect(accent, Offset(l, 0f), Size(handle, size.height))
-            drawRect(accent, Offset(r - handle, 0f), Size(handle, size.height))
+            listOf(l, r - handle).forEach { x ->
+                drawMatter(frame, MatterShape.Capsule, light, Offset(x, 0f), Size(handle, size.height))
+                val nick = Size(2.dp.toPx(), 16.dp.toPx())
+                drawRoundRect(grip.copy(alpha = GRIP_ALPHA), Offset(x + (handle - nick.width) / 2f, (size.height - nick.height) / 2f), nick, CornerRadius(nick.width))
+            }
         }
         Row(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f).fillMaxHeight().handle(startLabel, range.startFraction, range.startMs, onStart))
@@ -251,22 +254,6 @@ private fun Modifier.handle(label: String, fraction: Float, atMs: Long, onMove: 
     }
 }
 
-@Composable
-private fun Pill(label: String, selected: Boolean, choice: Boolean = false, onClick: () -> Unit) {
-    val colors = AetherTheme.colors
-    Text(
-        label,
-        style = AetherTheme.typography.label,
-        color = if (selected) colors.onAccent else colors.ink,
-        modifier = Modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(if (selected) colors.accent else colors.surfaceGlass)
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics { if (choice) this.selected = selected }
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-    )
-}
-
 private fun TrimOutput.label(): Int = when (this) {
     TrimOutput.VIDEO -> R.string.media_trim_video
     TrimOutput.GIF -> R.string.media_trim_gif
@@ -278,4 +265,5 @@ internal const val TIMELINE_TAG = "trim-timeline"
 private const val FILMSTRIP_FRAMES = 10
 private const val LOOP_POLL_MS = 40L
 private const val DIM_ALPHA = 0.55f
-private val HANDLE_WIDTH = 8.dp
+private const val GRIP_ALPHA = 0.5f
+private val HANDLE_WIDTH = 18.dp

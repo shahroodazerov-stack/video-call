@@ -39,9 +39,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import com.aether.core.designsystem.controls.AetherCeramicCard
-import com.aether.core.designsystem.controls.AetherCrystalSlider
-import com.aether.core.designsystem.controls.AetherSecondaryCeramicButton
+import com.aether.core.designsystem.controls.AetherQuietButton
+import com.aether.core.designsystem.controls.AetherSlider
+import com.aether.core.designsystem.controls.AetherTray
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.auth.R
 import com.aether.feature.auth.phone.PrimaryButton
@@ -79,7 +79,7 @@ internal fun AvatarStudio(studio: StudioState, busy: Boolean, actions: ProfileSe
                     .fillMaxWidth()
                     .aspectRatio(1f)
                     .clip(ViewportShape)
-                    .border(1.dp, colors.specularHighlight.copy(alpha = 0.36f), ViewportShape)
+                    .border(1.dp, colors.inkTertiary.copy(alpha = 0.36f), ViewportShape)
                     .pointerInput(Unit) {
                         detectTransformGestures { _, pan, zoom, _ ->
                             onGesture(pan.x / size.width, pan.y / size.height, zoom)
@@ -88,16 +88,16 @@ internal fun AvatarStudio(studio: StudioState, busy: Boolean, actions: ProfileSe
                     .semantics { contentDescription = viewportLabel }
                     .testTag(ProfileSetupTestTags.STUDIO_VIEWPORT),
             ) {
-                CropViewport(studio, colors.canvas.copy(alpha = SCRIM_ALPHA), colors.specularHighlight)
+                CropViewport(studio, colors.canvas.copy(alpha = SCRIM_ALPHA), colors.inkTertiary)
             }
-            AetherCeramicCard(shape = ControlsCardShape, modifier = Modifier.fillMaxWidth()) {
+            AetherTray(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     val zoomLabel = stringResource(R.string.studio_zoom)
-                    AetherCrystalSlider(
+                    AetherSlider(
                         value = studio.crop.zoom,
                         onValueChange = actions.onZoomChanged,
                         valueRange = 1f..AvatarCrop.MAX_ZOOM,
@@ -128,7 +128,7 @@ internal fun AvatarStudio(studio: StudioState, busy: Boolean, actions: ProfileSe
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                AetherSecondaryCeramicButton(
+                AetherQuietButton(
                     text = stringResource(R.string.studio_cancel),
                     onClick = actions.onStudioCancelled,
                     enabled = !busy,

@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -41,8 +40,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.aether.core.designsystem.controls.AetherCeramicCard
-import com.aether.core.designsystem.controls.AetherSecondaryCeramicButton
+import com.aether.core.designsystem.controls.AetherQuietButton
+import com.aether.core.designsystem.controls.AetherTray
+import com.aether.core.designsystem.controls.BubbleLoader
 import com.aether.core.designsystem.permission.OpenAppSettingsButton
 import com.aether.core.designsystem.permission.rememberPermissionGranted
 import com.aether.core.designsystem.theme.AetherTheme
@@ -129,7 +129,7 @@ private fun ColumnScope.LinkStepContent(
         LinkStep.Scanning -> {
             Title(stringResource(R.string.link_scan_title))
             Body(stringResource(R.string.link_scan_body))
-            AetherCeramicCard(shape = ScannerFrameShape, modifier = Modifier.fillMaxWidth()) {
+            AetherTray(modifier = Modifier.fillMaxWidth()) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -142,7 +142,7 @@ private fun ColumnScope.LinkStepContent(
             }
         }
         LinkStep.Working -> Box(Modifier.fillMaxWidth().padding(48.dp), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator(color = colors.causticGlow)
+            BubbleLoader()
         }
         is LinkStep.Approved -> {
             Title(stringResource(R.string.link_approved_title))
@@ -158,10 +158,7 @@ private fun ColumnScope.LinkStepContent(
         is LinkStep.ShowQr -> {
             Title(stringResource(R.string.link_join_title))
             Body(stringResource(R.string.link_join_body))
-            AetherCeramicCard(
-                shape = QrCardShape,
-                modifier = Modifier.align(Alignment.CenterHorizontally),
-            ) {
+            AetherTray(modifier = Modifier.align(Alignment.CenterHorizontally)) {
                 Box(Modifier.padding(16.dp)) {
                     QrCodeImage(
                         text = step.qr,
@@ -186,7 +183,7 @@ private fun ColumnScope.LinkStepContent(
                 tag = LinkDeviceTestTags.MATCH,
                 onClick = actions.onConfirm,
             )
-            AetherSecondaryCeramicButton(
+            AetherQuietButton(
                 text = stringResource(R.string.link_confirm_mismatch),
                 onClick = actions.onMismatch,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag(LinkDeviceTestTags.MISMATCH),
@@ -233,7 +230,7 @@ private fun ColumnScope.LinkStepContent(
 private fun Code(code: String) {
     val spaced = code.chunked(CODE_GROUP).joinToString(" ")
     val description = stringResource(R.string.link_code_description, code.toList().joinToString(" "))
-    AetherCeramicCard(shape = CodeCardShape, modifier = Modifier.fillMaxWidth()) {
+    AetherTray(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(vertical = 22.dp, horizontal = 16.dp),
             horizontalArrangement = Arrangement.Center,

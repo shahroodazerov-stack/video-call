@@ -7,14 +7,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,6 +31,10 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import com.aether.core.designsystem.controls.AetherDialog
+import com.aether.core.designsystem.controls.BubbleLoader
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.settings.R
 import com.aether.feature.settings.ui.SettingsNavigationRow
@@ -54,7 +53,7 @@ internal fun DeleteAccountSection(onDelete: () -> Unit) {
         SettingsNavigationRow(
             title = stringResource(R.string.settings_delete_account_section),
             summary = stringResource(R.string.settings_delete_account_row_summary),
-            icon = Icons.Filled.Delete,
+            icon = AetherIcon.Delete.image,
             iconTint = AetherTheme.colors.error,
             onClick = onDelete,
             modifier = Modifier.testTag(DeleteAccountTestTags.ENTRY),
@@ -85,10 +84,8 @@ fun DeleteAccountDialogs(state: DeleteAccountUiState, actions: DeleteAccountActi
 
 @Composable
 private fun ExplainDialog(actions: DeleteAccountActions) {
-    AlertDialog(
+    AetherDialog(
         onDismissRequest = actions.onCancel,
-        shape = RoundedCornerShape(28.dp),
-        containerColor = AetherTheme.colors.surfaceElevated,
         title = { DialogTitle(stringResource(R.string.settings_delete_account_explain_title)) },
         text = {
             Text(
@@ -211,7 +208,7 @@ private fun Progress() {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        CircularProgressIndicator(Modifier.size(20.dp), color = AetherTheme.colors.accent, strokeWidth = 2.dp)
+        BubbleLoader()
         Text(
             stringResource(R.string.settings_delete_account_deleting),
             style = AetherTheme.typography.bodySmall,

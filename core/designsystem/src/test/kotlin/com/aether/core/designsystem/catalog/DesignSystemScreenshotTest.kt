@@ -32,11 +32,11 @@ import org.robolectric.annotation.GraphicsMode
 
 /** Rendering variants every component is captured in (Pure Persian RTL with Vazirmatn). */
 enum class SnapshotVariant(val palette: AetherPalette, val locale: Locale = Locale.forLanguageTag("fa-IR"), val fontScale: Float = 1f) {
-    Light(AetherPalette.PorcelainStudio),
-    Dark(AetherPalette.ObsidianVelvet),
-    Amoled(AetherPalette.AmoledPitch),
-    RtlPersian(AetherPalette.PorcelainStudio),
-    FontScale200(AetherPalette.ObsidianVelvet, fontScale = 2f),
+    Light(AetherPalette.Day),
+    Dark(AetherPalette.Night),
+    Amoled(AetherPalette.Black),
+    RtlPersian(AetherPalette.Day),
+    FontScale200(AetherPalette.Night, fontScale = 2f),
 }
 
 /**
@@ -45,7 +45,7 @@ enum class SnapshotVariant(val palette: AetherPalette, val locale: Locale = Loca
  */
 @RunWith(ParameterizedRobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(qualifiers = "w400dp-h1400dp-hdpi")
+@Config(sdk = [35], qualifiers = "w400dp-h1400dp-xhdpi")
 class DesignSystemScreenshotTest(private val component: CatalogComponent, private val variant: SnapshotVariant) {
 
     @get:Rule
@@ -68,7 +68,7 @@ class DesignSystemScreenshotTest(private val component: CatalogComponent, privat
             }
         }
         rule.mainClock.advanceTimeBy(SETTLE_MILLIS)
-        // Mesh snapshots and ThumbHash bitmaps decode off the main thread (outside Compose's idling); give them
+        // ThumbHash bitmaps decode off the main thread (outside Compose's idling); give them
         // real time to land, then pump frames so every golden captures the final bitmap rather than a race.
         repeat(BACKGROUND_SETTLE_ROUNDS) {
             Thread.sleep(BACKGROUND_SETTLE_SLEEP_MILLIS)

@@ -48,7 +48,7 @@ fun ConversationUnderTest(
     commands: RecordingCommands,
     navigated: MutableList<AetherDestination> = mutableListOf(),
     now: Instant = Instant.parse("2026-05-01T10:00:00Z"),
-    palette: AetherPalette = AetherPalette.ObsidianVelvet,
+    palette: AetherPalette = AetherPalette.Night,
 ) {
     AetherTheme(palette = palette) {
         // Low-power wallpaper keeps the mesh static so Compose can reach idle between test steps.

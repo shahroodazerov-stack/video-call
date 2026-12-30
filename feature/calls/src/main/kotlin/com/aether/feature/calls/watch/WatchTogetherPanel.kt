@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,11 +35,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
-import com.aether.core.designsystem.controls.AetherCrystalSlider
-import com.aether.core.designsystem.controls.AetherOrbButton
-import com.aether.core.designsystem.controls.OrbStyle
-import com.aether.core.designsystem.glass.AetherGlassSurface
+import com.aether.core.designsystem.controls.AetherPebble
+import com.aether.core.designsystem.controls.AetherSlider
+import com.aether.core.designsystem.controls.AetherTray
+import com.aether.core.designsystem.controls.PebbleStyle
 import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.webrtc.watch.WatchPlayer
 import com.aether.core.webrtc.watch.WatchTogetherSession
@@ -76,13 +75,7 @@ fun WatchTogetherPanel(
 ) {
     val uri = model.uri
     val mediaId = model.mediaId
-    AetherGlassSurface(
-        modifier = modifier.fillMaxWidth().testTag(WatchTestTags.PANEL),
-        shape = RoundedCornerShape(26.dp),
-        tint = CallColors.SmokedGlassTint,
-        border = CallColors.ChampagneGoldHairline,
-        shadowElevation = 16.dp,
-    ) {
+    AetherTray(modifier = modifier.fillMaxWidth().testTag(WatchTestTags.PANEL)) {
         if (uri != null && mediaId != null) {
             WatchPlayerContent(Uri.parse(uri), mediaId, onClose, sessionFactory)
         } else {
@@ -114,13 +107,8 @@ private fun WatchHeader(onClose: () -> Unit) {
             color = CallColors.OnMedia,
             modifier = Modifier.weight(1f),
         )
-        AetherOrbButton(
-            onClick = onClose,
-            contentDescription = stringResource(R.string.watch_close),
-            size = 38.dp,
-            style = OrbStyle.SmokedGlass,
-        ) {
-            Icon(Icons.Rounded.Close, contentDescription = null, tint = CallColors.ChampagneGold, modifier = Modifier.size(18.dp))
+        AetherPebble(onClick = onClose, contentDescription = stringResource(R.string.watch_close), size = 38.dp) {
+            Icon(AetherIcon.Close.image, contentDescription = null, modifier = Modifier.size(18.dp))
         }
     }
 }
@@ -171,12 +159,12 @@ private fun WatchPlayerContent(
                 label = stringResource(if (playing) R.string.watch_pause else R.string.watch_play),
                 showLabel = false,
                 size = 44.dp,
-                style = OrbStyle.TurquoiseCrystal,
+                style = PebbleStyle.Mine,
                 onClick = { if (playing) session.pause() else session.play() },
                 modifier = Modifier.testTag(WatchTestTags.PLAY),
             )
             val seekLabel = stringResource(R.string.watch_seek)
-            AetherCrystalSlider(
+            AetherSlider(
                 value = position,
                 onValueChange = { position = it },
                 onValueChangeFinished = { session.seek((position * player.duration.coerceAtLeast(0L)).toLong()) },

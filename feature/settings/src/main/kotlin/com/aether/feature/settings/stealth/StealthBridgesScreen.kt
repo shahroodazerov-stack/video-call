@@ -8,13 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -30,6 +24,9 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aether.core.database.prefs.EcoMode
+import com.aether.core.designsystem.controls.AetherIconButton
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.network.stealth.BridgeMode
 import com.aether.feature.settings.R
@@ -139,12 +136,12 @@ private fun StealthModesSection(
     SettingsSection(
         title = stringResource(R.string.settings_stealth_section_modes),
         footer = stringResource(R.string.settings_stealth_footer),
-        icon = Icons.Filled.Lock,
+        icon = AetherIcon.Lock.image,
     ) {
         SettingsSwitchRow(
             title = stringResource(R.string.settings_stealth_blackout_mode),
             summary = stringResource(R.string.settings_stealth_blackout_summary),
-            icon = Icons.Filled.Warning,
+            icon = AetherIcon.Warning.image,
             checked = state.iranBlackoutMode,
             onCheckedChange = onToggleIranBlackout,
             modifier = Modifier.testTag("stealth-blackout-toggle"),
@@ -153,7 +150,7 @@ private fun StealthModesSection(
         SettingsSwitchRow(
             title = stringResource(R.string.settings_stealth_enable),
             summary = stringResource(R.string.settings_stealth_enable_summary),
-            icon = Icons.Filled.Lock,
+            icon = AetherIcon.Lock.image,
             checked = state.stealthEnabled,
             onCheckedChange = onToggleStealth,
             modifier = Modifier.testTag("stealth-enable-toggle"),
@@ -170,7 +167,7 @@ private fun StealthModesSection(
         SettingsSwitchRow(
             title = stringResource(R.string.settings_stealth_keepalive),
             summary = stringResource(R.string.settings_stealth_keepalive_summary),
-            icon = Icons.Filled.Notifications,
+            icon = AetherIcon.Bell.image,
             checked = state.foregroundKeepalive,
             onCheckedChange = onToggleKeepalive,
             modifier = Modifier.testTag("stealth-keepalive-toggle"),
@@ -355,9 +352,9 @@ private fun BridgePoolRow(bridge: BridgeItemUi, onRemove: () -> Unit) {
     val gemColor = when {
         bridge.inCooldown -> colors.alert
         bridge.isActive -> colors.online
-        else -> lerp(colors.online, colors.specularHighlight, 0.25f)
+        else -> lerp(colors.online, colors.inkTertiary, 0.25f)
     }
-    val latencyColor = if (colors.isDark) colors.specularHighlight else colors.inkSecondary
+    val latencyColor = if (colors.isDark) colors.inkTertiary else colors.inkSecondary
 
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
@@ -384,11 +381,13 @@ private fun BridgePoolRow(bridge: BridgeItemUi, onRemove: () -> Unit) {
                 color = latencyColor,
             )
         }
-        IconButton(onClick = onRemove, modifier = Modifier.settingsTouchTarget().testTag("stealth-remove-${bridge.id}")) {
+        AetherIconButton(
+            onClick = onRemove,
+            modifier = Modifier.settingsTouchTarget().testTag("stealth-remove-${bridge.id}"),
+        ) {
             Icon(
-                imageVector = Icons.Filled.Delete,
+                imageVector = AetherIcon.Delete.image,
                 contentDescription = stringResource(R.string.settings_stealth_remove_bridge),
-                tint = colors.inkSecondary,
             )
         }
     }

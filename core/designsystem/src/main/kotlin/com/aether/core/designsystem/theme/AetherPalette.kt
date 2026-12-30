@@ -1,19 +1,35 @@
 package com.aether.core.designsystem.theme
 
-/** The five first-class handcrafted Aether ceramic and gemstone palettes. */
-enum class AetherPalette(val isDark: Boolean) {
-    /** Default dark: smoked volcanic basalt ceramic with Nishapur turquoise crystal and brushed champagne gold. */
-    ObsidianVelvet(isDark = true),
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
-    /** Battery-saver dark: true-black OLED canvas with obsidian ceramic slabs and platinum-gold specular rims. */
-    AmoledPitch(isDark = true),
+/**
+ * The five rooms the app can be lit in. Each names a canvas, the material of your own messages and the thickness of
+ * the soap film, which decides the colours every bubble shows. Serial names are the ones already stored on phones.
+ */
+@Serializable
+enum class AetherPalette(
+    val isDark: Boolean,
+    /** What per-chat overrides store; never change one. */
+    val key: String,
+) {
+    /** Default dark: a black studio, smoked glass and mother-of-pearl. */
+    @SerialName("ObsidianVelvet")
+    Night(isDark = true, key = "ObsidianVelvet"),
 
-    /** Default light: warm alabaster canvas, sculpted white porcelain slabs, and soft frosted turquoise crystal. */
-    PorcelainStudio(isDark = false),
+    /** Night on a pixel-off canvas for OLED screens. */
+    @SerialName("AmoledPitch")
+    Black(isDark = true, key = "AmoledPitch"),
 
-    /** Deep Persian pine canvas with carved jade ceramic, antique brass highlights, and emerald-turquoise crystal. */
-    BotanicalDusk(isDark = true),
+    /** Default light: a white studio, pearl and black lacquer. */
+    @SerialName("PorcelainStudio")
+    Day(isDark = false, key = "PorcelainStudio"),
 
-    /** Warm limestone canvas with carved sandstone slabs, burnished copper-gold rims, and terracotta crystal. */
-    SolarWarmth(isDark = false),
+    /** Dark olive with pistachio-green messages. */
+    @SerialName("BotanicalDusk")
+    Pistachio(isDark = true, key = "BotanicalDusk"),
+
+    /** Cream pith with messages like pomegranate seeds: red gel that light passes through. */
+    @SerialName("SolarWarmth")
+    Pomegranate(isDark = false, key = "SolarWarmth"),
 }

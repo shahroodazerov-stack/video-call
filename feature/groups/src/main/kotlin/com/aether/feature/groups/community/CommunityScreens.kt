@@ -15,14 +15,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Logout
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Campaign
-import androidx.compose.material.icons.rounded.PersonAdd
-import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,10 +36,13 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.aether.core.designsystem.controls.AetherCrystalButton
+import com.aether.core.designsystem.controls.AetherButton
+import com.aether.core.designsystem.controls.AetherSnackbarHost
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
+import com.aether.core.designsystem.matter.squish
 import com.aether.core.designsystem.placeholder.ChatListItemSkeleton
 import com.aether.core.designsystem.scaffold.AetherScaffold
-import com.aether.core.designsystem.tactile.aetherTactilePress
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.sync.groups.NewCommunity
 import com.aether.feature.groups.R
@@ -95,7 +91,7 @@ fun CommunityScreen(
     AetherScaffold(
         topBar = { GroupsTopBar(title = state.name, subtitle = state.description, onBack = onBack) },
         overlay = {
-            SnackbarHost(snackbar)
+            AetherSnackbarHost(snackbar)
             AddMembersSheet(inviting, state.candidates, onDismiss = { inviting = false }) {
                 inviting = false
                 actions.onAddMembers(it)
@@ -114,7 +110,7 @@ fun CommunityScreen(
                         GroupsRow(
                             feed.name,
                             subtitle = stringResource(R.string.groups_community_announcements_hint),
-                            icon = Icons.Rounded.Campaign,
+                            icon = AetherIcon.Megaphone.image,
                             tint = AetherTheme.colors.alert,
                             onClick = { onOpenChat(feed.groupId) },
                             modifier = Modifier.testTag(CommunityTags.topic(feed.groupId)),
@@ -128,7 +124,7 @@ fun CommunityScreen(
                     GroupsRow(
                         topic.name,
                         subtitle = pluralStringResource(R.plurals.groups_member_count, topic.memberCount, topic.memberCount),
-                        icon = Icons.Rounded.Tag,
+                        icon = AetherIcon.Hash.image,
                         onClick = { onOpenChat(topic.groupId) },
                         modifier = Modifier.testTag(CommunityTags.topic(topic.groupId)),
                     )
@@ -139,7 +135,7 @@ fun CommunityScreen(
                     GroupsCard(Modifier.padding(top = 12.dp)) {
                         GroupsRow(
                             stringResource(R.string.groups_community_add_topic),
-                            icon = Icons.Rounded.Add,
+                            icon = AetherIcon.Add.image,
                             onClick = { adding = !adding },
                             modifier = Modifier.testTag(CommunityTags.ADD_TOPIC),
                         )
@@ -151,7 +147,7 @@ fun CommunityScreen(
                         }
                         GroupsRow(
                             stringResource(R.string.groups_create_add_members),
-                            icon = Icons.Rounded.PersonAdd,
+                            icon = AetherIcon.PersonAdd.image,
                             onClick = { inviting = true },
                             modifier = Modifier.testTag(CommunityTags.ADD_MEMBERS),
                         )
@@ -162,7 +158,7 @@ fun CommunityScreen(
                 GroupsCard(Modifier.padding(top = 12.dp, bottom = 16.dp)) {
                     GroupsRow(
                         stringResource(R.string.groups_community_leave),
-                        icon = Icons.AutoMirrored.Rounded.Logout,
+                        icon = AetherIcon.Exit.image,
                         destructive = true,
                         onClick = { leaving = true },
                         modifier = Modifier.testTag(CommunityTags.LEAVE),
@@ -178,7 +174,7 @@ private fun AddTopicForm(onAdd: (String) -> Unit) {
     var name by rememberSaveable { mutableStateOf("") }
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         GroupsTextField(name, { name = it }, stringResource(R.string.groups_community_topic_name), fieldTag = CommunityTags.TOPIC_FIELD)
-        AetherCrystalButton(
+        AetherButton(
             text = stringResource(R.string.groups_community_create),
             onClick = { onAdd(name) },
             enabled = name.isNotBlank(),
@@ -213,7 +209,7 @@ fun CreateCommunityScreen(
 ) {
     AetherScaffold(
         topBar = { GroupsTopBar(title = stringResource(R.string.groups_community_new), onBack = onBack) },
-        overlay = { SnackbarHost(snackbar) },
+        overlay = { AetherSnackbarHost(snackbar) },
     ) { padding ->
         LazyColumn(Modifier.fillMaxSize().testTag(CommunityTags.CREATE_LIST), contentPadding = padding) {
             item(key = "fields") {
@@ -281,13 +277,13 @@ fun CreateCommunityScreen(
 private fun TopicChip(label: String, selected: Boolean, onToggle: () -> Unit) {
     val colors = AetherTheme.colors
     val shape = RoundedCornerShape(20.dp)
-    val borderColor = if (selected) colors.specularHighlight.copy(alpha = 0.55f) else colors.hairline
+    val borderColor = if (selected) colors.inkTertiary.copy(alpha = 0.55f) else colors.hairline
     Box(
         Modifier
             .heightIn(min = 40.dp)
-            .aetherTactilePress(causticColor = if (selected) colors.causticGlow else colors.specularHighlight)
+            .squish()
             .clip(shape)
-            .background(if (selected) colors.outgoingBubbleEnd else colors.surfaceElevated)
+            .background(if (selected) colors.outgoingBubble else colors.surfaceElevated)
             .border(0.75.dp, borderColor, shape)
             .toggleable(value = selected, role = Role.Checkbox, onValueChange = { onToggle() })
             .padding(horizontal = 16.dp, vertical = 10.dp)

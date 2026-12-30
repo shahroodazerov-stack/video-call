@@ -270,7 +270,6 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.hilt.navigation.compose)
-    implementation(libs.androidx.compose.material.iconsCore)
     implementation(libs.androidx.glance.appwidget)
     implementation(libs.androidx.startup)
     implementation(libs.androidx.work.runtime)

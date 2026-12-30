@@ -74,7 +74,7 @@ class OnboardingScreenTest {
 
     @Test
     fun everyPageUsesADistinctMeshPaletteDerivedFromTheTheme() {
-        val colors = AetherColorSchemes.obsidianVelvet
+        val colors = AetherColorSchemes.night
         val meshes = OnboardingPage.entries.map { OnboardingMesh.colorsFor(it, colors) }
         meshes.forEach { assertEquals(4, it.size) }
         assertEquals(meshes.size, meshes.toSet().size)

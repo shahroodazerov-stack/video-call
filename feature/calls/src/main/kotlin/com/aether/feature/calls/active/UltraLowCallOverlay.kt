@@ -13,14 +13,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Face
-import androidx.compose.material.icons.rounded.Landscape
-import androidx.compose.material.icons.rounded.PhotoCamera
-import androidx.compose.material.icons.rounded.RecordVoiceOver
-import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,7 +26,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -45,10 +36,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import com.aether.core.designsystem.controls.AetherOrbButton
-import com.aether.core.designsystem.controls.OrbStyle
-import com.aether.core.designsystem.glass.AetherGlassSurface
+import com.aether.core.designsystem.controls.AetherPebble
+import com.aether.core.designsystem.controls.AetherTray
+import com.aether.core.designsystem.controls.PebbleStyle
 import com.aether.core.designsystem.haptics.HapticEvent
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
+import com.aether.core.designsystem.matter.MatterShape
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.webrtc.ultralow.CallGear
 import com.aether.core.webrtc.ultralow.FaceMeshGlRenderer
@@ -161,10 +155,8 @@ fun UltraLowCallOverlay(
         }
 
         if (model.active && model.modePill.isNotBlank()) {
-            AetherGlassSurface(
-                shape = CircleShape,
-                tint = Color(0x660E1218),
-                border = CallColors.ChampagneGold.copy(alpha = 0.28f),
+            AetherTray(
+                shape = MatterShape.Capsule,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .padding(top = topInset + 8.dp, start = 16.dp, end = 16.dp)
@@ -232,7 +224,7 @@ private fun SurroundingsTapLayer(
                     val ny = (offset.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
                     tapPoint = offset
                     tapCounter++
-                    haptics.onCeramicTap()
+                    haptics.perform(HapticEvent.Tap)
                     onTapToSharpen(nx, ny)
                 }
             },
@@ -263,13 +255,7 @@ private fun SurroundingsTapLayer(
 
 @Composable
 private fun UltraLowCaptionRibbon(model: UltraLowCallUiModel, modifier: Modifier = Modifier) {
-    AetherGlassSurface(
-        shape = RoundedCornerShape(20.dp),
-        tint = Color(0xA60C1016),
-        border = CallColors.ChampagneGold.copy(alpha = 0.30f),
-        shadowElevation = 10.dp,
-        modifier = modifier.testTag(UltraLowCallTestTags.CAPTIONS_CARD),
-    ) {
+    AetherTray(modifier = modifier.testTag(UltraLowCallTestTags.CAPTIONS_CARD)) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -319,9 +305,9 @@ private fun UltraLowEdgeOrbs(
         stringResource(R.string.call_ultralow_switch_face_mesh)
     }
     val visualIcon = if (model.visualMode == VisualCallMode.FACE_MESH) {
-        Icons.Rounded.Landscape
+        AetherIcon.Photo.image
     } else {
-        Icons.Rounded.Face
+        AetherIcon.Smile.image
     }
     Column(
         modifier = modifier,
@@ -336,21 +322,21 @@ private fun UltraLowEdgeOrbs(
             onClick = { actions.onSelectVisualMode(nextVisual) },
         )
         StealthEdgeOrb(
-            icon = Icons.Rounded.PhotoCamera,
+            icon = AetherIcon.Camera.image,
             description = stringResource(R.string.call_ultralow_send_snapshot),
             active = model.hasRealitySnapshot,
             tag = UltraLowCallTestTags.SNAPSHOT_BTN,
             onClick = actions.onSendRealitySnapshot,
         )
         StealthEdgeOrb(
-            icon = Icons.Rounded.RecordVoiceOver,
+            icon = AetherIcon.Wave.image,
             description = stringResource(R.string.call_ultralow_tts_chip),
             active = model.synthesizedTtsEnabled,
             tag = UltraLowCallTestTags.TTS_TOGGLE,
             onClick = { actions.onToggleSynthesizedTts(!model.synthesizedTtsEnabled) },
         )
         StealthEdgeOrb(
-            icon = Icons.Rounded.Shield,
+            icon = AetherIcon.Shield.image,
             description = stringResource(R.string.call_ultralow_cover_chip),
             active = model.constantCadenceCover,
             tag = UltraLowCallTestTags.COVER_TOGGLE,
@@ -367,21 +353,16 @@ private fun StealthEdgeOrb(
     tag: String,
     onClick: () -> Unit,
 ) {
-    AetherOrbButton(
+    AetherPebble(
         onClick = onClick,
         contentDescription = description,
         size = STEALTH_ORB_SIZE,
-        style = if (active) OrbStyle.TurquoiseCrystal else OrbStyle.SmokedGlass,
+        style = if (active) PebbleStyle.Mine else PebbleStyle.Quiet,
         active = active,
-        haptic = if (active) HapticEvent.MechanicalDetent else HapticEvent.CeramicTap,
+        haptic = if (active) HapticEvent.Detent else HapticEvent.Tap,
         modifier = Modifier.testTag(tag),
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = if (active) Color.White else CallColors.ChampagneGold,
-            modifier = Modifier.size(19.dp),
-        )
+        Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(19.dp))
     }
 }
 

@@ -1,15 +1,12 @@
 package com.aether.core.media.circle
 
 import androidx.camera.view.PreviewView
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
@@ -24,13 +21,10 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.LayoutDirection
@@ -38,11 +32,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.aether.core.designsystem.controls.AetherRing
+import com.aether.core.designsystem.controls.PebbleStyle
 import com.aether.core.designsystem.icon.AetherIcon
-import com.aether.core.designsystem.icon.AetherIcons
+import com.aether.core.designsystem.icon.image
+import com.aether.core.designsystem.matter.soapBubble
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.media.R
 import com.aether.core.media.pipeline.PreparedVideo
+import com.aether.core.media.ui.OverlayPebble
 import com.aether.core.media.voice.VoiceRecordingEvent
 import com.aether.core.media.voice.VoiceRecordingPhase
 import com.aether.core.media.voice.formatVoiceDuration
@@ -79,20 +77,14 @@ fun VideoCircleRecorderOverlay(controller: VideoCircleController, onSend: (Prepa
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Box(Modifier.size(CircleSize), contentAlignment = Alignment.Center) {
             AndroidView({ previewView }, Modifier.size(CircleSize - RingInset).clip(CircleShape))
-            val ringColor = colors.error
-            val trackColor = colors.inkSecondary.copy(alpha = TRACK_ALPHA)
-            Canvas(Modifier.fillMaxSize()) {
-                val stroke = Stroke(width = RingWidth.toPx(), cap = StrokeCap.Round)
-                drawArc(trackColor, 0f, FULL_TURN, false, style = stroke)
-                drawArc(ringColor, START_ANGLE, CircleRing.sweepDegrees(state.recordProgress), false, style = stroke)
-            }
+            AetherRing(state.recordProgress, Modifier.fillMaxSize(), color = colors.error, width = RingWidth)
             if (state.error) {
                 Text(stringResource(R.string.media_circle_camera_error), style = AetherTheme.typography.label, color = colors.ink)
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
             if (state.capture.canFlip) {
-                RoundAction(AetherIcon.FlipCamera, stringResource(R.string.media_circle_flip), controller::flip)
+                OverlayPebble(AetherIcon.FlipCamera, stringResource(R.string.media_circle_flip), size = 56.dp, onClick = controller::flip)
             }
             Text(
                 if (state.isEncoding) stringResource(R.string.media_circle_encoding) else formatVoiceDuration(state.capture.elapsedMs),
@@ -101,7 +93,7 @@ fun VideoCircleRecorderOverlay(controller: VideoCircleController, onSend: (Prepa
             )
             RecordButton(controller, state.phase)
             if (state.phase == VoiceRecordingPhase.Locked || state.phase == VoiceRecordingPhase.Paused) {
-                RoundAction(AetherIcon.Delete, stringResource(R.string.media_circle_cancel)) {
+                OverlayPebble(AetherIcon.Delete, stringResource(R.string.media_circle_cancel), size = 56.dp) {
                     controller.dispatch(VoiceRecordingEvent.Cancel)
                 }
             }
@@ -113,50 +105,24 @@ fun VideoCircleRecorderOverlay(controller: VideoCircleController, onSend: (Prepa
 private fun RecordButton(controller: VideoCircleController, phase: VoiceRecordingPhase) {
     val handsFree = phase == VoiceRecordingPhase.Locked || phase == VoiceRecordingPhase.Paused
     val label = stringResource(if (handsFree) R.string.media_circle_send else R.string.media_circle_hold)
+    if (handsFree) {
+        OverlayPebble(AetherIcon.Send, label, size = 76.dp, style = PebbleStyle.Mine) { controller.dispatch(VoiceRecordingEvent.Send) }
+        return
+    }
+    val size by animateDpAsState(if (phase is VoiceRecordingPhase.Holding) 92.dp else 76.dp, AetherTheme.motion.orbBloom(), label = "record")
     Box(
         Modifier
-            .size(if (phase is VoiceRecordingPhase.Holding) 72.dp else 56.dp)
-            .background(AetherTheme.colors.accent, CircleShape)
+            .size(size)
+            .soapBubble(flowing = true, hero = false, seed = 4.2f)
             .semantics { contentDescription = label }
-            .then(
-                if (handsFree) {
-                    Modifier.clickable(role = Role.Button) { controller.dispatch(VoiceRecordingEvent.Send) }
-                } else {
-                    Modifier.recordOnActivate(controller::dispatch).holdToRecord(controller, controller::dispatch) {
-                        controller.state.value.phase is VoiceRecordingPhase.Holding
-                    }
-                },
-            ),
+            .recordOnActivate(controller::dispatch)
+            .holdToRecord(controller, controller::dispatch) { controller.state.value.phase is VoiceRecordingPhase.Holding },
         contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            AetherIcons.vector(if (handsFree) AetherIcon.Forward else AetherIcon.VideoOn),
-            contentDescription = null,
-            tint = AetherTheme.colors.onAccent,
-        )
-    }
-}
-
-@Composable
-private fun RoundAction(icon: AetherIcon, label: String, onClick: () -> Unit) {
-    Box(
-        Modifier
-            .size(44.dp)
-            .background(AetherTheme.colors.surfaceGlass, CircleShape)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(8.dp)
-            .semantics { contentDescription = label },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(AetherIcons.vector(icon), contentDescription = null, tint = AetherTheme.colors.ink)
-    }
+    ) { Icon(AetherIcon.VideoOn.image, contentDescription = null, tint = AetherTheme.colors.ink, modifier = Modifier.size(30.dp)) }
 }
 
 private val CircleSize = 280.dp
-private val RingInset = 16.dp
-private val RingWidth = 4.dp
+private val RingInset = 26.dp
+private val RingWidth = 6.dp
 private val LockDistance = 96.dp
 private val CancelDistance = 120.dp
-private const val FULL_TURN = 360f
-private const val START_ANGLE = -90f
-private const val TRACK_ALPHA = 0.3f

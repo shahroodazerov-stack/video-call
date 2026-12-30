@@ -21,9 +21,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,11 +47,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.aether.core.designsystem.haptics.HapticEvent
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
+import com.aether.core.designsystem.matter.squish
 import com.aether.core.designsystem.spatial.KintsugiOrb
-import com.aether.core.designsystem.tactile.TactilePressSpec
-import com.aether.core.designsystem.tactile.TactileSound
-import com.aether.core.designsystem.tactile.aetherTactilePress
 import com.aether.core.designsystem.theme.AetherPalette
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.designsystem.theme.prefs.ThemeMode
@@ -199,7 +195,7 @@ private fun PaletteSection(preferences: ThemePreferences, actions: ThemeStudioAc
     SettingsSection(
         title = stringResource(R.string.settings_theme_palettes),
         footer = stringResource(R.string.settings_theme_palettes_footer),
-        icon = Icons.Filled.Star,
+        icon = AetherIcon.Star.image,
     ) {
         LazyRow(
             Modifier.fillMaxWidth().selectableGroup(),
@@ -243,7 +239,7 @@ private fun AccentHueSection(
     val hueLabel = stringResource(R.string.settings_theme_accent_hue)
     val hueValue = hue?.let { stringResource(R.string.settings_theme_hue_degrees, it.roundToInt()) }
         ?: stringResource(R.string.settings_theme_accent_palette)
-    val readoutColor = if (AetherTheme.colors.isDark) AetherTheme.colors.specularHighlight else AetherTheme.colors.accent
+    val readoutColor = if (AetherTheme.colors.isDark) AetherTheme.colors.inkTertiary else AetherTheme.colors.accent
     SettingsSection(title = hueLabel, footer = stringResource(R.string.settings_theme_accent_footer)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             HueWheel(
@@ -279,11 +275,11 @@ internal fun ThemeMode.labelRes(): Int = when (this) {
 }
 
 internal fun AetherPalette.labelRes(): Int = when (this) {
-    AetherPalette.ObsidianVelvet -> R.string.settings_palette_obsidian_velvet
-    AetherPalette.AmoledPitch -> R.string.settings_palette_amoled_pitch
-    AetherPalette.PorcelainStudio -> R.string.settings_palette_porcelain_studio
-    AetherPalette.BotanicalDusk -> R.string.settings_palette_botanical_dusk
-    AetherPalette.SolarWarmth -> R.string.settings_palette_solar_warmth
+    AetherPalette.Night -> R.string.settings_palette_obsidian_velvet
+    AetherPalette.Black -> R.string.settings_palette_amoled_pitch
+    AetherPalette.Day -> R.string.settings_palette_porcelain_studio
+    AetherPalette.Pistachio -> R.string.settings_palette_botanical_dusk
+    AetherPalette.Pomegranate -> R.string.settings_palette_solar_warmth
 }
 
 internal fun MeshWallpaperPreset.labelRes(): Int = when (this) {
@@ -299,48 +295,32 @@ internal fun MeshWallpaperPreset.labelRes(): Int = when (this) {
 private data class PaletteGemSpec(val primary: Color, val deep: Color, val gold: Color)
 
 private fun AetherPalette.gemSpec(): PaletteGemSpec = when (this) {
-    AetherPalette.ObsidianVelvet -> PaletteGemSpec(
+    AetherPalette.Night -> PaletteGemSpec(
         primary = Color(0xFF1D6E76),
         deep = Color(0xFF12161D),
         gold = Color(0xFFD8BF92),
     )
-    AetherPalette.AmoledPitch -> PaletteGemSpec(
+    AetherPalette.Black -> PaletteGemSpec(
         primary = Color(0xFF282F3B),
         deep = Color(0xFF040507),
         gold = Color(0xFFD6DEE8),
     )
-    AetherPalette.PorcelainStudio -> PaletteGemSpec(
+    AetherPalette.Day -> PaletteGemSpec(
         primary = Color(0xFFEAF4F3),
         deep = Color(0xFF9AC5C2),
         gold = Color(0xFFC9AA70),
     )
-    AetherPalette.BotanicalDusk -> PaletteGemSpec(
+    AetherPalette.Pistachio -> PaletteGemSpec(
         primary = Color(0xFF1B8F78),
         deep = Color(0xFF082D25),
         gold = Color(0xFFC8B07A),
     )
-    AetherPalette.SolarWarmth -> PaletteGemSpec(
+    AetherPalette.Pomegranate -> PaletteGemSpec(
         primary = Color(0xFFD98A4E),
         deep = Color(0xFF7D3B18),
         gold = Color(0xFFE2AE74),
     )
 }
-
-private val PaletteGemTactileSpec = TactilePressSpec(
-    pressedScale = 0.92f,
-    maxTiltDegrees = 6.0f,
-    rippleMaxRadiusDp = 76f,
-    hapticEvent = HapticEvent.MechanicalDetent,
-    sound = TactileSound.DetentTick,
-)
-
-private val WallpaperTileTactileSpec = TactilePressSpec(
-    pressedScale = 0.95f,
-    maxTiltDegrees = 4.2f,
-    rippleMaxRadiusDp = 96f,
-    hapticEvent = HapticEvent.MechanicalDetent,
-    sound = TactileSound.DetentTick,
-)
 
 private val CheckBadgeInk = Color(0xFF0B0E12)
 
@@ -348,17 +328,13 @@ private val CheckBadgeInk = Color(0xFF0B0E12)
 private fun PaletteSwatch(palette: AetherPalette, selected: Boolean, onSelect: () -> Unit) {
     val gem = remember(palette) { palette.gemSpec() }
     val colors = AetherTheme.colors
-    val labelColor = if (selected && colors.isDark) lerp(colors.ink, colors.specularHighlight, 0.30f) else colors.ink
+    val labelColor = if (selected && colors.isDark) lerp(colors.ink, colors.inkTertiary, 0.30f) else colors.ink
 
     Column(
         modifier = Modifier
             .width(SwatchWidth)
             .settingsTouchTarget()
-            .aetherTactilePress(
-                enabled = true,
-                spec = PaletteGemTactileSpec,
-                causticColor = gem.gold,
-            )
+            .squish()
             .selectable(
                 selected = selected,
                 interactionSource = remember { MutableInteractionSource() },
@@ -396,8 +372,8 @@ private fun PaletteGemOrb(gem: PaletteGemSpec, selected: Boolean) {
                 if (selected && !eco) {
                     drawCircle(
                         brush = Brush.radialGradient(
-                            0.0f to colors.causticGlow.copy(alpha = 0.36f),
-                            0.62f to colors.specularHighlight.copy(alpha = 0.16f),
+                            0.0f to colors.accent.copy(alpha = 0.36f),
+                            0.62f to colors.inkTertiary.copy(alpha = 0.16f),
                             1.0f to Color.Transparent,
                             center = center,
                             radius = outerRadius * 1.24f,
@@ -410,9 +386,9 @@ private fun PaletteGemOrb(gem: PaletteGemSpec, selected: Boolean) {
                 val ringBrush = when {
                     highContrast -> Brush.linearGradient(listOf(colors.ink, colors.ink))
                     selected -> Brush.linearGradient(
-                        0.0f to lerp(colors.specularHighlight, Color.White, 0.38f),
-                        0.5f to colors.specularHighlight,
-                        1.0f to lerp(colors.specularHighlight, gem.primary, 0.35f),
+                        0.0f to lerp(colors.inkTertiary, Color.White, 0.38f),
+                        0.5f to colors.inkTertiary,
+                        1.0f to lerp(colors.inkTertiary, gem.primary, 0.35f),
                         start = Offset.Zero,
                         end = Offset(size.width, size.height),
                     )
@@ -455,14 +431,14 @@ private fun SelectedGoldCheckBadge(modifier: Modifier = Modifier) {
             .clip(CircleShape)
             .background(
                 Brush.linearGradient(
-                    listOf(lerp(colors.specularHighlight, Color.White, 0.25f), colors.specularHighlight),
+                    listOf(lerp(colors.inkTertiary, Color.White, 0.25f), colors.inkTertiary),
                 ),
             )
             .border(1.2.dp, colors.surface, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            imageVector = Icons.Filled.Check,
+            imageVector = AetherIcon.Check.image,
             contentDescription = null,
             tint = CheckBadgeInk,
             modifier = Modifier.size(12.dp),
@@ -492,18 +468,14 @@ internal fun WallpaperGallery(
             val shape = RoundedCornerShape(18.dp)
             val rimColor = when {
                 highContrast -> colors.ink
-                isSelected -> colors.specularHighlight
+                isSelected -> colors.inkTertiary
                 else -> colors.hairline
             }
             Column(
                 modifier = Modifier
                     .width(TileWidth)
                     .settingsTouchTarget()
-                    .aetherTactilePress(
-                        enabled = true,
-                        spec = WallpaperTileTactileSpec,
-                        causticColor = colors.specularHighlight,
-                    )
+                    .squish()
                     .selectable(
                         selected = isSelected,
                         interactionSource = remember { MutableInteractionSource() },

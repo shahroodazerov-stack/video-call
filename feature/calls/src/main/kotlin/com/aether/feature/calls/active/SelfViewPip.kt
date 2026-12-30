@@ -36,11 +36,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.aether.core.designsystem.haptics.HapticEvent
 import com.aether.core.designsystem.spatial.LocalSpatialLight
 import com.aether.core.designsystem.spatial.SpatialLightState
 import com.aether.core.designsystem.theme.AetherTheme
-import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 /** Resting corner of the self-view card (absolute, not mirrored in RTL: the camera preview is physical). */
 enum class PipCorner(val left: Boolean, val top: Boolean) {
@@ -104,7 +105,7 @@ fun DraggableSelfView(
     val haptics = AetherTheme.haptics
     val eco = AetherTheme.ecoMode
     val light = if (eco) SpatialLightState.StudioDefault else LocalSpatialLight.current
-    val goldBezel = colors.specularHighlight.copy(alpha = GOLD_BEZEL_ALPHA)
+    val goldBezel = colors.inkTertiary.copy(alpha = GOLD_BEZEL_ALPHA)
     BoxWithConstraints(modifier.fillMaxSize()) {
         val bounds = with(density) {
             PipSnap.Bounds(
@@ -153,7 +154,7 @@ fun DraggableSelfView(
                         onDragEnd = {
                             val v = tracker.calculateVelocity()
                             val next = PipSnap.nearest(offset.value, Offset(v.x, v.y), bounds)
-                            if (next != corner) haptics.onMechanicalDetent()
+                            if (next != corner) haptics.perform(HapticEvent.Detent)
                             if (next == corner) {
                                 scope.launch { offset.animateTo(PipSnap.offsetOf(next, bounds), motion.swipeSnap()) }
                             }

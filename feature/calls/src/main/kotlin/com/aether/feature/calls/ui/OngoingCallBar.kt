@@ -34,14 +34,11 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.aether.core.designsystem.glass.LocalAetherHighContrast
-import com.aether.core.designsystem.haptics.HapticEvent
+import com.aether.core.designsystem.controls.LocalAetherHighContrast
 import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.matter.squish
 import com.aether.core.designsystem.spatial.LocalSpatialLight
 import com.aether.core.designsystem.spatial.opticalCrystalSurface
-import com.aether.core.designsystem.tactile.TactilePressSpec
-import com.aether.core.designsystem.tactile.TactileSound
-import com.aether.core.designsystem.tactile.aetherTactilePress
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.webrtc.pip.CallBannerModel
 import com.aether.feature.calls.R
@@ -77,11 +74,7 @@ fun OngoingCallBar(model: CallBannerModel, onClick: () -> Unit, modifier: Modifi
         modifier
             .fillMaxWidth()
             .heightIn(min = 52.dp)
-            .aetherTactilePress(
-                enabled = true,
-                spec = OngoingBarTactileSpec,
-                causticColor = CallColors.Emerald,
-            )
+            .squish()
             .opticalCrystalSurface(
                 shape = shape,
                 startColor = CallColors.TurquoiseDeep,
@@ -123,14 +116,6 @@ fun OngoingCallBar(model: CallBannerModel, onClick: () -> Unit, modifier: Modifi
         Text(status, style = AetherTheme.typography.telemetry, color = CallColors.ChampagneGold)
     }
 }
-
-private val OngoingBarTactileSpec = TactilePressSpec(
-    pressedScale = 0.975f,
-    maxTiltDegrees = 3.5f,
-    rippleMaxRadiusDp = 128f,
-    hapticEvent = HapticEvent.CrystalSendPop,
-    sound = TactileSound.CrystalPop,
-)
 
 private const val PULSE_MIN = 0.35f
 private const val PULSE_MS = 900

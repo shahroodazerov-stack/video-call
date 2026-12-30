@@ -24,10 +24,10 @@ import java.util.Locale
 
 /** Snapshot matrix shared by every auth screen: light, dark, right-to-left and 200 % font scale. */
 enum class SnapshotVariant(val palette: AetherPalette, val rtl: Boolean, val fontScale: Float) {
-    Light(AetherPalette.PorcelainStudio, false, 1f),
-    Dark(AetherPalette.ObsidianVelvet, false, 1f),
-    Rtl(AetherPalette.PorcelainStudio, true, 1f),
-    FontScale200(AetherPalette.ObsidianVelvet, false, 2f),
+    Light(AetherPalette.Day, false, 1f),
+    Dark(AetherPalette.Night, false, 1f),
+    Rtl(AetherPalette.Day, true, 1f),
+    FontScale200(AetherPalette.Night, false, 2f),
 }
 
 private const val ROOT = "snapshot-root"

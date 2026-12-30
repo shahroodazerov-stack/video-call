@@ -61,7 +61,7 @@ fun BrandedQrCode(
         modifier
             .clip(shape)
             .background(Color.White)
-            .border(1.25.dp, AetherTheme.colors.specularHighlight.copy(alpha = 0.55f), shape)
+            .border(1.25.dp, AetherTheme.colors.inkTertiary.copy(alpha = 0.55f), shape)
             .padding(18.dp)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,

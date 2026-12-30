@@ -47,9 +47,9 @@ import kotlinx.collections.immutable.toImmutableList
 
 /** Theme × direction variants used by every `:feature:groups` golden. */
 enum class GroupsVariant(val palette: AetherPalette, val rtl: Boolean) {
-    Light(AetherPalette.PorcelainStudio, false),
-    Dark(AetherPalette.ObsidianVelvet, false),
-    Rtl(AetherPalette.ObsidianVelvet, true),
+    Light(AetherPalette.Day, false),
+    Dark(AetherPalette.Night, false),
+    Rtl(AetherPalette.Night, true),
 }
 
 /** Wraps screens under test in the Aether theme with a static (low-power) wallpaper so Compose reaches idle. */

@@ -12,11 +12,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Archive
-import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.Language
-import androidx.compose.material.icons.rounded.PermMedia
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
@@ -40,7 +35,9 @@ import androidx.navigation.toRoute
 import com.aether.core.common.id.Ulid
 import com.aether.core.common.log.SafeLogger
 import com.aether.core.common.navigation.AetherDestination
-import com.aether.core.designsystem.controls.AetherCrystalSwitch
+import com.aether.core.designsystem.controls.AetherSwitch
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
 import com.aether.core.designsystem.scaffold.AetherScaffold
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.sync.export.ChatExporter
@@ -179,13 +176,13 @@ fun ChatExportScreen(state: ChatExportUiState, actions: ChatExportActions, onBac
                     GroupsRow(
                         title = stringResource(R.string.groups_export_media),
                         subtitle = stringResource(R.string.groups_export_media_hint),
-                        icon = Icons.Rounded.PermMedia,
+                        icon = AetherIcon.Photo.image,
                         tactile = true,
                         modifier = Modifier
                             .toggleable(state.includeMedia, role = Role.Switch, onValueChange = actions::onIncludeMedia)
                             .testTag(ExportTags.MEDIA),
                     ) {
-                        AetherCrystalSwitch(
+                        AetherSwitch(
                             checked = state.includeMedia,
                             onCheckedChange = actions::onIncludeMedia,
                             modifier = Modifier.clearAndSetSemantics {},
@@ -238,9 +235,9 @@ private fun Outcome(outcome: ExportOutcome) {
 @Composable
 private fun FormatOption(format: ExportFormat, selected: Boolean, onClick: () -> Unit) {
     val (title, hint, icon) = when (format) {
-        ExportFormat.MARKDOWN -> Triple(R.string.groups_export_markdown, R.string.groups_export_markdown_hint, Icons.Rounded.Description)
-        ExportFormat.HTML -> Triple(R.string.groups_export_html, R.string.groups_export_html_hint, Icons.Rounded.Language)
-        ExportFormat.ZIP -> Triple(R.string.groups_export_zip, R.string.groups_export_zip_hint, Icons.Rounded.Archive)
+        ExportFormat.MARKDOWN -> Triple(R.string.groups_export_markdown, R.string.groups_export_markdown_hint, AetherIcon.Document.image)
+        ExportFormat.HTML -> Triple(R.string.groups_export_html, R.string.groups_export_html_hint, AetherIcon.Globe.image)
+        ExportFormat.ZIP -> Triple(R.string.groups_export_zip, R.string.groups_export_zip_hint, AetherIcon.Archive.image)
     }
     GroupsRow(
         title = stringResource(title),

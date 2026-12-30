@@ -6,10 +6,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -28,6 +24,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.aether.core.designsystem.controls.AetherDialog
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.media.autodownload.AutoDownloadCategory
 import com.aether.core.media.autodownload.AutoDownloadMatrix
@@ -297,7 +296,7 @@ private fun ChatsSection(state: StorageUiState, onClear: (String) -> Unit) {
                     formatBytes(chat.bytes),
                     pluralStringResource(R.plurals.settings_storage_files, chat.files, chat.files),
                 ),
-                icon = Icons.Filled.Delete,
+                icon = AetherIcon.Delete.image,
                 showChevron = false,
                 enabled = state.running == null,
                 onClick = { onClear(chat.chatId) },
@@ -331,10 +330,8 @@ private fun StorageConfirmDialog(key: String, state: StorageUiState, actions: St
             actions.onClearMediaCache,
         )
     }
-    AlertDialog(
+    AetherDialog(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(28.dp),
-        containerColor = AetherTheme.colors.surfaceElevated,
         title = { Text(title, style = AetherTheme.typography.title, color = AetherTheme.colors.ink) },
         text = { Text(body, style = AetherTheme.typography.body, color = AetherTheme.colors.inkSecondary) },
         confirmButton = {

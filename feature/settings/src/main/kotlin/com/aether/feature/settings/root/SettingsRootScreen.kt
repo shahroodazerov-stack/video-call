@@ -10,19 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.AccountCircle
-import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.Face
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Phone
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -55,7 +42,9 @@ import com.aether.core.common.navigation.AetherDestination
 import com.aether.core.database.dao.UserDao
 import com.aether.core.designsystem.avatar.AetherAvatar
 import com.aether.core.designsystem.avatar.AvatarUiModel
-import com.aether.core.designsystem.controls.AetherCeramicCard
+import com.aether.core.designsystem.controls.AetherTray
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
 import com.aether.core.designsystem.theme.AetherColorScheme
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.settings.R
@@ -131,22 +120,22 @@ private val SectionTitles = intArrayOf(
 private val ProfileCardShape = RoundedCornerShape(24.dp)
 
 private fun SettingsEntry.icon() = when (this) {
-    SettingsEntry.Privacy -> Icons.Filled.Lock
-    SettingsEntry.Security -> Icons.Filled.Warning
-    SettingsEntry.LinkedDevices -> Icons.Filled.Phone
-    SettingsEntry.ChangeNumber -> Icons.Filled.Refresh
-    SettingsEntry.Theme -> Icons.Filled.Star
-    SettingsEntry.Notifications -> Icons.Filled.Notifications
-    SettingsEntry.Language -> Icons.Filled.Info
-    SettingsEntry.Accessibility -> Icons.Filled.Face
-    SettingsEntry.Storage -> Icons.Filled.Settings
-    SettingsEntry.Backup -> Icons.Filled.Refresh
-    SettingsEntry.NetworkLab -> Icons.Filled.Build
-    SettingsEntry.Diagnostics -> Icons.Filled.Warning
+    SettingsEntry.Privacy -> AetherIcon.Lock.image
+    SettingsEntry.Security -> AetherIcon.Warning.image
+    SettingsEntry.LinkedDevices -> AetherIcon.Calls.image
+    SettingsEntry.ChangeNumber -> AetherIcon.Refresh.image
+    SettingsEntry.Theme -> AetherIcon.Star.image
+    SettingsEntry.Notifications -> AetherIcon.Bell.image
+    SettingsEntry.Language -> AetherIcon.Info.image
+    SettingsEntry.Accessibility -> AetherIcon.Smile.image
+    SettingsEntry.Storage -> AetherIcon.Settings.image
+    SettingsEntry.Backup -> AetherIcon.Refresh.image
+    SettingsEntry.NetworkLab -> AetherIcon.Settings.image
+    SettingsEntry.Diagnostics -> AetherIcon.Warning.image
 }
 
 private fun SettingsEntry.iconTint(colors: AetherColorScheme): Color {
-    val gold = if (colors.isDark) colors.specularHighlight else colors.alert
+    val gold = if (colors.isDark) colors.inkTertiary else colors.alert
     return when (this) {
         SettingsEntry.Privacy,
         SettingsEntry.LinkedDevices,
@@ -204,8 +193,8 @@ private fun PrivacyPolicyRow() {
             summary = stringResource(
                 if (url.isBlank()) R.string.settings_privacy_policy_unset else R.string.settings_privacy_policy_summary,
             ),
-            icon = Icons.Filled.Info,
-            iconTint = if (colors.isDark) colors.specularHighlight else colors.alert,
+            icon = AetherIcon.Info.image,
+            iconTint = if (colors.isDark) colors.inkTertiary else colors.alert,
             onClick = { if (url.isNotBlank()) uriHandler.openUri(url) },
             modifier = Modifier.testTag("settings-privacy-policy"),
         )
@@ -229,14 +218,9 @@ private fun AppVersion() {
 @Composable
 private fun ProfileHeader(profile: SettingsProfileUi?, onEdit: () -> Unit) {
     val colors = AetherTheme.colors
-    val nameColor = if (colors.isDark) lerp(colors.ink, colors.specularHighlight, 0.16f) else colors.ink
-    val handleColor = if (colors.isDark) colors.specularHighlight else colors.accent
-    AetherCeramicCard(
-        modifier = Modifier.fillMaxWidth().testTag("settings-profile"),
-        shape = ProfileCardShape,
-        elevated = true,
-        onClick = onEdit,
-    ) {
+    val nameColor = if (colors.isDark) lerp(colors.ink, colors.inkTertiary, 0.16f) else colors.ink
+    val handleColor = if (colors.isDark) colors.inkTertiary else colors.accent
+    AetherTray(modifier = Modifier.fillMaxWidth().testTag("settings-profile"), onClick = onEdit) {
         Row(
             modifier = Modifier.fillMaxWidth().heightIn(min = 84.dp).padding(horizontal = 18.dp, vertical = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -248,7 +232,7 @@ private fun ProfileHeader(profile: SettingsProfileUi?, onEdit: () -> Unit) {
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.AccountCircle,
+                        imageVector = AetherIcon.Person.image,
                         contentDescription = null,
                         tint = colors.inkTertiary,
                         modifier = Modifier.size(44.dp),
@@ -309,7 +293,7 @@ private fun ProfileChevronOrb() {
                 val center = Offset(size.width / 2f, size.height / 2f)
                 drawCircle(
                     brush = Brush.radialGradient(
-                        0.0f to lerp(colors.surfaceElevated, colors.specularHighlight, 0.14f),
+                        0.0f to lerp(colors.surfaceElevated, colors.inkTertiary, 0.14f),
                         1.0f to colors.surface,
                         center = Offset(center.x - radius * 0.2f, center.y - radius * 0.2f),
                         radius = radius * 1.4f,
@@ -318,7 +302,7 @@ private fun ProfileChevronOrb() {
                     center = center,
                 )
                 drawCircle(
-                    color = colors.specularHighlight.copy(alpha = 0.36f),
+                    color = colors.inkTertiary.copy(alpha = 0.36f),
                     radius = (radius - 0.5.dp.toPx()).coerceAtLeast(1f),
                     center = center,
                     style = Stroke(width = 0.85.dp.toPx()),
@@ -328,9 +312,9 @@ private fun ProfileChevronOrb() {
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            imageVector = AetherIcon.Next.image,
             contentDescription = null,
-            tint = if (colors.isDark) colors.specularHighlight else colors.inkSecondary,
+            tint = if (colors.isDark) colors.inkTertiary else colors.inkSecondary,
             modifier = Modifier.size(18.dp),
         )
     }
