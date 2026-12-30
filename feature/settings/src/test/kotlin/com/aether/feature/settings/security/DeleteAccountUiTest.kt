@@ -59,10 +59,10 @@ class DeleteAccountUiTest {
     @Test
     fun stepOneExplainsWhatIsDeletedAndCanBeCancelled() {
         show(DeleteAccountUiState(DeleteAccountStep.Explain))
-        rule.onNodeWithText("Delete your account?").assertIsDisplayed()
-        rule.onNodeWithText("encrypted backups", substring = true).assertIsDisplayed()
-        rule.onNodeWithText("This cannot be undone", substring = true).assertIsDisplayed()
-        rule.onNodeWithText("Cancel").performClick()
+        rule.onNodeWithText("حساب شما حذف شود؟").assertIsDisplayed()
+        rule.onNodeWithText("پشتیبان‌های رمزنگاری‌شده", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("این کار برگشت‌پذیر نیست", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("لغو").performClick()
         rule.onNodeWithTag(DeleteAccountTestTags.CONTINUE).performClick()
         assertEquals(listOf("cancel", "proceed"), log)
     }
@@ -70,7 +70,7 @@ class DeleteAccountUiTest {
     @Test
     fun stepTwoWithoutPinConfirmsDirectly() {
         show(DeleteAccountUiState(DeleteAccountStep.Confirm))
-        rule.onNodeWithText("Delete account permanently").assertIsDisplayed()
+        rule.onNodeWithText("حذف همیشگی حساب").assertIsDisplayed()
         rule.onNodeWithTag(DeleteAccountTestTags.PIN).assertDoesNotExist()
         rule.onNodeWithTag(DeleteAccountTestTags.CONFIRM).assertIsEnabled().performClick()
         assertEquals(listOf("confirm"), log)
@@ -80,7 +80,7 @@ class DeleteAccountUiTest {
     @Test
     fun stepTwoWithPinNeedsSixDigitsBeforeDeleting() {
         showConfirmContent(DeleteAccountUiState(DeleteAccountStep.Confirm, pinRequired = true))
-        rule.onNodeWithText("Enter your two-step PIN to confirm.").assertIsDisplayed()
+        rule.onNodeWithText("برای تأیید، رمز دومرحله‌ای خود را وارد کنید.").assertIsDisplayed()
         rule.onNodeWithTag(DeleteAccountTestTags.CONFIRM).assertIsNotEnabled()
         rule.onNodeWithTag(DeleteAccountTestTags.PIN).performTextInput("12a34")
         rule.onNodeWithTag(DeleteAccountTestTags.CONFIRM).assertIsNotEnabled()
@@ -93,22 +93,22 @@ class DeleteAccountUiTest {
     fun deletingShowsProgressAndBlocksBothButtons() {
         show(DeleteAccountUiState(DeleteAccountStep.Deleting))
         rule.onNodeWithTag(DeleteAccountTestTags.PROGRESS).assertIsDisplayed()
-        rule.onNodeWithText("Deleting your account…").assertIsDisplayed()
+        rule.onNodeWithText("در حال حذف حساب شما…").assertIsDisplayed()
         rule.onNodeWithTag(DeleteAccountTestTags.CONFIRM).assertIsNotEnabled()
-        rule.onNodeWithText("Cancel").assertIsNotEnabled()
+        rule.onNodeWithText("لغو").assertIsNotEnabled()
     }
 
     @Test
     fun errorsAreShownAndTheUserCanRetry() {
         val update = showConfirmContent(DeleteAccountUiState(DeleteAccountStep.Confirm, error = DeleteAccountError.Network))
         rule.onNodeWithTag(DeleteAccountTestTags.ERROR).assertIsDisplayed()
-        rule.onNodeWithText("Can’t reach the server", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("ارتباط با کارساز برقرار نشد", substring = true).assertIsDisplayed()
         update(DeleteAccountUiState(DeleteAccountStep.Confirm, error = DeleteAccountError.NotPrimary))
-        rule.onNodeWithText("Only your primary phone can delete the account", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("تنها گوشی اصلی می‌تواند حساب را حذف کند", substring = true).assertIsDisplayed()
         update(DeleteAccountUiState(DeleteAccountStep.Confirm, pinRequired = true, error = DeleteAccountError.WrongPin(3)))
-        rule.onNodeWithText("Incorrect PIN. 3 attempts left", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("رمز عددی نادرست است. 3 تلاش پیش از قفل موقت باقی مانده است.", substring = true).assertIsDisplayed()
         update(DeleteAccountUiState(DeleteAccountStep.Confirm, error = DeleteAccountError.RateLimited))
-        rule.onNodeWithText("Too many attempts. Wait a minute", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("تلاش‌های بسیار زیاد. یک دقیقه صبر کنید", substring = true).assertIsDisplayed()
     }
 
     @Test

@@ -144,11 +144,11 @@ class UltraLowCallingSuiteTest {
         val s1 = fsm.onSample(LadderLinkSample(12_000L, rttMs = 200, nowMs = 2_600L))
         assertEquals(CallGear.G3_TALKING_HEAD_OR_ROI, s1.gear)
         assertTrue(s1.constantCadenceActive)
-        assertTrue(s1.modePill.startsWith("Face-Mesh"))
+        assertTrue(s1.modePill.startsWith("نگاره چهره"))
 
         // 2. Switch to Surroundings mode
         val sSurr = fsm.setVisualMode(VisualCallMode.SURROUNDINGS_ROI)
-        assertTrue(sSurr.modePill.startsWith("Surroundings"))
+        assertTrue(sSurr.modePill.startsWith("نمای پیرامون"))
 
         // 3. Drop to 1.8 kbps -> G2 Sub-2k Voice, DTX enabled, Constant-Cadence automatically paused (< 4 kbps)
         fsm.onSample(LadderLinkSample(1_800L, rttMs = 450, nowMs = 3_000L))
@@ -161,7 +161,7 @@ class UltraLowCallingSuiteTest {
         val s3 = fsm.onSample(LadderLinkSample(320L, rttMs = 2_200, stallMs = 3_100L, nowMs = 5_500L))
         assertEquals(CallGear.G1_SEMANTIC_BLACKOUT, s3.gear)
         assertEquals(CallPlayoutMode.AUTO_BURST_WALKIE, s3.playoutMode)
-        assertEquals("Semantic Speech · 320 b/s", s3.modePill)
+        assertEquals("گفتار معنایی · 320 بیت بر ثانیه", s3.modePill)
     }
 
     @Test

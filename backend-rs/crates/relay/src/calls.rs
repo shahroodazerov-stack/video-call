@@ -74,10 +74,12 @@ pub(crate) async fn handle(
         return err(UNKNOWN_CALLEE);
     }
     let setup_expires = relay.clock.now_ms() + SETUP_TTL_MS;
+    relay.count_call_signal();
     // (mailbox id, expiry). Set-up is stored for a minute: that is what wakes a sleeping phone to ring, and what a
     // phone that changes networks mid-call catches up on.
     let (msg_id, expires_at) = match &sig.payload {
         Some(call_signal::Payload::Offer(o)) if !o.sdp.is_empty() || !o.sealed.is_empty() => {
+            relay.count_call_offer(o.video);
             (Ulid::new(), setup_expires)
         }
         Some(call_signal::Payload::Answer(a)) if !a.sdp.is_empty() || !a.sealed.is_empty() => {

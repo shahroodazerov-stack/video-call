@@ -50,13 +50,13 @@ class HomeScreenTest {
     @Test
     fun secondLinesShowActivityDraftsAndSenders() {
         show(HomeSamples.populated)
-        preview("c-ada").assertTextEquals("typing…")
-        preview("c-design").assertTextEquals("Grace: Photo · New palette")
-        preview("c-grace").assertTextEquals("You: Shipped it.")
-        preview("c-linus").assertTextEquals("Draft: Can we move the call to")
+        preview("c-ada").assertTextEquals("در حال نوشتن…")
+        preview("c-design").assertTextEquals("Grace: نگاره · New palette")
+        preview("c-grace").assertTextEquals("شما: Shipped it.")
+        preview("c-linus").assertTextEquals("پیش‌نویس: Can we move the call to")
         rule.onNodeWithTag(HomeTestTags.LIST).performScrollToNode(hasTestTag(HomeTestTags.row("c-deleted")))
-        preview("c-margaret").assertTextEquals("recording voice…")
-        preview("c-deleted").assertTextEquals("Message deleted")
+        preview("c-margaret").assertTextEquals("در حال ضبط صدا…")
+        preview("c-deleted").assertTextEquals("پیام حذف شد")
     }
 
     @Test
@@ -64,7 +64,7 @@ class HomeScreenTest {
         show(HomeSamples.populated)
         rule.onNodeWithTag(HomeTestTags.PINNED_HEADER).assertIsDisplayed()
         rule.onNodeWithTag(HomeTestTags.badge("c-ada"), useUnmergedTree = true).assertIsDisplayed()
-        rule.onNodeWithContentDescription("Ada Lovelace, typing…, 18:42, 3 unread").assertIsDisplayed().performClick()
+        rule.onNodeWithContentDescription("Ada Lovelace, در حال نوشتن…, 18:42, 3 خوانده‌نشده").assertIsDisplayed().performClick()
         assertEquals(listOf("chat:c-ada"), log)
     }
 
@@ -135,7 +135,7 @@ class HomeScreenTest {
     @Test
     fun anEmptyFolderSaysSo() {
         showWithEvents(HomeSamples.groupsTab.copy(chats = persistentListOf()))
-        rule.onNodeWithTag(HomeTestTags.FOLDER_EMPTY).assertTextEquals("No chats match this folder yet.")
+        rule.onNodeWithTag(HomeTestTags.FOLDER_EMPTY).assertTextEquals("هنوز گفتگویی با این پوشه همخوانی ندارد.")
         rule.onNodeWithTag(HomeTestTags.EMPTY).assertDoesNotExist()
     }
 
@@ -143,7 +143,7 @@ class HomeScreenTest {
     fun theVaultGateTakesAPinAndExplainsRefusals() {
         showWithEvents(HomeSamples.vaultLocked)
         rule.onNodeWithTag(HomeTestTags.tab("vault")).assertIsSelected().assertIsDisplayed()
-        rule.onNodeWithTag(HomeTestTags.VAULT_ERROR).assertTextEquals("Too many attempts. Try again in 30 s.")
+        rule.onNodeWithTag(HomeTestTags.VAULT_ERROR).assertTextEquals("تلاش‌های بسیار زیاد. پس از 30 ثانیه دوباره تلاش کنید.")
         rule.onNodeWithTag(HomeTestTags.VAULT_UNLOCK).assertIsNotEnabled()
         rule.onNodeWithTag(HomeTestTags.VAULT_PIN).performTextInput("24a68")
         rule.onNodeWithTag(HomeTestTags.VAULT_UNLOCK).assertIsEnabled().performClick()

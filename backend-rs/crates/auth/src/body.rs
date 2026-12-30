@@ -76,6 +76,11 @@ with_registration!(AnonymousRegister {
     username: Option<String>,
     delivery_key: B64,
 });
+with_registration!(PasscodeRegister {
+    passcode: String,
+    username: Option<String>,
+    delivery_key: B64,
+});
 
 #[derive(Deserialize, Default)]
 #[serde(deny_unknown_fields, default)]

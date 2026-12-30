@@ -45,9 +45,9 @@ class TrimTest {
             TrimEstimator.estimate(TrimOutput.WEBP, r, VideoPreset.HD, false, 1920, 1080) <
                 TrimEstimator.estimate(TrimOutput.GIF, r, VideoPreset.HD, false, 1920, 1080),
         )
-        assertEquals("~42 KB", formatApproxBytes(42 * 1024))
-        assertEquals("~1.8 MB", formatApproxBytes(1_887_437))
-        assertEquals("~900 B", formatApproxBytes(900))
+        assertEquals("حدود 42 کیلوبایت", formatApproxBytes(42 * 1024))
+        assertEquals("حدود 1.8 مگابایت", formatApproxBytes(1_887_437))
+        assertEquals("حدود 900 بایت", formatApproxBytes(900))
     }
 
     @Test

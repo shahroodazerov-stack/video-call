@@ -80,13 +80,13 @@ object TrimEstimator {
     private const val MS_PER_S = 1000L
 }
 
-/** Human-readable size for badges ("~42 KB", "~1.8 MB"). */
+/** Human-readable size for badges in Pure Persian. */
 fun formatApproxBytes(bytes: Long): String = when {
-    bytes < KB -> "~$bytes B"
-    bytes < MB -> "~${(bytes + KB / 2) / KB} KB"
+    bytes < KB -> "حدود $bytes بایت"
+    bytes < MB -> "حدود ${(bytes + KB / 2) / KB} کیلوبایت"
     else -> {
         val tenths = (bytes * TENTHS + MB / 2) / MB
-        "~${tenths / TENTHS}.${tenths % TENTHS} MB"
+        "حدود ${tenths / TENTHS}.${tenths % TENTHS} مگابایت"
     }
 }
 

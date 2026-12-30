@@ -96,7 +96,7 @@ class StickerPackStore @Inject constructor(
 
     private fun newManifest() = JSONObject()
         .put("id", MY_PACK)
-        .put("title", "My stickers")
+        .put("title", "برچسب‌های من")
         .put("author", "")
         .put("stickers", JSONArray())
 

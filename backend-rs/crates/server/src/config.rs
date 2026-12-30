@@ -256,6 +256,10 @@ pub struct Config {
     pub min_battery_pct: u8,
     /// Power/battery polling & suspend-jump check interval (`AETHER_POWER_POLL_SECS`, default `15`, `5..=300`).
     pub power_poll_interval: Duration,
+    /// Argon2id join-passcode verifier (`AETHER_JOIN_PASSCODE` / `AETHER_JOIN_PASSCODE_HASH`; `off` disables).
+    pub join_passcode: Option<aether_auth::PasscodeVerifier>,
+    /// Auto-open the loopback operator dashboard in the system browser on startup (`AETHER_DASHBOARD_OPEN`).
+    pub dashboard_open: bool,
 }
 
 impl std::fmt::Debug for Config {
@@ -278,6 +282,7 @@ impl std::fmt::Debug for Config {
 }
 
 /// Reads the process environment.
+#[allow(dead_code)]
 pub fn load() -> Result<Config, ConfigError> {
     load_from(|k| std::env::var(k).unwrap_or_default())
 }
@@ -580,6 +585,18 @@ pub fn load_from(get: impl Fn(&str) -> String) -> Result<Config, ConfigError> {
     let power_poll_secs =
         usize_or(&get("AETHER_POWER_POLL_SECS"), 15, 5, 300).map_err(|e| err("AETHER_POWER_POLL_SECS", e))?;
     let power_poll_interval = Duration::from_secs(power_poll_secs as u64);
+    let join_passcode = match (get("AETHER_JOIN_PASSCODE_HASH"), get("AETHER_JOIN_PASSCODE")) {
+        (hash, _) if !hash.trim().is_empty() => {
+            Some(aether_auth::PasscodeVerifier::parse_phc(&hash).map_err(|e| err("AETHER_JOIN_PASSCODE_HASH", e))?)
+        }
+        (_, raw) if !raw.trim().is_empty() => match raw.trim().to_ascii_lowercase().as_str() {
+            "off" | "disabled" | "none" => None,
+            _ => Some(aether_auth::PasscodeVerifier::from_plaintext(&raw).map_err(|e| err("AETHER_JOIN_PASSCODE", e))?),
+        },
+        _ => Some(aether_auth::PasscodeVerifier::built_in()),
+    };
+    let dashboard_open =
+        parse_bool(&or("AETHER_DASHBOARD_OPEN", "false")).map_err(|e| err("AETHER_DASHBOARD_OPEN", e))?;
 
     Ok(Config {
         role,
@@ -663,6 +680,8 @@ pub fn load_from(get: impl Fn(&str) -> String) -> Result<Config, ConfigError> {
         laptop_standby,
         min_battery_pct,
         power_poll_interval,
+        join_passcode,
+        dashboard_open,
     })
 }
 

@@ -15,72 +15,90 @@
 
 </div>
 
-> **Project status:** All 200 build phases shipped in `v1.0.0-rc1` ([`docs/RELEASE_v1.0.0-rc1.md`](docs/RELEASE_v1.0.0-rc1.md)), followed on `main` by the **single-binary Rust gateway** ([`backend-rs/`](backend-rs/README.md)), **320 bit/s constrained messaging & ordered records** ([`docs/320bps/`](docs/320bps/RESULTS.md)), **Iran blackout stealth & origin-hiding edge bridges**, **ultra-low-bandwidth stealth calling (`1 Mbps → 320 bit/s`) & blackout media**, and **ultra-lean RAM & CPU efficiency across both Android and `backend-rs`**.
-> Every product surface is wired into one navigable app: onboarding (phone, passkey, or phone-less anonymous PoW), home and search, 1:1 and group chat, groups, communities and channels, voice and video calls (including stealth `1 Mbps → 320 bit/s` calling with Face-Mesh Talking Head and Semantic Speech), stories, stealth & bridge settings (with offline P2P AI pack sharing), widgets and deep links.
-> CI enforces `:core:*` line coverage ≥ 85 % (86.0 % on `main`), API 34 & API 36 emulator instrumentation tests, live two-emulator E2E tests against the Rust gateway, static security audit (0 findings), and `cargo audit` / `govulncheck` (0 advisories). Open protocol and measurement gaps are listed honestly in **[`docs/HANDOFF.md`](docs/HANDOFF.md#5-known-gaps--risks)** and **[`SECURITY.md`](SECURITY.md#known-limitations)**.
+> **Project status:** All 200 build phases shipped in `v1.0.0-rc1` ([`docs/RELEASE_v1.0.0-rc1.md`](docs/RELEASE_v1.0.0-rc1.md)), followed on `main` by the **single-binary Rust gateway** ([`backend-rs/`](backend-rs/README.md)), **320 bit/s constrained messaging & ordered records** ([`docs/320bps/`](docs/320bps/RESULTS.md)), **Iran blackout stealth & origin-hiding edge bridges**, **ultra-low-bandwidth stealth calling (`1 Mbps → 320 bit/s`) & blackout media**, **ultra-lean RAM & CPU efficiency**, **double-click Windows 11 closed-lid laptop server with a live Pure-Persian operator dashboard**, **optional passcode + display-name onboarding**, and a **100% Pure Persian RTL UI/UX («پیام‌رسان», zero English/Latin words)**.
+> Every product surface is wired into one navigable Pure-Persian app: onboarding (phone, passkey, optional passcode + display name, or phone-less anonymous PoW), home and search, 1:1 and group chat, groups, communities and channels, voice and video calls (including stealth `1 Mbps → 320 bit/s` calling with Face-Mesh Talking Head and Semantic Speech), stories, stealth & bridge settings (with offline P2P AI pack sharing), widgets and deep links.
+> CI enforces `:core:*` line coverage ≥ 85 % (86.0 % on `main`), automated Zero-Latin Pure Persian UI verification, API 34 & API 36 emulator instrumentation tests, live two-emulator E2E tests against the Rust gateway, static security audit (0 findings), and `cargo audit` / `govulncheck` (0 advisories). Open protocol and measurement gaps are listed honestly in **[`docs/HANDOFF.md`](docs/HANDOFF.md#5-known-gaps--risks)** and **[`SECURITY.md`](SECURITY.md#known-limitations)**.
+
+---
+
+## Direct Downloads
+
+Pre-built binaries are published automatically on every push to `main` via [`.github/workflows/publish-downloads.yml`](.github/workflows/publish-downloads.yml):
+
+| Download | What's inside | Direct Link |
+|---|---|---|
+| **Windows 11/10 Laptop Server** (`aether-windows-server.zip`) | Double-click `aether-server.exe` + automatic Windows 11 closed-lid Wi-Fi standby setup (`setup-laptop-server.ps1`), one-click revert (`restore-laptop-power.ps1`), starter `aether.env`, and live Pure-Persian operator dashboard (`http://127.0.0.1:9464/`) | **[Download Windows Server (.zip)](https://github.com/shahroodazerov-stack/video-call/releases/latest/download/aether-windows-server.zip)** |
+| **Android App — «پیام‌رسان»** (`payamresan-android.apk`) | Universal signed Android APK (`arm64-v8a`, `armeabi-v7a`, `x86_64`), 100% Pure Persian RTL UI with bundled Vazirmatn-UI-FD font | **[Download Android App (.apk)](https://github.com/shahroodazerov-stack/video-call/releases/latest/download/payamresan-android.apk)** |
+| **SHA-256 Checksums** (`SHA256SUMS.txt`) | Cryptographic hashes for both downloads | **[Download SHA256SUMS.txt](https://github.com/shahroodazerov-stack/video-call/releases/latest/download/SHA256SUMS.txt)** |
+
+> **3-step Windows 11 laptop server setup (no terminal needed):**
+> 1. Download and unzip **[`aether-windows-server.zip`](https://github.com/shahroodazerov-stack/video-call/releases/latest/download/aether-windows-server.zip)** into any folder on your Windows 11/10 laptop.
+> 2. **Double-click `aether-server.exe`** — it automatically runs `setup-laptop-server.ps1` once (via UAC) so closing the laptop lid never sleeps Windows or drops Wi-Fi, activates the Win32 wake lock, and opens the **live Pure-Persian operator dashboard** at `http://127.0.0.1:9464/` (connected users, exact IPs & origins, messages, RX/TX traffic, voice/video calls, battery/power state, and one-click power-plan restore).
+> 3. Browse all release artifacts and build notes on the **[Latest Release page](https://github.com/shahroodazerov-stack/video-call/releases/latest)**, or read the full Windows host guide in [`backend-rs/deploy/windows/README.md`](backend-rs/deploy/windows/README.md).
 
 ---
 
 ## Contents
 
-1. [What Aether is](#what-aether-is)
-2. [Screenshots](#screenshots)
-3. [Implementation status](#implementation-status)
-4. [Architecture](#architecture)
-5. [Censorship resistance & blackout stealth](#censorship-resistance--blackout-stealth)
-6. [Low-bandwidth results](#low-bandwidth-results)
-7. [Technology](#technology)
-8. [Getting started](#getting-started)
-9. [Testing & quality gates](#testing--quality-gates)
-10. [Push notifications](#push-notifications)
-11. [Continuous integration](#continuous-integration)
-12. [Repository layout](#repository-layout)
-13. [Security model](#security-model)
-14. [Documentation](#documentation)
-15. [Hand-off & contributing](#hand-off--contributing)
+1. [Direct Downloads](#direct-downloads)
+2. [What Aether is](#what-aether-is)
+3. [Screenshots](#screenshots)
+4. [Implementation status](#implementation-status)
+5. [Architecture](#architecture)
+6. [Censorship resistance & blackout stealth](#censorship-resistance--blackout-stealth)
+7. [Low-bandwidth results](#low-bandwidth-results)
+8. [Technology](#technology)
+9. [Getting started](#getting-started)
+10. [Testing & quality gates](#testing--quality-gates)
+11. [Push notifications](#push-notifications)
+12. [Continuous integration](#continuous-integration)
+13. [Repository layout](#repository-layout)
+14. [Security model](#security-model)
+15. [Documentation](#documentation)
+16. [Hand-off & contributing](#hand-off--contributing)
 
 ---
 
 ## What Aether is
 
-Aether is a 200-phase build of a flagship Android messenger, specified in [`docs/MASTER_PROMPT.md`](docs/MASTER_PROMPT.md) and extended on `main` for ultra-low-bandwidth and heavily censored networks. It rests on four pillars:
+Aether (**«پیام‌رسان»** in the shipped 100% Pure Persian Android app) is a 200-phase build of a flagship Android messenger, specified in [`docs/MASTER_PROMPT.md`](docs/MASTER_PROMPT.md) and extended on `main` for ultra-low-bandwidth and heavily censored networks. It rests on four pillars:
 
 | Pillar | What it means in code |
 |---|---|
-| **Luxury UI/UX at 120 Hz** | Jetpack Compose and Material 3 with five custom palettes (Obsidian Velvet, AMOLED Pitch, Porcelain Studio, Botanical Dusk, Solar Warmth), frosted glass surfaces, spring physics, choreographed haptics, clustered bubbles and procedural mesh wallpapers. |
-| **Signal-grade end-to-end encryption, post-quantum ready** | PQXDH (X25519 plus ML-KEM-768), Double Ratchet with header encryption, Sender Keys for groups of up to 1,024, unauthenticated sealed sender (`POST /v1/messages/sealed`), directional-key RFC 9605 SFrame stealth calling, phone-less anonymous PoW registration, safety numbers, SQLCipher storage keyed from the hardware Keystore, and zero-knowledge backups. |
+| **Luxury Pure-Persian RTL UI/UX at 120 Hz** | Jetpack Compose and Material 3 rendered 100% in Pure Persian (`fa`, zero English/Latin words, enforced in CI) with bundled Vazirmatn-UI-FD typography, five custom palettes (Obsidian Velvet, AMOLED Pitch, Porcelain Studio, Botanical Dusk, Solar Warmth), frosted glass surfaces, spring physics, choreographed haptics, clustered bubbles and procedural mesh wallpapers. |
+| **Signal-grade end-to-end encryption, post-quantum ready** | PQXDH (X25519 plus ML-KEM-768), Double Ratchet with header encryption, Sender Keys for groups of up to 1,024, unauthenticated sealed sender (`POST /v1/messages/sealed`), directional-key RFC 9605 SFrame stealth calling, Argon2id passcode or phone-less anonymous PoW registration, safety numbers, SQLCipher storage keyed from the hardware Keystore, and zero-knowledge backups. |
 | **Works on 2G & 320 bit/s links** | A network quality estimator with five profiles, Protobuf with a trained Zstd dictionary plus compact `0x20` session framing (127 bytes for an isolated 100-char text frame), pure-Rust GF(256) Reed-Solomon ordered records, an offline-first ULID outbox, 25-byte ThumbHash previews, sub-2 KB progressive photos & `< 1.2 KB` 1-bit document scans, immediate-playback streaming walkie notes, and a seamless 5-gear calling ladder (`1 Mbps → 320 bit/s`) from Opus/HD video down to Codec2/LPC-10 voice, `1.2–4 kbps` Face-Mesh Talking Head / Surroundings ROI video, and `320 bit/s` Persian/English Semantic Speech. |
 | **Censorship-resistant & blackout-ready** | Dual-mode stealth transport (`aether-stealth`: REALITY-style TLS 1.3 camouflage with active-probe TCP splicing + CDN WebSocket fronting), origin-hiding 2-hop edge bridge chaining (`AETHER_ROLE=bridge`), ephemeral drop-stale `MuxKind::CallMedia` (`0x0e`) real-time call tunneling, push-free `StealthKeepaliveService`, relay-only stealth calls, and Play-Services-free Bluetooth RFCOMM / Wi-Fi Direct DTN messaging & SHA-256 verified offline AI pack sharing. |
 
 ## Screenshots
 
-> These images come from the automated screenshot tests (Roborazzi with Robolectric, native graphics), so they show the shipped composables exactly as they render.
+> These images come from the automated screenshot tests (Roborazzi with Robolectric, native graphics) rendered in the shipped **100% Pure Persian RTL («پیام‌رسان»)** interface with bundled **Vazirmatn-UI-FD** typography, so they show the exact shipped composables.
 
-**Product screens: home, conversation, group call (right-to-left), story viewer**
+**Product screens (100% Pure Persian RTL): home, conversation, group call, story viewer**
 <p>
-<img src="feature/home/src/test/snapshots/Dark/Home_Populated.png" alt="Home chat list with story rings, smart-folder chips, pinned chats, typing and recording indicators" width="24%"/>
-<img src="feature/chat/src/test/snapshots/conversation/Dark/Timeline.png" alt="Conversation with clustered bubbles, a reaction, an unread divider, a poll with thread replies and the frosted composer dock" width="24%"/>
-<img src="feature/calls/src/test/snapshots/Rtl/GroupGrid.png" alt="Group call grid in a right-to-left layout" width="24%"/>
-<img src="feature/stories/src/test/snapshots/stories/Dark/ViewerText.png" alt="Story viewer showing a text story" width="24%"/>
+<img src="feature/home/src/test/snapshots/Dark/Home_Populated.png" alt="صفحه اصلی پیام‌رسان با حلقه‌های داستان، پوشه‌های هوشمند، گفتگوهای سنجاق‌شده و نشانگر نوشتن" width="24%"/>
+<img src="feature/chat/src/test/snapshots/conversation/Dark/Timeline.png" alt="صفحه گفتگو با حباب‌های خوشه‌ای، واکنش‌ها، خط پیام‌های خوانده‌نشده، نظرسنجی و نوار نوشتن" width="24%"/>
+<img src="feature/calls/src/test/snapshots/Rtl/GroupGrid.png" alt="شبکه تماس گروهی در چیدمان راست‌به‌چپ فارسی" width="24%"/>
+<img src="feature/stories/src/test/snapshots/stories/Dark/ViewerText.png" alt="نمایشگر داستان متنی تمام‌فارسی" width="24%"/>
 </p>
 
-**Conversation building blocks: Obsidian Velvet (default dark)**
-<img src="docs/screenshots/hero_obsidian_dark.png" alt="Clustered message bubbles, reaction bloom overlay, delivery ticks, voice recorder, waveform scrubber, 2G telemetry pill and floating navigation pill" width="100%"/>
+**Conversation building blocks: Obsidian Velvet (default dark, Pure Persian RTL)**
+<img src="docs/screenshots/hero_obsidian_dark.png" alt="حباب‌های خوشه‌ای، واکنش‌های فوری، تیک‌های تحویل، ضبط صدا، نوار موج صوتی، نشانگر وضعیت شبکه و نوار ناوبری شناور" width="100%"/>
 
 **Theme system: Porcelain Studio, Obsidian Velvet, AMOLED Pitch**
-<img src="docs/screenshots/themes_light_dark_amoled.png" alt="The same conversation rendered in light, dark and AMOLED palettes with their semantic color tokens" width="100%"/>
+<img src="docs/screenshots/themes_light_dark_amoled.png" alt="نمایش یکسان گفتگو در سه پوسته روشن، تیره و سیاه مطلق همراه با رنگ‌های سامانه طراحی" width="100%"/>
 
 **Surfaces & media placeholders**
-<img src="docs/screenshots/surfaces_and_media.png" alt="Frosted glass surface, procedural mesh gradient, avatars with story rings, frosted bottom sheet, ThumbHash placeholders and shimmer skeletons" width="100%"/>
+<img src="docs/screenshots/surfaces_and_media.png" alt="سطوح شیشه‌ای، گرادیان مش، نگاره‌های پروفایل با حلقه داستان، برگه پایینی، پیش‌نمایش‌های فشرده و اسکلت بارگذاری" width="100%"/>
 
-**Settings: Theme Studio, Privacy, Security Center, Storage (Arabic, right-to-left)**
-<img src="docs/screenshots/settings_rtl_arabic.png" alt="Settings screens rendered in Arabic right-to-left layout" width="100%"/>
+**Settings: Theme Studio, Privacy, Security Center, Storage (Pure Persian, right-to-left)**
+<img src="docs/screenshots/settings_rtl_persian.png" alt="صفحات تنظیمات در چیدمان راست‌به‌چپ تمام‌فارسی" width="100%"/>
 
-**Accessibility: 200% font scale**
-<img src="docs/screenshots/settings_font_scale_200.png" alt="Settings root, backup and accessibility screens at 200 percent font scale" width="80%"/>
-<img src="docs/screenshots/bubbles_rtl_and_200pct.png" alt="Message bubbles in right-to-left and at 200 percent font scale" width="80%"/>
+**Accessibility: 200% font scale (Pure Persian RTL)**
+<img src="docs/screenshots/settings_font_scale_200.png" alt="صفحات تنظیمات، پشتیبان‌گیری و دسترس‌پذیری با بزرگ‌نمایی ۲۰۰ درصدی قلم" width="80%"/>
+<img src="docs/screenshots/bubbles_rtl_and_200pct.png" alt="حباب‌های پیام در چیدمان راست‌به‌چپ فارسی و با بزرگ‌نمایی ۲۰۰ درصدی قلم" width="80%"/>
 
-Every module with UI keeps its goldens in `src/test/snapshots/` (326 images across the design system and the seven features, in light, dark, right-to-left and 200 % font variants). `./gradlew verifyRoborazziDebug` fails on any pixel change.
+Every module with UI keeps its goldens in `src/test/snapshots/` (326 images across the design system and the seven features, in light, dark, right-to-left Pure Persian and 200 % font variants). `./gradlew verifyRoborazziDebug` fails on any pixel change.
 
 ## Implementation status
 
@@ -109,6 +127,7 @@ The authoritative build record for phases 001–200 is [`PHASE_LEDGER.md`](PHASE
 | **Ultra-low-bandwidth stealth calling & blackout media** | ✅ Shipped | Ephemeral `MuxKind::CallMedia` (`0x0e`) real-time stealth channel (`EphemeralCallRouter`, `< 200 B` 1-RTT setup, directional-key RFC 9605 SFrame E2EE), 5-gear bitrate ladder (`1 Mbps → 320 bit/s`: Opus → Codec2 `1300/700C/450` & pure-Kotlin LPC-10 `1600/1280` → Persian/English Semantic Speech + offline TTS), 60 fps OpenGL ES 3.0 Face-Mesh Talking Head (`1.2–4 kbps`), Surroundings micro-video with 6-byte Tap-to-Sharpen ROI, encrypted `PortraitVault`, sub-2 KB progressive photos & `< 1.2 KB` 1-bit document scans, immediate-playback Live-Streaming Walkie Notes, and offline Bluetooth / Wi-Fi Direct P2P AI pack sharing. |
 | **Ultra-lean RAM & CPU efficiency (`Android` + `backend-rs`)** | ✅ Shipped | Fixed ~128 KiB rotating-Bloom `ReplayCache`, two-tier hibernating `ResumableStore` with strict global replay byte cap (`16 MiB` standard / `256 KiB` micro), shrink-on-idle record/relay scratch buffers (`2 KiB`), zero-alloc mux/bridge framing, `AETHER_PROFILE=micro` single-thread `current_thread` preset with per-connection `rustls` buffer caps & activity-gated `malloc_trim`; on Android, 3-way `EcoMode` (`Auto / On / Off`) freezing live mesh loops and glass blur FBOs, weak-referenced `MemoryTrimRegistry` + `MemoryTrimCoordinator`, pooled native Zstd contexts, bounded SQLCipher page caches (`PRAGMA shrink_memory`), Eco-capped Coil/Thumbnail/Sticker/Mesh caches, gated Cronet install, and idle notification/engine deferral. |
 | **Native Windows & closed-lid laptop standby (`backend-rs/`)** | ✅ Shipped | Full native Windows build (`aether-server.exe`) verified on `windows-latest` CI; built-in zero-dependency laptop standby supervisor (`AETHER_LAPTOP_STANDBY=auto\|on\|off`, Win32 `PowerCreateRequest`/`PowerSetRequest` & `GetSystemPowerStatus` on Windows, `systemd-inhibit`/sysfs on Linux) with low-battery/thermal graceful `redb` flush (`AETHER_MIN_BATTERY_PCT`), forced-suspend wake-jump recovery, `aether_power_*` Prometheus metrics, and a reversible Windows 10/11 closed-lid host kit ([`backend-rs/deploy/windows/`](backend-rs/deploy/windows/README.md)). |
+| **Double-click Windows server, live Persian dashboard, passcode sign-up & 100% Pure Persian UI («پیام‌رسان»)** | ✅ Shipped | Zero-config double-click `aether-server.exe` launcher (auto-loads `aether.env`, elevates `setup-laptop-server.ps1` once via UAC for closed-lid Wi-Fi standby, auto-opens browser dashboard via Win32 `ShellExecuteW`); loopback-only live Pure-Persian operator dashboard (`http://127.0.0.1:9464/`) tracking connected users, exact IPs/origins (offline GeoIP + opt-in browser lookup), message counts/encrypted volume, RX/TX traffic, voice/video/stealth call stats, TURN relay stats, RAM/battery/wake-lock telemetry, and CSRF-protected controls; optional Argon2id passcode + display-name onboarding (`POST /v1/auth/passcode/register`) via a subtle bottom link; 100% Pure Persian RTL UI/UX («پیام‌رسان», bundled Vazirmatn-UI-FD, zero English/Latin words enforced by CI, zero server IP exposure in UI); and automated rolling GitHub Releases (`publish-downloads.yml`). |
 
 ## Architecture
 
@@ -156,13 +175,13 @@ graph TD
 | `:core:sync` | Outbox with `StealthOutboxTransport` & `DeliveryKeyDirectory`, phone-less anonymous PoW client, delta sync, HLC/CRDT reconciliation, Sender-Key fan-out, repositories, multi-device self-sync, history transfer, WorkManager chains, push wake-up, multi-hop `DtnStore`, Play-Services-free `PlatformDtnMeshTransport`, and SHA-256 verified offline P2P AI pack sharing (`P2pPackSharingEngine`) |
 | `:core:media` | ThumbHash encoder, image and video transcoders, sub-2 KB progressive photos & `< 1.2 KB` 1-bit adaptive-threshold `DocumentScanCodec`, resumable encrypted upload, encrypted Media3 DataSource, auto-download, Opus voice notes, `UltraLowVoiceEngine` (Codec2 `1300/700C/450` + pure-Kotlin LPC-10 `1600/1280`), immediate-playback `StreamingWalkieNote`, Vosk transcription, video circles, camera, editors, stickers, documents, albums, gallery picker |
 | `:core:webrtc` | PeerConnection factory, Opus SDP munging with RED, SVC and simulcast, audio-first degradation FSM, 5-gear `BitrateLadderFsm` & `StealthCallSession` (`1 Mbps → 320 bit/s`, directional-key RFC 9605 SFrame E2EE), 60 fps OpenGL ES 3.0 `FaceMeshGlRenderer`, `SurroundingsRoiCodec`, encrypted `PortraitVault`, Persian/English `SemanticSpeechEngine` & `OfflineSpeechSynthesizer`, ICE/TURN (`CallPrivacyPolicy` relay-only enforcement), Telecom, CallStyle, call controller, noise suppression, LiveKit group calls, screen share, spatial audio, captions, push-to-talk, Watch-Together, call history |
-| `:feature:auth` | Onboarding, phone, passkey, and phone-less anonymous PoW registration, pre-login Stealth & Bridges entry, profile and avatar studio, contact discovery, device linking |
+| `:feature:auth` | Onboarding, phone, passkey, optional Argon2id passcode + display name, and phone-less anonymous PoW registration, pre-login Stealth & Bridges entry, profile and avatar studio, contact discovery, device linking |
 | `:feature:home` | Chat list, smart folders, swipe gestures and quick peek, global search, archive |
 | `:feature:chat` | Conversation, composer, reactions, replies, threads, polls, checklists, pins, edits, view-once, scheduled messages |
 | `:feature:groups` | Groups, permissions and audit log, invites and join requests, communities, channels, live location, contact cards, events, export |
 | `:feature:calls` | 1:1 and group call screens, `UltraLowCallOverlay` (Face-Mesh Talking Head, Surroundings Tap-to-Sharpen ROI, Semantic captions/TTS, Reality Snapshot, Walkie burst), escalation consent, PiP, captions, push-to-talk, Watch-Together, call history |
 | `:feature:stories` | Story hub, viewer with progressive prefetch, creator studio |
-| `:feature:settings` | Privacy, security, `StealthBridgesScreen` (Iran Blackout Mode preset, signed bridge URIs, ultra-low calling controls & offline P2P AI pack catalog), theme studio, per-chat appearance, notifications, storage, backup, language (en/es/ar/hi/fr), accessibility, linked devices, diagnostics |
+| `:feature:settings` | Privacy, security, `StealthBridgesScreen` (Iran Blackout Mode preset, signed bridge URIs, ultra-low calling controls & offline P2P AI pack catalog, zero server IP exposure), theme studio, per-chat appearance, notifications, storage, backup, Pure Persian RTL language guard (`fa`, Vazirmatn-UI-FD), accessibility, linked devices, diagnostics |
 | `:benchmark` | Baseline-profile generator, startup, scroll and idle-memory macrobenchmarks, Doze test |
 | `native/relay-h3` | Rust JNI client library (`aether-h3`) for HTTP/3, native WebSocket, GF(256) ordered records, and `aether-stealth` |
 | `backend-rs/` | Primary single-binary Rust gateway (`aether-server`, 15 crates) with embedded `redb`, TURN, replication, compact `0x20` relay, zero-disk `EphemeralCallRouter` (`MuxKind::CallMedia`), and `AETHER_ROLE=bridge` stealth edge nodes |
@@ -349,6 +368,7 @@ When **Stealth Mode / Iran Blackout Mode** is enabled (where both FCM and Unifie
 | `compose-stability.yml` | Compose compiler reports for all features and the stability gate (0 unstable parameters). |
 | `security.yml` | Static security audit, secrets-in-logs scan, `govulncheck`, `cargo audit` (Rust advisories), dependency graph and dependency review. |
 | `release.yml` | R8 full-mode release with keep-rule verification, APK size budget, reproducible build check, signed release artifacts from repository secrets. |
+| `publish-downloads.yml` (every push to `main`) | Builds the native Windows 11/10 double-click laptop server bundle (`aether-windows-server.zip`) and the universal 100% Pure Persian Android APK (`payamresan-android.apk`), computes `SHA256SUMS.txt`, and publishes them to the rolling `latest` GitHub Release. |
 | `s320-*.yml` | 320 bit/s transport calibration, paired-emulator, offline, speech, regression, and matrix verification harnesses. |
 
 ## Repository layout

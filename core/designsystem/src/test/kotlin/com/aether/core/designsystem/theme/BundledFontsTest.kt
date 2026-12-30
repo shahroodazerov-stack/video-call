@@ -17,10 +17,10 @@ class BundledFontsTest {
     fun allBundledFontsResolve() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         listOf(
-            R.font.plus_jakarta_sans_regular,
-            R.font.plus_jakarta_sans_medium,
-            R.font.plus_jakarta_sans_semibold,
-            R.font.plus_jakarta_sans_bold,
+            R.font.vazirmatn_regular,
+            R.font.vazirmatn_medium,
+            R.font.vazirmatn_semibold,
+            R.font.vazirmatn_bold,
             R.font.jetbrains_mono_regular,
             R.font.jetbrains_mono_medium,
         ).forEach { id ->
@@ -32,7 +32,7 @@ class BundledFontsTest {
     @Test
     fun oflLicensesAreShipped() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        listOf("licenses/PlusJakartaSans-OFL.txt", "licenses/JetBrainsMono-OFL.txt").forEach { path ->
+        listOf("licenses/Vazirmatn-OFL.txt", "licenses/JetBrainsMono-OFL.txt").forEach { path ->
             val text = context.assets.open(path).bufferedReader().use { it.readText() }
             assertTrue(text.contains("SIL Open Font License"))
         }

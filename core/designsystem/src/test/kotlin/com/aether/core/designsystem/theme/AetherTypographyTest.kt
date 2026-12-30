@@ -59,11 +59,11 @@ class AetherTypographyTest {
     }
 
     @Test
-    fun `mono roles use JetBrains Mono and prose uses Plus Jakarta Sans`() {
+    fun `code uses JetBrains Mono and Persian UI roles use Vazirmatn`() {
         val typography = AetherTypography.forFontScale()
         assertEquals(AetherFonts.JetBrainsMono, typography.code.fontFamily)
-        assertEquals(AetherFonts.JetBrainsMono, typography.telemetry.fontFamily)
-        assertEquals(AetherFonts.PlusJakartaSans, typography.body.fontFamily)
+        assertEquals(AetherFonts.Vazirmatn, typography.telemetry.fontFamily)
+        assertEquals(AetherFonts.Vazirmatn, typography.body.fontFamily)
         assertEquals(typography.body, typography.toMaterialTypography().bodyLarge)
     }
 

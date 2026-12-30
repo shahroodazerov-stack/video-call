@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="device_linked_channel">New linked devices</string>
-    <string name="device_linked_channel_description">Alerts when a device is added to your account</string>
-    <string name="device_linked_title">New device linked to your account</string>
-    <string name="device_linked_named">%1$s can now read and send your messages. If this was not you, remove it in Settings → Linked devices.</string>
-    <string name="device_linked_unnamed">A new device can now read and send your messages. If this was not you, remove it in Settings → Linked devices.</string>
+    <string name="device_linked_channel">دستگاه‌های پیوندداده‌شده تازه</string>
+    <string name="device_linked_channel_description">هشدار هنگام افزوده شدن دستگاهی به حساب شما</string>
+    <string name="device_linked_title">دستگاه تازه‌ای به حساب شما پیوند خورد</string>
+    <string name="device_linked_named">دستگاه %1$s اکنون می‌تواند پیام‌های شما را بخواند و بفرستد. اگر این کار را شما انجام نداده‌اید، از بخش تنظیمات ← دستگاه‌های پیوندشده آن را حذف کنید.</string>
+    <string name="device_linked_unnamed">دستگاه تازه‌ای اکنون می‌تواند پیام‌های شما را بخواند و بفرستد. اگر این کار را شما انجام نداده‌اید، از بخش تنظیمات ← دستگاه‌های پیوندشده آن را حذف کنید.</string>
 </resources>

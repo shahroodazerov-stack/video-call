@@ -109,11 +109,32 @@ struct CallRoom {
     last_activity: Instant,
 }
 
+/// Snapshot of live and cumulative stealth `MuxKind::CallMedia` activity.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct StealthCallStats {
+    pub active_calls: usize,
+    pub active_participants: usize,
+    pub calls_started: u64,
+    pub voice_frames: u64,
+    pub video_frames: u64,
+    pub semantic_frames: u64,
+    #[allow(dead_code)]
+    pub routed_frames: u64,
+    pub routed_bytes: u64,
+    #[allow(dead_code)]
+    pub dropped_stale_frames: u64,
+}
+
 /// Zero-disk in-memory router binding stealth sessions to ephemeral `call_id` rooms.
 pub struct EphemeralCallRouter {
     next_conn_id: AtomicU64,
     rooms: Mutex<HashMap<[u8; 16], CallRoom>>,
+    calls_started: AtomicU64,
+    voice_frames: AtomicU64,
+    video_frames: AtomicU64,
+    semantic_frames: AtomicU64,
     routed_frames: AtomicU64,
+    routed_bytes: AtomicU64,
     dropped_stale_frames: AtomicU64,
 }
 
@@ -122,7 +143,12 @@ impl EphemeralCallRouter {
         Arc::new(Self {
             next_conn_id: AtomicU64::new(1),
             rooms: Mutex::new(HashMap::new()),
+            calls_started: AtomicU64::new(0),
+            voice_frames: AtomicU64::new(0),
+            video_frames: AtomicU64::new(0),
+            semantic_frames: AtomicU64::new(0),
             routed_frames: AtomicU64::new(0),
+            routed_bytes: AtomicU64::new(0),
             dropped_stale_frames: AtomicU64::new(0),
         })
     }
@@ -155,6 +181,8 @@ impl EphemeralCallRouter {
         let is_control = pkt.is_control();
         let is_offer = pkt.media_kind == CallMediaKind::SetupOffer;
         let is_hangup = pkt.media_kind == CallMediaKind::SetupHangup;
+        let kind = pkt.media_kind;
+        let raw_len = raw.len() as u64;
         let call_id = pkt.call_id;
 
         let (targets, catchup_offer): (Vec<Arc<PeerMediaInbox>>, Option<Bytes>) = {
@@ -203,6 +231,7 @@ impl EphemeralCallRouter {
 
             if is_offer {
                 room.pending_offer = Some((guard.conn_id, raw.clone()));
+                self.calls_started.fetch_add(1, Ordering::Relaxed);
             }
 
             let peers = room
@@ -237,7 +266,27 @@ impl EphemeralCallRouter {
             }
         }
         if delivered > 0 {
-            self.routed_frames.fetch_add(delivered as u64, Ordering::Relaxed);
+            let d = delivered as u64;
+            self.routed_frames.fetch_add(d, Ordering::Relaxed);
+            self.routed_bytes.fetch_add(raw_len.saturating_mul(d), Ordering::Relaxed);
+            match kind {
+                CallMediaKind::VoiceCodec2
+                | CallMediaKind::VoiceLpc10
+                | CallMediaKind::VoiceOpus
+                | CallMediaKind::WalkieChunk => {
+                    self.voice_frames.fetch_add(d, Ordering::Relaxed);
+                }
+                CallMediaKind::FaceMesh
+                | CallMediaKind::SurroundingsRoi
+                | CallMediaKind::PortraitChunk
+                | CallMediaKind::RealitySnapshot => {
+                    self.video_frames.fetch_add(d, Ordering::Relaxed);
+                }
+                CallMediaKind::SemanticSpeech => {
+                    self.semantic_frames.fetch_add(d, Ordering::Relaxed);
+                }
+                _ => {}
+            }
         }
         Ok(delivered)
     }
@@ -256,10 +305,30 @@ impl EphemeralCallRouter {
         }
     }
 
+    /// Detailed snapshot for the operator dashboard.
+    pub fn snapshot(&self) -> StealthCallStats {
+        let (active_calls, active_participants) = self
+            .rooms
+            .lock()
+            .map(|r| (r.len(), r.values().map(|room| room.participants.len()).sum()))
+            .unwrap_or((0, 0));
+        StealthCallStats {
+            active_calls,
+            active_participants,
+            calls_started: self.calls_started.load(Ordering::Relaxed),
+            voice_frames: self.voice_frames.load(Ordering::Relaxed),
+            video_frames: self.video_frames.load(Ordering::Relaxed),
+            semantic_frames: self.semantic_frames.load(Ordering::Relaxed),
+            routed_frames: self.routed_frames.load(Ordering::Relaxed),
+            routed_bytes: self.routed_bytes.load(Ordering::Relaxed),
+            dropped_stale_frames: self.dropped_stale_frames.load(Ordering::Relaxed),
+        }
+    }
+
     #[cfg(test)]
     pub fn stats(&self) -> (usize, u64, u64) {
-        let active = self.rooms.lock().map(|r| r.len()).unwrap_or(0);
-        (active, self.routed_frames.load(Ordering::Relaxed), self.dropped_stale_frames.load(Ordering::Relaxed))
+        let s = self.snapshot();
+        (s.active_calls, s.routed_frames, s.dropped_stale_frames)
     }
 }
 

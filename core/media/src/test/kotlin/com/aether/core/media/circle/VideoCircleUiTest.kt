@@ -150,18 +150,18 @@ class VideoCircleUiTest {
         rule.setContent { AetherTheme { VideoCircleRecorderOverlay(controller, onSend = { sent += it }) } }
         rule.waitForIdle()
         rule.onNodeWithText("0:00").assertIsDisplayed()
-        rule.onNodeWithContentDescription("Switch camera").performClick()
+        rule.onNodeWithContentDescription("تغییر دوربین").performClick()
         verify { anyConstructed<VideoCircleRecorder>().flip() }
 
-        rule.onNodeWithContentDescription("Hold to record a video message").performTouchInput {
+        rule.onNodeWithContentDescription("برای ضبط پیام تصویری نگه دارید").performTouchInput {
             down(center)
             moveBy(Offset(0f, -2_000f))
             up()
         }
         rule.waitForIdle()
-        rule.onNodeWithContentDescription("Discard video message").assertIsDisplayed()
+        rule.onNodeWithContentDescription("دور انداختن پیام تصویری").assertIsDisplayed()
         capture.value = capture.value.copy(elapsedMs = 3_000)
-        rule.onNodeWithContentDescription("Send video message").performClick()
+        rule.onNodeWithContentDescription("ارسال پیام تصویری").performClick()
         rule.waitForIdle()
         assertEquals(listOf(prepared), sent)
     }
@@ -171,7 +171,7 @@ class VideoCircleUiTest {
         coEvery { anyConstructed<VideoCircleRecorder>().bind(any(), any()) } throws VideoCircleRecorder.NoCameraException()
         rule.setContent { AetherTheme { VideoCircleRecorderOverlay(controller, onSend = {}) } }
         rule.waitForIdle()
-        rule.onNodeWithText("Camera unavailable").assertIsDisplayed()
+        rule.onNodeWithText("دوربین در دسترس نیست").assertIsDisplayed()
     }
 
     @Test
@@ -181,8 +181,8 @@ class VideoCircleUiTest {
             AetherTheme { VideoCirclePlayer(Uri.fromFile(File(tmp.root, "circle.mp4")), durationMs = 12_000, dataSourceFactory = factory) }
         }
         rule.waitForIdle()
-        val node = rule.onNodeWithContentDescription("Video message, 0:12")
-        node.assert(SemanticsMatcher("unmute hint") { it.config[SemanticsActions.OnClick].label == "Tap to play with sound" })
+        val node = rule.onNodeWithContentDescription("پیام تصویری، 0:12")
+        node.assert(SemanticsMatcher("unmute hint") { it.config[SemanticsActions.OnClick].label == "برای پخش با صدا ضربه بزنید" })
         node.performSemanticsAction(SemanticsActions.OnClick)
         node.assert(SemanticsMatcher("no hint while playing with sound") { it.config[SemanticsActions.OnClick].label == null })
         node.performTouchInput { click(center) }

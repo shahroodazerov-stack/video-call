@@ -5,19 +5,15 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 
-/** Languages Aether ships complete translations for (must match `res/xml/locales_config.xml`). */
+/** Languages shipped by پیام‌رسان (Pure Persian RTL, matching `res/xml/locales_config.xml`). */
 enum class AppLanguage(val tag: String) {
-    English("en"),
-    Spanish("es"),
-    Arabic("ar"),
-    Hindi("hi"),
-    French("fr"),
+    Persian("fa"),
     ;
 
-    val isRtl: Boolean get() = this == Arabic
+    val isRtl: Boolean get() = true
 
     companion object {
-        /** Matches by language subtag, so `es-MX` maps to [Spanish]; `null` for unsupported tags. */
+        /** Matches by language subtag, so `fa-IR` maps to [Persian]; `null` for unsupported tags. */
         fun fromTag(tag: String?): AppLanguage? {
             val language = tag?.substringBefore('-')?.substringBefore('_')?.lowercase() ?: return null
             return entries.firstOrNull { it.tag == language }
@@ -26,15 +22,13 @@ enum class AppLanguage(val tag: String) {
 }
 
 /**
- * Per-app language choice (Phase 175). `null` [appLanguageTag] follows the system. The platform/AppCompat per-app
- * locale is the runtime source; this mirror lets non-UI modules (notification text, server-side push language,
- * translation targets) read the choice as a Flow.
+ * Per-app language preference (Pure Persian RTL by default).
  */
 @Serializable
-data class LanguagePreferences(val appLanguageTag: String? = null) {
-    val language: AppLanguage? get() = AppLanguage.fromTag(appLanguageTag)
+data class LanguagePreferences(val appLanguageTag: String? = AppLanguage.Persian.tag) {
+    val language: AppLanguage? get() = AppLanguage.fromTag(appLanguageTag) ?: AppLanguage.Persian
 
-    fun sanitized(): LanguagePreferences = copy(appLanguageTag = language?.tag)
+    fun sanitized(): LanguagePreferences = copy(appLanguageTag = (AppLanguage.fromTag(appLanguageTag) ?: AppLanguage.Persian).tag)
 }
 
 class LanguagePreferencesRepository(private val store: JsonPreferencesStore<LanguagePreferences>) {

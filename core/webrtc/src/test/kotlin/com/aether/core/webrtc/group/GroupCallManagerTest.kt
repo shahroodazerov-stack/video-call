@@ -292,7 +292,7 @@ class GroupCallManagerTest {
         advanceTimeBy(61_000)
         runCurrent()
         assertEquals(GroupCallPhase.ENDED, calls.state.value?.phase)
-        assertEquals("Connection lost", calls.state.value?.error)
+        assertEquals("ارتباط قطع شد", calls.state.value?.error)
         assertEquals(1, ended.size)
     }
 }

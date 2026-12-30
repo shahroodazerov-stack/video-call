@@ -9,7 +9,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.yield
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 
@@ -33,18 +32,16 @@ class LanguageViewModelTest {
         val repo = repo(backgroundScope)
         val controller = FakeController(runtime = null)
         val vm = LanguageViewModel(repo, controller)
-        vm.select(AppLanguage.Arabic)
-        assertEquals(AppLanguage.Arabic, repo.language.first { it != null })
+        vm.select(AppLanguage.Persian)
+        assertEquals(AppLanguage.Persian, repo.language.first { it != null })
         while (controller.applied.isEmpty()) yield()
-        assertEquals(listOf<AppLanguage?>(AppLanguage.Arabic), controller.applied)
-        vm.select(null)
-        assertNull(repo.language.first { it == null })
+        assertEquals(listOf<AppLanguage?>(AppLanguage.Persian), controller.applied)
     }
 
     @Test
     fun `a language chosen in system settings is mirrored into preferences`() = runTest {
         val repo = repo(backgroundScope)
-        LanguageViewModel(repo, FakeController(runtime = AppLanguage.French))
-        assertEquals(AppLanguage.French, repo.language.first { it != null })
+        LanguageViewModel(repo, FakeController(runtime = AppLanguage.Persian))
+        assertEquals(AppLanguage.Persian, repo.language.first { it != null })
     }
 }

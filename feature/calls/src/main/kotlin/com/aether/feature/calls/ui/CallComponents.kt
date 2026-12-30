@@ -168,7 +168,7 @@ fun SignalHealthBadge(bars: Int, kbps: Int, description: String, onClick: () -> 
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             SignalBars(bars)
-            Text("$kbps kbps", style = AetherTheme.typography.telemetry, color = CallColors.OnMedia)
+            Text("$kbps کیلوبیت بر ثانیه", style = AetherTheme.typography.telemetry, color = CallColors.OnMedia)
         }
     }
 }

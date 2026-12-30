@@ -39,19 +39,19 @@ class SearchScreenTest {
         show(SearchSamples.idle)
         rule.onNodeWithTag(SearchTestTags.IDLE).assertIsDisplayed()
         rule.onNodeWithTag(SearchTestTags.FIELD).performTextInput("tea")
-        rule.onNodeWithContentDescription("Back").performClick()
+        rule.onNodeWithContentDescription("بازگشت").performClick()
         assertEquals(listOf("query:tea", "back"), log)
     }
 
     @Test
     fun resultsAreGroupedAndMatchesAreHighlighted() {
         show(SearchSamples.results)
-        rule.onNodeWithText("People").assertIsDisplayed()
-        rule.onNodeWithText("Groups and channels").assertIsDisplayed()
-        rule.onNodeWithText("Messages").assertIsDisplayed()
+        rule.onNodeWithText("افراد").assertIsDisplayed()
+        rule.onNodeWithText("گروه‌ها و درگاه‌ها").assertIsDisplayed()
+        rule.onNodeWithText("پیام‌ها").assertIsDisplayed()
         rule.onNodeWithTag(SearchTestTags.snippet("m2"), useUnmergedTree = true)
             .assertTextEquals("Grace: …the difference engine is back from the workshop")
-        rule.onNodeWithTag(SearchTestTags.snippet("m3"), useUnmergedTree = true).assertTextEquals("Linus: Photo")
+        rule.onNodeWithTag(SearchTestTags.snippet("m3"), useUnmergedTree = true).assertTextEquals("Linus: نگاره")
 
         val text = rule.onNodeWithTag(SearchTestTags.snippet("m1"), useUnmergedTree = true).fetchSemanticsNode()
             .config[androidx.compose.ui.semantics.SemanticsProperties.Text].single()
@@ -75,14 +75,14 @@ class SearchScreenTest {
         show(SearchSamples.photos)
         rule.onNodeWithTag(SearchTestTags.chip(SearchFilter.Photos)).assertIsSelected()
         rule.onNodeWithTag(SearchTestTags.chip(SearchFilter.Links)).assertIsNotSelected().performClick()
-        rule.onNodeWithContentDescription("Search in Engine room").assertIsDisplayed()
+        rule.onNodeWithContentDescription("جستجو در Engine room").assertIsDisplayed()
         assertEquals(listOf("filter:Links"), log)
     }
 
     @Test
     fun anEmptySearchSaysSo() {
         show(SearchSamples.empty)
-        rule.onNodeWithTag(SearchTestTags.EMPTY).assertTextEquals("No results for “quaternion”")
+        rule.onNodeWithTag(SearchTestTags.EMPTY).assertTextEquals("نتیجه‌ای برای «quaternion» یافت نشد")
         assertTrue(log.isEmpty())
     }
 }

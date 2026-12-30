@@ -43,7 +43,7 @@ class FullScreenCallsTest {
         allow(false)
         rule.setContent { AetherTheme { FullScreenCallsCard() } }
         rule.onNodeWithTag(FULL_SCREEN_CARD_TAG).assertIsDisplayed()
-        rule.onNodeWithText("Open settings").performClick()
+        rule.onNodeWithText("باز کردن تنظیمات").performClick()
         assertEquals(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, shadowOf(app).nextStartedActivity.action)
     }
 
@@ -66,8 +66,8 @@ class FullScreenCallsTest {
         allow(false)
         var asked = 0
         rule.setContent { AetherTheme { FullScreenCallsPrompt(ask = true) { asked++ } } }
-        rule.onNodeWithText("Not now").performClick()
-        rule.onNodeWithText("Not now").assertDoesNotExist()
+        rule.onNodeWithText("فعلاً نه").performClick()
+        rule.onNodeWithText("فعلاً نه").assertDoesNotExist()
         assertEquals(1, asked)
     }
 }

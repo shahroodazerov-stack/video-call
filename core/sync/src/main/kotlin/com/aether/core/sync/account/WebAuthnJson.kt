@@ -23,7 +23,7 @@ object WebAuthnJson {
     private const val ES256 = -7
     private const val ED25519 = -8
     private const val TIMEOUT_MS = 120_000L
-    private const val RP_NAME = "Aether"
+    private const val RP_NAME = "پیام‌رسان"
 
     fun encode(bytes: ByteArray): String = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
 

@@ -37,7 +37,7 @@ class CommunitiesScreenTest {
                 ),
             ),
         )
-        rule.onNodeWithText("3 topics").assertIsDisplayed()
+        rule.onNodeWithText("3 موضوع").assertIsDisplayed()
         rule.onNodeWithText("Block 7").assertIsDisplayed()
         rule.onNodeWithTag(CommunitiesTags.row("c2")).performClick()
         rule.onNodeWithTag(CommunitiesTags.CREATE).performClick()

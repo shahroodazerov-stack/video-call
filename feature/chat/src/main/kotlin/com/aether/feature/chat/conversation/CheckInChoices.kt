@@ -39,7 +39,7 @@ internal enum class CheckIn(val id: Int, val english: Int, val persian: Int) {
         require(words.isNotBlank())
         val at = selected.truncatedTo(ChronoUnit.SECONDS)
         val original = format.format(words, at.toString())
-        return if (this == LATER) "$original\n+1h → ${at.plus(1, ChronoUnit.HOURS)}" else original
+        return if (this == LATER) "$original\n۱ ساعت بعد ← ${at.plus(1, ChronoUnit.HOURS)}" else original
     }
 
     companion object {
@@ -89,14 +89,12 @@ internal fun CheckInChoices(destination: String, draft: (String) -> Unit) {
         Text(stringResource(R.string.check_review))
         CheckIn.entries.forEach { item ->
             Row(Modifier.fillMaxWidth()) {
-                listOf(item.english, item.persian).forEach { resource ->
-                    val words = stringResource(resource)
-                    TextButton(
-                        enabled = destination.isNotBlank(),
-                        onClick = { review = item.review(words, Instant.now(), timeFormat) },
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                    ) { Text(words, style = direction) }
-                }
+                val words = stringResource(item.persian)
+                TextButton(
+                    enabled = destination.isNotBlank(),
+                    onClick = { review = item.review(words, Instant.now(), timeFormat) },
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                ) { Text(words, style = direction) }
             }
         }
     }

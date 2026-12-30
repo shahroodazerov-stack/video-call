@@ -21,12 +21,12 @@ class AetherNetworkStatusPillTest {
     fun showsLabelsAndCollapsesWhenHealthy() {
         val state = mutableStateOf(NetworkPillUiState(NetworkPillStatus.Offline, queuedCount = 3))
         rule.setContent { AetherTheme { AetherNetworkStatusPill(state.value) } }
-        rule.onNodeWithText("Offline — 3 Queued").assertExists()
+        rule.onNodeWithText("برون‌خط — 3 مورد در صف").assertExists()
         state.value = NetworkPillUiState(NetworkPillStatus.SurvivalMode2G)
         rule.waitForIdle()
-        rule.onNodeWithText("2G Survival Mode · Audio Optimized").assertExists()
+        rule.onNodeWithText("حالت پایداری کم‌سرعت · صدا در اولویت").assertExists()
         state.value = NetworkPillUiState(NetworkPillStatus.Healthy)
         rule.waitForIdle()
-        rule.onNodeWithText("2G Survival Mode · Audio Optimized").assertDoesNotExist()
+        rule.onNodeWithText("حالت پایداری کم‌سرعت · صدا در اولویت").assertDoesNotExist()
     }
 }

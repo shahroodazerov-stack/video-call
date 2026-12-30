@@ -1,6 +1,5 @@
 package com.aether.feature.settings.storage
 
-import android.text.format.Formatter
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -20,7 +19,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -42,6 +40,7 @@ import com.aether.feature.settings.ui.SettingsScreenScaffold
 import com.aether.feature.settings.ui.SettingsSecondaryButton
 import com.aether.feature.settings.ui.SettingsSection
 import com.aether.feature.settings.ui.SettingsSwitchRow
+import java.util.Locale
 
 @Composable
 fun StorageDashboardRoute(onBack: () -> Unit, viewModel: StorageViewModel = hiltViewModel()) {
@@ -108,7 +107,17 @@ fun StorageDashboardScreen(state: StorageUiState, onBack: () -> Unit, actions: S
 }
 
 @Composable
-internal fun formatBytes(bytes: Long): String = Formatter.formatShortFileSize(LocalContext.current, bytes)
+internal fun formatBytes(bytes: Long): String {
+    val kb = 1_000.0
+    val mb = kb * kb
+    val gb = mb * kb
+    return when {
+        bytes < kb -> "$bytes بایت"
+        bytes < mb -> String.format(Locale.ROOT, "%.0f کیلوبایت", bytes / kb)
+        bytes < gb -> String.format(Locale.ROOT, "%.1f مگابایت", bytes / mb)
+        else -> String.format(Locale.ROOT, "%.2f گیگابایت", bytes / gb)
+    }
+}
 
 @Composable
 private fun UsageSection(state: StorageUiState) {

@@ -38,6 +38,10 @@ fn env() -> Env {
             pepper: b"pepper-pepper-pepper-pepper-0123".to_vec(),
             dev_otp: "123456".into(),
             rp: RelyingParty { id: "aether.local".into(), origins: vec!["android:apk-key-hash:test".into()] },
+            join_passcode: Some(
+                aether_auth::PasscodeVerifier::from_plaintext_with_params("994411", vec![0x55; 16], 64, 2, 1)
+                    .expect("test verifier"),
+            ),
         },
     );
     let mut router = Router::new();
@@ -576,6 +580,7 @@ async fn sms_spend_limits_bound_codes_per_network_and_per_gateway() {
             pepper: b"pepper-pepper-pepper-pepper-0123".to_vec(),
             dev_otp: String::new(),
             rp: RelyingParty { id: "aether.local".into(), origins: vec![] },
+            join_passcode: None,
         },
     );
     let sms = Arc::new(CountingSms(Default::default()));
@@ -791,6 +796,31 @@ async fn anonymous_pow_registration_creates_phoneless_account_and_rejects_bad_po
     assert!(user.phone_hash.is_none());
     assert_eq!(e.store.username(user_id).expect("username"), "tehran_node_01");
     assert!(e.store.get_delivery_key(user_id).expect("dkey").is_some());
+
+    let account = Account { user: user_id_str, identity, auth };
+    let access_token = token(&e, &account).await;
+    assert!(!access_token.is_empty());
+    assert_eq!(e.call("GET", "/v1/devices", Some(&access_token), Vec::new()).await.status, 200);
+}
+
+#[tokio::test]
+async fn passcode_registration_accepts_valid_code_and_persian_digits() {
+    let e = env();
+    let identity = ed25519_dalek::SigningKey::from_bytes(&[0x61; 32]);
+    let auth = ed25519_dalek::SigningKey::from_bytes(&[0x62; 32]);
+
+    // Wrong passcode is rejected with 401.
+    let mut bad = reg_fields(&identity, &auth);
+    bad.insert("passcode".into(), json!("000000"));
+    assert_eq!(e.post("/v1/auth/passcode/register", None, Value::Object(bad)).await.status, 401);
+
+    // Valid synthetic passcode (including Persian digits) creates an E2EE primary account.
+    let mut ok_body = reg_fields(&identity, &auth);
+    ok_body.insert("passcode".into(), json!("۹۹۴۴۱۱"));
+    let created = e.post("/v1/auth/passcode/register", None, Value::Object(ok_body)).await;
+    assert_eq!(created.status, 201);
+    let user_id_str = created.json()["user_id"].as_str().expect("user_id").to_owned();
+    assert_eq!(created.json()["device_id"].as_u64(), Some(1));
 
     let account = Account { user: user_id_str, identity, auth };
     let access_token = token(&e, &account).await;

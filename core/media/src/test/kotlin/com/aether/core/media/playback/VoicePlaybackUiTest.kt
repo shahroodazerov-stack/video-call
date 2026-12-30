@@ -113,11 +113,11 @@ class VoicePlaybackUiTest {
             }
         }
         rule.onNodeWithText("Ada").assertIsDisplayed()
-        rule.onNodeWithText("0:05 / 0:30 · 1 of 2").assertIsDisplayed()
-        rule.onNodeWithContentDescription("Playing through earpiece").assertIsDisplayed()
-        rule.onNodeWithContentDescription("Pause voice note").performClick()
-        rule.onNodeWithContentDescription("Next voice note").performClick()
-        rule.onNodeWithContentDescription("Stop playback").performClick()
+        rule.onNodeWithText("0:05 / 0:30 · 1 از 2").assertIsDisplayed()
+        rule.onNodeWithContentDescription("پخش از بلندگوی گوشی").assertIsDisplayed()
+        rule.onNodeWithContentDescription("توقف پیام صوتی").performClick()
+        rule.onNodeWithContentDescription("پیام صوتی بعدی").performClick()
+        rule.onNodeWithContentDescription("پایان پخش").performClick()
         rule.onNodeWithText("1×").performClick()
         assertEquals(listOf("toggle", "next", "close"), calls)
         assertEquals(PlaybackSpeed.Fast, speed)
@@ -132,7 +132,7 @@ class VoicePlaybackUiTest {
         rule.waitForIdle()
         rule.onNodeWithText("Bob").assertIsDisplayed()
         rule.onNodeWithText("0:00 / 0:30").assertIsDisplayed()
-        rule.onNodeWithContentDescription("Stop playback").performClick()
+        rule.onNodeWithContentDescription("پایان پخش").performClick()
         rule.waitForIdle()
         assertFalse(c.state.value.isActive)
         rule.runOnIdle { c.release() }

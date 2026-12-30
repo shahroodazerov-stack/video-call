@@ -11,6 +11,7 @@ mod error;
 pub mod fetch;
 mod handlers;
 pub mod kt;
+pub mod passcode;
 pub mod phone;
 pub mod sealed;
 pub mod webauthn;
@@ -24,6 +25,7 @@ use std::time::Duration;
 
 pub use error::Error;
 pub use handlers::{ANONYMOUS_POW_DIFFICULTY_BITS, routes, solve_anonymous_pow, verify_anonymous_pow, wire_bundle};
+pub use passcode::PasscodeVerifier;
 
 /// A boxed, sendable future.
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -58,6 +60,8 @@ pub struct AuthConfig {
     /// A fixed accepted code that disables SMS (development only); empty in production.
     pub dev_otp: String,
     pub rp: webauthn::RelyingParty,
+    /// Optional Argon2id verifier for `POST /v1/auth/passcode/register` (`None` disables passcode sign-up).
+    pub join_passcode: Option<PasscodeVerifier>,
 }
 
 #[derive(Default)]
@@ -77,6 +81,7 @@ pub struct AuthService {
     otp_rate: phone::Limiter,
     delete_lock_rate: phone::Limiter,
     sms_budget: phone::SmsBudget,
+    passcode_budget: phone::SmsBudget,
     fetch_budget: fetch::FetchBudget,
     hooks: RwLock<Hooks>,
     sender_certs: OnceLock<sealed::SenderCertificates>,
@@ -93,6 +98,7 @@ impl AuthService {
             otp_rate: phone::Limiter::new(Duration::from_secs(30)),
             delete_lock_rate: phone::Limiter::new(Duration::from_secs(30)),
             sms_budget: phone::SmsBudget::new(phone::SmsLimits::default()),
+            passcode_budget: phone::SmsBudget::new(phone::SmsLimits { per_network_hourly: 20, global_hourly: 2000 }),
             fetch_budget: fetch::FetchBudget::new(fetch::FetchLimits::default()),
             hooks: RwLock::new(Hooks::default()),
             sender_certs: OnceLock::new(),

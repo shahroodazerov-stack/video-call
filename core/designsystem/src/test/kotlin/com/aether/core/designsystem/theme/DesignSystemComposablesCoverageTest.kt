@@ -128,12 +128,12 @@ class DesignSystemComposablesCoverageTest {
             }
         }
         rule.onNodeWithText("0:42").assertIsDisplayed()
-        rule.onNodeWithContentDescription("Play voice message").performClick()
-        rule.onNodeWithContentDescription("Pause voice message").assertIsDisplayed()
-        rule.onNodeWithContentDescription("Playback speed 1×").performClick()
+        rule.onNodeWithContentDescription("پخش پیام صوتی").performClick()
+        rule.onNodeWithContentDescription("توقف پیام صوتی").assertIsDisplayed()
+        rule.onNodeWithContentDescription("سرعت پخش 1×").performClick()
         rule.runOnIdle { assertEquals(PlaybackSpeed.Fast, speed) }
 
-        val track = rule.onNodeWithContentDescription("Voice message position")
+        val track = rule.onNodeWithContentDescription("موقعیت پخش پیام صوتی")
         track.performTouchInput { click(center) }
         rule.runOnIdle { assertEquals(1, seeks.size) }
         track.performTouchInput { swipeRight(startX = left + 2f, endX = right - 2f) }

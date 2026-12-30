@@ -8,11 +8,14 @@ mod backup;
 mod bridge;
 mod call_router;
 mod config;
+mod dashboard;
 mod direct;
+mod geoip;
 mod h3;
 mod heap;
 #[cfg(test)]
 mod iran_stealth_320bps_e2e;
+mod launcher;
 mod logging;
 mod metrics;
 mod net;
@@ -24,6 +27,7 @@ mod resource_efficiency;
 mod seal;
 mod secrets;
 mod services;
+mod telemetry;
 mod tls;
 #[cfg(test)]
 mod ultra_low_calls_e2e;
@@ -46,12 +50,12 @@ fn main() -> ExitCode {
     if let Some(f) = bad_filter {
         tracing::warn!(filter = %f, "AETHER_LOG not understood; logging at info");
     }
-    let cfg = match config::load() {
+    let flags = launcher::parse_flags(std::env::args().skip(1));
+    let cfg = match launcher::load_config(&flags) {
         Ok(c) => c,
         Err(e) => return stopped(&e),
     };
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+    match flags.remaining_args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         [] => {}
         ["restore"] => return restore(&cfg, None),
         ["restore", stamp] => return restore(&cfg, Some(stamp)),
@@ -64,8 +68,9 @@ fn main() -> ExitCode {
                 Err(e) => stopped(&format!("promote: {e}")),
             };
         }
-        _ => return stopped(&"usage: aether-server [restore [snapshot] | promote]"),
+        _ => return stopped(&"usage: aether-server [--no-host-setup] [--no-browser] [restore [snapshot] | promote]"),
     }
+    launcher::ensure_windows_standby_host(flags.no_host_setup, cfg.http_addr.port());
     let runtime = if cfg.single_thread {
         tokio::runtime::Builder::new_current_thread()
             .max_blocking_threads(cfg.blocking_threads)
@@ -240,6 +245,8 @@ async fn run_standby(cfg: &config::Config, peer: &replication::Peer) -> Result<O
     replication::standby_routes(&mut router, repl, progress.clone());
     let (stop_tx, stop_rx) = watch::channel(false);
     let (power_status, mut power_stop_rx) = power::spawn(power_cfg(cfg), stop_rx.clone());
+    let peers = telemetry::PeerRegistry::new();
+    let (dash_stop_tx, mut dash_stop_rx) = watch::channel(false);
     if let Some(addr) = cfg.metrics_addr {
         let sources = metrics::Sources {
             gateway: None,
@@ -248,17 +255,24 @@ async fn run_standby(cfg: &config::Config, peer: &replication::Peer) -> Result<O
             replication: Some(metrics::Replication::Standby(progress.clone())),
             certificate: Some(identity.certificate()),
             power: Some(power_status),
+            peers: Some(peers.clone()),
+            stealth_calls: None,
             started: std::time::Instant::now(),
         };
-        serve_metrics(addr, sources, stop_rx.clone());
+        serve_metrics(addr, sources, dashboard_control(dash_stop_tx), cfg.dashboard_open, stop_rx.clone());
     }
     let acceptor = tokio_rustls::TlsAcceptor::from(tls);
     let app = Arc::new(App { router });
-    let server = tokio::spawn(net::serve(listener, acceptor, app, net::Limits::default(), stop_rx, DRAIN));
+    let limits = net::Limits { peers: Some(peers), ..net::Limits::default() };
+    let server = tokio::spawn(net::serve(listener, acceptor, app, limits, stop_rx, DRAIN));
     tracing::info!(addr = %cfg.http_addr, peer = repl.peer, "standby listening");
     let outcome = tokio::select! {
         r = replication::follow(cfg, peer, &progress) => r.map(Some),
         () = wait_for_signal() => Ok(None),
+        () = wait_dashboard_shutdown(&mut dash_stop_rx) => {
+            tracing::info!("standby shutting down: requested from local operator dashboard");
+            Ok(None)
+        }
         () = power::wait_for_shutdown(&mut power_stop_rx) => {
             tracing::warn!("standby shutting down: laptop standby power guard triggered");
             Ok(None)
@@ -294,7 +308,10 @@ async fn run(
     }
 
     let (stop_tx, stop_rx) = watch::channel(false);
+    let (dash_stop_tx, mut dash_stop_rx) = watch::channel(false);
     let (power_status, mut power_stop_rx) = power::spawn(power_cfg(&cfg), stop_rx.clone());
+    let peers = telemetry::PeerRegistry::new();
+    let stealth_calls = call_router::EphemeralCallRouter::new();
     let mut router = Router::new();
     let source = cfg.replication.as_ref().map(|r| {
         let s = replication::Source::new(svc.store.clone(), svc.blobs.clone(), &cfg, r, term, stop_rx.clone());
@@ -332,6 +349,7 @@ async fn run(
         per_network: per_network.clone(),
         tls_buffer_limit: cfg.tls_buffer_limit,
         socket_buf_bytes: cfg.socket_buf_bytes,
+        peers: Some(peers.clone()),
         ..base_net_limits
     };
 
@@ -344,6 +362,7 @@ async fn run(
             contact_probes: cfg.h3_contact_probes,
             records: cfg.h3_contact_probes && cfg.direct_tls,
             per_network,
+            peers: Some(peers.clone()),
             ..base_h3_limits
         };
         quic_gauge = Some(h3_limits.gauge.clone());
@@ -370,6 +389,9 @@ async fn run(
     tokio::spawn(async move {
         tokio::select! {
             () = wait_for_signal() => tracing::info!("shutting down"),
+            () = wait_dashboard_shutdown(&mut dash_stop_rx) => {
+                tracing::info!("shutting down: requested from local operator dashboard");
+            }
             () = power::wait_for_shutdown(&mut power_stop_rx) => {
                 tracing::warn!("shutting down: laptop standby power guard triggered");
             }
@@ -440,12 +462,14 @@ async fn run(
             replication: source.map(metrics::Replication::Active),
             certificate: Some(identity.certificate()),
             power: Some(power_status),
+            peers: Some(peers.clone()),
+            stealth_calls: Some(stealth_calls.clone()),
             started: std::time::Instant::now(),
         };
-        serve_metrics(addr, sources, stop_rx.clone());
+        serve_metrics(addr, sources, dashboard_control(dash_stop_tx), cfg.dashboard_open, stop_rx.clone());
     }
 
-    let stealth_runtime = if cfg.profile == config::Profile::Micro {
+    let mut stealth_runtime = if cfg.profile == config::Profile::Micro {
         bridge::StealthRuntimeLimits::micro(cfg.socket_buf_bytes, cfg.stealth_replay_pool_bytes)
     } else {
         bridge::StealthRuntimeLimits {
@@ -454,8 +478,12 @@ async fn run(
                 max_total_replay_bytes: cfg.stealth_replay_pool_bytes,
                 ..bridge::ResumableLimits::default()
             },
+            peers: None,
+            calls: None,
         }
     };
+    stealth_runtime.peers = Some(peers);
+    stealth_runtime.calls = Some(stealth_calls);
     let stealth = if let Some(addr) = cfg.stealth.listen {
         let stealth_listener = net::bind(addr).map_err(|e| format!("listen stealth {addr}: {e}"))?;
         let sk = aether_stealth::x25519::SecretKey::from_bytes(cfg.stealth.static_secret);
@@ -554,7 +582,8 @@ async fn run_bridge(cfg: config::Config) -> Result<(), String> {
         },
     };
     let (stop_tx, stop_rx) = watch::channel(false);
-    let (_power_status, mut power_stop_rx) = power::spawn(
+    let (dash_stop_tx, mut dash_stop_rx) = watch::channel(false);
+    let (power_status, mut power_stop_rx) = power::spawn(
         power::PowerConfig {
             mode: cfg.laptop_standby,
             min_battery_pct: cfg.min_battery_pct,
@@ -562,16 +591,35 @@ async fn run_bridge(cfg: config::Config) -> Result<(), String> {
         },
         stop_rx.clone(),
     );
+    let peers = telemetry::PeerRegistry::new();
+    if let Some(m_addr) = cfg.metrics_addr {
+        let sources = metrics::Sources {
+            gateway: None,
+            turn: None,
+            backup: None,
+            replication: None,
+            certificate: None,
+            power: Some(power_status),
+            peers: Some(peers.clone()),
+            stealth_calls: None,
+            started: std::time::Instant::now(),
+        };
+        serve_metrics(m_addr, sources, dashboard_control(dash_stop_tx), cfg.dashboard_open, stop_rx.clone());
+    }
     tokio::spawn(async move {
         tokio::select! {
             () = wait_for_signal() => tracing::info!("bridge shutting down"),
+            () = wait_dashboard_shutdown(&mut dash_stop_rx) => {
+                tracing::info!("bridge shutting down: requested from local operator dashboard");
+            }
             () = power::wait_for_shutdown(&mut power_stop_rx) => {
                 tracing::warn!("bridge shutting down: laptop standby power guard triggered");
             }
         }
         let _ = stop_tx.send(true);
     });
-    let runtime_limits = bridge::StealthRuntimeLimits::micro(cfg.socket_buf_bytes, cfg.stealth_replay_pool_bytes);
+    let mut runtime_limits = bridge::StealthRuntimeLimits::micro(cfg.socket_buf_bytes, cfg.stealth_replay_pool_bytes);
+    runtime_limits.peers = Some(peers);
     tokio::spawn(heap::trim_adaptively(cfg.heap_trim_interval, Vec::new()));
     tracing::info!(
         %addr,
@@ -596,6 +644,7 @@ async fn run_turn(cfg: config::Config) -> Result<(), String> {
     };
     let server_certificate = identity.certificate();
     let (stop_tx, stop_rx) = watch::channel(false);
+    let (dash_stop_tx, mut dash_stop_rx) = watch::channel(false);
     let (power_status, mut power_stop_rx) = power::spawn(power_cfg(&cfg), stop_rx.clone());
     if let Some(addr) = cfg.metrics_addr {
         let sources = metrics::Sources {
@@ -605,14 +654,19 @@ async fn run_turn(cfg: config::Config) -> Result<(), String> {
             replication: None,
             certificate: Some(server_certificate),
             power: Some(power_status),
+            peers: None,
+            stealth_calls: None,
             started: std::time::Instant::now(),
         };
-        serve_metrics(addr, sources, stop_rx.clone());
+        serve_metrics(addr, sources, dashboard_control(dash_stop_tx), cfg.dashboard_open, stop_rx.clone());
     }
     tokio::spawn(heap::trim_periodically());
     tokio::spawn(async move {
         tokio::select! {
             () = wait_for_signal() => tracing::info!("shutting down"),
+            () = wait_dashboard_shutdown(&mut dash_stop_rx) => {
+                tracing::info!("turn shutting down: requested from local operator dashboard");
+            }
             () = power::wait_for_shutdown(&mut power_stop_rx) => {
                 tracing::warn!("turn shutting down: laptop standby power guard triggered");
             }
@@ -624,10 +678,36 @@ async fn run_turn(cfg: config::Config) -> Result<(), String> {
     Ok(())
 }
 
-fn serve_metrics(addr: std::net::SocketAddr, sources: metrics::Sources, stop: watch::Receiver<bool>) {
+fn dashboard_control(shutdown_tx: watch::Sender<bool>) -> metrics::DashboardControl {
+    metrics::DashboardControl {
+        shutdown_tx: Some(shutdown_tx),
+        restore_power: Some(Arc::new(launcher::restore_laptop_power)),
+    }
+}
+
+async fn wait_dashboard_shutdown(rx: &mut watch::Receiver<bool>) {
+    loop {
+        if *rx.borrow() {
+            return;
+        }
+        if rx.changed().await.is_err() {
+            std::future::pending::<()>().await;
+        }
+    }
+}
+
+fn serve_metrics(
+    addr: std::net::SocketAddr,
+    sources: metrics::Sources,
+    control: metrics::DashboardControl,
+    open_browser: bool,
+    stop: watch::Receiver<bool>,
+) {
+    let on_bound: Option<Box<dyn FnOnce(std::net::SocketAddr) + Send>> = open_browser
+        .then(|| Box::new(launcher::open_dashboard_browser) as Box<dyn FnOnce(std::net::SocketAddr) + Send>);
     tokio::spawn(async move {
-        if let Err(e) = metrics::serve(addr, Arc::new(sources), stop).await {
-            tracing::error!(%addr, error = %e, "metrics listener failed");
+        if let Err(e) = metrics::serve_with_control(addr, Arc::new(sources), control, on_bound, stop).await {
+            tracing::error!(%addr, error = %e, "metrics/dashboard listener failed");
         }
     });
 }

@@ -48,7 +48,7 @@ class AddContactScreenTest {
     @Test
     fun resultsAndContactsAreListed() {
         show(ContactSamples.found)
-        rule.onNodeWithText("Checked 214 numbers, 2 on Aether.").assertIsDisplayed()
+        rule.onNodeWithText("214 شماره بررسی شد، 2 نفر در پیام‌رسان هستند.").assertIsDisplayed()
         rule.onNodeWithTag(AddContactTestTags.ADD_STATUS).assertIsDisplayed()
         rule.onNodeWithTag(AddContactTestTags.ADD).assertIsEnabled().performClick()
         rule.onNodeWithTag(AddContactTestTags.LIST).performScrollToNode(hasTestTag(AddContactTestTags.contact(ContactSamples.grace.id)))

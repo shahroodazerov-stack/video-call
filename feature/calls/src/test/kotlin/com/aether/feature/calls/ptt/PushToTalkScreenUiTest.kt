@@ -35,7 +35,7 @@ class PushToTalkScreenUiTest {
     @Test
     fun holdingTheButtonTalksAndLettingGoReleases() {
         show(PttScreenModel(PttPhase.IDLE))
-        rule.onNodeWithText("Channel is free").assertIsDisplayed()
+        rule.onNodeWithText("خط آزاد است").assertIsDisplayed()
         rule.onNodeWithTag(PttTestTags.BUTTON).performTouchInput { down(center) }
         rule.waitForIdle()
         assertEquals(listOf("press"), events)
@@ -54,7 +54,7 @@ class PushToTalkScreenUiTest {
     @Test
     fun buttonIsInertWhileSomeoneElseTalks() {
         show(PttScreenModel(PttPhase.REMOTE_TALKING, talkerName = "Bea"))
-        rule.onNodeWithText("Bea is talking").assertIsDisplayed()
+        rule.onNodeWithText("Bea در حال صحبت است").assertIsDisplayed()
         rule.onNodeWithTag(PttTestTags.BUTTON).performTouchInput { down(center) }
         rule.onNodeWithTag(PttTestTags.BUTTON).performTouchInput { up() }
         assertEquals(emptyList<String>(), events)

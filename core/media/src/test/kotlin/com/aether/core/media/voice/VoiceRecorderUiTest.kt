@@ -192,51 +192,51 @@ class VoiceRecorderUiTest {
     @Test
     fun barWalksThroughLockPauseReviewAndSend() {
         rule.setContent { AetherTheme { VoiceRecorderBar(controller, onSend = { sent += it }) } }
-        rule.onNodeWithText("Hold to record a voice note").assertIsDisplayed()
-        rule.onNodeWithContentDescription("Hold to record a voice note").performTouchInput {
+        rule.onNodeWithText("برای ضبط پیام صوتی نگه دارید").assertIsDisplayed()
+        rule.onNodeWithContentDescription("برای ضبط پیام صوتی نگه دارید").performTouchInput {
             down(center)
             moveBy(Offset(0f, -20f))
         }
-        rule.onNodeWithText("Slide to cancel").assertIsDisplayed()
-        rule.onNodeWithContentDescription("Slide up to lock").assertIsDisplayed()
-        rule.onNodeWithContentDescription("Hold to record a voice note").performTouchInput {
+        rule.onNodeWithText("برای لغو بکشید").assertIsDisplayed()
+        rule.onNodeWithContentDescription("برای قفل کردن به بالا بکشید").assertIsDisplayed()
+        rule.onNodeWithContentDescription("برای ضبط پیام صوتی نگه دارید").performTouchInput {
             moveBy(Offset(0f, -2_000f))
             up()
         }
         rule.waitForIdle()
-        rule.onNodeWithContentDescription("Pause recording").performClick()
-        rule.onNodeWithContentDescription("Resume recording").performClick()
+        rule.onNodeWithContentDescription("توقف موقت ضبط").performClick()
+        rule.onNodeWithContentDescription("ادامه ضبط").performClick()
         clock.advanceBy(4_000)
-        rule.onNodeWithContentDescription("Stop and review").performClick()
+        rule.onNodeWithContentDescription("توقف و بازبینی").performClick()
         rule.onNodeWithText("0:04 · ", substring = true).assertIsDisplayed()
-        rule.onNodeWithContentDescription("Send voice note").performClick()
+        rule.onNodeWithContentDescription("ارسال پیام صوتی").performClick()
         rule.waitForIdle()
         assertEquals(4_000L, sent.single().durationMs)
-        rule.onNodeWithText("Hold to record a voice note").assertIsDisplayed()
+        rule.onNodeWithText("برای ضبط پیام صوتی نگه دارید").assertIsDisplayed()
     }
 
     @Test
     fun barDiscardsALockedRecording() {
         rule.setContent { AetherTheme { VoiceRecorderBar(controller, onSend = { sent += it }) } }
-        rule.onNodeWithContentDescription("Hold to record a voice note").performTouchInput {
+        rule.onNodeWithContentDescription("برای ضبط پیام صوتی نگه دارید").performTouchInput {
             down(center)
             moveBy(Offset(0f, -2_000f))
             up()
         }
         rule.waitForIdle()
-        rule.onNodeWithContentDescription("Discard voice note").performClick()
-        rule.onNodeWithText("Hold to record a voice note").assertIsDisplayed()
+        rule.onNodeWithContentDescription("دور انداختن پیام صوتی").performClick()
+        rule.onNodeWithText("برای ضبط پیام صوتی نگه دارید").assertIsDisplayed()
         assertTrue(sent.isEmpty())
     }
 
     @Test
     fun activatingWithAScreenReaderStartsALockedRecording() {
         rule.setContent { AetherTheme { VoiceRecorderBar(controller, onSend = { sent += it }) } }
-        rule.onNodeWithContentDescription("Hold to record a voice note").performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithContentDescription("برای ضبط پیام صوتی نگه دارید").performSemanticsAction(SemanticsActions.OnClick)
         rule.waitForIdle()
         assertEquals(VoiceRecordingPhase.Locked, controller.state.value.phase)
-        rule.onNodeWithContentDescription("Pause recording").assertIsDisplayed()
-        rule.onNodeWithContentDescription("Discard voice note").performClick()
+        rule.onNodeWithContentDescription("توقف موقت ضبط").assertIsDisplayed()
+        rule.onNodeWithContentDescription("دور انداختن پیام صوتی").performClick()
     }
 
     /** The recorder publishes elapsed time from its 50 ms sampling loop, which runs on a real-time delay. */

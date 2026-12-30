@@ -59,6 +59,7 @@ pub fn routes(svc: &Svc, r: &mut Router) {
     anon(r, svc, "POST /v1/auth/passkey/login/finish", |s, req, _| s.passkey_login_finish(req));
     anon(r, svc, "POST /v1/auth/anonymous/challenge", |s, _, _| s.anonymous_challenge());
     anon(r, svc, "POST /v1/auth/anonymous/register", |s, req, _| s.anonymous_register(req));
+    anon(r, svc, "POST /v1/auth/passcode/register", |s, req, _| s.passcode_register(req));
     anon(r, svc, "POST /v1/auth/challenge", |s, req, _| s.challenge(req));
     anon(r, svc, "POST /v1/auth/token", |s, req, _| s.token(req));
 
@@ -743,6 +744,63 @@ impl AuthService {
             }
         }
         let now = self.now();
+        let new_id = Ulid::new();
+        let user = self
+            .store
+            .register_anonymous(Registration {
+                user: User { id: new_id, phone_hash: None, created_at: now, ..User::default() },
+                identity_key: b.identity_key.to_vec(),
+                identity_agreement: agreement,
+                primary: primary_device(new_id, &b.reg(), now),
+            })
+            .await?;
+        if let Some(name) = username {
+            self.store.set_username(user.id, &name).await?;
+        }
+        if !b.delivery_key.is_empty() {
+            self.store.set_delivery_key(user.id, salted_delivery_key(&b.delivery_key)).await?;
+        }
+        registered(StatusCode::CREATED, user.id, 1)
+    }
+
+    // ---- shared join-passcode registration (salted Argon2id) ----
+
+    async fn passcode_register(self: Svc, req: Request) -> Result<Response> {
+        let peer = req.extensions().get::<h::RemoteAddr>().map(|a| a.0.ip());
+        let Some(verifier) = self.cfg.join_passcode.clone() else {
+            return Err(Error::Unauthorized);
+        };
+        let b: body::PasscodeRegister = json_body(req).await?;
+        let agreement = validate(&b.reg(), true)?;
+        let username = match b.username.as_deref().map(str::trim).filter(|u| !u.is_empty()) {
+            Some(raw) => {
+                let normalized = raw.to_ascii_lowercase();
+                if !aether_store::valid_username(&normalized) {
+                    return Err(Error::Invalid(Some("username")));
+                }
+                Some(normalized)
+            }
+            None => None,
+        };
+        if !b.delivery_key.is_empty() && !(16..=64).contains(&b.delivery_key.len()) {
+            return Err(Error::Invalid(Some("delivery_key")));
+        }
+        let now = self.now();
+        self.passcode_budget.take(peer, now).map_err(Error::Throttled)?;
+        let candidate = b.passcode.clone();
+        let verified = tokio::task::spawn_blocking(move || verifier.verify(&candidate))
+            .await
+            .map_err(|_| Error::Internal("passcode verifier task failed".into()))?;
+        if !verified {
+            return Err(Error::Unauthorized);
+        }
+        if let Some(ref normalized) = username {
+            match self.store.user_by_username(normalized) {
+                Ok(_) => return Err(Error::Store(StoreError::Conflict)),
+                Err(StoreError::NotFound) => {}
+                Err(e) => return Err(e.into()),
+            }
+        }
         let new_id = Ulid::new();
         let user = self
             .store

@@ -84,7 +84,7 @@ class CallNotificationAndroidTest {
         assertEquals(0, manager.size())
         notifier.onCallEnded(missed)
         val shown = manager.getNotification("call-2", MissedCallNotifier.ID)
-        assertEquals("Missed video call", shown.extras.getString(Notification.EXTRA_TITLE))
+        assertEquals("تماس تصویری بی‌پاسخ", shown.extras.getString(Notification.EXTRA_TITLE))
         assertEquals("Ada", shown.extras.getString(Notification.EXTRA_TEXT))
         assertNull(shown.publicVersion.extras.getString(Notification.EXTRA_TEXT))
         notifier.clearAll()
@@ -119,10 +119,10 @@ class CallNotificationAndroidTest {
         val n = factory.build(model(CallNotificationKind.ONGOING, muted = true))
         assertEquals(CallNotificationFactory.CHANNEL_ONGOING, n.channelId)
         assertNull(n.fullScreenIntent)
-        assertTrue(n.actions.any { it.title == "Unmute" })
+        assertTrue(n.actions.any { it.title == "وصل صدا" })
         assertEquals(1_000L, n.`when`)
         val outgoing = factory.build(model(CallNotificationKind.OUTGOING))
-        assertTrue(outgoing.actions.any { it.title == "Mute" })
+        assertTrue(outgoing.actions.any { it.title == "بی‌صدا" })
     }
 
     @Test

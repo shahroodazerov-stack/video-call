@@ -93,18 +93,11 @@ fun LanguageScreen(state: LanguageUiState, onBack: () -> Unit, onSelect: (AppLan
                 title = stringResource(R.string.settings_language_app),
                 footer = stringResource(R.string.settings_language_footer),
             ) {
-                SettingsRadioRow(
-                    label = stringResource(R.string.settings_language_system),
-                    summary = stringResource(R.string.settings_language_system_summary),
-                    selected = state.selected == null,
-                    onSelect = { onSelect(null) },
-                    modifier = Modifier.testTag(LanguageTestTags.SYSTEM),
-                )
                 AppLanguage.entries.forEach { language ->
                     SettingsRadioRow(
                         label = stringResource(language.endonymRes()),
                         summary = stringResource(language.nameRes()),
-                        selected = state.selected == language,
+                        selected = (state.selected ?: AppLanguage.Persian) == language,
                         onSelect = { onSelect(language) },
                         modifier = Modifier.testTag(LanguageTestTags.language(language)),
                     )
@@ -114,22 +107,14 @@ fun LanguageScreen(state: LanguageUiState, onBack: () -> Unit, onSelect: (AppLan
     }
 }
 
-/** The language's name in itself; never translated. */
+/** The language's name in itself; Pure Persian. */
 internal fun AppLanguage.endonymRes() = when (this) {
-    AppLanguage.English -> R.string.settings_language_endonym_en
-    AppLanguage.Spanish -> R.string.settings_language_endonym_es
-    AppLanguage.Arabic -> R.string.settings_language_endonym_ar
-    AppLanguage.Hindi -> R.string.settings_language_endonym_hi
-    AppLanguage.French -> R.string.settings_language_endonym_fr
+    AppLanguage.Persian -> R.string.settings_language_endonym_fa
 }
 
 /** The language's name in the current UI language. */
 internal fun AppLanguage.nameRes() = when (this) {
-    AppLanguage.English -> R.string.settings_language_name_en
-    AppLanguage.Spanish -> R.string.settings_language_name_es
-    AppLanguage.Arabic -> R.string.settings_language_name_ar
-    AppLanguage.Hindi -> R.string.settings_language_name_hi
-    AppLanguage.French -> R.string.settings_language_name_fr
+    AppLanguage.Persian -> R.string.settings_language_name_fa
 }
 
 object LanguageTestTags {

@@ -129,6 +129,6 @@ class ChatInstrumentationTest {
         val outgoing = rule.onNodeWithText("On my way").getUnclippedBoundsInRoot()
         assertTrue("incoming text should sit on the right in RTL", incoming.left > width / 2)
         assertTrue("outgoing text should sit on the left in RTL", outgoing.right < width / 2)
-        rule.onNodeWithContentDescription("Back").assertIsDisplayed()
+        rule.onNodeWithContentDescription("بازگشت").assertIsDisplayed()
     }
 }

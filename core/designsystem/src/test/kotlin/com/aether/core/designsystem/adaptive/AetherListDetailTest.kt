@@ -35,7 +35,7 @@ class AetherListDetailTest {
     fun phoneShowsListThenNavigatesToDetail() {
         setContent()
         rule.onNodeWithText("Chat with Maya").assertExists()
-        rule.onNodeWithText("Select a conversation").assertDoesNotExist()
+        rule.onNodeWithText("یک گفتگو انتخاب کنید").assertDoesNotExist()
         rule.onNodeWithText("Chat with Maya").performClick()
         rule.waitForIdle()
         rule.onNodeWithText("Conversation maya").assertExists()
@@ -46,7 +46,7 @@ class AetherListDetailTest {
     fun tabletShowsListAndDetailSideBySide() {
         setContent()
         rule.onNodeWithText("Chat with Maya").assertExists()
-        rule.onNodeWithText("Select a conversation").assertExists()
+        rule.onNodeWithText("یک گفتگو انتخاب کنید").assertExists()
         rule.onNodeWithText("Chat with Maya").performClick()
         rule.waitForIdle()
         rule.onNodeWithText("Chat with Maya").assertExists()

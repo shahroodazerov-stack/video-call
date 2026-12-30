@@ -144,7 +144,7 @@ class GroupCallManager @Inject constructor(
                 call.rejoining = true
                 val pause = retries.removeFirstOrNull()
                 if (pause == null) {
-                    call.last = call.last.copy(error = "Connection lost")
+                    call.last = call.last.copy(error = "ارتباط قطع شد")
                     break
                 }
                 leaveRoom(call)

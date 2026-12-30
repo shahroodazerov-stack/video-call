@@ -34,8 +34,8 @@ class LinkWarningUiTest {
                 )
             }
         }
-        rule.onNodeWithText("Opens: xn--pple-43d.com").assertIsDisplayed()
-        rule.onNodeWithText("Appears as: аpple.com").assertIsDisplayed()
+        rule.onNodeWithText("باز می‌کند: xn--pple-43d.com").assertIsDisplayed()
+        rule.onNodeWithText("نمایش داده‌شده به‌صورت: аpple.com").assertIsDisplayed()
         rule.onNodeWithTag(LINK_OPEN_ANYWAY_TAG).performClick()
         assertTrue(opened)
     }
@@ -56,6 +56,6 @@ class LinkWarningUiTest {
         rule.onNodeWithTag(PrivacyTestTags.LINK_INPUT).performTextInput("bit.ly/abc")
         rule.onNodeWithTag(PrivacyTestTags.LINK_CHECK_ACTION).performClick()
         rule.onNodeWithTag(LINK_WARNING_TAG).assertIsDisplayed()
-        rule.onNodeWithText("A link shortener hides the final destination.").assertIsDisplayed()
+        rule.onNodeWithText("کوتاه‌کننده پیوند مقصد پایانی را پنهان کرده است.").assertIsDisplayed()
     }
 }

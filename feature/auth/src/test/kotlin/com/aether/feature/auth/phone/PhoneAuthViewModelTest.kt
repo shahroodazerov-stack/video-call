@@ -261,4 +261,35 @@ class PhoneAuthViewModelTest {
         assertEquals(AuthExit.ProfileSetup, vm.exit.first())
         assertEquals(2, repository.anonymousCalls)
     }
+
+    @Test
+    fun passcodeSignUpCollectsNameAndDropsDirectlyToHome() = test {
+        val vm = viewModel()
+        vm.openPasscodeLogin()
+        assertEquals(AuthStep.Passcode, vm.state.value.step)
+        assertFalse(vm.state.value.canContinuePasscode)
+
+        vm.onPasscodeChanged("994411")
+        assertTrue(vm.state.value.canContinuePasscode)
+        vm.continueFromPasscode()
+        assertEquals(AuthStep.PasscodeName, vm.state.value.step)
+        assertFalse(vm.state.value.canSubmitPasscodeName)
+
+        vm.onDisplayNameChanged("آرش")
+        assertTrue(vm.state.value.canSubmitPasscodeName)
+
+        repository.passcodeFailure = ApiException(401, "invalid_passcode")
+        vm.submitPasscodeSignUp()
+        assertEquals(AuthStep.Passcode, vm.state.value.step)
+        assertEquals(AuthError.WrongPasscode, vm.state.value.error)
+        assertEquals("", vm.state.value.passcode)
+
+        vm.onPasscodeChanged("994411")
+        vm.continueFromPasscode()
+        repository.passcodeFailure = null
+        vm.submitPasscodeSignUp()
+        assertEquals(AuthExit.Home, vm.exit.first())
+        assertEquals(listOf("994411" to "آرش", "994411" to "آرش"), repository.passcodeCalls)
+        assertEquals("", vm.state.value.passcode)
+    }
 }

@@ -121,6 +121,6 @@ class AndroidCallSystemIntegration @Inject constructor(
     override suspend fun awaitScreenCaptureForeground(): Boolean = foreground.awaitMediaProjectionType()
 
     private companion object {
-        const val LABEL = "Aether"
+        const val LABEL = "پیام‌رسان"
     }
 }

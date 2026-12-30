@@ -56,14 +56,14 @@ class SystemNoticeRowTest {
             }
         }
         listOf(
-            "You set disappearing messages to 1 hour",
-            "Alice turned off disappearing messages",
-            "Alice added you, Bob",
-            "You made Bob an admin",
-            "Alice renamed the group to “Ops crew”",
-            "Alice left",
-            "Your safety number with Alice changed",
-            "You marked your safety number with Bob as verified",
+            "شما پیام‌های خودحذف‌شونده را روی ۱ ساعت تنظیم کردید",
+            "Alice پیام‌های خودحذف‌شونده را خاموش کرد",
+            "Alice، شما, Bob را افزود",
+            "شما Bob را به نقش مدیر تغییر دادید",
+            "Alice نام گروه را به «Ops crew» تغییر داد",
+            "Alice گروه را ترک کرد",
+            "شماره ایمنی شما با Alice تغییر کرد",
+            "شماره ایمنی شما با Bob به‌عنوان تأییدشده ثبت شد",
         ).forEach { rule.onNodeWithText(it).assertIsDisplayed() }
     }
 }

@@ -24,7 +24,7 @@ class CheckInReviewTest {
     fun originalWordsAndTimeAreFrozenAtSelectionAcrossMidnight() {
         for (phrase in CheckIn.entries) {
             for (words in listOf("I can’t talk now.", "الان نمی‌توانم صحبت کنم.")) {
-                val suffix = if (phrase == CheckIn.LATER) "\n+1h → 2027-01-01T00:30:00Z" else ""
+                val suffix = if (phrase == CheckIn.LATER) "\n۱ ساعت بعد ← 2027-01-01T00:30:00Z" else ""
                 assertEquals("$words (2026-12-31T23:30:00Z)$suffix", phrase.review(words, at, format))
             }
         }

@@ -48,6 +48,8 @@ pub struct Limits {
     pub per_network: Arc<crate::peers::PeerLimit>,
     /// Connection counters (shared with `/metrics`).
     pub gauge: Arc<crate::metrics::ConnGauge>,
+    /// Live peer connection registry (shared with the local operator dashboard).
+    pub peers: Option<Arc<crate::telemetry::PeerRegistry>>,
 }
 
 impl Default for Limits {
@@ -65,6 +67,7 @@ impl Default for Limits {
             conn_window: 1 << 20,
             per_network: crate::peers::PeerLimit::new(crate::peers::DEFAULT_PER_NETWORK),
             gauge: Arc::default(),
+            peers: None,
         }
     }
 }
@@ -198,11 +201,15 @@ async fn connection<H: Handler>(
         crate::net::observe(b"quic_setup_failed");
         return;
     };
+    let peer_handle = limits.peers.as_ref().map(|reg| reg.register(peer, "quic"));
     let Some(mut h3) = h3 else {
         if !*stop.borrow() {
             tokio::select! {
-            _=crate::direct::records(&conn,&*handler,peer,limits.header_timeout)=>{},
-            _=stop.changed()=>{},
+                _ = crate::direct::records(&conn, &*handler, peer, limits.header_timeout) => {},
+                _ = stop.changed() => {},
+                () = crate::telemetry::wait_kicked(peer_handle.as_ref()) => {
+                    conn.close(0u32.into(), b"operator disconnect");
+                }
             }
         }
         return;
@@ -221,6 +228,10 @@ async fn connection<H: Handler>(
     loop {
         let resolver = tokio::select! {
             () = tokio::time::sleep(limits.header_timeout), if !requested => return,
+            () = crate::telemetry::wait_kicked(peer_handle.as_ref()) => {
+                conn.close(0u32.into(), b"operator disconnect");
+                return;
+            }
             () = &mut idle, if limits.contact_probes => {
                 let current = conn.stats().frame_rx.stream;
                 if current == streams {

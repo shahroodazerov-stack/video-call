@@ -1,9 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="speech_packs">Data use and offline speech packs</string>
-    <string name="prefer_text">Prioritize text in all chats for this session</string>
-    <string name="automatic_data">Text priority is on · Return to automatic</string>
-    <string name="pack_instructions">Download on a fast connection. Lock a voice recording and stop to review it. Choose the language, check names and numbers, then edit before sending.</string>
-    <string name="pack_add">Download %1$s (%2$s)</string>
-    <string name="pack_remove">Remove %1$s (%2$s)</string>
-    <string name="pack_failed">Could not install. Check your connection and storage, then try again.</string>
+    <string name="speech_packs">مصرف داده و بسته‌های گفتار برون‌خط</string>
+    <string name="prefer_text">اولویت دادن به متن در همه گفتگوها برای این نشست</string>
+    <string name="automatic_data">اولویت متن روشن است · بازگشت به حالت خودکار</string>
+    <string name="pack_instructions">روی یک ارتباط سریع دریافت کنید. ضبط صوتی را قفل و برای بازبینی متوقف نمایید. زبان را برگزینید، نام‌ها و شماره‌ها را بررسی و سپس پیش از ارسال ویرایش کنید.</string>
+    <string name="pack_add">دریافت %1$s (%2$s)</string>
+    <string name="pack_remove">حذف %1$s (%2$s)</string>
+    <string name="pack_failed">نصب ممکن نشد. اتصال و فضای ذخیره‌سازی خود را بررسی و دوباره تلاش کنید.</string>
 </resources>

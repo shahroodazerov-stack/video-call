@@ -44,7 +44,7 @@ class ChatPickerScreenTest {
             ChatPickerScreen(state = state, onQuery = {}, onPick = { picks += it }, onSend = { sends++ }, onBack = {})
         }
         compose.onNodeWithTag(ChatPickerTags.PREVIEW).assertExists()
-        compose.onNodeWithText("3 items").assertExists()
+        compose.onNodeWithText("3 مورد").assertExists()
         compose.onNodeWithText("Trip photos").assertExists()
         compose.onNodeWithTag(ChatPickerTags.SEND).assertIsNotEnabled()
         compose.onNodeWithTag(ChatPickerTags.row("c2")).performClick()
@@ -68,7 +68,7 @@ class ChatPickerScreenTest {
                 onBack = {},
             )
         }
-        compose.onNodeWithText("Voice note to…").assertExists()
+        compose.onNodeWithText("یادداشت صوتی برای…").assertExists()
         compose.onNodeWithTag(ChatPickerTags.SEND).assertDoesNotExist()
         compose.onNodeWithTag(ChatPickerTags.row("c1")).performClick()
         assertEquals(listOf("c1"), picks)

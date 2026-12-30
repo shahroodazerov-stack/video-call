@@ -81,6 +81,7 @@ async fn spawn_real_origin(cover_origin: String) -> RealOrigin {
             pepper: vec![0x77; 32],
             dev_otp: String::new(),
             rp: RelyingParty { id: "secret-origin.aether.internal".into(), origins: vec![] },
+            join_passcode: None,
         },
     );
     let relay = Relay::new(store.clone(), authn, clock, TurnConfig::default());

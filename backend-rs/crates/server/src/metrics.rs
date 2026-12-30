@@ -85,7 +85,18 @@ pub struct Sources {
     pub certificate: Option<Arc<crate::tls::Certificate>>,
     /// Laptop standby wake-lock and battery telemetry.
     pub power: Option<Arc<crate::power::PowerStatus>>,
+    /// Active peer connections across TCP, QUIC, and Stealth listeners.
+    pub peers: Option<Arc<crate::telemetry::PeerRegistry>>,
+    /// Active stealth call router (ultra-low-bandwidth voice/video/semantic frames).
+    pub stealth_calls: Option<Arc<crate::call_router::EphemeralCallRouter>>,
     pub started: Instant,
+}
+
+/// Operator actions wired into the local dashboard HTTP listener.
+#[derive(Clone, Default)]
+pub struct DashboardControl {
+    pub shutdown_tx: Option<watch::Sender<bool>>,
+    pub restore_power: Option<Arc<dyn Fn() -> bool + Send + Sync>>,
 }
 
 /// This box's side of the pair.
@@ -331,6 +342,11 @@ struct Process {
     cpu_seconds: f64,
 }
 
+/// Current process resident memory in bytes (Linux `/proc/self/status`, or `0` elsewhere).
+pub fn resident_memory_bytes() -> u64 {
+    process().map_or(0, |p| p.rss_bytes)
+}
+
 /// `/proc/self/status` and `/proc/self/stat` (Linux; `None` elsewhere).
 fn process() -> Option<Process> {
     let status = std::fs::read_to_string("/proc/self/status").ok()?;
@@ -350,17 +366,119 @@ fn process() -> Option<Process> {
     })
 }
 
-/// Serves `GET /metrics` on `addr` until `shutdown` flips to true.
-pub async fn serve(
+fn generate_action_token() -> String {
+    let mut bytes = [0u8; 16];
+    let _ = graviola::random::fill(&mut bytes);
+    let mut hex = String::with_capacity(32);
+    for b in bytes {
+        let _ = write!(hex, "{b:02x}");
+    }
+    hex
+}
+
+fn token_matches(req: &hyper::Request<Incoming>, expected: &str) -> bool {
+    use subtle::ConstantTimeEq as _;
+    req.headers()
+        .get("x-aether-token")
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|got| got.as_bytes().ct_eq(expected.as_bytes()).into())
+}
+
+async fn handle_request(
+    req: hyper::Request<Incoming>,
+    sources: &Sources,
+    control: &DashboardControl,
+    token: &str,
+) -> hyper::Response<Full<Bytes>> {
+    use http_body_util::{BodyExt as _, Limited};
+
+    let method = req.method().clone();
+    let path = req.uri().path().to_owned();
+    let build = match (method, path.as_str()) {
+        (http::Method::GET, "/metrics") => hyper::Response::builder()
+            .header(http::header::CONTENT_TYPE, "text/plain; version=0.0.4; charset=utf-8")
+            .body(Full::new(Bytes::from(sources.render()))),
+        (http::Method::GET, "/" | "/dashboard") => hyper::Response::builder()
+            .header(http::header::CONTENT_TYPE, "text/html; charset=utf-8")
+            .header(http::header::CACHE_CONTROL, "no-store")
+            .body(Full::new(Bytes::from(crate::dashboard::render_html(token)))),
+        (http::Method::GET, "/api/dashboard") => {
+            let snap = crate::dashboard::build_snapshot(sources);
+            match serde_json::to_vec(&snap) {
+                Ok(body) => hyper::Response::builder()
+                    .header(http::header::CONTENT_TYPE, "application/json; charset=utf-8")
+                    .header(http::header::CACHE_CONTROL, "no-store")
+                    .body(Full::new(Bytes::from(body))),
+                Err(_) => hyper::Response::builder()
+                    .status(http::StatusCode::INTERNAL_SERVER_ERROR)
+                    .body(Full::new(Bytes::new())),
+            }
+        }
+        (http::Method::POST, "/api/kick") => {
+            if !token_matches(&req, token) {
+                hyper::Response::builder().status(http::StatusCode::FORBIDDEN).body(Full::new(Bytes::new()))
+            } else {
+                let collected = Limited::new(req.into_body(), 4096).collect().await.ok().map(|b| b.to_bytes());
+                let parsed = collected.and_then(|b| serde_json::from_slice::<crate::dashboard::KickRequest>(&b).ok());
+                let status = match parsed {
+                    Some(k) if crate::dashboard::handle_kick(sources, &k) => http::StatusCode::OK,
+                    Some(_) => http::StatusCode::NOT_FOUND,
+                    None => http::StatusCode::BAD_REQUEST,
+                };
+                hyper::Response::builder().status(status).body(Full::new(Bytes::new()))
+            }
+        }
+        (http::Method::POST, "/api/restore-power") => {
+            if !token_matches(&req, token) {
+                hyper::Response::builder().status(http::StatusCode::FORBIDDEN).body(Full::new(Bytes::new()))
+            } else if let Some(restore) = &control.restore_power {
+                let ok = restore();
+                let status = if ok { http::StatusCode::OK } else { http::StatusCode::NOT_IMPLEMENTED };
+                hyper::Response::builder().status(status).body(Full::new(Bytes::new()))
+            } else {
+                hyper::Response::builder().status(http::StatusCode::NOT_IMPLEMENTED).body(Full::new(Bytes::new()))
+            }
+        }
+        (http::Method::POST, "/api/shutdown") => {
+            if !token_matches(&req, token) {
+                hyper::Response::builder().status(http::StatusCode::FORBIDDEN).body(Full::new(Bytes::new()))
+            } else if let Some(tx) = &control.shutdown_tx {
+                let _ = tx.send(true);
+                hyper::Response::builder().status(http::StatusCode::OK).body(Full::new(Bytes::new()))
+            } else {
+                hyper::Response::builder().status(http::StatusCode::NOT_IMPLEMENTED).body(Full::new(Bytes::new()))
+            }
+        }
+        _ => hyper::Response::builder().status(http::StatusCode::NOT_FOUND).body(Full::new(Bytes::new())),
+    };
+    build.unwrap_or_default()
+}
+
+/// Serves `GET /metrics` and the live operator dashboard (`GET /`) on `addr` until `shutdown` flips to true.
+#[allow(dead_code)]
+pub async fn serve(addr: SocketAddr, sources: Arc<Sources>, shutdown: watch::Receiver<bool>) -> std::io::Result<()> {
+    serve_with_control(addr, sources, DashboardControl::default(), None, shutdown).await
+}
+
+/// Serves `/metrics` and the live Pure-Persian operator dashboard with operator action callbacks.
+pub async fn serve_with_control(
     addr: SocketAddr,
     sources: Arc<Sources>,
+    control: DashboardControl,
+    on_bound: Option<Box<dyn FnOnce(SocketAddr) + Send>>,
     mut shutdown: watch::Receiver<bool>,
 ) -> std::io::Result<()> {
     let listener = tokio::net::TcpListener::bind(addr).await?;
+    let local_addr = listener.local_addr()?;
     if !addr.ip().is_loopback() {
-        tracing::warn!(%addr, "metrics listen on a non-loopback address: firewall it, it has no authentication");
+        tracing::warn!(%addr, "metrics/dashboard listen on a non-loopback address: firewall it, it has no user auth");
     }
-    tracing::info!(addr = %listener.local_addr()?, "metrics listening");
+    tracing::info!(addr = %local_addr, "metrics & operator dashboard listening");
+    if let Some(cb) = on_bound {
+        cb(local_addr);
+    }
+    let action_token: Arc<str> = generate_action_token().into();
+    let control = Arc::new(control);
     loop {
         let (tcp, _) = tokio::select! {
             r = listener.accept() => match r {
@@ -373,19 +491,14 @@ pub async fn serve(
             _ = shutdown.changed() => return Ok(()),
         };
         let sources = sources.clone();
+        let control = control.clone();
+        let action_token = action_token.clone();
         tokio::spawn(async move {
             let service = service_fn(move |req: hyper::Request<Incoming>| {
                 let sources = sources.clone();
-                async move {
-                    let resp = if req.method() == http::Method::GET && req.uri().path() == "/metrics" {
-                        hyper::Response::builder()
-                            .header(http::header::CONTENT_TYPE, "text/plain; version=0.0.4; charset=utf-8")
-                            .body(Full::new(Bytes::from(sources.render())))
-                    } else {
-                        hyper::Response::builder().status(http::StatusCode::NOT_FOUND).body(Full::new(Bytes::new()))
-                    };
-                    Ok::<_, Infallible>(resp.unwrap_or_default())
-                }
+                let control = control.clone();
+                let action_token = action_token.clone();
+                async move { Ok::<_, Infallible>(handle_request(req, &sources, &control, &action_token).await) }
             });
             let conn = http1::Builder::new()
                 .timer(TokioTimer::new())
@@ -436,6 +549,8 @@ mod tests {
             replication: None,
             certificate: None,
             power: Some(power),
+            peers: None,
+            stealth_calls: None,
             started: Instant::now(),
         };
         let text = sources.render();

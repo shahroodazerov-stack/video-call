@@ -15,16 +15,16 @@ class LanguagePreferencesTest {
 
     @Test
     fun `tags resolve by language subtag`() {
-        assertEquals(AppLanguage.Spanish, AppLanguage.fromTag("es-MX"))
-        assertEquals(AppLanguage.Arabic, AppLanguage.fromTag("ar_EG"))
-        assertEquals(AppLanguage.French, AppLanguage.fromTag("FR"))
-        assertNull(AppLanguage.fromTag("de"))
+        assertEquals(AppLanguage.Persian, AppLanguage.fromTag("fa"))
+        assertEquals(AppLanguage.Persian, AppLanguage.fromTag("fa-IR"))
+        assertEquals(AppLanguage.Persian, AppLanguage.fromTag("FA_AF"))
+        assertNull(AppLanguage.fromTag("en"))
         assertNull(AppLanguage.fromTag(null))
-        assertTrue(AppLanguage.Arabic.isRtl)
+        assertTrue(AppLanguage.Persian.isRtl)
     }
 
     @Test
-    fun `unsupported stored tags fall back to the system language`() = runTest {
+    fun `unsupported stored tags fall back to Persian`() = runTest {
         val repo = LanguagePreferencesRepository(
             JsonPreferencesStore.create(
                 file = { File(dir, "l.json") },
@@ -35,11 +35,9 @@ class LanguagePreferencesTest {
                 sanitize = LanguagePreferencesRepository.sanitize,
             ),
         )
-        assertNull(repo.language.first())
-        repo.setLanguage(AppLanguage.Hindi)
-        assertEquals("hi", repo.preferences.first().appLanguageTag)
-        assertEquals(LanguagePreferences(null), LanguagePreferences("xx-YY").sanitized())
-        repo.setLanguage(null)
-        assertNull(repo.language.first())
+        assertEquals(AppLanguage.Persian, repo.language.first())
+        repo.setLanguage(AppLanguage.Persian)
+        assertEquals("fa", repo.preferences.first().appLanguageTag)
+        assertEquals(LanguagePreferences("fa"), LanguagePreferences("xx-YY").sanitized())
     }
 }

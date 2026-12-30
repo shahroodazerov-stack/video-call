@@ -32,7 +32,7 @@ class ChannelScreenTest {
     fun subscribersReactOpenCommentsAndUnsubscribe() {
         val state = GroupSamples.channel()
         show(state)
-        rule.onNodeWithText("3,210 views · 12/17/26, 9:41 AM").assertExists()
+        rule.onNodeWithText("3,210 بازدید · 12/17/26, 9:41 AM").assertExists()
         val post = state.posts.first().id
         rule.onNodeWithTag(ChannelTags.react(post)).performClick()
         rule.onNodeWithTag(ChannelTags.comments(post)).performClick()

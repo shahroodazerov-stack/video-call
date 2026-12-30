@@ -81,7 +81,7 @@ class ShareScreensTest {
     fun rsvpChipsShowCountsAndAnswer() {
         var added = 0
         rule.setContent { GroupsUnderTest { EventScreen(GroupSamples.event(), actions, {}, onAddToCalendar = { added++ }) } }
-        rule.onNodeWithText("Going · 2").assertExists()
+        rule.onNodeWithText("حاضر · 2").assertExists()
         rule.onNodeWithTag(ShareTags.rsvp(RsvpResponse.DECLINED)).performClick()
         rule.onNodeWithTag(ShareTags.ADD_TO_CALENDAR).performClick()
         assertEquals(listOf("rsvp:DECLINED"), actions.calls)

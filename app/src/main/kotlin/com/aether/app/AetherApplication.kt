@@ -41,6 +41,7 @@ class AetherApplication : Application(), Configuration.Provider {
     override fun onCreate() {
         StartupTrace.measureOnCreate {
             super.onCreate()
+            java.util.Locale.setDefault(java.util.Locale.forLanguageTag("fa-IR"))
             PushSetup.initialize(this)
             appLock.start(securityPreferences.preferences.map { it.appLock }, applicationScope)
             AppLockLifecycleObserver(appLock.engine).install()

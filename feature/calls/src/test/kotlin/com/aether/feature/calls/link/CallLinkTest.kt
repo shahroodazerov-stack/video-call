@@ -93,9 +93,9 @@ class CallLinkTest {
     fun voiceLinksOfferNoVideo() {
         val joined = mutableListOf<Boolean>()
         rule.setContent { AetherTheme { JoinCallLinkScreen(JoinCallLinkUi.Ready(null, 0, video = false), { joined += it }, {}, {}) } }
-        rule.onNodeWithText("Nobody is in the call yet").assertIsDisplayed()
-        rule.onNodeWithText("Join with video").assertDoesNotExist()
-        rule.onNodeWithText("Join with voice only").performClick()
+        rule.onNodeWithText("هنوز کسی در تماس نیست").assertIsDisplayed()
+        rule.onNodeWithText("پیوستن با تصویر").assertDoesNotExist()
+        rule.onNodeWithText("پیوستن فقط با صدا").performClick()
         assertEquals(listOf(false), joined)
     }
 }

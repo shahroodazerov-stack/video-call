@@ -138,7 +138,7 @@ async fn connect(e: &Env, who: Principal) -> (Client, Vec<wire::ServerFrame>) {
     let req = http::Request::new(aether_core::http::boxed(ChannelBody { rx }));
     let (conn, body) = Conn::stream(req);
     let live = e.relay.bus().subscribe(who.user_id, who.device_id);
-    tokio::spawn(e.relay.clone().run(who, live, conn));
+    tokio::spawn(e.relay.clone().run(who, live, conn, None, "stream"));
     let mut c = Client { tx, body, buf: BytesMut::new(), next_seq: 0 };
     let (early, pong) = c.request(client_frame::Body::Ping(wire::Ping { client_ts: 1 })).await;
     assert!(matches!(pong.body, Some(server_frame::Body::Pong(wire::Pong { client_ts: 1, .. }))));
@@ -918,7 +918,7 @@ async fn an_idle_session_task_stays_small() {
     let (conn, _body) = Conn::stream(http::Request::new(aether_core::http::boxed(ChannelBody { rx })));
     let who = p(Ulid::new(), 1);
     let live = e.relay.bus().subscribe(who.user_id, who.device_id);
-    let f = crate::session::run(&e.relay, who, live, conn);
+    let f = crate::session::run(&e.relay, who, live, conn, Arc::default());
     assert!(std::mem::size_of_val(&f) <= 1100, "session future is {} bytes", std::mem::size_of_val(&f));
 }
 

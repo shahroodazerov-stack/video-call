@@ -1,9 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Per-app language list for Android 13+ system settings. Referenced by :app via android:localeConfig. -->
+<!-- Per-app language list for Android 13+ system settings (Pure Persian RTL). Referenced by :app via android:localeConfig. -->
 <locale-config xmlns:android="http://schemas.android.com/apk/res/android">
-    <locale android:name="en" />
-    <locale android:name="es" />
-    <locale android:name="ar" />
-    <locale android:name="hi" />
-    <locale android:name="fr" />
+    <locale android:name="fa" />
 </locale-config>

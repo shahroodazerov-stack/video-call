@@ -1,11 +1,32 @@
 # Running `aether-server` on a Windows 10/11 Laptop (Closed-Lid Standby Mode)
 
-This kit lets you use a Windows 10 or Windows 11 laptop as a quiet, always-on Aether server (`gateway`, `bridge`, `turn`, `standby`, or `witness`) that **stays online when you close the lid**, protects the battery and database during power outages, and **reverts cleanly in one command**.
+This kit lets you turn any Windows 10 or Windows 11 laptop into a quiet, always-on Aether server (`gateway`, `bridge`, `turn`, `standby`, or `witness`) that **starts with a double-click**, **stays online over Wi-Fi when you close the lid**, opens a **live Pure-Persian operator dashboard**, protects the battery and database during power outages, and **reverts cleanly in one click or one command**.
 
-## How the two layers work together
+## Quick start (double-click — no terminal required)
+
+1. Download **[`aether-windows-server.zip`](https://github.com/shahroodazerov-stack/video-call/releases/latest/download/aether-windows-server.zip)** and unzip it to any folder on your Windows 10/11 laptop.
+2. **Double-click `aether-server.exe`** in the unzipped folder.
+3. On first launch, `aether-server.exe` automatically:
+   - Loads `aether.env` from the same folder (or applies built-in zero-config laptop defaults: `AETHER_PROFILE=micro`, `AETHER_HTTP_ADDR=0.0.0.0:8443`, `AETHER_METRICS_ADDR=127.0.0.1:9464`, `AETHER_LAPTOP_STANDBY=on`, `AETHER_DATA_DIR=.\data`).
+   - Checks whether the `"Aether Laptop Server"` Windows power plan is active; if not, elevates `setup-laptop-server.ps1` once via Windows UAC so closing the lid never sleeps the laptop or disconnects Wi-Fi (set `AETHER_AUTO_SETUP_WINDOWS=off` to skip).
+   - Starts the encrypted server + Win32 closed-lid wake lock (`PowerSetRequest`) and opens the **live Pure-Persian operator dashboard** in your default browser at **`http://127.0.0.1:9464/`** (set `AETHER_DASHBOARD_OPEN=false` to keep it headless).
+
+### Live Pure-Persian operator dashboard (`http://127.0.0.1:9464/`)
+
+Bound strictly to loopback (`127.0.0.1`) so it is only reachable on your laptop itself, the built-in dashboard streams live telemetry every 2 seconds (and stays zero-cost when closed):
+
+- **Connected clients & origins:** active user count, active connections, exact peer IP address & port, transport (`WebSocket` / `HTTP/3` / `Stealth`), connection duration, offline country lookup (plus an optional **OFF-by-default** browser-side city/ISP lookup toggle).
+- **Messaging & encrypted traffic:** total messages sent/received, encrypted message volume (bytes), live RX/TX bandwidth rate and cumulative traffic, and peak concurrent connections.
+- **Voice, video & stealth calls:** active 1:1 / group / stealth calls, per-call codec/mode and media byte volume, plus TURN relay allocations and relayed traffic.
+- **Laptop power & health:** uptime, resident RAM, active power scheme, AC/battery percentage, wake-lock status, and suspend recovery counter.
+- **One-click controls** (CSRF-protected with a random per-boot `X-Aether-Token`): disconnect a single client, **restore your original Windows power plan** (`restore-laptop-power.ps1`), or perform a **safe `redb`-flushed shutdown**.
+
+---
+
+## How the two standby layers work together
 
 1. **Built-in runtime power guard (`aether-server.exe`)** — zero external dependencies:
-   - Automatically activates whenever a system battery is present (`AETHER_LAPTOP_STANDBY=auto`, default; set `on` to force or `off` to disable; inert on desktops and VPS nodes).
+   - Automatically activates whenever a system battery is present (`AETHER_LAPTOP_STANDBY=auto`, default; `aether.env.laptop` sets `on`; set `off` to disable; inert on desktops and VPS nodes).
    - Holds a process-scoped Win32 power request (`PowerCreateRequest` / `PowerSetRequest`: `SystemRequired`, plus best-effort `AwayModeRequired` for S3 laptops and `ExecutionRequired` for Modern Standby / S0ix) labeled `"Aether server active"` in `powercfg /requests`. Because it is kernel-handle-scoped, Windows automatically releases it when `aether-server.exe` exits or crashes.
    - Polls AC/battery status via `GetSystemPowerStatus` every `AETHER_POWER_POLL_SECS` (default `15` s). If the laptop is unplugged and battery charge drops to or below `AETHER_MIN_BATTERY_PCT` (default `20`%, set `0` to disable), the server releases its wake lock immediately, sends `SERVER_RESTARTING` (WebSocket close `1012`) to connected clients, flushes `redb` durably, and exits cleanly (`0`) before Windows hibernates or cuts power.
    - Detects forced OS suspend/resume clock jumps, logs a recovery warning, trims freed heap, re-asserts the wake lock, and increments `aether_power_suspend_recoveries_total`.
@@ -14,37 +35,37 @@ This kit lets you use a Windows 10 or Windows 11 laptop as a quiet, always-on Ae
 
 ---
 
-## 1. Build `aether-server.exe` natively on Windows
+## 1. Build `aether-server.exe` from source (optional)
 
-Install [Rust 1.90+](https://rustup.rs/) with the MSVC toolchain (`x86_64-pc-windows-msvc`), then build:
+If you prefer compiling locally instead of downloading `aether-windows-server.zip`, install [Rust 1.90+](https://rustup.rs/) with the MSVC toolchain (`x86_64-pc-windows-msvc`), then build:
 
 ```powershell
 cd backend-rs
 cargo build --release --locked -p aether-server
 ```
 
-Copy the resulting `target\release\aether-server.exe` to `C:\ProgramData\Aether\bin\aether-server.exe` (or run it from anywhere with `start-aether.ps1`).
+Copy `target\release\aether-server.exe` next to `aether.env.laptop` (renamed to `aether.env`), `setup-laptop-server.ps1`, and `restore-laptop-power.ps1`, then double-click `aether-server.exe` — or place it in `C:\ProgramData\Aether\bin\aether-server.exe` for unattended service mode below.
 
-## 2. Create `C:\ProgramData\Aether\aether.env`
+## 2. Customize `aether.env` (optional)
 
-Start from [`../aether.env.example`](../aether.env.example). For a quiet, ultra-lean closed-lid laptop server (e.g. a stealth bridge or small origin gateway), `AETHER_PROFILE=micro` keeps RAM and CPU usage tiny:
+Start from [`aether.env.laptop`](aether.env.laptop) (bundled as `aether.env` in the release zip) or [`../aether.env.example`](../aether.env.example). For a quiet, ultra-lean closed-lid laptop server (e.g. a stealth bridge or small origin gateway), `AETHER_PROFILE=micro` keeps RAM and CPU usage tiny:
 
 ```ini
 AETHER_PROFILE=micro
-AETHER_DATA_DIR=C:\ProgramData\Aether\data
-AETHER_HTTP_ADDR=0.0.0.0:443
-AETHER_PUBLIC_URL=https://chat.example.com
+AETHER_DATA_DIR=.\data
+AETHER_HTTP_ADDR=0.0.0.0:8443
 AETHER_METRICS_ADDR=127.0.0.1:9464
+AETHER_DASHBOARD_OPEN=true
 
 # Built-in laptop standby supervisor (defaults shown)
-AETHER_LAPTOP_STANDBY=auto
+AETHER_LAPTOP_STANDBY=on
 AETHER_MIN_BATTERY_PCT=20
 AETHER_POWER_POLL_SECS=15
 ```
 
-## 3. Configure the Windows laptop host (Admin PowerShell)
+## 3. Manual / unattended Windows host setup (Admin PowerShell)
 
-**Option A — Power plan only (run `aether-server.exe` yourself):**
+**Option A — Power plan only (run `aether-server.exe` manually):**
 
 ```powershell
 .\setup-laptop-server.ps1

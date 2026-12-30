@@ -5,18 +5,18 @@ import java.util.Locale
 
 /** Coarse document families: drive the bubble icon/tint and which inline previewer opens. */
 enum class DocumentKind(val label: String) {
-    PDF("PDF"),
-    TEXT("TXT"),
-    CODE("CODE"),
-    AUDIO("AUDIO"),
-    IMAGE("IMG"),
-    VIDEO("VIDEO"),
-    ARCHIVE("ZIP"),
-    SPREADSHEET("SHEET"),
-    PRESENTATION("SLIDES"),
-    WORD("DOC"),
-    APK("APK"),
-    OTHER("FILE"),
+    PDF("سند چاپی"),
+    TEXT("متن"),
+    CODE("برنامه"),
+    AUDIO("صدا"),
+    IMAGE("نگاره"),
+    VIDEO("نماهنگ"),
+    ARCHIVE("فشرده"),
+    SPREADSHEET("کاربرگ"),
+    PRESENTATION("ارائه"),
+    WORD("نوشتار"),
+    APK("نصب‌کننده"),
+    OTHER("پرونده"),
     ;
 
     val hasInlinePreview: Boolean get() = this == PDF || this == TEXT || this == CODE || this == AUDIO
@@ -72,7 +72,7 @@ data class DocumentBubbleModel(
     val transfer: DocumentTransfer,
     val progress: Float = 0f,
 ) {
-    /** "2.4 MB · 12 pages", "48 KB · 3:12", or "1.2 GB" during transfer "312 MB / 1.2 GB". */
+    /** Formatted subtitle in Pure Persian (size + optional page count / duration / transfer progress). */
     fun subtitle(pagesLabel: (Int) -> String): String {
         val size = formatBytes(info.sizeBytes)
         if (transfer == DocumentTransfer.UPLOADING || transfer == DocumentTransfer.DOWNLOADING) {
@@ -83,16 +83,16 @@ data class DocumentBubbleModel(
     }
 }
 
-/** Exact-ish human size: "932 B", "48 KB", "2.4 MB", "1.20 GB". */
+/** Exact-ish human size in Pure Persian. */
 fun formatBytes(bytes: Long): String {
     val kb = 1024.0
     val mb = kb * kb
     val gb = mb * kb
     return when {
-        bytes < kb -> "$bytes B"
-        bytes < mb -> String.format(Locale.ROOT, "%.0f KB", bytes / kb)
-        bytes < gb -> String.format(Locale.ROOT, "%.1f MB", bytes / mb)
-        else -> String.format(Locale.ROOT, "%.2f GB", bytes / gb)
+        bytes < kb -> "$bytes بایت"
+        bytes < mb -> String.format(Locale.ROOT, "%.0f کیلوبایت", bytes / kb)
+        bytes < gb -> String.format(Locale.ROOT, "%.1f مگابایت", bytes / mb)
+        else -> String.format(Locale.ROOT, "%.2f گیگابایت", bytes / gb)
     }
 }
 

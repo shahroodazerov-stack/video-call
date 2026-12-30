@@ -89,7 +89,7 @@ enum class SettingsScreenSample {
 fun SettingsScreenSample.Render() {
     when (this) {
         SettingsScreenSample.Root -> SettingsRootScreen(
-            state = SettingsRootUiState(SettingsProfileUi("u1", "Layla Haddad", "Designing quiet things", "layla")),
+            state = SettingsRootUiState(SettingsProfileUi("u1", "سارا رضایی", "طراحی آرام و خوانا", "سارا")),
             onNavigate = {},
             onBack = {},
         )
@@ -97,7 +97,7 @@ fun SettingsScreenSample.Render() {
         SettingsScreenSample.Security -> SecurityCenterScreen(state = securityState(), onBack = {}, actions = securityActions())
         SettingsScreenSample.ThemeStudio -> ThemeStudioScreen(preferences = ThemePreferences(), onBack = {}, actions = themeActions())
         SettingsScreenSample.ChatAppearance -> ChatAppearanceScreen(
-            state = ChatAppearanceUiState(chatId = "01HZZZZZZZZZZZZZZZZZZZZZZZ", chatTitle = "Rooftop crew"),
+            state = ChatAppearanceUiState(chatId = "01HZZZZZZZZZZZZZZZZZZZZZZZ", chatTitle = "گروه همکاران"),
             onBack = {},
             onPalette = {},
             onGradient = {},
@@ -116,9 +116,9 @@ fun SettingsScreenSample.Render() {
             LinkedDevicesScreen(LinkedDevicesSamples.primary, onBack = {}, onLinkDevice = {}, onLogOut = {})
         SettingsScreenSample.Report -> ReportScreen(
             state = ReportUiState(
-                name = "Mallory",
+                name = "کاربر ناشناس",
                 reason = ReportReason.Scam,
-                messages = persistentListOf(ReportMessageUi("1", "You won! Send your card number."), ReportMessageUi("2", null)),
+                messages = persistentListOf(ReportMessageUi("1", "برنده شدید! شماره حساب خود را بفرستید."), ReportMessageUi("2", null)),
             ),
             actions = ReportActions({}, {}, {}, {}, {}),
             onBack = {},
@@ -136,8 +136,8 @@ private fun privacyState() = PrivacyUiState(
         val rule = if (setting == PrivacySetting.LastSeen) AudienceRule.MyContactsExcept else AudienceRule.MyContacts
         AudienceRowUi(setting, rule, if (rule == AudienceRule.MyContactsExcept) persistentSetOf("c1") else persistentSetOf())
     }.toImmutableList(),
-    contacts = persistentListOf(ContactOption("c1", "Omar Saleh", "omar"), ContactOption("c2", "Priya Nair", null)),
-    contactNames = persistentMapOf("c1" to "Omar Saleh", "c2" to "Priya Nair"),
+    contacts = persistentListOf(ContactOption("c1", "آرش کریمی", "آرش"), ContactOption("c2", "مریم نوری", null)),
+    contactNames = persistentMapOf("c1" to "آرش کریمی", "c2" to "مریم نوری"),
     protectIpAddressInCalls = true,
     loading = false,
 )
@@ -146,11 +146,11 @@ private fun privacyActions() = PrivacyActions({ _, _ -> }, { _, _ -> }, {}, {}, 
 
 private fun securityState() = SecurityUiState(
     keystoreLevel = KeySecurityLevel.STRONGBOX,
-    passkeys = persistentListOf(PasskeyUi("pk1", "Pixel 9 Pro", NOW - 48 * HOUR, NOW - HOUR)),
+    passkeys = persistentListOf(PasskeyUi("pk1", "گوشی همراه اصلی", NOW - 48 * HOUR, NOW - HOUR)),
     pin = TwoStepPinStatus(enabled = true, lastVerifiedAtMillis = NOW - 24 * HOUR),
     sessions = persistentListOf(
-        SessionUi(1, "Pixel 9 Pro", DevicePlatform.ANDROID, isCurrent = true, lastActiveAtMillis = NOW, locationHint = null),
-        SessionUi(2, "Studio Mac", DevicePlatform.DESKTOP, isCurrent = false, lastActiveAtMillis = NOW - 5 * HOUR, locationHint = null),
+        SessionUi(1, "گوشی همراه اصلی", DevicePlatform.ANDROID, isCurrent = true, lastActiveAtMillis = NOW, locationHint = null),
+        SessionUi(2, "رایانه رومیزی", DevicePlatform.DESKTOP, isCurrent = false, lastActiveAtMillis = NOW - 5 * HOUR, locationHint = null),
     ),
     auditEntries = persistentListOf(
         AuditEntryUi(2, AuditEventType.DEVICE_LINKED, NOW - 5 * HOUR),
@@ -165,12 +165,12 @@ private fun themeActions() = ThemeStudioActions({}, {}, {}, {}, {}, {}, {}, {}, 
 
 private fun notificationState() = NotificationStudioUiState(
     lockScreenPrivacy = LockScreenPrivacy.ShowNameOnly,
-    messageTone = ToneUi("content://media/internal/audio/media/12", "Crystal"),
+    messageTone = ToneUi("content://media/internal/audio/media/12", "بلور"),
     groupVibration = VibrationPattern.HEARTBEAT,
     customChats = persistentListOf(
         CustomChatUi(
             "chat1",
-            "Rooftop crew",
+            "گروه همکاران",
             ToneUi(null, null),
             VibrationPattern.SHORT,
             highPriority = true,
@@ -183,8 +183,8 @@ private fun notificationActions() = NotificationStudioActions({}, { _, _ -> }, {
 
 private fun storageState(): StorageUiState {
     val chats = persistentListOf(
-        ChatStorageUi("a", "Rooftop crew", 412_000_000, 380),
-        ChatStorageUi("b", "Omar Saleh", 96_000_000, 120),
+        ChatStorageUi("a", "گروه همکاران", 412_000_000, 380),
+        ChatStorageUi("b", "آرش کریمی", 96_000_000, 120),
         ChatStorageUi("c", null, 12_000_000, 14),
     )
     return StorageUiState(

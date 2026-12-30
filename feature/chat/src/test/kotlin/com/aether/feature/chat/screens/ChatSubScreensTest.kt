@@ -249,7 +249,7 @@ class ChatSubScreensTest {
         val navigated = mutableListOf<AetherDestination>()
         val call = RecentCallUi("k1", incoming = true, missed = true, video = true, atMillis = 1_780_000_000_000L, durationSeconds = 0)
         show { RecentCallsCard(RecentCallsUi("c1", persistentListOf(call)), onNavigate = { navigated += it }) }
-        rule.onNodeWithText("Missed").assertIsDisplayed()
+        rule.onNodeWithText("بی‌پاسخ").assertIsDisplayed()
         rule.onNodeWithTag("info-call-k1").performClick()
         assertEquals(listOf<AetherDestination>(AetherDestination.StartCall("c1", video = true)), navigated)
     }

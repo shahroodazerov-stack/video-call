@@ -65,7 +65,7 @@ private fun VariantEnvironment(variant: SnapshotVariant, content: @Composable ()
         return
     }
     val localized = remember(baseConfiguration) {
-        val config = Configuration(baseConfiguration).apply { setLayoutDirection(Locale.forLanguageTag("ar")) }
+        val config = Configuration(baseConfiguration).apply { setLayoutDirection(Locale.forLanguageTag("fa-IR")) }
         baseContext.createConfigurationContext(config) to config
     }
     CompositionLocalProvider(

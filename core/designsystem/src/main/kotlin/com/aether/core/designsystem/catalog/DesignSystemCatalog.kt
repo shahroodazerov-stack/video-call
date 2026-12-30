@@ -88,26 +88,26 @@ import kotlinx.collections.immutable.toImmutableList
 
 /** Every core component showcased by [DesignSystemCatalog] and covered by the screenshot suite. */
 enum class CatalogComponent(val title: String) {
-    Palette("Colour roles"),
-    Typography("Typography"),
-    Icons("Iconography"),
-    MessageTicks("Delivery ticks"),
-    MessageBubbles("Message bubbles"),
-    Avatars("Avatars & story rings"),
-    NavigationPill("Floating navigation pill"),
-    NetworkStatus("Network status pill"),
-    AudioScrubber("Voice note scrubber"),
-    VoiceRecorder("Live recorder waveform"),
-    Skeletons("Shimmer skeletons"),
-    ThumbHashPlaceholder("ThumbHash placeholder"),
-    GlassSurface("Glass surface"),
-    MeshGradient("Mesh wallpaper"),
-    BottomSheet("Bottom sheet"),
-    ActionOverlay("Message action overlay"),
-    EmptyDetail("Empty detail pane"),
+    Palette("نقش‌های رنگ"),
+    Typography("نوشتار و قلم"),
+    Icons("نشانه‌ها"),
+    MessageTicks("نشان‌های تحویل"),
+    MessageBubbles("حباب‌های پیام"),
+    Avatars("نمایه و حلقه داستان"),
+    NavigationPill("نوار پیمایش شناور"),
+    NetworkStatus("نشان وضعیت شبکه"),
+    AudioScrubber("پخش‌کننده پیام صوتی"),
+    VoiceRecorder("موج زنده ضبط صدا"),
+    Skeletons("پیکره بارگذاری"),
+    ThumbHashPlaceholder("پیش‌نمایش تار نگاره"),
+    GlassSurface("لایه شیشه‌ای"),
+    MeshGradient("پس‌زمینه طیف‌رنگ"),
+    BottomSheet("برگه پایینی"),
+    ActionOverlay("فهرست کارهای پیام"),
+    EmptyDetail("بخش گفتگوی خالی"),
 }
 
-/** Localised sample copy so RTL/Arabic renders exercise real shaping and mirroring. */
+/** Pure Persian sample copy exercising RTL shaping and Vazirmatn numerals. */
 @Immutable
 data class CatalogSamples(
     val incomingName: String,
@@ -124,41 +124,29 @@ data class CatalogSamples(
     val people: ImmutableList<String>,
 ) {
     companion object {
-        val English = CatalogSamples(
-            incomingName = "Maya",
-            incomingTop = "Are we still on for tonight?",
-            incomingBottom = "Bring the tickets 🎟️",
-            outgoingTop = "Yes!",
-            outgoingLong = "I'll be there at eight — taking the long way around because the bridge is closed",
-            outgoingShort = "ok",
-            typeSample = "Quiet luxury, loud clarity 0123456789",
-            glassTitle = "Frosted glass",
-            glassBody = "Backdrop blur with grain and a specular edge",
-            sheetTitle = "Share to",
-            sheetBody = "Drag between peek, half and expanded detents",
-            people = persistentListOf("Maya Lin", "Omar Haddad", "Priya Natarajan", "Jonas Berg", "Lea Moreau"),
+        val Persian = CatalogSamples(
+            incomingName = "سارا",
+            incomingTop = "امشب هنوز سر قراریم؟",
+            incomingBottom = "همون جای همیشگی؟ 🌙",
+            outgoingTop = "آره حتماً!",
+            outgoingLong = "ساعت هشت اونجام — از مسیر دورتر میام چون پل بسته است",
+            outgoingShort = "باشه",
+            typeSample = "آرامش و خوانایی کامل ۰۱۲۳۴۵۶۷۸۹",
+            glassTitle = "لایه شیشه‌ای مات",
+            glassBody = "پس‌زمینه تار با بافت نرم و لبه درخشان",
+            sheetTitle = "هم‌رسانی با",
+            sheetBody = "برای باز شدن کامل به بالا بکشید",
+            people = persistentListOf("سارا رضایی", "آرش کریمی", "مریم نوری", "سهراب راد", "نیلوفر مهر"),
         )
 
-        val Arabic = CatalogSamples(
-            incomingName = "مايا",
-            incomingTop = "هل ما زلنا على موعد الليلة؟",
-            incomingBottom = "أحضر التذاكر 🎟️",
-            outgoingTop = "نعم!",
-            outgoingLong = "سأكون هناك في الثامنة — سآخذ الطريق الطويل لأن الجسر مغلق",
-            outgoingShort = "حسنًا",
-            typeSample = "فخامة هادئة ووضوح تام ٠١٢٣٤٥٦٧٨٩",
-            glassTitle = "زجاج مصنفر",
-            glassBody = "ضبابية الخلفية مع حبيبات وحافة لامعة",
-            sheetTitle = "مشاركة إلى",
-            sheetBody = "اسحب بين المستويات المختلفة",
-            people = persistentListOf("مايا لين", "عمر حداد", "بريا ناتاراجان", "يوناس بيرغ", "ليا مورو"),
-        )
+        val English = Persian
+        val Arabic = Persian
 
-        fun forLanguage(language: String): CatalogSamples = if (language == "ar") Arabic else English
+        fun forLanguage(@Suppress("UNUSED_PARAMETER") language: String): CatalogSamples = Persian
     }
 }
 
-/** Sample copy matching the current configuration locale. */
+/** Sample copy in Pure Persian. */
 @Composable
 fun rememberCatalogSamples(): CatalogSamples {
     val language = LocalConfiguration.current.locales[0].language
@@ -222,10 +210,10 @@ fun CatalogComponentSample(component: CatalogComponent, modifier: Modifier = Mod
 private fun PaletteSample() {
     val c = AetherTheme.colors
     val roles = listOf(
-        "canvas" to c.canvas, "surface" to c.surface, "elevated" to c.surfaceElevated, "ink" to c.ink,
-        "accent" to c.accent, "out start" to c.outgoingBubbleStart, "out end" to c.outgoingBubbleEnd,
-        "incoming" to c.incomingBubble, "read" to c.tickRead, "alert" to c.alert, "error" to c.error,
-        "online" to c.online,
+        "پس‌زمینه" to c.canvas, "لایه" to c.surface, "برجسته" to c.surfaceElevated, "نوشته" to c.ink,
+        "تأکید" to c.accent, "آغاز ارسالی" to c.outgoingBubbleStart, "پایان ارسالی" to c.outgoingBubbleEnd,
+        "دریافتی" to c.incomingBubble, "خوانده‌شده" to c.tickRead, "هشدار" to c.alert, "خطا" to c.error,
+        "برخط" to c.online,
     )
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         roles.forEach { (name, color) ->
@@ -243,9 +231,9 @@ private fun PaletteSample() {
 private fun TypographySample(samples: CatalogSamples) {
     val t = AetherTheme.typography
     val styles: List<Pair<String, TextStyle>> = listOf(
-        "Display" to t.display, "Headline" to t.headline, "Title" to t.title, "Body" to t.body,
-        "Label" to t.label, "Caption" to t.caption, "Timestamp 12:45" to t.timestamp, "Call 01:23:45" to t.callTimer,
-        "Safety 31245 78012" to t.safetyNumber,
+        "نمایشی" to t.display, "سرتیتر" to t.headline, "عنوان" to t.title, "متن" to t.body,
+        "برچسب" to t.label, "زیرنویس" to t.caption, "زمان ۱۲:۴۵" to t.timestamp, "تماس ۰۱:۲۳:۴۵" to t.callTimer,
+        "امنیتی ۳۱۲۴۵ ۷۸۰۱۲" to t.safetyNumber,
     )
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         styles.forEach { (name, style) ->
@@ -451,11 +439,11 @@ private val SampleReactions = persistentListOf("❤️", "😂", "😮", "😢",
 @Composable
 private fun OverlaySample(s: CatalogSamples) {
     val actions = persistentListOf(
-        MessageAction("reply", "Reply", AetherIcon.Reply),
-        MessageAction("forward", "Forward", AetherIcon.Forward),
-        MessageAction("copy", "Copy", AetherIcon.Copy),
-        MessageAction("pin", "Pin", AetherIcon.Pin),
-        MessageAction("delete", "Delete", AetherIcon.Delete, destructive = true),
+        MessageAction("reply", "پاسخ", AetherIcon.Reply),
+        MessageAction("forward", "بازارسال", AetherIcon.Forward),
+        MessageAction("copy", "رونوشت", AetherIcon.Copy),
+        MessageAction("pin", "سنجاق", AetherIcon.Pin),
+        MessageAction("delete", "حذف", AetherIcon.Delete, destructive = true),
     )
     val model = MessageBubbleUiModel("o", s.outgoingTop, true, "21:05", ClusterPosition.Single, MessageTickStatus.Read)
     var anchor by remember { mutableStateOf<Rect?>(null) }

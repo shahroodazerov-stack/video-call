@@ -15,15 +15,15 @@ import com.aether.core.designsystem.R
 
 /** Bundled typefaces (SIL OFL 1.1; licenses shipped in `assets/licenses`). */
 object AetherFonts {
-    /** Geometric humanist sans for UI chrome and chat body. */
-    val PlusJakartaSans: FontFamily = FontFamily(
-        Font(R.font.plus_jakarta_sans_regular, FontWeight.Normal),
-        Font(R.font.plus_jakarta_sans_medium, FontWeight.Medium),
-        Font(R.font.plus_jakarta_sans_semibold, FontWeight.SemiBold),
-        Font(R.font.plus_jakarta_sans_bold, FontWeight.Bold),
+    /** Pure-Persian UI typeface with built-in Farsi digits (Vazirmatn-UI-FD). */
+    val Vazirmatn: FontFamily = FontFamily(
+        Font(R.font.vazirmatn_regular, FontWeight.Normal),
+        Font(R.font.vazirmatn_medium, FontWeight.Medium),
+        Font(R.font.vazirmatn_semibold, FontWeight.SemiBold),
+        Font(R.font.vazirmatn_bold, FontWeight.Bold),
     )
 
-    /** Monospace for code blocks, safety numbers and network telemetry pills. */
+    /** Monospace for code blocks and numeric grids. */
     val JetBrainsMono: FontFamily = FontFamily(
         Font(R.font.jetbrains_mono_regular, FontWeight.Normal),
         Font(R.font.jetbrains_mono_medium, FontWeight.Medium),
@@ -74,7 +74,7 @@ data class AetherTypography(
     val code: TextStyle,
     /** Safety-number grids: monospace, tabular, tracked out. */
     val safetyNumber: TextStyle,
-    /** Network telemetry pill: compact monospace. */
+    /** Network telemetry pill: crisp Persian + tabular numerals. */
     val telemetry: TextStyle,
     val fontScale: Float,
 ) {
@@ -124,24 +124,24 @@ data class AetherTypography(
 
         /** Builds the ramp for the current user font scale (`LocalDensity.current.fontScale`). */
         fun forFontScale(fontScale: Float = 1f): AetherTypography {
-            val sans = AetherFonts.PlusJakartaSans
+            val sans = AetherFonts.Vazirmatn
             val mono = AetherFonts.JetBrainsMono
             return AetherTypography(
-                display = style(sans, FontWeight.Bold, 32f, 1.22f, fontScale, (-0.02).em),
-                headline = style(sans, FontWeight.SemiBold, 24f, 1.28f, fontScale, (-0.01).em),
-                title = style(sans, FontWeight.SemiBold, 18f, 1.34f, fontScale),
-                titleSmall = style(sans, FontWeight.SemiBold, 16f, 1.38f, fontScale),
-                body = style(sans, FontWeight.Normal, 16f, 1.45f, fontScale),
-                bodyEmphasis = style(sans, FontWeight.Medium, 16f, 1.45f, fontScale),
-                bodySmall = style(sans, FontWeight.Normal, 14f, 1.43f, fontScale),
-                label = style(sans, FontWeight.Medium, 14f, 1.36f, fontScale, 0.01.em),
-                labelSmall = style(sans, FontWeight.Medium, 12f, 1.34f, fontScale, 0.02.em),
-                caption = style(sans, FontWeight.Normal, 12f, 1.34f, fontScale, 0.01.em),
-                timestamp = style(sans, FontWeight.Medium, 11f, 1.3f, fontScale, 0.02.em, TabularNumerals),
-                callTimer = style(sans, FontWeight.SemiBold, 28f, 1.22f, fontScale, 0.em, TabularNumerals),
+                display = style(sans, FontWeight.Bold, 32f, 1.28f, fontScale, 0.em),
+                headline = style(sans, FontWeight.SemiBold, 24f, 1.32f, fontScale, 0.em),
+                title = style(sans, FontWeight.SemiBold, 18f, 1.38f, fontScale),
+                titleSmall = style(sans, FontWeight.SemiBold, 16f, 1.40f, fontScale),
+                body = style(sans, FontWeight.Normal, 16f, 1.48f, fontScale),
+                bodyEmphasis = style(sans, FontWeight.Medium, 16f, 1.48f, fontScale),
+                bodySmall = style(sans, FontWeight.Normal, 14f, 1.45f, fontScale),
+                label = style(sans, FontWeight.Medium, 14f, 1.38f, fontScale, 0.em),
+                labelSmall = style(sans, FontWeight.Medium, 12f, 1.36f, fontScale, 0.em),
+                caption = style(sans, FontWeight.Normal, 12f, 1.36f, fontScale, 0.em),
+                timestamp = style(sans, FontWeight.Medium, 11f, 1.32f, fontScale, 0.em, TabularNumerals),
+                callTimer = style(sans, FontWeight.SemiBold, 28f, 1.25f, fontScale, 0.em, TabularNumerals),
                 code = style(mono, FontWeight.Normal, 14f, 1.5f, fontScale),
-                safetyNumber = style(mono, FontWeight.Medium, 18f, 1.5f, fontScale, 0.08.em, TabularNumerals),
-                telemetry = style(mono, FontWeight.Medium, 12f, 1.3f, fontScale, 0.em, TabularNumerals),
+                safetyNumber = style(sans, FontWeight.Medium, 18f, 1.5f, fontScale, 0.04.em, TabularNumerals),
+                telemetry = style(sans, FontWeight.Medium, 12f, 1.35f, fontScale, 0.em, TabularNumerals),
                 fontScale = fontScale,
             )
         }

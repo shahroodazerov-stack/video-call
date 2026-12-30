@@ -162,7 +162,7 @@ class VaultNotificationTest {
 
         val notification = posted().single()
         val extras = notification.extras
-        assertEquals("New message", extras.getCharSequence(NotificationCompat.EXTRA_TEXT).toString())
+        assertEquals("پیام تازه", extras.getCharSequence(NotificationCompat.EXTRA_TEXT).toString())
         assertNull(extras.getParcelableArray(NotificationCompat.EXTRA_MESSAGES))
         assertNull(notification.shortcutId)
         assertEquals(0, notification.actions?.size ?: 0)
