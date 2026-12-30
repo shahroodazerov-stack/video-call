@@ -1,9 +1,9 @@
 package com.aether.feature.calls.active
 
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -26,10 +25,13 @@ import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -40,9 +42,19 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.aether.core.designsystem.controls.OrbStyle
 import com.aether.core.designsystem.glass.AetherGlassSurface
+import com.aether.core.designsystem.glass.LocalAetherHighContrast
+import com.aether.core.designsystem.haptics.HapticEvent
 import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.spatial.LocalSpatialLight
+import com.aether.core.designsystem.spatial.carvedCeramicSurface
+import com.aether.core.designsystem.spatial.opticalCrystalSurface
+import com.aether.core.designsystem.tactile.TactilePressSpec
+import com.aether.core.designsystem.tactile.TactileSound
+import com.aether.core.designsystem.tactile.aetherTactilePress
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.webrtc.audio.AudioRoute
 import com.aether.core.webrtc.audio.ns.NoiseSuppressionMode
@@ -83,7 +95,7 @@ object CallTestTags {
     fun noise(mode: NoiseSuppressionMode) = "call-noise-${mode.name}"
 }
 
-/** Answer / decline for an incoming call (video calls also offer "answer with video"). */
+/** Answer / decline 3D hardware orbs for an incoming call (video calls also offer "answer with video"). */
 @Composable
 internal fun IncomingCallControls(model: CallScreenUiModel, onAnswer: (Boolean) -> Unit, onDecline: () -> Unit) {
     Row(
@@ -95,7 +107,9 @@ internal fun IncomingCallControls(model: CallScreenUiModel, onAnswer: (Boolean) 
             glyph = CallGlyph.Aether(AetherIcon.CallDecline),
             label = stringResource(R.string.call_action_decline),
             background = CallColors.HangUp,
-            size = 72.dp,
+            style = OrbStyle.RubyDanger,
+            haptic = HapticEvent.CallRubyEnd,
+            size = 68.dp,
             onClick = onDecline,
             modifier = Modifier.testTag(CallTestTags.DECLINE),
         )
@@ -104,7 +118,9 @@ internal fun IncomingCallControls(model: CallScreenUiModel, onAnswer: (Boolean) 
                 glyph = CallGlyph.Aether(AetherIcon.VideoOn),
                 label = stringResource(R.string.call_action_answer_video),
                 background = CallColors.Answer,
-                size = 72.dp,
+                style = OrbStyle.TurquoiseCrystal,
+                haptic = HapticEvent.CrystalSendPop,
+                size = 68.dp,
                 onClick = { onAnswer(true) },
                 modifier = Modifier.testTag(CallTestTags.ANSWER_VIDEO),
             )
@@ -113,28 +129,30 @@ internal fun IncomingCallControls(model: CallScreenUiModel, onAnswer: (Boolean) 
             glyph = CallGlyph.Aether(AetherIcon.CallAccept),
             label = stringResource(R.string.call_action_answer),
             background = CallColors.Answer,
-            size = 72.dp,
+            style = OrbStyle.TurquoiseCrystal,
+            haptic = HapticEvent.CrystalSendPop,
+            size = 68.dp,
             onClick = { onAnswer(false) },
             modifier = Modifier.testTag(CallTestTags.ANSWER),
         )
     }
 }
 
-/** Secondary tools above the control pill: noise mode (1-tap), captions, screen share and Watch-Together. */
+/** Secondary tools above the control dock: noise mode (1-tap), captions, screen share, Watch-Together and add. */
 @Composable
 internal fun CallToolsRow(
     model: CallScreenUiModel,
     captions: CaptionsUiModel,
     actions: ActiveCallActions,
     onNoiseSheet: () -> Unit,
+    onInteract: () -> Unit = {},
 ) {
-    // Centred when the chips fit; scrolls sideways (instead of clipping the last chip) at large font scales.
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Row(
             Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            CallTools(model, captions, actions, onNoiseSheet)
+            CallTools(model, captions, actions, onNoiseSheet, onInteract)
         }
     }
 }
@@ -145,14 +163,21 @@ private fun CallTools(
     captions: CaptionsUiModel,
     actions: ActiveCallActions,
     onNoiseSheet: () -> Unit,
+    onInteract: () -> Unit,
 ) {
     ToolChip(
         glyph = CallGlyph.Vector(Icons.Rounded.GraphicEq),
         label = stringResource(noiseLabel(model.noiseMode)),
         description = stringResource(R.string.call_noise_chip_description, stringResource(noiseLabel(model.noiseMode))),
         active = model.noiseMode != NoiseSuppressionMode.STANDARD,
-        onClick = { actions.onNoiseMode(model.noiseMode.next()) },
-        onLongClick = onNoiseSheet,
+        onClick = {
+            onInteract()
+            actions.onNoiseMode(model.noiseMode.next())
+        },
+        onLongClick = {
+            onInteract()
+            onNoiseSheet()
+        },
         longClickLabel = stringResource(R.string.call_noise_title),
         tag = CallTestTags.NOISE,
     )
@@ -161,7 +186,10 @@ private fun CallTools(
         label = stringResource(R.string.call_action_captions),
         description = stringResource(R.string.call_action_captions),
         active = captions.enabled,
-        onClick = actions.onToggleCaptions,
+        onClick = {
+            onInteract()
+            actions.onToggleCaptions()
+        },
         tag = CallTestTags.CAPTIONS,
     )
     ToolChip(
@@ -170,7 +198,10 @@ private fun CallTools(
         description = stringResource(R.string.call_action_share_screen),
         active = model.screenSharing,
         enabled = model.stage == CallStage.LIVE || model.stage == CallStage.RECONNECTING,
-        onClick = actions.onShareScreen,
+        onClick = {
+            onInteract()
+            actions.onShareScreen()
+        },
         tag = CallTestTags.SHARE_SCREEN,
     )
     ToolChip(
@@ -179,7 +210,10 @@ private fun CallTools(
         description = stringResource(R.string.call_action_watch_description),
         active = false,
         enabled = model.stage == CallStage.LIVE,
-        onClick = actions.onWatchTogether,
+        onClick = {
+            onInteract()
+            actions.onWatchTogether()
+        },
         tag = CallTestTags.WATCH,
     )
     ToolChip(
@@ -188,7 +222,10 @@ private fun CallTools(
         description = stringResource(R.string.call_add_title),
         active = false,
         enabled = model.stage == CallStage.LIVE,
-        onClick = actions.onAddPerson,
+        onClick = {
+            onInteract()
+            actions.onAddPerson()
+        },
         tag = CallTestTags.ADD,
     )
 }
@@ -206,17 +243,53 @@ internal fun ToolChip(
     onLongClick: (() -> Unit)? = null,
     longClickLabel: String? = null,
 ) {
-    val container = if (active) CallColors.ActiveTint else CallColors.GlassTint
-    val tint = if (active) CallColors.OnActive else CallColors.OnMedia
+    val light = LocalSpatialLight.current
+    val eco = AetherTheme.ecoMode
+    val highContrast = LocalAetherHighContrast.current
+    val tint = if (active) Color.White else CallColors.OnMedia
+    val iconTint = if (active) Color.White else CallColors.ChampagneGold
     val stateOn = stringResource(R.string.call_state_on)
     val stateOff = stringResource(R.string.call_state_off)
+    val chipShape = CircleShape
+    val surfaceModifier = if (active) {
+        Modifier.opticalCrystalSurface(
+            shape = chipShape,
+            startColor = CallColors.TurquoiseDeep,
+            endColor = CallColors.ActiveTint,
+            specularColor = CallColors.ChampagneGold,
+            causticColor = CallColors.Emerald,
+            light = light,
+            eco = eco,
+            highContrastBorder = if (highContrast) Color.White else CallColors.ChampagneGold.copy(alpha = 0.45f),
+            elevationGlowAlpha = 0.20f,
+        )
+    } else {
+        Modifier.carvedCeramicSurface(
+            shape = chipShape,
+            surfaceColor = CallColors.SmokedChipTint,
+            elevatedTint = Color(0xB319202B),
+            bevelLightColor = CallColors.ChampagneGold.copy(alpha = 0.34f),
+            bevelShadowColor = Color(0x88040609),
+            light = light,
+            eco = eco,
+            highContrastBorder = if (highContrast) Color.White else CallColors.ChampagneGold.copy(alpha = 0.26f),
+        )
+    }
     Row(
         Modifier
             .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(24.dp))
-            .background(container.copy(alpha = if (enabled) container.alpha else container.alpha * 0.4f))
+            .alpha(if (enabled) 1f else DISABLED_CHIP_ALPHA)
+            .aetherTactilePress(
+                enabled = enabled,
+                spec = ToolChipTactileSpec,
+                causticColor = if (active) CallColors.Emerald else CallColors.ChampagneGold,
+            )
+            .then(surfaceModifier)
+            .clip(chipShape)
             .combinedClickable(
                 enabled = enabled,
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
                 onClick = onClick,
                 onLongClick = onLongClick,
                 onLongClickLabel = longClickLabel,
@@ -227,11 +300,11 @@ internal fun ToolChip(
                 stateDescription = if (active) stateOn else stateOff
             }
             .testTag(tag)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = 11.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        CallGlyphIcon(glyph, tint = tint.copy(alpha = if (enabled) 1f else 0.4f), size = 18.dp)
+        CallGlyphIcon(glyph, tint = iconTint, size = 16.dp)
         Text(label, style = AetherTheme.typography.labelSmall, color = tint, maxLines = 1)
     }
 }
@@ -242,9 +315,9 @@ internal fun VideoUpgradeConsent(fromName: String, onAccept: () -> Unit, onAudio
     AetherGlassSurface(
         modifier = modifier.padding(horizontal = 20.dp).widthIn(max = 420.dp).testTag(CallTestTags.CONSENT),
         shape = RoundedCornerShape(28.dp),
-        tint = Color(0xB3141218),
-        border = Color(0x33FFFFFF),
-        shadowElevation = 16.dp,
+        tint = CallColors.SmokedGlassTint,
+        border = CallColors.ChampagneGoldHairline,
+        shadowElevation = 20.dp,
     ) {
         Column(Modifier.padding(20.dp).semantics { liveRegion = LiveRegionMode.Assertive }) {
             Text(
@@ -262,7 +335,7 @@ internal fun VideoUpgradeConsent(fromName: String, onAccept: () -> Unit, onAudio
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 PillButton(
                     text = stringResource(R.string.call_video_audio_only),
-                    container = CallColors.GlassTint,
+                    container = CallColors.SmokedChipTint,
                     content = CallColors.OnMedia,
                     onClick = onAudioOnly,
                     modifier = Modifier.weight(1f).testTag(CallTestTags.CONSENT_AUDIO_ONLY),
@@ -272,6 +345,7 @@ internal fun VideoUpgradeConsent(fromName: String, onAccept: () -> Unit, onAudio
                     container = CallColors.Answer,
                     content = Color.White,
                     onClick = onAccept,
+                    crystal = true,
                     modifier = Modifier.weight(1f).testTag(CallTestTags.CONSENT_ACCEPT),
                 )
             }
@@ -279,39 +353,103 @@ internal fun VideoUpgradeConsent(fromName: String, onAccept: () -> Unit, onAudio
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun PillButton(text: String, container: Color, content: Color, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun PillButton(
+    text: String,
+    container: Color,
+    content: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    crystal: Boolean = false,
+    haptic: HapticEvent = if (crystal) HapticEvent.CrystalSendPop else HapticEvent.CeramicTap,
+) {
+    val light = LocalSpatialLight.current
+    val eco = AetherTheme.ecoMode
+    val highContrast = LocalAetherHighContrast.current
+    val surfaceMod = if (crystal) {
+        Modifier.opticalCrystalSurface(
+            shape = CircleShape,
+            startColor = lerp(container, Color.Black, 0.24f),
+            endColor = container,
+            specularColor = CallColors.ChampagneGold,
+            causticColor = container,
+            light = light,
+            eco = eco,
+            highContrastBorder = if (highContrast) Color.White else CallColors.ChampagneGold.copy(alpha = 0.45f),
+            elevationGlowAlpha = 0.24f,
+        )
+    } else {
+        Modifier.carvedCeramicSurface(
+            shape = CircleShape,
+            surfaceColor = container,
+            elevatedTint = lerp(container, Color.White, 0.08f),
+            bevelLightColor = CallColors.ChampagneGold.copy(alpha = 0.34f),
+            bevelShadowColor = Color(0x80040609),
+            light = light,
+            eco = eco,
+            highContrastBorder = if (highContrast) Color.White else CallColors.ChampagneGold.copy(alpha = 0.28f),
+        )
+    }
     Box(
         modifier
             .heightIn(min = 48.dp)
+            .aetherTactilePress(
+                enabled = true,
+                spec = TactilePressSpec(
+                    pressedScale = 0.96f,
+                    maxTiltDegrees = 4.0f,
+                    rippleMaxRadiusDp = 112f,
+                    hapticEvent = haptic,
+                    sound = if (crystal) TactileSound.CrystalPop else TactileSound.CeramicClick,
+                ),
+                causticColor = if (crystal) container else CallColors.ChampagneGold,
+            )
+            .then(surfaceMod)
             .clip(CircleShape)
-            .background(container)
-            .combinedClickable(onClick = onClick)
+            .combinedClickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick,
+            )
             .semantics { role = Role.Button }
             .padding(horizontal = 16.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, style = AetherTheme.typography.label, color = content, textAlign = TextAlign.Center, maxLines = 1)
+        Text(
+            text = text,
+            style = AetherTheme.typography.label,
+            color = content,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
-/** Calm status pill (escalation pending / declined, weak signal). */
+/** Calm smoked-glass status pill (escalation pending / declined, weak signal). */
 @Composable
-internal fun StatusPill(text: String, tag: String, modifier: Modifier = Modifier, tone: Color = Color(0xFFF5D08A)) {
-    Box(
-        modifier
-            .padding(top = 4.dp)
-            .clip(RoundedCornerShape(50))
-            .background(Color(0x99141218))
-            .padding(horizontal = 14.dp, vertical = 6.dp)
+internal fun StatusPill(text: String, tag: String, modifier: Modifier = Modifier, tone: Color = CallColors.ChampagneGold) {
+    AetherGlassSurface(
+        modifier = modifier
+            .padding(top = 6.dp)
             .semantics { liveRegion = LiveRegionMode.Polite }
             .testTag(tag),
+        shape = CircleShape,
+        tint = CallColors.SmokedGlassTint,
+        border = CallColors.ChampagneGold.copy(alpha = 0.36f),
+        shadowElevation = 8.dp,
     ) {
-        Text(text, style = AetherTheme.typography.labelSmall, color = tone)
+        Text(
+            text = text,
+            style = AetherTheme.typography.labelSmall,
+            color = tone,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+        )
     }
 }
 
-/** Phase 155: floating red "Stop sharing" pill while presenting. */
+/** Phase 155: floating sculpted ruby "Stop sharing" pill while presenting. */
 @Composable
 internal fun StopSharingPill(onStop: () -> Unit, modifier: Modifier = Modifier) {
     PillButton(
@@ -319,50 +457,58 @@ internal fun StopSharingPill(onStop: () -> Unit, modifier: Modifier = Modifier) 
         container = CallColors.HangUp,
         content = Color.White,
         onClick = onStop,
+        crystal = true,
+        haptic = HapticEvent.CallRubyEnd,
         modifier = modifier.testTag(CallTestTags.STOP_SHARING),
     )
 }
 
-/** Phase 157: floating on-device captions above the controls (text never leaves the device). */
+/** Phase 157: floating smoked-glass on-device captions ribbon above the controls (text never leaves the device). */
 @Composable
 internal fun CaptionsOverlay(captions: CaptionsUiModel, onInstallModel: () -> Unit, modifier: Modifier = Modifier) {
     if (!captions.enabled) return
-    Column(
-        modifier
+    AetherGlassSurface(
+        modifier = modifier
             .padding(horizontal = 20.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .background(Color(0xB3000000))
-            .padding(horizontal = 16.dp, vertical = 10.dp)
             .semantics { liveRegion = LiveRegionMode.Polite }
             .testTag(CallTestTags.CAPTIONS_OVERLAY),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        shape = RoundedCornerShape(20.dp),
+        tint = Color(0xB80C1016),
+        border = CallColors.ChampagneGold.copy(alpha = 0.32f),
+        shadowElevation = 10.dp,
     ) {
-        when (captions.status) {
-            CaptionStatus.RUNNING -> if (captions.lines.isEmpty()) {
-                CaptionText(stringResource(R.string.call_captions_listening), secondary = true)
-            } else {
-                captions.lines.forEach { CaptionText(it, secondary = false) }
+        Column(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            when (captions.status) {
+                CaptionStatus.RUNNING -> if (captions.lines.isEmpty()) {
+                    CaptionText(stringResource(R.string.call_captions_listening), secondary = true)
+                } else {
+                    captions.lines.forEach { CaptionText(it, secondary = false) }
+                }
+                CaptionStatus.STARTING -> CaptionText(stringResource(R.string.call_captions_starting), secondary = true)
+                CaptionStatus.NEEDS_MODEL -> {
+                    CaptionText(stringResource(R.string.call_captions_needs_model), secondary = true)
+                    PillButton(
+                        text = stringResource(R.string.call_captions_download),
+                        container = CallColors.Answer,
+                        content = Color.White,
+                        crystal = true,
+                        onClick = onInstallModel,
+                    )
+                }
+                CaptionStatus.DOWNLOADING -> {
+                    CaptionText(stringResource(R.string.call_captions_downloading), secondary = true)
+                    LinearProgressIndicator(
+                        progress = { captions.downloadProgress ?: 0f },
+                        modifier = Modifier.fillMaxWidth().height(3.dp),
+                        color = CallColors.Emerald,
+                    )
+                }
+                CaptionStatus.UNAVAILABLE -> CaptionText(stringResource(R.string.call_captions_unavailable), secondary = true)
+                CaptionStatus.OFF -> Unit
             }
-            CaptionStatus.STARTING -> CaptionText(stringResource(R.string.call_captions_starting), secondary = true)
-            CaptionStatus.NEEDS_MODEL -> {
-                CaptionText(stringResource(R.string.call_captions_needs_model), secondary = true)
-                PillButton(
-                    text = stringResource(R.string.call_captions_download),
-                    container = CallColors.GlassTint,
-                    content = CallColors.OnMedia,
-                    onClick = onInstallModel,
-                )
-            }
-            CaptionStatus.DOWNLOADING -> {
-                CaptionText(stringResource(R.string.call_captions_downloading), secondary = true)
-                LinearProgressIndicator(
-                    progress = { captions.downloadProgress ?: 0f },
-                    modifier = Modifier.fillMaxWidth().height(3.dp),
-                    color = CallColors.Emerald,
-                )
-            }
-            CaptionStatus.UNAVAILABLE -> CaptionText(stringResource(R.string.call_captions_unavailable), secondary = true)
-            CaptionStatus.OFF -> Unit
         }
     }
 }
@@ -375,3 +521,13 @@ private fun CaptionText(text: String, secondary: Boolean) {
         color = if (secondary) CallColors.OnMediaSecondary else CallColors.OnMedia,
     )
 }
+
+private val ToolChipTactileSpec = TactilePressSpec(
+    pressedScale = 0.955f,
+    maxTiltDegrees = 3.8f,
+    rippleMaxRadiusDp = 96f,
+    hapticEvent = HapticEvent.CeramicTap,
+    sound = TactileSound.CeramicClick,
+)
+
+private const val DISABLED_CHIP_ALPHA = 0.42f

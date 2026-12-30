@@ -1,6 +1,7 @@
 package com.aether.feature.groups.community
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,7 +25,6 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -43,8 +43,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.aether.core.designsystem.controls.AetherCrystalButton
 import com.aether.core.designsystem.placeholder.ChatListItemSkeleton
 import com.aether.core.designsystem.scaffold.AetherScaffold
+import com.aether.core.designsystem.tactile.aetherTactilePress
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.sync.groups.NewCommunity
 import com.aether.feature.groups.R
@@ -122,7 +124,7 @@ fun CommunityScreen(
             }
             item(key = "topics-header") { SectionHeader(stringResource(R.string.groups_community_topics)) }
             items(state.topics, key = { it.groupId }) { topic ->
-                GroupsCard(Modifier.padding(vertical = 3.dp)) {
+                GroupsCard(Modifier.padding(vertical = 4.dp)) {
                     GroupsRow(
                         topic.name,
                         subtitle = pluralStringResource(R.plurals.groups_member_count, topic.memberCount, topic.memberCount),
@@ -157,7 +159,7 @@ fun CommunityScreen(
                 }
             }
             item(key = "leave") {
-                GroupsCard(Modifier.padding(top = 12.dp)) {
+                GroupsCard(Modifier.padding(top = 12.dp, bottom = 16.dp)) {
                     GroupsRow(
                         stringResource(R.string.groups_community_leave),
                         icon = Icons.AutoMirrored.Rounded.Logout,
@@ -174,13 +176,14 @@ fun CommunityScreen(
 @Composable
 private fun AddTopicForm(onAdd: (String) -> Unit) {
     var name by rememberSaveable { mutableStateOf("") }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         GroupsTextField(name, { name = it }, stringResource(R.string.groups_community_topic_name), fieldTag = CommunityTags.TOPIC_FIELD)
-        TextButton(
+        AetherCrystalButton(
+            text = stringResource(R.string.groups_community_create),
             onClick = { onAdd(name) },
             enabled = name.isNotBlank(),
             modifier = Modifier.align(Alignment.End).testTag(CommunityTags.TOPIC_CREATE),
-        ) { Text(stringResource(R.string.groups_community_create)) }
+        )
     }
 }
 
@@ -214,26 +217,32 @@ fun CreateCommunityScreen(
     ) { padding ->
         LazyColumn(Modifier.fillMaxSize().testTag(CommunityTags.CREATE_LIST), contentPadding = padding) {
             item(key = "fields") {
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    GroupsTextField(
-                        state.name,
-                        actions::onName,
-                        stringResource(R.string.groups_community_name),
-                        fieldTag = CommunityTags.NAME,
-                    )
-                    GroupsTextField(
-                        state.description,
-                        actions::onDescription,
-                        stringResource(R.string.groups_community_description),
-                        singleLine = false,
-                        minLines = 2,
-                        maxLines = 4,
-                    )
+                GroupsCard(Modifier.padding(vertical = 8.dp)) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        GroupsTextField(
+                            state.name,
+                            actions::onName,
+                            stringResource(R.string.groups_community_name),
+                            fieldTag = CommunityTags.NAME,
+                        )
+                        GroupsTextField(
+                            state.description,
+                            actions::onDescription,
+                            stringResource(R.string.groups_community_description),
+                            singleLine = false,
+                            minLines = 2,
+                            maxLines = 4,
+                        )
+                    }
                 }
             }
             item(key = "topics") {
                 SectionHeader(stringResource(R.string.groups_community_starter_topics))
-                FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    Modifier.padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     NewCommunity.DEFAULT_TOPICS.forEach { topic ->
                         TopicChip(topic, selected = topic in state.topics, onToggle = { actions.onToggleTopic(topic) })
                     }
@@ -242,13 +251,16 @@ fun CreateCommunityScreen(
             item(key = "members") { SectionHeader(stringResource(R.string.groups_community_members)) }
             items(state.contacts, key = { it.userId }) { contact ->
                 val checked = contact.userId in state.selected
-                GroupsRow(
-                    contact.name,
-                    subtitle = contact.username?.let { "@$it" },
-                    modifier = Modifier
-                        .toggleable(value = checked, role = Role.Checkbox, onValueChange = { actions.onToggleMember(contact.userId) })
-                        .testTag(CommunityTags.member(contact.userId)),
-                ) { Checkbox(checked = checked, onCheckedChange = null) }
+                GroupsCard(Modifier.padding(vertical = 3.dp)) {
+                    GroupsRow(
+                        contact.name,
+                        subtitle = contact.username?.let { "@$it" },
+                        tactile = true,
+                        modifier = Modifier
+                            .toggleable(value = checked, role = Role.Checkbox, onValueChange = { actions.onToggleMember(contact.userId) })
+                            .testTag(CommunityTags.member(contact.userId)),
+                    ) { Checkbox(checked = checked, onCheckedChange = null) }
+                }
             }
             item(key = "create") {
                 Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
@@ -257,7 +269,7 @@ fun CreateCommunityScreen(
                         onClick = actions::onCreate,
                         enabled = state.canCreate,
                         busy = state.working,
-                        modifier = Modifier.testTag(CommunityTags.CREATE),
+                        modifier = Modifier.fillMaxWidth().testTag(CommunityTags.CREATE),
                     )
                 }
             }
@@ -268,17 +280,25 @@ fun CreateCommunityScreen(
 @Composable
 private fun TopicChip(label: String, selected: Boolean, onToggle: () -> Unit) {
     val colors = AetherTheme.colors
+    val shape = RoundedCornerShape(20.dp)
+    val borderColor = if (selected) colors.specularHighlight.copy(alpha = 0.55f) else colors.hairline
     Box(
         Modifier
             .heightIn(min = 40.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .background(if (selected) colors.accent else colors.hairline)
+            .aetherTactilePress(causticColor = if (selected) colors.causticGlow else colors.specularHighlight)
+            .clip(shape)
+            .background(if (selected) colors.outgoingBubbleEnd else colors.surfaceElevated)
+            .border(0.75.dp, borderColor, shape)
             .toggleable(value = selected, role = Role.Checkbox, onValueChange = { onToggle() })
             .padding(horizontal = 16.dp, vertical = 10.dp)
             .testTag(CommunityTags.topicChip(label)),
         contentAlignment = Alignment.Center,
     ) {
-        Text("# $label", style = AetherTheme.typography.label, color = if (selected) colors.onAccent else colors.ink)
+        Text(
+            "# $label",
+            style = AetherTheme.typography.label,
+            color = if (selected) colors.onOutgoingBubble else colors.ink,
+        )
     }
 }
 

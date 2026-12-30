@@ -46,6 +46,7 @@ object DynamicColorBlending {
             outgoingBubbleStart = lerp(base.outgoingBubbleStart, if (base.isDark) seed.primary else seed.primaryContainer, t),
             outgoingBubbleEnd = lerp(base.outgoingBubbleEnd, if (base.isDark) seed.tertiary else seed.primaryContainer, t),
             accent = lerp(base.accent, seed.primary, t),
+            causticGlow = lerp(base.causticGlow, seed.primary, t),
             storyRingStart = lerp(base.storyRingStart, seed.primary, t),
             storyRingEnd = lerp(base.storyRingEnd, seed.tertiary, t),
             meshColors = base.meshColors.mapIndexed { index, color ->

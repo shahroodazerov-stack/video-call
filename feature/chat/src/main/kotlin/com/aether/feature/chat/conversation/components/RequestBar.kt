@@ -15,8 +15,15 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.aether.core.designsystem.glass.AetherGlassSurface
+import com.aether.core.designsystem.glass.GlassSpec
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.chat.R
+
+private val RequestGlassSpec = GlassSpec(
+    blurRadius = 26.dp,
+    highlightAlpha = 0.26f,
+    hairlineWidth = 0.85.dp,
+)
 
 /**
  * Replaces the composer in a message request: the user decides before anything goes back to a stranger. Block also
@@ -34,8 +41,10 @@ fun RequestBar(
 ) {
     val colors = AetherTheme.colors
     AetherGlassSurface(
-        modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp).testTag("request-bar"),
-        shape = RoundedCornerShape(22.dp),
+        modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp).testTag("request-bar"),
+        shape = RoundedCornerShape(24.dp),
+        spec = RequestGlassSpec,
+        shadowElevation = 10.dp,
     ) {
         Column(Modifier.padding(start = 16.dp, end = 6.dp, top = 10.dp, bottom = 2.dp)) {
             Text(stringResource(R.string.chat_request_title, name), style = AetherTheme.typography.bodyEmphasis, color = colors.ink)

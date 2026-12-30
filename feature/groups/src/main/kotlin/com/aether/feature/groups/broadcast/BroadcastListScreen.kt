@@ -35,6 +35,7 @@ import com.aether.core.sync.chat.ChatHistoryEraser
 import com.aether.core.sync.chat.ChatRepository
 import com.aether.core.sync.groups.GroupRepository
 import com.aether.feature.groups.R
+import com.aether.feature.groups.common.GroupsCard
 import com.aether.feature.groups.common.GroupsRow
 import com.aether.feature.groups.common.GroupsTextField
 import com.aether.feature.groups.common.GroupsTopBar
@@ -202,29 +203,34 @@ fun BroadcastListRoute(
     ) { padding ->
         ContactPicker(state.query, state.contacts, state.selected, viewModel::onQueryChange, viewModel::onToggle, padding) {
             item(key = "name") {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-                    GroupsTextField(
-                        value = state.name,
-                        onValueChange = viewModel::onNameChange,
-                        label = stringResource(R.string.groups_broadcast_name),
-                        fieldTag = BroadcastListTags.NAME,
-                    )
-                    Text(
-                        stringResource(R.string.groups_broadcast_note),
-                        style = AetherTheme.typography.caption,
-                        color = AetherTheme.colors.inkTertiary,
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
+                GroupsCard(Modifier.padding(vertical = 6.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                        GroupsTextField(
+                            value = state.name,
+                            onValueChange = viewModel::onNameChange,
+                            label = stringResource(R.string.groups_broadcast_name),
+                            fieldTag = BroadcastListTags.NAME,
+                        )
+                        Text(
+                            stringResource(R.string.groups_broadcast_note),
+                            style = AetherTheme.typography.caption,
+                            color = AetherTheme.colors.inkTertiary,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                    }
                 }
             }
             if (!state.isNew) {
                 item(key = "delete") {
-                    GroupsRow(
-                        title = stringResource(R.string.groups_broadcast_delete),
-                        icon = Icons.Rounded.Delete,
-                        onClick = viewModel::onDelete,
-                        modifier = Modifier.testTag(BroadcastListTags.DELETE),
-                    )
+                    GroupsCard(Modifier.padding(vertical = 4.dp)) {
+                        GroupsRow(
+                            title = stringResource(R.string.groups_broadcast_delete),
+                            icon = Icons.Rounded.Delete,
+                            destructive = true,
+                            onClick = viewModel::onDelete,
+                            modifier = Modifier.testTag(BroadcastListTags.DELETE),
+                        )
+                    }
                 }
             }
         }

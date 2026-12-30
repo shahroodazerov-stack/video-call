@@ -17,6 +17,7 @@
     <string name="call_e2ee">رمزنگاری سرتاسری</string>
     <string name="call_remote_muted">%1$s صدا را بسته است</string>
     <string name="call_weak_signal">ارتباط ضعیف · اولویت با صدا</string>
+    <string name="call_spatial_voice_label">تماس صوتی فضایی</string>
 
     <!-- کلیدهای کنترل تماس -->
     <string name="call_action_mute">بی‌صدا</string>
@@ -116,6 +117,7 @@
     <!-- تماس‌های گروهی و پیوند تماس -->
     <string name="group_call_title">تماس گروهی</string>
     <string name="group_call_participants">%1$d از %2$d</string>
+    <string name="group_call_member_count">%1$d نفر</string>
     <string name="group_call_connecting">در حال برقراری ارتباط…</string>
     <string name="group_call_reconnecting">در حال اتصال دوباره…</string>
     <string name="group_call_ended">تماس پایان یافت</string>

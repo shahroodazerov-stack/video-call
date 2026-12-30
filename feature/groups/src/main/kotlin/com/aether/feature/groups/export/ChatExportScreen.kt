@@ -19,7 +19,6 @@ import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.PermMedia
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -30,6 +29,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.SavedStateHandle
@@ -40,6 +40,7 @@ import androidx.navigation.toRoute
 import com.aether.core.common.id.Ulid
 import com.aether.core.common.log.SafeLogger
 import com.aether.core.common.navigation.AetherDestination
+import com.aether.core.designsystem.controls.AetherCrystalSwitch
 import com.aether.core.designsystem.scaffold.AetherScaffold
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.sync.export.ChatExporter
@@ -165,7 +166,7 @@ fun ChatExportScreen(state: ChatExportUiState, actions: ChatExportActions, onBac
     ) { padding ->
         Column(
             Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             SectionHeader(stringResource(R.string.groups_export_format))
             GroupsCard {
@@ -179,11 +180,16 @@ fun ChatExportScreen(state: ChatExportUiState, actions: ChatExportActions, onBac
                         title = stringResource(R.string.groups_export_media),
                         subtitle = stringResource(R.string.groups_export_media_hint),
                         icon = Icons.Rounded.PermMedia,
+                        tactile = true,
                         modifier = Modifier
                             .toggleable(state.includeMedia, role = Role.Switch, onValueChange = actions::onIncludeMedia)
                             .testTag(ExportTags.MEDIA),
                     ) {
-                        Switch(checked = state.includeMedia, onCheckedChange = null)
+                        AetherCrystalSwitch(
+                            checked = state.includeMedia,
+                            onCheckedChange = actions::onIncludeMedia,
+                            modifier = Modifier.clearAndSetSemantics {},
+                        )
                     }
                 }
             }
@@ -191,7 +197,7 @@ fun ChatExportScreen(state: ChatExportUiState, actions: ChatExportActions, onBac
                 text = stringResource(R.string.groups_export_privacy),
                 style = AetherTheme.typography.bodySmall,
                 color = AetherTheme.colors.inkTertiary,
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp),
             )
             PrimaryPillButton(
                 text = stringResource(R.string.groups_export_action),
@@ -219,12 +225,14 @@ private fun Outcome(outcome: ExportOutcome) {
             },
         ).joinToString("\n")
     }
-    Text(
-        text = text,
-        style = AetherTheme.typography.body,
-        color = if (outcome is ExportOutcome.Failed) AetherTheme.colors.error else AetherTheme.colors.inkSecondary,
-        modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp).testTag(ExportTags.OUTCOME),
-    )
+    GroupsCard(Modifier.padding(top = 4.dp), elevated = false) {
+        Text(
+            text = text,
+            style = AetherTheme.typography.body,
+            color = if (outcome is ExportOutcome.Failed) AetherTheme.colors.error else AetherTheme.colors.inkSecondary,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp).testTag(ExportTags.OUTCOME),
+        )
+    }
 }
 
 @Composable
@@ -238,6 +246,7 @@ private fun FormatOption(format: ExportFormat, selected: Boolean, onClick: () ->
         title = stringResource(title),
         subtitle = stringResource(hint),
         icon = icon,
+        tactile = true,
         modifier = Modifier.selectable(selected, role = Role.RadioButton, onClick = onClick).testTag(ExportTags.format(format)),
     ) {
         RadioButton(selected = selected, onClick = null, colors = RadioButtonDefaults.colors(selectedColor = AetherTheme.colors.accent))

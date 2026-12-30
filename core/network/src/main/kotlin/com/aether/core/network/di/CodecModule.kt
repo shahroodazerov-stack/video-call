@@ -51,6 +51,6 @@ object CodecModule {
         compressor = compressor,
         stats = stats.orElse(null),
         compact = CompactRelayCodec(),
-        compactEnabled = { bridgePool.stealthEnabled || estimator.scarce() },
+        compactEnabled = { bridgePool.compactLowBandwidthEnabled || estimator.scarce() },
     )
 }

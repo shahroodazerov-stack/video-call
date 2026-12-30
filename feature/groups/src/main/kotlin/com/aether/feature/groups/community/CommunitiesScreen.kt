@@ -1,5 +1,6 @@
 package com.aether.feature.groups.community
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -8,8 +9,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Groups
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -23,6 +22,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.aether.core.designsystem.controls.OrbStyle
 import com.aether.core.designsystem.placeholder.ChatListItemSkeleton
 import com.aether.core.designsystem.scaffold.AetherScaffold
 import com.aether.core.designsystem.theme.AetherTheme
@@ -30,6 +30,7 @@ import com.aether.core.sync.groups.CommunityDetails
 import com.aether.core.sync.groups.CommunityRepository
 import com.aether.feature.groups.R
 import com.aether.feature.groups.common.GroupsCard
+import com.aether.feature.groups.common.GroupsHeaderOrbAction
 import com.aether.feature.groups.common.GroupsRow
 import com.aether.feature.groups.common.GroupsTopBar
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -84,24 +85,31 @@ fun CommunitiesScreen(state: CommunitiesUiState, onBack: () -> Unit, onOpen: (St
     AetherScaffold(
         topBar = {
             GroupsTopBar(title = stringResource(R.string.groups_communities_title), onBack = onBack) {
-                IconButton(onClick = onCreate, modifier = Modifier.testTag(CommunitiesTags.CREATE)) {
-                    Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.groups_communities_new))
-                }
+                GroupsHeaderOrbAction(
+                    icon = Icons.Rounded.Add,
+                    contentDescription = stringResource(R.string.groups_communities_new),
+                    onClick = onCreate,
+                    style = OrbStyle.TurquoiseCrystal,
+                    modifier = Modifier.testTag(CommunitiesTags.CREATE),
+                )
             }
         },
     ) { padding ->
         when {
             state.loading -> Column(Modifier.padding(padding)) { repeat(SKELETON_ROWS) { ChatListItemSkeleton() } }
-            state.communities.isEmpty() -> Column(Modifier.padding(padding).padding(24.dp).testTag(CommunitiesTags.EMPTY)) {
-                Text(
-                    stringResource(R.string.groups_communities_empty),
-                    style = AetherTheme.typography.body,
-                    color = AetherTheme.colors.inkSecondary,
-                )
+            state.communities.isEmpty() -> Box(Modifier.padding(padding).padding(top = 12.dp)) {
+                GroupsCard(modifier = Modifier.testTag(CommunitiesTags.EMPTY), elevated = false) {
+                    Text(
+                        stringResource(R.string.groups_communities_empty),
+                        style = AetherTheme.typography.body,
+                        color = AetherTheme.colors.inkSecondary,
+                        modifier = Modifier.padding(20.dp),
+                    )
+                }
             }
             else -> LazyColumn(Modifier.fillMaxSize().testTag(CommunitiesTags.LIST), contentPadding = padding) {
                 items(state.communities, key = { it.id }) { community ->
-                    GroupsCard(Modifier.padding(vertical = 3.dp)) {
+                    GroupsCard(Modifier.padding(vertical = 4.dp)) {
                         GroupsRow(
                             community.name,
                             subtitle = community.description?.takeIf { it.isNotBlank() }

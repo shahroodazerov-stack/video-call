@@ -45,6 +45,7 @@ class ThemeStudioTest {
             vm.setAccentHue(200f)
             vm.setBubbleCornerRadius(12f)
             vm.setChatTextScale(1.3f)
+            vm.setTactileSoundsEnabled(true)
             vm.setMeshWallpaper(MeshWallpaperPreset.Lagoon)
             var prefs = awaitItem()
             while (prefs.meshWallpaper != MeshWallpaperPreset.Lagoon) prefs = awaitItem()
@@ -54,9 +55,11 @@ class ThemeStudioTest {
             assertEquals(200f, prefs.accentHue)
             assertEquals(12f, prefs.bubbleCornerRadiusDp)
             assertEquals(1.3f, prefs.chatTextScale)
+            assertEquals(true, prefs.tactileSoundsEnabled)
             vm.reset()
             while (prefs.meshWallpaper != MeshWallpaperPreset.PaletteDefault) prefs = awaitItem()
             assertEquals(ThemeMode.System, prefs.mode)
+            assertEquals(false, prefs.tactileSoundsEnabled)
             cancelAndIgnoreRemainingEvents()
         }
     }

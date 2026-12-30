@@ -1,5 +1,12 @@
 package com.aether.app.navigation
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -20,6 +27,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.aether.core.common.navigation.AetherDestination
 import com.aether.core.common.navigation.AetherNavigator
+import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.auth.navigation.authGraph
 import com.aether.feature.calls.navigation.callsGraph
 import com.aether.feature.calls.start.OngoingCallHost
@@ -75,7 +83,40 @@ fun AetherNavHost(
 
 @Composable
 private fun AetherGraphs(controller: NavHostController, navigator: AetherNavigator, start: AetherDestination) {
-    NavHost(navController = controller, startDestination = start) {
+    val motion = AetherTheme.motion
+    val reducedMotion = motion.reducedMotion
+    NavHost(
+        navController = controller,
+        startDestination = start,
+        enterTransition = {
+            if (reducedMotion) {
+                EnterTransition.None
+            } else {
+                fadeIn(tween(ENTER_FADE_MS)) + scaleIn(initialScale = ENTER_INITIAL_SCALE, animationSpec = motion.spatialDepth())
+            }
+        },
+        exitTransition = {
+            if (reducedMotion) {
+                ExitTransition.None
+            } else {
+                fadeOut(tween(EXIT_FADE_MS)) + scaleOut(targetScale = EXIT_TARGET_SCALE, animationSpec = motion.spatialDepth())
+            }
+        },
+        popEnterTransition = {
+            if (reducedMotion) {
+                EnterTransition.None
+            } else {
+                fadeIn(tween(POP_ENTER_FADE_MS)) + scaleIn(initialScale = POP_ENTER_INITIAL_SCALE, animationSpec = motion.spatialDepth())
+            }
+        },
+        popExitTransition = {
+            if (reducedMotion) {
+                ExitTransition.None
+            } else {
+                fadeOut(tween(POP_EXIT_FADE_MS)) + scaleOut(targetScale = POP_EXIT_TARGET_SCALE, animationSpec = motion.spatialDepth())
+            }
+        },
+    ) {
         authGraph(navigator)
         homeGraph(navigator)
         chatGraph(navigator)
@@ -96,3 +137,12 @@ private fun NavHostController.hasHome(): Boolean = try {
 
 /** A one-shot navigation request from an Intent; [id] makes repeated taps on the same target distinct. */
 class DeepLinkRequest(val destination: AetherDestination, val id: Long)
+
+private const val ENTER_FADE_MS = 220
+private const val EXIT_FADE_MS = 180
+private const val POP_ENTER_FADE_MS = 200
+private const val POP_EXIT_FADE_MS = 180
+private const val ENTER_INITIAL_SCALE = 0.94f
+private const val EXIT_TARGET_SCALE = 0.97f
+private const val POP_ENTER_INITIAL_SCALE = 0.97f
+private const val POP_EXIT_TARGET_SCALE = 0.93f

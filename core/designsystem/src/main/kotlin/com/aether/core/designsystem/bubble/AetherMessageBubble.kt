@@ -2,7 +2,6 @@ package com.aether.core.designsystem.bubble
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -24,22 +23,24 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawOutline
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.aether.core.designsystem.glass.LocalAetherHighContrast
+import com.aether.core.designsystem.haptics.HapticEvent
 import com.aether.core.designsystem.icon.AnimatedMessageTick
 import com.aether.core.designsystem.icon.MessageTickStatus
 import com.aether.core.designsystem.icon.tickTint
+import com.aether.core.designsystem.spatial.LocalSpatialLight
+import com.aether.core.designsystem.spatial.carvedCeramicSurface
+import com.aether.core.designsystem.spatial.opticalCrystalSurface
+import com.aether.core.designsystem.tactile.TactilePressSpec
+import com.aether.core.designsystem.tactile.TactileSound
+import com.aether.core.designsystem.tactile.aetherTactilePress
 import com.aether.core.designsystem.theme.AetherPalette
 import com.aether.core.designsystem.theme.AetherTheme
 import kotlin.math.max
@@ -65,9 +66,19 @@ data class MessageBubbleUiModel(
 )
 
 private const val MAX_WIDTH_FRACTION = 0.8f
+private const val BUBBLE_CAUSTIC_ALPHA = 0.24f
+
+private val BubbleTactileSpec = TactilePressSpec(
+    pressedScale = 0.975f,
+    maxTiltDegrees = 3.2f,
+    rippleMaxRadiusDp = 96f,
+    hapticEvent = HapticEvent.CeramicTap,
+    sound = TactileSound.CeramicClick,
+)
 
 /**
- * Chat bubble: cluster-aware radii with an organic tail on the final bubble only, outgoing gradient fill, inner glow,
+ * Chat bubble: adaptive crystal-chamfered to pillow-rounded radii with an organic tail on the final bubble only,
+ * 3D optical-crystal outgoing and carved-ceramic incoming surfaces, subtle tactile tilt on interactive bubbles,
  * reply-quote strip and a timestamp/tick overlay that tucks inline after the last text line when it fits.
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -80,6 +91,7 @@ fun AetherMessageBubble(
     onReplyQuoteClick: (() -> Unit)? = null,
     media: (@Composable () -> Unit)? = null,
 ) {
+    val colors = AetherTheme.colors
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -87,7 +99,13 @@ fun AetherMessageBubble(
         contentAlignment = if (model.isOutgoing) Alignment.CenterEnd else Alignment.CenterStart,
     ) {
         val interaction = if (onLongPress != null) {
-            Modifier.combinedClickable(onClick = {}, onLongClick = onLongPress)
+            Modifier
+                .aetherTactilePress(
+                    enabled = true,
+                    spec = BubbleTactileSpec,
+                    causticColor = if (model.isOutgoing) colors.causticGlow else colors.specularHighlight,
+                )
+                .combinedClickable(onClick = {}, onLongClick = onLongPress)
         } else {
             Modifier
         }
@@ -112,7 +130,7 @@ fun AetherMessageBubble(
     }
 }
 
-/** Bubble background (shape, fill, glow, hairline) around arbitrary [content]. */
+/** 3D bubble surface: optical crystal for outgoing messages, carved basalt/porcelain ceramic for incoming ones. */
 @Composable
 fun AetherBubbleSurface(
     position: ClusterPosition,
@@ -122,22 +140,47 @@ fun AetherBubbleSurface(
     content: @Composable () -> Unit,
 ) {
     val colors = AetherTheme.colors
+    val light = LocalSpatialLight.current
+    val eco = AetherTheme.ecoMode
+    val highContrast = LocalAetherHighContrast.current
     val shape = remember(position, isOutgoing, geometry) { BubbleShape(position, isOutgoing, geometry) }
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val tailOnRight = isOutgoing != rtl
     val gutter = geometry.tailWidth
-    val fill: Brush = if (isOutgoing) {
-        colors.outgoingBubbleBrush
-    } else {
-        Brush.linearGradient(listOf(colors.incomingBubble, colors.incomingBubble))
+    val highContrastBorder = when {
+        highContrast -> colors.ink
+        colors.palette == AetherPalette.AmoledPitch -> colors.hairline
+        !colors.isDark && !isOutgoing -> colors.hairline
+        else -> null
     }
-    val hairline = colors.palette == AetherPalette.AmoledPitch || !colors.isDark && !isOutgoing
+    val surfaceModifier = if (isOutgoing) {
+        Modifier.opticalCrystalSurface(
+            shape = shape,
+            startColor = colors.outgoingBubbleStart,
+            endColor = colors.outgoingBubbleEnd,
+            specularColor = colors.specularHighlight,
+            causticColor = colors.causticGlow,
+            light = light,
+            eco = eco,
+            highContrastBorder = highContrastBorder,
+            elevationGlowAlpha = BUBBLE_CAUSTIC_ALPHA,
+        )
+    } else {
+        Modifier.carvedCeramicSurface(
+            shape = shape,
+            surfaceColor = colors.incomingBubble,
+            elevatedTint = colors.surfaceElevated,
+            bevelLightColor = colors.ceramicBevelLight,
+            bevelShadowColor = colors.ceramicBevelShadow,
+            light = light,
+            eco = eco,
+            highContrastBorder = highContrastBorder,
+        )
+    }
     Box(
         modifier = modifier
+            .then(surfaceModifier)
             .clip(shape)
-            .background(fill, shape)
-            .then(if (hairline) Modifier.border(1.dp, colors.hairline, shape) else Modifier)
-            .innerGlow(shape, if (isOutgoing) INNER_GLOW_OUTGOING else INNER_GLOW_INCOMING)
             .padding(
                 start = if (tailOnRight) 0.dp else gutter,
                 end = if (tailOnRight) gutter else 0.dp,
@@ -147,30 +190,12 @@ fun AetherBubbleSurface(
     }
 }
 
-private const val INNER_GLOW_OUTGOING = 0.16f
-private const val INNER_GLOW_INCOMING = 0.06f
-
-/** Soft light along the inside of the top edge, fading downward; reads as a lit, slightly domed bubble. */
-private fun Modifier.innerGlow(shape: androidx.compose.ui.graphics.Shape, alpha: Float): Modifier = drawWithCache {
-    val outline = shape.createOutline(size, layoutDirection, this)
-    val brush = Brush.verticalGradient(
-        0f to Color.White.copy(alpha = alpha),
-        (GLOW_FALLOFF.toPx() / size.height.coerceAtLeast(1f)).coerceIn(0.05f, 1f) to Color.White.copy(alpha = 0f),
-    )
-    val stroke = Stroke(width = 3.dp.toPx())
-    onDrawWithContent {
-        drawContent()
-        drawOutline(outline, brush, style = stroke)
-    }
-}
-
-private val GLOW_FALLOFF: Dp = 14.dp
-
 @Composable
 private fun ReplyQuoteStrip(quote: ReplyQuote, isOutgoing: Boolean, onClick: (() -> Unit)?) {
     val colors = AetherTheme.colors
     val ink = if (isOutgoing) colors.onOutgoingBubble else colors.onIncomingBubble
     val accent = if (isOutgoing) colors.onOutgoingBubble else colors.accent
+    val barColor = if (isOutgoing) colors.specularHighlight else colors.accent
     Row(
         modifier = Modifier
             .padding(start = 6.dp, end = 6.dp, top = 6.dp)
@@ -181,7 +206,7 @@ private fun ReplyQuoteStrip(quote: ReplyQuote, isOutgoing: Boolean, onClick: (()
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Box(Modifier.width(3.dp).fillMaxHeight().background(accent))
+        Box(Modifier.width(3.dp).fillMaxHeight().background(barColor))
         Column(Modifier.padding(vertical = 6.dp).padding(end = 10.dp)) {
             Text(quote.author, style = AetherTheme.typography.labelSmall, color = accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(

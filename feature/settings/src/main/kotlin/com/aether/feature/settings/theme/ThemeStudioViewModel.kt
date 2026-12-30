@@ -35,6 +35,7 @@ class ThemeStudioViewModel @Inject constructor(private val repository: ThemePref
     fun setWallpaperBlur(blur: Float) = launch { repository.setWallpaperBlur(blur) }
     fun setWallpaperDim(dim: Float) = launch { repository.setWallpaperDim(dim) }
     fun setLowPowerWallpaper(enabled: Boolean) = launch { repository.setLowPowerWallpaper(enabled) }
+    fun setTactileSoundsEnabled(enabled: Boolean) = launch { repository.setTactileSoundsEnabled(enabled) }
     fun reset() = launch { repository.reset() }
 
     private fun launch(block: suspend () -> Unit) {

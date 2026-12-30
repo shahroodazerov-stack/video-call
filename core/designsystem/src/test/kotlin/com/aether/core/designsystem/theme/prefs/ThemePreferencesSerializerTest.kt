@@ -26,6 +26,7 @@ class ThemePreferencesSerializerTest {
             wallpaperDim = 0.3f,
             lowPowerWallpaper = true,
             hapticsEnabled = false,
+            tactileSoundsEnabled = true,
         )
         val out = ByteArrayOutputStream()
         ThemePreferencesSerializer.writeTo(prefs, out)
@@ -38,6 +39,7 @@ class ThemePreferencesSerializerTest {
         val prefs = ThemePreferencesSerializer.readFrom(ByteArrayInputStream(json.toByteArray()))
         assertEquals(ThemeMode.Light, prefs.mode)
         assertEquals(ThemePreferences().darkPalette, prefs.darkPalette)
+        assertEquals(false, prefs.tactileSoundsEnabled)
     }
 
     @Test

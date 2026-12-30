@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageShader
@@ -21,6 +22,8 @@ import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.aether.core.designsystem.spatial.LocalSpatialLight
+import com.aether.core.designsystem.spatial.SpatialLightState
 import com.aether.core.designsystem.theme.AetherTheme
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
@@ -49,8 +52,9 @@ val LocalAetherHighContrast = staticCompositionLocalOf { false }
 fun Modifier.aetherGlassSource(state: HazeState, zIndex: Float = 0f): Modifier = hazeSource(state, zIndex)
 
 /**
- * Frosted-glass container: hardware backdrop blur through `RenderEffect` (via Haze) on API 31+, a grain overlay that
- * hides blur banding, a 1dp specular highlight along the top edge, and a translucent fallback on API 26–30.
+ * Smoked optical-crystal glass container: hardware backdrop blur through `RenderEffect` (via Haze) on API 31+,
+ * subtle mineral grain, a crisp `0.75dp` metallic hairline frame, directional champagne-gold / alabaster specular
+ * rim shading driven by [LocalSpatialLight], and an ultra-lean static bevel fallback in [AetherTheme.ecoMode].
  */
 @Composable
 fun AetherGlassSurface(
@@ -65,6 +69,7 @@ fun AetherGlassSurface(
 ) {
     val colors = AetherTheme.colors
     val eco = AetherTheme.ecoMode
+    val light = LocalSpatialLight.current
     val outline = border ?: colors.ink.takeIf { LocalAetherHighContrast.current }
     val activeHaze = if (eco) null else hazeState
     val mode = GlassRendering.mode(Build.VERSION.SDK_INT, hasBackdropSource = activeHaze != null)
@@ -90,30 +95,101 @@ fun AetherGlassSurface(
             .then(if (shadowElevation > 0.dp && !eco) Modifier.shadow(shadowElevation, shape, clip = false) else Modifier)
             .clip(shape)
             .then(backdrop)
-            .glassFinish(shape, spec, outline, eco = eco),
+            .glassFinish(
+                shape = shape,
+                spec = spec,
+                border = outline,
+                eco = eco,
+                specularColor = colors.specularHighlight,
+                isDark = colors.isDark,
+                light = light,
+            ),
         content = content,
     )
 }
 
-/** Grain overlay + specular top-edge highlight (+ optional hairline border), cached per size. */
-fun Modifier.glassFinish(shape: Shape, spec: GlassSpec, border: Color?, eco: Boolean = false): Modifier = drawWithCache {
+/**
+ * Mineral grain overlay + crisp `0.75dp` metallic hairline frame + directional specular rim highlight shifted
+ * gently by [light], cached per size. In [eco] mode skips the grain shader and uses a static top bevel.
+ */
+fun Modifier.glassFinish(
+    shape: Shape,
+    spec: GlassSpec,
+    border: Color?,
+    eco: Boolean = false,
+    specularColor: Color = Color.White,
+    isDark: Boolean = true,
+    light: SpatialLightState = SpatialLightState.StudioDefault,
+): Modifier = drawWithCache {
     val noiseBrush = if (eco) null else ShaderBrush(ImageShader(NoiseTexture.tile, TileMode.Repeated, TileMode.Repeated))
     val outline = shape.createOutline(size, layoutDirection, this)
-    val falloff = (spec.highlightFalloff.toPx() / size.height.coerceAtLeast(1f)).coerceIn(0.01f, 1f)
-    val highlight = if (eco) {
-        null
-    } else {
+    // Outlines are clipped by the surface shape, so stroking at 2× leaves the exact desired thickness inside the edge.
+    val hairlineStroke = Stroke(width = (spec.hairlineWidth * 2f).toPx())
+    val highlightStroke = Stroke(width = (spec.hairlineWidth * SPECULAR_STROKE_SCALE).toPx())
+    val borderStroke = Stroke(width = 2.dp.toPx())
+
+    val activeLight = if (eco) SpatialLightState.StudioDefault else light
+    val rimPeak = GlassRendering.specularRimColor(specularColor, isDark, spec.highlightAlpha)
+    val rimMid = specularColor.copy(alpha = if (isDark) spec.highlightAlpha * RIM_MID_DARK_FACTOR else RIM_MID_LIGHT_ALPHA)
+
+    val shiftX = activeLight.tiltX.coerceIn(-1f, 1f) * size.width * SPECULAR_SHIFT_X
+    val shiftY = activeLight.tiltY.coerceIn(-1f, 1f) * size.height * SPECULAR_SHIFT_Y
+    val startOffset = Offset(
+        x = (size.width * 0.36f + shiftX).coerceIn(0f, size.width),
+        y = shiftY.coerceAtMost(0f),
+    )
+    val falloffPx = spec.highlightFalloff.toPx().coerceAtLeast(1f)
+    val endOffset = Offset(
+        x = (size.width * 0.64f - shiftX * 0.5f).coerceIn(0f, size.width),
+        y = (falloffPx * SPECULAR_FALLOFF_MULTIPLIER).coerceAtMost(size.height.coerceAtLeast(1f)),
+    )
+
+    val directionalSpecular = if (eco) {
         Brush.verticalGradient(
-            0f to Color.White.copy(alpha = spec.highlightAlpha),
-            falloff to Color.White.copy(alpha = 0f),
+            0f to rimPeak.copy(alpha = rimPeak.alpha * ECO_BEVEL_FACTOR),
+            ECO_BEVEL_STOP to Color.Transparent,
+            startY = 0f,
+            endY = size.height.coerceAtLeast(1f),
+        )
+    } else {
+        Brush.linearGradient(
+            0f to rimPeak,
+            SPECULAR_MID_STOP to rimMid,
+            1f to Color.Transparent,
+            start = startOffset,
+            end = endOffset,
         )
     }
-    // The outline is clipped by the surface shape, so a 2dp stroke leaves exactly 1dp visible inside the edge.
-    val stroke = Stroke(width = 2.dp.toPx())
+
+    val metallicFrame = Brush.linearGradient(
+        0f to specularColor.copy(alpha = if (isDark) METALLIC_TOP_DARK else METALLIC_TOP_LIGHT),
+        0.52f to specularColor.copy(alpha = if (isDark) METALLIC_MID_DARK else METALLIC_MID_LIGHT),
+        1f to specularColor.copy(alpha = if (isDark) METALLIC_BOTTOM_DARK else METALLIC_BOTTOM_LIGHT),
+        start = Offset.Zero,
+        end = Offset(size.width, size.height),
+    )
+
     onDrawWithContent {
         if (noiseBrush != null) drawRect(noiseBrush, alpha = spec.noiseAlpha)
-        if (border != null) drawOutline(outline, border, style = stroke)
-        if (highlight != null) drawOutline(outline, highlight, style = stroke)
         drawContent()
+        drawOutline(outline, metallicFrame, style = hairlineStroke)
+        if (border != null) drawOutline(outline, border, style = borderStroke)
+        drawOutline(outline, directionalSpecular, style = highlightStroke)
     }
 }
+
+private const val SPECULAR_STROKE_SCALE = 2.6f
+private const val SPECULAR_SHIFT_X = 0.24f
+private const val SPECULAR_SHIFT_Y = 0.14f
+private const val SPECULAR_FALLOFF_MULTIPLIER = 2.2f
+private const val SPECULAR_MID_STOP = 0.48f
+private const val RIM_MID_DARK_FACTOR = 0.36f
+private const val RIM_MID_LIGHT_ALPHA = 0.14f
+private const val ECO_BEVEL_FACTOR = 0.75f
+private const val ECO_BEVEL_STOP = 0.35f
+private const val METALLIC_TOP_DARK = 0.22f
+private const val METALLIC_MID_DARK = 0.10f
+private const val METALLIC_BOTTOM_DARK = 0.04f
+private const val METALLIC_TOP_LIGHT = 0.26f
+private const val METALLIC_MID_LIGHT = 0.14f
+private const val METALLIC_BOTTOM_LIGHT = 0.06f

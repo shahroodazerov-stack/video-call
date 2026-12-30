@@ -74,5 +74,63 @@ class HapticChoreographyTest {
             HapticPattern.ViewConstant(HapticFeedbackConstants.LONG_PRESS),
             HapticChoreography.plan(HapticEvent.ErrorShake, noVibrator.copy(sdkInt = 28)),
         )
+        assertEquals(
+            HapticPattern.ViewConstant(HapticFeedbackConstants.CONTEXT_CLICK),
+            HapticChoreography.plan(HapticEvent.CeramicTap, noVibrator),
+        )
+        assertEquals(
+            HapticPattern.ViewConstant(HapticFeedbackConstants.CONFIRM),
+            HapticChoreography.plan(HapticEvent.CrystalSendPop, noVibrator),
+        )
+        assertEquals(
+            HapticPattern.ViewConstant(HapticFeedbackConstants.KEYBOARD_TAP),
+            HapticChoreography.plan(HapticEvent.CrystalSendPop, noVibrator.copy(sdkInt = 28)),
+        )
+        assertEquals(
+            HapticPattern.ViewConstant(HapticFeedbackConstants.REJECT),
+            HapticChoreography.plan(HapticEvent.CallRubyEnd, noVibrator),
+        )
+        assertEquals(
+            HapticPattern.ViewConstant(HapticFeedbackConstants.LONG_PRESS),
+            HapticChoreography.plan(HapticEvent.CallRubyEnd, noVibrator.copy(sdkInt = 28)),
+        )
+    }
+
+    @Test
+    fun `new tactile events use multi-primitive compositions and fall back cleanly when thud or low tick unsupported`() {
+        val sendPop = HapticChoreography.plan(HapticEvent.CrystalSendPop, flagship) as HapticPattern.Composition
+        assertEquals(listOf(4, 1), sendPop.primitives.map { it.id })
+        assertTrue(sendPop.primitives[1].delayMillis > 0)
+
+        val storySpin = HapticChoreography.plan(HapticEvent.StoryOrbSpin, flagship) as HapticPattern.Composition
+        assertEquals(3, storySpin.primitives.size)
+
+        val noThud = flagship.copy(supportedPrimitives = persistentSetOf(1, 4, 5, 6, 7, 8))
+        val orbLiftFallback = HapticChoreography.plan(HapticEvent.OrbLift, noThud) as HapticPattern.Composition
+        assertEquals(listOf(8, 1), orbLiftFallback.primitives.map { it.id })
+
+        val callEndFallback = HapticChoreography.plan(HapticEvent.CallRubyEnd, noThud) as HapticPattern.Composition
+        assertEquals(listOf(1, 8), callEndFallback.primitives.map { it.id })
+
+        val noLowTick = flagship.copy(supportedPrimitives = persistentSetOf(1, 2, 4, 5, 6, 7))
+        val detentFallback = HapticChoreography.plan(HapticEvent.MechanicalDetent, noLowTick) as HapticPattern.Composition
+        assertEquals(listOf(7), detentFallback.primitives.map { it.id })
+    }
+
+    @ParameterizedTest
+    @EnumSource(HapticEvent::class, names = ["CallIncoming"], mode = EnumSource.Mode.EXCLUDE)
+    fun `API 29 maps every non-looping event to predefined effects and API 28 with amplitude control uses amplitude waveforms`(
+        event: HapticEvent,
+    ) {
+        assertTrue(HapticChoreography.plan(event, api29) is HapticPattern.Predefined)
+        val api28Amp = HapticCapabilities(28, hasVibrator = true, hasAmplitudeControl = true)
+        val waveform = HapticChoreography.plan(event, api28Amp) as HapticPattern.Waveform
+        assertEquals(waveform.timings.size, requireNotNull(waveform.amplitudes).size)
+    }
+
+    @ParameterizedTest
+    @EnumSource(HapticEvent::class)
+    fun `every event has a view fallback when no vibrator is present`(event: HapticEvent) {
+        assertTrue(HapticChoreography.plan(event, noVibrator) is HapticPattern.ViewConstant)
     }
 }

@@ -19,8 +19,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalDensity
@@ -30,7 +36,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import com.aether.core.designsystem.motion.AetherMotion
+import com.aether.core.designsystem.spatial.LocalSpatialLight
+import com.aether.core.designsystem.spatial.SpatialLightState
+import com.aether.core.designsystem.theme.AetherTheme
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
@@ -74,8 +82,9 @@ object PipSnap {
 }
 
 /**
- * The floating self-view card: drag anywhere, release to spring into the nearest corner (fling-aware). Corner choice
- * survives configuration changes. TalkBack users move it with custom actions.
+ * Floating gold-beveled self-view card: 20dp rounded geometry framed by a precision 1dp brushed champagne-gold
+ * hairline bezel, subtle depth shadow, and fling-aware silky spring corner snap. TalkBack users move it with
+ * custom actions.
  */
 @Composable
 fun DraggableSelfView(
@@ -83,13 +92,19 @@ fun DraggableSelfView(
     cardWidth: Dp = 104.dp,
     cardHeight: Dp = 152.dp,
     margin: Dp = 16.dp,
-    topReserved: Dp = 96.dp,
-    bottomReserved: Dp = 152.dp,
+    topReserved: Dp = 92.dp,
+    bottomReserved: Dp = 160.dp,
     moveLabel: (PipCorner) -> String,
     content: @Composable () -> Unit,
 ) {
-    var corner by rememberSaveable { mutableStateOf(PipCorner.TOP_RIGHT) }
+    var corner by rememberSaveable { mutableStateOf(PipCorner.TOP_LEFT) }
     val density = LocalDensity.current
+    val colors = AetherTheme.colors
+    val motion = AetherTheme.motion
+    val haptics = AetherTheme.haptics
+    val eco = AetherTheme.ecoMode
+    val light = if (eco) SpatialLightState.StudioDefault else LocalSpatialLight.current
+    val goldBezel = colors.specularHighlight.copy(alpha = GOLD_BEZEL_ALPHA)
     BoxWithConstraints(modifier.fillMaxSize()) {
         val bounds = with(density) {
             PipSnap.Bounds(
@@ -104,13 +119,25 @@ fun DraggableSelfView(
         }
         val offset = remember { Animatable(PipSnap.offsetOf(corner, bounds), Offset.VectorConverter) }
         val scope = rememberCoroutineScope()
-        LaunchedEffect(corner, bounds) { offset.animateTo(PipSnap.offsetOf(corner, bounds), AetherMotion.SwipeSnapSpring()) }
+        LaunchedEffect(corner, bounds) { offset.animateTo(PipSnap.offsetOf(corner, bounds), motion.swipeSnap()) }
         Box(
             Modifier
                 .offset { IntOffset(offset.value.x.roundToInt(), offset.value.y.roundToInt()) }
                 .size(cardWidth, cardHeight)
-                .shadow(16.dp, RoundedCornerShape(20.dp))
-                .clip(RoundedCornerShape(20.dp))
+                .then(
+                    if (eco) {
+                        Modifier
+                    } else {
+                        Modifier.shadow(
+                            elevation = 18.dp,
+                            shape = PipCardShape,
+                            ambientColor = Color.Black,
+                            spotColor = Color.Black,
+                        )
+                    },
+                )
+                .clip(PipCardShape)
+                .goldBeveledHairline(cornerRadius = PipCornerRadius, bezelColor = goldBezel, light = light)
                 .semantics {
                     customActions = PipCorner.entries.filter { it != corner }.map { target ->
                         CustomAccessibilityAction(moveLabel(target)) {
@@ -126,13 +153,14 @@ fun DraggableSelfView(
                         onDragEnd = {
                             val v = tracker.calculateVelocity()
                             val next = PipSnap.nearest(offset.value, Offset(v.x, v.y), bounds)
+                            if (next != corner) haptics.onMechanicalDetent()
                             if (next == corner) {
-                                scope.launch { offset.animateTo(PipSnap.offsetOf(next, bounds), AetherMotion.SwipeSnapSpring()) }
+                                scope.launch { offset.animateTo(PipSnap.offsetOf(next, bounds), motion.swipeSnap()) }
                             }
                             corner = next
                         },
                         onDragCancel = {
-                            scope.launch { offset.animateTo(PipSnap.offsetOf(corner, bounds), AetherMotion.SwipeSnapSpring()) }
+                            scope.launch { offset.animateTo(PipSnap.offsetOf(corner, bounds), motion.swipeSnap()) }
                         },
                     ) { change, drag ->
                         change.consume()
@@ -143,3 +171,37 @@ fun DraggableSelfView(
         ) { content() }
     }
 }
+
+private fun Modifier.goldBeveledHairline(
+    cornerRadius: Dp,
+    bezelColor: Color,
+    light: SpatialLightState,
+): Modifier = drawWithCache {
+    val strokePx = 1.dp.toPx()
+    val halfStroke = strokePx / 2f
+    val radiusPx = (cornerRadius.toPx() - halfStroke).coerceAtLeast(0f)
+    val shiftX = light.tiltX.coerceIn(-1f, 1f) * size.width * 0.25f
+    val shiftY = light.tiltY.coerceIn(-1f, 1f) * size.height * 0.25f
+    val brush = Brush.linearGradient(
+        0.0f to bezelColor,
+        0.48f to bezelColor.copy(alpha = bezelColor.alpha * 0.55f),
+        1.0f to bezelColor.copy(alpha = bezelColor.alpha * 0.85f),
+        start = Offset((shiftX).coerceAtLeast(0f), (shiftY).coerceAtLeast(0f)),
+        end = Offset(size.width + shiftX.coerceAtMost(0f), size.height + shiftY.coerceAtMost(0f)),
+    )
+    val stroke = Stroke(width = strokePx)
+    onDrawWithContent {
+        drawContent()
+        drawRoundRect(
+            brush = brush,
+            topLeft = Offset(halfStroke, halfStroke),
+            size = Size((size.width - strokePx).coerceAtLeast(1f), (size.height - strokePx).coerceAtLeast(1f)),
+            cornerRadius = CornerRadius(radiusPx, radiusPx),
+            style = stroke,
+        )
+    }
+}
+
+private val PipCornerRadius = 20.dp
+private val PipCardShape = RoundedCornerShape(PipCornerRadius)
+private const val GOLD_BEZEL_ALPHA = 0.7f

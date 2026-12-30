@@ -21,6 +21,7 @@ data class BridgeHealth(
 data class StealthState(
     val stealthEnabled: Boolean = false,
     val iranBlackoutMode: Boolean = false,
+    val compactLowBandwidthEnabled: Boolean = true,
     val forceRelayCalls: Boolean = false,
     val unauthenticatedSealedSender: Boolean = true,
     val foregroundKeepalive: Boolean = false,
@@ -50,6 +51,8 @@ class BridgePool(
     val state: StateFlow<StealthState> = _state.asStateFlow()
 
     val stealthEnabled: Boolean get() = _state.value.stealthEnabled
+    val compactLowBandwidthEnabled: Boolean
+        get() = _state.value.compactLowBandwidthEnabled || _state.value.stealthEnabled || _state.value.iranBlackoutMode
     val forceRelayCalls: Boolean get() = _state.value.stealthEnabled || _state.value.forceRelayCalls
     val unauthenticatedSealedSender: Boolean get() = _state.value.unauthenticatedSealedSender
 
@@ -66,11 +69,16 @@ class BridgePool(
         _state.update { current ->
             current.copy(
                 iranBlackoutMode = enabled,
+                compactLowBandwidthEnabled = if (enabled) true else current.compactLowBandwidthEnabled,
                 stealthEnabled = if (enabled) true else current.stealthEnabled,
                 forceRelayCalls = if (enabled) true else current.forceRelayCalls,
                 foregroundKeepalive = if (enabled) true else current.foregroundKeepalive,
             )
         }
+    }
+
+    fun setCompactLowBandwidthEnabled(enabled: Boolean) {
+        _state.update { it.copy(compactLowBandwidthEnabled = enabled) }
     }
 
     fun setForegroundKeepalive(enabled: Boolean) {

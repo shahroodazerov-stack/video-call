@@ -1,9 +1,15 @@
 package com.aether.feature.calls.group
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,6 +29,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
@@ -42,7 +49,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -51,7 +60,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -60,8 +78,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -69,13 +87,17 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.aether.core.designsystem.avatar.AetherAvatar
 import com.aether.core.designsystem.avatar.AvatarUiModel
+import com.aether.core.designsystem.controls.AetherOrbButton
+import com.aether.core.designsystem.controls.OrbStyle
+import com.aether.core.designsystem.glass.AetherGlassSurface
+import com.aether.core.designsystem.haptics.HapticEvent
 import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.spatial.AcousticSculptureOrb
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.designsystem.wallpaper.AetherMeshGradient
 import com.aether.core.webrtc.audio.AudioRoute
 import com.aether.core.webrtc.group.CallInteraction
 import com.aether.core.webrtc.group.GroupCallPhase
-import com.aether.core.webrtc.group.GroupCallState
 import com.aether.core.webrtc.group.layout.GroupLayoutMode
 import com.aether.feature.calls.R
 import com.aether.feature.calls.active.CallMeshColors
@@ -87,8 +109,11 @@ import com.aether.feature.calls.active.routeLabel
 import com.aether.feature.calls.ui.CallColors
 import com.aether.feature.calls.ui.CallControlButton
 import com.aether.feature.calls.ui.CallControlPill
+import com.aether.feature.calls.ui.CallDarkMediaScope
 import com.aether.feature.calls.ui.CallGlyph
 import com.aether.feature.calls.ui.CallGlyphIcon
+import com.aether.feature.calls.ui.CallIdentityPill
+import kotlinx.coroutines.delay
 
 /** User intents of the group call screen. */
 @Immutable
@@ -133,9 +158,10 @@ object GroupCallTestTags {
 }
 
 /**
- * Group call screen (Phases 153–157): planner-driven grid pages or active-speaker spotlight with a filmstrip, glow
- * rings that follow audio levels, raise-hand and floating reactions, screen share, spatial audio (headphones only)
- * and captions. [tileVideo] draws a member's video over the avatar when a track is available.
+ * Group call screen («آتلیه فیروزه و بلور»):
+ * - 100% edge-to-edge active-speaker spotlight backdrop or gold-beveled planner-driven grid.
+ * - Quiet floating smoked-glass top pill (`🔒 groupName · count`), horizontal strip of gold-beveled participant
+ *   mini-tiles above the dock, floating 3D reaction orbs ([AetherOrbButton]), and smoked-glass hardware dock.
  */
 @Composable
 fun GroupCallScreen(
@@ -144,53 +170,217 @@ fun GroupCallScreen(
     modifier: Modifier = Modifier,
     tileVideo: (@Composable (GroupTileUi, Modifier) -> Unit)? = null,
 ) {
+    CallDarkMediaScope {
+        GroupCallContent(model = model, actions = actions, modifier = modifier, tileVideo = tileVideo)
+    }
+}
+
+@Composable
+private fun GroupCallContent(
+    model: GroupCallUiModel,
+    actions: GroupCallActions,
+    modifier: Modifier,
+    tileVideo: (@Composable (GroupTileUi, Modifier) -> Unit)?,
+) {
     var reactionsOpen by rememberSaveable { mutableStateOf(false) }
-    Box(modifier.fillMaxSize().background(Color.Black)) {
+    var chromeVisible by rememberSaveable { mutableStateOf(true) }
+    var interactionTick by remember { mutableIntStateOf(0) }
+    val fullScreenSpotlight = model.mode == GroupLayoutMode.SPOTLIGHT && model.tiles.size == 1
+    val spotlightTile = if (fullScreenSpotlight) model.tiles.first() else null
+    val hasSpotlightVideo = spotlightTile != null && (spotlightTile.cameraOn || spotlightTile.screenShare) && tileVideo != null
+    val canAutoHide = hasSpotlightVideo && !reactionsOpen
+
+    LaunchedEffect(canAutoHide) {
+        if (!canAutoHide) chromeVisible = true
+    }
+    LaunchedEffect(chromeVisible, interactionTick, canAutoHide) {
+        if (chromeVisible && canAutoHide) {
+            delay(GROUP_CHROME_AUTO_HIDE_MS)
+            chromeVisible = false
+        }
+    }
+
+    Box(modifier.fillMaxSize().background(GroupBasaltVoid)) {
         AetherMeshGradient(Modifier.fillMaxSize(), colors = CallMeshColors)
+        if (spotlightTile != null) {
+            SpotlightBackdropStage(
+                tile = spotlightTile,
+                actions = actions,
+                tileVideo = tileVideo,
+                chromeVisible = chromeVisible,
+                onTapVideo = if (hasSpotlightVideo) {
+                    {
+                        chromeVisible = !chromeVisible
+                        interactionTick++
+                    }
+                } else {
+                    null
+                },
+            )
+        }
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-            GroupTopBar(model)
-            CallSurface(model, actions, tileVideo, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp))
-            if (model.filmstrip.isNotEmpty()) Filmstrip(model, actions, tileVideo)
+            AnimatedVisibility(
+                visible = chromeVisible || !fullScreenSpotlight,
+                enter = fadeIn() + slideInVertically { -it / 2 },
+                exit = fadeOut() + slideOutVertically { -it / 2 },
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+            ) {
+                GroupTopBar(model)
+            }
+            if (spotlightTile != null) {
+                Spacer(Modifier.weight(1f))
+            } else {
+                CallSurface(model, actions, tileVideo, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 4.dp))
+            }
+            if (model.filmstrip.isNotEmpty()) {
+                Filmstrip(model, actions, tileVideo)
+            }
             if (model.pageCount > 1) Pager(model, actions)
             CaptionsOverlay(model.captions, actions.onInstallCaptionModel, Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp))
-            if (reactionsOpen) {
-                ReactionPicker(onReact = {
-                    actions.onReact(it)
-                    reactionsOpen = false
-                })
+            AnimatedVisibility(
+                visible = chromeVisible || !fullScreenSpotlight,
+                enter = fadeIn() + slideInVertically { it / 2 },
+                exit = fadeOut() + slideOutVertically { it / 2 },
+            ) {
+                Column(Modifier.fillMaxWidth()) {
+                    if (reactionsOpen) {
+                        Spacer(Modifier.height(8.dp))
+                        ReactionPicker(
+                            onReact = {
+                                interactionTick++
+                                actions.onReact(it)
+                                reactionsOpen = false
+                            },
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    GroupTools(
+                        model = model,
+                        actions = actions,
+                        onReactions = {
+                            interactionTick++
+                            reactionsOpen = !reactionsOpen
+                        },
+                        onInteract = { interactionTick++ },
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    GroupControls(model, actions, onInteract = { interactionTick++ })
+                    Spacer(Modifier.height(16.dp))
+                }
             }
-            Spacer(Modifier.height(8.dp))
-            GroupTools(model, actions, onReactions = { reactionsOpen = !reactionsOpen })
-            Spacer(Modifier.height(12.dp))
-            GroupControls(model, actions)
-            Spacer(Modifier.height(16.dp))
         }
         FloatingReactions(model, Modifier.align(Alignment.CenterStart).padding(start = 16.dp))
         if (model.screenSharing) {
-            StopSharingPill(actions.onStopSharing, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 56.dp))
+            StopSharingPill(actions.onStopSharing, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 64.dp))
+        }
+    }
+}
+
+@Composable
+private fun SpotlightBackdropStage(
+    tile: GroupTileUi,
+    actions: GroupCallActions,
+    tileVideo: (@Composable (GroupTileUi, Modifier) -> Unit)?,
+    chromeVisible: Boolean,
+    onTapVideo: (() -> Unit)?,
+) {
+    val density = LocalDensity.current
+    val filmstripPx = with(density) { FilmstripTileWidth.roundToPx() }
+    val you = stringResource(R.string.group_call_you)
+    val name = if (tile.isLocal) you else tile.name
+    val pinLabel = stringResource(if (tile.pinned) R.string.group_call_unpin else R.string.group_call_pin, name)
+    val description = buildTileDescription(tile, name)
+    val canRenderVideo = tile.cameraOn || tile.screenShare
+    val tapMod = if (onTapVideo != null) {
+        Modifier.pointerInput(onTapVideo) { detectTapGestures { onTapVideo() } }
+    } else {
+        Modifier
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .onSizeChanged { actions.onSurfaceSize(it.width, it.height, filmstripPx) }
+            .testTag(GroupCallTestTags.SURFACE)
+            .then(tapMod),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clickable(onClickLabel = pinLabel) { actions.onTogglePin(tile.id) }
+                .semantics(mergeDescendants = true) {
+                    contentDescription = description
+                    customActions = listOf(CustomAccessibilityAction(pinLabel) { actions.onTogglePin(tile.id); true })
+                }
+                .testTag(GroupCallTestTags.tile(tile.id)),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (canRenderVideo && tileVideo != null) {
+                tileVideo(tile, Modifier.fillMaxSize())
+            } else {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.padding(bottom = 140.dp),
+                ) {
+                    AcousticSculptureOrb(
+                        audioLevel = tile.glow.coerceAtLeast(0.24f),
+                        modifier = Modifier.size(204.dp),
+                        turquoiseColor = CallColors.Emerald,
+                        goldColor = CallColors.ChampagneGold,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(76.dp)
+                                .border(1.dp, CallColors.ChampagneGold.copy(alpha = 0.6f), CircleShape)
+                                .padding(2.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            AetherAvatar(
+                                AvatarUiModel(id = tile.id, displayName = tile.name),
+                                size = 72.dp,
+                                contentDescription = null,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = name,
+                        style = AetherTheme.typography.titleSmall,
+                        color = CallColors.OnMedia,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            if (chromeVisible) {
+                Box(
+                    Modifier.fillMaxSize().background(
+                        Brush.verticalGradient(
+                            0.0f to Color(0x52000000),
+                            0.20f to Color.Transparent,
+                            0.64f to Color.Transparent,
+                            1.0f to Color(0x99000000),
+                        ),
+                    ),
+                )
+            }
         }
     }
 }
 
 @Composable
 private fun GroupTopBar(model: GroupCallUiModel) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) {
-        Text(
-            model.title.ifEmpty { stringResource(R.string.group_call_title) },
-            style = AetherTheme.typography.title,
-            color = CallColors.OnMedia,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.semantics { heading() },
-        )
-        val status = when (model.phase) {
-            GroupCallPhase.CONNECTING -> stringResource(R.string.group_call_connecting)
-            GroupCallPhase.RECONNECTING -> stringResource(R.string.group_call_reconnecting)
-            GroupCallPhase.ENDED -> stringResource(if (model.failed) R.string.group_call_failed else R.string.group_call_ended)
-            GroupCallPhase.CONNECTED -> model.presenter?.let { stringResource(R.string.group_call_presenting, it) }
-                ?: stringResource(R.string.group_call_participants, model.participantCount, GroupCallState.MAX_PARTICIPANTS)
-        }
-        Text(status, style = AetherTheme.typography.callTimer, color = CallColors.OnMediaSecondary)
+    val title = model.title.ifEmpty { stringResource(R.string.group_call_title) }
+    val status = when (model.phase) {
+        GroupCallPhase.CONNECTING -> stringResource(R.string.group_call_connecting)
+        GroupCallPhase.RECONNECTING -> stringResource(R.string.group_call_reconnecting)
+        GroupCallPhase.ENDED -> stringResource(if (model.failed) R.string.group_call_failed else R.string.group_call_ended)
+        GroupCallPhase.CONNECTED -> model.presenter?.let { stringResource(R.string.group_call_presenting, it) }
+            ?: stringResource(R.string.group_call_member_count, model.participantCount)
+    }
+    Box(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 6.dp), contentAlignment = Alignment.Center) {
+        CallIdentityPill(title = title, subtitle = status)
     }
 }
 
@@ -202,7 +392,7 @@ private fun CallSurface(
     modifier: Modifier,
 ) {
     val density = LocalDensity.current
-    val filmstripPx = with(density) { FilmstripTile.roundToPx() }
+    val filmstripPx = with(density) { FilmstripTileWidth.roundToPx() }
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     BoxWithConstraints(
         modifier
@@ -212,7 +402,6 @@ private fun CallSurface(
     ) {
         val surfaceWidth = constraints.maxWidth
         model.tiles.forEach { tile ->
-            // Planner geometry is left-to-right; mirror it so the reading order follows the layout direction.
             val x = if (rtl) surfaceWidth - tile.x - tile.width else tile.x
             ParticipantTile(
                 tile = tile,
@@ -230,11 +419,17 @@ private fun CallSurface(
 private fun Filmstrip(model: GroupCallUiModel, actions: GroupCallActions, tileVideo: (@Composable (GroupTileUi, Modifier) -> Unit)?) {
     LazyRow(
         Modifier.fillMaxWidth().padding(top = 8.dp).testTag(GroupCallTestTags.FILMSTRIP),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        contentPadding = PaddingValues(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+        contentPadding = PaddingValues(horizontal = 16.dp),
     ) {
         items(model.filmstrip, key = { it.id }) { tile ->
-            ParticipantTile(tile, actions.onTogglePin, tileVideo, Modifier.size(FilmstripTile), compact = true)
+            ParticipantTile(
+                tile = tile,
+                onTogglePin = actions.onTogglePin,
+                tileVideo = tileVideo,
+                modifier = Modifier.size(width = FilmstripTileWidth, height = FilmstripTileHeight),
+                compact = true,
+            )
         }
     }
 }
@@ -247,21 +442,35 @@ private fun ParticipantTile(
     modifier: Modifier = Modifier,
     compact: Boolean = false,
 ) {
+    val eco = AetherTheme.ecoMode
     val glow by animateFloatAsState(tile.glow, label = "speaker-glow")
     val you = stringResource(R.string.group_call_you)
     val name = if (tile.isLocal) you else tile.name
     val pinLabel = stringResource(if (tile.pinned) R.string.group_call_unpin else R.string.group_call_pin, name)
-    val description = buildString {
-        append(if (tile.micOn) name else stringResource(R.string.group_call_muted, name))
-        if (tile.handRaised) append(", ").append(stringResource(R.string.group_call_hand_raised, name))
-    }
-    val shape = RoundedCornerShape(if (compact) 16.dp else 22.dp)
+    val description = buildTileDescription(tile, name)
+    val cornerRadius = if (compact) 18.dp else 20.dp
+    val shape = RoundedCornerShape(cornerRadius)
+    val bezelBase = lerp(CallColors.ChampagneGold.copy(alpha = 0.68f), CallColors.Emerald, glow.coerceIn(0f, 1f))
+    val bezelWidth = if (glow > 0.05f) 1.dp + (1.5.dp * glow) else 1.dp
+
     Box(
         modifier
             .padding(2.dp)
+            .then(
+                if (eco) {
+                    Modifier
+                } else {
+                    Modifier.shadow(
+                        elevation = if (compact) 12.dp else 8.dp,
+                        shape = shape,
+                        ambientColor = Color.Black,
+                        spotColor = Color.Black,
+                    )
+                },
+            )
             .clip(shape)
-            .background(Color(0x66141218))
-            .border(width = (GlowMax * glow).coerceAtLeast(0.dp), color = CallColors.Emerald.copy(alpha = glow), shape = shape)
+            .background(Color(0xA610151D))
+            .tileGoldBevel(cornerRadius = cornerRadius, strokeWidth = bezelWidth, bezelColor = bezelBase)
             .clickable(onClickLabel = pinLabel) { onTogglePin(tile.id) }
             .semantics(mergeDescendants = true) {
                 contentDescription = description
@@ -270,35 +479,89 @@ private fun ParticipantTile(
             .testTag(GroupCallTestTags.tile(tile.id)),
         contentAlignment = Alignment.Center,
     ) {
-        AetherAvatar(AvatarUiModel(id = tile.id, displayName = tile.name), size = if (compact) 40.dp else 72.dp, contentDescription = null)
+        AetherAvatar(
+            AvatarUiModel(id = tile.id, displayName = tile.name),
+            size = if (compact) 46.dp else 72.dp,
+            contentDescription = null,
+            modifier = if (compact) Modifier.padding(bottom = 14.dp) else Modifier,
+        )
         if ((tile.cameraOn || tile.screenShare) && tileVideo != null) tileVideo(tile, Modifier.fillMaxSize())
+        Box(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(if (compact) 34.dp else 44.dp)
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xB8090C10)))),
+        )
         Row(
-            Modifier.align(Alignment.BottomStart).padding(8.dp),
+            Modifier
+                .align(if (compact) Alignment.BottomCenter else Alignment.BottomStart)
+                .padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             if (!tile.micOn) {
-                CallGlyphIcon(CallGlyph.Aether(AetherIcon.MicOff), tint = CallColors.OnMedia, size = 14.dp)
+                CallGlyphIcon(CallGlyph.Aether(AetherIcon.MicOff), tint = CallColors.ChampagneGold, size = 13.dp)
             }
-            if (!compact) {
-                Text(
-                    name,
-                    style = AetherTheme.typography.labelSmall,
-                    color = CallColors.OnMedia,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+            Text(
+                text = name,
+                style = AetherTheme.typography.labelSmall,
+                color = CallColors.OnMedia,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (tile.handRaised) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(6.dp)
+                    .size(if (compact) 22.dp else 26.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xB80E1218))
+                    .border(0.75.dp, CallColors.ChampagneGold.copy(alpha = 0.6f), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Rounded.PanTool,
+                    contentDescription = null,
+                    tint = CallColors.ChampagneGold,
+                    modifier = Modifier.size(if (compact) 13.dp else 16.dp),
                 )
             }
         }
-        if (tile.handRaised) {
-            Icon(
-                Icons.Rounded.PanTool,
-                contentDescription = null,
-                tint = Color(0xFFF5B83D),
-                modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).size(if (compact) 14.dp else 20.dp),
-            )
-        }
     }
+}
+
+private fun Modifier.tileGoldBevel(cornerRadius: Dp, strokeWidth: Dp, bezelColor: Color): Modifier = drawWithCache {
+    val strokePx = strokeWidth.toPx()
+    val half = strokePx / 2f
+    val radius = (cornerRadius.toPx() - half).coerceAtLeast(0f)
+    val brush = Brush.linearGradient(
+        0.0f to bezelColor,
+        0.5f to bezelColor.copy(alpha = bezelColor.alpha * 0.55f),
+        1.0f to bezelColor.copy(alpha = bezelColor.alpha * 0.90f),
+        start = Offset.Zero,
+        end = Offset(size.width, size.height),
+    )
+    val stroke = Stroke(width = strokePx)
+    onDrawWithContent {
+        drawContent()
+        drawRoundRect(
+            brush = brush,
+            topLeft = Offset(half, half),
+            size = Size((size.width - strokePx).coerceAtLeast(1f), (size.height - strokePx).coerceAtLeast(1f)),
+            cornerRadius = CornerRadius(radius, radius),
+            style = stroke,
+        )
+    }
+}
+
+@Composable
+private fun buildTileDescription(tile: GroupTileUi, name: String): String = buildString {
+    append(if (tile.micOn) name else stringResource(R.string.group_call_muted, name))
+    if (tile.handRaised) append(", ").append(stringResource(R.string.group_call_hand_raised, name))
 }
 
 @Composable
@@ -310,7 +573,7 @@ private fun Pager(model: GroupCallUiModel, actions: GroupCallActions) {
         Text(
             stringResource(R.string.group_call_page, model.page + 1, model.pageCount),
             style = AetherTheme.typography.labelSmall,
-            color = CallColors.OnMediaSecondary,
+            color = CallColors.ChampagneGold,
         )
         IconButton(
             onClick = { actions.onPage(model.page + 1) },
@@ -326,45 +589,57 @@ private fun Pager(model: GroupCallUiModel, actions: GroupCallActions) {
 private fun ReactionPicker(onReact: (String) -> Unit) {
     Row(
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
     ) {
         CallInteraction.ALLOWED.forEach { emoji ->
-            Box(
-                Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(CallColors.GlassTint)
-                    .clickable { onReact(emoji) }
-                    .testTag(GroupCallTestTags.reaction(emoji)),
-                contentAlignment = Alignment.Center,
-            ) { Text(emoji, style = AetherTheme.typography.title) }
-        }
-    }
-}
-
-@Composable
-private fun FloatingReactions(model: GroupCallUiModel, modifier: Modifier) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        model.reactions.takeLast(MAX_VISIBLE_REACTIONS).forEach { reaction ->
-            val label = stringResource(R.string.group_call_reaction_from, reaction.name, reaction.emoji)
-            Row(
-                Modifier
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(Color(0x99141218))
-                    .padding(horizontal = 10.dp, vertical = 4.dp)
-                    .semantics(mergeDescendants = true) { contentDescription = label },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            AetherOrbButton(
+                onClick = { onReact(emoji) },
+                contentDescription = emoji,
+                size = 48.dp,
+                style = OrbStyle.SmokedGlass,
+                haptic = HapticEvent.ReactionPop,
+                modifier = Modifier.testTag(GroupCallTestTags.reaction(emoji)),
             ) {
-                Text(reaction.emoji, style = AetherTheme.typography.title)
-                Text(reaction.name, style = AetherTheme.typography.labelSmall, color = CallColors.OnMediaSecondary, maxLines = 1)
+                Text(emoji, style = AetherTheme.typography.title)
             }
         }
     }
 }
 
 @Composable
-private fun GroupTools(model: GroupCallUiModel, actions: GroupCallActions, onReactions: () -> Unit) {
+private fun FloatingReactions(model: GroupCallUiModel, modifier: Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        model.reactions.takeLast(MAX_VISIBLE_REACTIONS).forEach { reaction ->
+            val label = stringResource(R.string.group_call_reaction_from, reaction.name, reaction.emoji)
+            AetherGlassSurface(
+                modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = label },
+                shape = CircleShape,
+                tint = CallColors.SmokedGlassTint,
+                border = CallColors.ChampagneGoldHairline,
+                shadowElevation = 10.dp,
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(reaction.emoji, style = AetherTheme.typography.title)
+                    if (reaction.name.isNotBlank()) {
+                        Text(reaction.name, style = AetherTheme.typography.labelSmall, color = CallColors.OnMedia, maxLines = 1)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GroupTools(
+    model: GroupCallUiModel,
+    actions: GroupCallActions,
+    onReactions: () -> Unit,
+    onInteract: () -> Unit,
+) {
     Row(
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
@@ -376,7 +651,10 @@ private fun GroupTools(model: GroupCallUiModel, actions: GroupCallActions, onRea
                 label = stringResource(R.string.call_action_add),
                 description = stringResource(R.string.call_add_title),
                 active = false,
-                onClick = actions.onAddPerson,
+                onClick = {
+                    onInteract()
+                    actions.onAddPerson()
+                },
                 tag = GroupCallTestTags.ADD,
             )
         }
@@ -385,7 +663,10 @@ private fun GroupTools(model: GroupCallUiModel, actions: GroupCallActions, onRea
             label = stringResource(if (spotlight) R.string.group_call_layout_spotlight else R.string.group_call_layout_grid),
             description = stringResource(if (spotlight) R.string.group_call_layout_spotlight else R.string.group_call_layout_grid),
             active = spotlight,
-            onClick = { actions.onMode(if (spotlight) GroupLayoutMode.GRID else GroupLayoutMode.SPOTLIGHT) },
+            onClick = {
+                onInteract()
+                actions.onMode(if (spotlight) GroupLayoutMode.GRID else GroupLayoutMode.SPOTLIGHT)
+            },
             tag = GroupCallTestTags.LAYOUT,
         )
         if (model.spatialAvailable) {
@@ -394,7 +675,10 @@ private fun GroupTools(model: GroupCallUiModel, actions: GroupCallActions, onRea
                 label = stringResource(R.string.group_call_spatial),
                 description = stringResource(R.string.group_call_spatial_description),
                 active = model.spatialAudio,
-                onClick = actions.onToggleSpatial,
+                onClick = {
+                    onInteract()
+                    actions.onToggleSpatial()
+                },
                 tag = GroupCallTestTags.SPATIAL,
             )
         }
@@ -403,7 +687,10 @@ private fun GroupTools(model: GroupCallUiModel, actions: GroupCallActions, onRea
             label = stringResource(R.string.call_action_captions),
             description = stringResource(R.string.call_action_captions),
             active = model.captions.enabled,
-            onClick = actions.onToggleCaptions,
+            onClick = {
+                onInteract()
+                actions.onToggleCaptions()
+            },
             tag = GroupCallTestTags.CAPTIONS,
         )
         ToolChip(
@@ -411,7 +698,10 @@ private fun GroupTools(model: GroupCallUiModel, actions: GroupCallActions, onRea
             label = stringResource(R.string.group_call_hand),
             description = stringResource(R.string.group_call_hand),
             active = model.handRaised,
-            onClick = actions.onToggleHand,
+            onClick = {
+                onInteract()
+                actions.onToggleHand()
+            },
             tag = GroupCallTestTags.HAND,
         )
         ToolChip(
@@ -427,29 +717,38 @@ private fun GroupTools(model: GroupCallUiModel, actions: GroupCallActions, onRea
             label = stringResource(R.string.call_action_saver),
             description = stringResource(R.string.call_saver_description),
             active = model.audioOnlySaver,
-            onClick = actions.onToggleSaver,
+            onClick = {
+                onInteract()
+                actions.onToggleSaver()
+            },
             tag = "group-saver",
         )
     }
 }
 
 @Composable
-private fun GroupControls(model: GroupCallUiModel, actions: GroupCallActions) {
+private fun GroupControls(model: GroupCallUiModel, actions: GroupCallActions, onInteract: () -> Unit) {
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         CallControlPill {
             CallControlButton(
                 glyph = CallGlyph.Aether(if (model.micMuted) AetherIcon.MicOff else AetherIcon.Mic),
                 label = stringResource(R.string.call_action_mute),
                 checked = model.micMuted,
-                onClick = actions.onToggleMic,
+                onClick = {
+                    onInteract()
+                    actions.onToggleMic()
+                },
                 modifier = Modifier.testTag(GroupCallTestTags.MIC),
             )
-            GroupRouteButton(model, actions)
+            GroupRouteButton(model, actions, onInteract)
             if (model.cameraOn) {
                 CallControlButton(
                     glyph = CallGlyph.Aether(AetherIcon.FlipCamera),
                     label = stringResource(R.string.call_action_flip_camera),
-                    onClick = actions.onFlipCamera,
+                    onClick = {
+                        onInteract()
+                        actions.onFlipCamera()
+                    },
                 )
             }
             CallControlButton(
@@ -457,20 +756,28 @@ private fun GroupControls(model: GroupCallUiModel, actions: GroupCallActions) {
                 label = stringResource(R.string.group_call_camera),
                 checked = model.cameraOn,
                 enabled = !model.audioOnlySaver,
-                onClick = actions.onToggleCamera,
+                onClick = {
+                    onInteract()
+                    actions.onToggleCamera()
+                },
             )
             CallControlButton(
                 glyph = CallGlyph.Aether(AetherIcon.ScreenShare),
                 label = stringResource(R.string.call_action_share_screen),
                 checked = model.screenSharing,
                 enabled = model.phase == GroupCallPhase.CONNECTED,
-                onClick = if (model.screenSharing) actions.onStopSharing else actions.onShareScreen,
+                onClick = {
+                    onInteract()
+                    if (model.screenSharing) actions.onStopSharing() else actions.onShareScreen()
+                },
                 modifier = Modifier.testTag(GroupCallTestTags.SHARE),
             )
             CallControlButton(
                 glyph = CallGlyph.Aether(AetherIcon.CallDecline),
                 label = stringResource(R.string.group_call_leave),
                 background = CallColors.HangUp,
+                style = OrbStyle.RubyDanger,
+                haptic = HapticEvent.CallRubyEnd,
                 onClick = actions.onLeave,
                 modifier = Modifier.testTag(GroupCallTestTags.LEAVE),
             )
@@ -480,7 +787,7 @@ private fun GroupControls(model: GroupCallUiModel, actions: GroupCallActions) {
 
 /** Speaker on and off; with a headset connected, a menu of every output, as on the 1:1 screen. */
 @Composable
-private fun GroupRouteButton(model: GroupCallUiModel, actions: GroupCallActions) {
+private fun GroupRouteButton(model: GroupCallUiModel, actions: GroupCallActions, onInteract: () -> Unit) {
     val routes = model.audioRoutes
     if (routes.isEmpty()) return
     if (routes.none { it == AudioRoute.BLUETOOTH || it == AudioRoute.WIRED_HEADSET }) {
@@ -489,7 +796,10 @@ private fun GroupRouteButton(model: GroupCallUiModel, actions: GroupCallActions)
             glyph = CallGlyph.Aether(AetherIcon.Speaker),
             label = stringResource(R.string.call_action_speaker),
             checked = speaker,
-            onClick = { actions.onSelectRoute(if (speaker) AudioRoute.EARPIECE else AudioRoute.SPEAKER) },
+            onClick = {
+                onInteract()
+                actions.onSelectRoute(if (speaker) AudioRoute.EARPIECE else AudioRoute.SPEAKER)
+            },
         )
         return
     }
@@ -498,7 +808,10 @@ private fun GroupRouteButton(model: GroupCallUiModel, actions: GroupCallActions)
         CallControlButton(
             glyph = routeGlyph(model.audioRoute ?: AudioRoute.EARPIECE),
             label = stringResource(R.string.call_action_audio_route),
-            onClick = { open = true },
+            onClick = {
+                onInteract()
+                open = true
+            },
         )
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             routes.forEach { route ->
@@ -515,6 +828,8 @@ private fun GroupRouteButton(model: GroupCallUiModel, actions: GroupCallActions)
     }
 }
 
-private val FilmstripTile: Dp = 88.dp
-private val GlowMax: Dp = 4.dp
+private val GroupBasaltVoid = Color(0xFF090C10)
+private val FilmstripTileWidth: Dp = 96.dp
+private val FilmstripTileHeight: Dp = 104.dp
 private const val MAX_VISIBLE_REACTIONS = 5
+private const val GROUP_CHROME_AUTO_HIDE_MS = 4_000L

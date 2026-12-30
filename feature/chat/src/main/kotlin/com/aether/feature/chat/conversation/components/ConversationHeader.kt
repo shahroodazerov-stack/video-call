@@ -11,6 +11,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,17 +31,21 @@ import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -49,18 +54,49 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.aether.core.designsystem.avatar.AetherAvatar
 import com.aether.core.designsystem.avatar.AvatarUiModel
+import com.aether.core.designsystem.controls.AetherOrbButton
+import com.aether.core.designsystem.controls.OrbStyle
 import com.aether.core.designsystem.glass.AetherGlassSurface
+import com.aether.core.designsystem.glass.GlassSpec
+import com.aether.core.designsystem.haptics.HapticEvent
 import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.AetherIconSize
 import com.aether.core.designsystem.icon.AetherIcons
+import com.aether.core.designsystem.tactile.TactilePressSpec
+import com.aether.core.designsystem.tactile.TactileSound
+import com.aether.core.designsystem.tactile.aetherTactilePress
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.sync.chat.ChatActivity
 import com.aether.feature.chat.R
 import com.aether.feature.chat.conversation.ConversationHeaderUi
 import com.aether.feature.chat.ui.ChatFormatters
 
+private val HeaderGlassSpec = GlassSpec(
+    blurRadius = 26.dp,
+    highlightAlpha = 0.28f,
+    hairlineWidth = 0.85.dp,
+)
+
+private val HeaderIdentityTactileSpec = TactilePressSpec(
+    pressedScale = 0.975f,
+    maxTiltDegrees = 2.6f,
+    rippleMaxRadiusDp = 96f,
+    hapticEvent = HapticEvent.CeramicTap,
+    sound = TactileSound.CeramicClick,
+)
+
+private val ShieldTactileSpec = TactilePressSpec(
+    pressedScale = 0.92f,
+    maxTiltDegrees = 4.5f,
+    rippleMaxRadiusDp = 44f,
+    hapticEvent = HapticEvent.CeramicTap,
+    sound = TactileSound.CeramicClick,
+)
+
 /**
- * Phase 089 — floating frosted header: back, avatar with online dot, title and live presence subtitle
- * (typing/recording wave, online, last seen, member count), the E2EE shield (tap to verify) and 1-tap call buttons.
+ * Levitating smoked-crystal conversation header: 3D smoked-glass back orb, hybrid optical-glass avatar with
+ * presence gem, crisp contact name and live presence subtitle, discreet E2EE shield, and spherical smoked-glass
+ * Voice & Video call orbs with brushed champagne-gold hardware detailing.
  */
 @Composable
 fun ConversationHeader(
@@ -73,16 +109,58 @@ fun ConversationHeader(
     modifier: Modifier = Modifier,
 ) {
     val colors = AetherTheme.colors
+    val eco = AetherTheme.ecoMode
+    val callIconTint = if (colors.isDark) colors.specularHighlight else colors.ink
     AetherGlassSurface(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
-        shape = RoundedCornerShape(26.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        shape = RoundedCornerShape(28.dp),
+        spec = HeaderGlassSpec,
+        shadowElevation = 10.dp,
     ) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.chat_back), tint = colors.ink)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .champagneBottomRim(
+                    rimColor = colors.specularHighlight,
+                    alpha = if (colors.isDark) BOTTOM_RIM_DARK_ALPHA else BOTTOM_RIM_LIGHT_ALPHA,
+                    enabled = !eco,
+                )
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AetherOrbButton(
+                onClick = onBack,
+                contentDescription = stringResource(R.string.chat_back),
+                size = 38.dp,
+                style = OrbStyle.SmokedGlass,
+                haptic = HapticEvent.CeramicTap,
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = null,
+                    tint = colors.ink,
+                    modifier = Modifier.size(19.dp),
+                )
             }
+            Spacer(Modifier.width(8.dp))
             Row(
-                Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).clickable(onClick = onOpenInfo).padding(vertical = 2.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .aetherTactilePress(
+                        enabled = true,
+                        spec = HeaderIdentityTactileSpec,
+                        causticColor = colors.specularHighlight,
+                    )
+                    .clip(RoundedCornerShape(20.dp))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        role = Role.Button,
+                        onClick = onOpenInfo,
+                    )
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 AetherAvatar(
@@ -103,13 +181,66 @@ fun ConversationHeader(
             }
             ShieldButton(header.isVerified, onVerify)
             if (header.canCall && !header.isNoteToSelf) {
-                IconButton(onClick = { onCall(false) }) {
-                    Icon(Icons.Rounded.Call, contentDescription = stringResource(R.string.chat_voice_call), tint = colors.ink)
-                }
-                IconButton(onClick = { onCall(true) }) {
-                    Icon(Icons.Rounded.Videocam, contentDescription = stringResource(R.string.chat_video_call), tint = colors.ink)
-                }
+                HeaderCallOrbs(iconTint = callIconTint, onCall = onCall)
             }
+        }
+    }
+}
+
+@Composable
+private fun HeaderCallOrbs(iconTint: Color, onCall: (video: Boolean) -> Unit) {
+    Spacer(Modifier.width(4.dp))
+    AetherOrbButton(
+        onClick = { onCall(false) },
+        contentDescription = stringResource(R.string.chat_voice_call),
+        size = 40.dp,
+        style = OrbStyle.SmokedGlass,
+        haptic = HapticEvent.CeramicTap,
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Call,
+            contentDescription = null,
+            tint = iconTint,
+            modifier = Modifier.size(19.dp),
+        )
+    }
+    Spacer(Modifier.width(6.dp))
+    AetherOrbButton(
+        onClick = { onCall(true) },
+        contentDescription = stringResource(R.string.chat_video_call),
+        size = 40.dp,
+        style = OrbStyle.SmokedGlass,
+        haptic = HapticEvent.CeramicTap,
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Videocam,
+            contentDescription = null,
+            tint = iconTint,
+            modifier = Modifier.size(20.dp),
+        )
+    }
+}
+
+private fun Modifier.champagneBottomRim(rimColor: Color, alpha: Float, enabled: Boolean): Modifier {
+    if (!enabled) return this
+    return drawWithCache {
+        val brush = Brush.horizontalGradient(
+            0.0f to Color.Transparent,
+            0.18f to rimColor.copy(alpha = alpha),
+            0.50f to rimColor.copy(alpha = alpha * 1.35f),
+            0.82f to rimColor.copy(alpha = alpha),
+            1.0f to Color.Transparent,
+        )
+        val strokePx = 0.85.dp.toPx()
+        val y = size.height - strokePx / 2f
+        onDrawWithContent {
+            drawContent()
+            drawLine(
+                brush = brush,
+                start = Offset(0f, y),
+                end = Offset(size.width, y),
+                strokeWidth = strokePx,
+            )
         }
     }
 }
@@ -117,12 +248,30 @@ fun ConversationHeader(
 @Composable
 private fun ShieldButton(verified: Boolean, onVerify: () -> Unit) {
     val colors = AetherTheme.colors
-    IconButton(onClick = onVerify) {
+    val label = stringResource(if (verified) R.string.chat_e2ee_verified else R.string.chat_e2ee_unverified)
+    Box(
+        modifier = Modifier
+            .size(32.dp)
+            .aetherTactilePress(
+                enabled = true,
+                spec = ShieldTactileSpec,
+                causticColor = if (verified) colors.online else colors.specularHighlight,
+            )
+            .clip(CircleShape)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                role = Role.Button,
+                onClick = onVerify,
+            )
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
         Icon(
-            imageVector = AetherIcons.vector(AetherIcon.LockShield),
-            contentDescription = stringResource(if (verified) R.string.chat_e2ee_verified else R.string.chat_e2ee_unverified),
-            tint = if (verified) colors.online else colors.inkSecondary,
-            modifier = Modifier.size(22.dp),
+            imageVector = AetherIcons.vector(AetherIcon.LockShield, AetherIconSize.Compact),
+            contentDescription = null,
+            tint = if (verified) colors.online else colors.inkSecondary.copy(alpha = UNVERIFIED_SHIELD_ALPHA),
+            modifier = Modifier.size(17.dp),
         )
     }
 }
@@ -191,7 +340,7 @@ private fun activityLabel(header: ConversationHeaderUi, activity: ChatActivity):
 /** Phase 095 — three dots rising and falling in a staggered wave. */
 @Composable
 fun TypingWave(color: Color, modifier: Modifier = Modifier, dotSize: Dp = 5.dp) {
-    val animate = AetherTheme.motion.ambientAnimationsEnabled
+    val animate = AetherTheme.motion.ambientAnimationsEnabled && !AetherTheme.ecoMode
     val transition = rememberInfiniteTransition(label = "typingWave")
     Row(
         modifier.height(dotSize * 2.4f),
@@ -221,3 +370,6 @@ private const val DOTS = 3
 private const val WAVE_MILLIS = 420
 private const val STAGGER_MILLIS = 140
 private const val MIN_ALPHA = 0.35f
+private const val BOTTOM_RIM_DARK_ALPHA = 0.24f
+private const val BOTTOM_RIM_LIGHT_ALPHA = 0.20f
+private const val UNVERIFIED_SHIELD_ALPHA = 0.72f

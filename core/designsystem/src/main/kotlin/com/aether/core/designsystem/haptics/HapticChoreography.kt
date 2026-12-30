@@ -1,5 +1,6 @@
 package com.aether.core.designsystem.haptics
 
+import android.annotation.SuppressLint
 import android.os.Build
 import android.view.HapticFeedbackConstants
 import androidx.compose.runtime.Immutable
@@ -27,6 +28,24 @@ enum class HapticEvent {
 
     /** Short rejecting rattle for validation errors. */
     ErrorShake,
+
+    /** Crisp subtle ceramic micro-click for cards, buttons, and navigation tabs. */
+    CeramicTap,
+
+    /** Rewarding double-primitive rising crystal snap for sending messages and primary CTAs. */
+    CrystalSendPop,
+
+    /** Precision watch-crown detent tick for sliders, toggles, and palette gem snapping. */
+    MechanicalDetent,
+
+    /** Deep tactile lift thump when long-pressing a message bubble into 3D. */
+    OrbLift,
+
+    /** Soft tactile flutter on opening a 3D story orb. */
+    StoryOrbSpin,
+
+    /** Decisive weighted double-thump when ending a call. */
+    CallRubyEnd,
 }
 
 /** What the device's vibrator can do. */
@@ -110,6 +129,31 @@ object HapticChoreography {
                 Primitive(PRIMITIVE_CLICK, 0.6f, 40),
                 Primitive(PRIMITIVE_CLICK, 0.8f, 40),
             )
+            HapticEvent.CeramicTap -> persistentListOf(Primitive(PRIMITIVE_TICK, 0.42f))
+            HapticEvent.CrystalSendPop -> persistentListOf(
+                Primitive(PRIMITIVE_QUICK_RISE, 0.55f),
+                Primitive(PRIMITIVE_CLICK, 0.85f, 32),
+            )
+            HapticEvent.MechanicalDetent -> if (PRIMITIVE_LOW_TICK in caps.supportedPrimitives) {
+                persistentListOf(Primitive(PRIMITIVE_LOW_TICK, 0.65f))
+            } else {
+                persistentListOf(Primitive(PRIMITIVE_TICK, 0.5f))
+            }
+            HapticEvent.OrbLift -> if (PRIMITIVE_THUD in caps.supportedPrimitives) {
+                persistentListOf(Primitive(PRIMITIVE_THUD, 0.72f), Primitive(PRIMITIVE_SLOW_RISE, 0.4f, 18))
+            } else {
+                persistentListOf(Primitive(PRIMITIVE_LOW_TICK, 0.9f), Primitive(PRIMITIVE_CLICK, 0.65f, 18))
+            }
+            HapticEvent.StoryOrbSpin -> persistentListOf(
+                Primitive(PRIMITIVE_TICK, 0.32f),
+                Primitive(PRIMITIVE_TICK, 0.44f, 28),
+                Primitive(PRIMITIVE_QUICK_FALL, 0.38f, 24),
+            )
+            HapticEvent.CallRubyEnd -> if (PRIMITIVE_THUD in caps.supportedPrimitives) {
+                persistentListOf(Primitive(PRIMITIVE_THUD, 0.9f), Primitive(PRIMITIVE_THUD, 0.65f, 85))
+            } else {
+                persistentListOf(Primitive(PRIMITIVE_CLICK, 0.95f), Primitive(PRIMITIVE_LOW_TICK, 0.85f, 85))
+            }
             HapticEvent.CallIncoming -> return null
         }
         return if (primitives.all { it.id in caps.supportedPrimitives }) HapticPattern.Composition(primitives) else null
@@ -123,6 +167,12 @@ object HapticChoreography {
             HapticEvent.MessageSent -> EFFECT_CLICK
             HapticEvent.ReactionPop -> EFFECT_TICK
             HapticEvent.ErrorShake -> EFFECT_HEAVY_CLICK
+            HapticEvent.CeramicTap -> EFFECT_TICK
+            HapticEvent.CrystalSendPop -> EFFECT_CLICK
+            HapticEvent.MechanicalDetent -> EFFECT_TICK
+            HapticEvent.OrbLift -> EFFECT_HEAVY_CLICK
+            HapticEvent.StoryOrbSpin -> EFFECT_TICK
+            HapticEvent.CallRubyEnd -> EFFECT_DOUBLE_CLICK
             HapticEvent.CallIncoming -> return null
         }
         return HapticPattern.Predefined(effect)
@@ -135,6 +185,12 @@ object HapticChoreography {
             HapticEvent.MessageSent -> listOf(0L, 22L) to listOf(0, 110)
             HapticEvent.ReactionPop -> listOf(0L, 24L, 24L) to listOf(0, 50, 90)
             HapticEvent.ErrorShake -> listOf(0L, 30L, 40L, 30L, 40L, 30L) to listOf(0, 180, 0, 140, 0, 180)
+            HapticEvent.CeramicTap -> listOf(0L, 10L) to listOf(0, 65)
+            HapticEvent.CrystalSendPop -> listOf(0L, 14L, 28L, 16L) to listOf(0, 110, 0, 195)
+            HapticEvent.MechanicalDetent -> listOf(0L, 8L) to listOf(0, 95)
+            HapticEvent.OrbLift -> listOf(0L, 28L, 16L, 18L) to listOf(0, 185, 0, 115)
+            HapticEvent.StoryOrbSpin -> listOf(0L, 10L, 26L, 10L, 24L, 12L) to listOf(0, 55, 0, 80, 0, 65)
+            HapticEvent.CallRubyEnd -> listOf(0L, 32L, 75L, 26L) to listOf(0, 225, 0, 165)
             HapticEvent.CallIncoming -> return heartbeat(caps)
         }
         return HapticPattern.Waveform(
@@ -150,6 +206,7 @@ object HapticChoreography {
         repeatIndex = 0,
     )
 
+    @SuppressLint("InlinedApi")
     private fun viewFallback(event: HapticEvent, sdkInt: Int): HapticPattern = HapticPattern.ViewConstant(
         when (event) {
             HapticEvent.SwipeReplyThreshold -> HapticFeedbackConstants.CLOCK_TICK
@@ -158,6 +215,14 @@ object HapticChoreography {
             HapticEvent.ReactionPop -> HapticFeedbackConstants.CLOCK_TICK
             HapticEvent.CallIncoming -> HapticFeedbackConstants.LONG_PRESS
             HapticEvent.ErrorShake ->
+                if (sdkInt >= API_REJECT_CONSTANT) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS
+            HapticEvent.CeramicTap -> HapticFeedbackConstants.CONTEXT_CLICK
+            HapticEvent.CrystalSendPop ->
+                if (sdkInt >= API_COMPOSITION) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.KEYBOARD_TAP
+            HapticEvent.MechanicalDetent -> HapticFeedbackConstants.CLOCK_TICK
+            HapticEvent.OrbLift -> HapticFeedbackConstants.LONG_PRESS
+            HapticEvent.StoryOrbSpin -> HapticFeedbackConstants.CLOCK_TICK
+            HapticEvent.CallRubyEnd ->
                 if (sdkInt >= API_REJECT_CONSTANT) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS
         },
     )

@@ -1,7 +1,7 @@
 package com.aether.feature.home.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,27 +12,28 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -54,13 +56,19 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
+import com.aether.core.designsystem.controls.AetherCeramicCard
+import com.aether.core.designsystem.controls.AetherCrystalButton
+import com.aether.core.designsystem.controls.AetherOrbButton
+import com.aether.core.designsystem.controls.OrbStyle
 import com.aether.core.designsystem.glass.AetherGlassSurface
+import com.aether.core.designsystem.glass.GlassSpec
 import com.aether.core.designsystem.glass.LocalAetherHazeState
 import com.aether.core.designsystem.glass.aetherGlassSource
 import com.aether.core.designsystem.glass.rememberAetherGlassState
 import com.aether.core.designsystem.haptics.AetherHaptics
 import com.aether.core.designsystem.haptics.HapticEvent
-import com.aether.core.designsystem.haptics.rememberAetherHaptics
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.AetherIcons
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.home.R
 import com.aether.feature.home.model.ChatRowUi
@@ -70,6 +78,7 @@ import com.aether.feature.home.model.FolderRule
 import com.aether.feature.home.model.HomeTab
 import com.aether.feature.home.model.HomeUiState
 import com.aether.feature.home.model.VaultUi
+import kotlinx.collections.immutable.ImmutableList
 
 object HomeTestTags {
     const val ROOT = "home"
@@ -131,6 +140,7 @@ object HomeTestTags {
     fun story(id: String) = "home-story-$id"
 }
 
+@Immutable
 class HomeActions(
     val onOpenChat: (String) -> Unit,
     val onSearch: () -> Unit,
@@ -152,6 +162,7 @@ class HomeActions(
 )
 
 /** Tab, folder and vault callbacks (Phase 086); navigation stays in [HomeActions]. */
+@Immutable
 class HomeEvents(
     val onSelectTab: (HomeTab) -> Unit = {},
     val onNewFolder: () -> Unit = {},
@@ -172,9 +183,8 @@ class HomeEvents(
 )
 
 /**
- * The Home hub. The list scrolls under a frosted top bar whose large title collapses into a compact bar as the
- * list moves (driven by the scroll position, so it is exact at any refresh rate); rows are keyed by chat id so
- * reordering animates without recomposing unrelated rows.
+ * The Home hub. Sculpted carved-ceramic chat slabs scroll with subtle 3D depth parallax under a smoked-glass
+ * collapsing header whose champagne-gold title settles cleanly beside spherical action orbs and smart-folder pills.
  */
 @Composable
 fun HomeScreen(
@@ -188,6 +198,7 @@ fun HomeScreen(
     val colors = AetherTheme.colors
     val haze = rememberAetherGlassState()
     val density = LocalDensity.current
+    val parallaxEnabled = !AetherTheme.motion.reducedMotion && !AetherTheme.ecoMode
     val collapseRange = with(density) { (EXPANDED - COLLAPSED).toPx() }
     val collapse by remember(listState, collapseRange) {
         derivedStateOf {
@@ -196,15 +207,15 @@ fun HomeScreen(
     }
     val insets = WindowInsets.safeDrawing.asPaddingValues()
     val pills = pillsHeight()
-    val haptics = rememberAetherHaptics()
+    val haptics = AetherTheme.haptics
     CompositionLocalProvider(LocalAetherHazeState provides haze) {
         Box(modifier.fillMaxSize().background(colors.canvas).testTag(HomeTestTags.ROOT)) {
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize().aetherGlassSource(haze).testTag(HomeTestTags.LIST),
                 contentPadding = PaddingValues(
-                    top = insets.calculateTopPadding() + EXPANDED + pills,
-                    bottom = insets.calculateBottomPadding() + 24.dp,
+                    top = insets.calculateTopPadding() + EXPANDED + pills + 4.dp,
+                    bottom = insets.calculateBottomPadding() + 28.dp,
                 ),
             ) {
                 item(key = "header") { header() }
@@ -214,26 +225,21 @@ fun HomeScreen(
                 if (state.stories.isNotEmpty() || state.self != null) {
                     item(key = "stories") {
                         StoryStrip(
-                            state.self,
-                            state.stories,
-                            actions.onMyStory,
-                            actions.onOpenStory,
-                            Modifier.padding(vertical = 8.dp),
+                            self = state.self,
+                            stories = state.stories,
+                            onMyStory = actions.onMyStory,
+                            onOpenStory = actions.onOpenStory,
+                            modifier = Modifier.padding(vertical = 8.dp),
                             onAllStories = actions.onAllStories,
                         )
                     }
                 }
                 if (state.requestCount > 0) {
                     item(key = "requests") {
-                        Text(
-                            pluralStringResource(R.plurals.home_requests, state.requestCount, state.requestCount),
-                            style = AetherTheme.typography.label,
-                            color = colors.accent,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable(onClick = actions.onRequests)
-                                .padding(16.dp)
-                                .testTag(HomeTestTags.REQUESTS),
+                        HomeUtilitySlab(
+                            label = pluralStringResource(R.plurals.home_requests, state.requestCount, state.requestCount),
+                            tag = HomeTestTags.REQUESTS,
+                            onClick = actions.onRequests,
                         )
                     }
                 }
@@ -241,21 +247,16 @@ fun HomeScreen(
                     item(key = "pinned-header") {
                         SectionHeader(stringResource(R.string.home_pinned), Modifier.testTag(HomeTestTags.PINNED_HEADER))
                     }
-                    rows(state.pinned, actions, events, haptics)
+                    rows(state.pinned, listState, parallaxEnabled, actions, events, haptics)
                     item(key = "all-header") { SectionHeader(stringResource(R.string.home_all_chats)) }
                 }
-                rows(state.chats, actions, events, haptics)
+                rows(state.chats, listState, parallaxEnabled, actions, events, haptics)
                 if (state.archivedCount > 0) {
                     item(key = "archived") {
-                        Text(
-                            stringResource(R.string.home_archived, state.archivedCount),
-                            style = AetherTheme.typography.label,
-                            color = colors.accent,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable(onClick = actions.onArchived)
-                                .padding(16.dp)
-                                .testTag(HomeTestTags.ARCHIVED),
+                        HomeUtilitySlab(
+                            label = stringResource(R.string.home_archived, state.archivedCount),
+                            tag = HomeTestTags.ARCHIVED,
+                            onClick = actions.onArchived,
                         )
                     }
                 }
@@ -268,40 +269,63 @@ fun HomeScreen(
             TopBar(collapse, insets.calculateTopPadding(), pills, actions) {
                 HomeTabs(state.tab, state.folders, events)
             }
+            state.peek?.let { peek ->
+                QuickPeek(
+                    peek = peek,
+                    onOpen = {
+                        events.onClosePeek()
+                        actions.onOpenChat(peek.chatId)
+                    },
+                    onDismiss = events.onClosePeek,
+                    onRemoveFromVault = if (peek.inVault) ({ events.onRemoveFromVault(peek.chatId) }) else null,
+                )
+            }
+            state.vaultPicker?.let { candidates -> VaultPicker(candidates, events.onMoveToVault, events.onCloseVaultPicker) }
         }
     }
     state.editor?.let { FolderEditor(it, events) }
-    state.peek?.let { peek ->
-        QuickPeek(
-            peek,
-            onOpen = {
-                events.onClosePeek()
-                actions.onOpenChat(peek.chatId)
-            },
-            onDismiss = events.onClosePeek,
-            onRemoveFromVault = if (peek.inVault) ({ events.onRemoveFromVault(peek.chatId) }) else null,
-        )
-    }
-    state.vaultPicker?.let { candidates -> VaultPicker(candidates, events.onMoveToVault, events.onCloseVaultPicker) }
 }
 
-private fun androidx.compose.foundation.lazy.LazyListScope.rows(
-    rows: List<ChatRowUi>,
+private fun LazyListScope.rows(
+    rows: ImmutableList<ChatRowUi>,
+    listState: LazyListState,
+    parallaxEnabled: Boolean,
     actions: HomeActions,
     events: HomeEvents,
     haptics: AetherHaptics,
 ) {
     items(rows, key = { it.id }, contentType = { "chat" }) { row ->
         SwipeableChatRow(
-            row,
+            row = row,
             onClick = { actions.onOpenChat(row.id) },
             onLongClick = {
-                haptics.perform(HapticEvent.SwipeReplyThreshold)
+                haptics.onOrbLift()
                 events.onPeek(row.id)
             },
             onAction = { events.onSwipe(row.id, it) },
             haptics = haptics,
-            modifier = Modifier.animateItem(),
+            modifier = Modifier
+                .animateItem()
+                .scrollDepthParallax(itemKey = row.id, listState = listState, enabled = parallaxEnabled),
+        )
+    }
+}
+
+@Composable
+private fun HomeUtilitySlab(label: String, tag: String, onClick: () -> Unit) {
+    AetherCeramicCard(
+        onClick = onClick,
+        shape = RoundedCornerShape(18.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .testTag(tag),
+    ) {
+        Text(
+            text = label,
+            style = AetherTheme.typography.label,
+            color = AetherTheme.colors.accent,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
         )
     }
 }
@@ -309,10 +333,12 @@ private fun androidx.compose.foundation.lazy.LazyListScope.rows(
 @Composable
 private fun SectionHeader(text: String, modifier: Modifier = Modifier) {
     Text(
-        text,
+        text = text,
         style = AetherTheme.typography.labelSmall,
         color = AetherTheme.colors.inkSecondary,
-        modifier = modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp).semantics { heading() },
+        modifier = modifier
+            .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 6.dp)
+            .semantics { heading() },
     )
 }
 
@@ -321,15 +347,43 @@ private fun TopBar(collapse: Float, topInset: Dp, pills: Dp, actions: HomeAction
     val type = AetherTheme.typography
     val colors = AetherTheme.colors
     val height = lerp(EXPANDED, COLLAPSED, collapse)
-    AetherGlassSurface(
-        modifier = Modifier.fillMaxWidth().height(topInset + height + pills).testTag(HomeTestTags.TOP_BAR),
-        shape = RectangleShape,
-        tint = colors.surfaceGlass.copy(alpha = colors.surfaceGlass.alpha * collapse.coerceAtLeast(MIN_TINT)),
+    val totalHeight = topInset + height + pills
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(totalHeight)
+            .testTag(HomeTestTags.TOP_BAR),
     ) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(colors.canvas.copy(alpha = (1f - collapse * 0.40f).coerceIn(0f, 1f))),
+        )
+        if (collapse > COLLAPSE_GLASS_THRESHOLD) {
+            AetherGlassSurface(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = collapse },
+                shape = RectangleShape,
+                tint = colors.surfaceGlass,
+                spec = TopBarGlassSpec,
+                content = {},
+            )
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(0.75.dp)
+                    .background(colors.specularHighlight.copy(alpha = TOP_BAR_RIM_ALPHA * collapse)),
+            )
+        }
         Box(Modifier.fillMaxSize().padding(top = topInset, bottom = pills)) {
             Row(
-                Modifier.align(Alignment.TopEnd).padding(end = 4.dp, top = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(0.dp),
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(end = 14.dp, top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 BarAction(Icons.Filled.Search, stringResource(R.string.home_search), HomeTestTags.SEARCH, actions.onSearch)
                 BarAction(Icons.Filled.Call, stringResource(R.string.home_calls), HomeTestTags.CALLS, actions.onCalls)
@@ -342,12 +396,12 @@ private fun TopBar(collapse: Float, topInset: Dp, pills: Dp, actions: HomeAction
                 lineHeight = TextUnit.Unspecified,
             )
             Text(
-                stringResource(R.string.home_title),
+                text = stringResource(R.string.home_title),
                 style = style,
-                color = colors.ink,
+                color = homeTitleColor(colors),
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .padding(start = 16.dp, bottom = lerp(12.dp, 18.dp, collapse))
+                    .padding(start = 16.dp, bottom = lerp(10.dp, 16.dp, collapse))
                     .semantics { heading() }
                     .testTag(HomeTestTags.TITLE),
             )
@@ -358,13 +412,23 @@ private fun TopBar(collapse: Float, topInset: Dp, pills: Dp, actions: HomeAction
 
 @Composable
 private fun FilterEmpty(tab: HomeTab) {
-    Text(
-        stringResource(if (tab == HomeTab.Vault) R.string.home_vault_empty else R.string.home_folder_empty),
-        style = AetherTheme.typography.body,
-        color = AetherTheme.colors.inkSecondary,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.fillMaxWidth().padding(32.dp).testTag(HomeTestTags.FOLDER_EMPTY),
-    )
+    AetherCeramicCard(
+        shape = RoundedCornerShape(24.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 16.dp),
+    ) {
+        Text(
+            text = stringResource(if (tab == HomeTab.Vault) R.string.home_vault_empty else R.string.home_folder_empty),
+            style = AetherTheme.typography.body,
+            color = AetherTheme.colors.inkSecondary,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 28.dp)
+                .testTag(HomeTestTags.FOLDER_EMPTY),
+        )
+    }
 }
 
 /**
@@ -373,10 +437,17 @@ private fun FilterEmpty(tab: HomeTab) {
  */
 @Composable
 private fun NewMenu(actions: HomeActions) {
+    val colors = AetherTheme.colors
     var open by remember { mutableStateOf(false) }
     Box {
         BarAction(Icons.Filled.Add, stringResource(R.string.home_new), HomeTestTags.ADD_CONTACT) { open = true }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        DropdownMenu(
+            expanded = open,
+            onDismissRequest = { open = false },
+            shape = RoundedCornerShape(20.dp),
+            containerColor = colors.surfaceElevated,
+            border = BorderStroke(0.75.dp, colors.hairline),
+        ) {
             listOf(
                 Triple(R.string.home_new_chat, HomeTestTags.NEW_CHAT, actions.onNewChat),
                 Triple(R.string.home_new_group, HomeTestTags.NEW_GROUP, actions.onNewGroup),
@@ -388,7 +459,7 @@ private fun NewMenu(actions: HomeActions) {
                 Triple(R.string.home_linked_devices, HomeTestTags.LINKED_DEVICES, actions.onLinkedDevices),
             ).forEach { (label, tag, action) ->
                 DropdownMenuItem(
-                    text = { Text(stringResource(label)) },
+                    text = { Text(stringResource(label), style = AetherTheme.typography.bodySmall, color = colors.ink) },
                     onClick = {
                         open = false
                         action()
@@ -402,33 +473,90 @@ private fun NewMenu(actions: HomeActions) {
 
 @Composable
 private fun BarAction(icon: ImageVector, label: String, tag: String, onClick: () -> Unit) {
-    IconButton(onClick = onClick, modifier = Modifier.testTag(tag)) {
-        Icon(icon, contentDescription = label, tint = AetherTheme.colors.ink)
+    val colors = AetherTheme.colors
+    AetherOrbButton(
+        onClick = onClick,
+        contentDescription = label,
+        size = ACTION_ORB_SIZE,
+        style = OrbStyle.SmokedGlass,
+        haptic = HapticEvent.CeramicTap,
+        modifier = Modifier.testTag(tag),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = orbIconTint(colors),
+            modifier = Modifier.size(20.dp),
+        )
     }
 }
 
 @Composable
 private fun EmptyState(onAddContact: () -> Unit) {
-    Column(
-        Modifier.fillMaxWidth().padding(32.dp).testTag(HomeTestTags.EMPTY),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+    val colors = AetherTheme.colors
+    AetherCeramicCard(
+        shape = RoundedCornerShape(26.dp),
+        elevated = true,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 16.dp)
+            .testTag(HomeTestTags.EMPTY),
     ) {
-        Text(stringResource(R.string.home_empty_title), style = AetherTheme.typography.title, color = AetherTheme.colors.ink)
-        Text(
-            stringResource(R.string.home_empty_body),
-            style = AetherTheme.typography.body,
-            color = AetherTheme.colors.inkSecondary,
-            textAlign = TextAlign.Center,
-        )
-        Button(
-            onClick = onAddContact,
-            colors = ButtonDefaults.buttonColors(containerColor = AetherTheme.colors.accent, contentColor = AetherTheme.colors.onAccent),
-            modifier = Modifier.heightIn(min = 48.dp).testTag(HomeTestTags.EMPTY_ADD),
-        ) { Text(stringResource(R.string.home_add_contact)) }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            AetherGlassSurface(
+                modifier = Modifier.size(60.dp),
+                shape = CircleShape,
+                tint = colors.surfaceGlass,
+                border = colors.hairline,
+            ) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = AetherIcons.vector(AetherIcon.Chats),
+                        contentDescription = null,
+                        tint = colors.accent,
+                        modifier = Modifier.size(26.dp),
+                    )
+                }
+            }
+            Text(
+                text = stringResource(R.string.home_empty_title),
+                style = AetherTheme.typography.title,
+                color = homeTitleColor(colors),
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                text = stringResource(R.string.home_empty_body),
+                style = AetherTheme.typography.body,
+                color = colors.inkSecondary,
+                textAlign = TextAlign.Center,
+            )
+            AetherCrystalButton(
+                text = stringResource(R.string.home_add_contact),
+                onClick = onAddContact,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp)
+                    .testTag(HomeTestTags.EMPTY_ADD),
+            )
+        }
     }
 }
 
-private val EXPANDED = 112.dp
-private val COLLAPSED = 64.dp
-private const val MIN_TINT = 0.35f
+private val EXPANDED = 114.dp
+private val COLLAPSED = 66.dp
+private val ACTION_ORB_SIZE = 42.dp
+private const val COLLAPSE_GLASS_THRESHOLD = 0.02f
+private const val TOP_BAR_RIM_ALPHA = 0.18f
+
+private val TopBarGlassSpec = GlassSpec(
+    blurRadius = 26.dp,
+    noiseAlpha = 0.035f,
+    highlightAlpha = 0.18f,
+    hairlineWidth = 0.75.dp,
+)

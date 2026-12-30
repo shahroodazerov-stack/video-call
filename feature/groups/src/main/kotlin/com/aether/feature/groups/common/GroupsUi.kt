@@ -1,6 +1,7 @@
 package com.aether.feature.groups.common
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,9 +19,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -30,7 +29,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -39,6 +37,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -46,15 +45,33 @@ import com.aether.core.database.model.GroupRole
 import com.aether.core.designsystem.avatar.AetherAvatar
 import com.aether.core.designsystem.avatar.AetherGroupAvatar
 import com.aether.core.designsystem.avatar.AvatarUiModel
+import com.aether.core.designsystem.controls.AetherCeramicCard
+import com.aether.core.designsystem.controls.AetherCrystalButton
+import com.aether.core.designsystem.controls.AetherOrbButton
+import com.aether.core.designsystem.controls.OrbStyle
 import com.aether.core.designsystem.glass.AetherGlassSurface
+import com.aether.core.designsystem.haptics.HapticEvent
 import com.aether.core.designsystem.sheet.AetherSheetState
 import com.aether.core.designsystem.sheet.SheetDetent
 import com.aether.core.designsystem.sheet.rememberAetherSheetState
+import com.aether.core.designsystem.tactile.TactilePressSpec
+import com.aether.core.designsystem.tactile.TactileSound
+import com.aether.core.designsystem.tactile.aetherTactilePress
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.groups.R
 import kotlinx.collections.immutable.ImmutableList
 
-/** Frosted top bar with a back affordance, a title/subtitle stack and trailing actions. */
+private val GroupsCardShape = RoundedCornerShape(22.dp)
+private val GroupsIconTileShape = RoundedCornerShape(12.dp)
+private val GroupsRowTactileSpec = TactilePressSpec(
+    pressedScale = 0.985f,
+    maxTiltDegrees = 2.4f,
+    rippleMaxRadiusDp = 128f,
+    hapticEvent = HapticEvent.CeramicTap,
+    sound = TactileSound.CeramicClick,
+)
+
+/** Smoked-glass floating top bar with a 3D orb back button, title/subtitle stack, and trailing orb actions. */
 @Composable
 fun GroupsTopBar(
     title: String,
@@ -66,14 +83,30 @@ fun GroupsTopBar(
     val colors = AetherTheme.colors
     AetherGlassSurface(
         modifier = modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-        shape = RoundedCornerShape(24.dp),
-        border = colors.hairline,
+        shape = RoundedCornerShape(26.dp),
+        shadowElevation = 8.dp,
     ) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.groups_back), tint = colors.ink)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 58.dp)
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AetherOrbButton(
+                onClick = onBack,
+                contentDescription = stringResource(R.string.groups_back),
+                size = 40.dp,
+                style = OrbStyle.SmokedGlass,
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                )
             }
-            Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f).padding(end = 4.dp)) {
                 Text(
                     title,
                     style = AetherTheme.typography.title,
@@ -92,8 +125,38 @@ fun GroupsTopBar(
                     )
                 }
             }
-            actions()
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                content = actions,
+            )
         }
+    }
+}
+
+/** Sculpted 3D spherical action orb for smoked-glass headers and section controls. */
+@Composable
+fun GroupsHeaderOrbAction(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    style: OrbStyle = OrbStyle.SmokedGlass,
+    enabled: Boolean = true,
+) {
+    AetherOrbButton(
+        onClick = onClick,
+        contentDescription = contentDescription,
+        modifier = modifier,
+        size = 40.dp,
+        style = style,
+        enabled = enabled,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            modifier = Modifier.size(20.dp),
+        )
     }
 }
 
@@ -102,27 +165,36 @@ fun SectionHeader(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text.uppercase(),
         style = AetherTheme.typography.labelSmall,
-        color = AetherTheme.colors.inkTertiary,
+        color = AetherTheme.colors.inkSecondary,
         modifier = modifier.padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 8.dp).semantics { heading() },
     )
 }
 
-/** Elevated porcelain/obsidian card with a hairline border. */
+/** Sculpted volcanic basalt / porcelain ceramic card slab with studio bevel lighting. */
 @Composable
-fun GroupsCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    val colors = AetherTheme.colors
-    Column(
-        modifier
+fun GroupsCard(
+    modifier: Modifier = Modifier,
+    elevated: Boolean = true,
+    horizontalMargin: Dp = 16.dp,
+    onClick: (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    AetherCeramicCard(
+        modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .clip(RoundedCornerShape(22.dp))
-            .background(colors.surfaceElevated)
-            .padding(vertical = 4.dp),
-        content = content,
-    )
+            .padding(horizontal = horizontalMargin),
+        shape = GroupsCardShape,
+        elevated = elevated,
+        onClick = onClick,
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+            content = content,
+        )
+    }
 }
 
-/** A tappable settings-style row: leading icon tile, title/subtitle, optional trailing content. */
+/** A tappable settings-style row: sculpted icon tile, title/subtitle, tactile press, optional trailing content. */
 @Composable
 fun GroupsRow(
     title: String,
@@ -132,12 +204,24 @@ fun GroupsRow(
     tint: Color = AetherTheme.colors.accent,
     destructive: Boolean = false,
     onClick: (() -> Unit)? = null,
+    tactile: Boolean = onClick != null,
     trailing: @Composable RowScope.() -> Unit = {},
 ) {
     val colors = AetherTheme.colors
+    val tactileModifier = if (tactile) {
+        Modifier.aetherTactilePress(
+            enabled = true,
+            spec = GroupsRowTactileSpec,
+            causticColor = if (destructive) colors.rubyDanger else colors.specularHighlight,
+        )
+    } else {
+        Modifier
+    }
     Row(
-        modifier
+        Modifier
             .fillMaxWidth()
+            .then(tactileModifier)
+            .then(modifier)
             .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
             .heightIn(min = 56.dp)
             .padding(horizontal = 16.dp, vertical = 10.dp),
@@ -146,7 +230,11 @@ fun GroupsRow(
         if (icon != null) {
             val iconTint = if (destructive) colors.error else tint
             Box(
-                Modifier.size(36.dp).clip(RoundedCornerShape(11.dp)).background(iconTint.copy(alpha = 0.14f)),
+                Modifier
+                    .size(38.dp)
+                    .clip(GroupsIconTileShape)
+                    .background(iconTint.copy(alpha = 0.14f))
+                    .border(0.75.dp, iconTint.copy(alpha = 0.28f), GroupsIconTileShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(20.dp))
@@ -161,7 +249,7 @@ fun GroupsRow(
     }
 }
 
-/** Gradient pill used for the primary action of a screen. */
+/** Primary Nishapur turquoise optical-crystal action button used across group screens. */
 @Composable
 fun PrimaryPillButton(
     text: String,
@@ -170,23 +258,13 @@ fun PrimaryPillButton(
     enabled: Boolean = true,
     busy: Boolean = false,
 ) {
-    val colors = AetherTheme.colors
-    val background = if (enabled) colors.outgoingBubbleBrush else Brush.linearGradient(listOf(colors.hairline, colors.hairline))
-    Box(
-        modifier
-            .heightIn(min = 52.dp)
-            .clip(RoundedCornerShape(26.dp))
-            .background(background)
-            .clickable(enabled = enabled && !busy, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 28.dp, vertical = 14.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (busy) {
-            CircularProgressIndicator(Modifier.size(20.dp), color = colors.onOutgoingBubble, strokeWidth = 2.dp)
-        } else {
-            Text(text, style = AetherTheme.typography.label, color = if (enabled) colors.onOutgoingBubble else colors.inkTertiary)
-        }
-    }
+    AetherCrystalButton(
+        text = text,
+        onClick = onClick,
+        modifier = modifier,
+        enabled = enabled,
+        loading = busy,
+    )
 }
 
 /** Compact role chip shown next to staff members. */
@@ -203,7 +281,11 @@ fun RoleBadge(role: GroupRole, modifier: Modifier = Modifier) {
         label,
         style = AetherTheme.typography.labelSmall,
         color = tint,
-        modifier = modifier.clip(CircleShape).background(tint.copy(alpha = 0.14f)).padding(horizontal = 10.dp, vertical = 3.dp),
+        modifier = modifier
+            .clip(CircleShape)
+            .background(tint.copy(alpha = 0.14f))
+            .border(0.75.dp, tint.copy(alpha = 0.34f), CircleShape)
+            .padding(horizontal = 10.dp, vertical = 3.dp),
     )
 }
 
@@ -228,16 +310,23 @@ fun GroupAvatar(model: GroupAvatarUi, modifier: Modifier = Modifier, size: Dp = 
     }
 }
 
-/** Empty / error state with a headline and a hint. */
+/** Sculpted empty / error state card with a headline and a hint. */
 @Composable
 fun GroupsEmptyState(title: String, hint: String, modifier: Modifier = Modifier) {
-    Column(
-        modifier.fillMaxWidth().padding(32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+    GroupsCard(
+        modifier = modifier.padding(vertical = 12.dp),
+        elevated = false,
     ) {
-        Text(title, style = AetherTheme.typography.title, color = AetherTheme.colors.ink)
-        Text(hint, style = AetherTheme.typography.body, color = AetherTheme.colors.inkSecondary)
+        Column(
+            Modifier.fillMaxWidth().padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(title, style = AetherTheme.typography.title, color = AetherTheme.colors.ink, textAlign = TextAlign.Center)
+            if (hint.isNotBlank()) {
+                Text(hint, style = AetherTheme.typography.body, color = AetherTheme.colors.inkSecondary, textAlign = TextAlign.Center)
+            }
+        }
     }
 }
 
@@ -254,8 +343,8 @@ fun rememberGroupsSheet(visible: Boolean, detent: SheetDetent = SheetDetent.Half
 fun groupsFieldColors() = OutlinedTextFieldDefaults.colors(
     focusedBorderColor = AetherTheme.colors.accent,
     unfocusedBorderColor = AetherTheme.colors.hairline,
-    focusedContainerColor = AetherTheme.colors.surfaceElevated,
-    unfocusedContainerColor = AetherTheme.colors.surfaceElevated,
+    focusedContainerColor = AetherTheme.colors.surface,
+    unfocusedContainerColor = AetherTheme.colors.surface,
     cursorColor = AetherTheme.colors.accent,
 )
 

@@ -31,7 +31,11 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -40,6 +44,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.aether.core.designsystem.R
 import com.aether.core.designsystem.glass.AetherGlassSurface
+import com.aether.core.designsystem.glass.GlassSpec
 import com.aether.core.designsystem.icon.AetherIcon
 import com.aether.core.designsystem.icon.AetherIconSize
 import com.aether.core.designsystem.icon.AetherIcons
@@ -73,23 +78,27 @@ fun NetworkPillStatus.toneColor(colors: AetherColorScheme): Color = when (this) 
 }
 
 /**
- * Floating telemetry pill pinned to the top of the screen. Springs down when the link degrades, crossfades and
- * resizes between states, and collapses when the connection is healthy. Announced politely to TalkBack.
+ * Quiet smoked-glass telemetry pill pinned to the top of the screen with a subtle turquoise/gold status gem.
+ * Springs down when the link degrades, crossfades and resizes between states, and collapses when the connection
+ * is healthy. Announced politely to TalkBack.
  */
 @Composable
 fun AetherNetworkStatusPill(state: NetworkPillUiState, modifier: Modifier = Modifier) {
     val motion = AetherTheme.motion
+    val colors = AetherTheme.colors
     AnimatedVisibility(
         visible = state.status.isVisible,
         modifier = modifier,
         enter = slideInVertically(motion.sheetDetent()) { -it } + expandVertically(motion.sheetDetent()) + fadeIn(motion.fade()),
         exit = slideOutVertically(motion.sheetDetent()) { -it } + shrinkVertically(motion.sheetDetent()) + fadeOut(motion.fade()),
     ) {
+        val bezel = colors.specularHighlight.copy(alpha = if (colors.isDark) BEZEL_DARK_ALPHA else BEZEL_LIGHT_ALPHA)
         AetherGlassSurface(
             modifier = Modifier.padding(top = 8.dp),
             shape = CircleShape,
-            shadowElevation = 6.dp,
-            border = AetherTheme.colors.hairline,
+            spec = GlassSpec(blurRadius = 26.dp, highlightAlpha = 0.24f, hairlineWidth = 0.75.dp),
+            shadowElevation = 8.dp,
+            border = bezel,
         ) {
             AnimatedContent(
                 targetState = state,
@@ -118,7 +127,7 @@ private fun PillContent(state: NetworkPillUiState) {
     }
     Row(
         modifier = Modifier
-            .padding(horizontal = 14.dp, vertical = 8.dp)
+            .padding(horizontal = 14.dp, vertical = 7.dp)
             .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -136,7 +145,10 @@ private fun PillContent(state: NetworkPillUiState) {
 @Composable
 private fun StatusDot(color: Color, pulsing: Boolean) {
     val motion = AetherTheme.motion
-    val alpha = if (pulsing && motion.ambientAnimationsEnabled) {
+    val colors = AetherTheme.colors
+    val eco = AetherTheme.ecoMode
+    val shouldPulse = pulsing && motion.ambientAnimationsEnabled && !eco
+    val alpha = if (shouldPulse) {
         val transition = rememberInfiniteTransition(label = "statusDot")
         val value by transition.animateFloat(
             initialValue = 1f,
@@ -148,8 +160,50 @@ private fun StatusDot(color: Color, pulsing: Boolean) {
     } else {
         remember { mutableFloatStateOf(1f) }.floatValue
     }
-    Canvas(Modifier.size(8.dp)) { drawCircle(color.copy(alpha = alpha)) }
+    val gemLight = remember(color) { lerp(color, Color.White, 0.48f) }
+    val gemDeep = remember(color, colors.canvas) { lerp(color, colors.canvas, 0.45f) }
+    Canvas(Modifier.size(9.dp)) {
+        val center = Offset(size.width / 2f, size.height / 2f)
+        val radius = size.minDimension / 2f
+        if (!eco) {
+            val haloRadius = radius * 1.45f
+            drawCircle(
+                brush = Brush.radialGradient(
+                    0.0f to color.copy(alpha = 0.28f * alpha),
+                    1.0f to Color.Transparent,
+                    center = center,
+                    radius = haloRadius,
+                ),
+                radius = haloRadius,
+                center = center,
+            )
+        }
+        drawCircle(
+            brush = Brush.radialGradient(
+                0.0f to gemLight.copy(alpha = alpha),
+                0.55f to color.copy(alpha = alpha),
+                1.0f to gemDeep.copy(alpha = alpha),
+                center = Offset(center.x - radius * 0.28f, center.y - radius * 0.28f),
+                radius = radius * 1.45f,
+            ),
+            radius = radius * 0.86f,
+            center = center,
+        )
+        drawCircle(
+            color = Color.White.copy(alpha = 0.65f * alpha),
+            radius = (radius * 0.22f).coerceAtLeast(0.5f),
+            center = Offset(center.x - radius * 0.26f, center.y - radius * 0.28f),
+        )
+        drawCircle(
+            color = colors.specularHighlight.copy(alpha = 0.34f),
+            radius = radius * 0.90f,
+            center = center,
+            style = Stroke(width = 0.65.dp.toPx()),
+        )
+    }
 }
 
-private const val DOT_MIN_ALPHA = 0.3f
-private const val DOT_PULSE_MILLIS = 700
+private const val BEZEL_DARK_ALPHA = 0.22f
+private const val BEZEL_LIGHT_ALPHA = 0.28f
+private const val DOT_MIN_ALPHA = 0.42f
+private const val DOT_PULSE_MILLIS = 900

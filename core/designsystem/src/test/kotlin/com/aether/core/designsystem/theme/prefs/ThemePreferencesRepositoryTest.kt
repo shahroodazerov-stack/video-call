@@ -38,6 +38,8 @@ class ThemePreferencesRepositoryTest {
             assertEquals(28f, awaitItem().bubbleCornerRadiusDp)
             repo.setAccentHue(400f)
             assertEquals(40f, awaitItem().accentHue)
+            repo.setTactileSoundsEnabled(true)
+            assertEquals(true, awaitItem().tactileSoundsEnabled)
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -48,8 +50,10 @@ class ThemePreferencesRepositoryTest {
         repo.setWallpaperDim(0.5f)
         repo.setWallpaperBlur(0.25f)
         repo.setHapticsEnabled(false)
+        repo.setTactileSoundsEnabled(true)
         val text = File(dir, "persist.json").readText()
         assertEquals(true, text.contains("\"wallpaperDim\":0.5"))
+        assertEquals(true, text.contains("\"tactileSoundsEnabled\":true"))
         repo.reset()
         repo.preferences.test {
             assertEquals(ThemePreferences(), awaitItem())

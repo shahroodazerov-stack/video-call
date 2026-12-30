@@ -36,7 +36,6 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -48,6 +47,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.aether.core.designsystem.controls.AetherSecondaryCeramicButton
 import com.aether.core.designsystem.scaffold.AetherScaffold
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.sync.share.RsvpResponse
@@ -114,7 +114,7 @@ fun ShareContactScreen(
                 )
             }
             item(key = "phone") {
-                GroupsCard(Modifier.padding(horizontal = 16.dp)) {
+                GroupsCard(Modifier.padding(vertical = 4.dp)) {
                     GroupsRow(
                         title = stringResource(R.string.groups_share_contact_phone),
                         subtitle = stringResource(R.string.groups_share_contact_phone_hint),
@@ -134,13 +134,15 @@ fun ShareContactScreen(
                 }
             }
             items(state.contacts, key = { it.userId }) { contact ->
-                GroupsRow(
-                    title = contact.displayName,
-                    subtitle = contact.username?.let { "@$it" },
-                    icon = Icons.Rounded.Person,
-                    onClick = if (state.working) null else ({ actions.onShareAether(contact) }),
-                    modifier = Modifier.testTag(ShareTags.contact(contact.userId)),
-                )
+                GroupsCard(Modifier.padding(vertical = 3.dp), elevated = false) {
+                    GroupsRow(
+                        title = contact.displayName,
+                        subtitle = contact.username?.let { "@$it" },
+                        icon = Icons.Rounded.Person,
+                        onClick = if (state.working) null else ({ actions.onShareAether(contact) }),
+                        modifier = Modifier.testTag(ShareTags.contact(contact.userId)),
+                    )
+                }
             }
         }
     }
@@ -149,7 +151,7 @@ fun ShareContactScreen(
 @Composable
 private fun PickedContactPreview(picked: PickedContactUi, working: Boolean, actions: ShareContactActions, modifier: Modifier) {
     Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        GroupsCard {
+        GroupsCard(horizontalMargin = 0.dp) {
             GroupsRow(title = picked.displayName, subtitle = picked.organization, icon = Icons.Rounded.Person)
             val detail = Modifier.padding(horizontal = 66.dp, vertical = 4.dp)
             picked.phoneNumbers.forEach { Text(it, style = AetherTheme.typography.body, color = AetherTheme.colors.ink, modifier = detail) }
@@ -169,7 +171,11 @@ private fun PickedContactPreview(picked: PickedContactUi, working: Boolean, acti
             busy = working,
             modifier = Modifier.fillMaxWidth().testTag(ShareTags.SEND_CONTACT),
         )
-        TextButton(onClick = actions::onClearPicked, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.groups_cancel)) }
+        AetherSecondaryCeramicButton(
+            text = stringResource(R.string.groups_cancel),
+            onClick = actions::onClearPicked,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 
@@ -226,7 +232,7 @@ fun CreateEventScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             GroupsTextField(state.title, actions::onTitle, stringResource(R.string.groups_event_title), fieldTag = ShareTags.EVENT_TITLE)
-            GroupsCard {
+            GroupsCard(horizontalMargin = 0.dp) {
                 GroupsRow(
                     title = state.dateLabel,
                     icon = Icons.Rounded.CalendarMonth,
@@ -316,11 +322,13 @@ fun EventScreen(state: EventUiState, actions: EventActions, onBack: () -> Unit, 
         }
         LazyColumn(Modifier.fillMaxSize().testTag(ShareTags.EVENT_LIST), contentPadding = padding) {
             item(key = "summary") {
-                Column(Modifier.padding(horizontal = 24.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(state.title, style = AetherTheme.typography.title, color = AetherTheme.colors.ink)
-                    Text(state.whenText, style = AetherTheme.typography.body, color = AetherTheme.colors.inkSecondary)
-                    state.location?.let { Text(it, style = AetherTheme.typography.body, color = AetherTheme.colors.inkSecondary) }
-                    state.notes?.let { Text(it, style = AetherTheme.typography.bodySmall, color = AetherTheme.colors.inkTertiary) }
+                GroupsCard(Modifier.padding(top = 8.dp, bottom = 10.dp), elevated = true) {
+                    Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(state.title, style = AetherTheme.typography.title, color = AetherTheme.colors.ink)
+                        Text(state.whenText, style = AetherTheme.typography.body, color = AetherTheme.colors.inkSecondary)
+                        state.location?.let { Text(it, style = AetherTheme.typography.body, color = AetherTheme.colors.inkSecondary) }
+                        state.notes?.let { Text(it, style = AetherTheme.typography.bodySmall, color = AetherTheme.colors.inkTertiary) }
+                    }
                 }
             }
             item(key = "rsvp") {
@@ -341,7 +349,7 @@ fun EventScreen(state: EventUiState, actions: EventActions, onBack: () -> Unit, 
                 }
             }
             item(key = "add") {
-                GroupsCard(Modifier.padding(16.dp)) {
+                GroupsCard(Modifier.padding(vertical = 12.dp)) {
                     GroupsRow(
                         title = stringResource(R.string.groups_event_add_to_calendar),
                         icon = Icons.Rounded.EventAvailable,
@@ -352,15 +360,17 @@ fun EventScreen(state: EventUiState, actions: EventActions, onBack: () -> Unit, 
             }
             if (state.responses.isNotEmpty()) item(key = "who") { SectionHeader(stringResource(R.string.groups_event_responses)) }
             items(state.responses, key = { it.userId }) { row ->
-                GroupsRow(
-                    title = row.name,
-                    subtitle = stringResource(row.response.answer()),
-                    icon = when (row.response) {
-                        RsvpResponse.GOING -> Icons.Rounded.EventAvailable
-                        RsvpResponse.MAYBE -> Icons.AutoMirrored.Rounded.HelpOutline
-                        RsvpResponse.DECLINED -> Icons.Rounded.EventBusy
-                    },
-                )
+                GroupsCard(Modifier.padding(vertical = 3.dp), elevated = false) {
+                    GroupsRow(
+                        title = row.name,
+                        subtitle = stringResource(row.response.answer()),
+                        icon = when (row.response) {
+                            RsvpResponse.GOING -> Icons.Rounded.EventAvailable
+                            RsvpResponse.MAYBE -> Icons.AutoMirrored.Rounded.HelpOutline
+                            RsvpResponse.DECLINED -> Icons.Rounded.EventBusy
+                        },
+                    )
+                }
             }
         }
     }

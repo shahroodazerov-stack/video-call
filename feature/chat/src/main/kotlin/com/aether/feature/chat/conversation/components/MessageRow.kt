@@ -8,15 +8,22 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -34,9 +41,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -48,24 +58,62 @@ import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.aether.core.designsystem.avatar.AetherAvatar
 import com.aether.core.designsystem.avatar.AvatarUiModel
 import com.aether.core.designsystem.bubble.AetherMessageBubble
 import com.aether.core.designsystem.bubble.ClusterPosition
+import com.aether.core.designsystem.bubble.LocalAetherBubbleGeometry
 import com.aether.core.designsystem.bubble.MessageBubbleUiModel
 import com.aether.core.designsystem.bubble.ReplyQuote
+import com.aether.core.designsystem.controls.AetherCeramicCard
+import com.aether.core.designsystem.glass.AetherGlassSurface
+import com.aether.core.designsystem.glass.GlassSpec
+import com.aether.core.designsystem.haptics.HapticEvent
 import com.aether.core.designsystem.icon.AetherIcon
 import com.aether.core.designsystem.icon.AetherIcons
+import com.aether.core.designsystem.icon.AnimatedMessageTick
 import com.aether.core.designsystem.icon.MessageTickStatus
+import com.aether.core.designsystem.tactile.TactilePressSpec
+import com.aether.core.designsystem.tactile.TactileSound
+import com.aether.core.designsystem.tactile.aetherTactilePress
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.chat.R
+import com.aether.feature.chat.model.AttachmentUi
 import com.aether.feature.chat.model.MessageKind
 import com.aether.feature.chat.model.MessageUiModel
+import com.aether.feature.chat.model.PollUi
 import com.aether.feature.chat.model.ReplyPreviewUi
 import com.aether.feature.chat.ui.ChatFormatters
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
+
+private val VoiceBubbleGlassSpec = GlassSpec(
+    blurRadius = 22.dp,
+    highlightAlpha = 0.26f,
+    hairlineWidth = 0.85.dp,
+    fallbackMinAlpha = 0.90f,
+)
+
+private val ThreadChipGlassSpec = GlassSpec(
+    blurRadius = 16.dp,
+    highlightAlpha = 0.20f,
+    hairlineWidth = 0.75.dp,
+    fallbackMinAlpha = 0.86f,
+)
+
+private val ThreadChipTactileSpec = TactilePressSpec(
+    pressedScale = 0.95f,
+    maxTiltDegrees = 3.2f,
+    rippleMaxRadiusDp = 72f,
+    hapticEvent = HapticEvent.CeramicTap,
+    sound = TactileSound.CeramicClick,
+)
+
+private val PollCardShape = RoundedCornerShape(22.dp)
+private val VoiceCapsuleShape = RoundedCornerShape(24.dp)
 
 /** Per-row presentation flags computed by the timeline. */
 @Immutable
@@ -95,9 +143,9 @@ class MessageRowCallbacks(
 )
 
 /**
- * One message in the timeline (Phases 090–092): clustered [AetherMessageBubble] with rich content in its media slot,
- * swipe-to-reply, tap (reveal exact time / toggle selection), double-tap (quick reaction), long-press (action
- * overlay), highlight pulse after a reply-quote jump, reaction pills, thread reply chip, and failed-send retry.
+ * One message in the timeline (Phases 090–092): clustered 3D [AetherMessageBubble], sculpted beveled
+ * [AetherCeramicCard] polls, recessed smoked-glass voice capsules, magnetic swipe-to-reply, tap/double-tap/
+ * long-press gestures, highlight pulse, floating 3D reaction orbs, thread reply pill, and failed-send retry.
  */
 @Composable
 fun MessageRow(
@@ -190,6 +238,18 @@ private fun Bubble(
     callbacks: MessageRowCallbacks,
     modifier: Modifier,
 ) {
+    val activePoll = message.poll?.takeIf { !message.isRevoked && !message.isViewOnce && message.kind == MessageKind.POLL }
+    if (activePoll != null) {
+        PollBubbleCard(message, activePoll, state, formatters, callbacks, modifier)
+        return
+    }
+    val activeVoice = message.attachments.firstOrNull()?.takeIf {
+        !message.isRevoked && !message.isViewOnce && message.kind == MessageKind.VOICE_NOTE
+    }
+    if (activeVoice != null) {
+        VoiceNoteBubbleCard(message, activeVoice, state, formatters, callbacks, modifier)
+        return
+    }
     val plain = message.isPlainBubble()
     val model = MessageBubbleUiModel(
         id = message.id,
@@ -213,6 +273,187 @@ private fun Bubble(
             null
         },
     )
+}
+
+/** Sculpted dark basalt / porcelain [AetherCeramicCard] poll with brushed champagne-gold rim & 3D crystal progress bars. */
+@Composable
+private fun PollBubbleCard(
+    message: MessageUiModel,
+    poll: PollUi,
+    state: MessageRowState,
+    formatters: ChatFormatters,
+    callbacks: MessageRowCallbacks,
+    modifier: Modifier,
+) {
+    val colors = AetherTheme.colors
+    val eco = AetherTheme.ecoMode
+    val geometry = LocalAetherBubbleGeometry.current
+    val goldRimBrush = remember(colors.specularHighlight, colors.isDark) {
+        Brush.linearGradient(
+            listOf(
+                colors.specularHighlight.copy(alpha = if (colors.isDark) 0.56f else 0.38f),
+                colors.specularHighlight.copy(alpha = if (colors.isDark) 0.24f else 0.16f),
+                colors.specularHighlight.copy(alpha = if (colors.isDark) 0.42f else 0.28f),
+            ),
+        )
+    }
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(top = geometry.spacingAbove(state.position)),
+        contentAlignment = if (message.isOutgoing) Alignment.CenterEnd else Alignment.CenterStart,
+    ) {
+        AetherCeramicCard(
+            shape = PollCardShape,
+            modifier = Modifier
+                .maxBubbleWidth(POLL_MAX_WIDTH_FRACTION)
+                .fillMaxWidth()
+                .then(if (!eco) Modifier.shadow(8.dp, PollCardShape, clip = false) else Modifier)
+                .border(0.95.dp, goldRimBrush, PollCardShape),
+        ) {
+            Column(Modifier.fillMaxWidth()) {
+                CardHeaderMeta(message, state, callbacks)
+                PollContent(message = message, poll = poll, actions = callbacks.content, modifier = Modifier.fillMaxWidth())
+                CardTimestampFooter(message, formatters)
+            }
+        }
+    }
+}
+
+/** Recessed smoked-glass voice note capsule housing the brushed-gold play orb & turquoise-gold waveform. */
+@Composable
+private fun VoiceNoteBubbleCard(
+    message: MessageUiModel,
+    attachment: AttachmentUi,
+    state: MessageRowState,
+    formatters: ChatFormatters,
+    callbacks: MessageRowCallbacks,
+    modifier: Modifier,
+) {
+    val colors = AetherTheme.colors
+    val geometry = LocalAetherBubbleGeometry.current
+    val capsuleBorder = if (message.isOutgoing) {
+        colors.causticGlow.copy(alpha = if (colors.isDark) 0.38f else 0.30f)
+    } else {
+        colors.specularHighlight.copy(alpha = if (colors.isDark) 0.24f else 0.22f)
+    }
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(top = geometry.spacingAbove(state.position)),
+        contentAlignment = if (message.isOutgoing) Alignment.CenterEnd else Alignment.CenterStart,
+    ) {
+        AetherGlassSurface(
+            modifier = Modifier
+                .maxBubbleWidth(BUBBLE_MAX_WIDTH_FRACTION)
+                .fillMaxWidth(),
+            shape = VoiceCapsuleShape,
+            hazeState = null,
+            spec = VoiceBubbleGlassSpec,
+            shadowElevation = 6.dp,
+            border = capsuleBorder,
+        ) {
+            Column(Modifier.fillMaxWidth()) {
+                CardHeaderMeta(message, state, callbacks)
+                VoiceNoteContent(
+                    message = message,
+                    attachment = attachment,
+                    actions = callbacks.content,
+                    embeddedInCapsule = true,
+                )
+                CardTimestampFooter(message, formatters)
+            }
+        }
+    }
+}
+
+@Composable
+private fun CardHeaderMeta(message: MessageUiModel, state: MessageRowState, callbacks: MessageRowCallbacks) {
+    val colors = AetherTheme.colors
+    message.replyTo?.let { reply ->
+        val author = callbacks.replyAuthor(reply)
+        val snippet = reply.snippet.ifEmpty { replySnippetFallback(reply) }
+        val accentBar = remember(colors.causticGlow, colors.specularHighlight) {
+            Brush.verticalGradient(listOf(colors.causticGlow, colors.specularHighlight))
+        }
+        Row(
+            modifier = Modifier
+                .padding(start = 10.dp, end = 10.dp, top = 8.dp)
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min)
+                .clip(RoundedCornerShape(12.dp))
+                .background(colors.ink.copy(alpha = 0.07f))
+                .clickable { callbacks.onQuoteClick(reply.messageId) },
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(Modifier.width(3.dp).fillMaxHeight().background(accentBar))
+            Column(Modifier.padding(vertical = 6.dp).padding(end = 10.dp)) {
+                Text(
+                    text = author,
+                    style = AetherTheme.typography.labelSmall,
+                    color = colors.accent,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    snippet,
+                    style = AetherTheme.typography.bodySmall,
+                    color = colors.inkSecondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+    if (state.showSender && !message.isOutgoing && message.senderName != null) {
+        Text(
+            message.senderName,
+            style = AetherTheme.typography.labelSmall,
+            color = colors.accent,
+            modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 8.dp),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+    if (message.isForwarded) {
+        Text(
+            stringResource(if (message.isFrequentlyForwarded) R.string.chat_forwarded_many else R.string.chat_forwarded),
+            style = AetherTheme.typography.caption.copy(fontStyle = FontStyle.Italic),
+            color = colors.inkSecondary,
+            modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp),
+        )
+    }
+}
+
+@Composable
+private fun CardTimestampFooter(message: MessageUiModel, formatters: ChatFormatters) {
+    val colors = AetherTheme.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 14.dp, end = 14.dp, bottom = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (message.isEdited && !message.isRevoked) {
+            Text(stringResource(R.string.chat_edited), style = AetherTheme.typography.timestamp, color = colors.inkSecondary)
+        }
+        Text(formatters.time(message.timestampMillis), style = AetherTheme.typography.timestamp, color = colors.inkSecondary)
+        if (message.isOutgoing && message.tick != null) {
+            val tint = when (message.tick) {
+                MessageTickStatus.Read -> colors.accent
+                MessageTickStatus.Failed -> colors.error
+                else -> colors.inkSecondary
+            }
+            AnimatedMessageTick(message.tick, tint = tint)
+        }
+    }
+}
+
+private fun Modifier.maxBubbleWidth(fraction: Float): Modifier = layout { measurable, constraints ->
+    val max = (constraints.maxWidth * fraction).toInt()
+    val placeable = measurable.measure(constraints.copy(minWidth = 0, maxWidth = max))
+    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
 }
 
 @Composable
@@ -257,25 +498,32 @@ private fun RowFooter(
             modifier = Modifier.padding(horizontal = 6.dp),
         )
         if (message.threadReplyCount > 0) {
-            Row(
-                Modifier
-                    .padding(top = 2.dp, start = 6.dp, end = 6.dp)
-                    .clip(RoundedCornerShape(10.dp))
+            AetherGlassSurface(
+                modifier = Modifier
+                    .padding(top = 4.dp, start = 6.dp, end = 6.dp)
+                    .aetherTactilePress(enabled = true, spec = ThreadChipTactileSpec, causticColor = AetherTheme.colors.causticGlow)
                     .clickable(role = Role.Button) { callbacks.onOpenThread(message) }
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
                     .testTag("thread-${message.id}"),
-                verticalAlignment = Alignment.CenterVertically,
+                shape = CircleShape,
+                hazeState = null,
+                spec = ThreadChipGlassSpec,
+                shadowElevation = 3.dp,
             ) {
-                threadParticipants.forEach { userId ->
-                    AetherAvatar(AvatarUiModel(id = userId, displayName = userId), size = 18.dp, contentDescription = null)
-                    Spacer(Modifier.width(2.dp))
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    threadParticipants.forEach { userId ->
+                        AetherAvatar(AvatarUiModel(id = userId, displayName = userId), size = 18.dp, contentDescription = null)
+                        Spacer(Modifier.width(2.dp))
+                    }
+                    if (threadParticipants.isNotEmpty()) Spacer(Modifier.width(4.dp))
+                    Text(
+                        pluralStringResource(R.plurals.chat_thread_replies, message.threadReplyCount, message.threadReplyCount),
+                        style = AetherTheme.typography.labelSmall,
+                        color = AetherTheme.colors.accent,
+                    )
                 }
-                if (threadParticipants.isNotEmpty()) Spacer(Modifier.width(4.dp))
-                Text(
-                    pluralStringResource(R.plurals.chat_thread_replies, message.threadReplyCount, message.threadReplyCount),
-                    style = AetherTheme.typography.labelSmall,
-                    color = AetherTheme.colors.accent,
-                )
             }
         }
         if (message.isFailed) {
@@ -343,6 +591,8 @@ private fun MessageTickStatus.labelRes(): Int = when (this) {
     MessageTickStatus.Failed -> R.string.chat_status_failed
 }
 
+private const val BUBBLE_MAX_WIDTH_FRACTION = 0.8f
+private const val POLL_MAX_WIDTH_FRACTION = 0.84f
 private const val PULSE_MILLIS = 1600
 private const val HIGHLIGHT_ALPHA = 0.28f
 private const val SELECTED_ALPHA = 0.12f

@@ -44,4 +44,19 @@ class GlassRenderingTest {
         val alphas = a.map { it ushr 24 }.toSet()
         assertTrue(alphas.size > 32, "noise must spread across alpha values")
     }
+
+    @Test
+    fun `specular rim uses champagne highlight on dark and warm alabaster on light`() {
+        val gold = Color(0xFFD8BF92)
+        val darkRim = GlassRendering.specularRimColor(gold, isDark = true, highlightAlpha = 0.24f)
+        assertEquals(gold.red, darkRim.red, 0.001f)
+        assertEquals(0.24f, darkRim.alpha, 0.001f)
+
+        val lightRim = GlassRendering.specularRimColor(gold, isDark = false, highlightAlpha = 0.24f)
+        assertTrue(lightRim.red > 0.98f && lightRim.green > 0.97f)
+        assertTrue(lightRim.alpha in 0.4f..0.56f)
+
+        val clamped = GlassRendering.specularRimColor(gold, isDark = true, highlightAlpha = 2f)
+        assertEquals(1f, clamped.alpha, 0.001f)
+    }
 }

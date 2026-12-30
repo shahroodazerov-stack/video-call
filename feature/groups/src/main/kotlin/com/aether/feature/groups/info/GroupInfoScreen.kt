@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ExitToApp
 import androidx.compose.material.icons.automirrored.rounded.Message
@@ -28,8 +29,6 @@ import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.PersonRemove
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -59,15 +58,19 @@ import androidx.paging.compose.itemKey
 import com.aether.core.database.model.GroupRole
 import com.aether.core.designsystem.avatar.AetherAvatar
 import com.aether.core.designsystem.avatar.AvatarUiModel
+import com.aether.core.designsystem.controls.AetherCeramicCard
+import com.aether.core.designsystem.controls.OrbStyle
 import com.aether.core.designsystem.placeholder.ChatListItemSkeleton
 import com.aether.core.designsystem.scaffold.AetherScaffold
 import com.aether.core.designsystem.sheet.AetherBottomSheet
 import com.aether.core.designsystem.sheet.SheetDetent
+import com.aether.core.designsystem.tactile.aetherTactilePress
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.sync.groups.GroupLimits
 import com.aether.feature.groups.R
 import com.aether.feature.groups.common.GroupAvatar
 import com.aether.feature.groups.common.GroupsCard
+import com.aether.feature.groups.common.GroupsHeaderOrbAction
 import com.aether.feature.groups.common.GroupsRow
 import com.aether.feature.groups.common.GroupsTextField
 import com.aether.feature.groups.common.GroupsTopBar
@@ -77,6 +80,8 @@ import com.aether.feature.groups.common.SectionHeader
 import com.aether.feature.groups.common.rememberGroupsSheet
 import com.aether.feature.groups.create.ContactUi
 import kotlinx.collections.immutable.ImmutableList
+
+private val MemberCardShape = RoundedCornerShape(20.dp)
 
 /** Navigation out of the group profile (routed by the graph through `AetherNavigator`). */
 class GroupInfoNavigation(
@@ -254,28 +259,30 @@ fun GroupInfoScreen(
 @Composable
 private fun Header(header: GroupHeaderUi, onEdit: () -> Unit) {
     val colors = AetherTheme.colors
-    Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        GroupAvatar(header.avatar, size = 104.dp)
-        Spacer(Modifier.height(14.dp))
-        Text(
-            header.name,
-            style = AetherTheme.typography.headline,
-            color = colors.ink,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.then(if (header.canEditInfo) Modifier.clickable(role = Role.Button, onClick = onEdit) else Modifier),
-        )
-        Text(
-            pluralStringResource(R.plurals.groups_member_count, header.memberCount, header.memberCount),
-            style = AetherTheme.typography.bodySmall,
-            color = colors.inkSecondary,
-        )
-        header.description?.let {
-            Spacer(Modifier.height(10.dp))
-            Text(it, style = AetherTheme.typography.body, color = colors.ink, textAlign = TextAlign.Center)
-        }
-        if (!header.isMember) {
-            Spacer(Modifier.height(10.dp))
-            Text(stringResource(R.string.groups_not_member), style = AetherTheme.typography.caption, color = colors.alert)
+    GroupsCard(Modifier.padding(top = 8.dp, bottom = 12.dp), elevated = true) {
+        Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            GroupAvatar(header.avatar, size = 104.dp)
+            Spacer(Modifier.height(14.dp))
+            Text(
+                header.name,
+                style = AetherTheme.typography.headline,
+                color = colors.ink,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.then(if (header.canEditInfo) Modifier.clickable(role = Role.Button, onClick = onEdit) else Modifier),
+            )
+            Text(
+                pluralStringResource(R.plurals.groups_member_count, header.memberCount, header.memberCount),
+                style = AetherTheme.typography.bodySmall,
+                color = colors.inkSecondary,
+            )
+            header.description?.let {
+                Spacer(Modifier.height(10.dp))
+                Text(it, style = AetherTheme.typography.body, color = colors.ink, textAlign = TextAlign.Center)
+            }
+            if (!header.isMember) {
+                Spacer(Modifier.height(10.dp))
+                Text(stringResource(R.string.groups_not_member), style = AetherTheme.typography.caption, color = colors.alert)
+            }
         }
     }
 }
@@ -290,13 +297,13 @@ private fun LazyListScope.membersSection(
         Row(verticalAlignment = Alignment.CenterVertically) {
             SectionHeader(pluralStringResource(R.plurals.groups_member_count, header.memberCount, header.memberCount), Modifier.weight(1f))
             if (header.canAddMembers) {
-                IconButton(onClick = onAdd, modifier = Modifier.padding(end = 12.dp).testTag(GroupInfoTags.ADD_MEMBERS)) {
-                    Icon(
-                        Icons.Rounded.PersonAdd,
-                        contentDescription = stringResource(R.string.groups_add_members),
-                        tint = AetherTheme.colors.accent,
-                    )
-                }
+                GroupsHeaderOrbAction(
+                    icon = Icons.Rounded.PersonAdd,
+                    contentDescription = stringResource(R.string.groups_add_members),
+                    onClick = onAdd,
+                    style = OrbStyle.TurquoiseCrystal,
+                    modifier = Modifier.padding(end = 16.dp, top = 12.dp).testTag(GroupInfoTags.ADD_MEMBERS),
+                )
             }
         }
     }
@@ -314,24 +321,36 @@ object GroupInfoTags {
 @Composable
 internal fun MemberRow(member: MemberUi, onClick: () -> Unit) {
     val colors = AetherTheme.colors
-    Row(
-        Modifier.fillMaxWidth().clickable(enabled = !member.isSelf, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp).testTag(GroupInfoTags.member(member.userId)),
-        verticalAlignment = Alignment.CenterVertically,
+    AetherCeramicCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .aetherTactilePress(enabled = !member.isSelf, causticColor = colors.specularHighlight),
+        shape = MemberCardShape,
+        elevated = false,
     ) {
-        AetherAvatar(AvatarUiModel(member.userId, member.name, member.avatarPath), size = 44.dp)
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                if (member.isSelf) stringResource(R.string.groups_you) else member.name,
-                style = AetherTheme.typography.bodyEmphasis,
-                color = colors.ink,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            member.username?.let { Text("@$it", style = AetherTheme.typography.bodySmall, color = colors.inkSecondary, maxLines = 1) }
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable(enabled = !member.isSelf, role = Role.Button, onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 10.dp)
+                .testTag(GroupInfoTags.member(member.userId)),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AetherAvatar(AvatarUiModel(member.userId, member.name, member.avatarPath), size = 44.dp)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    if (member.isSelf) stringResource(R.string.groups_you) else member.name,
+                    style = AetherTheme.typography.bodyEmphasis,
+                    color = colors.ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                member.username?.let { Text("@$it", style = AetherTheme.typography.bodySmall, color = colors.inkSecondary, maxLines = 1) }
+            }
+            RoleBadge(member.role)
         }
-        RoleBadge(member.role)
     }
 }
 

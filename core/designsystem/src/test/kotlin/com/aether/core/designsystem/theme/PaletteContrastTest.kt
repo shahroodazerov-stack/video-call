@@ -69,9 +69,29 @@ class PaletteContrastTest {
 
     @ParameterizedTest
     @MethodSource("schemes")
+    fun `3d ceramic and gemstone material tokens are well formed and ruby danger meets UI contrast`(scheme: AetherColorScheme) {
+        assertEquals(1f, scheme.specularHighlight.alpha)
+        assertEquals(1f, scheme.causticGlow.alpha)
+        assertEquals(1f, scheme.rubyDanger.alpha)
+        assertTrue(scheme.ceramicBevelLight.alpha in 0.1f..0.95f, "${scheme.palette}: bevelLight alpha")
+        assertTrue(scheme.ceramicBevelShadow.alpha in 0.1f..0.95f, "${scheme.palette}: bevelShadow alpha")
+        assertContrast(scheme, "rubyDanger/canvas", scheme.rubyDanger, scheme.canvas, WcagLevel.UiComponent)
+        assertContrast(scheme, "white/rubyDanger", Color.White, scheme.rubyDanger, WcagLevel.UiComponent)
+    }
+
+    @ParameterizedTest
+    @MethodSource("schemes")
     fun `zero strength blend is identity apart from contrast repair`(scheme: AetherColorScheme) {
         val blended = DynamicColorBlending.blend(scheme, seeds().first(), strength = 0f)
         assertEquals(scheme, blended)
+    }
+
+    @ParameterizedTest
+    @MethodSource("schemes")
+    fun `full strength dynamic blend pulls causticGlow toward seed primary`(scheme: AetherColorScheme) {
+        val seed = seeds().first()
+        val blended = DynamicColorBlending.blend(scheme, seed, strength = 1f)
+        assertEquals(seed.primary, blended.causticGlow)
     }
 
     companion object {

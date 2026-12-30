@@ -1,6 +1,7 @@
 package com.aether.feature.calls.history
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -21,14 +23,15 @@ import androidx.compose.material.icons.automirrored.rounded.CallMissed
 import androidx.compose.material.icons.automirrored.rounded.CallReceived
 import androidx.compose.material.icons.rounded.AddLink
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -44,10 +47,21 @@ import androidx.paging.compose.itemKey
 import com.aether.core.database.model.CallOutcome
 import com.aether.core.designsystem.avatar.AetherAvatar
 import com.aether.core.designsystem.avatar.AvatarUiModel
+import com.aether.core.designsystem.controls.AetherCeramicCard
+import com.aether.core.designsystem.controls.AetherOrbButton
+import com.aether.core.designsystem.controls.OrbStyle
 import com.aether.core.designsystem.glass.AetherGlassSurface
+import com.aether.core.designsystem.glass.LocalAetherHighContrast
+import com.aether.core.designsystem.haptics.HapticEvent
 import com.aether.core.designsystem.icon.AetherIcon
 import com.aether.core.designsystem.icon.AetherIcons
 import com.aether.core.designsystem.scaffold.AetherScaffold
+import com.aether.core.designsystem.spatial.LocalSpatialLight
+import com.aether.core.designsystem.spatial.carvedCeramicSurface
+import com.aether.core.designsystem.spatial.opticalCrystalSurface
+import com.aether.core.designsystem.tactile.TactilePressSpec
+import com.aether.core.designsystem.tactile.TactileSound
+import com.aether.core.designsystem.tactile.aetherTactilePress
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.webrtc.history.CallQualityGrade
 import com.aether.core.webrtc.pip.CallBannerModel
@@ -92,7 +106,7 @@ fun CallHistoryRoute(
     )
 }
 
-/** Calls tab (Phase 159): All / Missed filter, rich rows with quality summary, 1-tap call-back. */
+/** Calls tab («آتلیه فیروزه و بلور»): ceramic slabs, 3D avatars, tactile call-back orbs, All / Missed filters. */
 @Composable
 fun CallHistoryScreen(
     filter: HistoryFilter,
@@ -115,7 +129,7 @@ fun CallHistoryScreen(
                 OngoingCallBar(
                     model = banner,
                     onClick = { onOpenCall(banner.callId) },
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).testTag(HistoryTestTags.BANNER),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp).testTag(HistoryTestTags.BANNER),
                 )
             }
             FullScreenCallsCard(Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
@@ -129,7 +143,11 @@ fun CallHistoryScreen(
                     )
                 }
             } else {
-                LazyColumn(Modifier.fillMaxSize().testTag(HistoryTestTags.LIST), contentPadding = PaddingValues(bottom = 24.dp)) {
+                LazyColumn(
+                    Modifier.fillMaxSize().testTag(HistoryTestTags.LIST),
+                    contentPadding = PaddingValues(top = 2.dp, bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     items(count = calls.itemCount, key = calls.itemKey { it.id }) { index ->
                         calls[index]?.let { HistoryRow(it, onCallBack) }
                     }
@@ -141,21 +159,48 @@ fun CallHistoryScreen(
 
 @Composable
 private fun HistoryTopBar(onBack: (() -> Unit)?, onNewLink: () -> Unit) {
-    AetherGlassSurface(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), shape = RoundedCornerShape(28.dp)) {
-        Row(Modifier.heightIn(min = 56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    val colors = AetherTheme.colors
+    AetherGlassSurface(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+        shape = RoundedCornerShape(28.dp),
+        border = colors.specularHighlight.copy(alpha = 0.28f),
+        shadowElevation = 6.dp,
+    ) {
+        Row(
+            Modifier.heightIn(min = 52.dp).padding(horizontal = 10.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             if (onBack != null) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.history_back), tint = AetherTheme.colors.ink)
+                AetherOrbButton(
+                    onClick = onBack,
+                    contentDescription = stringResource(R.string.history_back),
+                    size = 42.dp,
+                    style = OrbStyle.SmokedGlass,
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = null,
+                        tint = colors.ink,
+                        modifier = Modifier.size(20.dp),
+                    )
                 }
             }
             Text(
                 stringResource(R.string.history_title),
                 style = AetherTheme.typography.title,
-                color = AetherTheme.colors.ink,
-                modifier = Modifier.weight(1f).padding(horizontal = 12.dp).semantics { heading() },
+                color = colors.ink,
+                modifier = Modifier.weight(1f).padding(horizontal = 8.dp).semantics { heading() },
             )
-            IconButton(onClick = onNewLink, modifier = Modifier.testTag(HistoryTestTags.NEW_LINK)) {
-                Icon(Icons.Rounded.AddLink, stringResource(R.string.call_link_new), tint = AetherTheme.colors.ink)
+            AetherOrbButton(
+                onClick = onNewLink,
+                contentDescription = stringResource(R.string.call_link_new),
+                size = 42.dp,
+                style = OrbStyle.TurquoiseCrystal,
+                haptic = HapticEvent.CrystalSendPop,
+                modifier = Modifier.testTag(HistoryTestTags.NEW_LINK),
+            ) {
+                Icon(Icons.Rounded.AddLink, contentDescription = null, tint = colors.onOutgoingBubble, modifier = Modifier.size(20.dp))
             }
         }
     }
@@ -163,7 +208,7 @@ private fun HistoryTopBar(onBack: (() -> Unit)?, onNewLink: () -> Unit) {
 
 @Composable
 private fun FilterRow(filter: HistoryFilter, unreadMissed: Int, onFilter: (HistoryFilter) -> Unit) {
-    Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         FilterChip(stringResource(R.string.history_filter_all), filter == HistoryFilter.ALL, 0, HistoryTestTags.FILTER_ALL) {
             onFilter(HistoryFilter.ALL)
         }
@@ -177,22 +222,66 @@ private fun FilterRow(filter: HistoryFilter, unreadMissed: Int, onFilter: (Histo
 @Composable
 private fun FilterChip(label: String, selected: Boolean, badge: Int, tag: String, onClick: () -> Unit) {
     val colors = AetherTheme.colors
+    val light = LocalSpatialLight.current
+    val eco = AetherTheme.ecoMode
+    val highContrast = LocalAetherHighContrast.current
+    val shape = CircleShape
+    val surfaceMod = if (selected) {
+        Modifier.opticalCrystalSurface(
+            shape = shape,
+            startColor = colors.outgoingBubbleStart,
+            endColor = colors.outgoingBubbleEnd,
+            specularColor = colors.specularHighlight,
+            causticColor = colors.causticGlow,
+            light = light,
+            eco = eco,
+            highContrastBorder = if (highContrast) colors.ink else colors.specularHighlight.copy(alpha = 0.42f),
+            elevationGlowAlpha = 0.22f,
+        )
+    } else {
+        Modifier.carvedCeramicSurface(
+            shape = shape,
+            surfaceColor = colors.surface,
+            elevatedTint = colors.surfaceElevated,
+            bevelLightColor = colors.ceramicBevelLight,
+            bevelShadowColor = colors.ceramicBevelShadow,
+            light = light,
+            eco = eco,
+            highContrastBorder = if (highContrast) colors.ink else null,
+        )
+    }
     Row(
         Modifier
-            .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(24.dp))
-            .background(if (selected) colors.accent else colors.surfaceElevated)
-            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
+            .heightIn(min = 38.dp)
+            .aetherTactilePress(
+                enabled = true,
+                spec = FilterChipTactileSpec,
+                causticColor = if (selected) colors.causticGlow else colors.specularHighlight,
+            )
+            .then(surfaceMod)
+            .clip(shape)
+            .selectable(
+                selected = selected,
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                role = Role.Tab,
+                onClick = onClick,
+            )
             .testTag(tag)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(label, style = AetherTheme.typography.label, color = if (selected) colors.onAccent else colors.ink)
+        Text(label, style = AetherTheme.typography.label, color = if (selected) colors.onOutgoingBubble else colors.ink)
         if (badge > 0) {
             Box(
-                Modifier.clip(RoundedCornerShape(10.dp)).background(colors.error).padding(horizontal = 6.dp, vertical = 1.dp),
-            ) { Text(badge.toString(), style = AetherTheme.typography.labelSmall, color = colors.onError) }
+                Modifier
+                    .clip(CircleShape)
+                    .background(colors.rubyDanger)
+                    .padding(horizontal = 7.dp, vertical = 1.dp),
+            ) {
+                Text(badge.toString(), style = AetherTheme.typography.labelSmall, color = Color.White)
+            }
         }
     }
 }
@@ -207,57 +296,78 @@ private fun HistoryRow(row: CallHistoryRowUi, onCallBack: (CallHistoryRowUi) -> 
         row.duration?.let(::add)
         row.quality?.let { add(stringResource(qualityLabel(it))) }
     }.joinToString(" · ")
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 72.dp)
-            .semantics(mergeDescendants = true) {}
-            .testTag(HistoryTestTags.row(row.id))
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    AetherCeramicCard(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        shape = RoundedCornerShape(20.dp),
     ) {
-        AetherAvatar(AvatarUiModel(id = row.avatarSeed, displayName = name), size = 48.dp, contentDescription = null)
-        Column(Modifier.weight(1f)) {
-            Text(
-                name,
-                style = AetherTheme.typography.bodyEmphasis,
-                color = if (row.missed) colors.error else colors.ink,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Icon(
-                    when {
-                        row.missed -> Icons.AutoMirrored.Rounded.CallMissed
-                        row.incoming -> Icons.AutoMirrored.Rounded.CallReceived
-                        else -> Icons.AutoMirrored.Rounded.CallMade
-                    },
-                    contentDescription = null,
-                    tint = if (row.missed) colors.error else colors.inkSecondary,
-                    modifier = Modifier.size(14.dp),
-                )
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 58.dp)
+                .semantics(mergeDescendants = true) {}
+                .testTag(HistoryTestTags.row(row.id))
+                .padding(horizontal = 14.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            AetherAvatar(AvatarUiModel(id = row.avatarSeed, displayName = name), size = 48.dp, contentDescription = null)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    details,
-                    style = AetherTheme.typography.bodySmall,
-                    color = colors.inkSecondary,
+                    name,
+                    style = AetherTheme.typography.bodyEmphasis,
+                    color = if (row.missed) colors.error else colors.ink,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Icon(
+                        when {
+                            row.missed -> Icons.AutoMirrored.Rounded.CallMissed
+                            row.incoming -> Icons.AutoMirrored.Rounded.CallReceived
+                            else -> Icons.AutoMirrored.Rounded.CallMade
+                        },
+                        contentDescription = null,
+                        tint = if (row.missed) colors.error else colors.inkSecondary,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Text(
+                        details,
+                        style = AetherTheme.typography.bodySmall,
+                        color = colors.inkSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
-        }
-        Text(row.timeLabel, style = AetherTheme.typography.timestamp, color = colors.inkTertiary)
-        if (row.canCallBack) {
-            IconButton(onClick = { onCallBack(row) }, modifier = Modifier.testTag(HistoryTestTags.callBack(row.id))) {
-                Icon(
-                    AetherIcons.vector(if (row.video) AetherIcon.VideoOn else AetherIcon.Calls),
+            Text(row.timeLabel, style = AetherTheme.typography.timestamp, color = colors.inkTertiary)
+            if (row.canCallBack) {
+                AetherOrbButton(
+                    onClick = { onCallBack(row) },
                     contentDescription = stringResource(R.string.history_call_back, name),
-                    tint = colors.accent,
-                )
+                    size = 44.dp,
+                    style = OrbStyle.TurquoiseCrystal,
+                    haptic = HapticEvent.CrystalSendPop,
+                    modifier = Modifier.testTag(HistoryTestTags.callBack(row.id)),
+                ) {
+                    Icon(
+                        AetherIcons.vector(if (row.video) AetherIcon.VideoOn else AetherIcon.Calls),
+                        contentDescription = null,
+                        tint = colors.onOutgoingBubble,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
             }
         }
     }
 }
+
+private val FilterChipTactileSpec = TactilePressSpec(
+    pressedScale = 0.96f,
+    maxTiltDegrees = 3.8f,
+    rippleMaxRadiusDp = 96f,
+    hapticEvent = HapticEvent.MechanicalDetent,
+    sound = TactileSound.CeramicClick,
+)
 
 private fun outcomeLabel(row: CallHistoryRowUi): Int = when (row.outcome) {
     CallOutcome.MISSED -> R.string.history_missed

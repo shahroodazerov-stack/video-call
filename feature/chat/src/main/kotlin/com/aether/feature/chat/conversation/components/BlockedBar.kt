@@ -14,16 +14,25 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.aether.core.designsystem.glass.AetherGlassSurface
+import com.aether.core.designsystem.glass.GlassSpec
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.sync.chat.ReadOnlyReason
 import com.aether.feature.chat.R
+
+private val DockBannerGlassSpec = GlassSpec(
+    blurRadius = 26.dp,
+    highlightAlpha = 0.26f,
+    hairlineWidth = 0.85.dp,
+)
 
 /** Replaces the composer in a group or channel this account may only read. */
 @Composable
 fun ReadOnlyBar(reason: ReadOnlyReason, modifier: Modifier = Modifier) {
     AetherGlassSurface(
-        modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp).testTag("read-only-bar"),
-        shape = RoundedCornerShape(22.dp),
+        modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp).testTag("read-only-bar"),
+        shape = RoundedCornerShape(28.dp),
+        spec = DockBannerGlassSpec,
+        shadowElevation = 10.dp,
     ) {
         Text(
             stringResource(
@@ -45,8 +54,10 @@ fun ReadOnlyBar(reason: ReadOnlyReason, modifier: Modifier = Modifier) {
 fun BlockedBar(onUnblock: () -> Unit, modifier: Modifier = Modifier) {
     val colors = AetherTheme.colors
     AetherGlassSurface(
-        modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp).testTag("blocked-bar"),
-        shape = RoundedCornerShape(22.dp),
+        modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp).testTag("blocked-bar"),
+        shape = RoundedCornerShape(28.dp),
+        spec = DockBannerGlassSpec,
+        shadowElevation = 10.dp,
     ) {
         Row(Modifier.padding(start = 16.dp, end = 6.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(

@@ -260,6 +260,10 @@
     <string name="settings_theme_wallpaper_dim">تیرگی پس‌زمینه</string>
     <string name="settings_theme_low_power_wallpaper">پس‌زمینه ایستا</string>
     <string name="settings_theme_low_power_wallpaper_summary">توقف پویانمایی برای صرفه‌جویی در نیروی دستگاه</string>
+    <string name="settings_theme_subtitle">تنظیمات ظاهر و پوسته</string>
+    <string name="settings_theme_tactile_section">آوای لمس</string>
+    <string name="settings_theme_tactile_sounds">صدای لمس بلورین</string>
+    <string name="settings_theme_tactile_sounds_summary">پخش صدای آرام و ظریف سرامیکی هنگام لمس دکمه‌ها (خاموش به‌طور پیش‌فرض)</string>
     <string name="settings_theme_reset">بازگردانی به پیش‌فرض‌ها</string>
 
     <!-- ظاهر هر گفتگو -->
@@ -634,6 +638,8 @@
     <string name="settings_stealth_status_active">فعال</string>
     <string name="settings_stealth_status_cooldown">در انتظار (%1$d خطا)</string>
     <string name="settings_stealth_status_ready">آماده</string>
+    <string name="settings_stealth_hidden_route">مسیر رمزنگاری‌شده پنهان</string>
+    <string name="settings_stealth_latency_ms">%1$s میلی‌ثانیه</string>
     <string name="settings_stealth_remove_bridge">حذف پل</string>
     <string name="settings_stealth_ultralow_section">تماس فوق‌کم‌مصرف (۳۲۰ بیت تا ۲۵ کیلوبیت بر ثانیه)</string>
     <string name="settings_stealth_talking_head">تصویر چهره زنده کم‌حجم (۱٫۲ تا ۴ کیلوبیت بر ثانیه)</string>
@@ -648,7 +654,7 @@
     <string name="settings_stealth_eco_section">مصرف بسیار کم حافظه و پردازنده (حالت کم‌مصرف)</string>
     <string name="settings_stealth_eco_footer">پویانمایی‌های زنده و لایه‌های محوشدگی شیشه‌ای را ایستا می‌کند، انباره‌های نگاره و پایگاه داده را کوچک‌تر می‌سازد و بخش‌های سنگین غیرضروری را کنار می‌گذارد تا کمترین حافظه و نیرو مصرف شود.</string>
     <string name="settings_stealth_eco_auto">خودکار</string>
-    <string name="settings_stealth_eco_auto_summary">در گوشی‌های کم‌حافظه، صرفه‌جویی نیرو، حالت پنهان یا حالت قطعی شبکه به‌طور خودکار روشن می‌شود</string>
+    <string name="settings_stealth_eco_auto_summary">در گوشی‌های کم‌حافظه یا هنگام روشن بودن صرفه‌جویی نیرو به‌طور خودکار فعال می‌شود</string>
     <string name="settings_stealth_eco_on">همیشه روشن</string>
     <string name="settings_stealth_eco_on_summary">کمترین مصرف حافظه، پردازنده و نیرو در همه برگه‌ها</string>
     <string name="settings_stealth_eco_off">خاموش</string>

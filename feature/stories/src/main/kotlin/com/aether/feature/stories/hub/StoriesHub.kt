@@ -1,36 +1,35 @@
 package com.aether.feature.stories.hub
 
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.AddCircle
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -44,12 +43,20 @@ import com.aether.core.common.time.Clock
 import com.aether.core.database.dao.UserDao
 import com.aether.core.database.entity.UserEntity
 import com.aether.core.database.relation.StoryAuthorSummary
-import com.aether.core.designsystem.avatar.AetherAvatar
 import com.aether.core.designsystem.avatar.AvatarUiModel
 import com.aether.core.designsystem.avatar.StoryRingState
+import com.aether.core.designsystem.controls.AetherCeramicCard
+import com.aether.core.designsystem.controls.AetherOrbButton
+import com.aether.core.designsystem.controls.OrbStyle
+import com.aether.core.designsystem.glass.AetherGlassSurface
+import com.aether.core.designsystem.glass.GlassSpec
+import com.aether.core.designsystem.haptics.HapticEvent
+import com.aether.core.designsystem.scaffold.AetherScaffold
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.sync.stories.StoryRepository
 import com.aether.feature.stories.R
+import com.aether.feature.stories.common.StoryHubCard
+import com.aether.feature.stories.common.StoryHubCardShape
 import com.aether.feature.stories.common.ageLabel
 import com.aether.feature.stories.data.MutedStories
 import com.aether.feature.stories.viewer.StoryPlayback
@@ -57,6 +64,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Duration
 import java.time.Instant
 import javax.inject.Inject
+import kotlin.math.max
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
@@ -151,6 +159,16 @@ class StoriesHubViewModel @Inject constructor(
     }
 }
 
+private val HubTopBarShape = RoundedCornerShape(24.dp)
+private val HubTopBarGlassSpec = GlassSpec(
+    blurRadius = 26.dp,
+    noiseAlpha = 0.04f,
+    highlightAlpha = 0.24f,
+    highlightFalloff = 20.dp,
+    fallbackMinAlpha = 0.90f,
+    hairlineWidth = 0.8.dp,
+)
+
 @Composable
 fun StoriesHubRoute(onOpen: (String) -> Unit, onCreate: () -> Unit, onBack: () -> Unit, viewModel: StoriesHubViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -168,40 +186,44 @@ fun StoriesHubScreen(
     onToggleMute: (String) -> Unit = {},
 ) {
     val colors = AetherTheme.colors
-    Column(modifier.fillMaxSize().background(colors.canvas).statusBarsPadding()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (onBack != null) {
-                IconButton(onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.stories_back), tint = colors.ink) }
-            }
-            Text(
-                stringResource(R.string.stories_title),
-                Modifier.weight(1f).padding(horizontal = 8.dp).semantics { heading() },
-                style = AetherTheme.typography.headline,
-                color = colors.ink,
-            )
-            IconButton(onCreate, Modifier.testTag(StoriesHubTestTags.ADD)) {
-                Icon(Icons.Rounded.AddCircle, stringResource(R.string.stories_add), tint = colors.accent)
-            }
-        }
-        LazyColumn(Modifier.fillMaxSize()) {
+    AetherScaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = colors.canvas,
+        background = { StoriesHubAtmosphere() },
+        topBar = { StoriesHubTopBar(onBack = onBack, onCreate = onCreate) },
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = padding.calculateTopPadding() + 8.dp,
+                bottom = padding.calculateBottomPadding() + 24.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             item(key = "mine") {
                 val mine = state.mine
-                AuthorRow(
+                StoryHubCard(
                     avatar = mine?.avatar ?: AvatarUiModel(id = "self", displayName = stringResource(R.string.stories_my_story)),
                     title = stringResource(R.string.stories_my_story),
                     subtitle = mine?.let { ageLabel(it.latestMinutesAgo) } ?: stringResource(R.string.stories_add),
+                    hasUnseen = mine != null && mine.unseen > 0,
+                    showCreateBadge = mine == null,
                     modifier = Modifier.testTag(StoriesHubTestTags.MY_STORY),
                     onClick = { if (mine != null) onOpen(mine.authorId) else onCreate() },
                 )
             }
             if (!state.loading && state.others.isEmpty() && state.muted.isEmpty()) {
                 item(key = "empty") {
-                    Text(
-                        stringResource(R.string.stories_empty),
-                        Modifier.padding(24.dp).testTag(StoriesHubTestTags.EMPTY),
-                        style = AetherTheme.typography.body,
-                        color = colors.inkSecondary,
-                    )
+                    AetherCeramicCard(shape = StoryHubCardShape) {
+                        Text(
+                            text = stringResource(R.string.stories_empty),
+                            modifier = Modifier.fillMaxWidth().padding(24.dp).testTag(StoriesHubTestTags.EMPTY),
+                            style = AetherTheme.typography.body,
+                            color = colors.inkSecondary,
+                        )
+                    }
                 }
             }
             items(state.others, key = { it.authorId }) { author ->
@@ -210,10 +232,11 @@ fun StoriesHubScreen(
                 } else {
                     stringResource(R.string.stories_all_seen)
                 }
-                AuthorRow(
+                StoryHubCard(
                     avatar = author.avatar,
                     title = author.name,
                     subtitle = "$status · ${ageLabel(author.latestMinutesAgo)}",
+                    hasUnseen = author.unseen > 0,
                     modifier = Modifier.testTag(StoriesHubTestTags.author(author.authorId)),
                     onClick = { onOpen(author.authorId) },
                     longClickLabel = stringResource(R.string.stories_mute),
@@ -223,18 +246,20 @@ fun StoriesHubScreen(
             if (state.muted.isNotEmpty()) {
                 item(key = "muted-header") {
                     Text(
-                        stringResource(R.string.stories_muted),
-                        Modifier.padding(horizontal = 16.dp, vertical = 8.dp).semantics { heading() },
+                        text = stringResource(R.string.stories_muted),
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp).semantics { heading() },
                         style = AetherTheme.typography.labelSmall,
-                        color = colors.inkSecondary,
+                        color = if (colors.isDark) colors.specularHighlight else colors.inkSecondary,
                     )
                 }
             }
             items(state.muted, key = { it.authorId }) { author ->
-                AuthorRow(
+                StoryHubCard(
                     avatar = author.avatar,
                     title = author.name,
                     subtitle = ageLabel(author.latestMinutesAgo),
+                    hasUnseen = false,
+                    muted = true,
                     modifier = Modifier.testTag(StoriesHubTestTags.author(author.authorId)),
                     onClick = { onOpen(author.authorId) },
                     longClickLabel = stringResource(R.string.stories_unmute),
@@ -245,40 +270,87 @@ fun StoriesHubScreen(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun AuthorRow(
-    avatar: AvatarUiModel,
-    title: String,
-    subtitle: String,
-    modifier: Modifier,
-    onClick: () -> Unit,
-    longClickLabel: String? = null,
-    onLongClick: (() -> Unit)? = null,
-) {
+private fun StoriesHubTopBar(onBack: (() -> Unit)?, onCreate: () -> Unit) {
     val colors = AetherTheme.colors
-    Row(
-        modifier
-            .fillMaxWidth()
-            .heightIn(min = 72.dp)
-            .combinedClickable(
-                role = Role.Button,
-                onClickLabel = title,
-                onLongClickLabel = longClickLabel,
-                onLongClick = onLongClick,
-                onClick = onClick,
-            )
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Start,
-    ) {
-        AetherAvatar(avatar, size = 56.dp, contentDescription = null)
-        Spacer(Modifier.size(14.dp))
-        Box(Modifier.weight(1f)) {
-            Column {
-                Text(title, style = AetherTheme.typography.bodyEmphasis, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(subtitle, style = AetherTheme.typography.caption, color = colors.inkSecondary, maxLines = 1)
+    Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)) {
+        AetherGlassSurface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = HubTopBarShape,
+            tint = colors.surfaceGlass,
+            spec = HubTopBarGlassSpec,
+            shadowElevation = 10.dp,
+            border = colors.hairline.copy(alpha = 0.5f),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (onBack != null) {
+                    AetherOrbButton(
+                        onClick = onBack,
+                        contentDescription = stringResource(R.string.stories_back),
+                        size = 40.dp,
+                        style = OrbStyle.SmokedGlass,
+                        haptic = HapticEvent.CeramicTap,
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, modifier = Modifier.size(20.dp))
+                    }
+                    Spacer(Modifier.width(10.dp))
+                } else {
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(
+                    text = stringResource(R.string.stories_title),
+                    modifier = Modifier.weight(1f).semantics { heading() },
+                    style = AetherTheme.typography.headline,
+                    color = colors.ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.width(10.dp))
+                AetherOrbButton(
+                    onClick = onCreate,
+                    contentDescription = stringResource(R.string.stories_add),
+                    modifier = Modifier.testTag(StoriesHubTestTags.ADD),
+                    size = 44.dp,
+                    style = OrbStyle.TurquoiseCrystal,
+                    haptic = HapticEvent.CrystalSendPop,
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(22.dp))
+                }
             }
         }
     }
+}
+
+@Composable
+private fun StoriesHubAtmosphere() {
+    val colors = AetherTheme.colors
+    if (AetherTheme.ecoMode) return
+    val glowAlpha = if (colors.isDark) 0.08f else 0.05f
+    val goldAlpha = if (colors.isDark) 0.05f else 0.04f
+    Box(
+        Modifier
+            .fillMaxSize()
+            .drawBehind {
+                val radius = max(size.width, size.height) * 0.65f
+                drawRect(
+                    brush = Brush.radialGradient(
+                        0.0f to colors.causticGlow.copy(alpha = glowAlpha),
+                        0.55f to Color.Transparent,
+                        center = Offset(size.width * 0.18f, size.height * 0.08f),
+                        radius = radius.coerceAtLeast(1f),
+                    ),
+                )
+                drawRect(
+                    brush = Brush.radialGradient(
+                        0.0f to colors.specularHighlight.copy(alpha = goldAlpha),
+                        0.55f to Color.Transparent,
+                        center = Offset(size.width * 0.88f, size.height * 0.22f),
+                        radius = radius.coerceAtLeast(1f),
+                    ),
+                )
+            },
+    )
 }

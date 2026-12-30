@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -24,8 +24,23 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.aether.core.designsystem.haptics.HapticEvent
+import com.aether.core.designsystem.spatial.LocalSpatialLight
+import com.aether.core.designsystem.spatial.SpatialLightState
+import com.aether.core.designsystem.spatial.opticalCrystalSurface
+import com.aether.core.designsystem.tactile.TactilePressSpec
+import com.aether.core.designsystem.tactile.TactileSound
+import com.aether.core.designsystem.tactile.aetherTactilePress
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.chat.R
+
+private val DrawerTabTactileSpec = TactilePressSpec(
+    pressedScale = 0.94f,
+    maxTiltDegrees = 3.5f,
+    rippleMaxRadiusDp = 64f,
+    hapticEvent = HapticEvent.CeramicTap,
+    sound = TactileSound.CeramicClick,
+)
 
 /**
  * The composer drawer: emoji, plus a "Stickers & GIFs" tab when the screen supplies [stickers]. The tab is kept across
@@ -52,16 +67,33 @@ fun ExpressionDrawer(stickers: (@Composable () -> Unit)?, modifier: Modifier = M
 @Composable
 private fun DrawerTab(label: String, selected: Boolean, tag: String, onClick: () -> Unit) {
     val colors = AetherTheme.colors
+    val eco = AetherTheme.ecoMode
+    val light = if (eco) SpatialLightState.StudioDefault else LocalSpatialLight.current
+    val surfaceModifier = if (selected) {
+        Modifier.opticalCrystalSurface(
+            shape = CircleShape,
+            startColor = colors.outgoingBubbleStart,
+            endColor = colors.outgoingBubbleEnd,
+            specularColor = colors.specularHighlight,
+            causticColor = colors.causticGlow,
+            light = light,
+            eco = eco,
+            elevationGlowAlpha = 0.20f,
+        )
+    } else {
+        Modifier.background(colors.surfaceElevated, CircleShape)
+    }
     Text(
         label,
         style = AetherTheme.typography.labelSmall,
-        color = if (selected) colors.onAccent else colors.inkSecondary,
+        color = if (selected) colors.onOutgoingBubble else colors.inkSecondary,
         modifier = Modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(if (selected) colors.accent else colors.surfaceElevated)
+            .aetherTactilePress(enabled = true, spec = DrawerTabTactileSpec, causticColor = colors.causticGlow)
+            .then(surfaceModifier)
+            .clip(CircleShape)
             .semantics { this.selected = selected }
             .clickable(role = Role.Tab, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .padding(horizontal = 14.dp, vertical = 6.dp)
             .testTag(tag),
     )
 }

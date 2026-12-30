@@ -7,6 +7,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -32,19 +34,30 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.aether.core.designsystem.glass.LocalAetherHighContrast
+import com.aether.core.designsystem.haptics.HapticEvent
 import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.spatial.LocalSpatialLight
+import com.aether.core.designsystem.spatial.opticalCrystalSurface
+import com.aether.core.designsystem.tactile.TactilePressSpec
+import com.aether.core.designsystem.tactile.TactileSound
+import com.aether.core.designsystem.tactile.aetherTactilePress
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.webrtc.pip.CallBannerModel
 import com.aether.feature.calls.R
 
 /**
- * Phase 152: the pulsing emerald "tap to return" bar shown inside Aether while a call runs behind other screens. The
- * pulse stops (solid bar) while reconnecting or on hold, and when the user asked for reduced motion.
+ * Phase 152: the pulsing Nishapur-turquoise optical-crystal "tap to return" bar shown inside Aether while a call runs
+ * behind other screens. The pulse stops (solid bar) while reconnecting or on hold, and under reduced motion / eco mode.
  */
 @Composable
 fun OngoingCallBar(model: CallBannerModel, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = AetherTheme.colors
+    val eco = AetherTheme.ecoMode
     val reduced = AetherTheme.motion.reducedMotion
-    val pulse = if (model.pulsing && !reduced) {
+    val light = LocalSpatialLight.current
+    val highContrast = LocalAetherHighContrast.current
+    val pulse = if (model.pulsing && !reduced && !eco) {
         val transition = rememberInfiniteTransition(label = "call-bar")
         val value by transition.animateFloat(
             initialValue = PULSE_MIN,
@@ -58,22 +71,43 @@ fun OngoingCallBar(model: CallBannerModel, onClick: () -> Unit, modifier: Modifi
     }
     val status = model.statusRes?.let { stringResource(it) } ?: model.status
     val description = stringResource(R.string.call_banner_description, model.peerName, status)
+    val shape = RoundedCornerShape(24.dp)
+    val rimBorder = if (highContrast) colors.ink else CallColors.ChampagneGold.copy(alpha = 0.45f)
     Row(
         modifier
             .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(24.dp))
-            .background(CallColors.Emerald)
-            .clickable(onClick = onClick)
+            .heightIn(min = 52.dp)
+            .aetherTactilePress(
+                enabled = true,
+                spec = OngoingBarTactileSpec,
+                causticColor = CallColors.Emerald,
+            )
+            .opticalCrystalSurface(
+                shape = shape,
+                startColor = CallColors.TurquoiseDeep,
+                endColor = CallColors.Answer,
+                specularColor = CallColors.ChampagneGold,
+                causticColor = CallColors.Emerald,
+                light = light,
+                eco = eco,
+                highContrastBorder = rimBorder,
+                elevationGlowAlpha = 0.24f,
+            )
+            .clip(shape)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick,
+            )
             .clearAndSetSemantics {
                 role = Role.Button
                 contentDescription = description
             }
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(Modifier.size(10.dp).alpha(pulse).clip(CircleShape).background(Color.White))
+        Box(Modifier.size(10.dp).alpha(pulse).clip(CircleShape).background(CallColors.ChampagneGold))
         CallGlyphIcon(CallGlyph.Aether(if (model.video) AetherIcon.VideoOn else AetherIcon.Calls), tint = Color.White, size = 18.dp)
         Column(Modifier.weight(1f)) {
             Text(model.peerName, style = AetherTheme.typography.label, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -85,10 +119,18 @@ fun OngoingCallBar(model: CallBannerModel, onClick: () -> Unit, modifier: Modifi
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        if (model.muted) CallGlyphIcon(CallGlyph.Aether(AetherIcon.MicOff), tint = Color.White, size = 18.dp)
-        Text(status, style = AetherTheme.typography.telemetry, color = Color.White)
+        if (model.muted) CallGlyphIcon(CallGlyph.Aether(AetherIcon.MicOff), tint = CallColors.ChampagneGold, size = 18.dp)
+        Text(status, style = AetherTheme.typography.telemetry, color = CallColors.ChampagneGold)
     }
 }
+
+private val OngoingBarTactileSpec = TactilePressSpec(
+    pressedScale = 0.975f,
+    maxTiltDegrees = 3.5f,
+    rippleMaxRadiusDp = 128f,
+    hapticEvent = HapticEvent.CrystalSendPop,
+    sound = TactileSound.CrystalPop,
+)
 
 private const val PULSE_MIN = 0.35f
 private const val PULSE_MS = 900

@@ -22,7 +22,6 @@ import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -41,6 +40,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aether.core.designsystem.avatar.AetherAvatar
 import com.aether.core.designsystem.avatar.AvatarUiModel
+import com.aether.core.designsystem.controls.AetherCrystalButton
+import com.aether.core.designsystem.controls.AetherSecondaryCeramicButton
 import com.aether.core.designsystem.placeholder.ChatListItemSkeleton
 import com.aether.core.designsystem.scaffold.AetherScaffold
 import com.aether.core.designsystem.theme.AetherTheme
@@ -210,13 +211,22 @@ private fun JoinRequestCard(request: JoinRequestUi, enabled: Boolean, actions: G
                 request.username?.let { Text("@$it", style = AetherTheme.typography.bodySmall, color = AetherTheme.colors.inkSecondary) }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.End) {
-            TextButton(onClick = { actions.onDecline(request.userId) }, enabled = enabled) {
-                Text(stringResource(R.string.groups_decline), color = AetherTheme.colors.error)
-            }
-            TextButton(onClick = { actions.onApprove(request.userId) }, enabled = enabled) {
-                Text(stringResource(R.string.groups_approve), color = AetherTheme.colors.accent)
-            }
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            AetherSecondaryCeramicButton(
+                text = stringResource(R.string.groups_decline),
+                onClick = { actions.onDecline(request.userId) },
+                enabled = enabled,
+                modifier = Modifier.weight(1f),
+            )
+            AetherCrystalButton(
+                text = stringResource(R.string.groups_approve),
+                onClick = { actions.onApprove(request.userId) },
+                enabled = enabled,
+                modifier = Modifier.weight(1f),
+            )
         }
     }
 }
