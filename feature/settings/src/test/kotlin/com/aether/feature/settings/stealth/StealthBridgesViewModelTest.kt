@@ -46,6 +46,15 @@ class StealthBridgesViewModelTest {
         val reconnects = mutableListOf<String>()
         val vm = StealthBridgesViewModel(pool, prefs, clock) { reconnects += it }
         val collectJob = backgroundScope.launch { vm.state.collect {} }
+        advanceUntilIdle()
+
+        // All core technical stealth and ultra-low-bandwidth protections default ON.
+        assertTrue(vm.state.value.stealthEnabled)
+        assertTrue(vm.state.value.iranBlackoutMode)
+        assertTrue(vm.state.value.foregroundKeepalive)
+        assertTrue(vm.state.value.unauthenticatedSealedSender)
+        assertTrue(vm.state.value.constantCadenceCover)
+        assertTrue(vm.state.value.preferTalkingHeadVideo)
 
         // Rejects malformed bridge URI cleanly.
         vm.onUriInputChange("not-a-bridge")
@@ -67,13 +76,25 @@ class StealthBridgesViewModelTest {
         vm.onUriInputChange(uri)
         vm.importBridge()
         assertEquals(listOf(uri), prefs.preferences.first { it.bridgeUris.isNotEmpty() }.bridgeUris)
+        advanceUntilIdle()
         assertFalse(vm.state.value.invalidUri)
         assertEquals("tehran-nin-01", vm.state.value.importedBridgeId)
         assertEquals(1, vm.state.value.bridges.size)
 
-        // Enabling Iran Blackout Mode enables Stealth Mode + relay-only calls + foreground keepalive.
+        // Toggling protections off updates persisted state; re-enabling Iran Blackout Mode restores the full preset.
+        vm.setIranBlackoutMode(false)
+        vm.setStealthEnabled(false)
+        vm.setForegroundKeepalive(false)
+        assertFalse(prefs.preferences.first { !it.iranBlackoutMode && !it.stealthEnabled && !it.foregroundKeepalive }.iranBlackoutMode)
+        advanceUntilIdle()
+        assertFalse(vm.state.value.iranBlackoutMode)
+        assertFalse(vm.state.value.stealthEnabled)
+        assertFalse(vm.state.value.foregroundKeepalive)
+
+        reconnects.clear()
         vm.setIranBlackoutMode(true)
         assertTrue(prefs.preferences.first { it.iranBlackoutMode }.iranBlackoutMode)
+        advanceUntilIdle()
         assertTrue(vm.state.value.iranBlackoutMode)
         assertTrue(vm.state.value.stealthEnabled)
         assertTrue(vm.state.value.forceRelayCalls)
@@ -83,6 +104,7 @@ class StealthBridgesViewModelTest {
         // Removing bridge removes it from both pool and DataStore.
         vm.removeBridge("tehran-nin-01", uri)
         assertTrue(prefs.preferences.first { it.bridgeUris.isEmpty() }.bridgeUris.isEmpty())
+        advanceUntilIdle()
         assertTrue(vm.state.value.bridges.isEmpty())
 
         // Eco mode selector defaults to AUTO and persists explicit overrides.

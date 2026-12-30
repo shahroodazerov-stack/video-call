@@ -33,6 +33,12 @@ interface AetherHaptics {
     fun onReactionPop() = perform(HapticEvent.ReactionPop)
     fun onCallIncoming() = perform(HapticEvent.CallIncoming)
     fun onErrorShake() = perform(HapticEvent.ErrorShake)
+    fun onCeramicTap() = perform(HapticEvent.CeramicTap)
+    fun onCrystalSendPop() = perform(HapticEvent.CrystalSendPop)
+    fun onMechanicalDetent() = perform(HapticEvent.MechanicalDetent)
+    fun onOrbLift() = perform(HapticEvent.OrbLift)
+    fun onStoryOrbSpin() = perform(HapticEvent.StoryOrbSpin)
+    fun onCallRubyEnd() = perform(HapticEvent.CallRubyEnd)
 }
 
 /** Silent implementation for previews, screenshot tests and users who disabled haptics. */

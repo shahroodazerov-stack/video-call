@@ -79,4 +79,10 @@ class OnboardingScreenTest {
         meshes.forEach { assertEquals(4, it.size) }
         assertEquals(meshes.size, meshes.toSet().size)
     }
+
+    @Test
+    fun heroKintsugiOrbIsDisplayed() {
+        show()
+        rule.onNodeWithTag(OnboardingTestTags.HERO_ORB).assertIsDisplayed()
+    }
 }

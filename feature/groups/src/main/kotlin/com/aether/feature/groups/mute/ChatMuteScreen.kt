@@ -15,7 +15,6 @@ import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
-import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -23,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.SavedStateHandle
@@ -33,6 +33,7 @@ import androidx.navigation.toRoute
 import com.aether.core.common.id.Ulid
 import com.aether.core.common.navigation.AetherDestination
 import com.aether.core.common.time.Clock
+import com.aether.core.designsystem.controls.AetherCrystalSwitch
 import com.aether.core.designsystem.scaffold.AetherScaffold
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.sync.chat.ChatMuteRepository
@@ -138,9 +139,9 @@ fun ChatMuteScreen(state: ChatMuteUiState, actions: ChatMuteActions, onBack: () 
     ) { padding ->
         Column(
             Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            GroupsCard {
+            GroupsCard(horizontalMargin = 0.dp) {
                 Option(
                     title = stringResource(R.string.groups_mute_off),
                     subtitle = null,
@@ -160,19 +161,24 @@ fun ChatMuteScreen(state: ChatMuteUiState, actions: ChatMuteActions, onBack: () 
                 }
             }
             SectionHeader(stringResource(R.string.groups_mute_exceptions))
-            GroupsCard {
+            GroupsCard(horizontalMargin = 0.dp) {
                 GroupsRow(
                     title = stringResource(R.string.groups_mute_mentions),
                     subtitle = stringResource(R.string.groups_mute_mentions_hint),
                     icon = Icons.Rounded.AlternateEmail,
+                    tactile = true,
                     modifier = Modifier
                         .toggleable(state.notifyOnMentions, role = Role.Switch, onValueChange = actions::onMentionOverride)
                         .testTag(MuteTags.MENTIONS),
                 ) {
-                    Switch(checked = state.notifyOnMentions, onCheckedChange = null)
+                    AetherCrystalSwitch(
+                        checked = state.notifyOnMentions,
+                        onCheckedChange = actions::onMentionOverride,
+                        modifier = Modifier.clearAndSetSemantics {},
+                    )
                 }
             }
-            GroupsCard {
+            GroupsCard(horizontalMargin = 0.dp) {
                 GroupsRow(
                     title = stringResource(R.string.groups_mute_custom_alerts),
                     subtitle = stringResource(R.string.groups_mute_custom_alerts_hint),
@@ -191,6 +197,7 @@ private fun Option(title: String, subtitle: String?, selected: Boolean, tag: Str
         title = title,
         subtitle = subtitle,
         icon = if (tag == MuteTags.OFF) Icons.Rounded.Notifications else Icons.Rounded.NotificationsOff,
+        tactile = true,
         modifier = Modifier.selectable(selected, role = Role.RadioButton, onClick = onClick).testTag(tag),
     ) {
         RadioButton(

@@ -5,7 +5,6 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -18,11 +17,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.aether.core.common.id.Ulid
+import com.aether.core.designsystem.controls.AetherCrystalSwitch
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.sync.chat.ChatHistoryEraser
 import com.aether.core.sync.chat.ChatRepository
@@ -94,7 +95,13 @@ fun GroupDeviceRows(
         subtitle = stringResource(R.string.groups_info_screen_secure_body),
         onClick = { viewModel.setScreenSecure(chatId, !secure) },
         modifier = Modifier.testTag("group-info-screen-secure"),
-    ) { Switch(checked = secure, onCheckedChange = null) }
+    ) {
+        AetherCrystalSwitch(
+            checked = secure,
+            onCheckedChange = { viewModel.setScreenSecure(chatId, it) },
+            modifier = Modifier.clearAndSetSemantics {},
+        )
+    }
     GroupsRow(
         title = stringResource(R.string.groups_info_clear_history),
         icon = Icons.Rounded.DeleteSweep,

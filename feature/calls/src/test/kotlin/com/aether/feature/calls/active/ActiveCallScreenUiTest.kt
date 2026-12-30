@@ -2,6 +2,10 @@ package com.aether.feature.calls.active
 
 import android.app.Activity
 import android.content.Intent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
@@ -9,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.webrtc.audio.ns.NoiseSuppressionMode
@@ -61,8 +66,13 @@ class ActiveCallScreenUiTest {
         onAddPerson = { events += "add" },
     )
 
-    private fun show(model: CallScreenUiModel, captions: CaptionsUiModel = CaptionsUiModel(), inPip: Boolean = false) {
-        rule.setContent { AetherTheme { ActiveCallScreen(model, actions, captions = captions, inPip = inPip) } }
+    private fun show(
+        model: CallScreenUiModel,
+        captions: CaptionsUiModel = CaptionsUiModel(),
+        inPip: Boolean = false,
+        video: CallVideoSlots = CallVideoSlots(),
+    ) {
+        rule.setContent { AetherTheme { ActiveCallScreen(model, actions, captions = captions, inPip = inPip, video = video) } }
     }
 
     @Test
@@ -107,12 +117,36 @@ class ActiveCallScreenUiTest {
     fun telemetryBadgeOpensCallStatistics() {
         val telemetry = CallTelemetry("opus", null, 84, 2.5f, 18, 20, relayed = true, signalBars = 3)
         show(CallScreenMapper.map(callState().copy(telemetry = telemetry), 0))
-        rule.onNodeWithText("38 کیلوبیت بر ثانیه").assertIsDisplayed()
+        rule.onNodeWithTag(CallTestTags.SIGNAL_BADGE).assertIsDisplayed()
+        rule.onNodeWithText("38 کیلوبیت بر ثانیه").assertDoesNotExist()
         rule.onNodeWithTag(CallTestTags.SIGNAL_BADGE).performClick()
         rule.waitForIdle()
         rule.onNodeWithTag(CallTestTags.TELEMETRY).assertExists()
         rule.onNodeWithText("84 میلی‌ثانیه").assertExists()
+        rule.onNodeWithText("18 کیلوبیت بر ثانیه").assertExists()
+        rule.onNodeWithText("20 کیلوبیت بر ثانیه").assertExists()
         rule.onNodeWithText("بازپخش امن").assertExists()
+    }
+
+    @Test
+    fun videoCallAutoHidesChromeAfterFourSecondsAndTogglesOnTap() {
+        rule.mainClock.autoAdvance = false
+        show(
+            model = CallScreenMapper.map(callState(video = true), 0),
+            video = CallVideoSlots(remote = { mod -> Box(mod.testTag("remote-video").fillMaxSize()) }),
+        )
+        rule.mainClock.advanceTimeBy(100L)
+        rule.onNodeWithTag(CallTestTags.HANG_UP).assertIsDisplayed()
+        rule.mainClock.advanceTimeBy(4_100L)
+        rule.mainClock.advanceTimeBy(1_500L)
+        rule.onNodeWithTag(CallTestTags.HANG_UP).assertDoesNotExist()
+        rule.onNodeWithTag("remote-video").performSemanticsAction(SemanticsActions.OnClick)
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeByFrame()
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(100L)
+        rule.waitForIdle()
+        rule.onNodeWithTag(CallTestTags.HANG_UP).assertIsDisplayed()
     }
 
     @Test

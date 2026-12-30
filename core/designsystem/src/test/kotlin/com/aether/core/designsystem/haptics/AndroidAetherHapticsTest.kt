@@ -40,4 +40,25 @@ class AndroidAetherHapticsTest {
         haptics.onErrorShake()
         assertFalse(shadowOf(vibrator).isVibrating)
     }
+
+    @Test
+    fun newTactileConvenienceMethodsTriggerVibratorAndNoOpIsSilent() {
+        val haptics = AndroidAetherHaptics(context, view = null)
+        val triggers = listOf<AetherHaptics.() -> Unit>(
+            { onCeramicTap() },
+            { onCrystalSendPop() },
+            { onMechanicalDetent() },
+            { onOrbLift() },
+            { onStoryOrbSpin() },
+            { onCallRubyEnd() },
+        )
+        triggers.forEach { trigger ->
+            haptics.cancel()
+            haptics.trigger()
+            assertTrue(shadowOf(vibrator).isVibrating)
+        }
+        NoOpAetherHaptics.onCeramicTap()
+        NoOpAetherHaptics.onCallRubyEnd()
+        NoOpAetherHaptics.cancel()
+    }
 }

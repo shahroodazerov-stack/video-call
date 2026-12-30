@@ -2,7 +2,6 @@ package com.aether.feature.auth.contacts
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,15 +17,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,7 +28,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -45,6 +37,10 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import com.aether.core.designsystem.avatar.AetherAvatar
 import com.aether.core.designsystem.avatar.AvatarUiModel
+import com.aether.core.designsystem.controls.AetherCeramicCard
+import com.aether.core.designsystem.controls.AetherCrystalButton
+import com.aether.core.designsystem.controls.AetherSecondaryCeramicButton
+import com.aether.core.designsystem.glass.AetherGlassSurface
 import com.aether.core.designsystem.permission.OpenAppSettingsButton
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.media.qr.QrCodeImage
@@ -53,6 +49,8 @@ import com.aether.feature.auth.phone.AuthTextField
 import com.aether.feature.auth.phone.Body
 import com.aether.feature.auth.phone.PrimaryButton
 import com.aether.feature.auth.phone.Title
+import com.aether.feature.auth.ui.AuthAtelierBackground
+import com.aether.feature.auth.ui.AuthBackOrb
 
 object AddContactTestTags {
     const val ROOT = "add-contact"
@@ -70,6 +68,7 @@ object AddContactTestTags {
     fun contact(id: String) = "add-contact-row-$id"
 }
 
+@Stable
 class AddContactActions(
     val onFindContacts: () -> Unit,
     val onUsernameChanged: (String) -> Unit,
@@ -88,17 +87,20 @@ fun AddContactScreen(
     scanner: @Composable (Modifier) -> Unit = {},
 ) {
     val colors = AetherTheme.colors
-    Box(modifier.fillMaxSize().background(colors.canvas).testTag(AddContactTestTags.ROOT)) {
+    Box(modifier.fillMaxSize().testTag(AddContactTestTags.ROOT)) {
+        AuthAtelierBackground(spotlightYFraction = 0.16f)
         LazyColumn(
             Modifier.fillMaxSize().safeDrawingPadding().testTag(AddContactTestTags.LIST),
-            contentPadding = PaddingValues(24.dp),
+            contentPadding = PaddingValues(horizontal = 24.dp, vertical = 20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    IconButton(onClick = actions.onBack, modifier = Modifier.testTag(AddContactTestTags.BACK)) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.link_back), tint = colors.ink)
-                    }
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    AuthBackOrb(
+                        onClick = actions.onBack,
+                        contentDescription = stringResource(R.string.link_back),
+                        modifier = Modifier.testTag(AddContactTestTags.BACK),
+                    )
                     Title(stringResource(R.string.contacts_title))
                     Body(stringResource(R.string.contacts_body))
                 }
@@ -142,7 +144,13 @@ private fun DiscoverySection(status: DiscoveryStatus, actions: AddContactActions
     val colors = AetherTheme.colors
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val running = status == DiscoveryStatus.Running
-        PrimaryButton(stringResource(R.string.contacts_find), !running, AddContactTestTags.FIND, actions.onFindContacts)
+        PrimaryButton(
+            text = stringResource(R.string.contacts_find),
+            enabled = !running,
+            tag = AddContactTestTags.FIND,
+            onClick = actions.onFindContacts,
+            loading = running,
+        )
         val (text, color) = when (status) {
             DiscoveryStatus.Idle -> null to colors.ink
             DiscoveryStatus.Running -> stringResource(R.string.contacts_finding) to colors.inkSecondary
@@ -159,60 +167,68 @@ private fun DiscoverySection(status: DiscoveryStatus, actions: AddContactActions
 @Composable
 private fun UsernameSection(state: AddContactUiState, actions: AddContactActions) {
     val colors = AetherTheme.colors
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            AuthTextField(
-                value = state.username,
-                onValueChange = actions.onUsernameChanged,
-                label = stringResource(R.string.contacts_username),
-                modifier = Modifier.weight(1f),
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Ascii,
-                    autoCorrectEnabled = false,
-                    imeAction = ImeAction.Done,
-                ),
-                keyboardActions = KeyboardActions(onDone = { if (state.canAddUsername) actions.onAddUsername() }),
-                fieldTag = AddContactTestTags.USERNAME,
-                textDirection = TextDirection.Ltr,
-            )
-            Button(
-                onClick = actions.onAddUsername,
-                enabled = state.canAddUsername,
-                shape = RoundedCornerShape(28.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.onAccent),
-                modifier = Modifier.padding(bottom = 4.dp).testTag(AddContactTestTags.ADD),
-            ) { Text(stringResource(R.string.contacts_add)) }
+    AetherCeramicCard(shape = SectionCardShape, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                AuthTextField(
+                    value = state.username,
+                    onValueChange = actions.onUsernameChanged,
+                    label = stringResource(R.string.contacts_username),
+                    modifier = Modifier.weight(1f),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Ascii,
+                        autoCorrectEnabled = false,
+                        imeAction = ImeAction.Done,
+                    ),
+                    keyboardActions = KeyboardActions(onDone = { if (state.canAddUsername) actions.onAddUsername() }),
+                    fieldTag = AddContactTestTags.USERNAME,
+                    textDirection = TextDirection.Ltr,
+                )
+                AetherCrystalButton(
+                    text = stringResource(R.string.contacts_add),
+                    onClick = actions.onAddUsername,
+                    enabled = state.canAddUsername,
+                    modifier = Modifier.padding(bottom = 2.dp).testTag(AddContactTestTags.ADD),
+                )
+            }
+            val (text, color) = when (state.addStatus) {
+                AddStatus.Idle, AddStatus.Searching -> null to colors.inkSecondary
+                AddStatus.Added -> stringResource(R.string.contacts_added) to colors.online
+                AddStatus.NotFound -> stringResource(R.string.contacts_not_found) to colors.error
+                AddStatus.Self -> stringResource(R.string.contacts_self) to colors.inkSecondary
+                AddStatus.InvalidCode -> stringResource(R.string.contacts_invalid_code) to colors.error
+                AddStatus.CameraDenied -> stringResource(R.string.contacts_camera_denied) to colors.inkSecondary
+                AddStatus.Failed -> stringResource(R.string.contacts_failed) to colors.error
+            }
+            if (text != null) StatusText(text, color, AddContactTestTags.ADD_STATUS)
+            if (state.addStatus == AddStatus.CameraDenied) OpenAppSettingsButton()
         }
-        val (text, color) = when (state.addStatus) {
-            AddStatus.Idle, AddStatus.Searching -> null to colors.inkSecondary
-            AddStatus.Added -> stringResource(R.string.contacts_added) to colors.online
-            AddStatus.NotFound -> stringResource(R.string.contacts_not_found) to colors.error
-            AddStatus.Self -> stringResource(R.string.contacts_self) to colors.inkSecondary
-            AddStatus.InvalidCode -> stringResource(R.string.contacts_invalid_code) to colors.error
-            AddStatus.CameraDenied -> stringResource(R.string.contacts_camera_denied) to colors.inkSecondary
-            AddStatus.Failed -> stringResource(R.string.contacts_failed) to colors.error
-        }
-        if (text != null) StatusText(text, color, AddContactTestTags.ADD_STATUS)
-        if (state.addStatus == AddStatus.CameraDenied) OpenAppSettingsButton()
     }
 }
 
 @Composable
 private fun CodeSection(selfCode: String?, actions: AddContactActions) {
-    val colors = AetherTheme.colors
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SectionLabel(stringResource(R.string.contacts_my_code))
-        if (selfCode != null) {
-            QrCodeImage(
-                text = selfCode,
-                dark = Color(DARK_MODULES),
-                light = Color.White,
-                contentDescription = stringResource(R.string.contacts_my_code_description),
-                modifier = Modifier.size(200.dp).clip(RoundedCornerShape(20.dp)).testTag(AddContactTestTags.MY_CODE),
+    AetherCeramicCard(shape = SectionCardShape, modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(18.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            SectionLabel(stringResource(R.string.contacts_my_code))
+            if (selfCode != null) {
+                QrCodeImage(
+                    text = selfCode,
+                    dark = Color(DARK_MODULES),
+                    light = Color.White,
+                    contentDescription = stringResource(R.string.contacts_my_code_description),
+                    modifier = Modifier.size(200.dp).clip(RoundedCornerShape(20.dp)).testTag(AddContactTestTags.MY_CODE),
+                )
+            }
+            AetherSecondaryCeramicButton(
+                text = stringResource(R.string.contacts_scan),
+                onClick = actions.onScan,
+                modifier = Modifier.testTag(AddContactTestTags.SCAN),
             )
-        }
-        OutlinedButton(onClick = actions.onScan, modifier = Modifier.testTag(AddContactTestTags.SCAN)) {
-            Text(stringResource(R.string.contacts_scan), color = colors.accent)
         }
     }
 }
@@ -220,43 +236,58 @@ private fun CodeSection(selfCode: String?, actions: AddContactActions) {
 @Composable
 private fun ContactItem(contact: ContactRow, onClick: () -> Unit) {
     val colors = AetherTheme.colors
-    Row(
-        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).testTag(AddContactTestTags.contact(contact.id)),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    AetherCeramicCard(
+        shape = ContactCardShape,
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().testTag(AddContactTestTags.contact(contact.id)),
     ) {
-        val model = AvatarUiModel(
-            id = contact.id,
-            displayName = contact.displayName.ifBlank { "?" },
-            imageUrl = contact.avatarPath?.let { "file://$it" },
-        )
-        AetherAvatar(model, size = 44.dp, contentDescription = null)
-        Column(Modifier.weight(1f)) {
-            Text(contact.displayName, style = AetherTheme.typography.bodyEmphasis, color = colors.ink)
-            val detail = contact.username?.let { "$LTR_ISOLATE@$it$POP_ISOLATE" } ?: contact.phone?.let { "$LTR_ISOLATE$it$POP_ISOLATE" }
-            if (detail != null) Text(detail, style = AetherTheme.typography.bodySmall, color = colors.inkSecondary)
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            val model = AvatarUiModel(
+                id = contact.id,
+                displayName = contact.displayName.ifBlank { "?" },
+                imageUrl = contact.avatarPath?.let { "file://$it" },
+            )
+            AetherAvatar(model, size = 44.dp, contentDescription = null)
+            Column(Modifier.weight(1f)) {
+                Text(contact.displayName, style = AetherTheme.typography.bodyEmphasis, color = colors.ink)
+                val detail = contact.username?.let { "$LTR_ISOLATE@$it$POP_ISOLATE" }
+                    ?: contact.phone?.let { "$LTR_ISOLATE$it$POP_ISOLATE" }
+                if (detail != null) Text(detail, style = AetherTheme.typography.bodySmall, color = colors.inkSecondary)
+            }
         }
     }
 }
 
 @Composable
 private fun ScannerOverlay(actions: AddContactActions, scanner: @Composable (Modifier) -> Unit) {
-    val colors = AetherTheme.colors
     Box(Modifier.fillMaxSize().background(Color.Black).testTag(AddContactTestTags.SCANNER)) {
         scanner(Modifier.fillMaxSize())
-        Column(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().safeDrawingPadding().padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+        AetherGlassSurface(
+            shape = RoundedCornerShape(24.dp),
+            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().safeDrawingPadding().padding(20.dp),
         ) {
-            Text(stringResource(R.string.contacts_scan_hint), color = Color.White, style = AetherTheme.typography.body)
-            OutlinedButton(onClick = actions.onCloseScanner, modifier = Modifier.testTag(AddContactTestTags.SCANNER_CLOSE)) {
-                Text(stringResource(R.string.contacts_scan_close), color = colors.onAccent)
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(18.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(stringResource(R.string.contacts_scan_hint), color = AetherTheme.colors.ink, style = AetherTheme.typography.body)
+                AetherSecondaryCeramicButton(
+                    text = stringResource(R.string.contacts_scan_close),
+                    onClick = actions.onCloseScanner,
+                    modifier = Modifier.testTag(AddContactTestTags.SCANNER_CLOSE),
+                )
             }
         }
     }
 }
 
+private val SectionCardShape = RoundedCornerShape(24.dp)
+private val ContactCardShape = RoundedCornerShape(20.dp)
 private const val DARK_MODULES = 0xFF0B1020
 private const val LTR_ISOLATE = "\u2066"
 private const val POP_ISOLATE = "\u2069"

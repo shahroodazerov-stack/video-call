@@ -2,13 +2,11 @@ package com.aether.feature.home.ui
 
 import android.content.Intent
 import android.provider.Settings
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -25,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import com.aether.core.designsystem.controls.AetherCeramicCard
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.home.R
 
@@ -38,29 +37,31 @@ fun NotificationsOffBanner() {
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { enabled = manager.areNotificationsEnabled() }
     if (enabled || dismissed) return
     val colors = AetherTheme.colors
-    Column(
-        Modifier
+    AetherCeramicCard(
+        shape = ChatSlabShape,
+        elevated = true,
+        modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp)
-            .background(colors.surfaceElevated, RoundedCornerShape(16.dp))
-            .padding(start = 16.dp, end = 8.dp, top = 12.dp)
             .testTag(HomeTestTags.NOTIFICATIONS_OFF),
     ) {
-        Text(stringResource(R.string.home_notifications_off), style = AetherTheme.typography.bodySmall, color = colors.ink)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            TextButton(onClick = { dismissed = true }) {
-                Text(stringResource(R.string.home_notifications_dismiss), color = colors.inkSecondary)
+        Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 4.dp)) {
+            Text(stringResource(R.string.home_notifications_off), style = AetherTheme.typography.bodySmall, color = colors.ink)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = { dismissed = true }) {
+                    Text(stringResource(R.string.home_notifications_dismiss), color = colors.inkSecondary)
+                }
+                TextButton(
+                    onClick = {
+                        context.startActivity(
+                            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                        )
+                    },
+                    modifier = Modifier.testTag(HomeTestTags.NOTIFICATIONS_ON),
+                ) { Text(stringResource(R.string.home_notifications_turn_on), color = colors.accent) }
             }
-            TextButton(
-                onClick = {
-                    context.startActivity(
-                        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                    )
-                },
-                modifier = Modifier.testTag(HomeTestTags.NOTIFICATIONS_ON),
-            ) { Text(stringResource(R.string.home_notifications_turn_on), color = colors.accent) }
         }
     }
 }

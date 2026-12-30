@@ -14,8 +14,15 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.aether.core.designsystem.glass.AetherGlassSurface
+import com.aether.core.designsystem.glass.GlassSpec
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.chat.R
+
+private val KeyChangeGlassSpec = GlassSpec(
+    blurRadius = 24.dp,
+    highlightAlpha = 0.24f,
+    hairlineWidth = 0.85.dp,
+)
 
 /**
  * Shown while sends to a verified contact are held because their safety number changed: the user compares it
@@ -25,8 +32,10 @@ import com.aether.feature.chat.R
 fun KeyChangeBanner(name: String, onAccept: () -> Unit, onView: () -> Unit, modifier: Modifier = Modifier) {
     val colors = AetherTheme.colors
     AetherGlassSurface(
-        modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp).testTag("key-change-banner"),
-        shape = RoundedCornerShape(18.dp),
+        modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp).testTag("key-change-banner"),
+        shape = RoundedCornerShape(20.dp),
+        spec = KeyChangeGlassSpec,
+        shadowElevation = 6.dp,
     ) {
         Column(Modifier.padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 2.dp)) {
             Text(stringResource(R.string.chat_key_change_title, name), style = AetherTheme.typography.bodyEmphasis, color = colors.alert)

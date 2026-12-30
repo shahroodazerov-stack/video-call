@@ -1,6 +1,7 @@
 package com.aether.feature.groups.permissions
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,7 +20,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,11 +32,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.aether.core.designsystem.controls.AetherCrystalSwitch
 import com.aether.core.designsystem.placeholder.ChatListItemSkeleton
 import com.aether.core.designsystem.scaffold.AetherScaffold
+import com.aether.core.designsystem.tactile.aetherTactilePress
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.sync.groups.AdminAction
 import com.aether.core.sync.groups.GroupAction
@@ -145,14 +148,11 @@ private fun LazyListScope.adminLog(state: GroupPermissionsUiState) {
         }
     }
     items(state.log, key = { it.id }) { row ->
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 8.dp)
-                .testTag(PermissionsTags.LOG_ROW),
-        ) {
-            Text(row.sentence(), style = AetherTheme.typography.body, color = AetherTheme.colors.ink)
-            Text(row.time, style = AetherTheme.typography.caption, color = AetherTheme.colors.inkTertiary)
+        GroupsCard(Modifier.padding(vertical = 3.dp).testTag(PermissionsTags.LOG_ROW), elevated = false) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+                Text(row.sentence(), style = AetherTheme.typography.body, color = AetherTheme.colors.ink)
+                Text(row.time, style = AetherTheme.typography.caption, color = AetherTheme.colors.inkTertiary)
+            }
         }
     }
 }
@@ -169,6 +169,7 @@ private fun SwitchRow(
     Row(
         Modifier
             .fillMaxWidth()
+            .aetherTactilePress(enabled = enabled, causticColor = AetherTheme.colors.specularHighlight)
             .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)
             .testTag(tag)
             .heightIn(min = 56.dp)
@@ -179,25 +180,37 @@ private fun SwitchRow(
             Text(title, style = AetherTheme.typography.bodyEmphasis, color = AetherTheme.colors.ink)
             if (subtitle != null) Text(subtitle, style = AetherTheme.typography.bodySmall, color = AetherTheme.colors.inkSecondary)
         }
-        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+        AetherCrystalSwitch(
+            checked = checked,
+            onCheckedChange = onChange,
+            enabled = enabled,
+            modifier = Modifier.clearAndSetSemantics {},
+        )
     }
 }
 
 @Composable
 private fun SlowModePicker(selected: SlowMode, enabled: Boolean, onSelect: (SlowMode) -> Unit) {
     val colors = AetherTheme.colors
+    val shape = RoundedCornerShape(14.dp)
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         SlowMode.entries.forEach { mode ->
             val isSelected = mode == selected
+            val borderColor = if (isSelected) colors.specularHighlight.copy(alpha = 0.55f) else colors.hairline
             Box(
                 Modifier
                     .weight(1f)
                     .heightIn(min = 44.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(if (isSelected) colors.accent else colors.hairline)
+                    .aetherTactilePress(
+                        enabled = enabled,
+                        causticColor = if (isSelected) colors.causticGlow else colors.specularHighlight,
+                    )
+                    .clip(shape)
+                    .background(if (isSelected) colors.outgoingBubbleEnd else colors.surface)
+                    .border(0.75.dp, borderColor, shape)
                     .selectable(selected = isSelected, enabled = enabled, role = Role.RadioButton, onClick = { onSelect(mode) })
                     .testTag(PermissionsTags.slowMode(mode)),
                 contentAlignment = Alignment.Center,
@@ -205,7 +218,7 @@ private fun SlowModePicker(selected: SlowMode, enabled: Boolean, onSelect: (Slow
                 Text(
                     stringResource(mode.label()),
                     style = AetherTheme.typography.label,
-                    color = if (isSelected) colors.onAccent else colors.ink,
+                    color = if (isSelected) colors.onOutgoingBubble else colors.ink,
                 )
             }
         }

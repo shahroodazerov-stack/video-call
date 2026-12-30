@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- معرفی نخستین برنامه -->
+    <string name="onboarding_brand_name">پیام‌رسان</string>
     <string name="onboarding_skip">رد شدن</string>
     <string name="onboarding_next">بعدی</string>
     <string name="onboarding_get_started">آغاز به کار</string>
@@ -54,6 +55,8 @@
     <string name="auth_passcode_title">ورود با گذرواژه</string>
     <string name="auth_passcode_body">گذرواژه دعوت را برای پیوستن به پیام‌رسان وارد کنید.</string>
     <string name="auth_passcode_label">گذرواژه</string>
+    <string name="auth_passcode_show">نمایش گذرواژه</string>
+    <string name="auth_passcode_hide">پنهان‌کردن گذرواژه</string>
     <string name="auth_passcode_name_title">نام نمایشی شما</string>
     <string name="auth_passcode_name_body">نامی را وارد کنید که دیگران در گفتگوها خواهند دید.</string>
     <string name="auth_passcode_name_label">نام نمایشی</string>

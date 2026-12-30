@@ -22,28 +22,32 @@ object EcoModePolicy {
         mode: EcoMode,
         isLowRamDevice: Boolean,
         isPowerSaveMode: Boolean,
-        stealthOrBlackout: Boolean,
+        @Suppress("UNUSED_PARAMETER") stealthOrBlackout: Boolean = false,
     ): Boolean = when (mode) {
         EcoMode.ON -> true
         EcoMode.OFF -> false
-        EcoMode.AUTO -> isLowRamDevice || isPowerSaveMode || stealthOrBlackout
+        EcoMode.AUTO -> isLowRamDevice || isPowerSaveMode
     }
 }
 
 /**
  * Persisted censorship-resistance, ultra-low calling, and Eco mode preferences.
  *
+ * All technical stealth, ultra-low-bandwidth (`320 b/s` texting & `<= 4 kbps` calling),
+ * sealed-sender encryption, and traffic-cadence protections are enabled by default so
+ * everyday users never have to configure complex networking flags.
+ *
  * Stored via DataStore in `:core:database` so `:app` hydrates `BridgePool` and Eco rendering at startup
  * and `:feature:settings` (and onboarding) can configure bridges before registration.
  */
 @Serializable
 data class StealthPreferences(
-    val stealthEnabled: Boolean = false,
-    val iranBlackoutMode: Boolean = false,
-    val foregroundKeepalive: Boolean = false,
+    val stealthEnabled: Boolean = true,
+    val iranBlackoutMode: Boolean = true,
+    val foregroundKeepalive: Boolean = true,
     val unauthenticatedSealedSender: Boolean = true,
     val bridgeUris: List<String> = emptyList(),
-    val constantCadenceCover: Boolean = false,
+    val constantCadenceCover: Boolean = true,
     val autoPlaySemanticTts: Boolean = false,
     val preferTalkingHeadVideo: Boolean = true,
     val ecoMode: EcoMode = EcoMode.AUTO,

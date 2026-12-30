@@ -56,9 +56,15 @@ object MeshRendering {
     /** Snapshots are rendered at reduced resolution; the gradient is smooth so upscaling is lossless to the eye. */
     const val SNAPSHOT_DOWNSCALE = 4
 
-    fun mode(sdkInt: Int, animate: Boolean, lowPower: Boolean, reducedMotion: Boolean): MeshRenderMode = when {
+    fun mode(
+        sdkInt: Int,
+        animate: Boolean,
+        lowPower: Boolean,
+        reducedMotion: Boolean,
+        softwareEmulatedGpu: Boolean = com.aether.core.designsystem.spatial.SpatialLightMath.isSoftwareEmulatedGpu(),
+    ): MeshRenderMode = when {
         !animate || lowPower || reducedMotion -> MeshRenderMode.StaticSnapshot
-        sdkInt >= Build.VERSION_CODES.TIRAMISU -> MeshRenderMode.Shader
+        sdkInt >= Build.VERSION_CODES.TIRAMISU && !softwareEmulatedGpu -> MeshRenderMode.Shader
         else -> MeshRenderMode.Canvas
     }
 }
@@ -103,18 +109,26 @@ object MeshSnapshotCache : com.aether.core.common.memory.MemoryTrimmable {
         }.also { put(key, it) }
 }
 
-/** Canvas approximation: base fill plus one soft radial bloom per control point. */
+/** Canvas approximation: smooth atmospheric base plus silky 4-stop radial blooms per control point. */
 fun DrawScope.drawMeshFallback(colors: List<Color>, timeSeconds: Float) {
     require(colors.size == MeshGradientMath.CONTROL_POINTS) { "Mesh needs ${MeshGradientMath.CONTROL_POINTS} colors" }
-    drawRect(colors[0])
-    val radius = max(size.width, size.height) * 0.72f
+    drawRect(
+        brush = Brush.verticalGradient(
+            0.0f to colors[0],
+            0.65f to colors[0],
+            1.0f to colors[2],
+        ),
+    )
+    val radius = (max(size.width, size.height) * 0.80f).coerceAtLeast(1f)
     MeshGradientMath.controlPoints(timeSeconds).forEachIndexed { index, point ->
         val center = Offset(point.x * size.width, point.y * size.height)
+        val tint = colors[index]
         drawCircle(
             brush = Brush.radialGradient(
-                0f to colors[index],
-                0.55f to colors[index].copy(alpha = colors[index].alpha * 0.55f),
-                1f to colors[index].copy(alpha = 0f),
+                0.00f to tint.copy(alpha = tint.alpha * 0.90f),
+                0.38f to tint.copy(alpha = tint.alpha * 0.58f),
+                0.72f to tint.copy(alpha = tint.alpha * 0.18f),
+                1.00f to tint.copy(alpha = 0f),
                 center = center,
                 radius = radius,
             ),
@@ -151,7 +165,12 @@ fun AetherMeshGradient(
 ) {
     if (AetherTheme.ecoMode) {
         val brush = remember(colors) {
-            Brush.verticalGradient(listOf(colors.first(), colors.last()))
+            val stops = if (colors.size >= 3) {
+                listOf(colors.first(), colors[1], colors.last())
+            } else {
+                listOf(colors.first(), colors.last())
+            }
+            Brush.linearGradient(stops)
         }
         Canvas(modifier) { drawRect(brush) }
         return

@@ -1,19 +1,19 @@
 package com.aether.core.designsystem.theme
 
-/** The five first-class handcrafted Aether palettes (master prompt §3). */
+/** The five first-class handcrafted Aether ceramic and gemstone palettes. */
 enum class AetherPalette(val isDark: Boolean) {
-    /** Default dark: deep charcoal-indigo canvas with indigo outgoing gradient and emerald accent. */
+    /** Default dark: smoked volcanic basalt ceramic with Nishapur turquoise crystal and brushed champagne gold. */
     ObsidianVelvet(isDark = true),
 
-    /** Battery-saver dark: true-black canvas with hairline-bordered cards. */
+    /** Battery-saver dark: true-black OLED canvas with obsidian ceramic slabs and platinum-gold specular rims. */
     AmoledPitch(isDark = true),
 
-    /** Default light: warm alabaster canvas, white cards, soft indigo outgoing bubbles. */
+    /** Default light: warm alabaster canvas, sculpted white porcelain slabs, and soft frosted turquoise crystal. */
     PorcelainStudio(isDark = false),
 
-    /** Deep pine canvas with sage glass and jade outgoing accent. */
+    /** Deep Persian pine canvas with carved jade ceramic, antique brass highlights, and emerald-turquoise crystal. */
     BotanicalDusk(isDark = true),
 
-    /** Sandstone light canvas with terracotta outgoing accent. */
+    /** Warm limestone canvas with carved sandstone slabs, burnished copper-gold rims, and terracotta crystal. */
     SolarWarmth(isDark = false),
 }

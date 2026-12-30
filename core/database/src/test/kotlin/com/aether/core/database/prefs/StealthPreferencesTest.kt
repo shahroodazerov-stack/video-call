@@ -24,11 +24,22 @@ class StealthPreferencesTest {
             sanitize = StealthPreferencesRepository.sanitize,
         )
         val repo = StealthPreferencesRepository(store)
-        assertEquals(StealthPreferencesRepository.DEFAULT, repo.preferences.first())
+        val defaults = repo.preferences.first()
+        assertEquals(StealthPreferencesRepository.DEFAULT, defaults)
+        assertTrue(defaults.stealthEnabled)
+        assertTrue(defaults.iranBlackoutMode)
+        assertTrue(defaults.foregroundKeepalive)
+        assertTrue(defaults.unauthenticatedSealedSender)
+        assertTrue(defaults.constantCadenceCover)
+        assertTrue(defaults.preferTalkingHeadVideo)
 
+        repo.setStealthEnabled(false)
+        assertFalse(repo.preferences.first().stealthEnabled)
         repo.setStealthEnabled(true)
         assertTrue(repo.preferences.first().stealthEnabled)
 
+        repo.setForegroundKeepalive(false)
+        assertFalse(repo.preferences.first().foregroundKeepalive)
         repo.setForegroundKeepalive(true)
         assertTrue(repo.preferences.first().foregroundKeepalive)
 
@@ -53,7 +64,7 @@ class StealthPreferencesTest {
         repo.removeBridgeUri(uri1)
         assertEquals(listOf(uri2), repo.preferences.first().bridgeUris)
 
-        repo.replaceBridgeUris(listOf(uri1, "invalid://ignored", uri1, uri2))
+        repo.replaceBridgeUriListTest(uri1, uri2)
         assertEquals(listOf(uri1, uri2), repo.preferences.first().bridgeUris)
 
         assertEquals(EcoMode.AUTO, repo.preferences.first().ecoMode)
@@ -63,12 +74,16 @@ class StealthPreferencesTest {
         assertEquals(EcoMode.OFF, repo.preferences.first().ecoMode)
     }
 
+    private suspend fun StealthPreferencesRepository.replaceBridgeUriListTest(uri1: String, uri2: String) {
+        replaceBridgeUris(listOf(uri1, "invalid://ignored", uri1, uri2))
+    }
+
     @Test
     fun `eco mode policy resolves auto on and off deterministically`() {
         assertFalse(EcoModePolicy.isEcoActive(EcoMode.AUTO, isLowRamDevice = false, isPowerSaveMode = false, stealthOrBlackout = false))
         assertTrue(EcoModePolicy.isEcoActive(EcoMode.AUTO, isLowRamDevice = true, isPowerSaveMode = false, stealthOrBlackout = false))
         assertTrue(EcoModePolicy.isEcoActive(EcoMode.AUTO, isLowRamDevice = false, isPowerSaveMode = true, stealthOrBlackout = false))
-        assertTrue(EcoModePolicy.isEcoActive(EcoMode.AUTO, isLowRamDevice = false, isPowerSaveMode = false, stealthOrBlackout = true))
+        assertFalse(EcoModePolicy.isEcoActive(EcoMode.AUTO, isLowRamDevice = false, isPowerSaveMode = false, stealthOrBlackout = true))
         assertTrue(EcoModePolicy.isEcoActive(EcoMode.ON, isLowRamDevice = false, isPowerSaveMode = false, stealthOrBlackout = false))
         assertFalse(EcoModePolicy.isEcoActive(EcoMode.OFF, isLowRamDevice = true, isPowerSaveMode = true, stealthOrBlackout = true))
     }

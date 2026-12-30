@@ -5,7 +5,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -24,8 +23,6 @@ import androidx.compose.material.icons.rounded.ShareLocation
 import androidx.compose.material.icons.rounded.StopCircle
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -34,7 +31,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -47,6 +43,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.aether.core.designsystem.controls.AetherCeramicCard
 import com.aether.core.designsystem.scaffold.AetherScaffold
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.sync.location.AndroidLocationSource
@@ -54,6 +51,7 @@ import com.aether.core.sync.location.LiveDuration
 import com.aether.core.sync.location.MapProjection
 import com.aether.feature.groups.R
 import com.aether.feature.groups.common.GroupsCard
+import com.aether.feature.groups.common.GroupsHeaderOrbAction
 import com.aether.feature.groups.common.GroupsRow
 import com.aether.feature.groups.common.GroupsTextField
 import com.aether.feature.groups.common.GroupsTopBar
@@ -98,13 +96,12 @@ fun ShareLocationScreen(
         topBar = {
             GroupsTopBar(title = stringResource(R.string.groups_location_title), subtitle = null, onBack = onBack) {
                 if (state.permissionGranted) {
-                    IconButton(onClick = actions::onRefresh, modifier = Modifier.testTag(LocationTags.REFRESH)) {
-                        Icon(
-                            Icons.Rounded.MyLocation,
-                            contentDescription = stringResource(R.string.groups_location_refresh),
-                            tint = AetherTheme.colors.ink,
-                        )
-                    }
+                    GroupsHeaderOrbAction(
+                        icon = Icons.Rounded.MyLocation,
+                        contentDescription = stringResource(R.string.groups_location_refresh),
+                        onClick = actions::onRefresh,
+                        modifier = Modifier.testTag(LocationTags.REFRESH),
+                    )
                 }
             }
         },
@@ -118,7 +115,7 @@ fun ShareLocationScreen(
                 PermissionCard(onRequestPermission)
                 return@Column
             }
-            MapPreview(state.position, Modifier.fillMaxWidth().aspectRatio(MAP_ASPECT).clip(RoundedCornerShape(24.dp)))
+            MapPreview(state.position, Modifier.fillMaxWidth().aspectRatio(MAP_ASPECT))
             Text(
                 state.position?.let { coordinates(it) } ?: stringResource(R.string.groups_location_locating),
                 style = AetherTheme.typography.caption,
@@ -147,7 +144,7 @@ fun ShareLocationScreen(
 
 @Composable
 private fun PermissionCard(onRequestPermission: () -> Unit) {
-    GroupsCard {
+    GroupsCard(horizontalMargin = 0.dp) {
         GroupsRow(
             title = stringResource(R.string.groups_location_allow),
             subtitle = stringResource(R.string.groups_location_allow_hint),
@@ -160,7 +157,7 @@ private fun PermissionCard(onRequestPermission: () -> Unit) {
 
 @Composable
 private fun LiveCard(state: ShareLocationUiState, actions: ShareLocationActions) {
-    GroupsCard {
+    GroupsCard(horizontalMargin = 0.dp) {
         if (state.liveUntil != null) {
             GroupsRow(
                 title = stringResource(R.string.groups_location_live_until, state.liveUntil),
@@ -211,8 +208,12 @@ private fun MapPreview(position: PositionUi?, modifier: Modifier = Modifier) {
     val grid = colors.hairline
     val accent = colors.accent
     val description = stringResource(R.string.groups_location_map)
-    Box(modifier.background(land).semantics { contentDescription = description }.testTag(LocationTags.MAP)) {
-        Canvas(Modifier.fillMaxSize()) {
+    AetherCeramicCard(
+        modifier = modifier.semantics { contentDescription = description }.testTag(LocationTags.MAP),
+        shape = RoundedCornerShape(24.dp),
+        elevated = false,
+    ) {
+        Canvas(Modifier.fillMaxSize().background(land)) {
             val pos = position ?: return@Canvas
             val zoom = ZOOM
             val step = MapProjection.gridStepDegrees(zoom, size.width.toInt())

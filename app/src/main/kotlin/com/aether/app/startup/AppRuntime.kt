@@ -13,6 +13,7 @@ import com.aether.core.crypto.prekey.PreKeyReplenishWorker
 import com.aether.core.database.AetherDatabaseMemory
 import com.aether.core.database.dao.ChatDao
 import com.aether.core.database.prefs.NotificationPreferencesRepository
+import com.aether.core.database.prefs.StealthPreferences
 import com.aether.core.database.prefs.StealthPreferencesRepository
 import com.aether.core.media.autodownload.IncomingMediaWatcher
 import com.aether.core.media.cache.MediaCacheManager
@@ -135,20 +136,14 @@ class AppRuntime @Inject constructor(
             val eco = MemoryTrimCoordinator.resolveEcoActive(context, prefs)
             AetherDatabaseMemory.ecoBudgetEnabled = eco
             MemoryTrimRegistry.setEcoMode(eco)
-            bridgePool.setIranBlackoutMode(prefs.iranBlackoutMode)
-            bridgePool.setStealthEnabled(prefs.stealthEnabled || prefs.iranBlackoutMode)
-            bridgePool.setForegroundKeepalive(prefs.foregroundKeepalive || prefs.iranBlackoutMode)
-            bridgePool.setUnauthenticatedSealedSender(prefs.unauthenticatedSealedSender)
-            prefs.bridgeUris.forEach { uri ->
-                runCatching { bridgePool.importBridgeUri(uri) }
-            }
+            applyStealthPreferences(bridgePool, prefs)
         }
     }
 
     private suspend fun keepStealthKeepaliveInSync() {
         val registeredFlow = accounts.state.map { it is AccountState.Registered }.distinctUntilChanged()
         combine(stealthPreferences.preferences, registeredFlow) { prefs, registered ->
-            registered && (prefs.foregroundKeepalive || prefs.iranBlackoutMode)
+            registered && prefs.foregroundKeepalive
         }.distinctUntilChanged().collect { shouldKeepAlive ->
             if (shouldKeepAlive) {
                 StealthKeepaliveService.start(context)
@@ -276,7 +271,32 @@ class AppRuntime @Inject constructor(
             }
     }
 
-    private companion object {
-        const val TAG = "AppRuntime"
+    companion object {
+        private const val TAG = "AppRuntime"
+
+        /**
+         * Synchronizes persisted [StealthPreferences] into [BridgePool]:
+         * - Imports configured bridge URIs first so availability is known immediately.
+         * - Always enables 320 b/s compact low-bandwidth framing and sealed sender when requested,
+         *   even when no edge bridges are configured (allowing direct local/LAN servers and E2E tests).
+         * - Engages fail-closed stealth bridge tunneling and Iran blackout mode only when at least one
+         *   bridge is present in the pool.
+         */
+        internal fun applyStealthPreferences(bridgePool: BridgePool, prefs: StealthPreferences) {
+            prefs.bridgeUris.forEach { uri ->
+                runCatching { bridgePool.importBridgeUri(uri) }
+            }
+            bridgePool.setCompactLowBandwidthEnabled(prefs.iranBlackoutMode || prefs.stealthEnabled)
+            bridgePool.setUnauthenticatedSealedSender(prefs.unauthenticatedSealedSender)
+            val hasBridges = bridgePool.state.value.bridges.isNotEmpty()
+            if (hasBridges) {
+                bridgePool.setIranBlackoutMode(prefs.iranBlackoutMode)
+                bridgePool.setStealthEnabled(prefs.stealthEnabled || prefs.iranBlackoutMode)
+            } else {
+                bridgePool.setIranBlackoutMode(false)
+                bridgePool.setStealthEnabled(false)
+            }
+            bridgePool.setForegroundKeepalive(prefs.foregroundKeepalive)
+        }
     }
 }

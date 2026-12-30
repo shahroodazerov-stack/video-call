@@ -37,10 +37,29 @@ class MeshGradientMathTest {
 
     @Test
     fun `render mode honours api level low power and reduced motion`() {
-        assertEquals(MeshRenderMode.Shader, MeshRendering.mode(33, animate = true, lowPower = false, reducedMotion = false))
-        assertEquals(MeshRenderMode.Canvas, MeshRendering.mode(32, animate = true, lowPower = false, reducedMotion = false))
-        assertEquals(MeshRenderMode.StaticSnapshot, MeshRendering.mode(34, animate = true, lowPower = true, reducedMotion = false))
-        assertEquals(MeshRenderMode.StaticSnapshot, MeshRendering.mode(34, animate = true, lowPower = false, reducedMotion = true))
-        assertEquals(MeshRenderMode.StaticSnapshot, MeshRendering.mode(26, animate = false, lowPower = false, reducedMotion = false))
+        assertEquals(
+            MeshRenderMode.Shader,
+            MeshRendering.mode(33, animate = true, lowPower = false, reducedMotion = false, softwareEmulatedGpu = false),
+        )
+        assertEquals(
+            MeshRenderMode.Canvas,
+            MeshRendering.mode(34, animate = true, lowPower = false, reducedMotion = false, softwareEmulatedGpu = true),
+        )
+        assertEquals(
+            MeshRenderMode.Canvas,
+            MeshRendering.mode(32, animate = true, lowPower = false, reducedMotion = false, softwareEmulatedGpu = false),
+        )
+        assertEquals(
+            MeshRenderMode.StaticSnapshot,
+            MeshRendering.mode(34, animate = true, lowPower = true, reducedMotion = false, softwareEmulatedGpu = false),
+        )
+        assertEquals(
+            MeshRenderMode.StaticSnapshot,
+            MeshRendering.mode(34, animate = true, lowPower = false, reducedMotion = true, softwareEmulatedGpu = false),
+        )
+        assertEquals(
+            MeshRenderMode.StaticSnapshot,
+            MeshRendering.mode(26, animate = false, lowPower = false, reducedMotion = false, softwareEmulatedGpu = false),
+        )
     }
 }

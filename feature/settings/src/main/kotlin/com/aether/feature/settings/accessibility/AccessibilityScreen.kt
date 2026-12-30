@@ -20,12 +20,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.aether.core.database.prefs.AccessibilityPreferences
 import com.aether.core.database.prefs.AccessibilityPreferencesRepository
+import com.aether.core.designsystem.glass.LocalAetherHighContrast
 import com.aether.core.designsystem.motion.LocalAetherMotion
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.settings.R
 import com.aether.feature.settings.ui.LocalSettingsVisuals
 import com.aether.feature.settings.ui.SettingsInfoRow
 import com.aether.feature.settings.ui.SettingsNavigationRow
+import com.aether.feature.settings.ui.SettingsRowDivider
 import com.aether.feature.settings.ui.SettingsScreenScaffold
 import com.aether.feature.settings.ui.SettingsSection
 import com.aether.feature.settings.ui.SettingsSwitchRow
@@ -58,8 +60,9 @@ class AccessibilityViewModel @Inject constructor(private val repository: Accessi
 }
 
 /**
- * Applies the app accessibility preferences to everything below: [LocalSettingsVisuals] (outlines, touch target) and
- * [LocalAetherMotion] (reduce motion adds to, never overrides, the system animator-duration scale).
+ * Applies the app accessibility preferences to everything below: [LocalSettingsVisuals] (outlines, touch target),
+ * [LocalAetherHighContrast], and [LocalAetherMotion] (reduce motion adds to, never overrides, the system
+ * animator-duration scale).
  */
 @Composable
 fun SettingsEnvironment(viewModel: AccessibilityViewModel = hiltViewModel(), content: @Composable () -> Unit) {
@@ -75,6 +78,7 @@ fun ProvideSettingsAccessibility(preferences: AccessibilityPreferences, content:
             highContrastOutlines = preferences.highContrastOutlines,
             minTouchTarget = preferences.minTouchTargetDp.dp,
         ),
+        LocalAetherHighContrast provides preferences.highContrastOutlines,
         LocalAetherMotion provides if (preferences.reduceMotion) motion.copy(animatorDurationScale = 0f) else motion,
         content = content,
     )
@@ -139,6 +143,7 @@ fun AccessibilityScreen(state: AccessibilityUiState, onBack: () -> Unit, actions
                         modifier = Modifier.testTag(AccessibilityTestTags.REDUCE_MOTION),
                     )
                     if (state.systemReducedMotion) {
+                        SettingsRowDivider()
                         SettingsInfoRow(
                             title = stringResource(R.string.settings_a11y_system_motion),
                             value = stringResource(R.string.settings_a11y_system_motion_off),
@@ -158,6 +163,7 @@ fun AccessibilityScreen(state: AccessibilityUiState, onBack: () -> Unit, actions
                         onCheckedChange = actions.onLargeTouchTargets,
                         modifier = Modifier.testTag(AccessibilityTestTags.LARGE_TARGETS),
                     )
+                    SettingsRowDivider()
                     SettingsNavigationRow(
                         title = stringResource(R.string.settings_a11y_system),
                         summary = stringResource(R.string.settings_a11y_system_summary),

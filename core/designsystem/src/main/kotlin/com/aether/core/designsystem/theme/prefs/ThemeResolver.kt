@@ -33,6 +33,7 @@ data class ResolvedTheme(
     val wallpaper: WallpaperSettings,
     val hapticsEnabled: Boolean,
     val chatTextScale: Float = ThemePreferences.DEFAULT_CHAT_TEXT_SCALE,
+    val tactileSoundsEnabled: Boolean = false,
 )
 
 object ThemeResolver {
@@ -64,6 +65,7 @@ object ThemeResolver {
             ),
             hapticsEnabled = prefs.hapticsEnabled,
             chatTextScale = prefs.chatTextScale,
+            tactileSoundsEnabled = prefs.tactileSoundsEnabled,
         )
     }
 }
@@ -96,8 +98,9 @@ object AccentHue {
     fun withHue(color: Color, hue: Float): Color = toHsl(color).let { fromHsl(it.copy(hue = hue)) }
 
     /**
-     * Re-hues the expressive roles (accent, outgoing gradient, story halo, presence) to [hue] while preserving each
-     * role's saturation/lightness and the gradient's internal hue offset, then re-verifies WCAG contrast.
+     * Re-hues the expressive roles (accent, caustic glow, outgoing gradient, story halo, presence) to [hue] while
+     * preserving each role's saturation/lightness and the gradient's internal hue offset, then re-verifies WCAG
+     * contrast.
      */
     fun apply(scheme: AetherColorScheme, hue: Float): AetherColorScheme {
         val startHsl = toHsl(scheme.outgoingBubbleStart)
@@ -105,6 +108,7 @@ object AccentHue {
         val gradientOffset = endHsl.hue - startHsl.hue
         val recoloured = scheme.copy(
             accent = legible(withHue(scheme.accent, hue), scheme.onAccent),
+            causticGlow = withHue(scheme.causticGlow, hue),
             online = withHue(scheme.online, hue),
             closeFriends = withHue(scheme.closeFriends, hue),
             outgoingBubbleStart = legible(fromHsl(startHsl.copy(hue = hue)), scheme.onOutgoingBubble),

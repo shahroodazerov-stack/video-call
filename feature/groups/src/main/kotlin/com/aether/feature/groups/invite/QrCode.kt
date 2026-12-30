@@ -2,6 +2,7 @@ package com.aether.feature.groups.invite
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -19,6 +20,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.aether.core.designsystem.theme.AetherTheme
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
@@ -42,8 +44,8 @@ class QrMatrix(val size: Int, private val bits: BooleanArray) {
 }
 
 /**
- * Branded QR: rounded accent modules on a light tile (always light so every scanner can read it) with the group's
- * badge in the centre.
+ * Branded QR: rounded accent modules on a light tile (always light so every scanner can read it) with a brushed
+ * champagne-gold hairline rim and the group's badge in the centre.
  */
 @Composable
 fun BrandedQrCode(
@@ -54,10 +56,12 @@ fun BrandedQrCode(
     size: Dp = 240.dp,
     badge: @Composable () -> Unit = {},
 ) {
+    val shape = RoundedCornerShape(28.dp)
     Box(
         modifier
-            .clip(RoundedCornerShape(28.dp))
+            .clip(shape)
             .background(Color.White)
+            .border(1.25.dp, AetherTheme.colors.specularHighlight.copy(alpha = 0.55f), shape)
             .padding(18.dp)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,

@@ -65,40 +65,44 @@ Aether (**«پیام‌رسان»** in the shipped 100% Pure Persian Android app
 
 | Pillar | What it means in code |
 |---|---|
-| **Luxury Pure-Persian RTL UI/UX at 120 Hz** | Jetpack Compose and Material 3 rendered 100% in Pure Persian (`fa`, zero English/Latin words, enforced in CI) with bundled Vazirmatn-UI-FD typography, five custom palettes (Obsidian Velvet, AMOLED Pitch, Porcelain Studio, Botanical Dusk, Solar Warmth), frosted glass surfaces, spring physics, choreographed haptics, clustered bubbles and procedural mesh wallpapers. |
-| **Signal-grade end-to-end encryption, post-quantum ready** | PQXDH (X25519 plus ML-KEM-768), Double Ratchet with header encryption, Sender Keys for groups of up to 1,024, unauthenticated sealed sender (`POST /v1/messages/sealed`), directional-key RFC 9605 SFrame stealth calling, Argon2id passcode or phone-less anonymous PoW registration, safety numbers, SQLCipher storage keyed from the hardware Keystore, and zero-knowledge backups. |
-| **Works on 2G & 320 bit/s links** | A network quality estimator with five profiles, Protobuf with a trained Zstd dictionary plus compact `0x20` session framing (127 bytes for an isolated 100-char text frame), pure-Rust GF(256) Reed-Solomon ordered records, an offline-first ULID outbox, 25-byte ThumbHash previews, sub-2 KB progressive photos & `< 1.2 KB` 1-bit document scans, immediate-playback streaming walkie notes, and a seamless 5-gear calling ladder (`1 Mbps → 320 bit/s`) from Opus/HD video down to Codec2/LPC-10 voice, `1.2–4 kbps` Face-Mesh Talking Head / Surroundings ROI video, and `320 bit/s` Persian/English Semantic Speech. |
-| **Censorship-resistant & blackout-ready** | Dual-mode stealth transport (`aether-stealth`: REALITY-style TLS 1.3 camouflage with active-probe TCP splicing + CDN WebSocket fronting), origin-hiding 2-hop edge bridge chaining (`AETHER_ROLE=bridge`), ephemeral drop-stale `MuxKind::CallMedia` (`0x0e`) real-time call tunneling, push-free `StealthKeepaliveService`, relay-only stealth calls, and Play-Services-free Bluetooth RFCOMM / Wi-Fi Direct DTN messaging & SHA-256 verified offline AI pack sharing. |
+| **3D «آتلیه فیروزه و بلور» Pure-Persian RTL UI/UX at 120 Hz** | Sculpted 3D Jetpack Compose & Material 3 interface rendered 100% in Pure Persian (`fa`, zero English/Latin words, enforced in CI) with bundled Vazirmatn-UI-FD typography, five custom palettes anchored in Carved Volcanic Basalt, Nishapur Turquoise Crystal & Brushed Champagne Gold (Obsidian Velvet, AMOLED Pitch, Porcelain Studio, Botanical Dusk, Solar Warmth), gyroscope-reactive `SpatialLight` & AGSL optical-crystal/ceramic shaders, `KintsugiOrb` & `AcousticSculptureOrb` hero centerpieces, tactile 3D press physics, choreographed haptics, opt-in crystalline touch audio, 100% edge-to-edge full-screen auto-hiding video calls, and zero technical clutter on everyday screens. |
+| **Signal-grade end-to-end encryption, post-quantum ready** | PQXDH (X25519 plus ML-KEM-768), Double Ratchet with header encryption, Sender Keys for groups of up to 1,024, unauthenticated sealed sender (`POST /v1/messages/sealed`, ON by default), directional-key RFC 9605 SFrame stealth calling, Argon2id passcode or phone-less anonymous PoW registration, safety numbers, SQLCipher storage keyed from the hardware Keystore, and zero-knowledge backups. |
+| **Works on 2G & 320 bit/s links (ON by default)** | Compact `0x20` session framing (127 bytes for an isolated 100-char text frame), Protobuf with a trained Zstd dictionary, constant-cadence cover traffic, and ultra-low-bandwidth voice/talking-head calling enabled automatically out of the box alongside a 5-profile network quality estimator, pure-Rust GF(256) Reed-Solomon ordered records, an offline-first ULID outbox, 25-byte ThumbHash previews, sub-2 KB progressive photos & `< 1.2 KB` 1-bit document scans, immediate-playback streaming walkie notes, and a seamless 5-gear calling ladder (`1 Mbps → 320 bit/s`). |
+| **Censorship-resistant & blackout-ready (ON by default)** | Stealth mode, Iran blackout profile, unauthenticated sealed sender, constant-cadence cover traffic, and push-free `StealthKeepaliveService` are enabled by default (automatically routing fail-closed over REALITY TLS 1.3 / CDN WebSocket edge bridges whenever configured while staying seamlessly compatible with direct self-hosted laptop servers), plus origin-hiding 2-hop edge bridge chaining (`AETHER_ROLE=bridge`), ephemeral drop-stale `MuxKind::CallMedia` (`0x0e`) real-time call tunneling, relay-only stealth calls, and Play-Services-free Bluetooth RFCOMM / Wi-Fi Direct DTN messaging & SHA-256 verified offline AI pack sharing. |
 
 ## Screenshots
 
-> These images come from the automated screenshot tests (Roborazzi with Robolectric, native graphics) rendered in the shipped **100% Pure Persian RTL («پیام‌رسان»)** interface with bundled **Vazirmatn-UI-FD** typography, so they show the exact shipped composables.
+> These images come from the automated screenshot tests (Roborazzi with Robolectric, native graphics) rendered in the shipped **3D «آتلیه فیروزه و بلور» 100% Pure Persian RTL («پیام‌رسان»)** interface with bundled **Vazirmatn-UI-FD** typography, so they show the exact shipped composables.
 
-**Product screens (100% Pure Persian RTL): home, conversation, group call, story viewer**
+**Product screens (3D Pure Persian RTL): onboarding orb, home hub, conversation, spatial voice call, group spotlight, story viewer**
 <p>
-<img src="feature/home/src/test/snapshots/Dark/Home_Populated.png" alt="صفحه اصلی پیام‌رسان با حلقه‌های داستان، پوشه‌های هوشمند، گفتگوهای سنجاق‌شده و نشانگر نوشتن" width="24%"/>
-<img src="feature/chat/src/test/snapshots/conversation/Dark/Timeline.png" alt="صفحه گفتگو با حباب‌های خوشه‌ای، واکنش‌ها، خط پیام‌های خوانده‌نشده، نظرسنجی و نوار نوشتن" width="24%"/>
-<img src="feature/calls/src/test/snapshots/Rtl/GroupGrid.png" alt="شبکه تماس گروهی در چیدمان راست‌به‌چپ فارسی" width="24%"/>
-<img src="feature/stories/src/test/snapshots/stories/Dark/ViewerText.png" alt="نمایشگر داستان متنی تمام‌فارسی" width="24%"/>
+<img src="feature/auth/src/test/snapshots/Dark/Onboarding.png" alt="صفحه خوشامدگویی سه‌بعدی پیام‌رسان با گوی فیروزه کینتسوگی و حلقه طلایی چرخان" width="32%"/>
+<img src="feature/home/src/test/snapshots/Dark/Home_Populated.png" alt="صفحه اصلی پیام‌رسان با حلقه‌های داستان، پوشه‌های هوشمند، گفتگوهای سنجاق‌شده و کارت‌های سرامیکی سه‌بعدی" width="32%"/>
+<img src="feature/chat/src/test/snapshots/conversation/Dark/Timeline.png" alt="صفحه گفتگو با حباب‌های بلورین فیروزه، واکنش‌ها، نظرسنجی سه‌بعدی و نوار نوشتن شیشه‌ای شناور" width="32%"/>
+</p>
+<p>
+<img src="feature/calls/src/test/snapshots/Rtl/VoiceLive.png" alt="تماس صوتی فضایی با تندیس آکوستیک فیروزه و طلای شامپاینی و نوار کنترل کروی شیشه‌ای" width="32%"/>
+<img src="feature/calls/src/test/snapshots/Rtl/GroupSpotlight.png" alt="تماس گروهی تمام‌صفحه با نمای ویژه و نوار ابزار بلورین در چیدمان راست‌به‌چپ فارسی" width="32%"/>
+<img src="feature/stories/src/test/snapshots/stories/Dark/ViewerReplying.png" alt="نمایشگر داستان تمام‌صفحه با نوار پاسخ شیشه‌ای تمام‌فارسی" width="32%"/>
 </p>
 
-**Conversation building blocks: Obsidian Velvet (default dark, Pure Persian RTL)**
-<img src="docs/screenshots/hero_obsidian_dark.png" alt="حباب‌های خوشه‌ای، واکنش‌های فوری، تیک‌های تحویل، ضبط صدا، نوار موج صوتی، نشانگر وضعیت شبکه و نوار ناوبری شناور" width="100%"/>
+**Conversation building blocks: Obsidian Velvet (default dark, 3D Pure Persian RTL)**
+<img src="docs/screenshots/hero_obsidian_dark.png" alt="حباب‌های بلورین خوشه‌ای، واکنش‌های فوری، تیک‌های تحویل، ضبط صدا، پخش‌کننده صوتی با دکمه طلایی، نشانگر وضعیت شبکه و نوار ناوبری شیشه‌ای شناور" width="100%"/>
 
-**Theme system: Porcelain Studio, Obsidian Velvet, AMOLED Pitch**
-<img src="docs/screenshots/themes_light_dark_amoled.png" alt="نمایش یکسان گفتگو در سه پوسته روشن، تیره و سیاه مطلق همراه با رنگ‌های سامانه طراحی" width="100%"/>
+**Theme system: AMOLED Pitch, Obsidian Velvet, Porcelain Studio**
+<img src="docs/screenshots/themes_light_dark_amoled.png" alt="نمایش یکسان گفتگو در سه پوسته سیاه مطلق، مخمل سنگ‌آتشفشانی و چینی روشن همراه با رنگ‌های سامانه طراحی" width="100%"/>
 
 **Surfaces & media placeholders**
-<img src="docs/screenshots/surfaces_and_media.png" alt="سطوح شیشه‌ای، گرادیان مش، نگاره‌های پروفایل با حلقه داستان، برگه پایینی، پیش‌نمایش‌های فشرده و اسکلت بارگذاری" width="100%"/>
+<img src="docs/screenshots/surfaces_and_media.png" alt="سطوح شیشه‌ای، گرادیان مش، نگاره‌های پروفایل گوهری با حلقه داستان، برگه پایینی، پیش‌نمایش‌های فشرده و اسکلت بارگذاری" width="100%"/>
 
 **Settings: Theme Studio, Privacy, Security Center, Storage (Pure Persian, right-to-left)**
-<img src="docs/screenshots/settings_rtl_persian.png" alt="صفحات تنظیمات در چیدمان راست‌به‌چپ تمام‌فارسی" width="100%"/>
+<img src="docs/screenshots/settings_rtl_persian.png" alt="صفحات تنظیمات سه‌بعدی در چیدمان راست‌به‌چپ تمام‌فارسی" width="100%"/>
 
 **Accessibility: 200% font scale (Pure Persian RTL)**
 <img src="docs/screenshots/settings_font_scale_200.png" alt="صفحات تنظیمات، پشتیبان‌گیری و دسترس‌پذیری با بزرگ‌نمایی ۲۰۰ درصدی قلم" width="80%"/>
-<img src="docs/screenshots/bubbles_rtl_and_200pct.png" alt="حباب‌های پیام در چیدمان راست‌به‌چپ فارسی و با بزرگ‌نمایی ۲۰۰ درصدی قلم" width="80%"/>
+<img src="docs/screenshots/bubbles_rtl_and_200pct.png" alt="حباب‌های پیام بلورین در چیدمان راست‌به‌چپ فارسی و با بزرگ‌نمایی ۲۰۰ درصدی قلم" width="80%"/>
 
-Every module with UI keeps its goldens in `src/test/snapshots/` (326 images across the design system and the seven features, in light, dark, right-to-left Pure Persian and 200 % font variants). `./gradlew verifyRoborazziDebug` fails on any pixel change.
+Every module with UI keeps its goldens in `src/test/snapshots/` (328 images across the design system and the seven features, in light, dark, right-to-left Pure Persian and 200 % font variants). `./gradlew verifyRoborazziDebug` fails on any pixel change.
 
 ## Implementation status
 
@@ -128,6 +132,7 @@ The authoritative build record for phases 001–200 is [`PHASE_LEDGER.md`](PHASE
 | **Ultra-lean RAM & CPU efficiency (`Android` + `backend-rs`)** | ✅ Shipped | Fixed ~128 KiB rotating-Bloom `ReplayCache`, two-tier hibernating `ResumableStore` with strict global replay byte cap (`16 MiB` standard / `256 KiB` micro), shrink-on-idle record/relay scratch buffers (`2 KiB`), zero-alloc mux/bridge framing, `AETHER_PROFILE=micro` single-thread `current_thread` preset with per-connection `rustls` buffer caps & activity-gated `malloc_trim`; on Android, 3-way `EcoMode` (`Auto / On / Off`) freezing live mesh loops and glass blur FBOs, weak-referenced `MemoryTrimRegistry` + `MemoryTrimCoordinator`, pooled native Zstd contexts, bounded SQLCipher page caches (`PRAGMA shrink_memory`), Eco-capped Coil/Thumbnail/Sticker/Mesh caches, gated Cronet install, and idle notification/engine deferral. |
 | **Native Windows & closed-lid laptop standby (`backend-rs/`)** | ✅ Shipped | Full native Windows build (`aether-server.exe`) verified on `windows-latest` CI; built-in zero-dependency laptop standby supervisor (`AETHER_LAPTOP_STANDBY=auto\|on\|off`, Win32 `PowerCreateRequest`/`PowerSetRequest` & `GetSystemPowerStatus` on Windows, `systemd-inhibit`/sysfs on Linux) with low-battery/thermal graceful `redb` flush (`AETHER_MIN_BATTERY_PCT`), forced-suspend wake-jump recovery, `aether_power_*` Prometheus metrics, and a reversible Windows 10/11 closed-lid host kit ([`backend-rs/deploy/windows/`](backend-rs/deploy/windows/README.md)). |
 | **Double-click Windows server, live Persian dashboard, passcode sign-up & 100% Pure Persian UI («پیام‌رسان»)** | ✅ Shipped | Zero-config double-click `aether-server.exe` launcher (auto-loads `aether.env`, elevates `setup-laptop-server.ps1` once via UAC for closed-lid Wi-Fi standby, auto-opens browser dashboard via Win32 `ShellExecuteW`); loopback-only live Pure-Persian operator dashboard (`http://127.0.0.1:9464/`) tracking connected users, exact IPs/origins (offline GeoIP + opt-in browser lookup), message counts/encrypted volume, RX/TX traffic, voice/video/stealth call stats, TURN relay stats, RAM/battery/wake-lock telemetry, and CSRF-protected controls; optional Argon2id passcode + display-name onboarding (`POST /v1/auth/passcode/register`) via a subtle bottom link; 100% Pure Persian RTL UI/UX («پیام‌رسان», bundled Vazirmatn-UI-FD, zero English/Latin words enforced by CI, zero server IP exposure in UI); and automated rolling GitHub Releases (`publish-downloads.yml`). |
+| **3D «آتلیه فیروزه و بلور» UI/UX & Default-ON Stealth** | ✅ Shipped | Complete museum-grade 3D spatial redesign across `:core:designsystem`, all 7 `:feature:*` modules, and `:app`: gyroscope-driven `SpatialLight` & AGSL optical-crystal/ceramic shaders (with automatic software-Canvas & EcoMode fallbacks), `KintsugiOrb` & `AcousticSculptureOrb` hero centerpieces, tactile 3D press physics (`aetherTactile`), expanded choreographed haptics, opt-in crystalline touch audio (`AetherSoundEffects`), 3D `AetherCeramicCard`/`AetherCrystalButton`/`AetherOrbButton`/`AetherCrystalSwitch`/`AetherCrystalSlider` primitives, 100% edge-to-edge full-screen auto-hiding 1:1 & group video calls with zero bitrate clutter, and default-ON stealth, 320 b/s compact framing, sealed sender, constant-cadence cover traffic, and low-bandwidth voice/talking-head protection. |
 
 ## Architecture
 

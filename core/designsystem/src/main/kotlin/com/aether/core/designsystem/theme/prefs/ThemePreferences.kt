@@ -34,6 +34,8 @@ data class ThemePreferences(
     val chatTextScale: Float = DEFAULT_CHAT_TEXT_SCALE,
     /** Animated mesh wallpaper preset from the Theme Studio gallery. */
     val meshWallpaper: MeshWallpaperPreset = MeshWallpaperPreset.PaletteDefault,
+    /** Opt-in subtle ceramic and optical-crystal tactile UI sounds (off by default). */
+    val tactileSoundsEnabled: Boolean = false,
 ) {
     /** Clamps every numeric field into its valid range (defends against hand-edited or legacy files). */
     fun sanitized(): ThemePreferences = copy(

@@ -17,14 +17,18 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Forward
 import androidx.compose.material.icons.rounded.Close
@@ -65,7 +69,11 @@ import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemContentType
 import androidx.paging.compose.itemKey
 import com.aether.core.common.navigation.AetherDestination
+import com.aether.core.designsystem.controls.AetherOrbButton
+import com.aether.core.designsystem.controls.OrbStyle
 import com.aether.core.designsystem.glass.AetherGlassSurface
+import com.aether.core.designsystem.glass.GlassSpec
+import com.aether.core.designsystem.haptics.HapticEvent
 import com.aether.core.designsystem.scaffold.AetherScaffold
 import com.aether.core.designsystem.sheet.AetherMessageActionOverlay
 import com.aether.core.designsystem.sheet.MessageAction
@@ -608,7 +616,12 @@ fun ConversationScreen(
                         },
                     ),
                     drawerContent = {
-                        AetherGlassSurface(Modifier.fillMaxSize(), shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp)) {
+                        AetherGlassSurface(
+                            modifier = Modifier.fillMaxSize(),
+                            shape = RoundedCornerShape(24.dp),
+                            spec = SelectionGlassSpec,
+                            shadowElevation = 10.dp,
+                        ) {
                             ExpressionDrawer(stickers = actions.stickerDrawer) {
                                 EmojiPicker(emojiCatalog, state.recentEmoji, onPick = vm::insertEmoji)
                             }
@@ -818,6 +831,12 @@ private fun Toast(text: Int?, onShown: () -> Unit, modifier: Modifier) {
     }
 }
 
+private val SelectionGlassSpec = GlassSpec(
+    blurRadius = 26.dp,
+    highlightAlpha = 0.28f,
+    hairlineWidth = 0.85.dp,
+)
+
 @Composable
 private fun SelectionBar(
     state: ConversationUiState,
@@ -830,13 +849,30 @@ private fun SelectionBar(
     val caps = MessageActions.selection(selected, state.header?.canModerate == true)
     val colors = AetherTheme.colors
     AetherGlassSurface(
-        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(26.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        shape = RoundedCornerShape(28.dp),
+        spec = SelectionGlassSpec,
+        shadowElevation = 10.dp,
     ) {
-        Row(Modifier.fillMaxWidth().padding(4.dp).testTag("selection-bar"), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = vm::clearSelection) {
-                Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.chat_clear_selection), tint = colors.ink)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 6.dp)
+                .testTag("selection-bar"),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AetherOrbButton(
+                onClick = vm::clearSelection,
+                contentDescription = stringResource(R.string.chat_clear_selection),
+                size = 38.dp,
+                style = OrbStyle.SmokedGlass,
+                haptic = HapticEvent.CeramicTap,
+            ) {
+                Icon(Icons.Rounded.Close, contentDescription = null, tint = colors.ink, modifier = Modifier.size(19.dp))
             }
+            Spacer(Modifier.width(10.dp))
             Text(
                 pluralStringResource(R.plurals.chat_selected, state.selection.size, state.selection.size),
                 style = AetherTheme.typography.titleSmall,
@@ -867,8 +903,15 @@ private fun SelectionBar(
                     Icon(Icons.Rounded.Share, contentDescription = stringResource(R.string.chat_action_share), tint = colors.ink)
                 }
             }
-            IconButton(onClick = { onDelete(state.selection.toList(), caps.canRevoke) }, modifier = Modifier.testTag("selection-delete")) {
-                Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.chat_action_delete), tint = colors.error)
+            AetherOrbButton(
+                onClick = { onDelete(state.selection.toList(), caps.canRevoke) },
+                contentDescription = stringResource(R.string.chat_action_delete),
+                size = 38.dp,
+                style = OrbStyle.RubyDanger,
+                haptic = HapticEvent.CeramicTap,
+                modifier = Modifier.testTag("selection-delete"),
+            ) {
+                Icon(Icons.Rounded.Delete, contentDescription = null, modifier = Modifier.size(19.dp))
             }
         }
     }

@@ -25,6 +25,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.aether.core.common.id.Ulid
 import com.aether.core.designsystem.glass.AetherGlassSurface
+import com.aether.core.designsystem.glass.GlassSpec
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.sync.location.LiveLocationRepository
 import com.aether.feature.chat.R
@@ -41,6 +42,12 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+
+private val LiveShareGlassSpec = GlassSpec(
+    blurRadius = 24.dp,
+    highlightAlpha = 0.24f,
+    hairlineWidth = 0.85.dp,
+)
 
 /** Our own live location share in the open chat, while it runs: when it ends, and a way to stop it now. */
 @HiltViewModel
@@ -73,8 +80,10 @@ fun LiveShareBar(until: Instant, onStop: () -> Unit, modifier: Modifier = Modifi
     val colors = AetherTheme.colors
     val time = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).format(until.atZone(ZoneId.systemDefault()))
     AetherGlassSurface(
-        modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp).testTag("live-share-bar"),
-        shape = RoundedCornerShape(18.dp),
+        modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp).testTag("live-share-bar"),
+        shape = RoundedCornerShape(20.dp),
+        spec = LiveShareGlassSpec,
+        shadowElevation = 6.dp,
     ) {
         Row(Modifier.padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.MyLocation, contentDescription = null, tint = colors.online)

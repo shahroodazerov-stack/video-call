@@ -154,7 +154,7 @@ together() {
 # its provider open, ours included (Cronet comes from there). gms_kills counts that; once <command...> repeats a stage
 # that was cut short this way, and no other failure.
 gms_kills() {
-  for phone in "$anna" "$ben"; do adb -s "$phone" logcat -d -b system; done |
+  for phone in "$anna" "$ben"; do timeout 30 adb -s "$phone" logcat -d -b system 2>/dev/null || true; done |
     grep -acE "Killing [0-9]+:$app/.* depends on provider com\.google\.android\.gms/" || true
 }
 once() {

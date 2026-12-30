@@ -26,10 +26,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
@@ -41,6 +47,9 @@ import coil3.compose.AsyncImage
 import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import com.aether.core.designsystem.spatial.KintsugiOrb
+import com.aether.core.designsystem.spatial.LocalSpatialLight
+import com.aether.core.designsystem.spatial.SpatialLightState
 import com.aether.core.designsystem.theme.AetherTheme
 import kotlinx.collections.immutable.ImmutableList
 
@@ -62,10 +71,16 @@ private const val PULSE_MILLIS = 1600
 private const val PRESENCE_FRACTION = 0.27f
 private const val MONOGRAM_TEXT_FRACTION = 0.38f
 
+private val NishapurGemPrimary = Color(0xFF0F7A7F)
+private val NishapurGemDeep = Color(0xFF08353B)
+private val GemBeadShadow = Color(0xFF042422)
+private const val GEM_BLEND_PRIMARY = 0.30f
+private const val GEM_BLEND_DEEP = 0.36f
+
 /**
- * Avatar: Coil 3 image over a deterministic monogram gradient (shown while loading, on error, or without a photo),
- * an animated story halo (unseen gradient sweep, quiet seen ring, emerald close-friends ring) and a pulsing
- * online dot.
+ * Hybrid optical-glass & Kintsugi gemstone avatar: photos render inside a 3D convex optical-glass lens,
+ * monogram avatars render as sculpted 3D Kintsugi gemstone spheres with golden hairline veins, ringed by a
+ * spun champagne-gold & turquoise story halo and a glossy emerald-turquoise presence gem bead.
  */
 @Composable
 fun AetherAvatar(
@@ -75,7 +90,7 @@ fun AetherAvatar(
     contentDescription: String? = model.displayName,
 ) {
     val colors = AetherTheme.colors
-    val ringWidth = (size * 0.05f).coerceIn(2.dp, 3.dp)
+    val ringWidth = (size * 0.055f).coerceIn(2.dp, 3.2.dp)
     val ringGap = (size * 0.04f).coerceIn(1.5.dp, 3.dp)
     val inset = if (model.story == StoryRingState.None) 0.dp else ringWidth + ringGap
     Box(
@@ -85,25 +100,107 @@ fun AetherAvatar(
     ) {
         if (model.story != StoryRingState.None) StoryRing(model.story, ringWidth)
         AvatarImage(model, Modifier.fillMaxSize().padding(inset).clip(CircleShape))
-        if (model.isOnline) PresenceDot(size, colors.online, colors.canvas)
+        if (model.isOnline) PresenceDot(size, colors.online, colors.canvas, colors.specularHighlight)
     }
 }
 
-/** Monogram + network image filling the given (already clipped) bounds. */
+/**
+ * Renders either a photo inside a subtle 3D convex optical-glass lens (`imageUrl != null`) or a sculpted
+ * 3D Kintsugi gemstone sphere with deterministic Nishapur-harmonized jewel tones and centered Persian initials.
+ */
 @Composable
 fun AvatarImage(model: AvatarUiModel, modifier: Modifier = Modifier) {
+    val colors = AetherTheme.colors
+    val eco = AetherTheme.ecoMode
+    val light = if (eco) SpatialLightState.StudioDefault else LocalSpatialLight.current
     val gradient = remember(model.id) { Monogram.gradientFor(model.id) }
     val initials = remember(model.displayName) { Monogram.initials(model.displayName) }
-    Box(modifier.background(Brush.linearGradient(listOf(gradient.start, gradient.end))), contentAlignment = Alignment.Center) {
+    val primaryGem = remember(gradient) { lerp(gradient.start, NishapurGemPrimary, GEM_BLEND_PRIMARY) }
+    val deepGem = remember(gradient) { lerp(gradient.end, NishapurGemDeep, GEM_BLEND_DEEP) }
+
+    Box(
+        modifier = modifier.background(Brush.linearGradient(listOf(primaryGem, deepGem))),
+        contentAlignment = Alignment.Center,
+    ) {
+        KintsugiOrb(
+            modifier = Modifier.fillMaxSize(),
+            primaryColor = primaryGem,
+            deepColor = deepGem,
+            goldColor = colors.specularHighlight,
+            showOrbitalRing = false,
+            showVeins = initials.isEmpty(),
+            interactiveTilt = !eco,
+            fillCanvas = true,
+        )
         MonogramText(initials)
         if (model.imageUrl != null) {
             AsyncImage(
                 model = ImageRequest.Builder(LocalPlatformContext.current).data(model.imageUrl).crossfade(true).build(),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .convexOpticalGlassLens(
+                        rimColor = colors.specularHighlight,
+                        light = light,
+                        eco = eco,
+                    ),
             )
         }
+    }
+}
+
+/** Subtle 3D convex optical-glass lens overlay over avatar photos: top-arc specular reflection, edge vignette & hairline rim. */
+private fun Modifier.convexOpticalGlassLens(
+    rimColor: Color,
+    light: SpatialLightState,
+    eco: Boolean,
+): Modifier = drawWithCache {
+    val radius = (size.minDimension / 2f).coerceAtLeast(1f)
+    val center = Offset(size.width / 2f, size.height / 2f)
+    val vignetteBrush = Brush.radialGradient(
+        0.0f to Color.Transparent,
+        0.68f to Color.Transparent,
+        1.0f to Color.Black.copy(alpha = 0.26f),
+        center = center,
+        radius = radius,
+    )
+    val arcShiftX = light.tiltX.coerceIn(-1f, 1f) * radius * 0.22f
+    val arcShiftY = light.tiltY.coerceIn(-1f, 1f) * radius * 0.14f
+    val domeBrush = if (eco) {
+        null
+    } else {
+        Brush.verticalGradient(
+            0.0f to Color.White.copy(alpha = 0.30f),
+            0.52f to Color.White.copy(alpha = 0.06f),
+            1.0f to Color.Transparent,
+            startY = center.y - radius * 0.92f + arcShiftY,
+            endY = center.y + radius * 0.08f + arcShiftY,
+        )
+    }
+    val rimBrush = Brush.linearGradient(
+        0.0f to rimColor.copy(alpha = 0.42f),
+        0.48f to Color.White.copy(alpha = 0.12f),
+        1.0f to Color.Black.copy(alpha = 0.28f),
+        start = Offset.Zero,
+        end = Offset(size.width, size.height),
+    )
+    val rimStroke = Stroke(width = 0.85.dp.toPx())
+    val ovalTopLeft = Offset(center.x - radius * 0.68f + arcShiftX, center.y - radius * 0.90f + arcShiftY)
+    val ovalSize = Size(radius * 1.36f, radius * 0.78f)
+
+    onDrawWithContent {
+        drawContent()
+        drawCircle(brush = vignetteBrush, radius = radius, center = center)
+        if (domeBrush != null) {
+            drawOval(brush = domeBrush, topLeft = ovalTopLeft, size = ovalSize)
+        }
+        drawCircle(
+            brush = rimBrush,
+            radius = (radius - rimStroke.width / 2f).coerceAtLeast(1f),
+            center = center,
+            style = rimStroke,
+        )
     }
 }
 
@@ -112,12 +209,22 @@ fun AvatarImage(model: AvatarUiModel, modifier: Modifier = Modifier) {
 private fun BoxScope.MonogramText(initials: String) {
     BoxWithConstraints(Modifier.matchParentSize(), contentAlignment = Alignment.Center) {
         val fontSize = with(LocalDensity.current) { (minOf(maxWidth, maxHeight) * MONOGRAM_TEXT_FRACTION).toSp() }
+        val baseStyle = AetherTheme.typography.title
+        val etchedStyle = remember(baseStyle) {
+            baseStyle.copy(
+                shadow = Shadow(
+                    color = Color.Black.copy(alpha = 0.36f),
+                    offset = Offset(0f, 1.5f),
+                    blurRadius = 3f,
+                ),
+            )
+        }
         Text(
             text = initials,
             color = Color.White,
             fontSize = fontSize,
             fontWeight = FontWeight.SemiBold,
-            style = AetherTheme.typography.title,
+            style = etchedStyle,
             maxLines = 1,
         )
     }
@@ -126,19 +233,42 @@ private fun BoxScope.MonogramText(initials: String) {
 @Composable
 private fun BoxScope.StoryRing(state: StoryRingState, width: Dp) {
     val colors = AetherTheme.colors
-    val rotation = ringRotation(animate = state == StoryRingState.Unseen && AetherTheme.motion.ambientAnimationsEnabled)
+    val eco = AetherTheme.ecoMode
+    val shouldAnimate = state == StoryRingState.Unseen && AetherTheme.motion.ambientAnimationsEnabled && !eco
+    val rotation = ringRotation(animate = shouldAnimate)
     val brush = when (state) {
-        StoryRingState.Unseen -> Brush.sweepGradient(colors.storyRingColors)
-        StoryRingState.CloseFriends -> Brush.sweepGradient(
-            listOf(colors.closeFriends, colors.closeFriends.copy(alpha = CLOSE_FRIENDS_SHEEN), colors.closeFriends),
+        StoryRingState.Unseen -> Brush.sweepGradient(
+            listOf(
+                colors.storyRingStart,
+                colors.specularHighlight,
+                colors.storyRingEnd,
+                colors.causticGlow,
+                colors.storyRingStart,
+            ),
         )
-        else -> Brush.linearGradient(listOf(colors.storySeen, colors.storySeen))
+        StoryRingState.CloseFriends -> Brush.sweepGradient(
+            listOf(
+                colors.closeFriends,
+                lerp(colors.closeFriends, Color.White, CLOSE_FRIENDS_LUMINANCE),
+                colors.closeFriends.copy(alpha = CLOSE_FRIENDS_SHEEN),
+                colors.closeFriends,
+            ),
+        )
+        else -> {
+            val ceramicBronze = lerp(colors.storySeen, colors.specularHighlight, SEEN_BRONZE_TINT)
+            Brush.linearGradient(listOf(ceramicBronze, colors.storySeen))
+        }
     }
-    val strokeWidth = if (state == StoryRingState.Seen) width * 0.6f else width
+    val strokeWidth = if (state == StoryRingState.Seen) width * 0.65f else width
     Canvas(Modifier.matchParentSize()) {
         val stroke = strokeWidth.toPx()
+        val radius = (size.minDimension - stroke) / 2f
         rotate(rotation.value) {
-            drawCircle(brush = brush, radius = (size.minDimension - stroke) / 2, style = Stroke(stroke))
+            drawCircle(
+                brush = brush,
+                radius = radius,
+                style = Stroke(width = stroke, cap = StrokeCap.Round),
+            )
         }
     }
 }
@@ -155,9 +285,10 @@ private fun ringRotation(animate: Boolean): State<Float> {
 }
 
 @Composable
-private fun BoxScope.PresenceDot(avatarSize: Dp, color: Color, border: Color) {
+private fun BoxScope.PresenceDot(avatarSize: Dp, color: Color, bezel: Color, specular: Color) {
     val dot = avatarSize * PRESENCE_FRACTION
-    val pulseEnabled = AetherTheme.motion.ambientAnimationsEnabled
+    val eco = AetherTheme.ecoMode
+    val pulseEnabled = AetherTheme.motion.ambientAnimationsEnabled && !eco
     val pulse = if (pulseEnabled) {
         rememberInfiniteTransition(label = "presence").animateFloat(
             initialValue = 0f,
@@ -168,7 +299,9 @@ private fun BoxScope.PresenceDot(avatarSize: Dp, color: Color, border: Color) {
     } else {
         remember { mutableFloatStateOf(1f) }
     }
-    Box(
+    val gemLight = remember(color) { lerp(color, Color.White, 0.50f) }
+    val gemDeep = remember(color) { lerp(color, GemBeadShadow, 0.52f) }
+    Canvas(
         Modifier
             .align(Alignment.BottomEnd)
             .offset(x = dot * 0.05f, y = dot * 0.05f)
@@ -176,18 +309,49 @@ private fun BoxScope.PresenceDot(avatarSize: Dp, color: Color, border: Color) {
             .drawBehind {
                 val p = pulse.value
                 if (pulseEnabled) {
-                    drawCircle(color.copy(alpha = (1f - p) * PULSE_MAX_ALPHA), radius = size.minDimension / 2 * (1f + p * PULSE_GROWTH))
+                    drawCircle(
+                        color = color.copy(alpha = (1f - p) * PULSE_MAX_ALPHA),
+                        radius = size.minDimension / 2f * (1f + p * PULSE_GROWTH),
+                    )
                 }
-            }
-            .background(border, CircleShape)
-            .padding(dot * 0.16f)
-            .background(color, CircleShape),
-    )
+            },
+    ) {
+        val outerRadius = size.minDimension / 2f
+        val center = Offset(size.width / 2f, size.height / 2f)
+        // Dark recessed bezel around the gem bead.
+        drawCircle(color = bezel, radius = outerRadius, center = center)
+        val beadRadius = (outerRadius * 0.78f).coerceAtLeast(1f)
+        drawCircle(
+            brush = Brush.radialGradient(
+                0.0f to gemLight,
+                0.52f to color,
+                1.0f to gemDeep,
+                center = Offset(center.x - beadRadius * 0.28f, center.y - beadRadius * 0.30f),
+                radius = beadRadius * 1.45f,
+            ),
+            radius = beadRadius,
+            center = center,
+        )
+        // Tiny optical specular glint dot on the cabochon gem.
+        drawCircle(
+            color = Color.White.copy(alpha = 0.74f),
+            radius = (beadRadius * 0.24f).coerceAtLeast(0.6f),
+            center = Offset(center.x - beadRadius * 0.30f, center.y - beadRadius * 0.32f),
+        )
+        drawCircle(
+            color = specular.copy(alpha = 0.30f),
+            radius = (outerRadius - 0.35.dp.toPx()).coerceAtLeast(1f),
+            center = center,
+            style = Stroke(width = 0.7.dp.toPx()),
+        )
+    }
 }
 
-private const val PULSE_MAX_ALPHA = 0.45f
-private const val CLOSE_FRIENDS_SHEEN = 0.7f
-private const val PULSE_GROWTH = 0.9f
+private const val PULSE_MAX_ALPHA = 0.38f
+private const val CLOSE_FRIENDS_SHEEN = 0.72f
+private const val CLOSE_FRIENDS_LUMINANCE = 0.32f
+private const val SEEN_BRONZE_TINT = 0.24f
+private const val PULSE_GROWTH = 0.85f
 
 /** Fractional tile rectangles for a group collage. */
 @Immutable

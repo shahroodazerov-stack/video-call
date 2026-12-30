@@ -48,12 +48,12 @@ data class OfflinePackItemUi(
 
 @Immutable
 data class StealthBridgesUiState(
-    val stealthEnabled: Boolean = false,
-    val iranBlackoutMode: Boolean = false,
-    val forceRelayCalls: Boolean = false,
+    val stealthEnabled: Boolean = true,
+    val iranBlackoutMode: Boolean = true,
+    val forceRelayCalls: Boolean = true,
     val unauthenticatedSealedSender: Boolean = true,
-    val foregroundKeepalive: Boolean = false,
-    val constantCadenceCover: Boolean = false,
+    val foregroundKeepalive: Boolean = true,
+    val constantCadenceCover: Boolean = true,
     val autoPlaySemanticTts: Boolean = false,
     val preferTalkingHeadVideo: Boolean = true,
     val ecoMode: EcoMode = EcoMode.AUTO,
@@ -105,11 +105,11 @@ class StealthBridgesViewModel internal constructor(
     ) { stealth, stored, ui ->
         val now = clock.nowMillis()
         StealthBridgesUiState(
-            stealthEnabled = stealth.stealthEnabled,
-            iranBlackoutMode = stealth.iranBlackoutMode,
-            forceRelayCalls = stealth.forceRelayCalls,
-            unauthenticatedSealedSender = stealth.unauthenticatedSealedSender,
-            foregroundKeepalive = stealth.foregroundKeepalive,
+            stealthEnabled = stored.stealthEnabled,
+            iranBlackoutMode = stored.iranBlackoutMode,
+            forceRelayCalls = stealth.forceRelayCalls || stored.stealthEnabled || stored.iranBlackoutMode,
+            unauthenticatedSealedSender = stored.unauthenticatedSealedSender,
+            foregroundKeepalive = stored.foregroundKeepalive,
             constantCadenceCover = stored.constantCadenceCover,
             autoPlaySemanticTts = stored.autoPlaySemanticTts,
             preferTalkingHeadVideo = stored.preferTalkingHeadVideo,

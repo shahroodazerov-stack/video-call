@@ -2,18 +2,26 @@ package com.aether.feature.auth.phone
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.AnnotatedString
+import com.aether.core.designsystem.haptics.AetherHaptics
+import com.aether.core.designsystem.haptics.HapticEvent
+import com.aether.core.designsystem.haptics.LocalAetherHaptics
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.auth.testing.AuthSamples
 import org.junit.Assert.assertEquals
@@ -116,5 +124,58 @@ class PhoneAuthScreenTest {
         rule.onNodeWithTag(PhoneAuthTestTags.ENROLL).performClick()
         rule.onNodeWithTag(PhoneAuthTestTags.ENROLL_SKIP).performClick()
         assertEquals(listOf("enroll", "skip"), log)
+    }
+
+    @Test
+    fun passcodeStepSupportsVisibilityToggleBackOrbAndErrorHaptic() {
+        val hapticsFired = mutableListOf<HapticEvent>()
+        val recordingHaptics = object : AetherHaptics {
+            override fun perform(event: HapticEvent) {
+                hapticsFired += event
+            }
+
+            override fun cancel() = Unit
+        }
+        var state by mutableStateOf(PhoneAuthUiState(step = AuthStep.Passcode))
+        val actions = PhoneAuthActions(
+            onSelectCountry = {},
+            onNumberChanged = {},
+            onSubmitNumber = {},
+            onCodeChanged = {},
+            onResend = {},
+            onEditNumber = {},
+            onPinChanged = {},
+            onCreatePasskeyAccount = {},
+            onRecoverWithPasskey = {},
+            onEnrollPasskey = {},
+            onSkipEnrollment = {},
+            onPasscodeChanged = { value ->
+                log += "passcode:$value"
+                state = state.copy(passcode = value, error = null)
+            },
+            onContinuePasscode = { log += "continue-passcode" },
+            onBackFromPasscode = { log += "back-passcode" },
+        )
+        rule.setContent {
+            AetherTheme {
+                CompositionLocalProvider(LocalAetherHaptics provides recordingHaptics) {
+                    PhoneAuthScreen(state, actions)
+                }
+            }
+        }
+        rule.onNodeWithTag(PhoneAuthTestTags.PASSCODE_CONTINUE).assertIsNotEnabled()
+        val visibilityOrb = rule.onNodeWithTag(PhoneAuthTestTags.PASSCODE_VISIBILITY)
+        visibilityOrb.assert(hasContentDescription("نمایش گذرواژه")).performClick()
+        visibilityOrb.assert(hasContentDescription("پنهان‌کردن گذرواژه"))
+        rule.onNodeWithTag(PhoneAuthTestTags.PASSCODE_INPUT).performTextInput("sample")
+        rule.onNodeWithTag(PhoneAuthTestTags.PASSCODE_CONTINUE).assertIsEnabled().performClick()
+        rule.onNodeWithTag(PhoneAuthTestTags.PASSCODE_BACK).performClick()
+
+        state = state.copy(error = AuthError.WrongPasscode)
+        rule.waitForIdle()
+        rule.onNodeWithTag(PhoneAuthTestTags.ERROR).assertIsDisplayed()
+        assertTrue(hapticsFired.contains(HapticEvent.ErrorShake))
+        assertTrue(log.contains("continue-passcode"))
+        assertTrue(log.contains("back-passcode"))
     }
 }
