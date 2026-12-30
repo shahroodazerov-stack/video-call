@@ -1,33 +1,36 @@
 package com.aether.feature.calls.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -39,6 +42,7 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aether.core.designsystem.controls.AetherPebble
@@ -46,45 +50,20 @@ import com.aether.core.designsystem.controls.AetherTray
 import com.aether.core.designsystem.controls.PebbleStyle
 import com.aether.core.designsystem.haptics.HapticEvent
 import com.aether.core.designsystem.icon.AetherIcon
-import com.aether.core.designsystem.icon.AetherIcons
 import com.aether.core.designsystem.icon.image
+import com.aether.core.designsystem.matter.Give
 import com.aether.core.designsystem.matter.MatterShape
+import com.aether.core.designsystem.matter.matter
+import com.aether.core.designsystem.matter.rememberPress
 import com.aether.core.designsystem.matter.squish
-import com.aether.core.designsystem.theme.AetherColorSchemes
 import com.aether.core.designsystem.theme.AetherTheme
-import com.aether.core.designsystem.theme.LocalAetherColors
 import com.aether.core.designsystem.theme.TabularNumerals
+import com.aether.feature.calls.R
 
-/** Palette of the call surfaces: deep smoked obsidian, brushed champagne gold and Nishapur turquoise over media. */
-object CallColors {
-    val OnMedia = Color(0xFFF6F2E9)
-    val OnMediaSecondary = Color(0xCCF6F2E9)
-    val ChampagneGold = Color(0xFFD8BF92)
-    val ChampagneGoldHairline = Color(0x8CD8BF92)
-    val SmokedGlassTint = Color(0xB80E1218)
-    val SmokedChipTint = Color(0x99121720)
-    val GlassTint = Color(0x33FFFFFF)
-    val ActiveTint = Color(0xFF128086)
-    val OnActive = Color(0xFFFFFFFF)
-    val HangUp = Color(0xFFE5484D)
-    val Answer = Color(0xFF128A84)
-    val Emerald = Color(0xFF1CB8B8)
-    val TurquoiseDeep = Color(0xFF0C6D72)
-    val Scrim = Color(0x66000000)
-}
+/** Whether the controls lie on live video. They are clear glass there, and smoke on the bare canvas. */
+val LocalOverVideo = compositionLocalOf { false }
 
-/** Ensures dark-media call canvases always resolve smoked obsidian tokens even when the app theme is light. */
-@Composable
-fun CallDarkMediaScope(content: @Composable () -> Unit) {
-    val colors = AetherTheme.colors
-    if (colors.isDark) {
-        content()
-    } else {
-        CompositionLocalProvider(LocalAetherColors provides AetherColorSchemes.night, content = content)
-    }
-}
-
-/** Icon source: the bespoke Aether stroke set, or a Material vector for glyphs the set does not cover. */
+/** Icon source: the Aether set by name, or any vector. */
 @Immutable
 sealed interface CallGlyph {
     @Immutable
@@ -94,19 +73,18 @@ sealed interface CallGlyph {
     data class Vector(val vector: ImageVector) : CallGlyph
 }
 
-@Composable
-fun CallGlyphIcon(glyph: CallGlyph, tint: Color, modifier: Modifier = Modifier, size: Dp = 24.dp) {
-    val vector = when (glyph) {
-        is CallGlyph.Aether -> AetherIcons.vector(glyph.icon)
-        is CallGlyph.Vector -> glyph.vector
+val CallGlyph.vector: ImageVector
+    get() = when (this) {
+        is CallGlyph.Aether -> icon.image
+        is CallGlyph.Vector -> vector
     }
-    Icon(vector, contentDescription = null, tint = tint, modifier = modifier.size(size))
+
+@Composable
+fun CallGlyphIcon(glyph: CallGlyph, modifier: Modifier = Modifier, size: Dp = 24.dp) {
+    Icon(glyph.vector, contentDescription = null, modifier = modifier.size(size))
 }
 
-/**
- * Tactile 3D spherical hardware call control ([AetherOrbButton]) with brushed champagne-gold icons on smoked obsidian
- * glass, Nishapur turquoise crystal when toggled active, and sculpted ruby glass for hang-up controls.
- */
+/** One big round call control with its name underneath. Switched on, it turns into your own pearl. */
 @Composable
 fun CallControlButton(
     glyph: CallGlyph,
@@ -115,79 +93,107 @@ fun CallControlButton(
     modifier: Modifier = Modifier,
     checked: Boolean? = null,
     enabled: Boolean = true,
-    background: Color? = null,
-    size: Dp = 50.dp,
+    size: Dp = 62.dp,
     showLabel: Boolean = true,
-    style: OrbStyle? = null,
+    style: PebbleStyle? = null,
     haptic: HapticEvent? = null,
+    onLongClick: (() -> Unit)? = null,
+    onLongClickLabel: String? = null,
+    description: String = label,
 ) {
-    val isActive = checked == true
-    val resolvedStyle = style ?: when {
-        background == CallColors.HangUp -> PebbleStyle.Danger
-        background == CallColors.Answer -> PebbleStyle.Mine
-        isActive -> PebbleStyle.Mine
+    val on = checked == true
+    val look = style ?: when {
+        on -> PebbleStyle.Mine
+        LocalOverVideo.current -> PebbleStyle.Glass
         else -> PebbleStyle.Quiet
     }
-    val resolvedHaptic = haptic ?: when (resolvedStyle) {
-        PebbleStyle.Danger -> HapticEvent.CallEnd
-        PebbleStyle.Mine -> if (background == CallColors.Answer) HapticEvent.PrimaryTap else HapticEvent.Detent
-        PebbleStyle.Quiet -> HapticEvent.Tap
-        PebbleStyle.Quiet -> HapticEvent.Tap
-    }
-    val iconTint = when (resolvedStyle) {
-        PebbleStyle.Danger, PebbleStyle.Mine -> Color.White
-        PebbleStyle.Quiet -> Color(0xFF0B0E12)
-        PebbleStyle.Quiet -> CallColors.ChampagneGold
-    }.copy(alpha = if (enabled) 1f else DISABLED_ALPHA)
-
     Column(
         modifier = modifier.semantics(mergeDescendants = true) {
             if (checked != null) toggleableState = ToggleableState(checked)
         },
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         AetherPebble(
             onClick = onClick,
-            contentDescription = label,
+            contentDescription = description,
             size = size,
-            style = resolvedStyle,
-            active = isActive,
+            style = look,
+            active = on,
             enabled = enabled,
-            haptic = resolvedHaptic,
+            haptic = haptic ?: look.haptic(checked != null),
+            seed = label.length * 0.9f,
+            onLongClick = onLongClick,
+            onLongClickLabel = onLongClickLabel,
         ) {
-            CallGlyphIcon(glyph, tint = iconTint, size = (size * ICON_RATIO).coerceIn(20.dp, 28.dp))
+            CallGlyphIcon(glyph, size = (size * ICON_RATIO).coerceIn(20.dp, 32.dp))
         }
-        if (showLabel) {
-            val labelStyle = AetherTheme.typography.labelSmall
-            BasicText(
-                text = label,
-                style = labelStyle.copy(color = CallColors.OnMediaSecondary, textAlign = TextAlign.Center),
-                maxLines = 1,
-                autoSize = TextAutoSize.StepBased(minFontSize = LABEL_MIN_FONT, maxFontSize = labelStyle.fontSize),
-                modifier = Modifier.width(size + 6.dp).clearAndSetSemantics { },
-            )
-        }
+        if (showLabel) ControlLabel(label, enabled, Modifier.width(size + 14.dp))
     }
 }
 
-/** Floating smoked-glass hardware dock with brushed champagne-gold hairline bezel hosting the spherical call controls. */
+private fun PebbleStyle.haptic(toggles: Boolean): HapticEvent = when {
+    this == PebbleStyle.Danger -> HapticEvent.CallEnd
+    this == PebbleStyle.Accept -> HapticEvent.PrimaryTap
+    toggles -> HapticEvent.Detent
+    else -> HapticEvent.Tap
+}
+
 @Composable
-fun CallControlPill(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    AetherTray(modifier = modifier.padding(horizontal = 8.dp)) {
-        Row(
-            modifier = Modifier
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 10.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.Top,
-        ) { content() }
+private fun ControlLabel(text: String, enabled: Boolean, modifier: Modifier) {
+    val style = AetherTheme.typography.labelSmall
+    val colors = AetherTheme.colors
+    val color = when {
+        !enabled -> colors.inkTertiary
+        LocalOverVideo.current -> colors.ink
+        else -> colors.inkSecondary
+    }
+    BasicText(
+        text = text,
+        style = style.copy(color = color, textAlign = TextAlign.Center),
+        maxLines = 1,
+        autoSize = TextAutoSize.StepBased(minFontSize = LABEL_MIN_FONT, maxFontSize = style.fontSize),
+        modifier = modifier.clearAndSetSemantics { },
+    )
+}
+
+/** The main controls in one row, floating on whatever is behind them. */
+@Composable
+fun CallControlRow(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Row(
+        modifier = modifier.widthIn(max = MAX_CONTROLS_WIDTH).fillMaxWidth().padding(horizontal = 14.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.Top,
+    ) { content() }
+}
+
+/** Hanging up is the widest thing on the screen, so a thumb finds it without looking. */
+@Composable
+fun HangUpButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val press = rememberPress()
+    Box(
+        modifier
+            .widthIn(max = 212.dp)
+            .fillMaxWidth()
+            .height(70.dp)
+            .squish(press, haptic = HapticEvent.CallEnd)
+            .matter(AetherTheme.matter.danger, MatterShape.Capsule, press)
+            .clip(CircleShape)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(AetherIcon.CallDecline.image, contentDescription = null, tint = AetherTheme.colors.onSignal, modifier = Modifier.size(32.dp))
     }
 }
 
 /**
- * Quiet, ultra-slim floating smoked-glass top identity capsule (`🔒 peer · 04:12` or `🔒 group · 4`).
- * Never plasters technical bitrates over media; optionally opens the telemetry sheet when tapped.
+ * Who this is and how long it has been, as a capsule over the video. With [onClick] it opens the call statistics.
  */
 @Composable
 fun CallIdentityPill(
@@ -198,115 +204,100 @@ fun CallIdentityPill(
     actionDescription: String? = null,
     actionState: String? = null,
 ) {
-    val interactive = if (onClick != null) {
-        Modifier
-            .squish()
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                role = Role.Button,
-                onClick = onClick,
-            )
-            .semantics {
-                if (actionDescription != null) contentDescription = actionDescription
-                if (actionState != null) stateDescription = actionState
-            }
-    } else {
-        Modifier
-    }
-    AetherTray(
+    val colors = AetherTheme.colors
+    val press = rememberPress()
+    Row(
         modifier = modifier
             .padding(horizontal = 16.dp)
             .widthIn(max = 360.dp)
-            .then(interactive),
-        shape = MatterShape.Capsule,
+            .then(if (onClick != null) Modifier.squish(press, give = Give.Firm) else Modifier)
+            .matter(if (LocalOverVideo.current) AetherTheme.matter.glass else AetherTheme.matter.control, MatterShape.Capsule, press)
+            .clip(CircleShape)
+            .then(if (onClick != null) Modifier.opens(onClick, actionDescription, actionState) else Modifier)
+            .heightIn(min = 44.dp)
+            .padding(horizontal = 18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Icon(
-                imageVector = AetherIcon.Lock.image,
-                contentDescription = null,
-                tint = CallColors.ChampagneGold,
-                modifier = Modifier.size(14.dp),
-            )
+        Icon(AetherIcon.Lock.image, contentDescription = null, tint = colors.inkSecondary, modifier = Modifier.size(15.dp))
+        Text(
+            text = title,
+            style = AetherTheme.typography.label,
+            color = colors.ink,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false).semantics { heading() },
+        )
+        if (subtitle.isNotBlank()) {
             Text(
-                text = title,
-                style = AetherTheme.typography.label,
-                color = CallColors.OnMedia,
+                text = subtitle,
+                style = AetherTheme.typography.label.copy(fontFeatureSettings = TabularNumerals),
+                color = colors.inkSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false).semantics { heading() },
             )
-            if (subtitle.isNotBlank()) {
-                Text(
-                    text = "·",
-                    style = AetherTheme.typography.label,
-                    color = CallColors.ChampagneGold.copy(alpha = 0.7f),
-                    modifier = Modifier.clearAndSetSemantics { },
-                )
-                Text(
-                    text = subtitle,
-                    style = AetherTheme.typography.label.copy(fontFeatureSettings = TabularNumerals),
-                    color = CallColors.ChampagneGold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
         }
     }
 }
 
-/** Discreet smoked-glass signal-health pill; tap opens the detailed telemetry sheet. */
+/** Makes something that shows the call's health open its details. */
 @Composable
-fun SignalHealthBadge(bars: Int, kbps: Int, description: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    AetherTray(
-        modifier = modifier
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                role = Role.Button,
-                onClick = onClick,
-            )
-            .semantics(mergeDescendants = true) {
-                contentDescription = description
-                stateDescription = "$bars/$MAX_BARS · $kbps"
-            },
-        shape = MatterShape.Capsule,
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            SignalBars(bars)
-        }
-    }
+fun Modifier.opens(onClick: () -> Unit, description: String?, state: String?): Modifier = clickable(
+    interactionSource = remember { MutableInteractionSource() },
+    indication = null,
+    role = Role.Button,
+    onClick = onClick,
+).semantics {
+    if (description != null) contentDescription = description
+    if (state != null) stateDescription = state
 }
 
+/** Signal strength as four beads, the way a phone shows it. */
 @Composable
 fun SignalBars(bars: Int, modifier: Modifier = Modifier) {
-    val tone = when {
-        bars >= 3 -> CallColors.Emerald
-        bars == 2 -> CallColors.ChampagneGold
-        else -> CallColors.HangUp
-    }
-    Row(modifier, verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-        repeat(MAX_BARS) { index ->
-            Box(
-                Modifier
-                    .width(3.dp)
-                    .height((5 + index * 3).dp)
-                    .clip(RoundedCornerShape(1.dp))
-                    .background(if (index < bars) tone else CallColors.OnMedia.copy(alpha = 0.25f)),
-            )
-        }
+    val colors = AetherTheme.colors
+    val lit = if (bars > 1) colors.ink else colors.danger
+    val dim = colors.inkTertiary.copy(alpha = 0.4f)
+    Box(
+        modifier.size(width = 20.dp, height = 14.dp).drawBehind {
+            val bar = 3.5.dp.toPx()
+            val step = (size.width - bar) / (MAX_BARS - 1)
+            repeat(MAX_BARS) { index ->
+                val tall = size.height * (index + 1.4f) / (MAX_BARS + 0.4f)
+                drawRoundRect(
+                    color = if (index < bars) lit else dim,
+                    topLeft = Offset(index * step, size.height - tall),
+                    size = Size(bar, tall),
+                    cornerRadius = CornerRadius(bar / 2),
+                )
+            }
+        },
+    )
+}
+
+/** Words on a small piece of matter: a state of the call that is worth a glance and nothing more. */
+@Composable
+internal fun CallNote(text: String, modifier: Modifier = Modifier) {
+    AetherTray(
+        modifier = modifier,
+        shape = MatterShape.Capsule,
+        matter = if (LocalOverVideo.current) AetherTheme.matter.glass else AetherTheme.matter.control,
+    ) {
+        Text(
+            text = text,
+            style = AetherTheme.typography.labelSmall,
+            color = AetherTheme.colors.ink,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+        )
     }
 }
 
+@Composable
+internal fun onOffState(on: Boolean): String = stringResource(if (on) R.string.call_state_on else R.string.call_state_off)
+
+
 private const val MAX_BARS = 4
-private const val DISABLED_ALPHA = 0.4f
-private const val ICON_RATIO = 0.44f
-private val LABEL_MIN_FONT = 8.sp
+private const val ICON_RATIO = 0.42f
+private val MAX_CONTROLS_WIDTH = 460.dp
+private val LABEL_MIN_FONT = 9.sp

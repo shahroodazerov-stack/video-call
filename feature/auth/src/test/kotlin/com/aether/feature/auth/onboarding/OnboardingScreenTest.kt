@@ -9,7 +9,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
-import com.aether.core.designsystem.theme.AetherColorSchemes
 import com.aether.core.designsystem.theme.AetherTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -27,14 +26,14 @@ class OnboardingScreenTest {
     private var started = 0
 
     private fun show() = rule.setContent {
-        AetherTheme { OnboardingScreen(onGetStarted = { started++ }, animateBackground = false) }
+        AetherTheme { OnboardingScreen(onGetStarted = { started++ }) }
     }
 
     @Test
     fun aNewCompanionCanChooseToLinkToAnExistingPhone() {
         var linking = 0
         rule.setContent {
-            AetherTheme { OnboardingScreen(onGetStarted = { started++ }, animateBackground = false, onLinkDevice = { linking++ }) }
+            AetherTheme { OnboardingScreen(onGetStarted = { started++ }, onLinkDevice = { linking++ }) }
         }
         rule.onNodeWithTag(OnboardingTestTags.LINK_DEVICE).assertIsDisplayed().performClick()
         assertEquals(1, linking)
@@ -73,16 +72,17 @@ class OnboardingScreenTest {
     }
 
     @Test
-    fun everyPageUsesADistinctMeshPaletteDerivedFromTheTheme() {
-        val colors = AetherColorSchemes.night
-        val meshes = OnboardingPage.entries.map { OnboardingMesh.colorsFor(it, colors) }
-        meshes.forEach { assertEquals(4, it.size) }
-        assertEquals(meshes.size, meshes.toSet().size)
+    fun everyPageIsABubbleOfItsOwnThickness() {
+        val films = OnboardingPage.entries.map { it.film }
+        assertEquals(films.size, films.toSet().size)
     }
 
     @Test
-    fun heroKintsugiOrbIsDisplayed() {
+    fun theBubbleCanBePoppedAndDoesNotTurnThePage() {
         show()
-        rule.onNodeWithTag(OnboardingTestTags.HERO_ORB).assertIsDisplayed()
+        rule.onNodeWithTag(OnboardingTestTags.bubble(OnboardingPage.Privacy)).assertIsDisplayed().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag(OnboardingTestTags.title(OnboardingPage.Privacy)).assertIsDisplayed()
+        assertEquals(0, started)
     }
 }

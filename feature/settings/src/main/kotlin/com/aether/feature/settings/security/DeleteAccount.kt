@@ -31,6 +31,10 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import com.aether.core.designsystem.controls.AetherButton
+import com.aether.core.designsystem.controls.ButtonRole
+import com.aether.core.designsystem.controls.AetherTray
+import com.aether.core.designsystem.matter.MatterShape
 import com.aether.core.designsystem.controls.AetherDialog
 import com.aether.core.designsystem.controls.BubbleLoader
 import com.aether.core.designsystem.icon.AetherIcon
@@ -54,7 +58,7 @@ internal fun DeleteAccountSection(onDelete: () -> Unit) {
             title = stringResource(R.string.settings_delete_account_section),
             summary = stringResource(R.string.settings_delete_account_row_summary),
             icon = AetherIcon.Delete.image,
-            iconTint = AetherTheme.colors.error,
+            danger = true,
             onClick = onDelete,
             modifier = Modifier.testTag(DeleteAccountTestTags.ENTRY),
         )
@@ -110,7 +114,7 @@ private fun ExplainDialog(actions: DeleteAccountActions) {
 private fun ConfirmDialog(state: DeleteAccountUiState, actions: DeleteAccountActions) {
     val busy = state.step != DeleteAccountStep.Confirm
     Dialog(onDismissRequest = { if (!busy) actions.onCancel() }) {
-        Surface(shape = RoundedCornerShape(28.dp), color = AetherTheme.colors.surfaceElevated) {
+        AetherTray(shape = MatterShape.Sheet, matter = AetherTheme.matter.raised) {
             DeleteAccountConfirmContent(state, actions)
         }
     }
@@ -156,9 +160,10 @@ internal fun DeleteAccountConfirmContent(state: DeleteAccountUiState, actions: D
             verticalAlignment = Alignment.CenterVertically,
         ) {
             SettingsSecondaryButton(text = stringResource(R.string.settings_action_cancel), onClick = actions.onCancel, enabled = !busy)
-            DestructiveButton(
+            AetherButton(
                 text = stringResource(R.string.settings_delete_account_confirm_button),
                 enabled = canConfirm,
+                role = ButtonRole.Danger,
                 onClick = {
                     val entered = if (state.pinRequired) pin.toCharArray() else null
                     pin = ""
@@ -214,24 +219,6 @@ private fun Progress() {
             style = AetherTheme.typography.bodySmall,
             color = AetherTheme.colors.inkSecondary,
         )
-    }
-}
-
-/** Filled pill button in the error colour for the irreversible action. */
-@Composable
-private fun DestructiveButton(text: String, enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val colors = AetherTheme.colors
-    val shape = RoundedCornerShape(24.dp)
-    Box(
-        modifier = modifier
-            .settingsTouchTarget()
-            .clip(shape)
-            .background(if (enabled) colors.error else colors.inkTertiary.copy(alpha = 0.3f))
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 12.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(text, style = AetherTheme.typography.label, color = if (enabled) Color.White else colors.inkSecondary)
     }
 }
 

@@ -43,7 +43,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -53,12 +53,15 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -69,6 +72,7 @@ import com.aether.core.designsystem.audio.AetherAudioScrubber
 import com.aether.core.designsystem.audio.PlaybackSpeed
 import com.aether.core.designsystem.bubble.BubbleInk
 import com.aether.core.designsystem.bubble.bubbleInk
+import com.aether.core.designsystem.bubble.lastLineWidth
 import com.aether.core.designsystem.bubble.bubbleInset
 import com.aether.core.designsystem.controls.SelectionBead
 import com.aether.core.designsystem.haptics.HapticEvent
@@ -172,18 +176,19 @@ fun MessageContent(message: MessageUiModel, actions: MessageContentActions, show
             ForwardedMark(message, ink.secondary, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
         }
         when {
-            message.isRevoked -> RevokedTombstone(message, ink.secondary)
+            message.isRevoked -> Unit
             message.isViewOnce -> ViewOnceCard(message, actions)
             else -> KindContent(message, actions, ink)
-        }
-        val showsMarkdown = !message.isRevoked && !message.isViewOnce && message.body != null
-        if (showsMarkdown && !message.markdown.isPlainText && message.kind.showsBody()) {
-            MarkdownText(message.markdown, markdownColors(message.isOutgoing), Modifier.padding(start = 16.dp, end = 16.dp, top = 9.dp))
         }
     }
 }
 
-private fun MessageKind.showsBody() = this != MessageKind.POLL && this != MessageKind.CHECKLIST
+/** What the message says, for bubbles whose words are more than plain text; `null` when it says nothing. */
+internal fun MessageUiModel.richWords(): (@Composable ((Int) -> Unit) -> Unit)? = when {
+    isRevoked -> { onLastLine -> RevokedTombstone(this, bubbleInk(isOutgoing).secondary, onLastLine) }
+    isViewOnce || body == null || kind == MessageKind.POLL || kind == MessageKind.CHECKLIST -> null
+    else -> { onLastLine -> MarkdownText(markdown, markdownColors(isOutgoing), onLastLine = onLastLine) }
+}
 
 @Composable
 private fun KindContent(message: MessageUiModel, actions: MessageContentActions, ink: BubbleInk) {
@@ -215,10 +220,10 @@ private fun KindContent(message: MessageUiModel, actions: MessageContentActions,
 }
 
 @Composable
-private fun RevokedTombstone(message: MessageUiModel, color: Color) {
-    Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun RevokedTombstone(message: MessageUiModel, color: Color, onLastLine: (Int) -> Unit) {
+    val icon = with(LocalDensity.current) { 22.dp.roundToPx() }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Icon(AetherIcon.Block.image, contentDescription = null, tint = color, modifier = Modifier.size(16.dp))
-        Spacer(Modifier.width(6.dp))
         Text(
             stringResource(
                 when {
@@ -229,6 +234,7 @@ private fun RevokedTombstone(message: MessageUiModel, color: Color) {
             ),
             style = AetherTheme.typography.body,
             color = color,
+            onTextLayout = { onLastLine(icon + it.lastLineWidth()) },
         )
     }
 }
@@ -770,23 +776,27 @@ private fun PollLabel(text: String, selected: Boolean, fraction: Float, fill: Ma
     val style = if (selected) AetherTheme.typography.bodyEmphasis else AetherTheme.typography.body
     var start by remember { mutableFloatStateOf(0f) }
     var groove by remember { mutableFloatStateOf(0f) }
+    var laidOut by remember { mutableStateOf<TextLayoutResult?>(null) }
     Text(
         text = text,
         style = style,
         color = ink,
+        onTextLayout = { laidOut = it },
         modifier = modifier
             .onGloballyPositioned { me ->
                 start = me.positionInParent().x
                 groove = me.parentLayoutCoordinates?.size?.width?.toFloat() ?: 0f
             }
             .drawWithContent {
-                drawContent()
-                if (fraction <= MIN_POLL_BAR_FRACTION || groove <= 0f) return@drawWithContent
+                val words = laidOut
+                if (words == null || fraction <= MIN_POLL_BAR_FRACTION || groove <= 0f) {
+                    drawContent()
+                    return@drawWithContent
+                }
                 val covered = groove * fraction
                 val from = if (layoutDirection == LayoutDirection.Rtl) groove - covered - start else -start
-                clipRect(left = from, right = from + covered) {
-                    drawRect(onFill, blendMode = BlendMode.SrcIn)
-                }
+                clipRect(left = from, right = from + covered, clipOp = ClipOp.Difference) { this@drawWithContent.drawContent() }
+                clipRect(left = from, right = from + covered) { drawText(words, onFill) }
             },
     )
 }

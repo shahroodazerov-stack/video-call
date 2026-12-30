@@ -2,6 +2,7 @@ package com.aether.feature.calls.active
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -12,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -19,14 +21,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalDensity
@@ -37,11 +33,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.aether.core.designsystem.haptics.HapticEvent
-import com.aether.core.designsystem.spatial.LocalSpatialLight
-import com.aether.core.designsystem.spatial.SpatialLightState
 import com.aether.core.designsystem.theme.AetherTheme
-import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 /** Resting corner of the self-view card (absolute, not mirrored in RTL: the camera preview is physical). */
 enum class PipCorner(val left: Boolean, val top: Boolean) {
@@ -83,9 +77,8 @@ object PipSnap {
 }
 
 /**
- * Floating gold-beveled self-view card: 20dp rounded geometry framed by a precision 1dp brushed champagne-gold
- * hairline bezel, subtle depth shadow, and fling-aware silky spring corner snap. TalkBack users move it with
- * custom actions.
+ * Your own picture in the corner. Throw it and it lands in the corner you threw it towards; while held it comes up a
+ * little and leans the way it is dragged. TalkBack moves it with custom actions.
  */
 @Composable
 fun DraggableSelfView(
@@ -100,12 +93,11 @@ fun DraggableSelfView(
 ) {
     var corner by rememberSaveable { mutableStateOf(PipCorner.TOP_LEFT) }
     val density = LocalDensity.current
-    val colors = AetherTheme.colors
     val motion = AetherTheme.motion
     val haptics = AetherTheme.haptics
-    val eco = AetherTheme.ecoMode
-    val light = if (eco) SpatialLightState.StudioDefault else LocalSpatialLight.current
-    val goldBezel = colors.inkTertiary.copy(alpha = GOLD_BEZEL_ALPHA)
+    val held = remember { Animatable(0f) }
+    var lean by remember { mutableFloatStateOf(0f) }
+    val tilt by animateFloatAsState(lean, motion.swipeSnap(), label = "self-view-tilt")
     BoxWithConstraints(modifier.fillMaxSize()) {
         val bounds = with(density) {
             PipSnap.Bounds(
@@ -125,20 +117,14 @@ fun DraggableSelfView(
             Modifier
                 .offset { IntOffset(offset.value.x.roundToInt(), offset.value.y.roundToInt()) }
                 .size(cardWidth, cardHeight)
-                .then(
-                    if (eco) {
-                        Modifier
-                    } else {
-                        Modifier.shadow(
-                            elevation = 18.dp,
-                            shape = PipCardShape,
-                            ambientColor = Color.Black,
-                            spotColor = Color.Black,
-                        )
-                    },
-                )
-                .clip(PipCardShape)
-                .goldBeveledHairline(cornerRadius = PipCornerRadius, bezelColor = goldBezel, light = light)
+                .graphicsLayer {
+                    scaleX = 1f + LIFT * held.value
+                    scaleY = scaleX
+                    rotationZ = tilt
+                    shadowElevation = (8.dp + 14.dp * held.value).toPx()
+                    shape = PipCardShape
+                    clip = true
+                }
                 .semantics {
                     customActions = PipCorner.entries.filter { it != corner }.map { target ->
                         CustomAccessibilityAction(moveLabel(target)) {
@@ -150,8 +136,14 @@ fun DraggableSelfView(
                 .pointerInput(bounds) {
                     val tracker = VelocityTracker()
                     detectDragGestures(
-                        onDragStart = { tracker.resetTracking() },
+                        onDragStart = {
+                            tracker.resetTracking()
+                            haptics.perform(HapticEvent.Tap)
+                            scope.launch { held.animateTo(1f, motion.tactilePress()) }
+                        },
                         onDragEnd = {
+                            lean = 0f
+                            scope.launch { held.animateTo(0f, motion.bubblePop()) }
                             val v = tracker.calculateVelocity()
                             val next = PipSnap.nearest(offset.value, Offset(v.x, v.y), bounds)
                             if (next != corner) haptics.perform(HapticEvent.Detent)
@@ -161,10 +153,13 @@ fun DraggableSelfView(
                             corner = next
                         },
                         onDragCancel = {
+                            lean = 0f
+                            scope.launch { held.animateTo(0f, motion.bubblePop()) }
                             scope.launch { offset.animateTo(PipSnap.offsetOf(corner, bounds), motion.swipeSnap()) }
                         },
                     ) { change, drag ->
                         change.consume()
+                        lean = (drag.x / density.density * LEAN).coerceIn(-MAX_LEAN, MAX_LEAN)
                         tracker.addPosition(change.uptimeMillis, offset.value + change.position)
                         scope.launch { offset.snapTo(offset.value + drag) }
                     }
@@ -173,36 +168,7 @@ fun DraggableSelfView(
     }
 }
 
-private fun Modifier.goldBeveledHairline(
-    cornerRadius: Dp,
-    bezelColor: Color,
-    light: SpatialLightState,
-): Modifier = drawWithCache {
-    val strokePx = 1.dp.toPx()
-    val halfStroke = strokePx / 2f
-    val radiusPx = (cornerRadius.toPx() - halfStroke).coerceAtLeast(0f)
-    val shiftX = light.tiltX.coerceIn(-1f, 1f) * size.width * 0.25f
-    val shiftY = light.tiltY.coerceIn(-1f, 1f) * size.height * 0.25f
-    val brush = Brush.linearGradient(
-        0.0f to bezelColor,
-        0.48f to bezelColor.copy(alpha = bezelColor.alpha * 0.55f),
-        1.0f to bezelColor.copy(alpha = bezelColor.alpha * 0.85f),
-        start = Offset((shiftX).coerceAtLeast(0f), (shiftY).coerceAtLeast(0f)),
-        end = Offset(size.width + shiftX.coerceAtMost(0f), size.height + shiftY.coerceAtMost(0f)),
-    )
-    val stroke = Stroke(width = strokePx)
-    onDrawWithContent {
-        drawContent()
-        drawRoundRect(
-            brush = brush,
-            topLeft = Offset(halfStroke, halfStroke),
-            size = Size((size.width - strokePx).coerceAtLeast(1f), (size.height - strokePx).coerceAtLeast(1f)),
-            cornerRadius = CornerRadius(radiusPx, radiusPx),
-            style = stroke,
-        )
-    }
-}
-
-private val PipCornerRadius = 20.dp
-private val PipCardShape = RoundedCornerShape(PipCornerRadius)
-private const val GOLD_BEZEL_ALPHA = 0.7f
+private val PipCardShape = RoundedCornerShape(26.dp)
+private const val LIFT = 0.05f
+private const val LEAN = 0.6f
+private const val MAX_LEAN = 7f

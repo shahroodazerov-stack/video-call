@@ -19,7 +19,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.aether.core.common.id.Ulid
-import com.aether.core.designsystem.controls.AetherCrystalSwitch
 import com.aether.core.designsystem.icon.AetherIcon
 import com.aether.core.designsystem.icon.image
 import com.aether.core.designsystem.theme.AetherTheme
@@ -87,23 +86,18 @@ fun GroupDeviceRows(
     var confirm by rememberSaveable { mutableStateOf<EraseAction?>(null) }
     LaunchedEffect(viewModel) { viewModel.deleted.collect { onDeleted() } }
     val secure by remember(chatId) { viewModel.observeScreenSecure(chatId) }.collectAsStateWithLifecycle(false)
-    GroupsRow(
+    SwitchRow(
         title = stringResource(R.string.groups_info_screen_secure),
         icon = AetherIcon.Shield.image,
         subtitle = stringResource(R.string.groups_info_screen_secure_body),
-        onClick = { viewModel.setScreenSecure(chatId, !secure) },
+        checked = secure,
+        onChange = { viewModel.setScreenSecure(chatId, it) },
         modifier = Modifier.testTag("group-info-screen-secure"),
-    ) {
-        AetherCrystalSwitch(
-            checked = secure,
-            onCheckedChange = { viewModel.setScreenSecure(chatId, it) },
-            modifier = Modifier.clearAndSetSemantics {},
-        )
-    }
+    )
     GroupsRow(
         title = stringResource(R.string.groups_info_clear_history),
         icon = AetherIcon.Delete.image,
-        destructive = true,
+        danger = true,
         onClick = { confirm = EraseAction.CLEAR },
         modifier = Modifier.testTag("group-info-clear"),
     )
@@ -111,32 +105,22 @@ fun GroupDeviceRows(
         GroupsRow(
             title = stringResource(R.string.groups_info_delete),
             icon = AetherIcon.Delete.image,
-            destructive = true,
+            danger = true,
             onClick = { confirm = EraseAction.DELETE },
             modifier = Modifier.testTag("group-info-delete"),
         )
     }
     val action = confirm ?: return
     val clear = action == EraseAction.CLEAR
-    AlertDialog(
-        onDismissRequest = { confirm = null },
-        containerColor = AetherTheme.colors.surfaceElevated,
-        title = { Text(stringResource(if (clear) R.string.groups_info_clear_title else R.string.groups_info_delete_title)) },
-        text = { Text(stringResource(if (clear) R.string.groups_info_clear_body else R.string.groups_info_delete_body)) },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    confirm = null
-                    if (clear) viewModel.clear(chatId) else viewModel.delete(chatId)
-                },
-                modifier = Modifier.testTag("group-erase-confirm"),
-            ) {
-                Text(
-                    stringResource(if (clear) R.string.groups_info_clear_confirm else R.string.groups_info_delete_confirm),
-                    color = AetherTheme.colors.error,
-                )
-            }
+    ConfirmLoss(
+        title = stringResource(if (clear) R.string.groups_info_clear_title else R.string.groups_info_delete_title),
+        body = stringResource(if (clear) R.string.groups_info_clear_body else R.string.groups_info_delete_body),
+        confirm = stringResource(if (clear) R.string.groups_info_clear_confirm else R.string.groups_info_delete_confirm),
+        onDismiss = { confirm = null },
+        onConfirm = {
+            confirm = null
+            if (clear) viewModel.clear(chatId) else viewModel.delete(chatId)
         },
-        dismissButton = { TextButton(onClick = { confirm = null }) { Text(stringResource(R.string.groups_cancel)) } },
+        modifier = Modifier.testTag("group-erase-confirm"),
     )
 }

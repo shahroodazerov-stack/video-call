@@ -25,7 +25,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -35,19 +34,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
+import com.aether.core.designsystem.controls.AetherButton
 import com.aether.core.designsystem.controls.AetherPebble
 import com.aether.core.designsystem.controls.AetherSlider
 import com.aether.core.designsystem.controls.AetherTray
 import com.aether.core.designsystem.controls.PebbleStyle
 import com.aether.core.designsystem.icon.AetherIcon
 import com.aether.core.designsystem.icon.image
+import com.aether.core.designsystem.matter.riseIn
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.webrtc.watch.WatchPlayer
 import com.aether.core.webrtc.watch.WatchTogetherSession
 import com.aether.feature.calls.R
-import com.aether.feature.calls.active.PillButton
 import com.aether.feature.calls.active.WatchUiModel
-import com.aether.feature.calls.ui.CallColors
 import com.aether.feature.calls.ui.CallControlButton
 import com.aether.feature.calls.ui.CallGlyph
 import kotlinx.coroutines.CoroutineScope
@@ -75,7 +74,7 @@ fun WatchTogetherPanel(
 ) {
     val uri = model.uri
     val mediaId = model.mediaId
-    AetherTray(modifier = modifier.fillMaxWidth().testTag(WatchTestTags.PANEL)) {
+    AetherTray(modifier = modifier.fillMaxWidth().riseIn().testTag(WatchTestTags.PANEL)) {
         if (uri != null && mediaId != null) {
             WatchPlayerContent(Uri.parse(uri), mediaId, onClose, sessionFactory)
         } else {
@@ -86,15 +85,15 @@ fun WatchTogetherPanel(
 
 @Composable
 private fun WatchInvite(model: WatchUiModel, peerName: String, onPick: () -> Unit, onClose: () -> Unit) {
-    Column(Modifier.padding(16.dp).testTag(WatchTestTags.INVITE), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.padding(18.dp).testTag(WatchTestTags.INVITE), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         WatchHeader(onClose)
         val message = when {
             model.unreadable -> stringResource(R.string.watch_unreadable)
             model.peerStarted -> stringResource(R.string.watch_peer_started, peerName)
             else -> null
         }
-        if (message != null) Text(message, style = AetherTheme.typography.bodySmall, color = CallColors.OnMediaSecondary)
-        PillButton(stringResource(R.string.watch_pick), CallColors.Answer, Color.White, onPick, crystal = true)
+        if (message != null) Text(message, style = AetherTheme.typography.bodySmall, color = AetherTheme.colors.inkSecondary)
+        AetherButton(text = stringResource(R.string.watch_pick), onClick = onPick, modifier = Modifier.fillMaxWidth())
     }
 }
 
@@ -104,7 +103,7 @@ private fun WatchHeader(onClose: () -> Unit) {
         Text(
             stringResource(R.string.watch_title),
             style = AetherTheme.typography.titleSmall,
-            color = CallColors.OnMedia,
+            color = AetherTheme.colors.ink,
             modifier = Modifier.weight(1f),
         )
         AetherPebble(onClick = onClose, contentDescription = stringResource(R.string.watch_close), size = 38.dp) {
@@ -151,14 +150,14 @@ private fun WatchPlayerContent(
         AndroidView(
             factory = { SurfaceView(it).also(player::setVideoSurfaceView) },
             onRelease = { player.clearVideoSurfaceView(it) },
-            modifier = Modifier.fillMaxWidth().aspectRatio(VIDEO_ASPECT).clip(RoundedCornerShape(16.dp)),
+            modifier = Modifier.fillMaxWidth().aspectRatio(VIDEO_ASPECT).clip(RoundedCornerShape(22.dp)),
         )
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             CallControlButton(
                 glyph = CallGlyph.Aether(if (playing) AetherIcon.Pause else AetherIcon.Play),
                 label = stringResource(if (playing) R.string.watch_pause else R.string.watch_play),
                 showLabel = false,
-                size = 44.dp,
+                size = 48.dp,
                 style = PebbleStyle.Mine,
                 onClick = { if (playing) session.pause() else session.play() },
                 modifier = Modifier.testTag(WatchTestTags.PLAY),
@@ -172,7 +171,7 @@ private fun WatchPlayerContent(
             )
         }
         if (shared != null) {
-            Text(stringResource(R.string.watch_synced), style = AetherTheme.typography.labelSmall, color = CallColors.Emerald)
+            Text(stringResource(R.string.watch_synced), style = AetherTheme.typography.labelSmall, color = AetherTheme.colors.inkSecondary)
         }
     }
 }

@@ -21,6 +21,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -38,6 +39,9 @@ import com.aether.core.designsystem.matter.Matter
 import com.aether.core.designsystem.matter.MatterShape
 import com.aether.core.designsystem.matter.matter
 import com.aether.core.designsystem.matter.soapBubble
+import com.aether.core.designsystem.matter.FragileBubble
+import com.aether.core.designsystem.matter.rememberFragileBubble
+import com.aether.core.designsystem.controls.PlayBubble
 import com.aether.core.designsystem.theme.AetherTheme
 import kotlinx.collections.immutable.ImmutableList
 
@@ -118,16 +122,38 @@ fun AvatarImage(
     }
 }
 
+/**
+ * A person as large as the screen allows: their initial afloat in the film itself, or their picture in the middle of
+ * it. It can be played with like every big bubble.
+ */
+@Composable
+fun PersonBubble(
+    model: AvatarUiModel,
+    size: Dp,
+    modifier: Modifier = Modifier,
+    motion: BubbleMotion? = null,
+    bubble: FragileBubble = rememberFragileBubble(),
+) {
+    val seed = remember(model.id) { Monogram.pigmentFor(model.id).seed }
+    PlayBubble(size = size, modifier = modifier, seed = seed, motion = motion, bubble = bubble) {
+        if (model.imageUrl == null) {
+            Box(Modifier.fillMaxSize()) { MonogramLetter(model.displayName, AetherTheme.colors.ink) }
+        } else {
+            AetherAvatar(model, size = size * PICTURE_FRACTION, contentDescription = null, motion = motion ?: BubbleMotion.Still)
+        }
+    }
+}
+
 /** Sized from the bubble rather than the font scale, so the letter always sits in the middle. */
 @Composable
-private fun BoxScope.MonogramLetter(name: String) {
+private fun BoxScope.MonogramLetter(name: String, color: Color = Monogram.Ink) {
     val letter = remember(name) { Monogram.letter(name) }
     BoxWithConstraints(Modifier.matchParentSize().clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
         val fontSize = with(LocalDensity.current) { (minOf(maxWidth, maxHeight) * LETTER_FRACTION).toSp() }
         Text(
             text = letter,
             style = AetherTheme.typography.sculpted.copy(fontSize = fontSize, lineHeight = fontSize * 1.2f),
-            color = Monogram.Ink,
+            color = color,
             maxLines = 1,
         )
     }
@@ -167,6 +193,7 @@ private fun BoxScope.PresenceBead(avatar: Dp) {
 private const val RING_FRACTION = 0.12f
 private const val PRESENCE_FRACTION = 0.25f
 private const val LETTER_FRACTION = 0.56f
+private const val PICTURE_FRACTION = 0.62f
 
 /** One bubble of a cluster: centre and diameter in units of the whole. */
 @Immutable

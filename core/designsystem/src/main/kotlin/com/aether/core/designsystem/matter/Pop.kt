@@ -2,6 +2,7 @@ package com.aether.core.designsystem.matter
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -17,6 +18,11 @@ import com.aether.core.designsystem.theme.AetherTheme
 @Stable
 class FragileBubble internal constructor(private val haptics: AetherHaptics, private val still: Boolean) : BubbleMotion {
     private val tear = Animatable(0f)
+    private val breath = Animatable(1f)
+
+    /** Size of a bubble that is being blown, up to its full 1. */
+    val size: Float get() = breath.value
+
     override val pop: Float get() = tear.value
     override var popX: Float by mutableFloatStateOf(0f)
         private set
@@ -39,9 +45,21 @@ class FragileBubble internal constructor(private val haptics: AetherHaptics, pri
     /** Makes it whole again at once. */
     suspend fun mend() = tear.snapTo(0f)
 
+    /** Blows a new one: whole, and growing from almost nothing. */
+    suspend fun blow() {
+        mend()
+        if (still) {
+            breath.snapTo(1f)
+            return
+        }
+        breath.snapTo(FIRST_BREATH)
+        breath.animateTo(1f, spring(dampingRatio = 0.52f, stiffness = 190f))
+    }
+
     private companion object {
         /** A real film tears in a few milliseconds; this is the shortest time an eye can still follow. */
         const val TEAR_MILLIS = 170
+        const val FIRST_BREATH = 0.12f
     }
 }
 

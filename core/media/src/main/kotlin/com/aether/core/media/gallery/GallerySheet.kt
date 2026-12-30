@@ -69,7 +69,7 @@ import com.aether.core.media.thumbnail.MediaThumbnail
 import com.aether.core.media.thumbnail.ThumbnailLoader
 import com.aether.core.media.trim.formatApproxBytes
 import com.aether.core.media.ui.MediaChip
-import com.aether.core.media.ui.OverlayNote
+import com.aether.core.designsystem.controls.OverlayNote
 import com.aether.core.media.voice.formatVoiceDuration
 import java.util.concurrent.TimeUnit
 import kotlinx.collections.immutable.ImmutableList

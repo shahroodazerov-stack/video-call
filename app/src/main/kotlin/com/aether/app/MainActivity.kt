@@ -165,7 +165,7 @@ class MainActivity :
                 ) {
                     AetherTheme(preferences) {
                         AppAccessibility(accessibilityPreferences) {
-                            ProvideSpatialLight {
+                            ProvideStudioLight {
                                 ProvideSafeUriHandler { LockedContent() }
                             }
                         }
@@ -291,51 +291,16 @@ class MainActivity :
 
 @Composable
 private fun SecureStorageUnavailable(onRetry: () -> Unit) {
-    val colors = AetherTheme.colors
     Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(colors.canvas)
-            .padding(24.dp),
+        modifier = Modifier.fillMaxSize().background(AetherTheme.colors.canvas).padding(24.dp),
         contentAlignment = Alignment.Center,
     ) {
-        AetherTray(
-            modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = 420.dp),
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Icon(
-                    imageVector = AetherIcons.LockShield,
-                    contentDescription = null,
-                    tint = colors.inkTertiary,
-                    modifier = Modifier.size(36.dp),
-                )
-                Text(
-                    text = stringResource(R.string.secure_storage_unavailable_title),
-                    style = AetherTheme.typography.headline,
-                    color = colors.ink,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.semantics { heading() },
-                )
-                Text(
-                    text = stringResource(R.string.secure_storage_unavailable_body),
-                    style = AetherTheme.typography.body,
-                    color = colors.inkSecondary,
-                    textAlign = TextAlign.Center,
-                )
-                AetherButton(
-                    text = stringResource(R.string.secure_storage_retry),
-                    onClick = onRetry,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        }
+        EmptyState(
+            icon = AetherIcon.Lock.image,
+            title = stringResource(R.string.secure_storage_unavailable_title),
+            body = stringResource(R.string.secure_storage_unavailable_body),
+            actionLabel = stringResource(R.string.secure_storage_retry),
+            onAction = onRetry,
+        )
     }
 }

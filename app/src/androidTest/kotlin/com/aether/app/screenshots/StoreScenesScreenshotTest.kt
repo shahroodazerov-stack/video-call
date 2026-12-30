@@ -232,7 +232,7 @@ class StoreScenesScreenshotTest {
                     id = "s-1",
                     kind = SlideKind.TextCard,
                     text = "Landed in Lisbon. Pastéis de nata at 7am, no regrets.",
-                    style = StoryCardStyle(StoryFont.Serif, StoryGradient.Ember.colors),
+                    style = StoryCardStyle(StoryFont.Serif, StoryGradient.Pomegranate.colors),
                     imagePath = null,
                     isPreview = false,
                     thumbHash = null,

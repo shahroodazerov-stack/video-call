@@ -41,11 +41,11 @@ import com.aether.core.designsystem.scaffold.AetherScaffold
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.sync.chat.MessageRepository
 import com.aether.feature.chat.R
-import com.aether.feature.chat.sheets.ChatSheet
+import com.aether.core.designsystem.sheet.AetherSheet
 import com.aether.feature.chat.sheets.DateTimePicker
 import com.aether.feature.chat.sheets.SheetButton
 import com.aether.feature.chat.sheets.SheetField
-import com.aether.feature.chat.sheets.SheetTitle
+import com.aether.core.designsystem.sheet.SheetTitle
 import com.aether.feature.chat.ui.ChatTopBar
 import com.aether.feature.chat.ui.EmptyNote
 import com.aether.feature.chat.ui.rememberChatFormatters
@@ -130,7 +130,7 @@ fun ScheduledScreen(
         modifier = Modifier.testTag("scheduled"),
         topBar = { ChatTopBar(stringResource(R.string.chat_scheduled_title), onBack) },
         overlay = {
-            ChatSheet(visible = sheet != null, onDismiss = { sheet = null }) {
+            AetherSheet(visible = sheet != null, onDismiss = { sheet = null }) {
                 when (val current = sheet) {
                     is ScheduledSheet.Reschedule -> {
                         SheetTitle(stringResource(R.string.chat_scheduled_reschedule))

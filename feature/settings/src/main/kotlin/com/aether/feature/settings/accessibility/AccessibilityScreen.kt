@@ -27,7 +27,6 @@ import com.aether.feature.settings.R
 import com.aether.feature.settings.ui.LocalSettingsVisuals
 import com.aether.feature.settings.ui.SettingsInfoRow
 import com.aether.feature.settings.ui.SettingsNavigationRow
-import com.aether.feature.settings.ui.SettingsRowDivider
 import com.aether.feature.settings.ui.SettingsScreenScaffold
 import com.aether.feature.settings.ui.SettingsSection
 import com.aether.feature.settings.ui.SettingsSwitchRow
@@ -143,7 +142,6 @@ fun AccessibilityScreen(state: AccessibilityUiState, onBack: () -> Unit, actions
                         modifier = Modifier.testTag(AccessibilityTestTags.REDUCE_MOTION),
                     )
                     if (state.systemReducedMotion) {
-                        SettingsRowDivider()
                         SettingsInfoRow(
                             title = stringResource(R.string.settings_a11y_system_motion),
                             value = stringResource(R.string.settings_a11y_system_motion_off),
@@ -163,7 +161,6 @@ fun AccessibilityScreen(state: AccessibilityUiState, onBack: () -> Unit, actions
                         onCheckedChange = actions.onLargeTouchTargets,
                         modifier = Modifier.testTag(AccessibilityTestTags.LARGE_TARGETS),
                     )
-                    SettingsRowDivider()
                     SettingsNavigationRow(
                         title = stringResource(R.string.settings_a11y_system),
                         summary = stringResource(R.string.settings_a11y_system_summary),

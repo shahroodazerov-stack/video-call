@@ -63,10 +63,10 @@ class StoryCreatorScreenTest {
         rule.onNodeWithTag(StoryCreatorTestTags.font(StoryFont.Modern)).assertIsSelected()
         rule.onNodeWithTag(StoryCreatorTestTags.TEXT_FIELD).performTextInput("Hi")
         rule.onNodeWithTag(StoryCreatorTestTags.font(StoryFont.Serif)).performClick()
-        rule.onNodeWithTag(StoryCreatorTestTags.gradient(StoryGradient.Citrus)).performClick()
+        rule.onNodeWithTag(StoryCreatorTestTags.gradient(StoryGradient.Saffron)).performClick()
         rule.onNodeWithTag(StoryCreatorTestTags.mode(CreatorMode.Photo)).performClick()
         rule.onNodeWithTag(StoryCreatorTestTags.CLOSE).performClick()
-        assertEquals(listOf("text:Hi", "font:serif", "gradient:Citrus", "mode:Photo", "close"), calls)
+        assertEquals(listOf("text:Hi", "font:serif", "gradient:Saffron", "mode:Photo", "close"), calls)
     }
 
     @Test

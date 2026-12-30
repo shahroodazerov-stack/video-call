@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.aether.core.designsystem.matter.BubbleMotion
 import com.aether.core.designsystem.matter.Give
+import com.aether.core.designsystem.matter.FragileBubble
 import com.aether.core.designsystem.matter.rememberFragileBubble
 import com.aether.core.designsystem.matter.rememberPress
 import com.aether.core.designsystem.matter.soapBubble
@@ -44,22 +45,21 @@ fun PlayBubble(
     modifier: Modifier = Modifier,
     seed: Float = 0f,
     motion: BubbleMotion? = null,
+    thickness: Float? = null,
     onBurst: () -> Unit = {},
+    bubble: FragileBubble = rememberFragileBubble(),
     content: @Composable () -> Unit = {},
 ) {
-    val bubble = rememberFragileBubble()
     val press = rememberPress()
     val scope = rememberCoroutineScope()
-    val breath = remember { Animatable(1f) }
-    val rebloom = AetherTheme.motion.bubblePop<Float>()
     val currentOnBurst by rememberUpdatedState(onBurst)
     Box(modifier.size(size), contentAlignment = Alignment.Center) {
         Box(
             Modifier
                 .matchParentSize()
                 .graphicsLayer {
-                    scaleX = breath.value
-                    scaleY = breath.value
+                    scaleX = bubble.size
+                    scaleY = bubble.size
                 }
                 .squish(press, give = Give(depth = 1f, stretch = 1.6f), haptic = null, sound = null)
                 .pointerInput(bubble) {
@@ -70,13 +70,11 @@ fun PlayBubble(
                             bubble.burst(at.x / radius - 1f, at.y / radius - 1f)
                             currentOnBurst()
                             delay(BLOW_AGAIN_MILLIS)
-                            breath.snapTo(BREATH_START)
-                            bubble.mend()
-                            breath.animateTo(1f, rebloom)
+                            bubble.blow()
                         }
                     }
                 }
-                .soapBubble(flowing = true, seed = seed, press = press, motion = Merged(bubble, motion)),
+                .soapBubble(flowing = true, seed = seed, press = press, motion = Merged(bubble, motion), thickness = thickness),
         )
         content()
     }
@@ -125,4 +123,3 @@ fun EmptyState(
 }
 
 private const val BLOW_AGAIN_MILLIS = 420L
-private const val BREATH_START = 0.12f

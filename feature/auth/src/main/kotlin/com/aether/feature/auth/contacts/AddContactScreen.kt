@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -39,17 +40,25 @@ import com.aether.core.designsystem.avatar.AetherAvatar
 import com.aether.core.designsystem.avatar.AvatarUiModel
 import com.aether.core.designsystem.controls.AetherButton
 import com.aether.core.designsystem.controls.AetherQuietButton
+import com.aether.core.designsystem.controls.AetherRow
 import com.aether.core.designsystem.controls.AetherTray
+import com.aether.core.designsystem.controls.BubbleLoader
+import com.aether.core.designsystem.controls.OverlayNote
+import com.aether.core.designsystem.controls.OverlayPebble
+import com.aether.core.designsystem.controls.SectionTitle
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
+import com.aether.core.designsystem.matter.Give
+import com.aether.core.designsystem.matter.rememberPress
+import com.aether.core.designsystem.matter.squish
 import com.aether.core.designsystem.permission.OpenAppSettingsButton
+import com.aether.core.designsystem.scaffold.AetherPage
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.media.qr.QrCodeImage
 import com.aether.feature.auth.R
-import com.aether.feature.auth.phone.AuthTextField
-import com.aether.feature.auth.phone.Body
-import com.aether.feature.auth.phone.PrimaryButton
-import com.aether.feature.auth.phone.Title
-import com.aether.feature.auth.ui.AuthAtelierBackground
-import com.aether.feature.auth.ui.AuthBackOrb
+import com.aether.feature.auth.ui.AuthTextField
+import com.aether.feature.auth.ui.Body
+import com.aether.feature.auth.ui.Centered
 
 object AddContactTestTags {
     const val ROOT = "add-contact"
@@ -85,47 +94,32 @@ fun AddContactScreen(
     modifier: Modifier = Modifier,
     scanner: @Composable (Modifier) -> Unit = {},
 ) {
-    val colors = AetherTheme.colors
     Box(modifier.fillMaxSize().testTag(AddContactTestTags.ROOT)) {
-        AuthAtelierBackground(spotlightYFraction = 0.16f)
-        LazyColumn(
-            Modifier.fillMaxSize().safeDrawingPadding().testTag(AddContactTestTags.LIST),
-            contentPadding = PaddingValues(horizontal = 24.dp, vertical = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+        AetherPage(
+            title = stringResource(R.string.contacts_title),
+            onBack = actions.onBack,
+            backModifier = Modifier.testTag(AddContactTestTags.BACK),
+            listModifier = Modifier.testTag(AddContactTestTags.LIST),
         ) {
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    AuthBackOrb(
-                        onClick = actions.onBack,
-                        contentDescription = stringResource(R.string.link_back),
-                        modifier = Modifier.testTag(AddContactTestTags.BACK),
-                    )
-                    Title(stringResource(R.string.contacts_title))
-                    Body(stringResource(R.string.contacts_body))
-                }
-            }
-            item { DiscoverySection(state.discovery, actions) }
-            item { UsernameSection(state, actions) }
-            item { CodeSection(state.selfCode, actions) }
-            item { SectionLabel(stringResource(R.string.contacts_on_aether, state.contacts.size)) }
+            item(key = "username") { UsernameSection(state, actions) }
+            item(key = "discovery") { DiscoverySection(state.discovery, actions) }
+            item(key = "code") { CodeSection(state.selfCode, actions) }
+            item(key = "people") { SectionTitle(stringResource(R.string.contacts_on_aether, state.contacts.size)) }
             if (state.contacts.isEmpty()) {
-                item { Text(stringResource(R.string.contacts_empty), style = AetherTheme.typography.body, color = colors.inkSecondary) }
+                item(key = "nobody") {
+                    Text(
+                        stringResource(R.string.contacts_empty),
+                        style = AetherTheme.typography.body,
+                        color = AetherTheme.colors.inkSecondary,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                    )
+                }
             }
             items(state.contacts, key = { it.id }) { ContactItem(it) { actions.onOpenContact(it.id) } }
         }
         if (state.scanning) ScannerOverlay(actions, scanner)
     }
     BackHandler(enabled = state.scanning) { actions.onCloseScanner() }
-}
-
-@Composable
-private fun SectionLabel(text: String) {
-    Text(
-        text,
-        style = AetherTheme.typography.labelSmall,
-        color = AetherTheme.colors.inkSecondary,
-        modifier = Modifier.semantics { heading() },
-    )
 }
 
 @Composable
@@ -141,15 +135,16 @@ private fun StatusText(text: String, color: Color, tag: String) {
 @Composable
 private fun DiscoverySection(status: DiscoveryStatus, actions: AddContactActions) {
     val colors = AetherTheme.colors
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.padding(horizontal = 20.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         val running = status == DiscoveryStatus.Running
-        PrimaryButton(
+        Body(stringResource(R.string.contacts_body))
+        AetherQuietButton(
             text = stringResource(R.string.contacts_find),
             enabled = !running,
-            tag = AddContactTestTags.FIND,
             onClick = actions.onFindContacts,
-            loading = running,
+            modifier = Modifier.fillMaxWidth().testTag(AddContactTestTags.FIND),
         )
+        if (running) Centered { BubbleLoader() }
         val (text, color) = when (status) {
             DiscoveryStatus.Idle -> null to colors.ink
             DiscoveryStatus.Running -> stringResource(R.string.contacts_finding) to colors.inkSecondary
@@ -166,8 +161,7 @@ private fun DiscoverySection(status: DiscoveryStatus, actions: AddContactActions
 @Composable
 private fun UsernameSection(state: AddContactUiState, actions: AddContactActions) {
     val colors = AetherTheme.colors
-    AetherTray(modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.padding(horizontal = 20.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 AuthTextField(
                     value = state.username,
@@ -187,7 +181,7 @@ private fun UsernameSection(state: AddContactUiState, actions: AddContactActions
                     text = stringResource(R.string.contacts_add),
                     onClick = actions.onAddUsername,
                     enabled = state.canAddUsername,
-                    modifier = Modifier.padding(bottom = 2.dp).testTag(AddContactTestTags.ADD),
+                    modifier = Modifier.testTag(AddContactTestTags.ADD),
                 )
             }
             val (text, color) = when (state.addStatus) {
@@ -202,86 +196,90 @@ private fun UsernameSection(state: AddContactUiState, actions: AddContactActions
             if (text != null) StatusText(text, color, AddContactTestTags.ADD_STATUS)
             if (state.addStatus == AddStatus.CameraDenied) OpenAppSettingsButton()
         }
+}
+
+/** Your own code on a white tile, which is what a scanner needs, and the way to scan somebody else's. */
+@Composable
+private fun CodeSection(selfCode: String?, actions: AddContactActions) {
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        if (selfCode != null) {
+            Text(
+                stringResource(R.string.contacts_my_code),
+                style = AetherTheme.typography.label,
+                color = AetherTheme.colors.inkSecondary,
+                modifier = Modifier.semantics { heading() },
+            )
+            CodeTile(selfCode, stringResource(R.string.contacts_my_code_description), Modifier.testTag(AddContactTestTags.MY_CODE))
+        }
+        AetherQuietButton(
+            text = stringResource(R.string.contacts_scan),
+            onClick = actions.onScan,
+            leadingIcon = { Icon(AetherIcon.QrCode.image, contentDescription = null, modifier = Modifier.size(22.dp)) },
+            modifier = Modifier.testTag(AddContactTestTags.SCAN),
+        )
     }
 }
 
+/** A code to be scanned from this screen. It gives a little when touched, but it is never tinted or lit. */
 @Composable
-private fun CodeSection(selfCode: String?, actions: AddContactActions) {
-    AetherTray(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(18.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            SectionLabel(stringResource(R.string.contacts_my_code))
-            if (selfCode != null) {
-                QrCodeImage(
-                    text = selfCode,
-                    dark = Color(DARK_MODULES),
-                    light = Color.White,
-                    contentDescription = stringResource(R.string.contacts_my_code_description),
-                    modifier = Modifier.size(200.dp).clip(RoundedCornerShape(20.dp)).testTag(AddContactTestTags.MY_CODE),
-                )
-            }
-            AetherQuietButton(
-                text = stringResource(R.string.contacts_scan),
-                onClick = actions.onScan,
-                modifier = Modifier.testTag(AddContactTestTags.SCAN),
-            )
-        }
-    }
+internal fun CodeTile(code: String, description: String, modifier: Modifier = Modifier) {
+    QrCodeImage(
+        text = code,
+        dark = Color(DARK_MODULES),
+        light = Color.White,
+        contentDescription = description,
+        modifier = modifier
+            .squish(rememberPress(), give = Give.Firm)
+            .size(232.dp)
+            .background(Color.White, RoundedCornerShape(36.dp))
+            .padding(18.dp),
+    )
 }
 
 @Composable
 private fun ContactItem(contact: ContactRow, onClick: () -> Unit) {
-    val colors = AetherTheme.colors
-    AetherTray(onClick = onClick, modifier = Modifier.fillMaxWidth().testTag(AddContactTestTags.contact(contact.id))) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            val model = AvatarUiModel(
-                id = contact.id,
-                displayName = contact.displayName.ifBlank { "?" },
-                imageUrl = contact.avatarPath?.let { "file://$it" },
+    AetherRow(
+        title = contact.displayName,
+        subtitle = contact.username?.let { "$LTR_ISOLATE@$it$POP_ISOLATE" } ?: contact.phone?.let { "$LTR_ISOLATE$it$POP_ISOLATE" },
+        onClick = onClick,
+        leading = {
+            AetherAvatar(
+                AvatarUiModel(
+                    id = contact.id,
+                    displayName = contact.displayName.ifBlank { "?" },
+                    imageUrl = contact.avatarPath?.let { "file://$it" },
+                ),
+                size = 50.dp,
+                contentDescription = null,
             )
-            AetherAvatar(model, size = 44.dp, contentDescription = null)
-            Column(Modifier.weight(1f)) {
-                Text(contact.displayName, style = AetherTheme.typography.bodyEmphasis, color = colors.ink)
-                val detail = contact.username?.let { "$LTR_ISOLATE@$it$POP_ISOLATE" }
-                    ?: contact.phone?.let { "$LTR_ISOLATE$it$POP_ISOLATE" }
-                if (detail != null) Text(detail, style = AetherTheme.typography.bodySmall, color = colors.inkSecondary)
-            }
-        }
-    }
+        },
+        modifier = Modifier.testTag(AddContactTestTags.contact(contact.id)),
+    )
 }
 
 @Composable
 private fun ScannerOverlay(actions: AddContactActions, scanner: @Composable (Modifier) -> Unit) {
     Box(Modifier.fillMaxSize().background(Color.Black).testTag(AddContactTestTags.SCANNER)) {
         scanner(Modifier.fillMaxSize())
-        AetherTray(
-            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().safeDrawingPadding().padding(20.dp),
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(18.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(stringResource(R.string.contacts_scan_hint), color = AetherTheme.colors.ink, style = AetherTheme.typography.body)
-                AetherQuietButton(
-                    text = stringResource(R.string.contacts_scan_close),
-                    onClick = actions.onCloseScanner,
-                    modifier = Modifier.testTag(AddContactTestTags.SCANNER_CLOSE),
-                )
-            }
-        }
+        OverlayNote(stringResource(R.string.contacts_scan_hint), Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(20.dp))
+        OverlayPebble(
+            icon = AetherIcon.Close,
+            label = stringResource(R.string.contacts_scan_close),
+            onClick = actions.onCloseScanner,
+            size = 68.dp,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .safeDrawingPadding()
+                .padding(28.dp)
+                .testTag(AddContactTestTags.SCANNER_CLOSE),
+        )
     }
 }
 
-private val SectionCardShape = RoundedCornerShape(24.dp)
-private val ContactCardShape = RoundedCornerShape(20.dp)
 private const val DARK_MODULES = 0xFF0B1020
 private const val LTR_ISOLATE = "\u2066"
 private const val POP_ISOLATE = "\u2069"

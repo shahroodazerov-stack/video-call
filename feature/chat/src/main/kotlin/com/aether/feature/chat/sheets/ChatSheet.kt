@@ -31,34 +31,6 @@ import java.time.LocalTime
 import java.time.ZoneId
 import kotlinx.collections.immutable.persistentListOf
 
-/** A bottom sheet driven by a boolean: animates in when [visible] turns true and out when it turns false. */
-@Composable
-fun ChatSheet(
-    visible: Boolean,
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier,
-    detent: SheetDetent = SheetDetent.Half,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    val state = rememberAetherSheetState(
-        initial = SheetDetent.Hidden,
-        detents = persistentListOf(SheetDetent.Hidden, SheetDetent.Half, SheetDetent.Expanded),
-    )
-    val motion = AetherTheme.motion
-    LaunchedEffect(visible) { state.animateTo(if (visible) detent else SheetDetent.Hidden, motion.sheetDetent()) }
-    AetherBottomSheet(state = state, onDismissRequest = onDismiss, modifier = modifier) { content() }
-}
-
-@Composable
-fun SheetTitle(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text,
-        style = AetherTheme.typography.title,
-        color = AetherTheme.colors.ink,
-        modifier = modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-    )
-}
-
 /** One thing to do in a sheet. */
 @Composable
 fun SheetRow(
@@ -129,7 +101,7 @@ fun DateTimePicker(confirmLabel: String, now: () -> Instant, onConfirm: (Instant
             time = time,
             onChange = { newDay, newTime ->
                 epochDay = newDay.toEpochDay()
-                minuteOfDay = newTime.hour * MINUTES_PER_HOUR + newTime.minute
+                newTime?.let { minuteOfDay = it.hour * MINUTES_PER_HOUR + it.minute }
             },
             first = today,
             days = ScheduleMath.DAYS_AHEAD + 1,

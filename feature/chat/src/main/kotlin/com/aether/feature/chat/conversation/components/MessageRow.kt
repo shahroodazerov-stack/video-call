@@ -244,6 +244,7 @@ private fun Bubble(
         } else {
             null
         },
+        words = if (plain) null else message.richWords(),
     )
 }
 

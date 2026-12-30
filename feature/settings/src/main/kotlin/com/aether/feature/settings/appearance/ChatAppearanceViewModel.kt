@@ -10,7 +10,7 @@ import com.aether.core.database.prefs.BubbleGradient
 import com.aether.core.database.prefs.ChatAppearance
 import com.aether.core.database.prefs.ChatAppearanceRepository
 import com.aether.core.designsystem.theme.AetherPalette
-import com.aether.core.designsystem.wallpaper.MeshWallpaperPreset
+import com.aether.core.designsystem.wallpaper.FilmWallpaper
 import com.aether.feature.settings.ui.displayTitle
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -24,12 +24,12 @@ import kotlinx.coroutines.launch
 
 /** Curated outgoing-bubble gradients offered per chat (stops are contrast-corrected at render time). */
 enum class GradientPreset(val start: Long, val end: Long) {
-    Sapphire(0xFF2563EB, 0xFF4F46E5),
-    Jade(0xFF0D9488, 0xFF047857),
-    Rose(0xFFE11D48, 0xFFBE185D),
-    Amber(0xFFD97706, 0xFFC2410C),
-    Violet(0xFF7C3AED, 0xFF6D28D9),
-    Graphite(0xFF334155, 0xFF0F172A),
+    Sapphire(0xFF33519C, 0xFF2B4487),
+    Jade(0xFF237A5B, 0xFF1C664C),
+    Rose(0xFFB23B5C, 0xFF9A304E),
+    Amber(0xFFB56A1C, 0xFF9C5916),
+    Violet(0xFF694B9B, 0xFF5A3F88),
+    Graphite(0xFF3B4250, 0xFF2D333F),
     ;
 
     fun toGradient() = BubbleGradient(start.toInt(), end.toInt())
@@ -46,7 +46,7 @@ data class ChatAppearanceUiState(
     val palette: AetherPalette? = null,
     val gradient: GradientPreset? = null,
     val customGradient: BubbleGradient? = null,
-    val wallpaper: MeshWallpaperPreset? = null,
+    val wallpaper: FilmWallpaper? = null,
 ) {
     val isDefault: Boolean get() = palette == null && customGradient == null && wallpaper == null
 }
@@ -76,7 +76,7 @@ class ChatAppearanceViewModel @Inject constructor(
         viewModelScope.launch { repository.setOutgoingGradient(chatId, preset?.toGradient()) }
     }
 
-    fun setWallpaper(preset: MeshWallpaperPreset?) {
+    fun setWallpaper(preset: FilmWallpaper?) {
         viewModelScope.launch { repository.setWallpaper(chatId, preset?.name) }
     }
 
@@ -96,5 +96,5 @@ internal fun ChatAppearance.toUiState(chatId: String, title: String?) = ChatAppe
     palette = AetherPalette.entries.firstOrNull { it.name == paletteKey },
     gradient = GradientPreset.of(outgoingGradient),
     customGradient = outgoingGradient,
-    wallpaper = MeshWallpaperPreset.entries.firstOrNull { it.name == wallpaperKey },
+    wallpaper = FilmWallpaper.entries.firstOrNull { it.name == wallpaperKey },
 )

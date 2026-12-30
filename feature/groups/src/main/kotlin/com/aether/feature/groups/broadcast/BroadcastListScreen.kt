@@ -35,11 +35,7 @@ import com.aether.core.sync.chat.ChatHistoryEraser
 import com.aether.core.sync.chat.ChatRepository
 import com.aether.core.sync.groups.GroupRepository
 import com.aether.feature.groups.R
-import com.aether.feature.groups.common.GroupsCard
 import com.aether.feature.groups.common.GroupsRow
-import com.aether.feature.groups.common.GroupsTextField
-import com.aether.feature.groups.common.GroupsTopBar
-import com.aether.feature.groups.common.PrimaryPillButton
 import com.aether.feature.groups.create.ContactPicker
 import com.aether.feature.groups.create.ContactUi
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -177,7 +173,7 @@ fun BroadcastListRoute(
     }
     AetherScaffold(
         topBar = {
-            GroupsTopBar(
+            AetherHeader(
                 title = stringResource(if (state.isNew) R.string.groups_broadcast_new else R.string.groups_broadcast_edit),
                 subtitle = pluralStringResource(
                     R.plurals.groups_selected_count,
@@ -189,48 +185,38 @@ fun BroadcastListRoute(
             )
         },
         bottomBar = {
-            Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
-                PrimaryPillButton(
-                    text = stringResource(if (state.isNew) R.string.groups_broadcast_create else R.string.groups_save),
-                    onClick = viewModel::onSave,
-                    enabled = state.canSave,
-                    busy = state.busy,
-                    modifier = Modifier.fillMaxWidth().testTag(BroadcastListTags.SAVE),
-                )
-            }
+            PageButton(
+                text = stringResource(if (state.isNew) R.string.groups_broadcast_create else R.string.groups_save),
+                onClick = viewModel::onSave,
+                enabled = state.canSave,
+                busy = state.busy,
+                modifier = Modifier.testTag(BroadcastListTags.SAVE),
+            )
         },
         overlay = { AetherSnackbarHost(snackbar) },
     ) { padding ->
         ContactPicker(state.query, state.contacts, state.selected, viewModel::onQueryChange, viewModel::onToggle, padding) {
             item(key = "name") {
-                GroupsCard(Modifier.padding(vertical = 6.dp)) {
-                    Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                        GroupsTextField(
-                            value = state.name,
-                            onValueChange = viewModel::onNameChange,
-                            label = stringResource(R.string.groups_broadcast_name),
-                            fieldTag = BroadcastListTags.NAME,
-                        )
-                        Text(
-                            stringResource(R.string.groups_broadcast_note),
-                            style = AetherTheme.typography.caption,
-                            color = AetherTheme.colors.inkTertiary,
-                            modifier = Modifier.padding(top = 8.dp),
-                        )
-                    }
+                Column {
+                    AetherTextField(
+                        value = state.name,
+                        onValueChange = viewModel::onNameChange,
+                        label = stringResource(R.string.groups_broadcast_name),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = PageMargin).testTag(BroadcastListTags.NAME),
+                    )
+                    PageNote(stringResource(R.string.groups_broadcast_note))
                 }
             }
             if (!state.isNew) {
                 item(key = "delete") {
-                    GroupsCard(Modifier.padding(vertical = 4.dp)) {
-                        GroupsRow(
-                            title = stringResource(R.string.groups_broadcast_delete),
-                            icon = AetherIcon.Delete.image,
-                            destructive = true,
-                            onClick = viewModel::onDelete,
-                            modifier = Modifier.testTag(BroadcastListTags.DELETE),
-                        )
-                    }
+                    GroupsRow(
+                        title = stringResource(R.string.groups_broadcast_delete),
+                        icon = AetherIcon.Delete.image,
+                        danger = true,
+                        onClick = viewModel::onDelete,
+                        modifier = Modifier.testTag(BroadcastListTags.DELETE),
+                    )
                 }
             }
         }

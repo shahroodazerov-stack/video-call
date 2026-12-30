@@ -47,7 +47,7 @@ import com.aether.core.designsystem.icon.AetherIcon
 import com.aether.core.designsystem.icon.image
 import com.aether.core.designsystem.matter.soapBubble
 import com.aether.core.media.R
-import com.aether.core.media.ui.OverlayPebble
+import com.aether.core.designsystem.controls.OverlayPebble
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch

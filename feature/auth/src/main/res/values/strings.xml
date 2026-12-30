@@ -1,20 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- معرفی نخستین برنامه -->
-    <string name="onboarding_brand_name">پیام‌رسان</string>
     <string name="onboarding_skip">رد شدن</string>
     <string name="onboarding_next">بعدی</string>
     <string name="onboarding_get_started">آغاز به کار</string>
     <string name="onboarding_page_indicator">برگه %1$d از %2$d</string>
-    <string name="onboarding_privacy_eyebrow">حریم خصوصی از پایه</string>
-    <string name="onboarding_privacy_title">تنها شما و مخاطبتان می‌توانید پیام‌ها را بخوانید.</string>
-    <string name="onboarding_privacy_body">همه پیام‌ها، تماس‌ها و نگاره‌ها با رمزنگاری سرتاسری پیشرفته محافظت می‌شوند. حتی کارساز پیام‌رسان نیز توان دیدن گفتگوهای شما را ندارد.</string>
-    <string name="onboarding_speed_eyebrow">سریع روی هر شبکه</string>
-    <string name="onboarding_speed_title">ساخته‌شده برای ارتباط پایدار، حتی در ضعیف‌ترین شبکه‌ها.</string>
-    <string name="onboarding_speed_body">همگام‌سازی فشرده، پیش‌نمایش‌های فوق‌سبک ۲۵ بایتی و تماس صوتی کم‌حجم، گفتگوها و تماس‌ها را حتی روی پیوندهای بسیار ضعیف زنده نگه می‌دارند.</string>
-    <string name="onboarding_craft_eyebrow">ساخته‌شده برای شما</string>
-    <string name="onboarding_craft_title">پیام‌رسانی روان، زیبا و ایمن.</string>
-    <string name="onboarding_craft_body">حرکت بسیار روان، لایه‌های شیشه‌ای و پوسته‌های دلخواه شما. با شماره همراه یا گذرکلید وارد شوید.</string>
+    <string name="onboarding_privacy_word">سلام</string>
+    <string name="onboarding_privacy_title">حرف‌هایتان پیش خودتان می‌ماند</string>
+    <string name="onboarding_privacy_body">پیام، تماس و نگاره در گوشی شما رمز می‌شود و تنها گوشی طرف دیگر آن را باز می‌کند. ما هم نمی‌توانیم بخوانیمش.</string>
+    <string name="onboarding_speed_word">الو؟</string>
+    <string name="onboarding_speed_title">با شبکه ضعیف هم صدا می‌رسد</string>
+    <string name="onboarding_speed_body">تماس صوتی با کمترین داده کار می‌کند. پیام‌ها هم در گوشی می‌مانند و همین که شبکه پیدا شد خودشان می‌روند.</string>
+    <string name="onboarding_craft_word">حباب</string>
+    <string name="onboarding_craft_title">دست بزنید، جواب می‌دهد</string>
+    <string name="onboarding_craft_body">همه‌چیز اینجا نرم است: فشارش بدهید فرو می‌رود، بکشید کش می‌آید و بعضی چیزها می‌ترکد. همین حباب را امتحان کنید.</string>
 
     <!-- ورود با شماره، گذرکلید و گذرواژه -->
     <string name="auth_phone_title">شماره همراه شما</string>

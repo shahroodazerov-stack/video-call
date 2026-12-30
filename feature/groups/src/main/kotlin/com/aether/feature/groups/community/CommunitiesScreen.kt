@@ -28,10 +28,7 @@ import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.sync.groups.CommunityDetails
 import com.aether.core.sync.groups.CommunityRepository
 import com.aether.feature.groups.R
-import com.aether.feature.groups.common.GroupsCard
-import com.aether.feature.groups.common.GroupsHeaderOrbAction
 import com.aether.feature.groups.common.GroupsRow
-import com.aether.feature.groups.common.GroupsTopBar
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.collections.immutable.ImmutableList
@@ -81,45 +78,39 @@ fun CommunitiesRoute(
 
 @Composable
 fun CommunitiesScreen(state: CommunitiesUiState, onBack: () -> Unit, onOpen: (String) -> Unit, onCreate: () -> Unit) {
-    AetherScaffold(
-        topBar = {
-            GroupsTopBar(title = stringResource(R.string.groups_communities_title), onBack = onBack) {
-                GroupsHeaderOrbAction(
-                    icon = AetherIcon.Add.image,
-                    contentDescription = stringResource(R.string.groups_communities_new),
-                    onClick = onCreate,
-                    style = PebbleStyle.Mine,
-                    modifier = Modifier.testTag(CommunitiesTags.CREATE),
+    AetherPage(
+        title = stringResource(R.string.groups_communities_title),
+        onBack = onBack,
+        listModifier = Modifier.testTag(CommunitiesTags.LIST),
+        actions = {
+            AetherPebble(
+                onClick = onCreate,
+                contentDescription = stringResource(R.string.groups_communities_new),
+                style = PebbleStyle.Mine,
+                modifier = Modifier.testTag(CommunitiesTags.CREATE),
+            ) { Icon(AetherIcon.Add.image, contentDescription = null, modifier = Modifier.size(22.dp)) }
+        },
+    ) {
+        if (state.loading) return@AetherPage loadingRows()
+        if (state.communities.isEmpty()) {
+            item(key = "empty") {
+                EmptyState(
+                    icon = AetherIcon.Communities.image,
+                    title = stringResource(R.string.groups_communities_none),
+                    body = stringResource(R.string.groups_communities_empty),
+                    modifier = Modifier.padding(top = 60.dp).testTag(CommunitiesTags.EMPTY),
                 )
             }
-        },
-    ) { padding ->
-        when {
-            state.loading -> Column(Modifier.padding(padding)) { repeat(SKELETON_ROWS) { ChatListItemSkeleton() } }
-            state.communities.isEmpty() -> Box(Modifier.padding(padding).padding(top = 12.dp)) {
-                GroupsCard(modifier = Modifier.testTag(CommunitiesTags.EMPTY), elevated = false) {
-                    Text(
-                        stringResource(R.string.groups_communities_empty),
-                        style = AetherTheme.typography.body,
-                        color = AetherTheme.colors.inkSecondary,
-                        modifier = Modifier.padding(20.dp),
-                    )
-                }
-            }
-            else -> LazyColumn(Modifier.fillMaxSize().testTag(CommunitiesTags.LIST), contentPadding = padding) {
-                items(state.communities, key = { it.id }) { community ->
-                    GroupsCard(Modifier.padding(vertical = 4.dp)) {
-                        GroupsRow(
-                            community.name,
-                            subtitle = community.description?.takeIf { it.isNotBlank() }
-                                ?: pluralStringResource(R.plurals.groups_communities_topics, community.topicCount, community.topicCount),
-                            icon = AetherIcon.Communities.image,
-                            onClick = { onOpen(community.id) },
-                            modifier = Modifier.testTag(CommunitiesTags.row(community.id)),
-                        )
-                    }
-                }
-            }
+        }
+        items(state.communities, key = { it.id }) { community ->
+            GroupsRow(
+                community.name,
+                subtitle = community.description?.takeIf { it.isNotBlank() }
+                    ?: pluralStringResource(R.plurals.groups_communities_topics, community.topicCount, community.topicCount),
+                icon = AetherIcon.Communities.image,
+                onClick = { onOpen(community.id) },
+                modifier = Modifier.animateItem().testTag(CommunitiesTags.row(community.id)),
+            )
         }
     }
 }
@@ -131,5 +122,3 @@ object CommunitiesTags {
 
     fun row(id: String) = "communities_row_$id"
 }
-
-private const val SKELETON_ROWS = 4

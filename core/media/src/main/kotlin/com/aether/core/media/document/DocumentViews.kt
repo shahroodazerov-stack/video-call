@@ -61,7 +61,7 @@ import com.aether.core.designsystem.matter.MatterShape
 import com.aether.core.designsystem.matter.squish
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.media.R
-import com.aether.core.media.ui.OverlayPebble
+import com.aether.core.designsystem.controls.OverlayPebble
 import com.aether.core.media.voice.formatVoiceDuration
 import java.io.File
 import java.io.IOException

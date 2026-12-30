@@ -40,7 +40,7 @@ import com.aether.core.designsystem.matter.soapBubble
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.media.R
 import com.aether.core.media.pipeline.PreparedVideo
-import com.aether.core.media.ui.OverlayPebble
+import com.aether.core.designsystem.controls.OverlayPebble
 import com.aether.core.media.voice.VoiceRecordingEvent
 import com.aether.core.media.voice.VoiceRecordingPhase
 import com.aether.core.media.voice.formatVoiceDuration

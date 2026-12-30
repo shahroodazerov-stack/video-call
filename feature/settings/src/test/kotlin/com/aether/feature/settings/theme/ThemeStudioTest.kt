@@ -6,7 +6,7 @@ import com.aether.core.designsystem.theme.AetherPalette
 import com.aether.core.designsystem.theme.prefs.ThemeMode
 import com.aether.core.designsystem.theme.prefs.ThemePreferencesRepository
 import com.aether.core.designsystem.theme.prefs.ThemePreferencesSerializer
-import com.aether.core.designsystem.wallpaper.MeshWallpaperPreset
+import com.aether.core.designsystem.wallpaper.FilmWallpaper
 import com.aether.feature.settings.testing.MainDispatcherExtension
 import java.io.File
 import java.nio.file.Files
@@ -46,9 +46,9 @@ class ThemeStudioTest {
             vm.setBubbleCornerRadius(12f)
             vm.setChatTextScale(1.3f)
             vm.setTactileSoundsEnabled(true)
-            vm.setMeshWallpaper(MeshWallpaperPreset.Lagoon)
+            vm.setMeshWallpaper(FilmWallpaper.Lagoon)
             var prefs = awaitItem()
-            while (prefs.meshWallpaper != MeshWallpaperPreset.Lagoon) prefs = awaitItem()
+            while (prefs.meshWallpaper != FilmWallpaper.Lagoon) prefs = awaitItem()
             assertEquals(ThemeMode.Dark, prefs.mode)
             assertEquals(AetherPalette.Pistachio, prefs.darkPalette)
             assertEquals(AetherPalette.Pomegranate, prefs.lightPalette)
@@ -57,7 +57,7 @@ class ThemeStudioTest {
             assertEquals(1.3f, prefs.chatTextScale)
             assertEquals(true, prefs.tactileSoundsEnabled)
             vm.reset()
-            while (prefs.meshWallpaper != MeshWallpaperPreset.PaletteDefault) prefs = awaitItem()
+            while (prefs.meshWallpaper != FilmWallpaper.Plain) prefs = awaitItem()
             assertEquals(ThemeMode.System, prefs.mode)
             assertEquals(false, prefs.tactileSoundsEnabled)
             cancelAndIgnoreRemainingEvents()

@@ -48,32 +48,20 @@ import androidx.paging.compose.itemKey
 import com.aether.core.database.model.GroupRole
 import com.aether.core.designsystem.avatar.AetherAvatar
 import com.aether.core.designsystem.avatar.AvatarUiModel
-import com.aether.core.designsystem.controls.AetherCeramicCard
-import com.aether.core.designsystem.controls.OrbStyle
 import com.aether.core.designsystem.icon.AetherIcon
 import com.aether.core.designsystem.icon.image
 import com.aether.core.designsystem.placeholder.ChatListItemSkeleton
 import com.aether.core.designsystem.scaffold.AetherScaffold
 import com.aether.core.designsystem.sheet.AetherBottomSheet
 import com.aether.core.designsystem.sheet.SheetDetent
-import com.aether.core.designsystem.tactile.aetherTactilePress
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.sync.groups.GroupLimits
 import com.aether.feature.groups.R
 import com.aether.feature.groups.common.GroupAvatar
-import com.aether.feature.groups.common.GroupsCard
-import com.aether.feature.groups.common.GroupsHeaderOrbAction
 import com.aether.feature.groups.common.GroupsRow
-import com.aether.feature.groups.common.GroupsTextField
-import com.aether.feature.groups.common.GroupsTopBar
-import com.aether.feature.groups.common.PrimaryPillButton
 import com.aether.feature.groups.common.RoleBadge
-import com.aether.feature.groups.common.SectionHeader
-import com.aether.feature.groups.common.rememberGroupsSheet
 import com.aether.feature.groups.create.ContactUi
 import kotlinx.collections.immutable.ImmutableList
-
-private val MemberCardShape = RoundedCornerShape(20.dp)
 
 /** Navigation out of the group profile (routed by the graph through `AetherNavigator`). */
 class GroupInfoNavigation(
@@ -86,7 +74,7 @@ class GroupInfoNavigation(
     val onReport: (userId: String) -> Unit,
 )
 
-/** Extra rows contributed by later phases (mute, export, admin log…), rendered in the actions card. */
+/** Extra rows contributed by later phases (mute, export, admin log…), shown with the other actions. */
 typealias GroupInfoExtraRows = @Composable (header: GroupHeaderUi) -> Unit
 
 @Composable
@@ -144,7 +132,7 @@ interface GroupInfoActions {
     fun onLeave()
 }
 
-/** Stateless group profile: header, actions card, virtualized member list, member sheet and dialogs. */
+/** Stateless group profile: header, actions, virtualized member list, member sheet and dialogs. */
 @Composable
 fun GroupInfoScreen(
     state: GroupInfoUiState,
@@ -158,123 +146,142 @@ fun GroupInfoScreen(
     var editing by rememberSaveable { mutableStateOf(false) }
     var addingMembers by rememberSaveable { mutableStateOf(false) }
     var confirmLeave by rememberSaveable { mutableStateOf(false) }
-    AetherScaffold(
-        topBar = { GroupsTopBar(title = state.header?.name.orEmpty(), onBack = navigation.onBack) },
-        overlay = { SnackbarHost(snackbar) },
-    ) { padding ->
-        val header = state.header
-        if (header == null) {
-            Column(Modifier.padding(padding)) { repeat(SKELETON_ROWS) { ChatListItemSkeleton() } }
-            return@AetherScaffold
-        }
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {
-            item(key = "header") { Header(header, onEdit = { editing = true }) }
-            item(key = "actions") {
-                GroupsCard {
-                    if (header.canEditInfo) {
-                        GroupsRow(stringResource(R.string.groups_edit_info), icon = AetherIcon.Draw.image, onClick = { editing = true })
-                        GroupsRow(
-                            stringResource(R.string.groups_change_icon),
-                            icon = AetherIcon.Photo.image,
-                            onClick = onPickIcon,
-                        )
-                    }
-                    if (header.isAdmin) {
-                        GroupsRow(
-                            stringResource(R.string.groups_permissions),
-                            subtitle = stringResource(R.string.groups_permissions_hint),
-                            icon = AetherIcon.Shield.image,
-                            onClick = navigation.onPermissions,
-                        )
-                    }
-                    if (header.isMember) {
-                        GroupsRow(
-                            stringResource(R.string.groups_invite_link),
-                            subtitle = if (header.pendingJoinRequests > 0) {
-                                pluralStringResource(
-                                    R.plurals.groups_pending_requests,
-                                    header.pendingJoinRequests,
-                                    header.pendingJoinRequests,
-                                )
-                            } else {
-                                null
-                            },
-                            icon = AetherIcon.Shield.image,
-                            onClick = navigation.onInvite,
-                        )
-                    }
-                    extraRows(header)
-                }
-            }
-            membersSection(header, members, onAdd = { addingMembers = true }, onClick = actions::onMemberClick)
-            item(key = "leave") {
-                Spacer(Modifier.height(20.dp))
-                if (header.isMember) {
-                    GroupsCard {
-                        GroupsRow(
-                            stringResource(R.string.groups_leave),
-                            icon = AetherIcon.Exit.image,
-                            destructive = true,
-                            onClick = { confirmLeave = true },
-                        )
-                    }
-                }
-                Spacer(Modifier.height(32.dp))
-            }
-        }
-        if (editing) {
-            EditInfoDialog(
-                header,
-                onDismiss = { editing = false },
-                onSave = { n, d -> actions.onSaveInfo(n, d).also { editing = false } },
+    val header = state.header
+    val listState = rememberLazyListState()
+    val pastName by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 } }
+    AetherPage(
+        title = if (pastName) header?.name.orEmpty() else "",
+        onBack = navigation.onBack,
+        listState = listState,
+        overlay = {
+            AetherSnackbarHost(snackbar)
+            MemberSheet(state, actions, navigation.onReport)
+            AddMembersSheet(
+                visible = addingMembers,
+                candidates = state.addCandidates,
+                onDismiss = { addingMembers = false },
+                onAdd = {
+                    addingMembers = false
+                    actions.onAddMembers(it)
+                },
             )
+        },
+    ) {
+        if (header == null) return@AetherPage loadingRows()
+        item(key = "header") { Header(header, onEdit = { editing = true }) }
+        item(key = "actions") {
+            Column {
+                GroupActions(header, navigation, onEdit = { editing = true }, onPickIcon = onPickIcon)
+                extraRows(header)
+            }
         }
-        if (confirmLeave) {
-            LeaveDialog(header.name, onDismiss = { confirmLeave = false }, onConfirm = {
-                confirmLeave = false
-                actions.onLeave()
-            })
+        membersSection(header, members, onAdd = { addingMembers = true }, onClick = actions::onMemberClick)
+        if (header.isMember) {
+            item(key = "leave") {
+                GroupsRow(
+                    stringResource(R.string.groups_leave),
+                    icon = AetherIcon.Exit.image,
+                    danger = true,
+                    onClick = { confirmLeave = true },
+                    modifier = Modifier.padding(top = 24.dp),
+                )
+            }
         }
-        MemberSheet(state, actions, navigation.onReport)
-        AddMembersSheet(
-            visible = addingMembers,
-            candidates = state.addCandidates,
-            onDismiss = { addingMembers = false },
-            onAdd = {
-                addingMembers = false
-                actions.onAddMembers(it)
-            },
+    }
+    if (header == null) return
+    if (editing) {
+        EditInfoDialog(
+            header,
+            onDismiss = { editing = false },
+            onSave = { n, d -> actions.onSaveInfo(n, d).also { editing = false } },
         )
+    }
+    if (confirmLeave) {
+        LeaveDialog(header.name, onDismiss = { confirmLeave = false }, onConfirm = {
+            confirmLeave = false
+            actions.onLeave()
+        })
     }
 }
 
 @Composable
+private fun GroupActions(header: GroupHeaderUi, navigation: GroupInfoNavigation, onEdit: () -> Unit, onPickIcon: () -> Unit) {
+    if (header.canEditInfo) {
+        GroupsRow(stringResource(R.string.groups_edit_info), icon = AetherIcon.Draw.image, onClick = onEdit)
+        GroupsRow(stringResource(R.string.groups_change_icon), icon = AetherIcon.Photo.image, onClick = onPickIcon)
+    }
+    if (header.isAdmin) {
+        GroupsRow(
+            stringResource(R.string.groups_permissions),
+            subtitle = stringResource(R.string.groups_permissions_hint),
+            icon = AetherIcon.Shield.image,
+            onClick = navigation.onPermissions,
+        )
+    }
+    if (header.isMember) {
+        val waiting = header.pendingJoinRequests
+        GroupsRow(
+            stringResource(R.string.groups_invite_link),
+            subtitle = if (waiting > 0) pluralStringResource(R.plurals.groups_pending_requests, waiting, waiting) else null,
+            icon = AetherIcon.QrCode.image,
+            onClick = navigation.onInvite,
+        )
+    }
+}
+
+/** The group in the middle of its own page: its members float together as one cluster of bubbles. */
+@Composable
 private fun Header(header: GroupHeaderUi, onEdit: () -> Unit) {
     val colors = AetherTheme.colors
-    GroupsCard(Modifier.padding(top = 8.dp, bottom = 12.dp), elevated = true) {
-        Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            GroupAvatar(header.avatar, size = 104.dp)
-            Spacer(Modifier.height(14.dp))
+    val press = rememberPress()
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .then(
+                if (header.canEditInfo) {
+                    Modifier
+                        .squish(press, give = Give.Soft)
+                        .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClick = onEdit)
+                } else {
+                    Modifier
+                },
+            )
+            .padding(start = 24.dp, end = 24.dp, top = 6.dp, bottom = 18.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            BubbleSatellites(around = PORTRAIT)
+            GroupAvatar(header.avatar, size = PORTRAIT)
+        }
+        Spacer(Modifier.height(16.dp))
+        Text(
+            header.name,
+            style = AetherTheme.typography.headline,
+            color = colors.ink,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.semantics { heading() },
+        )
+        Text(
+            pluralStringResource(R.plurals.groups_member_count, header.memberCount, header.memberCount),
+            style = AetherTheme.typography.label,
+            color = colors.inkSecondary,
+        )
+        header.description?.let {
             Text(
-                header.name,
-                style = AetherTheme.typography.headline,
+                it,
+                style = AetherTheme.typography.body,
                 color = colors.ink,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.then(if (header.canEditInfo) Modifier.clickable(role = Role.Button, onClick = onEdit) else Modifier),
+                modifier = Modifier.padding(top = 10.dp),
             )
+        }
+        if (!header.isMember) {
             Text(
-                pluralStringResource(R.plurals.groups_member_count, header.memberCount, header.memberCount),
+                stringResource(R.string.groups_not_member),
                 style = AetherTheme.typography.bodySmall,
-                color = colors.inkSecondary,
+                color = colors.error,
+                modifier = Modifier.padding(top = 10.dp),
             )
-            header.description?.let {
-                Spacer(Modifier.height(10.dp))
-                Text(it, style = AetherTheme.typography.body, color = colors.ink, textAlign = TextAlign.Center)
-            }
-            if (!header.isMember) {
-                Spacer(Modifier.height(10.dp))
-                Text(stringResource(R.string.groups_not_member), style = AetherTheme.typography.caption, color = colors.alert)
-            }
         }
     }
 }
@@ -287,15 +294,17 @@ private fun LazyListScope.membersSection(
 ) {
     item(key = "members_header") {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            SectionHeader(pluralStringResource(R.plurals.groups_member_count, header.memberCount, header.memberCount), Modifier.weight(1f))
+            SectionTitle(stringResource(R.string.groups_members), Modifier.weight(1f))
             if (header.canAddMembers) {
-                GroupsHeaderOrbAction(
-                    icon = AetherIcon.PersonAdd.image,
-                    contentDescription = stringResource(R.string.groups_add_members),
+                AetherPebble(
                     onClick = onAdd,
-                    style = OrbStyle.TurquoiseCrystal,
-                    modifier = Modifier.padding(end = 16.dp, top = 12.dp).testTag(GroupInfoTags.ADD_MEMBERS),
-                )
+                    contentDescription = stringResource(R.string.groups_add_members),
+                    size = 48.dp,
+                    style = PebbleStyle.Mine,
+                    modifier = Modifier.padding(end = PageMargin, top = 12.dp).testTag(GroupInfoTags.ADD_MEMBERS),
+                ) {
+                    Icon(AetherIcon.PersonAdd.image, contentDescription = null, modifier = Modifier.size(22.dp))
+                }
             }
         }
     }
@@ -312,54 +321,31 @@ object GroupInfoTags {
 
 @Composable
 internal fun MemberRow(member: MemberUi, onClick: () -> Unit) {
-    val colors = AetherTheme.colors
-    AetherCeramicCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp)
-            .aetherTactilePress(enabled = !member.isSelf, causticColor = colors.specularHighlight),
-        shape = MemberCardShape,
-        elevated = false,
-    ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clickable(enabled = !member.isSelf, role = Role.Button, onClick = onClick)
-                .padding(horizontal = 16.dp, vertical = 10.dp)
-                .testTag(GroupInfoTags.member(member.userId)),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            AetherAvatar(AvatarUiModel(member.userId, member.name, member.avatarPath), size = 44.dp)
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    if (member.isSelf) stringResource(R.string.groups_you) else member.name,
-                    style = AetherTheme.typography.bodyEmphasis,
-                    color = colors.ink,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                member.username?.let { Text("@$it", style = AetherTheme.typography.bodySmall, color = colors.inkSecondary, maxLines = 1) }
-            }
-            RoleBadge(member.role)
-        }
-    }
+    PersonRow(
+        id = member.userId,
+        name = if (member.isSelf) stringResource(R.string.groups_you) else member.name,
+        username = member.username,
+        avatarPath = member.avatarPath,
+        onClick = if (member.isSelf) null else onClick,
+        modifier = Modifier.testTag(GroupInfoTags.member(member.userId)),
+        trailing = { RoleBadge(member.role) },
+    )
 }
 
 @Composable
 private fun MemberSheet(state: GroupInfoUiState, viewModel: GroupInfoActions, onReport: (userId: String) -> Unit) {
     val selected = state.selectedMember
-    val sheet = rememberGroupsSheet(visible = selected != null)
-    AetherBottomSheet(state = sheet, onDismissRequest = viewModel::onDismissMember) {
-        val actions = selected ?: return@AetherBottomSheet
+    AetherSheet(visible = selected != null, onDismiss = viewModel::onDismissMember) {
+        val actions = selected ?: return@AetherSheet
         val member = actions.member
-        Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            AetherAvatar(AvatarUiModel(member.userId, member.name, member.avatarPath), size = 52.dp)
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text(member.name, style = AetherTheme.typography.title, color = AetherTheme.colors.ink)
-                RoleBadge(member.role)
-            }
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            AetherAvatar(AvatarUiModel(member.userId, member.name, member.avatarPath), size = 96.dp, contentDescription = null)
+            Spacer(Modifier.height(10.dp))
+            Text(member.name, style = AetherTheme.typography.title, color = AetherTheme.colors.ink)
+            RoleBadge(member.role)
         }
         GroupsRow(
             stringResource(R.string.groups_message_member, member.name),
@@ -377,20 +363,20 @@ private fun MemberSheet(state: GroupInfoUiState, viewModel: GroupInfoActions, on
             GroupsRow(
                 stringResource(R.string.groups_remove_member),
                 icon = AetherIcon.PersonRemove.image,
-                destructive = true,
+                danger = true,
                 onClick = { viewModel.onRemoveMember(member) },
             )
         }
         GroupsRow(
             stringResource(R.string.groups_report_member, member.name),
             icon = AetherIcon.Flag.image,
-            destructive = true,
+            danger = true,
             onClick = {
                 viewModel.onDismissMember()
                 onReport(member.userId)
             },
+            modifier = Modifier.padding(bottom = 16.dp),
         )
-        Spacer(Modifier.height(16.dp))
     }
 }
 
@@ -404,18 +390,18 @@ private fun roleActionLabel(current: GroupRole, target: GroupRole): Int = when (
 private fun EditInfoDialog(header: GroupHeaderUi, onDismiss: () -> Unit, onSave: (String, String) -> Unit) {
     var name by rememberSaveable { mutableStateOf(header.name) }
     var description by rememberSaveable { mutableStateOf(header.description.orEmpty()) }
-    AlertDialog(
+    AetherDialog(
         onDismissRequest = onDismiss,
-        containerColor = AetherTheme.colors.surfaceElevated,
         title = { Text(stringResource(R.string.groups_edit_info)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                GroupsTextField(
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                AetherTextField(
                     value = name,
                     onValueChange = { name = it.take(GroupLimits.MAX_NAME_LENGTH) },
                     label = stringResource(R.string.groups_name),
+                    singleLine = true,
                 )
-                GroupsTextField(
+                AetherTextField(
                     value = description,
                     onValueChange = { description = it.take(GroupLimits.MAX_DESCRIPTION_LENGTH) },
                     label = stringResource(R.string.groups_description_optional),
@@ -426,60 +412,51 @@ private fun EditInfoDialog(header: GroupHeaderUi, onDismiss: () -> Unit, onSave:
             }
         },
         confirmButton = {
-            TextButton(
+            AetherTextButton(
                 onClick = { onSave(name, description) },
                 enabled = GroupLimits.validName(name),
+                role = TextButtonRole.Primary,
             ) { Text(stringResource(R.string.groups_save)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.groups_cancel)) } },
+        dismissButton = { AetherTextButton(onClick = onDismiss) { Text(stringResource(R.string.groups_cancel)) } },
     )
 }
 
 @Composable
 internal fun LeaveDialog(name: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = AetherTheme.colors.surfaceElevated,
-        title = { Text(stringResource(R.string.groups_leave_title, name)) },
-        text = { Text(stringResource(R.string.groups_leave_body)) },
-        confirmButton = {
-            TextButton(onClick = onConfirm) { Text(stringResource(R.string.groups_leave), color = AetherTheme.colors.error) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.groups_cancel)) } },
+    ConfirmLoss(
+        title = stringResource(R.string.groups_leave_title, name),
+        body = stringResource(R.string.groups_leave_body),
+        confirm = stringResource(R.string.groups_leave),
+        onDismiss = onDismiss,
+        onConfirm = onConfirm,
     )
 }
 
 @Composable
 internal fun AddMembersSheet(visible: Boolean, candidates: ImmutableList<ContactUi>, onDismiss: () -> Unit, onAdd: (List<String>) -> Unit) {
-    val sheet = rememberGroupsSheet(visible = visible, detent = SheetDetent.Expanded)
     var chosen by remember(visible) { mutableStateOf(emptySet<String>()) }
-    AetherBottomSheet(state = sheet, onDismissRequest = onDismiss) {
-        Text(
-            stringResource(R.string.groups_add_members),
-            style = AetherTheme.typography.title,
-            color = AetherTheme.colors.ink,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-        )
+    AetherSheet(visible = visible, onDismiss = onDismiss, detent = SheetDetent.Expanded) {
+        SheetTitle(stringResource(R.string.groups_add_members))
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 8.dp)) {
             items(candidates, key = { it.userId }) { contact ->
                 val selected = contact.userId in chosen
-                GroupsRow(
-                    title = contact.name,
-                    subtitle = contact.username?.let { "@$it" },
+                PersonRow(
+                    id = contact.userId,
+                    name = contact.name,
+                    username = contact.username,
+                    avatarPath = contact.avatarPath,
+                    checked = selected,
                     onClick = { chosen = if (selected) chosen - contact.userId else chosen + contact.userId },
-                    trailing = {
-                        if (selected) Text("✓", style = AetherTheme.typography.title, color = AetherTheme.colors.accent)
-                    },
                 )
             }
         }
-        PrimaryPillButton(
+        PageButton(
             text = pluralStringResource(R.plurals.groups_add_count, chosen.size, chosen.size),
             onClick = { onAdd(chosen.toList()) },
             enabled = chosen.isNotEmpty(),
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
         )
     }
 }
 
-private const val SKELETON_ROWS = 6
+private val PORTRAIT = 148.dp

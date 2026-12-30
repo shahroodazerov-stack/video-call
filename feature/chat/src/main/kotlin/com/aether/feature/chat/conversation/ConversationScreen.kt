@@ -112,7 +112,7 @@ import com.aether.feature.chat.model.MessageUiModel
 import com.aether.feature.chat.model.ReplyPreviewUi
 import com.aether.feature.chat.model.TimelineItem
 import com.aether.feature.chat.sheets.AttachContent
-import com.aether.feature.chat.sheets.ChatSheet
+import com.aether.core.designsystem.sheet.AetherSheet
 import com.aether.feature.chat.sheets.ChecklistComposerContent
 import com.aether.feature.chat.sheets.DateTimePicker
 import com.aether.feature.chat.sheets.DeleteContent
@@ -123,7 +123,7 @@ import com.aether.feature.chat.sheets.PollComposerContent
 import com.aether.feature.chat.sheets.ReactorsContent
 import com.aether.feature.chat.sheets.ReminderContent
 import com.aether.feature.chat.sheets.SendOptionsContent
-import com.aether.feature.chat.sheets.SheetTitle
+import com.aether.core.designsystem.sheet.SheetTitle
 import com.aether.feature.chat.sheets.VotersContent
 import com.aether.feature.chat.ui.ChatFormatters
 import com.aether.feature.chat.ui.rememberChatFormatters
@@ -941,7 +941,7 @@ private fun Overlays(
     }
 
     val close = { onSheet(ConversationSheet.None) }
-    ChatSheet(visible = sheet != ConversationSheet.None, onDismiss = close, detent = sheet.detent()) {
+    AetherSheet(visible = sheet != ConversationSheet.None, onDismiss = close, detent = sheet.detent()) {
         when (sheet) {
             ConversationSheet.None -> Unit
             is ConversationSheet.ReactionPicker -> EmojiPicker(

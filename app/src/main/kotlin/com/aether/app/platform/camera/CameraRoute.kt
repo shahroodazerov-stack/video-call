@@ -157,17 +157,20 @@ private const val SCRIM_ALPHA = 0.85f
 
 @Composable
 private fun CameraPermissionRationale(refused: Boolean, onAllow: () -> Unit, onClose: () -> Unit) {
-    Surface(Modifier.fillMaxSize()) {
+    AetherScaffold(topBar = { AetherHeader("", onBack = onClose) }) { insets ->
         Column(
-            Modifier.fillMaxSize().padding(32.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+            Modifier.fillMaxSize().padding(insets).padding(bottom = 48.dp),
+            verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(stringResource(R.string.camera_permission_title), style = MaterialTheme.typography.headlineSmall)
-            Text(stringResource(R.string.camera_permission_body), style = MaterialTheme.typography.bodyMedium)
-            Button(onClick = onAllow) { Text(stringResource(R.string.camera_permission_allow)) }
+            EmptyState(
+                icon = AetherIcon.Camera.image,
+                title = stringResource(R.string.camera_permission_title),
+                body = stringResource(R.string.camera_permission_body),
+                actionLabel = stringResource(R.string.camera_permission_allow),
+                onAction = onAllow,
+            )
             if (refused) OpenAppSettingsButton()
-            TextButton(onClick = onClose) { Text(stringResource(R.string.camera_permission_close)) }
         }
     }
 }

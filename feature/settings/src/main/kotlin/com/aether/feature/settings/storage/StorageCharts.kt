@@ -3,21 +3,30 @@ package com.aether.feature.settings.storage
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -25,108 +34,203 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.aether.core.designsystem.matter.Give
+import com.aether.core.designsystem.matter.MatterShape
+import com.aether.core.designsystem.matter.drawMatter
+import com.aether.core.designsystem.matter.rememberPress
+import com.aether.core.designsystem.matter.rememberStudioLight
+import com.aether.core.designsystem.matter.riseIn
+import com.aether.core.designsystem.matter.soapBubble
+import com.aether.core.designsystem.matter.squish
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.settings.R
+import com.aether.feature.settings.ui.SettingsMargin
+import kotlin.math.hypot
+import kotlin.math.sqrt
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 
-/** Wedge colours drawn from the active palette; the last one is reserved for "other chats". */
-@Composable
-internal fun sliceColors(): ImmutableList<Color> {
-    val c = AetherTheme.colors
-    return persistentListOf(c.accent, c.outgoingBubble, c.accent, c.accent, c.closeFriends, c.inkTertiary)
+/** Where a bubble of the storage raft lies, in units of the raft's radius around its middle; unit-tested. */
+@Immutable
+internal data class PackedBubble(val x: Float, val y: Float, val radius: Float)
+
+/** Packs bubbles whose areas are the shares, the largest in the middle and every other one leaning on two before it. */
+internal object BubblePacking {
+    private const val GAP = 0.03f
+
+    fun pack(shares: List<Float>): List<PackedBubble> {
+        if (shares.isEmpty()) return emptyList()
+        val radii = shares.map { sqrt(it.coerceAtLeast(SMALLEST_SHARE)) }
+        val placed = ArrayList<PackedBubble>(radii.size)
+        radii.forEach { radius -> placed += spotFor(radius, placed) }
+        val reach = placed.maxOf { hypot(it.x, it.y) + it.radius }
+        return placed.map { PackedBubble(it.x / reach, it.y / reach, it.radius / reach) }
+    }
+
+    private fun spotFor(radius: Float, placed: List<PackedBubble>): PackedBubble {
+        if (placed.isEmpty()) return PackedBubble(0f, 0f, radius)
+        if (placed.size == 1) return PackedBubble(placed[0].radius + radius + GAP, 0f, radius)
+        var best: PackedBubble? = null
+        for (i in placed.indices) for (j in i + 1 until placed.size) {
+            for (candidate in touching(placed[i], placed[j], radius)) {
+                val free = placed.none { hypot(it.x - candidate.x, it.y - candidate.y) < it.radius + radius + GAP * SLACK }
+                val current = best
+                if (free && (current == null || hypot(candidate.x, candidate.y) < hypot(current.x, current.y))) best = candidate
+            }
+        }
+        return best ?: PackedBubble(placed.maxOf { it.x + it.radius } + radius + GAP, 0f, radius)
+    }
+
+    /** The two places where a bubble of [radius] touches both [a] and [b]. */
+    private fun touching(a: PackedBubble, b: PackedBubble, radius: Float): List<PackedBubble> {
+        val fromA = a.radius + radius + GAP
+        val fromB = b.radius + radius + GAP
+        val dx = b.x - a.x
+        val dy = b.y - a.y
+        val apart = hypot(dx, dy)
+        if (apart == 0f || apart > fromA + fromB) return emptyList()
+        val along = (fromA * fromA - fromB * fromB + apart * apart) / (2f * apart)
+        val aside = sqrt((fromA * fromA - along * along).coerceAtLeast(0f))
+        val px = a.x + along * dx / apart
+        val py = a.y + along * dy / apart
+        return listOf(
+            PackedBubble(px - aside * dy / apart, py + aside * dx / apart, radius),
+            PackedBubble(px + aside * dy / apart, py - aside * dx / apart, radius),
+        )
+    }
+
+    private const val SMALLEST_SHARE = 0.004f
+    private const val SLACK = 0.98f
 }
 
-internal fun ImmutableList<Color>.forSlice(index: Int, slice: StorageSlice): Color =
-    if (slice.chatId == null) last() else this[index % (size - 1)]
-
-/** Donut of storage per chat. Purely visual: the legend next to it carries the accessible text. */
+/**
+ * Storage as a raft: one bubble per chat, its area the share it takes. Large ones carry their name and size; the list
+ * below has them all in words. Pressing one offers to clear that chat.
+ */
 @Composable
-internal fun StorageDonut(slices: ImmutableList<StorageSlice>, description: String, modifier: Modifier = Modifier, diameter: Dp = 140.dp) {
-    val colors = sliceColors()
-    val track = AetherTheme.colors.hairline
-    val motion = AetherTheme.motion
-    val sweep = remember { Animatable(if (motion.reducedMotion) 1f else 0f) }
-    LaunchedEffect(slices) { sweep.animateTo(1f, motion.heroTransition()) }
-    val progress = sweep.value
-    Canvas(modifier.size(diameter).clearAndSetSemantics { contentDescription = description }) {
-        val stroke = size.minDimension * STROKE_FRACTION
-        val inset = stroke / 2
-        val arcSize = Size(size.width - stroke, size.height - stroke)
-        drawArc(track, 0f, FULL_CIRCLE, useCenter = false, topLeft = Offset(inset, inset), size = arcSize, style = Stroke(stroke))
-        var start = START_ANGLE
-        slices.forEachIndexed { index, slice ->
-            val angle = slice.fraction * FULL_CIRCLE * progress
-            val gap = if (slices.size > 1) GAP_DEGREES.coerceAtMost(angle / 2) else 0f
-            drawArc(
-                colors.forSlice(index, slice),
-                start + gap / 2,
-                angle - gap,
-                useCenter = false,
-                topLeft = Offset(inset, inset),
-                size = arcSize,
-                style = Stroke(stroke),
-            )
-            start += angle
+internal fun StorageRaft(
+    slices: ImmutableList<StorageSlice>,
+    names: (StorageSlice) -> String,
+    description: String,
+    onPick: (chatId: String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val spots = remember(slices) { BubblePacking.pack(slices.map { it.fraction }) }
+    BoxWithConstraints(
+        modifier.fillMaxWidth().semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        val side = minOf(maxWidth, RAFT)
+        Box(Modifier.size(side)) {
+            slices.forEachIndexed { index, slice ->
+                key(slice.chatId ?: OTHERS) {
+                    val spot = spots[index]
+                    val diameter = side * spot.radius
+                    SliceBubble(
+                        slice = slice,
+                        name = names(slice),
+                        diameter = diameter,
+                        seed = index * 2.1f,
+                        onPick = onPick,
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .offset(x = side / 2 * spot.x, y = side / 2 * spot.y)
+                            .size(diameter),
+                    )
+                }
+            }
         }
     }
 }
 
-/** One legend line: colour dot, label and value. */
 @Composable
-internal fun LegendRow(color: Color, label: String, value: String) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(Modifier.size(10.dp).background(color, CircleShape))
-        Text(label, style = AetherTheme.typography.bodySmall, color = AetherTheme.colors.ink, modifier = Modifier.weight(1f), maxLines = 1)
-        Text(value, style = AetherTheme.typography.bodySmall, color = AetherTheme.colors.inkSecondary)
+private fun SliceBubble(
+    slice: StorageSlice,
+    name: String,
+    diameter: Dp,
+    seed: Float,
+    onPick: (String) -> Unit,
+    modifier: Modifier,
+) {
+    val press = rememberPress()
+    val chatId = slice.chatId
+    val size = formatBytes(slice.bytes)
+    Box(
+        modifier
+            .riseIn()
+            .squish(press, enabled = chatId != null, give = Give.Soft)
+            .soapBubble(flowing = true, seed = seed, press = press)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                enabled = chatId != null,
+                role = Role.Button,
+            ) { chatId?.let(onPick) }
+            .clearAndSetSemantics { contentDescription = "$name، $size" },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (diameter < LABELLED) return@Box
+        Column(Modifier.padding(horizontal = diameter * 0.14f), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                name,
+                style = AetherTheme.typography.label,
+                color = AetherTheme.colors.ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+            )
+            Text(size, style = AetherTheme.typography.labelSmall, color = AetherTheme.colors.inkSecondary, maxLines = 1)
+        }
     }
 }
 
 /**
- * Raw-vs-wire bar for one codec: the full track is the uncompressed size, the filled part is what was actually
- * sent. Bars are scaled against [maxRaw] so codecs are comparable; mirrored in RTL.
+ * What one codec saved: the groove is as long as the data was, and the filled part is what really had to be sent.
+ * Grooves are scaled against [maxRaw] so codecs are comparable; mirrored in RTL.
  */
 @Composable
 internal fun SavingsBar(savings: SavingsUi, maxRaw: Long, title: String, detail: String) {
     val colors = AetherTheme.colors
-    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val matter = AetherTheme.matter
+    val light = rememberStudioLight()
     val description = stringResource(R.string.settings_a11y_pair, title, detail)
     Column(
-        Modifier.fillMaxWidth().padding(
-            horizontal = 16.dp,
-            vertical = 8.dp,
-        ).clearAndSetSemantics { contentDescription = description },
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = SettingsMargin, vertical = 8.dp)
+            .clearAndSetSemantics { contentDescription = description },
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(title, style = AetherTheme.typography.bodyEmphasis, color = colors.ink, modifier = Modifier.weight(1f))
             Text(detail, style = AetherTheme.typography.bodySmall, color = colors.inkSecondary)
         }
-        Canvas(Modifier.fillMaxWidth().height(14.dp).padding(top = 4.dp)) {
-            val radius = CornerRadius(size.height / 2)
-            drawRoundRect(colors.hairline, cornerRadius = radius)
-            if (maxRaw <= 0) return@Canvas
-            val rawWidth = size.width * (savings.rawBytes.toFloat() / maxRaw)
-            val wireWidth = size.width * (savings.wireBytes.toFloat() / maxRaw)
-            val rawX = if (rtl) size.width - rawWidth else 0f
-            val wireX = if (rtl) size.width - wireWidth else 0f
-            drawRoundRect(
-                colors.accent.copy(alpha = RAW_ALPHA),
-                topLeft = Offset(rawX, 0f),
-                size = Size(rawWidth, size.height),
-                cornerRadius = radius,
-            )
-            drawRoundRect(colors.accent, topLeft = Offset(wireX, 0f), size = Size(wireWidth, size.height), cornerRadius = radius)
-        }
+        Spacer(
+            Modifier.fillMaxWidth().height(18.dp).drawBehind {
+                if (maxRaw <= 0) return@drawBehind
+                val rtl = layoutDirection == LayoutDirection.Rtl
+                val raw = (size.width * savings.rawBytes / maxRaw).coerceAtLeast(size.height)
+                drawMatter(matter.well, MatterShape.Capsule, light, Offset(if (rtl) size.width - raw else 0f, 0f), Size(raw, size.height))
+                if (savings.wireBytes <= 0) return@drawBehind
+                val rim = 3.dp.toPx()
+                val high = size.height - 2 * rim
+                val sent = ((raw - 2 * rim) * savings.wireBytes / savings.rawBytes.coerceAtLeast(1)).coerceIn(high, raw - 2 * rim)
+                val at = Offset(if (rtl) size.width - rim - sent else rim, rim)
+                drawMatter(matter.mine, MatterShape.Capsule, light, at, Size(sent, high))
+            },
+        )
     }
 }
 
-private const val STROKE_FRACTION = 0.16f
-private const val FULL_CIRCLE = 360f
-private const val START_ANGLE = -90f
-private const val GAP_DEGREES = 2f
-private const val RAW_ALPHA = 0.28f
+private const val OTHERS = "others"
+private val RAFT = 330.dp
+private val LABELLED = 84.dp

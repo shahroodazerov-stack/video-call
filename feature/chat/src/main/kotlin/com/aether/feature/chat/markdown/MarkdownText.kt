@@ -13,9 +13,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -39,6 +37,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboard
@@ -48,11 +47,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import com.aether.core.designsystem.bubble.InlineMeta
+import com.aether.core.designsystem.bubble.lastLineWidth
 import com.aether.core.designsystem.icon.AetherIcon
 import com.aether.core.designsystem.icon.image
 import com.aether.core.designsystem.theme.AetherTheme
@@ -75,7 +77,7 @@ fun InlineText.toAnnotatedString(colors: MarkdownColors, revealed: Set<Int>, cod
             InlineStyle.BOLD -> SpanStyle(fontWeight = FontWeight.SemiBold)
             InlineStyle.ITALIC -> SpanStyle(fontStyle = FontStyle.Italic)
             InlineStyle.STRIKETHROUGH -> SpanStyle(textDecoration = TextDecoration.LineThrough)
-            InlineStyle.CODE -> codeStyle.merge(SpanStyle(background = colors.codeBackground))
+            InlineStyle.CODE -> codeStyle
             InlineStyle.SPOILER -> if (range.spoilerIndex in revealed) SpanStyle() else SpanStyle(color = Color.Transparent)
         }
         addStyle(style, range.start, range.end)
@@ -86,28 +88,41 @@ fun InlineText.toAnnotatedString(colors: MarkdownColors, revealed: Set<Int>, cod
 const val SPOILER_TAG = "spoiler"
 
 /**
- * Renders a parsed [MarkdownDocument]: paragraphs, accent-barred quotes and horizontally scrollable, syntax-highlighted
+ * Renders a parsed [MarkdownDocument]: paragraphs, quotes pressed into the bubble and horizontally scrollable, syntax-highlighted
  * code blocks with a Copy button. Spoilers shimmer with drifting particles until tapped.
  */
 @Composable
-fun MarkdownText(document: MarkdownDocument, colors: MarkdownColors, modifier: Modifier = Modifier) {
+fun MarkdownText(
+    document: MarkdownDocument,
+    colors: MarkdownColors,
+    modifier: Modifier = Modifier,
+    /** Hears how wide the closing line is, or [InlineMeta.NO_ROOM] when the text ends in a quote or a code block. */
+    onLastLine: (widthPx: Int) -> Unit = {},
+) {
     // Saved as a plain (Bundle-storable) set; children get an immutable snapshot, a stable composable parameter.
     var revealedIndexes by rememberSaveable(document) { mutableStateOf(emptySet<Int>()) }
     val revealed: ImmutableSet<Int> = remember(revealedIndexes) { revealedIndexes.toImmutableSet() }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        document.blocks.forEach { block ->
+        document.blocks.forEachIndexed { index, block ->
+            val closes = index == document.blocks.lastIndex
+            if (closes && block !is MarkdownBlock.Paragraph) onLastLine(InlineMeta.NO_ROOM)
             when (block) {
-                is MarkdownBlock.Paragraph -> InlineBlock(block.content, colors, revealed) { revealedIndexes = revealedIndexes + it }
-                is MarkdownBlock.Quote -> Row(Modifier.height(IntrinsicSize.Min)) {
-                    Box(Modifier.width(3.dp).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(colors.quoteBar))
-                    InlineBlock(
-                        block.content,
-                        colors.copy(ink = colors.ink.copy(alpha = QUOTE_ALPHA)),
-                        revealed,
-                        Modifier.padding(start = 8.dp),
-                    ) {
-                        revealedIndexes = revealedIndexes + it
-                    }
+                is MarkdownBlock.Paragraph -> InlineBlock(
+                    block.content,
+                    colors,
+                    revealed,
+                    onLastLine = if (closes) onLastLine else null,
+                ) { revealedIndexes = revealedIndexes + it }
+                is MarkdownBlock.Quote -> InlineBlock(
+                    block.content,
+                    colors.copy(ink = colors.ink.copy(alpha = QUOTE_ALPHA)),
+                    revealed,
+                    Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.codeBackground)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                    revealedIndexes = revealedIndexes + it
                 }
                 is MarkdownBlock.CodeBlock -> CodeBlockView(block, colors)
             }
@@ -121,25 +136,41 @@ private fun InlineBlock(
     colors: MarkdownColors,
     revealed: ImmutableSet<Int>,
     modifier: Modifier = Modifier,
+    onLastLine: ((Int) -> Unit)? = null,
     onReveal: (Int) -> Unit,
 ) {
     val codeStyle = AetherTheme.typography.code.toSpanStyle()
     val annotated = remember(content, revealed, colors) { content.toAnnotatedString(colors, revealed, codeStyle) }
     val hidden = remember(content, revealed) { content.ranges.filter { it.style == InlineStyle.SPOILER && it.spoilerIndex !in revealed } }
+    val code = remember(content) { content.ranges.filter { it.style == InlineStyle.CODE } }
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     val spoilerLabel = stringResource(R.string.chat_spoiler_reveal)
     val particles = if (hidden.isNotEmpty()) spoilerPhase() else 0f
     Text(
         text = annotated,
-        style = AetherTheme.typography.body,
+        style = chatBody(),
         color = colors.ink,
-        onTextLayout = { layout = it },
+        onTextLayout = {
+            layout = it
+            onLastLine?.invoke(it.lastLineWidth())
+        },
         modifier = modifier
             .then(if (hidden.isNotEmpty()) Modifier.semantics { contentDescription = spoilerLabel } else Modifier)
             .drawBehind {
                 val result = layout ?: return@drawBehind
+                code.forEach { range ->
+                    lineBoxes(result, range.start, range.end).forEach { box ->
+                        val pad = CODE_PAD.toPx()
+                        drawRoundRect(
+                            colors.codeBackground,
+                            Offset(box.left - pad, box.top + pad / 2),
+                            Size(box.width + 2 * pad, box.height - pad),
+                            CornerRadius(CODE_CORNER.toPx()),
+                        )
+                    }
+                }
                 hidden.forEach { range ->
-                    spoilerBoxes(result, range.start, range.end).forEach { box ->
+                    lineBoxes(result, range.start, range.end).forEach { box ->
                         drawRoundRect(colors.ink.copy(alpha = SPOILER_VEIL), box.topLeft, box.size, CornerRadius(6f))
                         val random = Random(range.spoilerIndex * PARTICLE_SEED + box.left.toInt())
                         repeat((box.width * box.height / PARTICLE_AREA).toInt().coerceIn(PARTICLE_MIN, PARTICLE_MAX)) {
@@ -169,8 +200,18 @@ private fun InlineBlock(
     )
 }
 
+/** The reading size picked for chats, on top of the body style. */
+@Composable
+private fun chatBody(): TextStyle {
+    val body = AetherTheme.typography.body
+    val scale = AetherTheme.chatTextScale
+    return remember(body, scale) {
+        if (scale == 1f) body else body.copy(fontSize = body.fontSize * scale, lineHeight = body.lineHeight * scale)
+    }
+}
+
 /** Per-line boxes covering `[start, end)` of a laid-out text. */
-private fun spoilerBoxes(layout: TextLayoutResult, start: Int, end: Int): List<Rect> {
+private fun lineBoxes(layout: TextLayoutResult, start: Int, end: Int): List<Rect> {
     if (start >= end || end > layout.layoutInput.text.length) return emptyList()
     val first = layout.getLineForOffset(start)
     val last = layout.getLineForOffset(end - 1)
@@ -247,6 +288,8 @@ private fun CodeBlockView(block: MarkdownBlock.CodeBlock, colors: MarkdownColors
     }
 }
 
+private val CODE_PAD = 3.dp
+private val CODE_CORNER = 7.dp
 private const val QUOTE_ALPHA = 0.82f
 private const val COMMENT_ALPHA = 0.55f
 private const val SPOILER_VEIL = 0.12f

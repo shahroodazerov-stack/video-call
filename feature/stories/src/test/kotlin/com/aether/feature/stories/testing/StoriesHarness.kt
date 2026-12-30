@@ -106,7 +106,7 @@ object StorySamples {
     fun textSlide(
         index: Int,
         text: String,
-        gradient: StoryGradient = StoryGradient.Aurora,
+        gradient: StoryGradient = StoryGradient.Redbud,
         font: StoryFont = StoryFont.Modern,
     ) = StorySlideUi(
         id = storyId(index),
@@ -130,7 +130,7 @@ object StorySamples {
         isOwn = own,
         slides = persistentListOf(
             textSlide(0, "Landed in Lisbon. Pastéis de nata at 7am, no regrets."),
-            textSlide(1, "Tram 28 is a rollercoaster", StoryGradient.Ember, StoryFont.Serif),
+            textSlide(1, "Tram 28 is a rollercoaster", StoryGradient.Pomegranate, StoryFont.Serif),
             photoSlide(2),
         ),
         index = index,

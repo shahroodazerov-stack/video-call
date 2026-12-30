@@ -39,14 +39,18 @@ import com.aether.core.database.prefs.AudienceRule
 import com.aether.core.database.prefs.PrivacySetting
 import com.aether.core.designsystem.avatar.AetherAvatar
 import com.aether.core.designsystem.avatar.AvatarUiModel
+import com.aether.core.designsystem.controls.AetherRow
+import com.aether.core.designsystem.controls.SelectionBead
 import com.aether.core.designsystem.icon.AetherIcon
 import com.aether.core.designsystem.icon.image
 import com.aether.core.designsystem.sheet.AetherBottomSheet
 import com.aether.core.designsystem.sheet.SheetDetent
+import com.aether.core.designsystem.sheet.SheetTitle
 import com.aether.core.designsystem.sheet.rememberAetherSheetState
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.settings.R
 import com.aether.feature.settings.ui.SettingsNavigationRow
+import com.aether.feature.settings.ui.SettingsNote
 import com.aether.feature.settings.ui.SettingsPrimaryButton
 import com.aether.feature.settings.ui.SettingsRadioRow
 import com.aether.feature.settings.ui.SettingsScreenScaffold
@@ -139,12 +143,7 @@ fun PrivacyDashboardScreen(state: PrivacyUiState, onBack: () -> Unit, actions: P
         },
     ) {
         item(key = "intro") {
-            Text(
-                text = stringResource(R.string.settings_privacy_intro),
-                style = AetherTheme.typography.body,
-                color = AetherTheme.colors.inkSecondary,
-                modifier = Modifier.padding(horizontal = 8.dp),
-            )
+            SettingsNote(stringResource(R.string.settings_privacy_intro))
         }
         item(key = "audiences") {
             SettingsSection(title = stringResource(R.string.settings_privacy_who_can_see)) {
@@ -152,7 +151,7 @@ fun PrivacyDashboardScreen(state: PrivacyUiState, onBack: () -> Unit, actions: P
                     SettingsNavigationRow(
                         title = stringResource(row.setting.titleRes()),
                         summary = audienceSummary(row),
-                        icon = AetherIcon.Lock.image,
+                        icon = AetherIcon.Eye.image,
                         onClick = {
                             pickingExceptions = false
                             editing = row.setting
@@ -179,12 +178,7 @@ internal fun audienceSummary(row: AudienceRowUi): String {
 @Composable
 private fun AudienceChooser(row: AudienceRowUi, onRuleSelected: (AudienceRule) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
-        Text(
-            text = stringResource(row.setting.titleRes()),
-            style = AetherTheme.typography.title,
-            color = AetherTheme.colors.ink,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp).semantics { heading() },
-        )
+        SheetTitle(stringResource(row.setting.titleRes()))
         Text(
             text = stringResource(row.setting.descriptionRes()),
             style = AetherTheme.typography.bodySmall,
@@ -228,12 +222,7 @@ private fun ExceptionPicker(
         }
     }
     Column(Modifier.fillMaxWidth()) {
-        Text(
-            text = stringResource(R.string.settings_privacy_exceptions_title, stringResource(setting.titleRes())),
-            style = AetherTheme.typography.title,
-            color = AetherTheme.colors.ink,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp).semantics { heading() },
-        )
+        SheetTitle(stringResource(R.string.settings_privacy_exceptions_title, stringResource(setting.titleRes())))
         SettingsTextField(
             value = query,
             onValueChange = { query = it },
@@ -272,29 +261,17 @@ private fun ExceptionPicker(
 @Composable
 private fun ContactCheckRow(contact: ContactOption, checked: Boolean, onChange: (Boolean) -> Unit) {
     val state = stringResource(if (checked) R.string.settings_state_excluded else R.string.settings_state_included)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 56.dp)
-            .toggleable(value = checked, role = Role.Checkbox, onValueChange = onChange)
-            .semantics { stateDescription = state }
-            .padding(horizontal = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        AetherAvatar(AvatarUiModel(id = contact.id, displayName = contact.displayName), size = 40.dp, contentDescription = null)
-        Column(Modifier.weight(1f)) {
-            Text(contact.displayName, style = AetherTheme.typography.bodyEmphasis, color = AetherTheme.colors.ink)
-            contact.username?.let {
-                Text(
-                    stringResource(R.string.settings_username_format, it),
-                    style = AetherTheme.typography.bodySmall,
-                    color = AetherTheme.colors.inkSecondary,
-                )
-            }
-        }
-        Checkbox(checked = checked, onCheckedChange = null, colors = CheckboxDefaults.colors(checkedColor = AetherTheme.colors.accent))
-    }
+    AetherRow(
+        title = contact.displayName,
+        subtitle = contact.username?.let { stringResource(R.string.settings_username_format, it) },
+        onClick = { onChange(!checked) },
+        checked = checked,
+        leading = {
+            AetherAvatar(AvatarUiModel(id = contact.id, displayName = contact.displayName), size = 44.dp, contentDescription = null)
+        },
+        trailing = { SelectionBead(checked) },
+        modifier = Modifier.semantics { stateDescription = state },
+    )
 }
 
 object PrivacyTestTags {

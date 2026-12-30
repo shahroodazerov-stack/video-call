@@ -21,14 +21,18 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aether.core.database.model.DevicePlatform
+import com.aether.core.designsystem.controls.AetherRow
 import com.aether.core.designsystem.controls.AetherTextButton
 import com.aether.core.designsystem.controls.BubbleLoader
+import com.aether.core.designsystem.controls.IconBead
 import com.aether.core.designsystem.controls.TextButtonRole
 import com.aether.core.designsystem.icon.AetherIcon
 import com.aether.core.designsystem.icon.image
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.settings.R
 import com.aether.feature.settings.security.labelRes
+import com.aether.feature.settings.ui.SettingsMargin
+import com.aether.feature.settings.ui.SettingsNote
 import com.aether.feature.settings.ui.SettingsPrimaryButton
 import com.aether.feature.settings.ui.SettingsScreenScaffold
 import com.aether.feature.settings.ui.SettingsSection
@@ -69,19 +73,14 @@ fun LinkedDevicesScreen(state: LinkedDevicesUiState, onBack: () -> Unit, onLinkD
                     SettingsPrimaryButton(
                         text = stringResource(R.string.linked_devices_link),
                         onClick = onLinkDevice,
-                        modifier = Modifier.padding(16.dp).fillMaxWidth().testTag(LinkedDevicesTestTags.LINK),
+                        modifier = Modifier.padding(horizontal = SettingsMargin, vertical = 8.dp).fillMaxWidth().testTag(LinkedDevicesTestTags.LINK),
                     )
                 }
             }
         }
         if (state.offline) {
             item(key = "offline") {
-                Text(
-                    stringResource(R.string.linked_devices_offline),
-                    style = AetherTheme.typography.bodySmall,
-                    color = AetherTheme.colors.inkSecondary,
-                    modifier = Modifier.padding(horizontal = 8.dp).testTag(LinkedDevicesTestTags.OFFLINE),
-                )
+                SettingsNote(stringResource(R.string.linked_devices_offline), Modifier.testTag(LinkedDevicesTestTags.OFFLINE))
             }
         }
         item(key = "devices") {
@@ -89,11 +88,9 @@ fun LinkedDevicesScreen(state: LinkedDevicesUiState, onBack: () -> Unit, onLinkD
                 state.devices.firstOrNull { it.isCurrent }?.let { DeviceRow(it, state, onLogOut) }
                 others.forEach { DeviceRow(it, state, onLogOut) }
                 if (others.isEmpty()) {
-                    Text(
+                    SettingsNote(
                         stringResource(if (state.refreshing) R.string.linked_devices_loading else R.string.linked_devices_empty),
-                        style = AetherTheme.typography.bodySmall,
-                        color = AetherTheme.colors.inkSecondary,
-                        modifier = Modifier.padding(16.dp).testTag(LinkedDevicesTestTags.EMPTY),
+                        Modifier.testTag(LinkedDevicesTestTags.EMPTY),
                     )
                 }
             }
@@ -104,6 +101,8 @@ fun LinkedDevicesScreen(state: LinkedDevicesUiState, onBack: () -> Unit, onLinkD
 @Composable
 private fun DeviceRow(device: LinkedDeviceUi, state: LinkedDevicesUiState, onLogOut: (Int) -> Unit) {
     val colors = AetherTheme.colors
+    val matter = AetherTheme.matter
+    val tint = if (device.isCurrent) colors.onOutgoingBubble else colors.onControl
     val name = device.name ?: stringResource(device.platform.labelRes())
     val detail = buildList {
         add(if (device.isCurrent) stringResource(R.string.linked_devices_this_device) else stringResource(device.platform.labelRes()))
@@ -111,18 +110,12 @@ private fun DeviceRow(device: LinkedDeviceUi, state: LinkedDevicesUiState, onLog
         device.city?.let(::add)
     }.joinToString(" · ")
     val linked = stringResource(R.string.linked_devices_linked, date(device.linkedAtMillis))
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).testTag(LinkedDevicesTestTags.device(device.deviceId)),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Icon(device.platform.icon(), contentDescription = null, tint = colors.accent, modifier = Modifier.size(24.dp))
-        Column(Modifier.weight(1f)) {
-            Text(name, style = AetherTheme.typography.bodyEmphasis, color = colors.ink)
-            Text(detail, style = AetherTheme.typography.bodySmall, color = colors.inkSecondary)
-            Text(linked, style = AetherTheme.typography.bodySmall, color = colors.inkTertiary)
-        }
-        if (!device.isCurrent && state.isPrimary) {
+    AetherRow(
+        title = name,
+        subtitle = "$detail\n$linked",
+        leading = { IconBead(device.platform.icon(), matter = if (device.isCurrent) matter.mine else matter.control, tint = tint) },
+        trailing = {
+            if (device.isCurrent || !state.isPrimary) return@AetherRow
             if (state.removing == device.deviceId) {
                 BubbleLoader()
             } else {
@@ -139,8 +132,9 @@ private fun DeviceRow(device: LinkedDeviceUi, state: LinkedDevicesUiState, onLog
                     Text(stringResource(R.string.linked_devices_log_out))
                 }
             }
-        }
-    }
+        },
+        modifier = Modifier.testTag(LinkedDevicesTestTags.device(device.deviceId)),
+    )
 }
 
 @Composable

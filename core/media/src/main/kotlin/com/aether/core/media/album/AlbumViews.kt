@@ -55,8 +55,8 @@ import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.media.R
 import com.aether.core.media.thumbnail.MediaThumbnail
 import com.aether.core.media.thumbnail.ThumbnailLoader
-import com.aether.core.media.ui.OverlayNote
-import com.aether.core.media.ui.OverlayPebble
+import com.aether.core.designsystem.controls.OverlayNote
+import com.aether.core.designsystem.controls.OverlayPebble
 import com.aether.core.media.voice.formatVoiceDuration
 import kotlinx.collections.immutable.ImmutableList
 

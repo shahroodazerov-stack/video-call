@@ -46,13 +46,7 @@ import com.aether.core.sync.location.AndroidLocationSource
 import com.aether.core.sync.location.LiveDuration
 import com.aether.core.sync.location.MapProjection
 import com.aether.feature.groups.R
-import com.aether.feature.groups.common.GroupsCard
-import com.aether.feature.groups.common.GroupsHeaderOrbAction
 import com.aether.feature.groups.common.GroupsRow
-import com.aether.feature.groups.common.GroupsTextField
-import com.aether.feature.groups.common.GroupsTopBar
-import com.aether.feature.groups.common.PrimaryPillButton
-import com.aether.feature.groups.common.SectionHeader
 import java.util.Locale
 import kotlin.math.floor
 
@@ -88,97 +82,93 @@ fun ShareLocationScreen(
     snackbar: SnackbarHostState,
     onRequestPermission: () -> Unit,
 ) {
-    AetherScaffold(
-        topBar = {
-            GroupsTopBar(title = stringResource(R.string.groups_location_title), subtitle = null, onBack = onBack) {
-                if (state.permissionGranted) {
-                    GroupsHeaderOrbAction(
-                        icon = AetherIcon.Crosshair.image,
-                        contentDescription = stringResource(R.string.groups_location_refresh),
-                        onClick = actions::onRefresh,
-                        modifier = Modifier.testTag(LocationTags.REFRESH),
-                    )
-                }
+    AetherPage(
+        title = stringResource(R.string.groups_location_title),
+        onBack = onBack,
+        actions = {
+            if (state.permissionGranted) {
+                AetherPebble(
+                    onClick = actions::onRefresh,
+                    contentDescription = stringResource(R.string.groups_location_refresh),
+                    modifier = Modifier.testTag(LocationTags.REFRESH),
+                ) { Icon(AetherIcon.Crosshair.image, contentDescription = null, modifier = Modifier.size(22.dp)) }
             }
         },
         overlay = { AetherSnackbarHost(snackbar) },
-    ) { padding ->
-        Column(
-            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            if (!state.permissionGranted) {
-                PermissionCard(onRequestPermission)
-                return@Column
+    ) {
+        if (!state.permissionGranted) {
+            item(key = "allow") {
+                EmptyState(
+                    icon = AetherIcon.Location.image,
+                    title = stringResource(R.string.groups_location_map),
+                    body = stringResource(R.string.groups_location_allow_hint),
+                    actionLabel = stringResource(R.string.groups_location_allow),
+                    onAction = onRequestPermission,
+                    actionModifier = Modifier.testTag(LocationTags.ALLOW),
+                    modifier = Modifier.padding(top = 60.dp),
+                )
             }
-            MapPreview(state.position, Modifier.fillMaxWidth().aspectRatio(MAP_ASPECT))
-            Text(
-                state.position?.let { coordinates(it) } ?: stringResource(R.string.groups_location_locating),
-                style = AetherTheme.typography.caption,
-                color = AetherTheme.colors.inkSecondary,
-                modifier = Modifier.testTag(LocationTags.COORDINATES),
-            )
-            GroupsTextField(
-                state.label,
-                actions::onLabel,
-                stringResource(R.string.groups_location_label),
-                fieldTag = LocationTags.LABEL,
-            )
-            PrimaryPillButton(
-                text = stringResource(R.string.groups_location_send_pin),
-                onClick = actions::onSendPin,
-                enabled = state.position != null,
-                busy = state.working,
-                modifier = Modifier.fillMaxWidth().testTag(LocationTags.SEND_PIN),
-            )
-            SectionHeader(stringResource(R.string.groups_location_live))
-            LiveCard(state, actions)
-            Spacer(Modifier.size(24.dp))
+            return@AetherPage
         }
+        item(key = "map") {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                MapGlobe(state.position)
+                Text(
+                    state.position?.let { coordinates(it) } ?: stringResource(R.string.groups_location_locating),
+                    style = AetherTheme.typography.label,
+                    color = AetherTheme.colors.inkSecondary,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp).testTag(LocationTags.COORDINATES),
+                )
+            }
+        }
+        item(key = "pin") {
+            Column {
+                AetherTextField(
+                    state.label,
+                    actions::onLabel,
+                    label = stringResource(R.string.groups_location_label),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = PageMargin).testTag(LocationTags.LABEL),
+                )
+                PageButton(
+                    text = stringResource(R.string.groups_location_send_pin),
+                    onClick = actions::onSendPin,
+                    enabled = state.position != null,
+                    busy = state.working,
+                    modifier = Modifier.testTag(LocationTags.SEND_PIN),
+                )
+            }
+        }
+        item(key = "live") { LiveLocation(state, actions) }
     }
 }
 
 @Composable
-private fun PermissionCard(onRequestPermission: () -> Unit) {
-    GroupsCard(horizontalMargin = 0.dp) {
-        GroupsRow(
-            title = stringResource(R.string.groups_location_allow),
-            subtitle = stringResource(R.string.groups_location_allow_hint),
-            icon = AetherIcon.Location.image,
-            onClick = onRequestPermission,
-            modifier = Modifier.testTag(LocationTags.ALLOW),
-        )
-    }
-}
-
-@Composable
-private fun LiveCard(state: ShareLocationUiState, actions: ShareLocationActions) {
-    GroupsCard(horizontalMargin = 0.dp) {
+private fun LiveLocation(state: ShareLocationUiState, actions: ShareLocationActions) {
+    Column {
+        SectionTitle(stringResource(R.string.groups_location_live))
         if (state.liveUntil != null) {
             GroupsRow(
                 title = stringResource(R.string.groups_location_live_until, state.liveUntil),
                 subtitle = stringResource(R.string.groups_location_live_hint),
                 icon = AetherIcon.Stop.image,
-                destructive = true,
+                danger = true,
                 onClick = actions::onStopLive,
                 modifier = Modifier.testTag(LocationTags.STOP_LIVE),
             )
-            return@GroupsCard
+            return@Column
         }
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            Modifier.fillMaxWidth().padding(horizontal = PageMargin, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             LiveDuration.entries.forEach { duration ->
-                FilterChip(
+                AetherChip(
+                    label = stringResource(duration.label()),
                     selected = state.duration == duration,
+                    role = Role.RadioButton,
                     onClick = { actions.onDuration(duration) },
-                    label = { Text(stringResource(duration.label())) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = AetherTheme.colors.accent.copy(alpha = 0.18f),
-                        selectedLabelColor = AetherTheme.colors.ink,
-                        labelColor = AetherTheme.colors.inkSecondary,
-                    ),
                     modifier = Modifier.testTag(LocationTags.duration(duration)),
                 )
             }
@@ -187,69 +177,92 @@ private fun LiveCard(state: ShareLocationUiState, actions: ShareLocationActions)
             title = stringResource(R.string.groups_location_start_live),
             subtitle = stringResource(R.string.groups_location_live_hint),
             icon = AetherIcon.Location.image,
-            onClick = if (state.position != null && !state.working) actions::onStartLive else null,
+            enabled = state.position != null && !state.working,
+            onClick = actions::onStartLive,
             modifier = Modifier.testTag(LocationTags.START_LIVE),
         )
     }
 }
 
 /**
- * The same schematic map the message thumbnail shows (graticule, accuracy ring to scale, pin), drawn live so the user
- * sees exactly what will be shared. No map tiles are fetched: nobody but the chat learns the position.
+ * The place under a big bubble: the graticule bulges as it would through a lens, the ring is the accuracy to scale and
+ * the pearl in the middle is you. No map tiles are fetched, so nobody but the chat learns the position.
  */
 @Composable
-private fun MapPreview(position: PositionUi?, modifier: Modifier = Modifier) {
+private fun MapGlobe(position: PositionUi?) {
     val colors = AetherTheme.colors
-    val land = colors.surface
-    val grid = colors.hairline
-    val accent = colors.accent
+    val matter = AetherTheme.matter
+    val light = rememberStudioLight()
+    val press = rememberPress()
     val description = stringResource(R.string.groups_location_map)
-    AetherTray(modifier = modifier.semantics { contentDescription = description }.testTag(LocationTags.MAP)) {
-        Canvas(Modifier.fillMaxSize().background(land)) {
-            val pos = position ?: return@Canvas
-            val zoom = ZOOM
-            val step = MapProjection.gridStepDegrees(zoom, size.width.toInt())
-            val cx = MapProjection.worldX(pos.longitude, zoom)
-            val cy = MapProjection.worldY(pos.latitude, zoom)
-            val span = step * GRID_SPAN
-            var lon = floor((pos.longitude - span) / step) * step
-            while (lon <= pos.longitude + span) {
-                val x = (MapProjection.worldX(lon, zoom) - cx).toFloat() + size.width / 2
-                drawLine(grid, Offset(x, 0f), Offset(x, size.height), strokeWidth = 2f)
-                lon += step
+    Box(
+        Modifier
+            .size(GLOBE)
+            .squish(press, give = Give.Soft)
+            .soapBubble(filled = true, flowing = true, seed = 2.6f, press = press)
+            .semantics { contentDescription = description }
+            .testTag(LocationTags.MAP),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (position == null) {
+            BubbleLoader()
+            return@Box
+        }
+        Canvas(Modifier.fillMaxSize().clip(CircleShape)) {
+            drawGraticule(position, colors.ink.copy(alpha = 0.22f))
+            position.accuracyMeters?.takeIf { it > 0f }?.let { meters ->
+                val radius = (meters / MapProjection.metersPerPixel(position.latitude, ZOOM)).toFloat().coerceIn(MIN_RING, size.maxDimension)
+                drawCircle(colors.ink.copy(alpha = 0.10f), radius, center)
             }
-            var lat = floor((pos.latitude - span) / step) * step
-            while (lat <= pos.latitude + span) {
-                val y = (MapProjection.worldY(lat, zoom) - cy).toFloat() + size.height / 2
-                drawLine(grid, Offset(0f, y), Offset(size.width, y), strokeWidth = 2f)
-                lat += step
-            }
-            val center = Offset(size.width / 2, size.height / 2)
-            pos.accuracyMeters?.takeIf { it > 0f }?.let { meters ->
-                val radius = (meters / MapProjection.metersPerPixel(pos.latitude, zoom)).toFloat().coerceIn(MIN_RING, size.maxDimension)
-                drawCircle(accent.copy(alpha = 0.16f), radius, center)
-                drawCircle(accent.copy(alpha = 0.6f), radius, center, style = Stroke(width = 2f))
-            }
-            val pin = PIN_RADIUS.dp.toPx()
-            val head = Offset(center.x, center.y - pin * 2)
-            drawPath(
-                Path().apply {
-                    moveTo(center.x, center.y)
-                    lineTo(center.x - pin * 0.8f, center.y - pin * 1.6f)
-                    lineTo(center.x + pin * 0.8f, center.y - pin * 1.6f)
-                    close()
-                },
-                accent,
-            )
-            drawCircle(accent, pin, head)
-            drawCircle(Color.White, pin / 2.5f, head)
+            val pearl = PEARL.toPx()
+            drawMatter(matter.mine, MatterShape.Capsule, light, center - Offset(pearl / 2, pearl / 2), Size(pearl, pearl))
         }
     }
 }
 
+/** Meridians and parallels around [position], bent outwards by the glass. */
+private fun DrawScope.drawGraticule(position: PositionUi, color: Color) {
+    val step = MapProjection.gridStepDegrees(ZOOM, size.width.toInt())
+    val cx = MapProjection.worldX(position.longitude, ZOOM)
+    val cy = MapProjection.worldY(position.latitude, ZOOM)
+    val stroke = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round)
+    for (i in -GRID_SPAN..GRID_SPAN) {
+        val lon = (floor(position.longitude / step) + i) * step
+        val lat = (floor(position.latitude / step) + i) * step
+        val x = (MapProjection.worldX(lon, ZOOM) - cx).toFloat()
+        val y = (MapProjection.worldY(lat, ZOOM) - cy).toFloat()
+        drawPath(lensed { t -> Offset(x, t * size.height) }, color, style = stroke)
+        drawPath(lensed { t -> Offset(t * size.width, y) }, color, style = stroke)
+    }
+}
+
+/** A straight line as it looks through the bubble; [at] gives its points from the middle, for -0.5..0.5. */
+private inline fun DrawScope.lensed(at: (Float) -> Offset): Path {
+    val radius = size.minDimension / 2f
+    val path = Path()
+    for (i in 0..LENS_STEPS) {
+        val bent = MapLens.bend(at(i.toFloat() / LENS_STEPS - 0.5f) * REACH / radius) * radius + center
+        if (i == 0) path.moveTo(bent.x, bent.y) else path.lineTo(bent.x, bent.y)
+    }
+    return path
+}
+
+/** How a bubble magnifies what lies under it, unit-tested. */
+internal object MapLens {
+    /** Where the point [p] (in units of the bubble's radius) appears: pushed outwards near the middle, never over the rim. */
+    fun bend(p: Offset): Offset {
+        val far = p.getDistance()
+        if (far == 0f) return p
+        return p * (tanh(far * STRENGTH) / far)
+    }
+
+    private const val STRENGTH = 1.15f
+}
+
+@Composable
 private fun coordinates(position: PositionUi): String {
-    val base = String.format(Locale.ROOT, "%.5f, %.5f", position.latitude, position.longitude)
-    return position.accuracyMeters?.let { "$base · ±${it.toInt()} m" } ?: base
+    val base = String.format(Locale.getDefault(), "\u2066%.5f, %.5f\u2069", position.latitude, position.longitude)
+    return position.accuracyMeters?.let { "$base · " + stringResource(R.string.groups_location_accuracy, it.toInt()) } ?: base
 }
 
 private fun LiveDuration.label(): Int = when (this) {
@@ -271,8 +284,10 @@ object LocationTags {
     fun duration(duration: LiveDuration) = "location-duration-${duration.name}"
 }
 
-private const val MAP_ASPECT = 16f / 9f
+private val GLOBE = 280.dp
+private val PEARL = 34.dp
+private const val LENS_STEPS = 32
+private const val REACH = 1.7f
 private const val ZOOM = 16
-private const val GRID_SPAN = 3
-private const val PIN_RADIUS = 10
+private const val GRID_SPAN = 5
 private const val MIN_RING = 6f

@@ -82,9 +82,9 @@ import com.aether.core.sync.chat.MessageRules
 import com.aether.feature.chat.R
 import com.aether.feature.chat.model.MessageUiMapper
 import com.aether.feature.chat.model.MessageUiModel
-import com.aether.feature.chat.sheets.ChatSheet
+import com.aether.core.designsystem.sheet.AetherSheet
 import com.aether.feature.chat.sheets.SheetRow
-import com.aether.feature.chat.sheets.SheetTitle
+import com.aether.core.designsystem.sheet.SheetTitle
 import com.aether.feature.chat.ui.ChatFormatters
 import com.aether.feature.chat.ui.ChatTopBar
 import com.aether.feature.chat.ui.EmptyNote
@@ -284,19 +284,19 @@ fun ContactInfoScreen(
         modifier = Modifier.testTag("contact-info"),
         topBar = { ChatTopBar(stringResource(R.string.chat_info_title), onBack) },
         overlay = {
-            ChatSheet(visible = timerSheet, onDismiss = { timerSheet = false }) {
+            AetherSheet(visible = timerSheet, onDismiss = { timerSheet = false }) {
                 TimerPicker(state.disappearingSeconds, formatters) {
                     onDisappearing(it)
                     timerSheet = false
                 }
             }
-            ChatSheet(visible = blockSheet, onDismiss = { blockSheet = false }) {
+            AetherSheet(visible = blockSheet, onDismiss = { blockSheet = false }) {
                 BlockConfirm(state.name, state.isBlocked) {
                     onBlock(!state.isBlocked)
                     blockSheet = false
                 }
             }
-            ChatSheet(visible = eraseSheet != null, onDismiss = { eraseSheet = null }) {
+            AetherSheet(visible = eraseSheet != null, onDismiss = { eraseSheet = null }) {
                 val clear = eraseSheet ?: true
                 EraseConfirm(clear) {
                     onErase(clear)

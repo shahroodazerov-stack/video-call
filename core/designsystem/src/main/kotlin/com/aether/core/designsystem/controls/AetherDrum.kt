@@ -156,12 +156,12 @@ private fun LazyListState.centre(): Int {
     return layoutInfo.visibleItemsInfo.minByOrNull { abs(it.offset + it.size / 2f - middle) }?.index ?: firstVisibleItemIndex
 }
 
-/** Three drums side by side on one pillow: the day, the hour and the minute. */
+/** Drums side by side on one pillow: the day, the hour and the minute. Without a [time] there is only the day. */
 @Composable
 fun AetherMomentDrums(
     day: LocalDate,
-    time: LocalTime,
-    onChange: (LocalDate, LocalTime) -> Unit,
+    time: LocalTime?,
+    onChange: (LocalDate, LocalTime?) -> Unit,
     modifier: Modifier = Modifier,
     first: LocalDate = LocalDate.now(),
     days: Int = 14,
@@ -179,6 +179,7 @@ fun AetherMomentDrums(
                 label = stringResource(R.string.aether_drum_day),
                 modifier = Modifier.weight(2.2f),
             ) { dayFormat.format(first.plusDays(it.toLong())) }
+            if (time == null) return@Row
             AetherDrum(
                 index = time.hour,
                 count = HOURS,

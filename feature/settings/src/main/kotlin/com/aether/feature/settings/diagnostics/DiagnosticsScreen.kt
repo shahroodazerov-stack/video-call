@@ -25,7 +25,9 @@ import com.aether.core.designsystem.icon.image
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.settings.R
 import com.aether.feature.settings.ui.SettingsInfoRow
+import com.aether.feature.settings.ui.SettingsMargin
 import com.aether.feature.settings.ui.SettingsNavigationRow
+import com.aether.feature.settings.ui.SettingsNote
 import com.aether.feature.settings.ui.SettingsPrimaryButton
 import com.aether.feature.settings.ui.SettingsScreenScaffold
 import com.aether.feature.settings.ui.SettingsSecondaryButton
@@ -107,14 +109,13 @@ fun DiagnosticsScreen(state: DiagnosticsUiState, onBack: () -> Unit, actions: Di
         item(key = "reports") {
             SettingsSection(title = stringResource(R.string.settings_diagnostics_reports)) {
                 if (state.reports.isEmpty()) {
-                    SettingsInfoRow(title = stringResource(R.string.settings_diagnostics_empty), value = "")
+                    SettingsNote(stringResource(R.string.settings_diagnostics_empty))
                 }
                 state.reports.forEach { report ->
                     SettingsNavigationRow(
                         title = report.exceptionType,
                         summary = rememberDateTime(report.occurredAtEpochMillis),
                         icon = AetherIcon.Warning.image,
-                        iconTint = AetherTheme.colors.error,
                         onClick = { actions.inspect(report.id) },
                         modifier = Modifier.testTag(DiagnosticsTestTags.report(report.id)),
                     )
@@ -126,7 +127,7 @@ fun DiagnosticsScreen(state: DiagnosticsUiState, onBack: () -> Unit, actions: Di
                 SettingsSecondaryButton(
                     text = stringResource(R.string.settings_diagnostics_delete_all),
                     onClick = actions.deleteAll,
-                    modifier = Modifier.fillMaxWidth().testTag(DiagnosticsTestTags.DELETE_ALL),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = SettingsMargin).testTag(DiagnosticsTestTags.DELETE_ALL),
                 )
             }
         }
@@ -157,12 +158,12 @@ private fun ReportInspection(item: CrashReportItem, onBack: () -> Unit, actions:
                 SettingsPrimaryButton(
                     text = stringResource(R.string.settings_diagnostics_share),
                     onClick = { actions.share(item) },
-                    modifier = Modifier.fillMaxWidth().testTag(DiagnosticsTestTags.SHARE),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = SettingsMargin).testTag(DiagnosticsTestTags.SHARE),
                 )
                 SettingsSecondaryButton(
                     text = stringResource(R.string.settings_diagnostics_delete),
                     onClick = { actions.delete(item.id) },
-                    modifier = Modifier.fillMaxWidth().testTag(DiagnosticsTestTags.DELETE),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = SettingsMargin).testTag(DiagnosticsTestTags.DELETE),
                 )
             }
         }

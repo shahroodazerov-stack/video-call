@@ -25,15 +25,17 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aether.core.database.prefs.EcoMode
 import com.aether.core.designsystem.controls.AetherIconButton
+import com.aether.core.designsystem.controls.AetherRow
+import com.aether.core.designsystem.controls.IconBead
 import com.aether.core.designsystem.icon.AetherIcon
 import com.aether.core.designsystem.icon.image
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.network.stealth.BridgeMode
 import com.aether.feature.settings.R
 import com.aether.feature.settings.ui.SettingsInfoRow
+import com.aether.feature.settings.ui.SettingsMargin
 import com.aether.feature.settings.ui.SettingsPrimaryButton
 import com.aether.feature.settings.ui.SettingsRadioRow
-import com.aether.feature.settings.ui.SettingsRowDivider
 import com.aether.feature.settings.ui.SettingsScreenScaffold
 import com.aether.feature.settings.ui.SettingsSecondaryButton
 import com.aether.feature.settings.ui.SettingsSection
@@ -136,34 +138,31 @@ private fun StealthModesSection(
     SettingsSection(
         title = stringResource(R.string.settings_stealth_section_modes),
         footer = stringResource(R.string.settings_stealth_footer),
-        icon = AetherIcon.Lock.image,
     ) {
         SettingsSwitchRow(
             title = stringResource(R.string.settings_stealth_blackout_mode),
             summary = stringResource(R.string.settings_stealth_blackout_summary),
-            icon = AetherIcon.Warning.image,
+            icon = AetherIcon.Globe.image,
             checked = state.iranBlackoutMode,
             onCheckedChange = onToggleIranBlackout,
             modifier = Modifier.testTag("stealth-blackout-toggle"),
         )
-        SettingsRowDivider()
         SettingsSwitchRow(
             title = stringResource(R.string.settings_stealth_enable),
             summary = stringResource(R.string.settings_stealth_enable_summary),
-            icon = AetherIcon.Lock.image,
+            icon = AetherIcon.EyeOff.image,
             checked = state.stealthEnabled,
             onCheckedChange = onToggleStealth,
             modifier = Modifier.testTag("stealth-enable-toggle"),
         )
-        SettingsRowDivider()
         SettingsSwitchRow(
             title = stringResource(R.string.settings_stealth_sealed_sender),
             summary = stringResource(R.string.settings_stealth_sealed_summary),
+            icon = AetherIcon.Lock.image,
             checked = state.unauthenticatedSealedSender,
             onCheckedChange = onToggleSealedSender,
             modifier = Modifier.testTag("stealth-sealed-toggle"),
         )
-        SettingsRowDivider()
         SettingsSwitchRow(
             title = stringResource(R.string.settings_stealth_keepalive),
             summary = stringResource(R.string.settings_stealth_keepalive_summary),
@@ -188,14 +187,12 @@ private fun ConfiguredBridgesSection(
                 value = stringResource(R.string.settings_stealth_pool_count, 0).toPersianDigits(),
             )
         } else {
-            bridges.forEachIndexed { index, bridge ->
-                if (index > 0) SettingsRowDivider()
+            bridges.forEach { bridge ->
                 BridgePoolRow(
                     bridge = bridge,
                     onRemove = { onRemoveBridge(bridge.id, bridge.uri) },
                 )
             }
-            SettingsRowDivider()
             SettingsSecondaryButton(
                 text = stringResource(R.string.settings_stealth_reset_cooldowns),
                 onClick = onResetCooldowns,
@@ -213,7 +210,7 @@ private fun ImportBridgeSection(
 ) {
     SettingsSection(title = stringResource(R.string.settings_stealth_import_title)) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = SettingsMargin, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             SettingsTextField(
@@ -237,7 +234,7 @@ private fun ImportBridgeSection(
                         stringResource(R.string.settings_stealth_hidden_route),
                     ),
                     style = AetherTheme.typography.caption,
-                    color = AetherTheme.colors.accent,
+                    color = AetherTheme.colors.online,
                 )
             }
             SettingsPrimaryButton(
@@ -264,7 +261,6 @@ private fun EcoModeSection(selected: EcoMode, onSelect: (EcoMode) -> Unit) {
                 onSelect = { onSelect(EcoMode.AUTO) },
                 modifier = Modifier.testTag("stealth-eco-auto"),
             )
-            SettingsRowDivider()
             SettingsRadioRow(
                 label = stringResource(R.string.settings_stealth_eco_on),
                 summary = stringResource(R.string.settings_stealth_eco_on_summary),
@@ -272,7 +268,6 @@ private fun EcoModeSection(selected: EcoMode, onSelect: (EcoMode) -> Unit) {
                 onSelect = { onSelect(EcoMode.ON) },
                 modifier = Modifier.testTag("stealth-eco-on"),
             )
-            SettingsRowDivider()
             SettingsRadioRow(
                 label = stringResource(R.string.settings_stealth_eco_off),
                 summary = stringResource(R.string.settings_stealth_eco_off_summary),
@@ -299,7 +294,6 @@ private fun UltraLowCallingSection(
             onCheckedChange = onToggleTalkingHead,
             modifier = Modifier.testTag("stealth-talking-head-toggle"),
         )
-        SettingsRowDivider()
         SettingsSwitchRow(
             title = stringResource(R.string.settings_stealth_semantic_tts),
             summary = stringResource(R.string.settings_stealth_semantic_tts_summary),
@@ -307,7 +301,6 @@ private fun UltraLowCallingSection(
             onCheckedChange = onToggleSemanticTts,
             modifier = Modifier.testTag("stealth-semantic-tts-toggle"),
         )
-        SettingsRowDivider()
         SettingsSwitchRow(
             title = stringResource(R.string.settings_stealth_constant_cover),
             summary = stringResource(R.string.settings_stealth_constant_cover_summary),
@@ -324,8 +317,7 @@ private fun OfflineAiPacksSection(state: StealthBridgesUiState) {
         title = stringResource(R.string.settings_stealth_packs_section),
         footer = stringResource(R.string.settings_stealth_packs_footer),
     ) {
-        state.offlinePacks.forEachIndexed { index, pack ->
-            if (index > 0) SettingsRowDivider()
+        state.offlinePacks.forEach { pack ->
             SettingsInfoRow(
                 title = pack.title,
                 value = "${pack.categoryLabel} · ${stringResource(R.string.settings_stealth_pack_size_mb, pack.sizeMb).toPersianDigits()}",
@@ -334,10 +326,7 @@ private fun OfflineAiPacksSection(state: StealthBridgesUiState) {
     }
 }
 
-/**
- * Neutral Pure Persian bridge row: displays only a sculpted emerald/gold status gem, the generic hidden route
- * label, and latency in Persian numerals — never server IPs, hostnames, ports, or technical endpoints.
- */
+/** One hidden route: its state, its speed, and never where it leads. No address, host or port is shown. */
 @Composable
 private fun BridgePoolRow(bridge: BridgeItemUi, onRemove: () -> Unit) {
     val colors = AetherTheme.colors
@@ -349,88 +338,33 @@ private fun BridgePoolRow(bridge: BridgeItemUi, onRemove: () -> Unit) {
         bridge.inCooldown -> stringResource(R.string.settings_stealth_status_cooldown, bridge.consecutiveFailures).toPersianDigits()
         else -> stringResource(R.string.settings_stealth_status_ready)
     }
-    val gemColor = when {
-        bridge.inCooldown -> colors.alert
-        bridge.isActive -> colors.online
-        else -> lerp(colors.online, colors.inkTertiary, 0.25f)
-    }
-    val latencyColor = if (colors.isDark) colors.inkTertiary else colors.inkSecondary
-
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        BridgeStatusGem(color = gemColor)
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                text = stringResource(R.string.settings_stealth_hidden_route),
-                style = AetherTheme.typography.bodyEmphasis,
-                color = colors.ink,
+    val matter = AetherTheme.matter
+    AetherRow(
+        title = stringResource(R.string.settings_stealth_hidden_route),
+        subtitle = "$modeLabel · $statusText",
+        leading = {
+            IconBead(
+                icon = if (bridge.inCooldown) AetherIcon.Clock.image else AetherIcon.Link.image,
+                matter = if (bridge.isActive) matter.accept else matter.control,
+                tint = if (bridge.isActive) colors.onSignal else colors.onControl,
             )
-            Text(
-                text = "$modeLabel · $statusText",
-                style = AetherTheme.typography.caption,
-                color = if (bridge.isActive) colors.accent else colors.inkSecondary,
-            )
-        }
-        bridge.latencyMillis?.let { latencyMs ->
-            Text(
-                text = stringResource(R.string.settings_stealth_latency_ms, latencyMs.toPersianDigits()),
-                style = AetherTheme.typography.telemetry,
-                color = latencyColor,
-            )
-        }
-        AetherIconButton(
-            onClick = onRemove,
-            modifier = Modifier.settingsTouchTarget().testTag("stealth-remove-${bridge.id}"),
-        ) {
-            Icon(
-                imageVector = AetherIcon.Delete.image,
-                contentDescription = stringResource(R.string.settings_stealth_remove_bridge),
-            )
-        }
-    }
-}
-
-@Composable
-private fun BridgeStatusGem(color: Color) {
-    val eco = AetherTheme.ecoMode
-    Canvas(modifier = Modifier.size(14.dp)) {
-        val center = Offset(size.width / 2f, size.height / 2f)
-        val gemRadius = size.minDimension * 0.34f
-        if (!eco) {
-            drawCircle(
-                brush = Brush.radialGradient(
-                    0.0f to color.copy(alpha = 0.48f),
-                    0.55f to color.copy(alpha = 0.16f),
-                    1.0f to Color.Transparent,
-                    center = center,
-                    radius = size.minDimension * 0.56f,
-                ),
-                radius = size.minDimension * 0.56f,
-                center = center,
-            )
-        }
-        drawCircle(
-            brush = Brush.radialGradient(
-                0.0f to lerp(color, Color.White, 0.52f),
-                0.55f to color,
-                1.0f to lerp(color, Color.Black, 0.48f),
-                center = Offset(center.x - gemRadius * 0.28f, center.y - gemRadius * 0.30f),
-                radius = gemRadius * 1.45f,
-            ),
-            radius = gemRadius,
-            center = center,
-        )
-        if (!eco) {
-            drawCircle(
-                color = Color.White.copy(alpha = 0.80f),
-                radius = (gemRadius * 0.26f).coerceAtLeast(0.7f),
-                center = Offset(center.x - gemRadius * 0.30f, center.y - gemRadius * 0.32f),
-            )
-        }
-    }
+        },
+        trailing = {
+            bridge.latencyMillis?.let { latencyMs ->
+                Text(
+                    text = stringResource(R.string.settings_stealth_latency_ms, latencyMs.toPersianDigits()),
+                    style = AetherTheme.typography.label,
+                    color = colors.inkSecondary,
+                )
+            }
+            AetherIconButton(
+                onClick = onRemove,
+                modifier = Modifier.settingsTouchTarget().testTag("stealth-remove-${bridge.id}"),
+            ) {
+                Icon(AetherIcon.Delete.image, contentDescription = stringResource(R.string.settings_stealth_remove_bridge))
+            }
+        },
+    )
 }
 
 internal fun Long.toPersianDigits(): String = toString().toPersianDigits()

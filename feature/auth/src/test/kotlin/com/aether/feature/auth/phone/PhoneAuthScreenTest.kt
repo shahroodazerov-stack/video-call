@@ -17,6 +17,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.AnnotatedString
 import com.aether.core.designsystem.haptics.AetherHaptics
@@ -86,8 +87,8 @@ class PhoneAuthScreenTest {
     fun continueIsOnlyEnabledForAValidNumber() {
         show(AuthSamples.phone.copy(e164 = null))
         rule.onNodeWithTag(PhoneAuthTestTags.CONTINUE).assertIsNotEnabled()
-        rule.onNodeWithTag(PhoneAuthTestTags.PASSKEY_CREATE).performClick()
-        rule.onNodeWithTag(PhoneAuthTestTags.PASSKEY_RECOVER).performClick()
+        rule.onNodeWithTag(PhoneAuthTestTags.PASSKEY_CREATE).performScrollTo().performClick()
+        rule.onNodeWithTag(PhoneAuthTestTags.PASSKEY_RECOVER).performScrollTo().performClick()
         assertEquals(listOf("passkey-create", "passkey-recover"), log)
     }
 
@@ -113,16 +114,17 @@ class PhoneAuthScreenTest {
     fun pinStepMasksDigitsAndShowsTheWrongPinError() {
         show(AuthSamples.pin)
         rule.onNodeWithText("تأیید دومرحله‌ای").assertIsDisplayed()
-        val shown = rule.onNodeWithTag(PhoneAuthTestTags.PIN).fetchSemanticsNode().config[SemanticsProperties.Text].map { it.text }
-        assertEquals(listOf("•", "•", "•", "", "", ""), shown)
+        val pin = rule.onNodeWithTag(PhoneAuthTestTags.PIN).fetchSemanticsNode().config
+        assertTrue(SemanticsProperties.Password in pin)
+        assertEquals("•••", pin[SemanticsProperties.EditableText].text)
         rule.onNodeWithTag(PhoneAuthTestTags.ERROR).assertIsDisplayed()
     }
 
     @Test
     fun enrollmentCanBeSkipped() {
         show(AuthSamples.enroll)
-        rule.onNodeWithTag(PhoneAuthTestTags.ENROLL).performClick()
-        rule.onNodeWithTag(PhoneAuthTestTags.ENROLL_SKIP).performClick()
+        rule.onNodeWithTag(PhoneAuthTestTags.ENROLL).performScrollTo().performClick()
+        rule.onNodeWithTag(PhoneAuthTestTags.ENROLL_SKIP).performScrollTo().performClick()
         assertEquals(listOf("enroll", "skip"), log)
     }
 

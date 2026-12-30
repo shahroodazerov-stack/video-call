@@ -44,11 +44,7 @@ import com.aether.core.sync.export.ChatExporter
 import com.aether.core.sync.export.ExportFormat
 import com.aether.core.sync.export.ExportOptions
 import com.aether.feature.groups.R
-import com.aether.feature.groups.common.GroupsCard
 import com.aether.feature.groups.common.GroupsRow
-import com.aether.feature.groups.common.GroupsTopBar
-import com.aether.feature.groups.common.PrimaryPillButton
-import com.aether.feature.groups.common.SectionHeader
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
 import java.text.NumberFormat
@@ -158,51 +154,38 @@ fun ChatExportRoute(onBack: () -> Unit, viewModel: ChatExportViewModel = hiltVie
 /** Phase 118 — export one chat as Markdown, HTML or a portable ZIP (with optional media) to a user-chosen document. */
 @Composable
 fun ChatExportScreen(state: ChatExportUiState, actions: ChatExportActions, onBack: () -> Unit) {
-    AetherScaffold(
-        topBar = { GroupsTopBar(title = stringResource(R.string.groups_export_title), subtitle = null, onBack = onBack) },
-    ) { padding ->
-        Column(
-            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            SectionHeader(stringResource(R.string.groups_export_format))
-            GroupsCard {
+    AetherPage(title = stringResource(R.string.groups_export_title), onBack = onBack) {
+        item(key = "formats") {
+            Column(Modifier.selectableGroup()) {
+                SectionTitle(stringResource(R.string.groups_export_format))
                 ExportFormat.entries.forEach { format ->
                     FormatOption(format, selected = state.format == format) { actions.onFormat(format) }
                 }
             }
-            if (state.format == ExportFormat.ZIP) {
-                GroupsCard {
-                    GroupsRow(
-                        title = stringResource(R.string.groups_export_media),
-                        subtitle = stringResource(R.string.groups_export_media_hint),
-                        icon = AetherIcon.Photo.image,
-                        tactile = true,
-                        modifier = Modifier
-                            .toggleable(state.includeMedia, role = Role.Switch, onValueChange = actions::onIncludeMedia)
-                            .testTag(ExportTags.MEDIA),
-                    ) {
-                        AetherSwitch(
-                            checked = state.includeMedia,
-                            onCheckedChange = actions::onIncludeMedia,
-                            modifier = Modifier.clearAndSetSemantics {},
-                        )
-                    }
-                }
+        }
+        if (state.format == ExportFormat.ZIP) {
+            item(key = "media") {
+                SwitchRow(
+                    title = stringResource(R.string.groups_export_media),
+                    subtitle = stringResource(R.string.groups_export_media_hint),
+                    icon = AetherIcon.Photo.image,
+                    checked = state.includeMedia,
+                    onChange = actions::onIncludeMedia,
+                    modifier = Modifier.animateItem().padding(top = 18.dp).testTag(ExportTags.MEDIA),
+                )
             }
-            Text(
-                text = stringResource(R.string.groups_export_privacy),
-                style = AetherTheme.typography.bodySmall,
-                color = AetherTheme.colors.inkTertiary,
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp),
-            )
-            PrimaryPillButton(
-                text = stringResource(R.string.groups_export_action),
-                onClick = actions::onExport,
-                busy = state.working,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag(ExportTags.EXPORT),
-            )
-            state.outcome?.let { Outcome(it) }
+        }
+        item(key = "export") {
+            Column {
+                PageNote(stringResource(R.string.groups_export_privacy))
+                PageButton(
+                    text = stringResource(R.string.groups_export_action),
+                    onClick = actions::onExport,
+                    busy = state.working,
+                    modifier = Modifier.testTag(ExportTags.EXPORT),
+                )
+                state.outcome?.let { Outcome(it) }
+            }
         }
     }
 }
@@ -222,14 +205,11 @@ private fun Outcome(outcome: ExportOutcome) {
             },
         ).joinToString("\n")
     }
-    GroupsCard(Modifier.padding(top = 4.dp), elevated = false) {
-        Text(
-            text = text,
-            style = AetherTheme.typography.body,
-            color = if (outcome is ExportOutcome.Failed) AetherTheme.colors.error else AetherTheme.colors.inkSecondary,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp).testTag(ExportTags.OUTCOME),
-        )
-    }
+    PageNote(
+        text,
+        Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag(ExportTags.OUTCOME),
+        color = if (outcome is ExportOutcome.Failed) AetherTheme.colors.error else AetherTheme.colors.ink,
+    )
 }
 
 @Composable
@@ -243,11 +223,12 @@ private fun FormatOption(format: ExportFormat, selected: Boolean, onClick: () ->
         title = stringResource(title),
         subtitle = stringResource(hint),
         icon = icon,
-        tactile = true,
-        modifier = Modifier.selectable(selected, role = Role.RadioButton, onClick = onClick).testTag(ExportTags.format(format)),
-    ) {
-        RadioButton(selected = selected, onClick = null, colors = RadioButtonDefaults.colors(selectedColor = AetherTheme.colors.accent))
-    }
+        checked = selected,
+        role = Role.RadioButton,
+        onClick = onClick,
+        modifier = Modifier.testTag(ExportTags.format(format)),
+        trailing = { SelectionBead(selected) },
+    )
 }
 
 object ExportTags {

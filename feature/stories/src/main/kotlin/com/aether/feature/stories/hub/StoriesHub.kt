@@ -1,35 +1,50 @@
 package com.aether.feature.stories.hub
 
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
+import androidx.compose.foundation.lazy.staggeredgrid.items
+import androidx.compose.foundation.lazy.staggeredgrid.itemsIndexed
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -40,19 +55,26 @@ import com.aether.core.common.time.Clock
 import com.aether.core.database.dao.UserDao
 import com.aether.core.database.entity.UserEntity
 import com.aether.core.database.relation.StoryAuthorSummary
+import com.aether.core.designsystem.avatar.AetherAvatar
 import com.aether.core.designsystem.avatar.AvatarUiModel
 import com.aether.core.designsystem.avatar.StoryRingState
+import com.aether.core.designsystem.controls.AetherHeader
 import com.aether.core.designsystem.controls.AetherPebble
 import com.aether.core.designsystem.controls.AetherTray
 import com.aether.core.designsystem.controls.PebbleStyle
+import com.aether.core.designsystem.controls.SectionTitle
 import com.aether.core.designsystem.haptics.HapticEvent
 import com.aether.core.designsystem.icon.AetherIcon
 import com.aether.core.designsystem.icon.image
+import com.aether.core.designsystem.matter.Give
+import com.aether.core.designsystem.matter.PressState
+import com.aether.core.designsystem.matter.rememberPress
+import com.aether.core.designsystem.matter.soapBubble
+import com.aether.core.designsystem.matter.squish
 import com.aether.core.designsystem.scaffold.AetherScaffold
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.sync.stories.StoryRepository
 import com.aether.feature.stories.R
-import com.aether.feature.stories.common.StoryHubCard
 import com.aether.feature.stories.common.ageLabel
 import com.aether.feature.stories.data.MutedStories
 import com.aether.feature.stories.viewer.StoryPlayback
@@ -155,14 +177,16 @@ class StoriesHubViewModel @Inject constructor(
     }
 }
 
-private val HubTopBarShape = RoundedCornerShape(24.dp)
 @Composable
 fun StoriesHubRoute(onOpen: (String) -> Unit, onCreate: () -> Unit, onBack: () -> Unit, viewModel: StoriesHubViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     StoriesHubScreen(state, onOpen, onCreate, onBack, onToggleMute = viewModel::toggleMute)
 }
 
-/** The Stories tab: your story first, then contacts with unseen stories, then the ones already seen. */
+/**
+ * Everybody's day as a raft of bubbles: yours first, then the ones you have not looked into, which are larger and
+ * alive, then the ones already seen. The middle column hangs lower, so they pack like foam.
+ */
 @Composable
 fun StoriesHubScreen(
     state: StoriesHubUiState,
@@ -172,167 +196,190 @@ fun StoriesHubScreen(
     modifier: Modifier = Modifier,
     onToggleMute: (String) -> Unit = {},
 ) {
-    val colors = AetherTheme.colors
+    val raft = if (state.others.size + state.muted.size <= FEW || LocalDensity.current.fontScale >= LARGE_TYPE) Raft.Roomy else Raft.Full
     AetherScaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = colors.canvas,
-        background = { StoriesHubAtmosphere() },
-        topBar = { StoriesHubTopBar(onBack = onBack, onCreate = onCreate) },
-    ) { padding ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = padding.calculateTopPadding() + 8.dp,
-                bottom = padding.calculateBottomPadding() + 24.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            item(key = "mine") {
-                val mine = state.mine
-                StoryHubCard(
-                    avatar = mine?.avatar ?: AvatarUiModel(id = "self", displayName = stringResource(R.string.stories_my_story)),
-                    title = stringResource(R.string.stories_my_story),
-                    subtitle = mine?.let { ageLabel(it.latestMinutesAgo) } ?: stringResource(R.string.stories_add),
-                    hasUnseen = mine != null && mine.unseen > 0,
-                    showCreateBadge = mine == null,
-                    modifier = Modifier.testTag(StoriesHubTestTags.MY_STORY),
-                    onClick = { if (mine != null) onOpen(mine.authorId) else onCreate() },
-                )
-            }
-            if (!state.loading && state.others.isEmpty() && state.muted.isEmpty()) {
-                item(key = "empty") {
-                    AetherTray {
-                        Text(
-                            text = stringResource(R.string.stories_empty),
-                            modifier = Modifier.fillMaxWidth().padding(24.dp).testTag(StoriesHubTestTags.EMPTY),
-                            style = AetherTheme.typography.body,
-                            color = colors.inkSecondary,
-                        )
-                    }
-                }
-            }
-            items(state.others, key = { it.authorId }) { author ->
-                val status = if (author.unseen > 0) {
-                    pluralStringResource(R.plurals.stories_new_count, author.unseen, author.unseen)
-                } else {
-                    stringResource(R.string.stories_all_seen)
-                }
-                StoryHubCard(
-                    avatar = author.avatar,
-                    title = author.name,
-                    subtitle = "$status · ${ageLabel(author.latestMinutesAgo)}",
-                    hasUnseen = author.unseen > 0,
-                    modifier = Modifier.testTag(StoriesHubTestTags.author(author.authorId)),
-                    onClick = { onOpen(author.authorId) },
-                    longClickLabel = stringResource(R.string.stories_mute),
-                    onLongClick = { onToggleMute(author.authorId) },
-                )
-            }
-            if (state.muted.isNotEmpty()) {
-                item(key = "muted-header") {
-                    Text(
-                        text = stringResource(R.string.stories_muted),
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp).semantics { heading() },
-                        style = AetherTheme.typography.labelSmall,
-                        color = if (colors.isDark) colors.inkTertiary else colors.inkSecondary,
-                    )
-                }
-            }
-            items(state.muted, key = { it.authorId }) { author ->
-                StoryHubCard(
-                    avatar = author.avatar,
-                    title = author.name,
-                    subtitle = ageLabel(author.latestMinutesAgo),
-                    hasUnseen = false,
-                    muted = true,
-                    modifier = Modifier.testTag(StoriesHubTestTags.author(author.authorId)),
-                    onClick = { onOpen(author.authorId) },
-                    longClickLabel = stringResource(R.string.stories_unmute),
-                    onLongClick = { onToggleMute(author.authorId) },
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun StoriesHubTopBar(onBack: (() -> Unit)?, onCreate: () -> Unit) {
-    val colors = AetherTheme.colors
-    Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)) {
-        AetherTray(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (onBack != null) {
-                    AetherPebble(
-                        onClick = onBack,
-                        contentDescription = stringResource(R.string.stories_back),
-                        size = 40.dp,
-                    ) {
-                        Icon(
-                            AetherIcon.Back.image,
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                    Spacer(Modifier.width(10.dp))
-                } else {
-                    Spacer(Modifier.width(8.dp))
-                }
-                Text(
-                    text = stringResource(R.string.stories_title),
-                    modifier = Modifier.weight(1f).semantics { heading() },
-                    style = AetherTheme.typography.headline,
-                    color = colors.ink,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.width(10.dp))
+        topBar = {
+            AetherHeader(stringResource(R.string.stories_title), onBack = onBack) {
                 AetherPebble(
                     onClick = onCreate,
                     contentDescription = stringResource(R.string.stories_add),
                     modifier = Modifier.testTag(StoriesHubTestTags.ADD),
-                    size = 44.dp,
                     style = PebbleStyle.Mine,
                     haptic = HapticEvent.PrimaryTap,
                 ) {
-                    Icon(AetherIcon.Add.image, contentDescription = null, modifier = Modifier.size(22.dp))
+                    Icon(AetherIcon.Add.image, contentDescription = null, modifier = Modifier.size(24.dp))
                 }
+            }
+        },
+    ) { insets ->
+        LazyVerticalStaggeredGrid(
+            columns = StaggeredGridCells.Fixed(raft.columns),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = 12.dp,
+                end = 12.dp,
+                top = insets.calculateTopPadding() + 12.dp,
+                bottom = insets.calculateBottomPadding() + 32.dp,
+            ),
+            verticalItemSpacing = 22.dp,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            item(key = "mine") { MyStory(state.mine, raft, onOpen, onCreate) }
+            itemsIndexed(state.others, key = { _, it -> it.authorId }) { index, author ->
+                AuthorBubble(
+                    author = author,
+                    raft = raft,
+                    status = if (author.unseen > 0) {
+                        pluralStringResource(R.plurals.stories_new_count, author.unseen, author.unseen)
+                    } else {
+                        stringResource(R.string.stories_all_seen)
+                    },
+                    longClickLabel = stringResource(R.string.stories_mute),
+                    onOpen = onOpen,
+                    onToggleMute = onToggleMute,
+                    modifier = if (index == 0) Modifier.padding(top = raft.large * HANG) else Modifier,
+                )
+            }
+            if (!state.loading && state.others.isEmpty() && state.muted.isEmpty()) {
+                item(key = "empty", span = StaggeredGridItemSpan.FullLine) {
+                    Text(
+                        text = stringResource(R.string.stories_empty),
+                        modifier = Modifier.padding(horizontal = 28.dp, vertical = 20.dp).testTag(StoriesHubTestTags.EMPTY),
+                        style = AetherTheme.typography.body,
+                        color = AetherTheme.colors.inkSecondary,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+            if (state.muted.isNotEmpty()) {
+                item(key = "muted-header", span = StaggeredGridItemSpan.FullLine) {
+                    SectionTitle(stringResource(R.string.stories_muted))
+                }
+            }
+            items(state.muted, key = { it.authorId }) { author ->
+                AuthorBubble(
+                    author = author,
+                    raft = raft,
+                    status = null,
+                    longClickLabel = stringResource(R.string.stories_unmute),
+                    onOpen = onOpen,
+                    onToggleMute = onToggleMute,
+                    muted = true,
+                )
+            }
+        }
+    }
+}
+
+/** How large the bubbles are: a few people get more room than a crowd. */
+private enum class Raft(val columns: Int, val large: Dp, val small: Dp) {
+    Roomy(2, 156.dp, 118.dp),
+    Full(3, 108.dp, 84.dp),
+}
+
+@Composable
+private fun MyStory(mine: StoryAuthorUi?, raft: Raft, onOpen: (String) -> Unit, onCreate: () -> Unit) {
+    val press = rememberPress()
+    StoryBubble(
+        title = stringResource(R.string.stories_my_story),
+        subtitle = mine?.let { ageLabel(it.latestMinutesAgo) } ?: stringResource(R.string.stories_add),
+        press = press,
+        onClick = { if (mine != null) onOpen(mine.authorId) else onCreate() },
+        modifier = Modifier.testTag(StoriesHubTestTags.MY_STORY),
+    ) {
+        if (mine != null) {
+            AetherAvatar(mine.avatar, size = raft.large, contentDescription = null, press = press)
+        } else {
+            Box(Modifier.size(raft.large).soapBubble(flowing = true, seed = 5.2f, press = press), contentAlignment = Alignment.Center) {
+                Icon(AetherIcon.Add.image, contentDescription = null, tint = AetherTheme.colors.ink, modifier = Modifier.size(32.dp))
             }
         }
     }
 }
 
 @Composable
-private fun StoriesHubAtmosphere() {
-    val colors = AetherTheme.colors
-    if (AetherTheme.ecoMode) return
-    val glowAlpha = if (colors.isDark) 0.08f else 0.05f
-    val goldAlpha = if (colors.isDark) 0.05f else 0.04f
-    Box(
-        Modifier
-            .fillMaxSize()
-            .drawBehind {
-                val radius = max(size.width, size.height) * 0.65f
-                drawRect(
-                    brush = Brush.radialGradient(
-                        0.0f to colors.accent.copy(alpha = glowAlpha),
-                        0.55f to Color.Transparent,
-                        center = Offset(size.width * 0.18f, size.height * 0.08f),
-                        radius = radius.coerceAtLeast(1f),
-                    ),
-                )
-                drawRect(
-                    brush = Brush.radialGradient(
-                        0.0f to colors.inkTertiary.copy(alpha = goldAlpha),
-                        0.55f to Color.Transparent,
-                        center = Offset(size.width * 0.88f, size.height * 0.22f),
-                        radius = radius.coerceAtLeast(1f),
-                    ),
-                )
-            },
-    )
+private fun AuthorBubble(
+    author: StoryAuthorUi,
+    raft: Raft,
+    status: String?,
+    longClickLabel: String,
+    onOpen: (String) -> Unit,
+    onToggleMute: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    muted: Boolean = false,
+) {
+    val press = rememberPress()
+    val age = ageLabel(author.latestMinutesAgo)
+    StoryBubble(
+        title = author.name,
+        subtitle = if (status == null) age else "$status · $age",
+        press = press,
+        onClick = { onOpen(author.authorId) },
+        onLongClick = { onToggleMute(author.authorId) },
+        longClickLabel = longClickLabel,
+        modifier = modifier.testTag(StoriesHubTestTags.author(author.authorId)),
+    ) {
+        AetherAvatar(
+            model = author.avatar,
+            size = if (author.unseen > 0 && !muted) raft.large else raft.small,
+            contentDescription = null,
+            press = press,
+            modifier = if (muted) Modifier.alpha(MUTED) else Modifier,
+        )
+    }
 }
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun StoryBubble(
+    title: String,
+    subtitle: String,
+    press: PressState,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
+    longClickLabel: String? = null,
+    bubble: @Composable () -> Unit,
+) {
+    Column(
+        modifier
+            .fillMaxWidth()
+            .squish(press, give = Give.Soft, haptic = HapticEvent.StoryOpen)
+            .combinedClickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                role = Role.Button,
+                onClickLabel = title,
+                onLongClickLabel = longClickLabel,
+                onLongClick = onLongClick,
+                onClick = onClick,
+            ),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        bubble()
+        Spacer(Modifier.height(10.dp))
+        Text(
+            title,
+            style = AetherTheme.typography.label,
+            color = AetherTheme.colors.ink,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            subtitle,
+            style = AetherTheme.typography.labelSmall,
+            color = AetherTheme.colors.inkSecondary,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+        )
+    }
+}
+
+private const val LARGE_TYPE = 1.5f
+private const val MUTED = 0.6f
+private const val FEW = 6
+
+/** The second column starts this much of a bubble lower, so that the raft does not stand in rows. */
+private const val HANG = 0.42f

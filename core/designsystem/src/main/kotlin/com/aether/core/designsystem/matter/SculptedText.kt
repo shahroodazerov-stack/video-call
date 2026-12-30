@@ -71,9 +71,16 @@ fun SculptedText(
     }
 }
 
+/** The display face has both kinds of digits; the reading face of the app shows Persian ones for either, so this does too. */
+internal object PersianDigits {
+    fun of(text: String): String = if (text.none { it in '0'..'9' }) text else String(CharArray(text.length) { digit(text[it]) })
+
+    private fun digit(c: Char): Char = if (c in '0'..'9') '\u06F0' + (c - '0') else c
+}
+
 /** Relief maps are pure functions of the lettering, so every screen that shows a word shares one. */
 internal object Reliefs {
-    private const val ENTRIES = 12
+    private const val ENTRIES = 32
     private val MARGIN = 3.dp
 
     private data class Key(val text: String, val style: TextStyle, val density: Float, val scale: Float, val limit: Int)
@@ -88,10 +95,11 @@ internal object Reliefs {
     private fun sculpt(text: String, style: TextStyle, density: Density, limit: Int, measurer: TextMeasurer): ReliefMap {
         val margin = with(density) { MARGIN.roundToPx() }
         val room = (limit - 2 * margin).coerceAtLeast(1)
-        var layout = measurer.measure(text, style, density = density, maxLines = 1, softWrap = false)
+        val lettering = PersianDigits.of(text)
+        var layout = measurer.measure(lettering, style, density = density, maxLines = 1, softWrap = false)
         if (layout.size.width > room) {
             val fitted = style.copy(fontSize = style.fontSize * (room.toFloat() / layout.size.width))
-            layout = measurer.measure(text, fitted, density = density, maxLines = 1, softWrap = false)
+            layout = measurer.measure(lettering, fitted, density = density, maxLines = 1, softWrap = false)
         }
         return render(layout, margin)
     }

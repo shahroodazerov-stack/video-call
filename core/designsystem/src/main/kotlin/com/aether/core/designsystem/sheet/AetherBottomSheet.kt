@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -73,7 +74,7 @@ fun AetherBottomSheet(
     BackHandler(enabled = state.target != SheetDetent.Hidden) { onDismissRequest() }
     BoxWithConstraints(modifier.fillMaxSize()) {
         val heightPx = with(LocalDensity.current) { maxHeight.toPx() }.coerceAtLeast(1f)
-        val progress = { (state.currentFraction / state.minVisibleDetent.fraction).coerceIn(0f, 1f) }
+        val progress = { (state.shownFraction / minOf(state.minVisibleDetent.fraction, state.contentFraction)).coerceIn(0f, 1f) }
         val dismissLabel = stringResource(R.string.aether_sheet_dismiss)
         Box(
             Modifier
@@ -96,7 +97,7 @@ fun AetherBottomSheet(
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .height(maxHeight * state.maxFraction)
-                .offset { IntOffset(0, ((state.maxFraction - state.currentFraction) * heightPx).roundToInt()) }
+                .offset { IntOffset(0, ((state.maxFraction - state.shownFraction) * heightPx).roundToInt()) }
                 .nestedScroll(nestedScroll)
                 .draggable(
                     state = draggableState,
@@ -113,7 +114,12 @@ fun AetherBottomSheet(
                 .clip(MatterShape.Sheet),
         ) {
             CompositionLocalProvider(LocalContentColor provides colors.ink) {
-                Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars)) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .onSizeChanged { state.contentFraction = (it.height / heightPx).coerceIn(SHORTEST, 1f) }
+                        .windowInsetsPadding(WindowInsets.navigationBars),
+                ) {
                     SheetHandle(
                         onCycle = {
                             haptics.perform(HapticEvent.Detent)
@@ -179,3 +185,6 @@ private class SheetNestedScroll(
         return available
     }
 }
+
+/** Even a sheet with next to nothing in it stays large enough to be grabbed. */
+private const val SHORTEST = 0.12f

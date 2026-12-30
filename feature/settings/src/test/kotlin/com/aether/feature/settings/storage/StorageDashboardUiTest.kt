@@ -48,7 +48,7 @@ class StorageDashboardUiTest {
                 )
             }
         }
-        rule.onNodeWithTag(StorageTestTags.DONUT).assertIsDisplayed()
+        rule.onNodeWithTag(StorageTestTags.RAFT).assertIsDisplayed()
         rule.onNodeWithTag(StorageTestTags.CLEAN_LARGE).performClick()
         assertEquals(0, cleaned)
         rule.onNodeWithTag(StorageTestTags.CONFIRM).performClick()

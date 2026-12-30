@@ -141,7 +141,6 @@ fun NewChatRoute(onOpenChat: (String) -> Unit, onAddContact: () -> Unit, onBack:
     NewChatScreen(state, viewModel::onQuery, viewModel::onPick, onAddContact, onBack)
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NewChatScreen(
     state: NewChatState,
@@ -151,73 +150,49 @@ fun NewChatScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Scaffold(
+    AetherPage(
+        title = stringResource(R.string.new_chat_title),
         modifier = modifier,
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.new_chat_title), modifier = Modifier.semantics { heading() }) },
-                navigationIcon = {
-                    AetherIconButton(onClick = onBack) {
-                        Icon(
-                            AetherIcon.Back.image,
-                            contentDescription = stringResource(R.string.picker_back),
-                        )
-                    }
-                },
-            )
-        },
-    ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
-            OutlinedTextField(
+        onBack = onBack,
+        below = {
+            AetherTextField(
                 value = state.query,
                 onValueChange = onQuery,
                 singleLine = true,
-                label = { Text(stringResource(R.string.new_chat_search)) },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag(NewChatTags.SEARCH),
+                placeholder = stringResource(R.string.new_chat_search),
+                leading = { Icon(AetherIcon.Search.image, contentDescription = null, tint = AetherTheme.colors.inkSecondary) },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp).testTag(NewChatTags.SEARCH),
             )
-            AetherTextButton(
-                onClick = onAddContact,
-                modifier = Modifier.padding(horizontal = 8.dp).heightIn(min = 48.dp).testTag(NewChatTags.ADD_CONTACT),
-            ) {
-                Icon(AetherIcon.Add.image, contentDescription = null)
-                Text(stringResource(R.string.new_chat_add_contact), modifier = Modifier.padding(start = 8.dp))
-            }
-            if (state.contacts.isEmpty()) {
-                Text(
-                    stringResource(R.string.new_chat_empty),
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(24.dp),
-                )
-            }
-            LazyColumn(Modifier.fillMaxSize()) {
-                items(state.contacts, key = { it.userId }) { contact -> ContactItem(contact) { onPick(contact.userId) } }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ContactItem(contact: ContactRow, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 8.dp)
-            .testTag(NewChatTags.row(contact.userId)),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        },
     ) {
-        Box(Modifier.size(40.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape), contentAlignment = Alignment.Center) {
-            Text(
-                contact.name.removePrefix("@").take(1).uppercase(),
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                style = MaterialTheme.typography.titleMedium,
+        item(key = "add") {
+            AetherRow(
+                title = stringResource(R.string.new_chat_add_contact),
+                onClick = onAddContact,
+                leading = {
+                    IconBead(
+                        AetherIcon.PersonAdd.image,
+                        size = 50.dp,
+                        matter = AetherTheme.matter.mine,
+                        tint = AetherTheme.colors.onOutgoingBubble,
+                    )
+                },
+                modifier = Modifier.testTag(NewChatTags.ADD_CONTACT),
             )
         }
-        Column(Modifier.weight(1f)) {
-            Text(contact.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            contact.username?.let {
-                Text("@$it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-            }
+        if (state.contacts.isEmpty()) {
+            item(key = "empty") { EmptyState(AetherIcon.Person.image, stringResource(R.string.new_chat_empty)) }
+        }
+        items(state.contacts, key = { it.userId }) { contact ->
+            AetherRow(
+                title = contact.name,
+                subtitle = contact.username?.let { "\u2068@$it\u2069" },
+                onClick = { onPick(contact.userId) },
+                leading = {
+                    AetherAvatar(AvatarUiModel(contact.userId, contact.name.removePrefix("@")), size = 50.dp, contentDescription = null)
+                },
+                modifier = Modifier.animateItem().testTag(NewChatTags.row(contact.userId)),
+            )
         }
     }
 }

@@ -1,5 +1,6 @@
 package com.aether.feature.settings.network
 
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -17,6 +18,7 @@ import com.aether.core.network.nqe.NetworkProfile
 import com.aether.core.network.relay.ConnectionState
 import com.aether.feature.settings.R
 import com.aether.feature.settings.ui.SettingsInfoRow
+import com.aether.feature.settings.ui.SettingsMargin
 import com.aether.feature.settings.ui.SettingsNavigationRow
 import com.aether.feature.settings.ui.SettingsPrimaryButton
 import com.aether.feature.settings.ui.SettingsScreenScaffold
@@ -49,7 +51,7 @@ fun NetworkLabScreen(
                 SettingsNavigationRow(
                     title = stringResource(R.string.settings_stealth_title),
                     summary = stringResource(R.string.settings_stealth_summary),
-                    icon = AetherIcon.Lock.image,
+                    icon = AetherIcon.EyeOff.image,
                     onClick = onOpenStealthBridges,
                     modifier = Modifier.testTag("network-lab-stealth-bridges"),
                 )
@@ -60,7 +62,7 @@ fun NetworkLabScreen(
                 SettingsInfoRow(
                     stringResource(R.string.settings_network_lab_profile),
                     stringResource(profileLabel(state.profile)),
-                    valueColor = if (state.profile == NetworkProfile.SURVIVAL_2G) AetherTheme.colors.error else AetherTheme.colors.accent,
+                    valueColor = if (state.profile == NetworkProfile.SURVIVAL_2G) AetherTheme.colors.error else AetherTheme.colors.ink,
                     modifier = Modifier.testTag("network-lab-profile"),
                 )
                 val link = state.metrics.link
@@ -99,7 +101,7 @@ fun NetworkLabScreen(
                     ),
                     onClick = onProbe,
                     enabled = !state.probing,
-                    modifier = Modifier.padding(16.dp).testTag("network-lab-probe"),
+                    modifier = Modifier.padding(horizontal = SettingsMargin, vertical = 8.dp).fillMaxWidth().testTag("network-lab-probe"),
                 )
             }
         }

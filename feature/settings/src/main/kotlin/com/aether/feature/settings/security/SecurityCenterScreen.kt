@@ -50,12 +50,17 @@ import com.aether.core.crypto.transparency.AuditEventType
 import com.aether.core.database.model.DevicePlatform
 import com.aether.core.designsystem.controls.AetherDialog
 import com.aether.core.designsystem.controls.AetherIconButton
+import com.aether.core.designsystem.controls.AetherRow
+import com.aether.core.designsystem.controls.IconBead
 import com.aether.core.designsystem.icon.AetherIcon
 import com.aether.core.designsystem.icon.image
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.settings.R
 import com.aether.feature.settings.ui.SettingsInfoRow
+import com.aether.feature.settings.ui.SettingsMargin
 import com.aether.feature.settings.ui.SettingsNavigationRow
+import com.aether.feature.settings.ui.SettingsNote
+import com.aether.feature.settings.ui.SettingsNotice
 import com.aether.feature.settings.ui.SettingsPrimaryButton
 import com.aether.feature.settings.ui.SettingsScreenScaffold
 import com.aether.feature.settings.ui.SettingsSecondaryButton
@@ -212,7 +217,7 @@ fun SecurityCenterScreen(state: SecurityUiState, onBack: () -> Unit, actions: Se
                 state.sessions.forEach { session -> SessionRow(session, context) }
                 SettingsNavigationRow(
                     title = stringResource(R.string.settings_root_linked_devices),
-                    icon = AetherIcon.Calls.image,
+                    icon = AetherIcon.QrCode.image,
                     onClick = actions.onManageDevices,
                 )
             }
@@ -272,28 +277,7 @@ private fun MessageBanner(message: SecurityMessage, onShown: () -> Unit) {
         SecurityMessage.PasskeyFailed -> stringResource(R.string.settings_security_msg_passkey_failed)
         SecurityMessage.PasskeyRemoved -> stringResource(R.string.settings_security_msg_passkey_removed)
     }
-    val colors = AetherTheme.colors
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(colors.accent.copy(alpha = 0.14f))
-            .semantics { liveRegion = LiveRegionMode.Polite }
-            .padding(start = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text,
-            style = AetherTheme.typography.body,
-            color = colors.ink,
-            modifier = Modifier.weight(1f).testTag(SecurityTestTags.MESSAGE),
-        )
-        SettingsSecondaryButton(
-            text = stringResource(R.string.settings_action_dismiss),
-            onClick = onShown,
-            modifier = Modifier.padding(8.dp),
-        )
-    }
+    SettingsNotice(text, onShown, textTag = SecurityTestTags.MESSAGE)
 }
 
 @Composable
@@ -315,27 +299,13 @@ private fun KeystoreSection(level: KeySecurityLevel?) {
     val detailText = stringResource(detail)
     val description = stringResource(R.string.settings_a11y_status, title, labelText, detailText)
     SettingsSection(title = title) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 56.dp)
-                .clearAndSetSemantics { contentDescription = description }
-                .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            StatusDot(tint)
-            Column(Modifier.weight(1f)) {
-                Text(labelText, style = AetherTheme.typography.bodyEmphasis, color = colors.ink)
-                Text(detailText, style = AetherTheme.typography.bodySmall, color = colors.inkSecondary)
-            }
-        }
+        AetherRow(
+            title = labelText,
+            subtitle = detailText,
+            leading = { IconBead(AetherIcon.Shield.image, tint = tint) },
+            modifier = Modifier.clearAndSetSemantics { contentDescription = description },
+        )
     }
-}
-
-@Composable
-private fun StatusDot(color: Color) {
-    Box(Modifier.size(14.dp).clip(CircleShape).background(color))
 }
 
 @Composable
@@ -345,48 +315,38 @@ private fun PasskeySection(state: SecurityUiState, actions: SecurityActions, con
         footer = stringResource(R.string.settings_security_passkeys_footer),
     ) {
         if (state.passkeys.isEmpty()) {
-            Text(
-                stringResource(R.string.settings_security_no_passkeys),
-                style = AetherTheme.typography.body,
-                color = AetherTheme.colors.inkSecondary,
-                modifier = Modifier.padding(16.dp),
-            )
+            SettingsNote(stringResource(R.string.settings_security_no_passkeys))
         }
         state.passkeys.forEach { passkey ->
             val removeLabel = stringResource(R.string.settings_security_remove_passkey, passkey.label)
             val created = stringResource(R.string.settings_security_passkey_created, formatTime(context, passkey.createdAtMillis))
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 56.dp)
-                    .semantics(mergeDescendants = true) {
-                        customActions = listOf(
-                            CustomAccessibilityAction(removeLabel) {
-                                actions.onRemovePasskey(passkey.credentialId)
-                                true
-                            },
-                        )
+            AetherRow(
+                title = passkey.label,
+                subtitle = created,
+                leading = { IconBead(AetherIcon.Lock.image) },
+                trailing = {
+                    AetherIconButton(
+                        onClick = { actions.onRemovePasskey(passkey.credentialId) },
+                        modifier = Modifier.settingsTouchTarget(),
+                    ) {
+                        Icon(AetherIcon.Delete.image, contentDescription = removeLabel)
                     }
-                    .padding(start = 16.dp, end = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(passkey.label, style = AetherTheme.typography.bodyEmphasis, color = AetherTheme.colors.ink)
-                    Text(created, style = AetherTheme.typography.bodySmall, color = AetherTheme.colors.inkSecondary)
-                }
-                AetherIconButton(
-                    onClick = { actions.onRemovePasskey(passkey.credentialId) },
-                    modifier = Modifier.settingsTouchTarget(),
-                ) {
-                    Icon(AetherIcon.Delete.image, contentDescription = removeLabel)
-                }
-            }
+                },
+                modifier = Modifier.semantics(mergeDescendants = true) {
+                    customActions = listOf(
+                        CustomAccessibilityAction(removeLabel) {
+                            actions.onRemovePasskey(passkey.credentialId)
+                            true
+                        },
+                    )
+                },
+            )
         }
         SettingsPrimaryButton(
             text = stringResource(R.string.settings_security_create_passkey),
             onClick = actions.onCreatePasskey,
             enabled = !state.busy,
-            modifier = Modifier.padding(16.dp).fillMaxWidth().testTag(SecurityTestTags.CREATE_PASSKEY),
+            modifier = Modifier.padding(horizontal = SettingsMargin, vertical = 8.dp).fillMaxWidth().testTag(SecurityTestTags.CREATE_PASSKEY),
         )
     }
 }
@@ -441,7 +401,7 @@ private fun AuditSection(state: SecurityUiState, actions: SecurityActions, conte
         SettingsSecondaryButton(
             text = stringResource(R.string.settings_audit_verify),
             onClick = actions.onVerifyAudit,
-            modifier = Modifier.padding(16.dp).fillMaxWidth(),
+            modifier = Modifier.padding(horizontal = SettingsMargin, vertical = 8.dp).fillMaxWidth(),
         )
     }
 }

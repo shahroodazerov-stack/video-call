@@ -45,10 +45,7 @@ import com.aether.core.sync.groups.AdminAction
 import com.aether.core.sync.groups.GroupAction
 import com.aether.core.sync.groups.SlowMode
 import com.aether.feature.groups.R
-import com.aether.feature.groups.common.GroupsCard
 import com.aether.feature.groups.common.GroupsRow
-import com.aether.feature.groups.common.GroupsTopBar
-import com.aether.feature.groups.common.SectionHeader
 
 @Composable
 fun GroupPermissionsRoute(onBack: () -> Unit, viewModel: GroupPermissionsViewModel = hiltViewModel()) {
@@ -72,152 +69,82 @@ fun GroupPermissionsScreen(
     onBack: () -> Unit,
     snackbar: SnackbarHostState,
 ) {
-    AetherScaffold(
-        topBar = { GroupsTopBar(title = stringResource(R.string.groups_permissions_title), subtitle = state.groupName, onBack = onBack) },
+    AetherPage(
+        title = stringResource(R.string.groups_permissions_title),
+        subtitle = state.groupName,
+        onBack = onBack,
+        listModifier = Modifier.testTag(PermissionsTags.LIST),
         overlay = { AetherSnackbarHost(snackbar) },
-    ) { padding ->
-        if (state.loading) {
-            Column(Modifier.padding(padding)) { repeat(SKELETON_ROWS) { ChatListItemSkeleton() } }
-            return@AetherScaffold
-        }
+    ) {
+        if (state.loading) return@AetherPage loadingRows()
         val enabled = state.canEdit && !state.working
-        LazyColumn(Modifier.fillMaxSize().testTag(PermissionsTags.LIST), contentPadding = padding) {
-            if (!state.canEdit) {
-                item(key = "readonly") {
-                    Text(
-                        stringResource(R.string.groups_permissions_read_only),
-                        style = AetherTheme.typography.bodySmall,
-                        color = AetherTheme.colors.inkSecondary,
-                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
-                    )
-                }
-            }
-            item(key = "toggles") {
-                SectionHeader(stringResource(R.string.groups_permissions_members_can))
-                GroupsCard {
-                    state.toggles.forEach { toggle ->
-                        SwitchRow(
-                            title = stringResource(toggle.action.label()),
-                            checked = toggle.enabled,
-                            enabled = enabled,
-                            tag = PermissionsTags.toggle(toggle.action),
-                            onChange = { actions.onToggle(toggle.action, it) },
-                        )
-                    }
-                }
-            }
-            item(key = "slow") {
-                SectionHeader(stringResource(R.string.groups_slow_mode))
-                GroupsCard {
-                    Text(
-                        stringResource(R.string.groups_slow_mode_hint),
-                        style = AetherTheme.typography.bodySmall,
-                        color = AetherTheme.colors.inkSecondary,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                    )
-                    SlowModePicker(state.slowMode, enabled, actions::onSlowMode)
-                }
-            }
-            item(key = "approval") {
-                SectionHeader(stringResource(R.string.groups_joining))
-                GroupsCard {
+        if (!state.canEdit) item(key = "readonly") { PageNote(stringResource(R.string.groups_permissions_read_only)) }
+        item(key = "toggles") {
+            Column {
+                SectionTitle(stringResource(R.string.groups_permissions_members_can))
+                state.toggles.forEach { toggle ->
                     SwitchRow(
-                        title = stringResource(R.string.groups_join_approval),
-                        subtitle = stringResource(R.string.groups_join_approval_hint),
-                        checked = state.joinApproval,
+                        title = stringResource(toggle.action.label()),
+                        checked = toggle.enabled,
                         enabled = enabled,
-                        tag = PermissionsTags.APPROVAL,
-                        onChange = actions::onJoinApproval,
+                        onChange = { actions.onToggle(toggle.action, it) },
+                        modifier = Modifier.testTag(PermissionsTags.toggle(toggle.action)),
                     )
                 }
             }
-            if (state.canEdit) adminLog(state)
         }
+        item(key = "slow") {
+            Column {
+                SectionTitle(stringResource(R.string.groups_slow_mode))
+                PageNote(stringResource(R.string.groups_slow_mode_hint))
+                SlowModePicker(state.slowMode, enabled, actions::onSlowMode)
+            }
+        }
+        item(key = "approval") {
+            Column {
+                SectionTitle(stringResource(R.string.groups_joining))
+                SwitchRow(
+                    title = stringResource(R.string.groups_join_approval),
+                    subtitle = stringResource(R.string.groups_join_approval_hint),
+                    checked = state.joinApproval,
+                    enabled = enabled,
+                    onChange = actions::onJoinApproval,
+                    modifier = Modifier.testTag(PermissionsTags.APPROVAL),
+                )
+            }
+        }
+        if (state.canEdit) adminLog(state)
     }
 }
 
 private fun LazyListScope.adminLog(state: GroupPermissionsUiState) {
     item(key = "log-header") {
-        SectionHeader(stringResource(R.string.groups_admin_log))
-        GroupsCard {
-            GroupsRow(
-                stringResource(R.string.groups_admin_log_hint),
-                icon = AetherIcon.Lock.image,
-                subtitle = if (state.log.isEmpty()) stringResource(R.string.groups_admin_log_empty) else null,
-            )
+        Column {
+            SectionTitle(stringResource(R.string.groups_admin_log))
+            PageNote(stringResource(if (state.log.isEmpty()) R.string.groups_admin_log_empty else R.string.groups_admin_log_hint))
         }
     }
     items(state.log, key = { it.id }) { row ->
-        GroupsCard(Modifier.padding(vertical = 3.dp).testTag(PermissionsTags.LOG_ROW), elevated = false) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
-                Text(row.sentence(), style = AetherTheme.typography.body, color = AetherTheme.colors.ink)
-                Text(row.time, style = AetherTheme.typography.caption, color = AetherTheme.colors.inkTertiary)
-            }
-        }
+        AetherRow(title = row.sentence(), subtitle = row.time, modifier = Modifier.testTag(PermissionsTags.LOG_ROW))
     }
 }
 
-@Composable
-private fun SwitchRow(
-    title: String,
-    checked: Boolean,
-    enabled: Boolean,
-    tag: String,
-    onChange: (Boolean) -> Unit,
-    subtitle: String? = null,
-) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .squish(enabled = enabled)
-            .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)
-            .testTag(tag)
-            .heightIn(min = 56.dp)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(title, style = AetherTheme.typography.bodyEmphasis, color = AetherTheme.colors.ink)
-            if (subtitle != null) Text(subtitle, style = AetherTheme.typography.bodySmall, color = AetherTheme.colors.inkSecondary)
-        }
-        AetherSwitch(
-            checked = checked,
-            onCheckedChange = onChange,
-            enabled = enabled,
-            modifier = Modifier.clearAndSetSemantics {},
-        )
-    }
-}
-
+/** How long members wait between two messages. The names are short, so the choices stay in one line that scrolls. */
 @Composable
 private fun SlowModePicker(selected: SlowMode, enabled: Boolean, onSelect: (SlowMode) -> Unit) {
-    val colors = AetherTheme.colors
-    val shape = RoundedCornerShape(14.dp)
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = PageMargin, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         SlowMode.entries.forEach { mode ->
-            val isSelected = mode == selected
-            val borderColor = if (isSelected) colors.inkTertiary.copy(alpha = 0.55f) else colors.hairline
-            Box(
-                Modifier
-                    .weight(1f)
-                    .heightIn(min = 44.dp)
-                    .squish(enabled = enabled)
-                    .clip(shape)
-                    .background(if (isSelected) colors.outgoingBubble else colors.surface)
-                    .border(0.75.dp, borderColor, shape)
-                    .selectable(selected = isSelected, enabled = enabled, role = Role.RadioButton, onClick = { onSelect(mode) })
-                    .testTag(PermissionsTags.slowMode(mode)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    stringResource(mode.label()),
-                    style = AetherTheme.typography.label,
-                    color = if (isSelected) colors.onOutgoingBubble else colors.ink,
-                )
-            }
+            AetherChip(
+                label = stringResource(mode.label()),
+                selected = mode == selected,
+                enabled = enabled,
+                role = Role.RadioButton,
+                onClick = { onSelect(mode) },
+                modifier = Modifier.testTag(PermissionsTags.slowMode(mode)),
+            )
         }
     }
 }
@@ -273,5 +200,3 @@ object PermissionsTags {
 
     fun slowMode(mode: SlowMode) = "permissions_slow_${mode.name}"
 }
-
-private const val SKELETON_ROWS = 6

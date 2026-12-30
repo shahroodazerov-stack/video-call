@@ -27,6 +27,7 @@ import com.aether.core.designsystem.controls.AetherRow
 import com.aether.core.designsystem.controls.AetherSwitch
 import com.aether.core.designsystem.controls.AetherTextField
 import com.aether.core.designsystem.controls.SelectionBead
+import com.aether.core.designsystem.sheet.SheetTitle
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.sync.chat.OutgoingContent
 import com.aether.feature.chat.R

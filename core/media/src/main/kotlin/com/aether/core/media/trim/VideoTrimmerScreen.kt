@@ -66,7 +66,7 @@ import com.aether.core.designsystem.matter.rememberStudioLight
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.media.R
 import com.aether.core.media.ui.MediaChip
-import com.aether.core.media.ui.OverlayNote
+import com.aether.core.designsystem.controls.OverlayNote
 import com.aether.core.media.video.VideoInfo
 import com.aether.core.media.video.VideoPreset
 import com.aether.core.media.voice.formatVoiceDuration

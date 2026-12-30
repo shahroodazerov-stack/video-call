@@ -46,7 +46,9 @@ import com.aether.feature.settings.R
 import com.aether.feature.settings.security.formatTime
 import com.aether.feature.settings.storage.formatBytes
 import com.aether.feature.settings.ui.SettingsInfoRow
+import com.aether.feature.settings.ui.SettingsMargin
 import com.aether.feature.settings.ui.SettingsNavigationRow
+import com.aether.feature.settings.ui.SettingsNotice
 import com.aether.feature.settings.ui.SettingsPrimaryButton
 import com.aether.feature.settings.ui.SettingsRadioRow
 import com.aether.feature.settings.ui.SettingsScreenScaffold
@@ -192,24 +194,7 @@ fun BackupScreen(state: BackupUiState, onBack: () -> Unit, actions: BackupAction
 @Composable
 private fun MessageBanner(message: BackupMessage, onDismiss: () -> Unit) {
     val negative = message in setOf(BackupMessage.PasskeyFailed, BackupMessage.PasskeyUnsupported, BackupMessage.KeyMismatch)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
-            .semantics { liveRegion = LiveRegionMode.Polite }
-            .testTag(BackupTestTags.MESSAGE),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            stringResource(message.textRes()),
-            style = AetherTheme.typography.bodyEmphasis,
-            color = if (negative) AetherTheme.colors.error else AetherTheme.colors.online,
-            modifier = Modifier.weight(1f),
-        )
-        AetherIconButton(onClick = onDismiss, modifier = Modifier.settingsTouchTarget()) {
-            Icon(AetherIcon.Close.image, contentDescription = stringResource(R.string.settings_action_dismiss))
-        }
-    }
+    SettingsNotice(stringResource(message.textRes()), onDismiss, Modifier.testTag(BackupTestTags.MESSAGE), failed = negative)
 }
 
 @Composable
@@ -265,7 +250,7 @@ private fun SetupSection(actions: BackupActions) {
         title = stringResource(R.string.settings_backup_setup),
         footer = stringResource(R.string.settings_backup_setup_footer),
     ) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = SettingsMargin, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             SettingsPrimaryButton(
                 text = stringResource(R.string.settings_backup_create_key),
                 onClick = actions.onCreateRecoveryKey,
@@ -284,7 +269,7 @@ private fun SetupSection(actions: BackupActions) {
 private fun ActionsSection(state: BackupUiState, actions: BackupActions, onTestKey: () -> Unit, onTurnOff: () -> Unit) {
     val idle = state.activity == BackupActivity.Idle
     SettingsSection(title = stringResource(R.string.settings_backup_manage)) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = SettingsMargin, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             SettingsPrimaryButton(
                 text = stringResource(R.string.settings_backup_now),
                 onClick = actions.onBackUpNow,
@@ -308,7 +293,7 @@ private fun ActionsSection(state: BackupUiState, actions: BackupActions, onTestK
         }
         SettingsNavigationRow(
             title = stringResource(R.string.settings_backup_disable),
-            iconTint = AetherTheme.colors.error,
+            danger = true,
             icon = AetherIcon.Close.image,
             showChevron = false,
             onClick = onTurnOff,

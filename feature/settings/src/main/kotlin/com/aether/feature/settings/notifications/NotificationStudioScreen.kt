@@ -257,6 +257,7 @@ private fun DefaultsSection(title: String, tone: ToneUi, vibration: VibrationPat
         SettingsNavigationRow(
             title = stringResource(R.string.settings_notifications_vibration),
             summary = vibrationSummary(vibration),
+            icon = AetherIcon.Wave.image,
             onClick = onVibration,
         )
     }
@@ -333,6 +334,7 @@ private fun ChatNotificationDialog(
                 SettingsNavigationRow(
                     title = stringResource(R.string.settings_notifications_vibration),
                     summary = vibrationSummary(chat.vibration ?: defaultVibration),
+                    icon = AetherIcon.Wave.image,
                     onClick = onEditVibration,
                 )
                 SettingsSwitchRow(
@@ -343,7 +345,7 @@ private fun ChatNotificationDialog(
                 )
                 SettingsNavigationRow(
                     title = stringResource(R.string.settings_notifications_channel_settings),
-                    icon = AetherIcon.Lock.image,
+                    icon = AetherIcon.Settings.image,
                     onClick = { actions.onOpenChannelSettings(chat.channelId) },
                 )
             }

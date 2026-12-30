@@ -2,9 +2,7 @@ package com.aether.feature.calls.active
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
@@ -24,6 +22,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.aether.core.designsystem.controls.AetherDialog
+import com.aether.core.designsystem.controls.AetherTextButton
+import com.aether.core.designsystem.controls.TextButtonRole
 import com.aether.core.webrtc.session.CallVideoTracks
 import com.aether.feature.calls.R
 import com.aether.feature.calls.di.CallsPlatformEntryPoint
@@ -32,6 +33,7 @@ import com.aether.feature.calls.screenshare.rememberScreenShareLauncher
 import com.aether.feature.calls.screenshare.systemAudioShareSupported
 import com.aether.feature.calls.ui.CallVideo
 import com.aether.feature.calls.ui.WebRtcTrackSource
+import com.aether.feature.calls.ui.rememberVoiceMotion
 import com.aether.feature.calls.watch.WatchTogetherPanel
 import dagger.hilt.android.EntryPointAccessors
 
@@ -105,6 +107,7 @@ fun ActiveCallRoute(
         captions = state.captions,
         inPip = inPip,
         video = video,
+        voice = rememberVoiceMotion(remember(platform) { platform.audioTaps() }),
         actions = ActiveCallActions(
             onToggleMute = viewModel::toggleMute,
             onSelectRoute = viewModel::selectRoute,
@@ -178,18 +181,18 @@ internal fun ScreenShareDialog(
     onShare: (withAudio: Boolean) -> Unit,
     systemAudio: Boolean = systemAudioShareSupported(),
 ) {
-    AlertDialog(
+    AetherDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag(SCREEN_SHARE_DIALOG_TAG),
         title = { Text(stringResource(R.string.call_share_title)) },
         text = { Text(stringResource(R.string.call_share_body)) },
         confirmButton = {
             if (systemAudio) {
-                TextButton(onClick = { onShare(true) }) { Text(stringResource(R.string.call_share_with_audio)) }
+                AetherTextButton(onClick = { onShare(true) }, role = TextButtonRole.Primary) { Text(stringResource(R.string.call_share_with_audio)) }
             }
-            TextButton(onClick = { onShare(false) }) { Text(stringResource(R.string.call_share_screen_only)) }
+            AetherTextButton(onClick = { onShare(false) }, role = TextButtonRole.Quiet) { Text(stringResource(R.string.call_share_screen_only)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.call_cancel)) } },
+        dismissButton = { AetherTextButton(onClick = onDismiss) { Text(stringResource(R.string.call_cancel)) } },
     )
 }
 

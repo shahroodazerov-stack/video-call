@@ -29,6 +29,7 @@ import com.aether.core.designsystem.icon.image
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.settings.R
 import com.aether.feature.settings.ui.SettingsNavigationRow
+import com.aether.feature.settings.ui.SettingsNote
 import com.aether.feature.settings.ui.SettingsPrimaryButton
 import com.aether.feature.settings.ui.SettingsSecondaryButton
 import com.aether.feature.settings.ui.SettingsSection
@@ -55,7 +56,7 @@ internal fun LazyListScope.protectionSections(state: PrivacyUiState, actions: Pr
                 summary = stringResource(R.string.settings_privacy_protect_ip_summary),
                 checked = state.protectIpAddressInCalls,
                 onCheckedChange = actions.onProtectIpAddress,
-                icon = AetherIcon.Lock.image,
+                icon = AetherIcon.Shield.image,
                 modifier = Modifier.testTag(PrivacyTestTags.PROTECT_IP),
             )
         }
@@ -68,7 +69,7 @@ internal fun LazyListScope.protectionSections(state: PrivacyUiState, actions: Pr
                 summary = stringResource(R.string.settings_privacy_link_warnings_summary),
                 checked = state.suspiciousLinkWarnings,
                 onCheckedChange = actions.onSuspiciousLinkWarnings,
-                icon = AetherIcon.Warning.image,
+                icon = AetherIcon.Link.image,
             )
             SettingsNavigationRow(
                 title = stringResource(R.string.settings_privacy_check_link),
@@ -87,12 +88,7 @@ internal fun LazyListScope.protectionSections(state: PrivacyUiState, actions: Pr
             footer = stringResource(R.string.settings_privacy_blocked_footer),
         ) {
             if (state.blocked.isEmpty()) {
-                Text(
-                    stringResource(R.string.settings_privacy_blocked_empty),
-                    style = AetherTheme.typography.body,
-                    color = AetherTheme.colors.inkSecondary,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp).testTag(PrivacyTestTags.BLOCKED_EMPTY),
-                )
+                SettingsNote(stringResource(R.string.settings_privacy_blocked_empty), Modifier.testTag(PrivacyTestTags.BLOCKED_EMPTY))
             }
             state.blocked.forEach { contact ->
                 SettingsNavigationRow(

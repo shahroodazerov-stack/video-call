@@ -60,7 +60,7 @@ import com.aether.core.designsystem.matter.squish
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.media.R
 import com.aether.core.media.ui.MediaChip
-import com.aether.core.media.ui.OverlayPebble
+import com.aether.core.designsystem.controls.OverlayPebble
 import kotlin.math.abs
 import kotlin.math.min
 import kotlinx.coroutines.delay

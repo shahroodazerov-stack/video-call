@@ -48,7 +48,7 @@ class StoryCreatorViewModelTest {
         assertFalse(vm.state.value.canPost)
         vm.onText("  Golden hour at Belém  ")
         vm.onFont(StoryFont.Mono)
-        vm.onGradient(StoryGradient.Lagoon)
+        vm.onGradient(StoryGradient.Pistachio)
         var done = false
         backgroundScope.launch { vm.posted.first().also { done = true } }
 
@@ -60,7 +60,7 @@ class StoryCreatorViewModelTest {
         assertEquals(StoryAudience.ALL_CONTACTS, draft.audience)
         val style = StoryStyle.decode(draft.styleSpec)
         assertEquals(StoryFont.Mono.key, style?.font)
-        assertEquals(StoryGradient.Lagoon.stops.map { it.toInt() }, style?.gradient)
+        assertEquals(StoryGradient.Pistachio.stops.map { it.toInt() }, style?.gradient)
         assertTrue(done)
     }
 

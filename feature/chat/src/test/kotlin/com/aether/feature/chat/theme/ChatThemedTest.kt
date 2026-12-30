@@ -35,9 +35,9 @@ class ChatThemedTest {
     fun keysMapToTheDesignSystemOverride() {
         val override = ChatThemeViewModel.toOverride(
             ChatAppearance(
-                paletteKey = AetherPalette.Pistachio.name,
+                paletteKey = AetherPalette.Pistachio.key,
                 outgoingGradient = BubbleGradient(Color.Red.toArgb(), Color.Blue.toArgb()),
-                wallpaperKey = FilmWallpaper.Orchid.name,
+                wallpaperKey = FilmWallpaper.Orchid.key,
             ),
         )
         assertEquals(AetherPalette.Pistachio, override.palette)
@@ -62,7 +62,7 @@ class ChatThemedTest {
             }
         }
         rule.waitForIdle()
-        appearance.value = ChatAppearance(paletteKey = AetherPalette.Pistachio.name)
+        appearance.value = ChatAppearance(paletteKey = AetherPalette.Pistachio.key)
         rule.waitForIdle()
         assertEquals(AetherColorSchemes.forPalette(AetherPalette.Pistachio).canvas, seen.last())
         assertEquals("the content was re-coloured, not rebuilt", 1, compositions)

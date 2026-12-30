@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -95,6 +96,9 @@ private const val MAX_WIDTH_FRACTION = 0.8f
 /**
  * A message as an inflated pillow. The last one of a cluster sheds two drops towards its sender. The body gives
  * under the finger, and the timestamp tucks in after the last line when it fits.
+ *
+ * @param words draws the text instead of [MessageBubbleUiModel.text] and reports how wide its last line is, or
+ * [InlineMeta.NO_ROOM] when it ends in something the timestamp has to stay clear of
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -106,6 +110,7 @@ fun AetherMessageBubble(
     onReplyQuoteClick: (() -> Unit)? = null,
     press: PressState = rememberPress(),
     media: (@Composable () -> Unit)? = null,
+    words: (@Composable (onLastLine: (widthPx: Int) -> Unit) -> Unit)? = null,
 ) {
     Box(
         modifier = modifier
@@ -125,7 +130,7 @@ fun AetherMessageBubble(
             Column(Modifier.width(IntrinsicSize.Max)) {
                 model.replyQuote?.let { ReplyQuoteStrip(it, model.isOutgoing, onReplyQuoteClick) }
                 media?.invoke()
-                BubbleTextWithMeta(model)
+                BubbleTextWithMeta(model, words)
             }
         }
     }
@@ -206,26 +211,24 @@ fun AetherReplyQuote(
     }
 }
 
-
 @Composable
-private fun BubbleTextWithMeta(model: MessageBubbleUiModel) {
+private fun BubbleTextWithMeta(model: MessageBubbleUiModel, words: (@Composable ((Int) -> Unit) -> Unit)?) {
     val ink = bubbleInk(model.isOutgoing)
-    val layoutHolder = remember { arrayOfNulls<TextLayoutResult>(1) }
+    val lastLine = remember { intArrayOf(InlineMeta.NO_ROOM) }
     val baseStyle = AetherTheme.typography.body
     val scale = AetherTheme.chatTextScale
     val bodyStyle = remember(baseStyle, scale) {
         if (scale == 1f) baseStyle else baseStyle.copy(fontSize = baseStyle.fontSize * scale, lineHeight = baseStyle.lineHeight * scale)
     }
     InlineMetaLayout(
-        lastLayout = { layoutHolder[0] },
+        lastLine = { lastLine[0] },
         modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 9.dp),
         text = {
-            Text(
-                text = model.text,
-                style = bodyStyle,
-                color = ink.primary,
-                onTextLayout = { layoutHolder[0] = it },
-            )
+            when {
+                words != null -> Box { words { lastLine[0] = it } }
+                model.text.isEmpty() -> Spacer(Modifier)
+                else -> Text(text = model.text, style = bodyStyle, color = ink.primary, onTextLayout = { lastLine[0] = it.lastLineWidth() })
+            }
         },
         meta = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -243,13 +246,19 @@ private fun BubbleTextWithMeta(model: MessageBubbleUiModel) {
 
 /** Pure placement rule for the timestamp overlay, unit-tested. */
 object InlineMeta {
+    /** The text ends in a block of its own; the timestamp goes below it. */
+    const val NO_ROOM = Int.MAX_VALUE
+
     /** Returns true when [metaWidth] fits after a last line of [lastLineWidth] within [maxWidth]. */
     fun fitsInline(lastLineWidth: Int, metaWidth: Int, gap: Int, maxWidth: Int): Boolean = lastLineWidth + gap + metaWidth <= maxWidth
 }
 
+/** How much of the bubble the closing line of a text takes. */
+fun TextLayoutResult.lastLineWidth(): Int = (lineCount - 1).let { (getLineRight(it) - getLineLeft(it)).toInt() }
+
 @Composable
 private fun InlineMetaLayout(
-    lastLayout: () -> TextLayoutResult?,
+    lastLine: () -> Int,
     modifier: Modifier,
     text: @Composable () -> Unit,
     meta: @Composable () -> Unit,
@@ -259,11 +268,7 @@ private fun InlineMetaLayout(
         val textPlaceable = textMeasurables.first().measure(loose)
         val metaPlaceable = metaMeasurables.first().measure(loose)
         val gap = META_GAP.roundToPx()
-        val layoutResult = lastLayout()
-        val lastLineWidth = layoutResult?.let {
-            val last = it.lineCount - 1
-            (it.getLineRight(last) - it.getLineLeft(last)).toInt()
-        } ?: textPlaceable.width
+        val lastLineWidth = if (textPlaceable.height == 0) 0 else lastLine().coerceAtMost(constraints.maxWidth)
         val inline = InlineMeta.fitsInline(lastLineWidth, metaPlaceable.width, gap, constraints.maxWidth)
         val width = if (inline) {
             max(textPlaceable.width, lastLineWidth + gap + metaPlaceable.width)

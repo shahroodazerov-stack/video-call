@@ -20,10 +20,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -55,22 +58,25 @@ import com.aether.core.designsystem.avatar.AetherAvatar
 import com.aether.core.designsystem.avatar.AvatarUiModel
 import com.aether.core.designsystem.avatar.Monogram
 import com.aether.core.designsystem.controls.AetherMeter
+import com.aether.core.designsystem.controls.AetherTextButton
 import com.aether.core.designsystem.controls.AetherTray
+import com.aether.core.designsystem.controls.BubbleSatellites
+import com.aether.core.designsystem.controls.TextButtonRole
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
+import com.aether.core.designsystem.matter.Give
+import com.aether.core.designsystem.matter.rememberPress
+import com.aether.core.designsystem.matter.soapBubble
 import com.aether.core.designsystem.matter.squish
 import com.aether.core.designsystem.permission.OpenAppSettingsButton
-import com.aether.core.designsystem.spatial.KintsugiOrb
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.auth.R
-import com.aether.feature.auth.phone.AuthTextField
-import com.aether.feature.auth.phone.Body
-import com.aether.feature.auth.phone.PrimaryButton
-import com.aether.feature.auth.phone.Title
-import com.aether.feature.auth.ui.AuthActionPill
-import com.aether.feature.auth.ui.AuthAtelierBackground
-import com.aether.feature.auth.ui.AuthBackOrb
-import com.aether.feature.auth.ui.AuthConvexAvatarBezel
-import com.aether.feature.auth.ui.rememberAuthErrorShakeDp
-import com.aether.feature.auth.ui.resolveKintsugiGemColors
+import com.aether.feature.auth.ui.AuthPage
+import com.aether.feature.auth.ui.AuthTextField
+import com.aether.feature.auth.ui.Body
+import com.aether.feature.auth.ui.PrimaryButton
+import com.aether.feature.auth.ui.Problem
+import com.aether.feature.auth.ui.Title
 
 object ProfileSetupTestTags {
     const val ROOT = "profile-setup"
@@ -117,87 +123,53 @@ fun ProfileSetupScreen(
     /** Set when editing an existing profile from Settings: shows a back arrow and "Save" instead of "Continue". */
     onBack: (() -> Unit)? = null,
 ) {
-    val colors = AetherTheme.colors
-    val errorShakeDp = rememberAuthErrorShakeDp(state.error)
-
     Box(modifier.fillMaxSize().testTag(ProfileSetupTestTags.ROOT)) {
-        AuthAtelierBackground(spotlightYFraction = 0.16f)
-        Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-            Box(Modifier.fillMaxWidth().height(3.dp)) {
-                if (state.busy || state.loading) {
-                    AetherMeter(progress = null, modifier = Modifier.fillMaxWidth())
-                }
-            }
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 24.dp, vertical = 20.dp)
-                    .graphicsLayer { translationX = errorShakeDp.dp.toPx() },
-                verticalArrangement = Arrangement.spacedBy(18.dp),
-            ) {
-                if (onBack != null) {
-                    AuthBackOrb(
-                        onClick = onBack,
-                        contentDescription = stringResource(R.string.profile_back),
-                        modifier = Modifier.testTag(ProfileSetupTestTags.BACK),
-                    )
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Title(stringResource(if (onBack != null) R.string.profile_edit_title else R.string.profile_title))
-                    Body(stringResource(R.string.profile_body))
-                }
-                AvatarPicker(state, actions)
-                AetherTray(modifier = Modifier.fillMaxWidth()) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
-                        AuthTextField(
-                            value = state.displayName,
-                            onValueChange = actions.onNameChanged,
-                            label = stringResource(R.string.profile_name),
-                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
-                            fieldTag = ProfileSetupTestTags.NAME,
-                            isError = state.error == ProfileError.NameRequired,
-                            enabled = !state.busy,
-                        )
-                        UsernameField(state, actions)
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            AuthTextField(
-                                value = state.about,
-                                onValueChange = actions.onAboutChanged,
-                                label = stringResource(R.string.profile_about),
-                                keyboardOptions = KeyboardOptions(
-                                    capitalization = KeyboardCapitalization.Sentences,
-                                    imeAction = ImeAction.Done,
-                                ),
-                                fieldTag = ProfileSetupTestTags.ABOUT,
-                                enabled = !state.busy,
-                            )
-                            Text(
-                                LTR_ISOLATE +
-                                    stringResource(R.string.profile_about_count, state.about.length, ProfileSetupViewModel.MAX_ABOUT) +
-                                    POP_ISOLATE,
-                                style = AetherTheme.typography.labelSmall,
-                                color = colors.inkSecondary,
-                                modifier = Modifier.align(Alignment.End),
-                            )
-                        }
-                    }
-                }
-                state.error?.let { ProfileErrorText(it) }
-                if (state.error == ProfileError.CameraDenied) OpenAppSettingsButton()
-                Spacer(Modifier.height(2.dp))
-                PrimaryButton(
-                    text = stringResource(if (onBack != null) R.string.profile_save else R.string.profile_continue),
-                    enabled = state.canSave,
-                    tag = ProfileSetupTestTags.CONTINUE,
-                    onClick = actions.onSave,
-                    loading = state.busy,
+        AuthPage(
+            onBack = onBack,
+            backLabel = stringResource(R.string.profile_back),
+            backModifier = Modifier.testTag(ProfileSetupTestTags.BACK),
+            error = state.error,
+        ) {
+            Title(stringResource(if (onBack != null) R.string.profile_edit_title else R.string.profile_title))
+            AvatarPicker(state, actions)
+            AuthTextField(
+                value = state.displayName,
+                onValueChange = actions.onNameChanged,
+                label = stringResource(R.string.profile_name),
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
+                fieldTag = ProfileSetupTestTags.NAME,
+                isError = state.error == ProfileError.NameRequired,
+                enabled = !state.busy,
+            )
+            UsernameField(state, actions)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                AuthTextField(
+                    value = state.about,
+                    onValueChange = actions.onAboutChanged,
+                    label = stringResource(R.string.profile_about),
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                    fieldTag = ProfileSetupTestTags.ABOUT,
+                    enabled = !state.busy,
+                )
+                Text(
+                    LTR_ISOLATE +
+                        stringResource(R.string.profile_about_count, state.about.length, ProfileSetupViewModel.MAX_ABOUT) +
+                        POP_ISOLATE,
+                    style = AetherTheme.typography.labelSmall,
+                    color = AetherTheme.colors.inkSecondary,
+                    modifier = Modifier.align(Alignment.End),
                 )
             }
+            Body(stringResource(R.string.profile_body))
+            state.error?.let { ProfileProblem(it) }
+            if (state.error == ProfileError.CameraDenied) OpenAppSettingsButton()
+            PrimaryButton(
+                text = stringResource(if (onBack != null) R.string.profile_save else R.string.profile_continue),
+                enabled = state.canSave,
+                tag = ProfileSetupTestTags.CONTINUE,
+                onClick = actions.onSave,
+                loading = state.busy || state.loading,
+            )
         }
         AnimatedVisibility(state.studio != null, enter = fadeIn(AetherTheme.motion.fade()), exit = fadeOut(AetherTheme.motion.fade())) {
             state.studio?.let { AvatarStudio(it, state.busy, actions) }
@@ -206,110 +178,90 @@ fun ProfileSetupScreen(
     BackHandler(enabled = state.studio != null) { actions.onStudioCancelled() }
 }
 
+/** Your own bubble: empty until there is a name, then your letters, then your picture. Pressing it picks a picture. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AvatarPicker(state: ProfileSetupUiState, actions: ProfileSetupActions) {
-    val colors = AetherTheme.colors
-    val eco = AetherTheme.ecoMode
     val label = stringResource(R.string.profile_avatar_label)
     val chooseLabel = stringResource(R.string.profile_photo_choose)
-    val gem = remember(colors) { resolveKintsugiGemColors(colors) }
     val rendered = state.avatar
-    val hasPhoto = rendered != null || state.avatarPath != null
-
+    val press = rememberPress()
     Column(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(22.dp),
     ) {
-        AuthConvexAvatarBezel(
-            size = AVATAR_BEZEL_SIZE,
-            showGlassDome = hasPhoto,
-            modifier = Modifier
-                .squish()
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    role = Role.Button,
-                    onClickLabel = chooseLabel,
-                    onClick = actions.onChoosePhoto,
-                )
-                .semantics { contentDescription = label }
-                .testTag(ProfileSetupTestTags.AVATAR),
-        ) {
-            when {
-                rendered != null -> {
-                    Image(
+        Box(contentAlignment = Alignment.Center) {
+            BubbleSatellites(around = AVATAR)
+            Box(
+                Modifier
+                    .size(AVATAR)
+                    .squish(press, give = Give.Soft)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        role = Role.Button,
+                        onClickLabel = chooseLabel,
+                        onClick = actions.onChoosePhoto,
+                    )
+                    .semantics { contentDescription = label }
+                    .testTag(ProfileSetupTestTags.AVATAR),
+                contentAlignment = Alignment.Center,
+            ) {
+                when {
+                    rendered != null -> Image(
                         bitmap = rendered,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxSize().soapBubble(filled = true, press = press).clip(CircleShape),
                     )
-                }
-                state.avatarPath != null -> {
-                    val model = AvatarUiModel(
-                        id = "self",
-                        displayName = state.displayName.ifBlank { "?" },
-                        imageUrl = "file://${state.avatarPath}",
+                    state.displayName.isNotBlank() || state.avatarPath != null -> AetherAvatar(
+                        AvatarUiModel(
+                            id = "self",
+                            displayName = state.displayName.ifBlank { "?" },
+                            imageUrl = state.avatarPath?.let { "file://$it" },
+                        ),
+                        size = AVATAR,
+                        contentDescription = null,
+                        press = press,
                     )
-                    AetherAvatar(model, Modifier.fillMaxSize(), size = AVATAR_INNER_SIZE, contentDescription = null)
-                }
-                else -> {
-                    val initials = remember(state.displayName) {
-                        if (state.displayName.isBlank()) "" else Monogram.initials(state.displayName)
-                    }
-                    KintsugiOrb(
-                        modifier = Modifier.fillMaxSize().scale(KINTSUGI_FILL_SCALE),
-                        primaryColor = gem.primary,
-                        deepColor = gem.deep,
-                        goldColor = gem.gold,
-                        showOrbitalRing = false,
-                        interactiveTilt = !eco,
+                    else -> Box(
+                        Modifier.fillMaxSize().soapBubble(flowing = true, seed = 2.2f, press = press),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        if (initials.isNotEmpty()) {
-                            Text(
-                                text = initials,
-                                color = Color.White,
-                                fontSize = 36.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                style = AetherTheme.typography.display.copy(
-                                    shadow = Shadow(
-                                        color = Color.Black.copy(alpha = 0.42f),
-                                        offset = Offset(0f, 2f),
-                                        blurRadius = 4f,
-                                    ),
-                                ),
-                                maxLines = 1,
-                            )
-                        }
+                        Icon(
+                            AetherIcon.Camera.image,
+                            contentDescription = null,
+                            tint = AetherTheme.colors.ink,
+                            modifier = Modifier.size(44.dp),
+                        )
                     }
                 }
             }
         }
         FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            AuthActionPill(
-                text = chooseLabel,
+            AetherTextButton(
                 onClick = actions.onChoosePhoto,
                 enabled = !state.busy,
+                role = TextButtonRole.Quiet,
                 modifier = Modifier.testTag(ProfileSetupTestTags.CHOOSE_PHOTO),
-            )
-            AuthActionPill(
-                text = stringResource(R.string.profile_photo_take),
+            ) { Text(chooseLabel) }
+            AetherTextButton(
                 onClick = actions.onTakePhoto,
                 enabled = !state.busy,
+                role = TextButtonRole.Quiet,
                 modifier = Modifier.testTag(ProfileSetupTestTags.TAKE_PHOTO),
-            )
+            ) { Text(stringResource(R.string.profile_photo_take)) }
             if (state.hasAvatar) {
-                AuthActionPill(
-                    text = stringResource(R.string.profile_photo_remove),
+                AetherTextButton(
                     onClick = actions.onRemovePhoto,
                     enabled = !state.busy,
-                    destructive = true,
+                    role = TextButtonRole.Danger,
                     modifier = Modifier.testTag(ProfileSetupTestTags.REMOVE_PHOTO),
-                )
+                ) { Text(stringResource(R.string.profile_photo_remove)) }
             }
         }
     }
@@ -349,8 +301,7 @@ private fun UsernameField(state: ProfileSetupUiState, actions: ProfileSetupActio
 }
 
 @Composable
-private fun ProfileErrorText(error: ProfileError) {
-    val colors = AetherTheme.colors
+private fun ProfileProblem(error: ProfileError) {
     val text = when (error) {
         ProfileError.NameRequired -> stringResource(R.string.profile_error_name_required)
         ProfileError.UsernameTaken -> stringResource(R.string.profile_error_username_taken)
@@ -360,27 +311,9 @@ private fun ProfileErrorText(error: ProfileError) {
         ProfileError.Network -> stringResource(R.string.auth_error_network)
         ProfileError.Unexpected -> stringResource(R.string.auth_error_unexpected)
     }
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(ErrorCardShape)
-            .background(colors.error.copy(alpha = 0.10f))
-            .border(1.dp, colors.error.copy(alpha = 0.30f), ErrorCardShape)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-    ) {
-        Text(
-            text = text,
-            color = colors.error,
-            style = AetherTheme.typography.bodySmall,
-            modifier = Modifier.testTag(ProfileSetupTestTags.ERROR).semantics { liveRegion = LiveRegionMode.Polite },
-        )
-    }
+    Problem(text, ProfileSetupTestTags.ERROR)
 }
 
-private val AVATAR_BEZEL_SIZE = 120.dp
-private val AVATAR_INNER_SIZE = 112.dp
-private const val KINTSUGI_FILL_SCALE = 1.08f
-private val ProfileCardShape = RoundedCornerShape(24.dp)
-private val ErrorCardShape = RoundedCornerShape(14.dp)
+private val AVATAR = 164.dp
 private const val LTR_ISOLATE = "\u2066"
 private const val POP_ISOLATE = "\u2069"

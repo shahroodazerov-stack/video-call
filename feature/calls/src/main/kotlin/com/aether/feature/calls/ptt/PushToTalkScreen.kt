@@ -1,17 +1,12 @@
 package com.aether.feature.calls.ptt
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -25,17 +20,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
@@ -45,26 +37,25 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.aether.core.designsystem.controls.AetherPebble
-import com.aether.core.designsystem.controls.AetherTray
+import com.aether.core.designsystem.controls.AetherHeader
+import com.aether.core.designsystem.controls.BubbleSatellites
 import com.aether.core.designsystem.haptics.HapticEvent
 import com.aether.core.designsystem.icon.AetherIcon
 import com.aether.core.designsystem.icon.image
-import com.aether.core.designsystem.matter.MatterShape
+import com.aether.core.designsystem.matter.BubbleMotion
+import com.aether.core.designsystem.matter.Give
+import com.aether.core.designsystem.matter.rememberPress
+import com.aether.core.designsystem.matter.soapBubble
 import com.aether.core.designsystem.matter.squish
-import com.aether.core.designsystem.spatial.KintsugiOrb
 import com.aether.core.designsystem.theme.AetherTheme
-import com.aether.core.designsystem.wallpaper.AetherMeshGradient
 import com.aether.feature.calls.R
-import com.aether.feature.calls.active.CallMeshColors
-import com.aether.feature.calls.ui.CallColors
-import com.aether.feature.calls.ui.CallDarkMediaScope
-import com.aether.feature.calls.ui.CallGlyph
-import com.aether.feature.calls.ui.CallGlyphIcon
+import com.aether.core.designsystem.controls.DarkStudio
+import com.aether.feature.calls.ui.rememberChatter
 
 object PttTestTags {
     const val BUTTON = "ptt-button"
     const val STATUS = "ptt-status"
+    const val LEAVE = "ptt-leave"
 }
 
 @Composable
@@ -83,65 +74,44 @@ fun PushToTalkRoute(chatId: String, onBack: () -> Unit, viewModel: PushToTalkVie
 }
 
 /**
- * Walkie-talkie screen («آتلیه فیروزه و بلور»): dramatic sculpted 3D [KintsugiOrb] central talk sphere with weighted
- * spring press and haptic voice lock. Accessibility services get a click action that toggles talking.
+ * The walkie-talkie: one bubble to hold. While you talk it gives way under the thumb and trembles; while somebody else
+ * has the line it shakes with them and cannot be pressed. For accessibility services a click starts and stops talking.
  */
 @Composable
 fun PushToTalkScreen(model: PttScreenModel, onPress: () -> Unit, onRelease: () -> Unit, onBack: () -> Unit, modifier: Modifier = Modifier) {
-    CallDarkMediaScope {
-        Box(modifier.fillMaxSize().background(PttBasaltVoid)) {
-            AetherMeshGradient(Modifier.fillMaxSize(), colors = CallMeshColors)
-            Column(
-                Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                PttTopBar(onBack = onBack)
-                Spacer(Modifier.weight(0.85f))
-                Text(
-                    text = statusText(model),
-                    style = AetherTheme.typography.headline,
-                    color = CallColors.OnMedia,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier
-                        .padding(horizontal = 32.dp)
-                        .semantics { liveRegion = LiveRegionMode.Polite }
-                        .testTag(PttTestTags.STATUS),
-                )
-                if (model.busy) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(stringResource(R.string.ptt_busy), style = AetherTheme.typography.bodySmall, color = CallColors.ChampagneGold)
-                }
-                Spacer(Modifier.height(40.dp))
-                TalkButton(model, onPress, onRelease)
-                Spacer(Modifier.weight(1f))
-            }
-        }
-    }
-}
-
-@Composable
-private fun PttTopBar(onBack: () -> Unit) {
-    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
-        AetherTray(shape = MatterShape.Capsule, modifier = Modifier.fillMaxWidth()) {
-            Row(
-                Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                AetherPebble(onClick = onBack, contentDescription = stringResource(R.string.ptt_leave), size = 40.dp) {
-                    Icon(
-                        AetherIcon.Back.image,
-                        contentDescription = null,
-                        modifier = Modifier.size(19.dp),
-                    )
-                }
-                Text(
-                    stringResource(R.string.ptt_title),
-                    style = AetherTheme.typography.titleSmall,
-                    color = CallColors.OnMedia,
-                    modifier = Modifier.semantics { heading() },
-                )
-            }
+    DarkStudio {
+        val colors = AetherTheme.colors
+        Column(
+            modifier.fillMaxSize().background(colors.canvas).statusBarsPadding().navigationBarsPadding(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            AetherHeader(
+                title = stringResource(R.string.ptt_title),
+                onBack = onBack,
+                backModifier = Modifier.testTag(PttTestTags.LEAVE),
+            )
+            Spacer(Modifier.weight(0.5f))
+            Text(
+                text = statusText(model),
+                style = AetherTheme.typography.headline,
+                color = colors.ink,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .padding(horizontal = 32.dp)
+                    .semantics { liveRegion = LiveRegionMode.Polite }
+                    .testTag(PttTestTags.STATUS),
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                if (model.busy) stringResource(R.string.ptt_busy) else "",
+                style = AetherTheme.typography.bodySmall,
+                color = colors.inkSecondary,
+            )
+            Spacer(Modifier.height(28.dp))
+            TalkBubble(model, onPress, onRelease)
+            Spacer(Modifier.height(24.dp))
+            Text(stringResource(R.string.ptt_hold), style = AetherTheme.typography.label, color = colors.inkSecondary)
+            Spacer(Modifier.weight(1f))
         }
     }
 }
@@ -156,56 +126,38 @@ private fun statusText(model: PttScreenModel): String = when (model.phase) {
 }
 
 @Composable
-private fun TalkButton(model: PttScreenModel, onPress: () -> Unit, onRelease: () -> Unit) {
-    val enabled = model.phase == PttPhase.IDLE || model.phase == PttPhase.LOCAL_TALKING
+private fun TalkBubble(model: PttScreenModel, onPress: () -> Unit, onRelease: () -> Unit) {
     val talking = model.phase == PttPhase.LOCAL_TALKING
-    val remoteTalking = model.phase == PttPhase.REMOTE_TALKING
-    val press by rememberUpdatedState(onPress)
-    val release by rememberUpdatedState(onRelease)
+    val enabled = talking || model.phase == PttPhase.IDLE
+    val someoneTalks = talking || model.phase == PttPhase.REMOTE_TALKING
+    val start by rememberUpdatedState(onPress)
+    val stop by rememberUpdatedState(onRelease)
     val haptics = AetherTheme.haptics
-    val motion = AetherTheme.motion
-    val eco = AetherTheme.ecoMode
-    val scale by animateFloatAsState(
-        targetValue = if (talking) PRESSED_SCALE else 1f,
-        animationSpec = motion.tactilePress(),
-        label = "ptt-scale",
-    )
-    val primaryGem by animateColorAsState(
-        targetValue = when {
-            talking -> CallColors.Emerald
-            enabled -> PttIdlePrimary
-            remoteTalking -> PttRemotePrimary
-            else -> PttDisabledPrimary
-        },
-        label = "ptt-primary",
-    )
-    val deepGem by animateColorAsState(
-        targetValue = when {
-            talking -> CallColors.TurquoiseDeep
-            enabled -> PttIdleDeep
-            else -> PttDisabledDeep
-        },
-        label = "ptt-deep",
-    )
     val description = stringResource(R.string.ptt_button_description)
     val stateLabel = statusText(model)
     val holdLabel = stringResource(R.string.ptt_hold)
-
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    val press = rememberPress()
+    val swell by animateFloatAsState(if (talking) TALKING_SCALE else 1f, AetherTheme.motion.bubblePop(), label = "talk-swell")
+    Box(contentAlignment = Alignment.Center) {
+        if (enabled) BubbleSatellites(around = TALK_BUBBLE)
         Box(
             modifier = Modifier
-                .size(216.dp)
-                .scale(scale)
-                .squish(enabled = enabled)
+                .size(TALK_BUBBLE)
+                .graphicsLayer {
+                    scaleX = swell
+                    scaleY = swell
+                    alpha = if (enabled || someoneTalks) 1f else IDLE_ALPHA
+                }
+                .squish(press, enabled = enabled, give = Give(depth = 1f, stretch = 1.4f), haptic = null, sound = null)
                 .pointerInput(enabled) {
                     if (!enabled) return@pointerInput
                     detectTapGestures(
                         onPress = {
                             haptics.onVoiceLock()
-                            press()
+                            start()
                             tryAwaitRelease()
                             haptics.perform(HapticEvent.Detent)
-                            release()
+                            stop()
                         },
                     )
                 }
@@ -217,68 +169,33 @@ private fun TalkButton(model: PttScreenModel, onPress: () -> Unit, onRelease: ()
                         if (!enabled) return@onClick false
                         if (talking) {
                             haptics.perform(HapticEvent.Detent)
-                            release()
+                            stop()
                         } else {
                             haptics.onVoiceLock()
-                            press()
+                            start()
                         }
                         true
                     }
                 }
-                .testTag(PttTestTags.BUTTON),
+                .testTag(PttTestTags.BUTTON)
+                .soapBubble(
+                    flowing = enabled || someoneTalks,
+                    seed = 5.2f,
+                    press = press,
+                    motion = if (someoneTalks) rememberChatter() else BubbleMotion.Still,
+                ),
             contentAlignment = Alignment.Center,
         ) {
-            KintsugiOrb(
-                modifier = Modifier.fillMaxSize(),
-                primaryColor = primaryGem,
-                deepColor = deepGem,
-                goldColor = if (enabled || remoteTalking) CallColors.ChampagneGold else PttMutedBronze,
-                showOrbitalRing = enabled || remoteTalking,
-                interactiveTilt = !eco,
-            ) {
-                CallGlyphIcon(
-                    glyph = CallGlyph.Aether(AetherIcon.Mic),
-                    tint = when {
-                        talking -> Color.White
-                        enabled -> CallColors.ChampagneGold
-                        else -> CallColors.OnMediaSecondary.copy(alpha = 0.55f)
-                    },
-                    size = 54.dp,
-                )
-            }
-        }
-        if (!eco) {
-            PttFloorGlow(
-                tint = if (talking) CallColors.Emerald else CallColors.ChampagneGold,
-                alpha = if (talking) 0.30f else 0.14f,
-                modifier = Modifier.size(width = 160.dp, height = 20.dp),
+            Icon(
+                AetherIcon.Mic.image,
+                contentDescription = null,
+                tint = if (enabled || someoneTalks) AetherTheme.colors.ink else AetherTheme.colors.inkTertiary,
+                modifier = Modifier.size(64.dp),
             )
         }
-        Text(holdLabel, style = AetherTheme.typography.label, color = CallColors.OnMediaSecondary)
     }
 }
 
-@Composable
-private fun PttFloorGlow(tint: Color, alpha: Float, modifier: Modifier = Modifier) {
-    Canvas(modifier) {
-        val radius = (size.width * 0.5f).coerceAtLeast(1f)
-        drawOval(
-            brush = Brush.radialGradient(
-                0.0f to tint.copy(alpha = alpha),
-                0.6f to tint.copy(alpha = alpha * 0.3f),
-                1.0f to Color.Transparent,
-                center = Offset(size.width * 0.5f, size.height * 0.5f),
-                radius = radius,
-            ),
-        )
-    }
-}
-
-private val PttBasaltVoid = Color(0xFF090C10)
-private val PttIdlePrimary = Color(0xFF14666B)
-private val PttIdleDeep = Color(0xFF0A2429)
-private val PttRemotePrimary = Color(0xFF283240)
-private val PttDisabledPrimary = Color(0xFF1E242E)
-private val PttDisabledDeep = Color(0xFF0E1218)
-private val PttMutedBronze = Color(0xFF7B6B4F)
-private const val PRESSED_SCALE = 1.07f
+private val TALK_BUBBLE = 272.dp
+private const val TALKING_SCALE = 1.08f
+private const val IDLE_ALPHA = 0.45f
