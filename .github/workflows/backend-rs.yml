@@ -121,4 +121,5 @@ jobs:
         with:
           workspaces: backend-rs
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo build --locked -p aether-server
       - run: cargo test --workspace --locked

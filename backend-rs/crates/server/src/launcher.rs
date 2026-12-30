@@ -250,6 +250,7 @@ pub fn open_dashboard_browser(addr: SocketAddr) {
     let target: Vec<u16> = OsStr::new(&url).encode_wide().chain(Some(0)).collect();
     #[allow(unsafe_code)]
     unsafe {
+        #[link(name = "shell32")]
         unsafe extern "system" {
             fn ShellExecuteW(
                 hwnd: *mut core::ffi::c_void,
