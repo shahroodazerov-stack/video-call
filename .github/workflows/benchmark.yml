@@ -1,7 +1,8 @@
 name: Aether performance
 
 # Phases 181-183. Profile generation and macrobenchmarks need a device, so they run here on an API 34 emulator
-# (KVM-accelerated x86_64, same runner setup as the instrumentation job in android.yml).
+# (KVM-accelerated x86_64, same runner setup as the instrumentation job in android.yml). SwANGLE, not SwiftShader: see
+# two-phones.yml.
 on:
   workflow_dispatch:
   push:
@@ -46,7 +47,7 @@ jobs:
           profile: pixel_6
           ram-size: 4096M
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none
           script: ./gradlew :app:generateBaselineProfile
       - name: Show the generated profiles
         run: |
@@ -104,7 +105,7 @@ jobs:
           profile: pixel_6
           ram-size: 4096M
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none
           script: >-
             ./gradlew :benchmark:connectedBenchmarkReleaseAndroidTest
             -Pandroid.testInstrumentationRunnerArguments.class=${{ env.BENCHMARK_CLASSES }}
@@ -160,7 +161,7 @@ jobs:
           profile: pixel_6
           ram-size: 4096M
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none
           script: >-
             ./gradlew :benchmark:connectedBenchmarkReleaseAndroidTest
             -Pandroid.testInstrumentationRunnerArguments.class=com.aether.benchmark.DozeBatteryTest
