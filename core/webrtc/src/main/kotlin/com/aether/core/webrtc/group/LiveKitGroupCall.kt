@@ -20,9 +20,8 @@ import com.aether.core.webrtc.e2ee.useSenderKeyIndex
 import com.aether.core.webrtc.engine.CallAudioTaps
 import com.aether.core.webrtc.engine.PeerConnectionFactoryProvider
 import com.aether.core.webrtc.net.CallNetworkSignals
-import com.aether.core.webrtc.screenshare.CallScreenCapturer
 import com.aether.core.webrtc.screenshare.ScreenCaptureGeometry
-import com.aether.core.webrtc.screenshare.ScreenShareRequest
+import com.aether.core.webrtc.screenshare.SharedScreen
 import com.aether.core.webrtc.session.ScreenShareProblem
 import com.aether.core.webrtc.stats.RtcStatsParser
 import com.aether.core.webrtc.stats.toEntries
@@ -77,6 +76,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import livekit.LivekitModels
 import livekit.org.webrtc.AudioTrackSink
+import livekit.org.webrtc.EglBase
 import livekit.org.webrtc.PeerConnection
 
 /** A decrypted data message from another member. */
@@ -108,6 +108,7 @@ class LiveKitGroupCall(
     linkKey: ByteArray? = null,
     /** Whether a participant of the room belongs to the call: nobody else gets this device's media key. */
     private val admits: suspend (participantId: String) -> Boolean = { true },
+    eglBase: () -> EglBase? = { SharedScreen.roomEgl },
 ) {
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private val keyRing = CallMediaKeyRing(localParticipantId, linkKey)
@@ -150,6 +151,7 @@ class LiveKitGroupCall(
             audioTrackPublishDefaults = AudioTrackPublishDefaults(audioBitrateBps, true, audioBitrateBps == null),
         ),
         LiveKitOverrides(
+            eglBase = eglBase(),
             audioOptions = AudioOptions(
                 // Decoded room audio also feeds live captions (Phase 157).
                 javaAudioDeviceModuleCustomizer = { builder ->
@@ -223,6 +225,7 @@ class LiveKitGroupCall(
                 while (true) {
                     delay(RTT_REFRESH_MS)
                     reportRoundTrip()
+                    keepSharing()
                 }
             }
             scope.launch {
@@ -301,41 +304,59 @@ class LiveKitGroupCall(
      * Call through [GroupCallManager.startScreenShare], which first moves the foreground service to the mediaProjection
      * type.
      */
-    fun startScreenShare(request: ScreenShareRequest) = scope.launch {
-        if (publishingScreen || room.localParticipant.isScreenShareActive()) return@launch
-        // One that a reconnect could not publish again.
-        closeScreen()
+    fun startScreenShare(shared: SharedScreen) = scope.launch {
+        if (screen != null) return@launch
         reportShareProblem(null)
-        val plan = screenPlan()
         val problem = when {
-            !plan.enabled -> ScreenShareProblem.WEAK_NETWORK
-            !publishScreen(request, plan) -> ScreenShareProblem.REFUSED
+            !screenPlan().enabled -> ScreenShareProblem.WEAK_NETWORK
+            !publishScreen(shared) -> ScreenShareProblem.REFUSED
             else -> null
         }
         if (problem != null) reportShareProblem(problem)
         refresh()
     }
 
-    private suspend fun publishScreen(request: ScreenShareRequest, plan: VideoSendPlan): Boolean = try {
+    /** Goes on with a screen that was shared in the room lost before this one, once this one is connected and fast enough. */
+    fun resumeScreenShare(shared: SharedScreen) = scope.launch {
+        screen = shared
+        shareGapSeconds = SHARE_GAP_SECONDS
+    }
+
+    /** Shares again what should be shared and is not: after a lost room, or a reconnect that could not publish it. */
+    private suspend fun keepSharing() {
+        val shared = screen ?: return
+        if (publishingScreen || room.localParticipant.isScreenShareActive()) {
+            shareGapSeconds = 0
+            return
+        }
+        // LiveKit may be publishing it again itself just now.
+        if (_state.value.phase != GroupCallPhase.CONNECTED || ++shareGapSeconds < SHARE_GAP_SECONDS || !screenPlan().enabled) return
+        shareGapSeconds = 0
+        closeTrack()
+        if (!publishScreen(shared)) screen = shared.takeIf { it.running }
+        refresh()
+    }
+
+    private suspend fun publishScreen(shared: SharedScreen): Boolean = try {
         publishingScreen = true
-        captureAndPublish(request, plan)
+        screen = shared
+        captureAndPublish(shared)
     } finally {
         publishingScreen = false
     }
 
-    private suspend fun captureAndPublish(request: ScreenShareRequest, plan: VideoSendPlan): Boolean {
+    private suspend fun captureAndPublish(shared: SharedScreen): Boolean {
         val local = room.localParticipant
-        val capturer = CallScreenCapturer(context, request.projectionData) { stopScreenShare() }
-        val (width, height) = capturer.captureSize
+        // Not used: the capture has a size of its own, and the source passes on what comes.
         val options = LocalVideoTrackOptions(
             isScreencast = true,
-            captureParams = VideoCaptureParameter(width, height, ScreenCaptureGeometry.FPS),
+            captureParams = ScreenCaptureGeometry.run { VideoCaptureParameter(MAX_SHORT, MAX_LONG, FPS) },
         )
-        val track = local.createVideoTrack("screen", capturer, options)
+        val track = local.createVideoTrack("screen", shared.source(), options)
         screenTrack = track
         val published = try {
             track.startCapture()
-            local.publishVideoTrack(track, VideoTrackPublishOptions(null, plan.toLiveKitDefaults(), Track.Source.SCREEN_SHARE))
+            local.publishVideoTrack(track, VideoTrackPublishOptions(null, screenPlan().toLiveKitDefaults(), Track.Source.SCREEN_SHARE))
         } catch (e: CancellationException) {
             closeScreen()
             throw e
@@ -343,34 +364,40 @@ class LiveKitGroupCall(
             SafeLogger.w(TAG, e) { "screen share failed" }
             false
         }
-        // Or stopped from the system's own controls before the room had taken it.
-        if (!published || screenTrack !== track) {
+        if (!published) {
             closeScreen()
             return false
         }
-        track.applyLayers(plan)
-        if (request.systemAudioSupported) attachSystemAudio(capturer)
+        // Stopped by the user before the room had taken it.
+        if (screenTrack !== track) return true
+        track.applyLayers(screenPlan())
+        if (shared.withSystemAudio) attachSystemAudio(shared)
         return true
     }
 
+    /** Takes the screen out of the room; its capture is ended by [GroupCallManager]. */
     fun stopScreenShare() = scope.launch {
         closeScreen()
         refresh()
     }
 
     private fun closeScreen() {
+        screen = null
+        closeTrack()
+    }
+
+    private fun closeTrack() {
         val track = screenTrack ?: return
         screenTrack = null
         detachSystemAudio()
         room.localParticipant.unpublishTrack(track)
-        // Not published yet: nothing has stopped the capture.
+        // Not published yet: nothing has stopped it.
         track.stop()
         track.dispose()
     }
 
     private fun screenPlan(): VideoSendPlan {
-        val capturer = screenTrack?.capturer as? CallScreenCapturer
-        val captureShort = capturer?.captureSize?.let { (width, height) -> minOf(width, height) } ?: ScreenCaptureGeometry.MAX_SHORT
+        val captureShort = screen?.captureSize?.let { (width, height) -> minOf(width, height) } ?: ScreenCaptureGeometry.MAX_SHORT
         return VideoLayerPlanner.roomScreenShare(VideoCodecKind.H264, network.profile.value, captureShort)
     }
 
@@ -386,7 +413,11 @@ class LiveKitGroupCall(
         }
     }
 
-    /** Our screen while it is shared, from the moment its capture starts. */
+    /** What should be shared, also while the room does not have it. */
+    private var screen: SharedScreen? = null
+    private var shareGapSeconds = 0
+
+    /** Our screen in this room, from the moment it is being published. */
     private var screenTrack: LocalVideoTrack? = null
     private var publishingScreen = false
     private var screenAudio: ScreenAudioCapturer? = null
@@ -443,11 +474,11 @@ class LiveKitGroupCall(
         spatialOutput.start()
     }
 
-    private fun attachSystemAudio(screen: CallScreenCapturer) {
+    private fun attachSystemAudio(shared: SharedScreen) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
         // Playback capture records through the audio stack and needs the microphone grant held for the call.
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
-        val capturer = ScreenAudioCapturer(screen.mediaProjection ?: return)
+        val capturer = ScreenAudioCapturer(shared.mediaProjection ?: return)
         screenAudio = capturer
         micTrack()?.setAudioBufferCallback(capturer)
         noiseSuppression.setSharingSound(true)
@@ -484,9 +515,10 @@ class LiveKitGroupCall(
     private fun release() {
         spatialOutput.stop()
         detachSystemAudio()
-        // Leaving the room stops its tracks; a capture that was not in it yet would go on showing the user's screen.
-        (screenTrack?.capturer as? CallScreenCapturer)?.stopCapture()
+        // The capture may go on in the next room, and must not reach the video source that goes away with this one.
+        screenTrack?.capturer?.stopCapture()
         screenTrack = null
+        screen = null
         room.release()
         sealer.close()
         keyProvider.dispose()
@@ -702,6 +734,9 @@ class LiveKitGroupCall(
         const val RTT_REFRESH_MS = 1_000L
         const val MEMBER_CHECK_MS = 5_000L
         const val SHARE_PROBLEM_MS = 6_000L
+
+        /** How long a screen may be missing from the room before it is published again. */
+        const val SHARE_GAP_SECONDS = 4
 
         /** A key took 1.2 s to arrive on two slow emulators. */
         const val KEY_TRAVEL_MS = 2_000L

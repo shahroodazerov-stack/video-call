@@ -16,6 +16,7 @@ import com.aether.core.webrtc.notification.CallForegroundController
 import com.aether.core.webrtc.notification.CallNotificationKind
 import com.aether.core.webrtc.notification.CallNotificationModel
 import com.aether.core.webrtc.screenshare.ScreenShareRequest
+import com.aether.core.webrtc.screenshare.SharedScreen
 import com.aether.core.webrtc.session.CallDirectionKind
 import com.aether.core.webrtc.session.CallEndReason
 import com.aether.core.webrtc.session.CallLifecycleListener
@@ -154,6 +155,7 @@ class GroupCallManager @Inject constructor(
         } finally {
             _active.value?.leave()
             _active.value = null
+            closeScreen()
             foreground.stop(joining.roomId)
             call.ringing?.cancel()
             val last = call.last
@@ -170,7 +172,12 @@ class GroupCallManager @Inject constructor(
 
     /** Gives up the lost room and shows the call as reconnecting. */
     private suspend fun leaveRoom(call: Attendance) {
-        val waiting = call.last.copy(phase = GroupCallPhase.RECONNECTING, dropped = false, error = null)
+        val waiting = call.last.copy(
+            phase = GroupCallPhase.RECONNECTING,
+            screenSharing = screen?.running == true,
+            dropped = false,
+            error = null,
+        )
         call.last = waiting
         _state.update { if (it?.isActive == true) waiting else it }
         _active.value?.leave()
@@ -196,6 +203,7 @@ class GroupCallManager @Inject constructor(
             val camera = if (call.rejoining) call.last.cameraOn else video
             val muted = if (call.rejoining) call.last.micMuted else joining.micMuted
             live.connect(camera, micEnabled = !muted)
+            screen?.let(live::resumeScreenShare)
             live.state.onEach { follow(call, it, room, joining.title, video) }.first { !it.isActive }
             return call.isLost(live.state.value)
         } catch (e: CancellationException) {
@@ -223,6 +231,8 @@ class GroupCallManager @Inject constructor(
             title = title,
             room = room,
             connectedAtMillis = connectedAt,
+            // Between two rooms as well: Android ends a capture whose service loses the type.
+            screenSharing = screen?.running == true,
             participants = now.participants.map { named(it) }.toImmutableList(),
         )
         if (next.isActive && next.notification() != call.last.notification()) showNotification(next)
@@ -334,27 +344,51 @@ class GroupCallManager @Inject constructor(
     /** Until the service has the type a screen capture needs, no room can say that the screen is shared. */
     @Volatile private var sharePending = false
 
+    /** Our screen while it is shared, through every room this call has to join. */
+    @Volatile private var screen: SharedScreen? = null
+
     /** Phase 155: promotes the call service to mediaProjection, then starts presenting. */
     fun startScreenShare(request: ScreenShareRequest): Job = scope.launch {
         val live = _active.value ?: return@launch
         val call = _state.value?.takeIf { it.isActive } ?: return@launch
+        if (sharePending || screen != null) return@launch
         sharePending = true
+        val shared = SharedScreen(context, request) { stopScreenShare() }
         try {
             showNotification(call)
             if (!foreground.awaitMediaProjectionType()) {
                 SafeLogger.w(TAG) { "mediaProjection foreground service unavailable; not sharing" }
             }
+            screen = shared
             // Without the type Android refuses the capture itself, which the room then reports to the user.
-            live.startScreenShare(request).join()
+            live.startScreenShare(shared).join()
         } finally {
             sharePending = false
+            // Refused, or the call ended meanwhile. A room lost at this very moment leaves the capture for the next one.
+            val refused = live.state.value.screenShareProblem != null || !shared.running
+            if (refused || _state.value?.isActive != true) closeScreen()
             // In step again: with the type for as long as the screen is shared, without it when it could not be.
-            _state.value?.takeIf { it.isActive }?.let { showNotification(it.copy(screenSharing = live.state.value.screenSharing)) }
+            showSharing()
         }
     }
 
     fun stopScreenShare() {
+        closeScreen()
         _active.value?.stopScreenShare()
+        showSharing()
+    }
+
+    private fun closeScreen() {
+        val shared = screen ?: return
+        screen = null
+        // Waits for the capture thread, which may be the one that calls.
+        scope.launch { shared.close() }
+    }
+
+    private fun showSharing() {
+        val sharing = screen != null
+        _state.update { if (it?.isActive == true) it.copy(screenSharing = sharing) else it }
+        _state.value?.takeIf { it.isActive }?.let(::showNotification)
     }
 
     override fun stopScreenShare(callId: String) {

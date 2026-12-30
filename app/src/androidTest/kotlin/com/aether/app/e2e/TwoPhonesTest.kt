@@ -731,7 +731,10 @@ class TwoPhonesTest {
         app.groupCalls().leave()
     }
 
-    /** Anna shares her screen into the group: Ben sees all of it, and a layer for weak internet that can still be read. */
+    /**
+     * Anna shares her screen into the group: Ben sees all of it, and a layer for weak internet that can still be read.
+     * Then she is cut off until her room is lost, and the screen goes on by itself in the next one.
+     */
     @Test
     fun s7_shareScreen() = stage {
         load()
@@ -742,8 +745,18 @@ class TwoPhonesTest {
             app.groupCalls().startScreenShare(ScreenShareRequest(screenConsent(), withSystemAudio = false)).join()
             assertTrue("not sharing: ${call.state.value}", call.state.value.screenSharing)
             within("the other side to see the screen", STAGE_MS) { call.state.first { room -> room.participants.any { !it.handRaised } } }
+            try {
+                limitUplink(on = true, "loss 100%")
+                within("the room to be lost", STAGE_MS) { app.groupCalls().active.first { it !== call } }
+            } finally {
+                limitUplink(on = false)
+            }
+            within("the other side to see the screen again", STAGE_MS) {
+                app.groupCalls().state.filterNotNull().first { room -> room.participants.any { !it.isLocal && it.handRaised } }
+            }
+            assertTrue("still sharing", checkNotNull(app.groupCalls().state.value).screenSharing)
             app.groupCalls().stopScreenShare()
-            within("the screen to stop") { call.state.first { !it.screenSharing } }
+            within("the screen to stop") { app.groupCalls().state.filterNotNull().first { !it.screenSharing } }
             delay(SETTLE_MS)
         } else {
             val anna = within("the screen to be shared") {
@@ -761,7 +774,15 @@ class TwoPhonesTest {
             } catch (e: TimeoutCancellationException) {
                 throw AssertionError("no small layer: ${pictures.width}x${pictures.height}", e)
             }
+            val before = call.videoTrack(anna, screenShare = true)
             call.interactions.setHandRaised(false)
+            within("the screen to come back", STAGE_MS) {
+                while (call.videoTrack(anna, screenShare = true).let { it == null || it === before }) delay(POLL_MS)
+            }
+            val again = Pictures()
+            checkNotNull(call.videoTrack(anna, screenShare = true)).addRenderer(again)
+            awaitShape(again, portrait = true)
+            call.interactions.setHandRaised(true)
             within("the screen to go away") { call.state.first { room -> room.participants.none { it.screenSharing } } }
         }
         app.groupCalls().leave()

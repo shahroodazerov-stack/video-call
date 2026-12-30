@@ -1,13 +1,12 @@
 package com.aether.core.webrtc.group
 
-import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
 import com.aether.core.common.time.FakeClock
 import com.aether.core.webrtc.e2ee.useSenderKeyIndex
 import com.aether.core.webrtc.engine.CallAudioTaps
 import com.aether.core.webrtc.engine.PeerConnectionFactoryProvider
 import com.aether.core.webrtc.net.CallNetworkProfile
-import com.aether.core.webrtc.screenshare.ScreenShareRequest
+import com.aether.core.webrtc.screenshare.SharedScreen
 import com.aether.core.webrtc.session.ScreenShareProblem
 import com.aether.core.webrtc.testing.FakeKeyDistributor
 import com.aether.core.webrtc.testing.FakeNetworkSignals
@@ -18,6 +17,7 @@ import io.livekit.android.room.Room
 import io.livekit.android.room.participant.LocalParticipant
 import io.livekit.android.room.participant.Participant
 import io.livekit.android.room.participant.RemoteParticipant
+import io.livekit.android.room.track.LocalVideoTrack
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -33,6 +33,7 @@ import livekit.org.webrtc.FrameCryptorFactory
 import livekit.org.webrtc.RTCStats
 import livekit.org.webrtc.RTCStatsCollectorCallback
 import livekit.org.webrtc.RTCStatsReport
+import livekit.org.webrtc.VideoCapturer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -85,6 +86,7 @@ class LiveKitGroupCallTest {
         audioTaps = CallAudioTaps(),
         dispatcher = StandardTestDispatcher(testScheduler),
         admits = admits,
+        eglBase = { null },
     )
 
     @Test
@@ -108,12 +110,41 @@ class LiveKitGroupCallTest {
         network.profile.value = CallNetworkProfile.SURVIVAL_2G
         val call = call()
         call.connect(video = false)
-        call.startScreenShare(ScreenShareRequest(Intent(), withSystemAudio = false))
+        call.startScreenShare(mockk<SharedScreen>(relaxed = true))
         testScheduler.runCurrent()
         assertEquals(ScreenShareProblem.WEAK_NETWORK, call.state.value.screenShareProblem)
         assertFalse(call.state.value.screenSharing)
         testScheduler.advanceTimeBy(6_001)
         assertEquals(null, call.state.value.screenShareProblem)
+        call.leave()
+        testScheduler.runCurrent()
+    }
+
+    @Test
+    fun aScreenFromALostRoomIsPublishedOnceTheNewOneCarriesVideo() = runTest {
+        network.profile.value = CallNetworkProfile.SURVIVAL_2G
+        val track = mockk<LocalVideoTrack>(relaxed = true)
+        val screen = mockk<SharedScreen>(relaxed = true) {
+            every { running } returns true
+            every { withSystemAudio } returns false
+            every { captureSize } returns (864 to 1920)
+        }
+        every { local.createVideoTrack(any(), any<VideoCapturer>(), any(), any()) } returns track
+        coEvery { local.publishVideoTrack(any(), any(), any()) } returns false
+        val call = call()
+        call.connect(video = false)
+        call.resumeScreenShare(screen)
+        testScheduler.runCurrent()
+        roomEvents.tryEmit(RoomEvent.Reconnected(room))
+        testScheduler.advanceTimeBy(10_000)
+        coVerify(exactly = 0) { local.publishVideoTrack(any(), any(), any()) }
+
+        network.profile.value = CallNetworkProfile.CONSTRAINED_3G
+        testScheduler.advanceTimeBy(1_001)
+        coVerify(exactly = 1) { local.publishVideoTrack(any(), any(), any()) }
+        coEvery { local.publishVideoTrack(any(), any(), any()) } returns true
+        testScheduler.advanceTimeBy(4_001)
+        coVerify(exactly = 2) { local.publishVideoTrack(any(), any(), any()) }
         call.leave()
         testScheduler.runCurrent()
     }
