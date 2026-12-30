@@ -4,7 +4,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -22,7 +24,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.aether.core.designsystem.avatar.AetherAvatar
+import com.aether.core.designsystem.avatar.AvatarUiModel
 import com.aether.core.designsystem.controls.AetherDialog
+import com.aether.core.designsystem.controls.AetherRow
 import com.aether.core.designsystem.icon.AetherIcon
 import com.aether.core.designsystem.icon.image
 import com.aether.core.designsystem.matter.SculptedText
@@ -32,7 +37,6 @@ import com.aether.core.media.autodownload.AutoDownloadMatrix
 import com.aether.core.media.autodownload.AutoDownloadNetwork
 import com.aether.feature.settings.R
 import com.aether.feature.settings.ui.SettingsMargin
-import com.aether.feature.settings.ui.SettingsNavigationRow
 import com.aether.feature.settings.ui.SettingsNote
 import com.aether.feature.settings.ui.SettingsNotice
 import com.aether.feature.settings.ui.SettingsPrimaryButton
@@ -270,17 +274,22 @@ private fun ChatsSection(state: StorageUiState, onClear: (String) -> Unit) {
             SettingsNote(stringResource(R.string.settings_storage_empty))
         }
         state.chats.forEach { chat ->
-            SettingsNavigationRow(
-                title = chat.title ?: stringResource(R.string.settings_storage_hidden_chat),
-                summary = stringResource(
+            val name = chat.title ?: stringResource(R.string.settings_storage_hidden_chat)
+            AetherRow(
+                title = name,
+                subtitle = stringResource(
                     R.string.settings_storage_chat_summary,
                     formatBytes(chat.bytes),
                     pluralStringResource(R.plurals.settings_storage_files, chat.files, chat.files),
                 ),
-                icon = AetherIcon.Delete.image,
-                showChevron = false,
                 enabled = state.running == null,
                 onClick = { onClear(chat.chatId) },
+                leading = {
+                    AetherAvatar(AvatarUiModel(id = chat.chatId, displayName = name), size = 46.dp, contentDescription = null)
+                },
+                trailing = {
+                    Icon(AetherIcon.Delete.image, null, Modifier.size(20.dp), tint = AetherTheme.colors.inkSecondary)
+                },
                 modifier = Modifier.testTag(StorageTestTags.chat(chat.chatId)),
             )
         }

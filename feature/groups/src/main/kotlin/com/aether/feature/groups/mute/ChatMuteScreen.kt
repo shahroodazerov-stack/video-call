@@ -123,7 +123,12 @@ fun ChatMuteScreen(state: ChatMuteUiState, actions: ChatMuteActions, onBack: () 
     AetherPage(title = stringResource(R.string.groups_mute_title), onBack = onBack) {
         item(key = "windows") {
             Column(Modifier.selectableGroup()) {
-                Option(stringResource(R.string.groups_mute_off), selected = state.selected == null, tag = MuteTags.OFF, onClick = actions::onUnmute)
+                Option(
+                    stringResource(R.string.groups_mute_off),
+                    selected = state.selected == null,
+                    tag = MuteTags.OFF,
+                    onClick = actions::onUnmute,
+                )
                 MuteDuration.entries.forEach { duration ->
                     val selected = state.selected == duration
                     Option(

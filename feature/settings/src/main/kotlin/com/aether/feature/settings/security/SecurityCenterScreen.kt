@@ -334,7 +334,10 @@ private fun PasskeySection(state: SecurityUiState, actions: SecurityActions, con
             text = stringResource(R.string.settings_security_create_passkey),
             onClick = actions.onCreatePasskey,
             enabled = !state.busy,
-            modifier = Modifier.padding(horizontal = SettingsMargin, vertical = 8.dp).fillMaxWidth().testTag(SecurityTestTags.CREATE_PASSKEY),
+            modifier = Modifier
+                .padding(horizontal = SettingsMargin, vertical = 8.dp)
+                .fillMaxWidth()
+                .testTag(SecurityTestTags.CREATE_PASSKEY),
         )
     }
 }

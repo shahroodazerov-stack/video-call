@@ -77,7 +77,8 @@ private fun previewBubbles(narrow: Boolean): List<MessageBubbleUiModel> {
     return remember(narrow, incoming, first, second, time) {
         buildList {
             add(MessageBubbleUiModel("in", incoming, isOutgoing = false, timestamp = time, position = ClusterPosition.Single))
-            add(MessageBubbleUiModel("out1", first, true, time, if (narrow) ClusterPosition.Single else ClusterPosition.Top, MessageTickStatus.Read))
+            val place = if (narrow) ClusterPosition.Single else ClusterPosition.Top
+            add(MessageBubbleUiModel("out1", first, true, time, place, MessageTickStatus.Read))
             if (!narrow) add(MessageBubbleUiModel("out2", second, true, time, ClusterPosition.Bottom, MessageTickStatus.Read))
         }
     }

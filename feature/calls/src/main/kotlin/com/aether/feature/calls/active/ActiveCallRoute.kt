@@ -188,9 +188,15 @@ internal fun ScreenShareDialog(
         text = { Text(stringResource(R.string.call_share_body)) },
         confirmButton = {
             if (systemAudio) {
-                AetherTextButton(onClick = { onShare(true) }, role = TextButtonRole.Primary) { Text(stringResource(R.string.call_share_with_audio)) }
+                AetherTextButton(
+                    onClick = { onShare(true) },
+                    role = TextButtonRole.Primary,
+                ) { Text(stringResource(R.string.call_share_with_audio)) }
             }
-            AetherTextButton(onClick = { onShare(false) }, role = TextButtonRole.Quiet) { Text(stringResource(R.string.call_share_screen_only)) }
+            AetherTextButton(
+                onClick = { onShare(false) },
+                role = TextButtonRole.Quiet,
+            ) { Text(stringResource(R.string.call_share_screen_only)) }
         },
         dismissButton = { AetherTextButton(onClick = onDismiss) { Text(stringResource(R.string.call_cancel)) } },
     )

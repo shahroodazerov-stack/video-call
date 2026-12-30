@@ -37,7 +37,10 @@ fun RequestBar(
     modifier: Modifier = Modifier,
 ) {
     val colors = AetherTheme.colors
-    AetherTray(modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).testTag("request-bar"), matter = AetherTheme.matter.raised) {
+    AetherTray(
+        modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).testTag("request-bar"),
+        matter = AetherTheme.matter.raised,
+    ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(stringResource(R.string.chat_request_title, name), style = AetherTheme.typography.titleSmall, color = colors.ink)
             Text(stringResource(R.string.chat_request_body), style = AetherTheme.typography.bodySmall, color = colors.inkSecondary)

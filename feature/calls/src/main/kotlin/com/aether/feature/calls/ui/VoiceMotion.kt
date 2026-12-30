@@ -123,7 +123,10 @@ fun rememberChatter(): BubbleMotion {
     return remember(light) {
         object : BubbleMotion {
             override val level: Float
-                get() = (0.42f + 0.22f * sin(light.time * 9.1f) + 0.18f * sin(light.time * 14.7f + 1f) + 0.1f * sin(light.time * 3.3f)).coerceIn(0f, 1f)
+                get() {
+                    val syllables = 0.22f * sin(light.time * 9.1f) + 0.18f * sin(light.time * 14.7f + 1f)
+                    return (0.42f + syllables + 0.1f * sin(light.time * 3.3f)).coerceIn(0f, 1f)
+                }
         }
     }
 }

@@ -110,7 +110,11 @@ private fun RecordButton(controller: VideoCircleController, phase: VoiceRecordin
         OverlayPebble(AetherIcon.Send, label, size = 76.dp, style = PebbleStyle.Mine) { controller.dispatch(VoiceRecordingEvent.Send) }
         return
     }
-    val size by animateDpAsState(if (phase is VoiceRecordingPhase.Holding) 92.dp else 76.dp, AetherTheme.motion.orbBloom(), label = "record")
+    val size by animateDpAsState(
+        if (phase is VoiceRecordingPhase.Holding) 92.dp else 76.dp,
+        AetherTheme.motion.orbBloom(),
+        label = "record",
+    )
     Box(
         Modifier
             .size(size)

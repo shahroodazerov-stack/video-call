@@ -75,7 +75,13 @@ fun AetherSwitch(
     Spacer(
         modifier
             .size(TRACK_WIDTH, TRACK_HEIGHT)
-            .squish(press, enabled = enabled && onCheckedChange != null, give = Give.Firm, haptic = HapticEvent.Detent, sound = TactileSound.Detent)
+            .squish(
+                press,
+                enabled = enabled && onCheckedChange != null,
+                give = Give.Firm,
+                haptic = HapticEvent.Detent,
+                sound = TactileSound.Detent,
+            )
             .then(touch)
             .matter(matter.well, TrackShape, press)
             .contrastOutline(MatterShape.Capsule)

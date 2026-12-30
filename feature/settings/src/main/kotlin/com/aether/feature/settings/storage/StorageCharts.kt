@@ -29,11 +29,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.aether.core.designsystem.avatar.AetherAvatar
+import com.aether.core.designsystem.avatar.AvatarUiModel
 import com.aether.core.designsystem.matter.Give
 import com.aether.core.designsystem.matter.MatterShape
 import com.aether.core.designsystem.matter.drawMatter
@@ -121,8 +121,8 @@ internal object BubblePacking {
 }
 
 /**
- * Storage as a raft: one bubble per chat, its area the share it takes. Large ones carry their name and size; the list
- * below has them all in words. Pressing one offers to clear that chat.
+ * Storage as a raft: every chat is the bubble it is everywhere else in the app, its area the share it takes. The list
+ * below has the names and sizes in words. Pressing one offers to clear that chat.
  */
 @Composable
 internal fun StorageRaft(
@@ -176,7 +176,6 @@ private fun SliceBubble(
         modifier
             .riseIn()
             .squish(press, enabled = chatId != null, give = Give.Soft)
-            .soapBubble(flowing = true, seed = seed, press = press)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -184,19 +183,12 @@ private fun SliceBubble(
                 role = Role.Button,
             ) { chatId?.let(onPick) }
             .clearAndSetSemantics { contentDescription = "$name، $size" },
-        contentAlignment = Alignment.Center,
     ) {
-        if (diameter < LABELLED) return@Box
-        Column(Modifier.padding(horizontal = diameter * 0.14f), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                name,
-                style = AetherTheme.typography.label,
-                color = AetherTheme.colors.ink,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
-            )
-            Text(size, style = AetherTheme.typography.labelSmall, color = AetherTheme.colors.inkSecondary, maxLines = 1)
+        if (chatId == null) {
+            // Everybody else together: a film with nobody in it.
+            Spacer(Modifier.matchParentSize().soapBubble(flowing = true, seed = seed))
+        } else {
+            AetherAvatar(AvatarUiModel(id = chatId, displayName = name), size = diameter, contentDescription = null, press = press)
         }
     }
 }
@@ -241,4 +233,3 @@ internal fun SavingsBar(savings: SavingsUi, maxRaw: Long, title: String, detail:
 
 private const val OTHERS = "others"
 private val RAFT = 330.dp
-private val LABELLED = 84.dp

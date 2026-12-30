@@ -247,9 +247,6 @@ private fun ActiveCallContent(
             onInteract = { interactionTick++ },
         )
         SelfViewLayer(model = model, video = video)
-        if (model.screenSharing) {
-            StopSharingPill(actions.onStopSharing, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 64.dp))
-        }
         VideoUpgradeConsentLayer(
             requester = model.videoRequestFrom,
             fallbackName = model.peerName,
@@ -320,6 +317,7 @@ private fun ActiveCallChrome(
             if (showVideo) VideoHeading(model, onTelemetry) else VoiceHeading(model, onTelemetry)
             StatusPills(model)
         }
+        if (model.screenSharing) StopSharingPill(actions.onStopSharing, Modifier.padding(top = 12.dp))
         if (showVideo) {
             Spacer(Modifier.weight(1f))
         } else {

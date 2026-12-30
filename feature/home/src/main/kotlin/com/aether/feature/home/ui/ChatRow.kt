@@ -181,7 +181,12 @@ private fun PreviewLine(row: ChatRowUi, line: SecondLine) {
 @Composable
 private fun MentionBubble() {
     Box(Modifier.size(24.dp).soapBubble(hero = false, seed = 3f), contentAlignment = Alignment.Center) {
-        Icon(AetherIcons.vector(AetherIcon.At, AetherIconSize.Compact), null, tint = AetherTheme.colors.ink, modifier = Modifier.size(13.dp))
+        Icon(
+            AetherIcons.vector(AetherIcon.At, AetherIconSize.Compact),
+            null,
+            tint = AetherTheme.colors.ink,
+            modifier = Modifier.size(13.dp),
+        )
     }
 }
 

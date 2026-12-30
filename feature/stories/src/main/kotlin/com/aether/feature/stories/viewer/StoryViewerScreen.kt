@@ -172,7 +172,11 @@ fun StoryViewerScreen(state: StoryViewerUiState, actions: StoryViewerActions, mo
                     Header(state, actions)
                 }
                 Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().imePadding()) {
-                    if (state.isOwn) OwnFooter(state, actions) else ReplyFooter(state, actions, onLetGo = { if (!calm) reactions.letGo(it) })
+                    if (state.isOwn) OwnFooter(state, actions) else ReplyFooter(
+                        state,
+                        actions,
+                        onLetGo = { if (!calm) reactions.letGo(it) },
+                    )
                 }
             }
         }
@@ -346,7 +350,12 @@ private fun Header(state: StoryViewerUiState, actions: StoryViewerActions) {
                 overflow = TextOverflow.Ellipsis,
             )
             state.current?.let { slide ->
-                Text(ageLabel(slide.minutesAgo), style = AetherTheme.typography.labelSmall, color = CardInk.copy(alpha = QUIET), maxLines = 1)
+                Text(
+                    ageLabel(slide.minutesAgo),
+                    style = AetherTheme.typography.labelSmall,
+                    color = CardInk.copy(alpha = QUIET),
+                    maxLines = 1,
+                )
             }
         }
         if (state.isOwn) {

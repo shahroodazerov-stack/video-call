@@ -71,7 +71,7 @@ data class AetherTypography(
     val label: TextStyle,
     val labelSmall: TextStyle,
     val caption: TextStyle,
-    /** Bubble timestamps and list times: tabular numerals. */
+    /** Bubble timestamps and list times. They never count, so their digits sit naturally: fixed widths leave gaps in Persian. */
     val timestamp: TextStyle,
     /** Live call duration: large tabular numerals. */
     val callTimer: TextStyle,
@@ -144,7 +144,7 @@ data class AetherTypography(
                 label = style(sans, FontWeight.Medium, 14f, 1.38f, fontScale, 0.em),
                 labelSmall = style(sans, FontWeight.Medium, 12f, 1.36f, fontScale, 0.em),
                 caption = style(sans, FontWeight.Normal, 12f, 1.36f, fontScale, 0.em),
-                timestamp = style(sans, FontWeight.Medium, 11f, 1.32f, fontScale, 0.em, TabularNumerals),
+                timestamp = style(sans, FontWeight.Medium, 11f, 1.32f, fontScale),
                 callTimer = style(poster, FontWeight.Normal, 32f, 1.25f, fontScale, 0.em, TabularNumerals),
                 code = style(mono, FontWeight.Normal, 14f, 1.5f, fontScale),
                 safetyNumber = style(sans, FontWeight.Medium, 18f, 1.5f, fontScale, 0.04.em, TabularNumerals),

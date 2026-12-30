@@ -106,7 +106,11 @@ fun AetherDrum(
         modifier.height(ROW * ROWS).clearAndSetSemantics {
             contentDescription = label
             stateDescription = row(index)
-            progressBarRangeInfo = ProgressBarRangeInfo(index.toFloat(), 0f..(count - 1).coerceAtLeast(1).toFloat(), (count - 2).coerceAtLeast(0))
+            progressBarRangeInfo = ProgressBarRangeInfo(
+                index.toFloat(),
+                0f..(count - 1).coerceAtLeast(1).toFloat(),
+                (count - 2).coerceAtLeast(0),
+            )
             setProgress { target ->
                 val to = target.roundToInt().coerceIn(0, count - 1)
                 scope.launch { state.scrollToItem(centre - centre % count + to) }

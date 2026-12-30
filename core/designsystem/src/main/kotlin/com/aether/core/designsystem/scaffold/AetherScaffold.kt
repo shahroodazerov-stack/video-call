@@ -37,9 +37,10 @@ private enum class ScaffoldSlot { Background, Content, Top, Bottom, Overlay }
 
 /**
  * Edge-to-edge screen skeleton. There is no header bar: content is laid out full-bleed, and with [mist] it dissolves
- * before it reaches the floating chrome, so the wallpaper stays whole. Content receives [PaddingValues] covering status bar + [topBar] and navigation bar / keyboard +
- * [bottomBar]. The bottom slot rides the IME frame-by-frame (`WindowInsets.ime`, driven by
- * `WindowInsetsAnimationCompat`), and [LocalImeAnimationState] exposes progress for list anchoring.
+ * before it reaches the floating chrome, so the wallpaper stays whole. Content receives [PaddingValues] covering
+ * status bar + [topBar] and navigation bar / keyboard + [bottomBar]. The bottom slot rides the IME frame-by-frame
+ * (`WindowInsets.ime`, driven by `WindowInsetsAnimationCompat`), and [LocalImeAnimationState] exposes progress for list
+ * anchoring.
  */
 @Composable
 fun AetherScaffold(
@@ -113,7 +114,8 @@ private fun Modifier.mist(edges: MistEdges): Modifier = graphicsLayer { composit
         val reach = MIST_REACH.toPx()
         val height = size.height.coerceAtLeast(1f)
         val top = if (edges.top <= edges.clearTop) null else mask(edges.clearTop * MIST_START, edges.top + reach, height, fromTop = true)
-        val plain = if (edges.top > edges.clearTop || edges.clearTop <= 0f) null else mask(0f, edges.clearTop + reach / 2, height, fromTop = true)
+        val statusOnly = edges.top <= edges.clearTop && edges.clearTop > 0f
+        val plain = if (statusOnly) mask(0f, edges.clearTop + reach / 2, height, fromTop = true) else null
         val bottom = if (edges.bottom <= 0f) null else mask(edges.goneBottom, edges.bottom + reach, height, fromTop = false)
         onDrawWithContent {
             drawContent()

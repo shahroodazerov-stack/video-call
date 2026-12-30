@@ -443,7 +443,17 @@ private fun ThumbHashSample() {
 @Composable
 private fun MaterialsSample() {
     val matter = AetherTheme.matter
-    val all = listOf(matter.mine, matter.theirs, matter.tray, matter.control, matter.raised, matter.well, matter.danger, matter.accept, matter.dormant)
+    val all = listOf(
+        matter.mine,
+        matter.theirs,
+        matter.tray,
+        matter.control,
+        matter.raised,
+        matter.well,
+        matter.danger,
+        matter.accept,
+        matter.dormant,
+    )
     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         all.forEach { Spacer(Modifier.size(96.dp, 64.dp).matter(it, MatterShape.Tray)) }
         Spacer(Modifier.size(120.dp).soapBubble(flowing = true))
@@ -455,7 +465,10 @@ private fun MaterialsSample() {
 private fun WallpaperSample() {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         FilmWallpaper.entries.forEach { film ->
-            AetherChatWallpaper(settings = WallpaperSettings(film = film), modifier = Modifier.size(84.dp, 150.dp).clip(RoundedCornerShape(18.dp)))
+            AetherChatWallpaper(
+                settings = WallpaperSettings(film = film),
+                modifier = Modifier.size(84.dp, 150.dp).clip(RoundedCornerShape(18.dp)),
+            )
         }
     }
 }

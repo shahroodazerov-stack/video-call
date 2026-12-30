@@ -83,7 +83,12 @@ internal fun PaletteWorld(palette: AetherPalette, press: Dent, modifier: Modifie
     Box(modifier.size(size).soapBubble(filled = true, press = press)) {
         Box(Modifier.fillMaxSize().clip(CircleShape).background(colors.canvas)) {
             Droplet(matter.theirs, size * 0.44f, size * 0.24f, Modifier.align(Alignment.TopEnd).offset(x = -size * 0.15f, y = size * 0.23f))
-            Droplet(matter.mine, size * 0.52f, size * 0.26f, Modifier.align(Alignment.BottomStart).offset(x = size * 0.16f, y = -size * 0.2f))
+            Droplet(
+                matter.mine,
+                size * 0.52f,
+                size * 0.26f,
+                Modifier.align(Alignment.BottomStart).offset(x = size * 0.16f, y = -size * 0.2f),
+            )
         }
     }
 }

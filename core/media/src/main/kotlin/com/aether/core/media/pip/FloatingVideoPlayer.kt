@@ -95,7 +95,11 @@ fun FloatingVideoPlayer(controller: FloatingPlayerController, onExpand: (String)
         }
         if (dragging) {
             Box(
-                Modifier.align(Alignment.BottomCenter).offset(y = (-28).dp).size(76.dp).soapBubble(filled = true, hero = false, seed = 2.2f),
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .offset(y = (-28).dp)
+                    .size(76.dp)
+                    .soapBubble(filled = true, hero = false, seed = 2.2f),
                 contentAlignment = Alignment.Center,
             ) { Icon(AetherIcon.Close.image, contentDescription = null, tint = AetherTheme.colors.ink, modifier = Modifier.size(28.dp)) }
         }
@@ -174,7 +178,11 @@ private fun Controls(state: FloatingPlayerState, controller: FloatingPlayerContr
 }
 
 @Composable
-private fun ControlButton(icon: AetherIcon, label: String, onClick: () -> Unit) = OverlayPebble(icon, label, size = 44.dp, onClick = onClick)
+private fun ControlButton(
+    icon: AetherIcon,
+    label: String,
+    onClick: () -> Unit,
+) = OverlayPebble(icon, label, size = 44.dp, onClick = onClick)
 
 private val WindowShape = RoundedCornerShape(22.dp)
 private const val SCRIM = 0.45f

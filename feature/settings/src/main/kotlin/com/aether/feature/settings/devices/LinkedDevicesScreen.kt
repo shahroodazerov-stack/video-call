@@ -67,7 +67,10 @@ fun LinkedDevicesScreen(state: LinkedDevicesUiState, onBack: () -> Unit, onLinkD
                     SettingsPrimaryButton(
                         text = stringResource(R.string.linked_devices_link),
                         onClick = onLinkDevice,
-                        modifier = Modifier.padding(horizontal = SettingsMargin, vertical = 8.dp).fillMaxWidth().testTag(LinkedDevicesTestTags.LINK),
+                        modifier = Modifier
+                            .padding(horizontal = SettingsMargin, vertical = 8.dp)
+                            .fillMaxWidth()
+                            .testTag(LinkedDevicesTestTags.LINK),
                     )
                 }
             }

@@ -215,7 +215,7 @@ fun StoriesHubScreen(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             item(key = "mine") { MyStory(state.mine, raft, onOpen, onCreate) }
-            itemsIndexed(state.others, key = { _, it -> it.authorId }) { index, author ->
+            itemsIndexed(state.others, key = { _, author -> author.authorId }) { index, author ->
                 AuthorBubble(
                     author = author,
                     raft = raft,

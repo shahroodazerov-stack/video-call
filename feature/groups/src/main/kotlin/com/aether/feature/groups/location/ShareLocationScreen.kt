@@ -227,7 +227,8 @@ private fun MapGlobe(position: PositionUi?) {
         Canvas(Modifier.fillMaxSize().clip(CircleShape)) {
             drawGraticule(position, colors.ink.copy(alpha = 0.22f))
             position.accuracyMeters?.takeIf { it > 0f }?.let { meters ->
-                val radius = (meters / MapProjection.metersPerPixel(position.latitude, ZOOM)).toFloat().coerceIn(MIN_RING, size.maxDimension)
+                val pixels = meters / MapProjection.metersPerPixel(position.latitude, ZOOM)
+                val radius = pixels.toFloat().coerceIn(MIN_RING, size.maxDimension)
                 drawCircle(colors.ink.copy(alpha = 0.10f), radius, center)
             }
         }

@@ -66,7 +66,11 @@ internal fun AddPersonDialog(contacts: ImmutableList<CallContact>?, onPick: (Cal
                         title = contact.name,
                         onClick = { onPick(contact) },
                         leading = {
-                            AetherAvatar(AvatarUiModel(id = contact.id, displayName = contact.name), size = 44.dp, contentDescription = null)
+                            AetherAvatar(
+                                AvatarUiModel(id = contact.id, displayName = contact.name),
+                                size = 44.dp,
+                                contentDescription = null,
+                            )
                         },
                     )
                 }

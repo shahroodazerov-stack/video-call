@@ -201,7 +201,12 @@ private fun ScheduledItem(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(7.dp),
         ) {
-            Text(due, style = AetherTheme.typography.caption, color = AetherTheme.colors.inkSecondary, modifier = Modifier.padding(end = 6.dp))
+            Text(
+                due,
+                style = AetherTheme.typography.caption,
+                color = AetherTheme.colors.inkSecondary,
+                modifier = Modifier.padding(end = 6.dp),
+            )
             Tool(AetherIcon.Delete, R.string.chat_scheduled_delete, Modifier.testTag("scheduled-delete-${item.id}"), onClick = onDelete)
             Tool(AetherIcon.Clock, R.string.chat_scheduled_reschedule, onClick = onReschedule)
             Tool(AetherIcon.Draw, R.string.chat_scheduled_edit, onClick = onEdit)
@@ -212,5 +217,10 @@ private fun ScheduledItem(
 
 @Composable
 private fun Tool(icon: AetherIcon, @StringRes label: Int, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    AetherPebble(onClick, stringResource(label), modifier, size = 44.dp) { Icon(icon.image, contentDescription = null, modifier = Modifier.size(19.dp)) }
+    AetherPebble(
+        onClick,
+        stringResource(label),
+        modifier,
+        size = 44.dp,
+    ) { Icon(icon.image, contentDescription = null, modifier = Modifier.size(19.dp)) }
 }

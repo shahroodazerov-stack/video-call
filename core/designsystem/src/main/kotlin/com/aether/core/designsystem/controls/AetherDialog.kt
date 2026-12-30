@@ -142,7 +142,14 @@ fun AetherIconButton(
     style: PebbleStyle = PebbleStyle.Quiet,
     content: @Composable () -> Unit,
 ) {
-    AetherPebble(onClick = onClick, contentDescription = null, modifier = modifier, size = 44.dp, style = style, enabled = enabled) { content() }
+    AetherPebble(
+        onClick = onClick,
+        contentDescription = null,
+        modifier = modifier,
+        size = 44.dp,
+        style = style,
+        enabled = enabled,
+    ) { content() }
 }
 
 private val DialogShape = MatterShape(34.dp, edge = 20.dp)

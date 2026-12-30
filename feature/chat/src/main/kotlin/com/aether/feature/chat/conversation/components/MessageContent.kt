@@ -271,9 +271,18 @@ private fun ViewOnceCard(message: MessageUiModel, actions: MessageContentActions
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(Modifier.size(58.dp), contentAlignment = Alignment.Center) {
-            val film = if (consumed) Modifier.bubbleInset(ink, MatterShape.Capsule) else Modifier.soapBubble(flowing = true, seed = 5.1f, press = press, motion = bubble)
+            val film = if (consumed) {
+                Modifier.bubbleInset(ink, MatterShape.Capsule)
+            } else {
+                Modifier.soapBubble(flowing = true, seed = 5.1f, press = press, motion = bubble)
+            }
             Spacer(Modifier.matchParentSize().then(film))
-            Icon(if (consumed) AetherIcon.Eye.image else AetherIcon.Lock.image, contentDescription = null, tint = ink.primary, modifier = Modifier.size(22.dp))
+            Icon(
+                if (consumed) AetherIcon.Eye.image else AetherIcon.Lock.image,
+                contentDescription = null,
+                tint = ink.primary,
+                modifier = Modifier.size(22.dp),
+            )
         }
         Column {
             Text(label, style = AetherTheme.typography.bodyEmphasis, color = ink.primary)
@@ -422,7 +431,11 @@ internal fun VoiceNoteContent(message: MessageUiModel, attachment: AttachmentUi,
 /** A few words to press inside a message. Without [onClick] they only report. */
 @Composable
 internal fun InsetAction(label: String, ink: BubbleInk, modifier: Modifier = Modifier, onClick: (() -> Unit)?) {
-    val touch = if (onClick == null) Modifier else Modifier.squish().bubbleInset(ink, MatterShape.Capsule).clickable(role = Role.Button, onClick = onClick)
+    val touch = if (onClick == null) {
+        Modifier
+    } else {
+        Modifier.squish().bubbleInset(ink, MatterShape.Capsule).clickable(role = Role.Button, onClick = onClick)
+    }
     Text(
         label,
         style = AetherTheme.typography.labelSmall,
@@ -810,7 +823,11 @@ private fun PollFooterRow(
     onSubmitPending: () -> Unit,
 ) {
     val ink = bubbleInk(isOutgoing = false)
-    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(
+        Modifier.fillMaxWidth().padding(top = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
         Text(
             pluralStringResource(R.plurals.chat_poll_votes, poll.totalVoters, poll.totalVoters),
             style = AetherTheme.typography.caption,
@@ -858,7 +875,10 @@ private fun ChecklistRow(message: MessageUiModel, item: ChecklistItemUi, actions
         Modifier
             .fillMaxWidth()
             .squish(give = Give.Stiff, haptic = HapticEvent.Detent)
-            .clickable(remember { MutableInteractionSource() }, indication = null) { actions.onChecklistToggle(message, item.id, !item.checked) }
+            .clickable(
+                remember { MutableInteractionSource() },
+                indication = null,
+            ) { actions.onChecklistToggle(message, item.id, !item.checked) }
             .padding(vertical = 5.dp)
             .testTag("checklistItem-${item.id}"),
         verticalAlignment = Alignment.CenterVertically,
@@ -911,7 +931,12 @@ private fun ChecklistDraft(message: MessageUiModel, actions: MessageContentActio
         horizontalArrangement = Arrangement.spacedBy(11.dp),
         modifier = Modifier.padding(top = 6.dp),
     ) {
-        Icon(AetherIcon.Add.image, contentDescription = null, tint = ink.secondary, modifier = Modifier.padding(horizontal = 3.dp).size(20.dp))
+        Icon(
+            AetherIcon.Add.image,
+            contentDescription = null,
+            tint = ink.secondary,
+            modifier = Modifier.padding(horizontal = 3.dp).size(20.dp),
+        )
         Box(Modifier.weight(1f)) {
             if (draft.isEmpty()) Text(hint, style = AetherTheme.typography.body, color = ink.secondary)
             BasicTextField(

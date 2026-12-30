@@ -105,7 +105,8 @@ fun AetherMeter(progress: Float?, modifier: Modifier = Modifier, danger: Boolean
             .fillMaxWidth()
             .height(14.dp)
             .semantics {
-                progressBarRangeInfo = progress?.let { ProgressBarRangeInfo(it.coerceIn(0f, 1f), 0f..1f) } ?: ProgressBarRangeInfo.Indeterminate
+                progressBarRangeInfo = progress?.let { ProgressBarRangeInfo(it.coerceIn(0f, 1f), 0f..1f) }
+                    ?: ProgressBarRangeInfo.Indeterminate
             }
             .matter(matter.well, MatterShape.Capsule)
             .drawBehind {

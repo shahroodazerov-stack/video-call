@@ -87,7 +87,9 @@ fun AetherTextField(
                     trailing?.invoke()
                 }
             }
-            if (supporting != null) FieldNote(supporting, if (isError) colors.error else colors.inkSecondary, AetherTheme.typography.caption)
+            if (supporting != null) {
+                FieldNote(supporting, if (isError) colors.error else colors.inkSecondary, AetherTheme.typography.caption)
+            }
         }
     }
 }

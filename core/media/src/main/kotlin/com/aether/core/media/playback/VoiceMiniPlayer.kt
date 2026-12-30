@@ -69,15 +69,17 @@ fun VoiceMiniPlayer(
     ) {
         val track = state.current ?: return@AnimatedVisibility
         val colors = AetherTheme.colors
+        val sign = if (state.isPlaying) AetherIcon.Pause else AetherIcon.Play
+        val verb = if (state.isPlaying) R.string.media_player_pause else R.string.media_player_play
         AetherTray(Modifier.fillMaxWidth().padding(horizontal = 14.dp), shape = PlayerShape, matter = AetherTheme.matter.raised) {
             Column(Modifier.padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 9.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     AetherPebble(
                         onClick = onPlayPause,
-                        contentDescription = stringResource(if (state.isPlaying) R.string.media_player_pause else R.string.media_player_play),
+                        contentDescription = stringResource(verb),
                         size = 44.dp,
                         style = PebbleStyle.Mine,
-                    ) { Icon((if (state.isPlaying) AetherIcon.Pause else AetherIcon.Play).image, contentDescription = null, modifier = Modifier.size(19.dp)) }
+                    ) { Icon(sign.image, contentDescription = null, modifier = Modifier.size(19.dp)) }
                     TrackTitle(state, track.senderLabel, Modifier.weight(1f).padding(start = 5.dp))
                     if (state.route == AudioRoute.EARPIECE) {
                         Icon(

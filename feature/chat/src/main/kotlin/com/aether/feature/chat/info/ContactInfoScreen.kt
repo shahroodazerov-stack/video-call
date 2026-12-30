@@ -364,7 +364,13 @@ private fun ProfileHeader(state: ContactInfoUiState, onOpenChat: ((chatId: Strin
             Text(stringResource(R.string.chat_info_username, it), style = AetherTheme.typography.body, color = colors.inkSecondary)
         }
         state.about?.takeIf { it.isNotBlank() }?.let {
-            Text(it, style = AetherTheme.typography.body, color = colors.ink, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
+            Text(
+                it,
+                style = AetherTheme.typography.body,
+                color = colors.ink,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 6.dp),
+            )
         }
         Row(Modifier.padding(top = 16.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
             HeaderAction(AetherIcon.Chats, stringResource(R.string.chat_info_message), PebbleStyle.Mine) {

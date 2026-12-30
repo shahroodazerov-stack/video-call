@@ -247,7 +247,13 @@ private fun EditorTopBar(state: PhotoEditorState, onCancel: () -> Unit, onDone: 
             style = PebbleStyle.Quiet,
             onClick = state::redo,
         )
-        OverlayPebble(AetherIcon.Check, stringResource(R.string.media_editor_done), size = 56.dp, style = PebbleStyle.Mine, onClick = onDone)
+        OverlayPebble(
+            AetherIcon.Check,
+            stringResource(R.string.media_editor_done),
+            size = 56.dp,
+            style = PebbleStyle.Mine,
+            onClick = onDone,
+        )
     }
 }
 
@@ -266,7 +272,11 @@ private fun ToolOptions(state: PhotoEditorState) {
                 }
             }
             EditorTool.STAMP -> PhotoEditorState.STAMPS.forEach { emoji ->
-                Text(emoji, fontSize = 28.sp, modifier = Modifier.squish(give = Give.Soft).clickable(role = Role.Button) { state.addStamp(emoji) }.padding(8.dp))
+                Text(
+                    emoji,
+                    fontSize = 28.sp,
+                    modifier = Modifier.squish(give = Give.Soft).clickable(role = Role.Button) { state.addStamp(emoji) }.padding(8.dp),
+                )
             }
             EditorTool.BLUR, EditorTool.PIXELATE -> Unit
             else -> PhotoEditorState.PALETTE.forEachIndexed { index, argb ->

@@ -453,7 +453,8 @@ private suspend fun scrollToMessage(
 
 /**
  * The conversation: wallpaper, floating header, pinned messages, the timeline with its days, the way back down, the
- * composer, the lifted message with its actions, the selection bar and every sheet. Stateless apart from transient UI state; all writes go to [actions].
+ * composer, the lifted message with its actions, the selection bar and every sheet. Stateless apart from transient UI
+ * state; all writes go to [actions].
  */
 @Composable
 @Suppress("LongMethod", "CyclomaticComplexMethod")
@@ -864,7 +865,11 @@ private fun SelectionBar(
             SculptedCounter("${state.selection.size}", size = 30.sp)
         }
         if (caps.canForward) {
-            SelectionPebble(AetherIcon.Forward, R.string.chat_action_forward, Modifier.testTag("selection-forward")) { vm.forward(state.selection) }
+            SelectionPebble(
+                AetherIcon.Forward,
+                R.string.chat_action_forward,
+                Modifier.testTag("selection-forward"),
+            ) { vm.forward(state.selection) }
         }
         SelectionPebble(
             AetherIcon.Star,

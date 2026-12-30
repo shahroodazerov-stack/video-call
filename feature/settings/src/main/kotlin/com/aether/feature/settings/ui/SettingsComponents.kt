@@ -273,7 +273,13 @@ fun SettingsInfoRow(title: String, value: String, modifier: Modifier = Modifier,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(title, style = AetherTheme.typography.body, color = AetherTheme.colors.ink, modifier = Modifier.weight(1f))
-            Text(value, style = AetherTheme.typography.body, color = valueColor, textAlign = TextAlign.End, modifier = Modifier.weight(1f, false))
+            Text(
+                value,
+                style = AetherTheme.typography.body,
+                color = valueColor,
+                textAlign = TextAlign.End,
+                modifier = Modifier.weight(1f, false),
+            )
         }
     }
 }

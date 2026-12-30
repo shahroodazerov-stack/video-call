@@ -96,7 +96,8 @@ internal object Reliefs {
     private fun sculpt(text: String, style: TextStyle, density: Density, limit: Int, measurer: TextMeasurer): ReliefMap {
         val margin = with(density) { MARGIN.roundToPx() }
         val room = (limit - 2 * margin).coerceAtLeast(1)
-        val lettering = PersianDigits.of(text)
+        // The poster face draws the ellipsis character as a single dot.
+        val lettering = PersianDigits.of(text).replace("\u2026", "...")
         var layout = measurer.measure(lettering, style, density = density, maxLines = 1, softWrap = false)
         if (layout.size.width > room) {
             val fitted = style.copy(fontSize = style.fontSize * (room.toFloat() / layout.size.width))

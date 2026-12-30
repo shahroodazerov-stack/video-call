@@ -241,7 +241,10 @@ private fun SetupSection(actions: BackupActions) {
         title = stringResource(R.string.settings_backup_setup),
         footer = stringResource(R.string.settings_backup_setup_footer),
     ) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = SettingsMargin, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = SettingsMargin, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
             SettingsPrimaryButton(
                 text = stringResource(R.string.settings_backup_create_key),
                 onClick = actions.onCreateRecoveryKey,
@@ -260,7 +263,10 @@ private fun SetupSection(actions: BackupActions) {
 private fun ActionsSection(state: BackupUiState, actions: BackupActions, onTestKey: () -> Unit, onTurnOff: () -> Unit) {
     val idle = state.activity == BackupActivity.Idle
     SettingsSection(title = stringResource(R.string.settings_backup_manage)) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = SettingsMargin, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = SettingsMargin, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
             SettingsPrimaryButton(
                 text = stringResource(R.string.settings_backup_now),
                 onClick = actions.onBackUpNow,

@@ -405,7 +405,8 @@ private fun Shutter(
             },
         contentAlignment = Alignment.Center,
     ) {
-        Spacer(Modifier.size(seed).matter(if (state.isRecording) AetherTheme.matter.danger else AetherTheme.matter.mine, MatterShape.Capsule))
+        val core = if (state.isRecording) AetherTheme.matter.danger else AetherTheme.matter.mine
+        Spacer(Modifier.size(seed).matter(core, MatterShape.Capsule))
     }
 }
 

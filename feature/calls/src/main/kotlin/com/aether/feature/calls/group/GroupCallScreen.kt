@@ -257,55 +257,15 @@ private fun GroupCallContent(
                     enter = fadeIn() + slideInVertically { it / 2 },
                     exit = fadeOut() + slideOutVertically { it / 2 },
                 ) {
-                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Spacer(Modifier.height(14.dp))
-                        if (reactionsOpen) {
-                            ReactionPicker(
-                                onReact = {
-                                    interactionTick++
-                                    actions.onReact(it)
-                                    reactionsOpen = false
-                                },
-                            )
-                            Spacer(Modifier.height(16.dp))
-                        }
-                        AnimatedVisibility(
-                            visible = toolsOpen,
-                            enter = fadeIn(AetherTheme.motion.fade()) + expandVertically(AetherTheme.motion.sheetDetent()),
-                            exit = fadeOut(AetherTheme.motion.fade()) + shrinkVertically(AetherTheme.motion.sheetDetent()),
-                        ) {
-                            Box(Modifier.padding(bottom = 18.dp)) {
-                                GroupTools(
-                                    model = model,
-                                    actions = actions,
-                                    onReactions = {
-                                        interactionTick++
-                                        reactionsOpen = true
-                                        toolsOpen = false
-                                    },
-                                    onInteract = { interactionTick++ },
-                                )
-                            }
-                        }
-                        GroupControls(
-                            model,
-                            actions,
-                            toolsOpen,
-                            onTools = {
-                                interactionTick++
-                                toolsOpen = !toolsOpen
-                                reactionsOpen = false
-                            },
-                            onInteract = { interactionTick++ },
-                        )
-                        Spacer(Modifier.height(20.dp))
-                        HangUpButton(
-                            label = stringResource(R.string.group_call_leave),
-                            onClick = actions.onLeave,
-                            modifier = Modifier.testTag(GroupCallTestTags.LEAVE),
-                        )
-                        Spacer(Modifier.height(22.dp))
-                    }
+                    BottomChrome(
+                        model = model,
+                        actions = actions,
+                        reactionsOpen = reactionsOpen,
+                        toolsOpen = toolsOpen,
+                        onReactionsOpen = { reactionsOpen = it },
+                        onToolsOpen = { toolsOpen = it },
+                        onInteract = { interactionTick++ },
+                    )
                 }
             }
             FloatingReactions(model, Modifier.align(Alignment.CenterStart).padding(start = 18.dp))
@@ -313,6 +273,68 @@ private fun GroupCallContent(
                 StopSharingPill(actions.onStopSharing, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 68.dp))
             }
         }
+    }
+}
+
+/** Everything a thumb reaches for: reactions, the tray of tools, the controls and the way out. */
+@Composable
+private fun BottomChrome(
+    model: GroupCallUiModel,
+    actions: GroupCallActions,
+    reactionsOpen: Boolean,
+    toolsOpen: Boolean,
+    onReactionsOpen: (Boolean) -> Unit,
+    onToolsOpen: (Boolean) -> Unit,
+    onInteract: () -> Unit,
+) {
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Spacer(Modifier.height(14.dp))
+        if (reactionsOpen) {
+            ReactionPicker(
+                onReact = {
+                    onInteract()
+                    actions.onReact(it)
+                    onReactionsOpen(false)
+                },
+            )
+            Spacer(Modifier.height(16.dp))
+        }
+        AnimatedVisibility(
+            visible = toolsOpen,
+            enter = fadeIn(AetherTheme.motion.fade()) + expandVertically(AetherTheme.motion.sheetDetent()),
+            exit = fadeOut(AetherTheme.motion.fade()) + shrinkVertically(AetherTheme.motion.sheetDetent()),
+        ) {
+            Box(Modifier.padding(bottom = 18.dp)) {
+                GroupTools(
+                    model = model,
+                    actions = actions,
+                    onReactions = {
+                        onInteract()
+                        onReactionsOpen(true)
+                        onToolsOpen(false)
+                    },
+                    onInteract = onInteract,
+                )
+            }
+        }
+        GroupControls(
+            model,
+            actions,
+            toolsOpen,
+            onTools = {
+                onInteract()
+                onToolsOpen(!toolsOpen)
+                onReactionsOpen(false)
+            },
+            onInteract = onInteract,
+        )
+        Spacer(Modifier.height(20.dp))
+        HangUpButton(
+            label = stringResource(R.string.group_call_leave),
+            onClick = actions.onLeave,
+            modifier = Modifier.testTag(GroupCallTestTags.LEAVE),
+        )
+        Spacer(Modifier.height(22.dp))
     }
 }
 

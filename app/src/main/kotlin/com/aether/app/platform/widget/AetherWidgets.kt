@@ -246,7 +246,10 @@ private fun Badge(count: Int, description: String?, muted: Boolean = false) {
             .let { if (description != null) it.semantics { contentDescription = description } else it },
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, style = TextStyle(color = if (muted) WidgetInk.onMuted else WidgetInk.onBadge, fontSize = 12.sp, fontWeight = FontWeight.Bold))
+        Text(
+            label,
+            style = TextStyle(color = if (muted) WidgetInk.onMuted else WidgetInk.onBadge, fontSize = 12.sp, fontWeight = FontWeight.Bold),
+        )
     }
 }
 

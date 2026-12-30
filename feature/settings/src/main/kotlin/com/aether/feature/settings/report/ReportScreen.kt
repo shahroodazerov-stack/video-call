@@ -167,7 +167,12 @@ private fun MessagesSection(state: ReportUiState, actions: ReportActions) {
 
 @Composable
 private fun Note(text: String, modifier: Modifier = Modifier) {
-    Text(text, style = AetherTheme.typography.body, color = AetherTheme.colors.ink, modifier = modifier.padding(horizontal = SettingsMargin))
+    Text(
+        text,
+        style = AetherTheme.typography.body,
+        color = AetherTheme.colors.ink,
+        modifier = modifier.padding(horizontal = SettingsMargin),
+    )
 }
 
 @StringRes

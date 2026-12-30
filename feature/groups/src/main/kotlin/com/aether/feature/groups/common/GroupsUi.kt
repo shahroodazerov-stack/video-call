@@ -186,7 +186,14 @@ internal fun PageButton(
 
 /** Asks before something is lost for good. */
 @Composable
-internal fun ConfirmLoss(title: String, body: String, confirm: String, onDismiss: () -> Unit, onConfirm: () -> Unit, modifier: Modifier = Modifier) {
+internal fun ConfirmLoss(
+    title: String,
+    body: String,
+    confirm: String,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     AetherDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },

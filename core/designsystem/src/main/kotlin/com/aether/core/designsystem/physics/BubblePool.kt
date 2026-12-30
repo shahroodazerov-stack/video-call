@@ -183,7 +183,8 @@ private fun Motion(state: BubblePoolState, onFrame: () -> Unit) {
     LaunchedEffect(state, light) {
         launch { snapshotFlow { light.tiltX to light.tiltY }.collect { state.wake.trySend(Unit) } }
         var lastTick = 0L
-        for (signal in state.wake) {
+        while (true) {
+            state.wake.receive()
             var last = 0L
             while (true) {
                 val now = withFrameNanos { it }

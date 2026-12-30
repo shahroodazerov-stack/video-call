@@ -198,7 +198,12 @@ private fun MicButton(controller: VoiceNoteRecorderController, state: VoiceRecor
                     .matter(AetherTheme.matter.control, MatterShape.Capsule),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(AetherIcon.Lock.image, contentDescription = lockHint, tint = AetherTheme.colors.onControl, modifier = Modifier.size(19.dp))
+                Icon(
+                    AetherIcon.Lock.image,
+                    contentDescription = lockHint,
+                    tint = AetherTheme.colors.onControl,
+                    modifier = Modifier.size(19.dp),
+                )
             }
         }
         Box(

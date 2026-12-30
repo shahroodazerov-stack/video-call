@@ -53,6 +53,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import com.aether.core.designsystem.bubble.InlineMeta
 import com.aether.core.designsystem.bubble.lastLineWidth
 import com.aether.core.designsystem.icon.AetherIcon
@@ -70,7 +71,7 @@ import kotlinx.coroutines.launch
 data class MarkdownColors(val ink: Color, val accent: Color, val codeBackground: Color, val quoteBar: Color)
 
 /** Builds the styled string of one inline run; unrevealed spoilers are drawn transparent (particles cover them). */
-fun InlineText.toAnnotatedString(colors: MarkdownColors, revealed: Set<Int>, codeStyle: SpanStyle): AnnotatedString = buildAnnotatedString {
+fun InlineText.toAnnotatedString(revealed: Set<Int>, codeStyle: SpanStyle): AnnotatedString = buildAnnotatedString {
     append(text)
     ranges.forEach { range ->
         val style = when (range.style) {
@@ -81,11 +82,16 @@ fun InlineText.toAnnotatedString(colors: MarkdownColors, revealed: Set<Int>, cod
             InlineStyle.SPOILER -> if (range.spoilerIndex in revealed) SpanStyle() else SpanStyle(color = Color.Transparent)
         }
         addStyle(style, range.start, range.end)
+        if (range.style == InlineStyle.CODE) {
+            // The chip is wider than its letters: the spaces beside it grow, so that it does not touch the next word.
+            listOf(range.start - 1, range.end).filter { text.getOrNull(it) == ' ' }.forEach { addStyle(BesideCode, it, it + 1) }
+        }
         if (range.style == InlineStyle.SPOILER) addStringAnnotation(SPOILER_TAG, range.spoilerIndex.toString(), range.start, range.end)
     }
 }
 
 const val SPOILER_TAG = "spoiler"
+private val BesideCode = SpanStyle(letterSpacing = 0.3.em)
 
 /**
  * Renders a parsed [MarkdownDocument]: paragraphs, quotes pressed into the bubble and horizontally scrollable, syntax-highlighted
@@ -140,7 +146,7 @@ private fun InlineBlock(
     onReveal: (Int) -> Unit,
 ) {
     val codeStyle = AetherTheme.typography.code.toSpanStyle()
-    val annotated = remember(content, revealed, colors) { content.toAnnotatedString(colors, revealed, codeStyle) }
+    val annotated = remember(content, revealed, codeStyle) { content.toAnnotatedString(revealed, codeStyle) }
     val hidden = remember(content, revealed) { content.ranges.filter { it.style == InlineStyle.SPOILER && it.spoilerIndex !in revealed } }
     val code = remember(content) { content.ranges.filter { it.style == InlineStyle.CODE } }
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }

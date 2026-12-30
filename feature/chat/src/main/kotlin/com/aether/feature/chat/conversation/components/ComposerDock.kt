@@ -169,7 +169,11 @@ private fun ContextBar(state: ComposerUi, replyAuthor: String?, callbacks: Compo
     ) {
         DraftNote(
             icon = if (editing == null) AetherIcon.Reply else AetherIcon.Draw,
-            title = if (editing != null) stringResource(R.string.chat_editing) else stringResource(R.string.chat_replying_to, replyAuthor.orEmpty()),
+            title = if (editing != null) {
+                stringResource(R.string.chat_editing)
+            } else {
+                stringResource(R.string.chat_replying_to, replyAuthor.orEmpty())
+            },
             body = editing?.originalText ?: reply?.snippet.orEmpty(),
             tag = "composer-context",
             dismissLabel = stringResource(if (editing != null) R.string.chat_cancel_edit else R.string.chat_cancel_reply),

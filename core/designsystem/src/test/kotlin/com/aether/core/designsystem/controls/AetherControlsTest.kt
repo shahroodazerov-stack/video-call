@@ -196,7 +196,11 @@ class AetherControlsTest {
     fun pebbleSkinsFollowMeaning() {
         val colors = AetherColorSchemes.night
         val matter = MatterSet.of(colors)
-        fun skin(style: PebbleStyle, active: Boolean = false, enabled: Boolean = true) = PebbleSkin.of(style, active, enabled, colors, matter)
+        fun skin(
+            style: PebbleStyle,
+            active: Boolean = false,
+            enabled: Boolean = true,
+        ) = PebbleSkin.of(style, active, enabled, colors, matter)
         assertEquals(matter.control, skin(PebbleStyle.Quiet).matter)
         assertEquals(matter.mine, skin(PebbleStyle.Quiet, active = true).matter)
         assertEquals(matter.mine, skin(PebbleStyle.Film, active = true).matter)

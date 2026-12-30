@@ -239,7 +239,12 @@ private fun Timeline(strip: List<Bitmap?>, range: TrimRange, onStart: (Float) ->
             listOf(l, r - handle).forEach { x ->
                 drawMatter(frame, MatterShape.Capsule, light, Offset(x, 0f), Size(handle, size.height))
                 val nick = Size(2.dp.toPx(), 16.dp.toPx())
-                drawRoundRect(grip.copy(alpha = GRIP_ALPHA), Offset(x + (handle - nick.width) / 2f, (size.height - nick.height) / 2f), nick, CornerRadius(nick.width))
+                drawRoundRect(
+                    grip.copy(alpha = GRIP_ALPHA),
+                    Offset(x + (handle - nick.width) / 2f, (size.height - nick.height) / 2f),
+                    nick,
+                    CornerRadius(nick.width),
+                )
             }
         }
         Row(Modifier.fillMaxSize()) {

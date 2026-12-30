@@ -268,7 +268,12 @@ private fun ChosenPerson(contact: ContactUi, onRemove: () -> Unit, modifier: Mod
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box {
-            AetherAvatar(AvatarUiModel(contact.userId, contact.name, contact.avatarPath), size = 60.dp, press = press, contentDescription = null)
+            AetherAvatar(
+                AvatarUiModel(contact.userId, contact.name, contact.avatarPath),
+                size = 60.dp,
+                press = press,
+                contentDescription = null,
+            )
             Box(
                 Modifier.align(Alignment.TopEnd).size(22.dp).matter(AetherTheme.matter.raised, MatterShape.Bead),
                 contentAlignment = Alignment.Center,

@@ -63,7 +63,11 @@ internal object MatterRaster {
                 val turn = if (key.matter.hollow) -HOLLOW_SLOPE else 1f
                 ink.nx *= turn
                 ink.ny *= turn
-                val flow = if (key.still) STILL_FLOW else Optics.flow(px / key.density / FLOW_SCALE, py / key.density / FLOW_SCALE, 0.3f, key.seed)
+                val flow = if (key.still) {
+                    STILL_FLOW
+                } else {
+                    Optics.flow(px / key.density / FLOW_SCALE, py / key.density / FLOW_SCALE, 0.3f, key.seed)
+                }
                 val color = ink.shade(key.matter, room, s, if (key.still) 0f else py / hy, flow)
                 pixels[y * key.width + x] = color
                 if (inFlat) {

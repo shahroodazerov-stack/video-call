@@ -72,7 +72,10 @@ class BubbleClustererTest {
         val outgoing = g.shape(Middle, isOutgoing = true)
         assertEquals(listOf(24.dp, 9.dp, 9.dp, 24.dp), listOf(outgoing.topStart, outgoing.topEnd, outgoing.bottomEnd, outgoing.bottomStart))
         val incoming = g.shape(Top, isOutgoing = false)
-        assertEquals(listOf(24.dp, 24.dp, 24.dp, 9.dp), listOf(incoming.topStart, incoming.topEnd, incoming.bottomEnd, incoming.bottomStart))
+        assertEquals(
+            listOf(24.dp, 24.dp, 24.dp, 9.dp),
+            listOf(incoming.topStart, incoming.topEnd, incoming.bottomEnd, incoming.bottomStart),
+        )
         val lone = g.shape(Single, isOutgoing = true)
         assertEquals(listOf(24.dp, 24.dp, 24.dp, 24.dp), listOf(lone.topStart, lone.topEnd, lone.bottomEnd, lone.bottomStart))
     }

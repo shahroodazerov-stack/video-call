@@ -1,6 +1,5 @@
 package com.aether.feature.home.search
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -153,7 +152,7 @@ private fun LazyListScope.results(state: SearchUiState, actions: SearchActions) 
         items(state.people, key = { "p-${it.userId}" }) { person ->
             AetherRow(
                 title = person.name,
-                subtitle = person.username?.let { "@$it" },
+                subtitle = person.username?.let { "\u2068@$it\u2069" },
                 subtitleLines = 1,
                 onClick = { actions.onOpenPerson(person.userId, person.chatId) },
                 modifier = Modifier.testTag(SearchTestTags.person(person.userId)),
@@ -221,7 +220,7 @@ private fun highlighted(message: MessageResultUi): AnnotatedString {
     val colors = AetherTheme.colors
     val body = message.text.ifBlank { kindLabel(message.kind) }
     val prefix = message.sender?.let { "$it: " }.orEmpty()
-    val match = SpanStyle(fontWeight = FontWeight.SemiBold, color = colors.ink, background = colors.accent.copy(alpha = MATCH_ALPHA))
+    val match = SpanStyle(fontWeight = FontWeight.Bold, color = colors.ink)
     return buildAnnotatedString {
         if (prefix.isNotEmpty()) {
             pushStyle(SpanStyle(color = colors.ink))
@@ -266,5 +265,3 @@ private fun filterLabel(filter: SearchFilter): String = stringResource(
         SearchFilter.Unread -> R.string.search_filter_unread
     },
 )
-
-private const val MATCH_ALPHA = 0.24f

@@ -86,7 +86,12 @@ private fun StoryBubble(avatar: AvatarUiModel, label: String, diameter: Dp, pres
                     .matter(AetherTheme.matter.mine, MatterShape.Capsule),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(AetherIcon.Add.image, contentDescription = null, tint = AetherTheme.colors.onOutgoingBubble, modifier = Modifier.size(16.dp))
+                Icon(
+                    AetherIcon.Add.image,
+                    contentDescription = null,
+                    tint = AetherTheme.colors.onOutgoingBubble,
+                    modifier = Modifier.size(16.dp),
+                )
             }
         }
     }

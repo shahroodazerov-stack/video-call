@@ -34,8 +34,9 @@ internal object Inflater {
                 }
                 val hx = (x + 0.5f) / 2f + 0.5f
                 val hy = (y + 0.5f) / 2f + 0.5f
-                val slopeX = (sample(heights, halfWidth, halfHeight, hx + 1f, hy) - sample(heights, halfWidth, halfHeight, hx - 1f, hy)) / 2f
-                val slopeY = (sample(heights, halfWidth, halfHeight, hx, hy + 1f) - sample(heights, halfWidth, halfHeight, hx, hy - 1f)) / 2f
+                fun height(dx: Float, dy: Float) = sample(heights, halfWidth, halfHeight, hx + dx, hy + dy)
+                val slopeX = (height(1f, 0f) - height(-1f, 0f)) / 2f
+                val slopeY = (height(0f, 1f) - height(0f, -1f)) / 2f
                 val length = sqrt(slopeX * slopeX + slopeY * slopeY + 1f)
                 pixels[y * width + x] = OPAQUE or (pack(-slopeX / length) shl 16) or (pack(-slopeY / length) shl 8) or cover
             }

@@ -190,7 +190,12 @@ private fun HistoryRow(row: CallHistoryRowUi, onCallBack: (CallHistoryRowUi) -> 
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).alignByBaseline(),
                 )
-                Text(row.timeLabel, style = AetherTheme.typography.timestamp, color = colors.inkTertiary, modifier = Modifier.alignByBaseline())
+                Text(
+                    row.timeLabel,
+                    style = AetherTheme.typography.timestamp,
+                    color = colors.inkTertiary,
+                    modifier = Modifier.alignByBaseline(),
+                )
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 Icon(
