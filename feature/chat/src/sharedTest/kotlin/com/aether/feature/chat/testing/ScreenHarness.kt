@@ -17,6 +17,7 @@ import com.aether.feature.chat.conversation.ConversationUiState
 import com.aether.feature.chat.emoji.QuickReactions
 import com.aether.feature.chat.model.TimelineItem
 import java.time.Instant
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 
 val sampleHeader = ConversationHeaderUi(
@@ -49,11 +50,22 @@ fun ConversationUnderTest(
     navigated: MutableList<AetherDestination> = mutableListOf(),
     now: Instant = Instant.parse("2026-05-01T10:00:00Z"),
     palette: AetherPalette = AetherPalette.Night,
+) = ConversationUnderTest(state, remember(rows) { flowOf(PagingData.from(rows)) }, commands, navigated, now, palette)
+
+/** Renders [ConversationScreen] over one source of [pages] that lives as long as the chat, as in the app. */
+@Composable
+fun ConversationUnderTest(
+    state: ConversationUiState,
+    pages: Flow<PagingData<TimelineItem>>,
+    commands: RecordingCommands,
+    navigated: MutableList<AetherDestination> = mutableListOf(),
+    now: Instant = Instant.parse("2026-05-01T10:00:00Z"),
+    palette: AetherPalette = AetherPalette.Night,
 ) {
     AetherTheme(palette = palette) {
         // Low-power wallpaper keeps the mesh static so Compose can reach idle between test steps.
         CompositionLocalProvider(LocalAetherWallpaper provides WallpaperSettings()) {
-            ConversationContent(state, rows, commands, navigated, now)
+            ConversationContent(state, pages, commands, navigated, now)
         }
     }
 }
@@ -61,12 +73,12 @@ fun ConversationUnderTest(
 @Composable
 private fun ConversationContent(
     state: ConversationUiState,
-    rows: List<TimelineItem>,
+    pages: Flow<PagingData<TimelineItem>>,
     commands: RecordingCommands,
     navigated: MutableList<AetherDestination>,
     now: Instant,
 ) {
-    val items = remember(rows) { flowOf(PagingData.from(rows)) }.collectAsLazyPagingItems()
+    val items = pages.collectAsLazyPagingItems()
     ConversationScreen(
         state = state,
         items = items,
