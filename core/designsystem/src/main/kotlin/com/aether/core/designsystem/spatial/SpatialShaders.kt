@@ -254,7 +254,8 @@ internal fun shouldUseSpatialShader(
     light: SpatialLightState,
     eco: Boolean,
     sdkInt: Int = Build.VERSION.SDK_INT,
-): Boolean = !eco && light.shadersEnabled && sdkInt >= Build.VERSION_CODES.TIRAMISU
+    softwareEmulatedGpu: Boolean = SpatialLightMath.isSoftwareEmulatedGpu(),
+): Boolean = !eco && !softwareEmulatedGpu && light.shadersEnabled && sdkInt >= Build.VERSION_CODES.TIRAMISU
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 internal fun createSpatialShader(source: String): RuntimeShader? =
@@ -354,6 +355,11 @@ private class OpticalCrystalNode(
         drawContent()
     }
 
+    override fun onDetach() {
+        shaderRunner = null
+        shaderAttempted = false
+    }
+
     private fun obtainShaderRunner(): CrystalShaderRunner? {
         if (!shouldUseSpatialShader(light, eco)) return null
         if (!shaderAttempted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -438,6 +444,12 @@ private class CarvedCeramicNode(
             drawCeramicChamfers(geometry.outline, bevelLightColor, bevelShadowColor, light, eco, highContrastBorder)
         }
         drawContent()
+    }
+
+    override fun onDetach() {
+        shaderRunner = null
+        shaderAttempted = false
+        cachedNoiseBrush = null
     }
 
     private fun obtainShaderRunner(): CeramicShaderRunner? {

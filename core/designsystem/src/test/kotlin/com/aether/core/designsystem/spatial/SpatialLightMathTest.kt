@@ -140,10 +140,41 @@ class SpatialLightMathTest {
 
     @Test
     fun `eco reduced-motion and sdk policies behave consistently across spatial primitives`() {
-        assertTrue(SpatialLightMath.resolveShadersEnabled(eco = false, sdkInt = 33))
-        assertTrue(SpatialLightMath.resolveShadersEnabled(eco = false, sdkInt = 35))
-        assertFalse(SpatialLightMath.resolveShadersEnabled(eco = false, sdkInt = 32))
-        assertFalse(SpatialLightMath.resolveShadersEnabled(eco = true, sdkInt = 35))
+        assertTrue(SpatialLightMath.resolveShadersEnabled(eco = false, sdkInt = 33, softwareEmulatedGpu = false))
+        assertTrue(SpatialLightMath.resolveShadersEnabled(eco = false, sdkInt = 35, softwareEmulatedGpu = false))
+        assertFalse(SpatialLightMath.resolveShadersEnabled(eco = false, sdkInt = 34, softwareEmulatedGpu = true))
+        assertFalse(SpatialLightMath.resolveShadersEnabled(eco = false, sdkInt = 32, softwareEmulatedGpu = false))
+        assertFalse(SpatialLightMath.resolveShadersEnabled(eco = true, sdkInt = 35, softwareEmulatedGpu = false))
+
+        assertTrue(SpatialLightMath.isSoftwareEmulatedGpu(hardware = "ranchu", fingerprint = "", model = "", product = ""))
+        assertTrue(SpatialLightMath.isSoftwareEmulatedGpu(hardware = "goldfish", fingerprint = "", model = "", product = ""))
+        assertTrue(SpatialLightMath.isSoftwareEmulatedGpu(hardware = "vbox86", fingerprint = "", model = "", product = ""))
+        assertTrue(
+            SpatialLightMath.isSoftwareEmulatedGpu(
+                hardware = "qcom",
+                fingerprint = "google/sdk_gphone64_x86_64/emu64x",
+                model = "",
+                product = "",
+            ),
+        )
+        assertTrue(SpatialLightMath.isSoftwareEmulatedGpu(hardware = "qcom", fingerprint = "generic/aosp", model = "", product = ""))
+        assertTrue(
+            SpatialLightMath.isSoftwareEmulatedGpu(
+                hardware = "qcom",
+                fingerprint = "",
+                model = "Android SDK built for x86",
+                product = "",
+            ),
+        )
+        assertTrue(SpatialLightMath.isSoftwareEmulatedGpu(hardware = "qcom", fingerprint = "", model = "", product = "sdk_gphone64_x86_64"))
+        assertFalse(
+            SpatialLightMath.isSoftwareEmulatedGpu(
+                hardware = "qcom",
+                fingerprint = "google/husky/husky:14/AP2A",
+                model = "Pixel 8 Pro",
+                product = "husky",
+            ),
+        )
 
         assertTrue(SpatialLightMath.isDynamicTiltAllowed(enabled = true, eco = false, reducedMotion = false))
         assertFalse(SpatialLightMath.isDynamicTiltAllowed(enabled = false, eco = false, reducedMotion = false))
@@ -154,10 +185,27 @@ class SpatialLightMathTest {
         assertTrue(SpatialLightMath.shouldEmitTiltUpdate(0.1f, 0.2f, 0.12f, 0.2f))
         assertTrue(SpatialLightMath.shouldEmitTiltUpdate(0.1f, 0.2f, 0.1f, 0.22f))
 
-        assertTrue(shouldUseSpatialShader(SpatialLightState.StudioDefault, eco = false, sdkInt = 33))
-        assertFalse(shouldUseSpatialShader(SpatialLightState.StudioDefault, eco = true, sdkInt = 35))
-        assertFalse(shouldUseSpatialShader(SpatialLightState.StudioDefault.copy(shadersEnabled = false), eco = false, sdkInt = 35))
-        assertFalse(shouldUseSpatialShader(SpatialLightState.StudioDefault, eco = false, sdkInt = 31))
+        assertTrue(shouldUseSpatialShader(SpatialLightState.StudioDefault, eco = false, sdkInt = 33, softwareEmulatedGpu = false))
+        assertFalse(shouldUseSpatialShader(SpatialLightState.StudioDefault, eco = false, sdkInt = 34, softwareEmulatedGpu = true))
+        assertFalse(shouldUseSpatialShader(SpatialLightState.StudioDefault, eco = true, sdkInt = 35, softwareEmulatedGpu = false))
+        assertFalse(
+            shouldUseSpatialShader(
+                SpatialLightState.StudioDefault.copy(shadersEnabled = false),
+                eco = false,
+                sdkInt = 35,
+                softwareEmulatedGpu = false,
+            ),
+        )
+        assertFalse(shouldUseSpatialShader(SpatialLightState.StudioDefault, eco = false, sdkInt = 31, softwareEmulatedGpu = false))
+        assertFalse(
+            shouldUseAcousticShader(
+                sdkInt = 34,
+                shadersEnabled = true,
+                eco = false,
+                reducedMotion = false,
+                softwareEmulatedGpu = true,
+            ),
+        )
 
         assertTrue(shouldAnimateKintsugiOrbit(showOrbitalRing = true, eco = false, reducedMotion = false))
         assertFalse(shouldAnimateKintsugiOrbit(showOrbitalRing = false, eco = false, reducedMotion = false))

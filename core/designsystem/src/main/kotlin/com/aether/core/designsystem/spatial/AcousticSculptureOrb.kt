@@ -184,7 +184,12 @@ internal fun shouldUseAcousticShader(
     shadersEnabled: Boolean,
     eco: Boolean,
     reducedMotion: Boolean,
-): Boolean = sdkInt >= Build.VERSION_CODES.TIRAMISU && shadersEnabled && !eco && !reducedMotion
+    softwareEmulatedGpu: Boolean = SpatialLightMath.isSoftwareEmulatedGpu(),
+): Boolean = sdkInt >= Build.VERSION_CODES.TIRAMISU &&
+    shadersEnabled &&
+    !eco &&
+    !reducedMotion &&
+    !softwareEmulatedGpu
 
 @Immutable
 private data class OrbitalRingSpec(

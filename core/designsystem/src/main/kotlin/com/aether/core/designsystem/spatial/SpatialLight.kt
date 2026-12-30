@@ -124,8 +124,42 @@ object SpatialLightMath {
         return dx to dy
     }
 
-    internal fun resolveShadersEnabled(eco: Boolean, sdkInt: Int = Build.VERSION.SDK_INT): Boolean =
-        !eco && sdkInt >= Build.VERSION_CODES.TIRAMISU
+    /**
+     * Returns true when running on a software-emulated Android Virtual Device GPU (e.g., Ranchu/Goldfish
+     * SwiftShader GLES translator), where compiling and executing per-node AGSL [android.graphics.RuntimeShader]
+     * programs on CPU can starve dual-emulator suites and trigger upstream Android 14 gfxstream color-buffer
+     * crashes. Real hardware GPUs always return false and run full 120 Hz AGSL shaders.
+     */
+    internal fun isSoftwareEmulatedGpu(
+        hardware: String? = Build.HARDWARE,
+        fingerprint: String? = Build.FINGERPRINT,
+        model: String? = Build.MODEL,
+        product: String? = Build.PRODUCT,
+    ): Boolean {
+        val hw = hardware.orEmpty().lowercase()
+        val fp = fingerprint.orEmpty().lowercase()
+        val mdl = model.orEmpty().lowercase()
+        val prod = product.orEmpty().lowercase()
+        return hw.contains("ranchu") ||
+            hw.contains("goldfish") ||
+            hw.contains("vbox86") ||
+            fp.contains("generic") ||
+            fp.contains("emulator") ||
+            fp.contains("sdk_gphone") ||
+            mdl.contains("emulator") ||
+            mdl.contains("sdk_gphone") ||
+            mdl.contains("android sdk built for") ||
+            prod.contains("sdk_gphone") ||
+            prod.contains("emulator") ||
+            prod.contains("google_sdk") ||
+            prod.contains("vbox86")
+    }
+
+    internal fun resolveShadersEnabled(
+        eco: Boolean,
+        sdkInt: Int = Build.VERSION.SDK_INT,
+        softwareEmulatedGpu: Boolean = isSoftwareEmulatedGpu(),
+    ): Boolean = !eco && !softwareEmulatedGpu && sdkInt >= Build.VERSION_CODES.TIRAMISU
 
     internal fun isDynamicTiltAllowed(enabled: Boolean, eco: Boolean, reducedMotion: Boolean): Boolean =
         enabled && !eco && !reducedMotion
