@@ -48,7 +48,7 @@ data class SavingsUi(val codec: SavingsCodec, val rawBytes: Long, val wireBytes:
     val ratio: Float get() = if (rawBytes <= 0) 0f else savedBytes.toFloat() / rawBytes
 }
 
-/** One wedge of the storage donut; [chatId] `null` is the aggregated "other chats" wedge. */
+/** One bubble of the storage raft; [chatId] `null` stands for all the other chats together. */
 @Immutable
 data class StorageSlice(val chatId: String?, val bytes: Long, val fraction: Float)
 
@@ -81,7 +81,7 @@ object StorageMath {
     const val LARGE_FILE_BYTES = 5L * 1024 * 1024
     const val MAX_SLICES = 5
 
-    /** Largest [MAX_SLICES] chats as wedges, the rest folded into one `null` wedge. */
+    /** Largest [MAX_SLICES] chats one by one, the rest folded into one with a `null` id. */
     fun slices(chats: List<ChatStorageUi>): ImmutableList<StorageSlice> {
         val total = chats.sumOf { it.bytes }
         if (total <= 0) return persistentListOf()

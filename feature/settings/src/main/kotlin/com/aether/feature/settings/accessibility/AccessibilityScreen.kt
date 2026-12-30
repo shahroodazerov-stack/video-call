@@ -2,8 +2,7 @@ package com.aether.feature.settings.accessibility
 
 import android.content.Intent
 import android.provider.Settings
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -20,14 +19,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.aether.core.database.prefs.AccessibilityPreferences
 import com.aether.core.database.prefs.AccessibilityPreferencesRepository
-import com.aether.core.designsystem.glass.LocalAetherHighContrast
+import com.aether.core.designsystem.controls.LocalAetherHighContrast
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
 import com.aether.core.designsystem.motion.LocalAetherMotion
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.settings.R
 import com.aether.feature.settings.ui.LocalSettingsVisuals
 import com.aether.feature.settings.ui.SettingsInfoRow
 import com.aether.feature.settings.ui.SettingsNavigationRow
-import com.aether.feature.settings.ui.SettingsRowDivider
 import com.aether.feature.settings.ui.SettingsScreenScaffold
 import com.aether.feature.settings.ui.SettingsSection
 import com.aether.feature.settings.ui.SettingsSwitchRow
@@ -78,6 +78,7 @@ fun ProvideSettingsAccessibility(preferences: AccessibilityPreferences, content:
             highContrastOutlines = preferences.highContrastOutlines,
             minTouchTarget = preferences.minTouchTargetDp.dp,
         ),
+        LocalMinimumInteractiveComponentSize provides preferences.minTouchTargetDp.dp,
         LocalAetherHighContrast provides preferences.highContrastOutlines,
         LocalAetherMotion provides if (preferences.reduceMotion) motion.copy(animatorDurationScale = 0f) else motion,
         content = content,
@@ -143,7 +144,6 @@ fun AccessibilityScreen(state: AccessibilityUiState, onBack: () -> Unit, actions
                         modifier = Modifier.testTag(AccessibilityTestTags.REDUCE_MOTION),
                     )
                     if (state.systemReducedMotion) {
-                        SettingsRowDivider()
                         SettingsInfoRow(
                             title = stringResource(R.string.settings_a11y_system_motion),
                             value = stringResource(R.string.settings_a11y_system_motion_off),
@@ -163,11 +163,10 @@ fun AccessibilityScreen(state: AccessibilityUiState, onBack: () -> Unit, actions
                         onCheckedChange = actions.onLargeTouchTargets,
                         modifier = Modifier.testTag(AccessibilityTestTags.LARGE_TARGETS),
                     )
-                    SettingsRowDivider()
                     SettingsNavigationRow(
                         title = stringResource(R.string.settings_a11y_system),
                         summary = stringResource(R.string.settings_a11y_system_summary),
-                        icon = Icons.Filled.Settings,
+                        icon = AetherIcon.Settings.image,
                         onClick = actions.onOpenSystemSettings,
                     )
                 }

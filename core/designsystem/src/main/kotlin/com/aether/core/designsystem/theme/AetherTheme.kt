@@ -16,6 +16,7 @@ import com.aether.core.designsystem.bubble.LocalAetherBubbleGeometry
 import com.aether.core.designsystem.haptics.AetherHaptics
 import com.aether.core.designsystem.haptics.LocalAetherHaptics
 import com.aether.core.designsystem.haptics.rememberAetherHaptics
+import com.aether.core.designsystem.matter.MatterSet
 import com.aether.core.designsystem.motion.AetherMotionScheme
 import com.aether.core.designsystem.motion.LocalAetherMotion
 import com.aether.core.designsystem.motion.rememberAetherMotionScheme
@@ -27,7 +28,8 @@ import com.aether.core.designsystem.theme.prefs.ThemePreferencesRepository
 import com.aether.core.designsystem.theme.prefs.ThemeResolver
 import com.aether.core.designsystem.theme.prefs.WallpaperSettings
 
-val LocalAetherColors = staticCompositionLocalOf { AetherColorSchemes.obsidianVelvet }
+val LocalAetherColors = staticCompositionLocalOf { AetherColorSchemes.night }
+val LocalAetherMatter = staticCompositionLocalOf { MatterSet.of(AetherColorSchemes.night) }
 val LocalAetherTypography = staticCompositionLocalOf { AetherTypography.forFontScale(1f) }
 val LocalAetherWallpaper = staticCompositionLocalOf { WallpaperSettings() }
 
@@ -35,8 +37,8 @@ val LocalAetherWallpaper = staticCompositionLocalOf { WallpaperSettings() }
 val LocalAetherChatTextScale = staticCompositionLocalOf { ThemePreferences.DEFAULT_CHAT_TEXT_SCALE }
 
 /**
- * Ultra-Lean / Eco rendering mode: freezes continuous 30 fps wallpaper shader loops, skips real-time
- * `Haze` / `RenderEffect` blur FBOs and noise texture shaders, and keeps GPU/CPU idle cost near zero.
+ * Eco rendering: surfaces come from cached software renders, films stand still, no sensor is read and nothing blurs,
+ * so an idle screen costs neither GPU nor CPU.
  */
 val LocalAetherEcoMode = staticCompositionLocalOf { false }
 
@@ -45,6 +47,11 @@ object AetherTheme {
     val colors: AetherColorScheme
         @Composable @ReadOnlyComposable
         get() = LocalAetherColors.current
+
+    /** The materials of the current palette, by role. */
+    val matter: MatterSet
+        @Composable @ReadOnlyComposable
+        get() = LocalAetherMatter.current
 
     val typography: AetherTypography
         @Composable @ReadOnlyComposable
@@ -81,7 +88,7 @@ object AetherTheme {
 
 /** Picks the default palette for the system dark/light mode. */
 fun defaultPaletteFor(darkTheme: Boolean): AetherPalette =
-    if (darkTheme) AetherPalette.ObsidianVelvet else AetherPalette.PorcelainStudio
+    if (darkTheme) AetherPalette.Night else AetherPalette.Day
 
 /**
  * Root Aether theme for a fixed [palette] (previews, tests, screens that force a look). Optionally blended with
@@ -167,6 +174,7 @@ private fun ProvideAetherTheme(
     val soundEffects = rememberAetherSoundEffects(tactileSoundsEnabled)
     CompositionLocalProvider(
         LocalAetherColors provides colors,
+        LocalAetherMatter provides remember(colors) { MatterSet.of(colors) },
         LocalAetherTypography provides typography,
         LocalAetherMotion provides motion,
         LocalAetherHaptics provides haptics,

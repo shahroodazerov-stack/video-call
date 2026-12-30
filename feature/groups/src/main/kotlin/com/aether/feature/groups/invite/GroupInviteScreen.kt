@@ -3,23 +3,13 @@ package com.aether.feature.groups.invite
 import android.content.ClipData
 import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.LinkOff
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,23 +25,25 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.aether.core.designsystem.avatar.AetherAvatar
-import com.aether.core.designsystem.avatar.AvatarUiModel
-import com.aether.core.designsystem.controls.AetherCrystalButton
-import com.aether.core.designsystem.controls.AetherSecondaryCeramicButton
-import com.aether.core.designsystem.placeholder.ChatListItemSkeleton
-import com.aether.core.designsystem.scaffold.AetherScaffold
+import com.aether.core.designsystem.controls.AetherPebble
+import com.aether.core.designsystem.controls.AetherSnackbarHost
+import com.aether.core.designsystem.controls.EmptyState
+import com.aether.core.designsystem.controls.PebbleStyle
+import com.aether.core.designsystem.controls.SectionTitle
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
+import com.aether.core.designsystem.scaffold.AetherPage
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.groups.R
 import com.aether.feature.groups.common.GroupAvatar
-import com.aether.feature.groups.common.GroupsCard
 import com.aether.feature.groups.common.GroupsRow
-import com.aether.feature.groups.common.GroupsTopBar
-import com.aether.feature.groups.common.PrimaryPillButton
-import com.aether.feature.groups.common.SectionHeader
+import com.aether.feature.groups.common.PageNote
+import com.aether.feature.groups.common.PersonRow
+import com.aether.feature.groups.common.loadingRows
 import kotlinx.coroutines.launch
 
 @Composable
@@ -96,139 +88,115 @@ fun GroupInviteScreen(
     onShare: (String) -> Unit,
     onCopy: (String) -> Unit,
 ) {
-    AetherScaffold(
-        topBar = { GroupsTopBar(title = stringResource(R.string.groups_invite_title), subtitle = state.groupName, onBack = onBack) },
-        overlay = { SnackbarHost(snackbar) },
-    ) { padding ->
-        if (state.loading) {
-            Column(Modifier.padding(padding)) { repeat(SKELETON_ROWS) { ChatListItemSkeleton() } }
-            return@AetherScaffold
-        }
-        LazyColumn(Modifier.fillMaxSize().testTag(InviteTags.LIST), contentPadding = padding) {
-            item(key = "link") { LinkSection(state, actions, onShare, onCopy) }
-            if (state.canApprove) {
-                item(key = "requests-header") {
-                    SectionHeader(stringResource(R.string.groups_join_requests))
-                    if (state.requests.isEmpty()) {
-                        Text(
-                            stringResource(R.string.groups_join_requests_empty),
-                            style = AetherTheme.typography.bodySmall,
-                            color = AetherTheme.colors.inkSecondary,
-                            modifier = Modifier.padding(horizontal = 24.dp),
-                        )
-                    }
-                }
-                items(state.requests, key = { it.userId }) { request ->
-                    JoinRequestCard(request, enabled = !state.working, actions = actions)
-                }
+    AetherPage(
+        title = stringResource(R.string.groups_invite_title),
+        subtitle = state.groupName,
+        onBack = onBack,
+        listModifier = Modifier.testTag(InviteTags.LIST),
+        overlay = { AetherSnackbarHost(snackbar) },
+    ) {
+        if (state.loading) return@AetherPage loadingRows()
+        item(key = "link") { LinkSection(state, actions, onShare, onCopy) }
+        if (!state.canApprove) return@AetherPage
+        item(key = "requests-header") {
+            Column {
+                SectionTitle(stringResource(R.string.groups_join_requests))
+                if (state.requests.isEmpty()) PageNote(stringResource(R.string.groups_join_requests_empty))
             }
+        }
+        items(state.requests, key = { it.userId }) { request ->
+            JoinRequestRow(request, enabled = !state.working, actions = actions, modifier = Modifier.animateItem())
         }
     }
 }
 
 @Composable
 private fun LinkSection(state: GroupInviteUiState, actions: GroupInviteActions, onShare: (String) -> Unit, onCopy: (String) -> Unit) {
+    val link = state.link
+    val qr = state.qr
+    if (link == null || qr == null) {
+        EmptyState(
+            icon = AetherIcon.QrCode.image,
+            title = stringResource(R.string.groups_invite_none),
+            body = if (state.isAdmin) null else stringResource(R.string.groups_invite_admin_only),
+            actionLabel = if (state.isAdmin) stringResource(R.string.groups_invite_create) else null,
+            onAction = { if (!state.working) actions.onResetLink() },
+            actionModifier = Modifier.testTag(InviteTags.CREATE),
+        )
+        return
+    }
     val colors = AetherTheme.colors
-    Column(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        val link = state.link
-        val qr = state.qr
-        if (link != null && qr != null) {
-            BrandedQrCode(
-                matrix = qr,
-                color = colors.accent,
-                description = stringResource(R.string.groups_invite_qr_description, state.groupName),
-                modifier = Modifier.testTag(InviteTags.QR),
-            ) {
-                state.avatar?.let { avatar ->
-                    Box(Modifier, contentAlignment = Alignment.Center) { GroupAvatar(avatar, size = 44.dp) }
-                }
-            }
-            Spacer(Modifier.height(16.dp))
-            Text(
-                link,
-                style = AetherTheme.typography.bodySmall,
-                color = colors.inkSecondary,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(horizontal = 32.dp).testTag(InviteTags.LINK),
+    Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        GroupQrCode(
+            matrix = qr,
+            description = stringResource(R.string.groups_invite_qr_description, state.groupName),
+            modifier = Modifier.testTag(InviteTags.QR),
+        ) {
+            state.avatar?.let { GroupAvatar(it, size = 44.dp) }
+        }
+        Text(
+            link,
+            style = AetherTheme.typography.bodySmall,
+            color = colors.inkSecondary,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.MiddleEllipsis,
+            modifier = Modifier.padding(start = 40.dp, end = 40.dp, top = 18.dp).testTag(InviteTags.LINK),
+        )
+        Text(
+            stringResource(if (state.joinApproval) R.string.groups_invite_hint_approval else R.string.groups_invite_hint),
+            style = AetherTheme.typography.bodySmall,
+            color = colors.inkSecondary,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 32.dp, vertical = 10.dp),
+        )
+        GroupsRow(stringResource(R.string.groups_invite_share), icon = AetherIcon.Share.image, onClick = { onShare(link) })
+        GroupsRow(stringResource(R.string.groups_invite_copy), icon = AetherIcon.Copy.image, onClick = { onCopy(link) })
+        if (state.isAdmin) {
+            GroupsRow(
+                stringResource(R.string.groups_invite_reset),
+                icon = AetherIcon.Refresh.image,
+                onClick = actions::onResetLink,
+                modifier = Modifier.testTag(InviteTags.RESET),
             )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                stringResource(if (state.joinApproval) R.string.groups_invite_hint_approval else R.string.groups_invite_hint),
-                style = AetherTheme.typography.caption,
-                color = colors.inkTertiary,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(horizontal = 32.dp),
+            GroupsRow(
+                stringResource(R.string.groups_invite_revoke),
+                icon = AetherIcon.LinkOff.image,
+                danger = true,
+                onClick = actions::onRevokeLink,
+                modifier = Modifier.testTag(InviteTags.REVOKE),
             )
-            Spacer(Modifier.height(16.dp))
-            GroupsCard {
-                GroupsRow(stringResource(R.string.groups_invite_share), icon = Icons.Rounded.Share, onClick = { onShare(link) })
-                GroupsRow(stringResource(R.string.groups_invite_copy), icon = Icons.Rounded.ContentCopy, onClick = { onCopy(link) })
-                if (state.isAdmin) {
-                    GroupsRow(
-                        stringResource(R.string.groups_invite_reset),
-                        icon = Icons.Rounded.Refresh,
-                        onClick = actions::onResetLink,
-                        modifier = Modifier.testTag(InviteTags.RESET),
-                    )
-                    GroupsRow(
-                        stringResource(R.string.groups_invite_revoke),
-                        icon = Icons.Rounded.LinkOff,
-                        destructive = true,
-                        onClick = actions::onRevokeLink,
-                        modifier = Modifier.testTag(InviteTags.REVOKE),
-                    )
-                }
-            }
-        } else {
-            Text(stringResource(R.string.groups_invite_none), style = AetherTheme.typography.title, color = colors.ink)
-            Spacer(Modifier.height(16.dp))
-            if (state.isAdmin) {
-                PrimaryPillButton(
-                    stringResource(R.string.groups_invite_create),
-                    onClick = actions::onResetLink,
-                    busy = state.working,
-                    modifier = Modifier.testTag(InviteTags.CREATE),
-                )
-            } else {
-                Text(
-                    stringResource(R.string.groups_invite_admin_only),
-                    style = AetherTheme.typography.bodySmall,
-                    color = colors.inkSecondary,
-                )
-            }
         }
     }
 }
 
+/** Someone at the door, with the two answers right beside them. */
 @Composable
-private fun JoinRequestCard(request: JoinRequestUi, enabled: Boolean, actions: GroupInviteActions) {
-    GroupsCard(Modifier.padding(vertical = 4.dp).testTag(InviteTags.request(request.userId))) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            AetherAvatar(AvatarUiModel(request.userId, request.name, request.avatarPath), size = 44.dp)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(request.name, style = AetherTheme.typography.bodyEmphasis, color = AetherTheme.colors.ink)
-                request.username?.let { Text("@$it", style = AetherTheme.typography.bodySmall, color = AetherTheme.colors.inkSecondary) }
+private fun JoinRequestRow(request: JoinRequestUi, enabled: Boolean, actions: GroupInviteActions, modifier: Modifier = Modifier) {
+    PersonRow(
+        id = request.userId,
+        name = request.name,
+        username = request.username,
+        avatarPath = request.avatarPath,
+        modifier = modifier.testTag(InviteTags.request(request.userId)),
+        trailing = {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                AetherPebble(
+                    onClick = { actions.onDecline(request.userId) },
+                    contentDescription = stringResource(R.string.groups_decline),
+                    size = 48.dp,
+                    enabled = enabled,
+                ) { Icon(AetherIcon.Close.image, contentDescription = null, modifier = Modifier.size(20.dp)) }
+                AetherPebble(
+                    onClick = { actions.onApprove(request.userId) },
+                    contentDescription = stringResource(R.string.groups_approve),
+                    size = 48.dp,
+                    style = PebbleStyle.Accept,
+                    enabled = enabled,
+                ) { Icon(AetherIcon.Check.image, contentDescription = null, modifier = Modifier.size(22.dp)) }
             }
-        }
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            AetherSecondaryCeramicButton(
-                text = stringResource(R.string.groups_decline),
-                onClick = { actions.onDecline(request.userId) },
-                enabled = enabled,
-                modifier = Modifier.weight(1f),
-            )
-            AetherCrystalButton(
-                text = stringResource(R.string.groups_approve),
-                onClick = { actions.onApprove(request.userId) },
-                enabled = enabled,
-                modifier = Modifier.weight(1f),
-            )
-        }
-    }
+        },
+    )
 }
 
 /** Test tags of the invite and join screens. */
@@ -243,5 +211,3 @@ object InviteTags {
 
     fun request(userId: String) = "join_request_$userId"
 }
-
-private const val SKELETON_ROWS = 5

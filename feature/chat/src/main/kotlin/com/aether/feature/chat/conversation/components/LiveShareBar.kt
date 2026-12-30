@@ -5,12 +5,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -24,8 +20,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.aether.core.common.id.Ulid
-import com.aether.core.designsystem.glass.AetherGlassSurface
-import com.aether.core.designsystem.glass.GlassSpec
+import com.aether.core.designsystem.controls.AetherTextButton
+import com.aether.core.designsystem.controls.AetherTray
+import com.aether.core.designsystem.controls.TextButtonRole
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
+import com.aether.core.designsystem.matter.MatterShape
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.sync.location.LiveLocationRepository
 import com.aether.feature.chat.R
@@ -42,12 +42,6 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-
-private val LiveShareGlassSpec = GlassSpec(
-    blurRadius = 24.dp,
-    highlightAlpha = 0.24f,
-    hairlineWidth = 0.85.dp,
-)
 
 /** Our own live location share in the open chat, while it runs: when it ends, and a way to stop it now. */
 @HiltViewModel
@@ -79,14 +73,13 @@ fun LiveShareRoute(viewModel: LiveShareViewModel = hiltViewModel()) {
 fun LiveShareBar(until: Instant, onStop: () -> Unit, modifier: Modifier = Modifier) {
     val colors = AetherTheme.colors
     val time = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).format(until.atZone(ZoneId.systemDefault()))
-    AetherGlassSurface(
-        modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp).testTag("live-share-bar"),
-        shape = RoundedCornerShape(20.dp),
-        spec = LiveShareGlassSpec,
-        shadowElevation = 6.dp,
+    AetherTray(
+        modifier = modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp).testTag("live-share-bar"),
+        shape = MatterShape.Capsule,
+        matter = AetherTheme.matter.raised,
     ) {
-        Row(Modifier.padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.MyLocation, contentDescription = null, tint = colors.online)
+        Row(Modifier.padding(start = 18.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(AetherIcon.Crosshair.image, contentDescription = null, tint = colors.online)
             Spacer(Modifier.width(10.dp))
             Text(
                 stringResource(R.string.chat_live_share_until, time),
@@ -94,7 +87,11 @@ fun LiveShareBar(until: Instant, onStop: () -> Unit, modifier: Modifier = Modifi
                 color = colors.ink,
                 modifier = Modifier.weight(1f),
             )
-            TextButton(onClick = onStop, modifier = Modifier.testTag("live-share-stop")) {
+            AetherTextButton(
+                onClick = onStop,
+                modifier = Modifier.testTag("live-share-stop"),
+                role = TextButtonRole.Bare,
+            ) {
                 Text(stringResource(R.string.chat_live_share_stop), color = colors.error)
             }
         }

@@ -3,25 +3,12 @@ package com.aether.feature.settings.security
 import android.content.Context
 import android.os.Build
 import android.text.format.DateUtils
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Phone
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -30,20 +17,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -54,10 +36,19 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aether.core.crypto.keystore.KeySecurityLevel
 import com.aether.core.crypto.transparency.AuditEventType
 import com.aether.core.database.model.DevicePlatform
+import com.aether.core.designsystem.controls.AetherDialog
+import com.aether.core.designsystem.controls.AetherIconButton
+import com.aether.core.designsystem.controls.AetherRow
+import com.aether.core.designsystem.controls.IconBead
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.settings.R
 import com.aether.feature.settings.ui.SettingsInfoRow
+import com.aether.feature.settings.ui.SettingsMargin
 import com.aether.feature.settings.ui.SettingsNavigationRow
+import com.aether.feature.settings.ui.SettingsNote
+import com.aether.feature.settings.ui.SettingsNotice
 import com.aether.feature.settings.ui.SettingsPrimaryButton
 import com.aether.feature.settings.ui.SettingsScreenScaffold
 import com.aether.feature.settings.ui.SettingsSecondaryButton
@@ -167,7 +158,7 @@ fun SecurityCenterScreen(state: SecurityUiState, onBack: () -> Unit, actions: Se
                     SettingsNavigationRow(
                         title = stringResource(R.string.settings_security_enable_pin),
                         summary = stringResource(R.string.settings_security_enable_pin_summary),
-                        icon = Icons.Filled.Lock,
+                        icon = AetherIcon.Lock.image,
                         onClick = { pinDialog = PinDialogMode.Create },
                         modifier = Modifier.testTag(SecurityTestTags.ENABLE_PIN),
                     )
@@ -214,7 +205,7 @@ fun SecurityCenterScreen(state: SecurityUiState, onBack: () -> Unit, actions: Se
                 state.sessions.forEach { session -> SessionRow(session, context) }
                 SettingsNavigationRow(
                     title = stringResource(R.string.settings_root_linked_devices),
-                    icon = Icons.Filled.Phone,
+                    icon = AetherIcon.QrCode.image,
                     onClick = actions.onManageDevices,
                 )
             }
@@ -274,28 +265,7 @@ private fun MessageBanner(message: SecurityMessage, onShown: () -> Unit) {
         SecurityMessage.PasskeyFailed -> stringResource(R.string.settings_security_msg_passkey_failed)
         SecurityMessage.PasskeyRemoved -> stringResource(R.string.settings_security_msg_passkey_removed)
     }
-    val colors = AetherTheme.colors
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(colors.accent.copy(alpha = 0.14f))
-            .semantics { liveRegion = LiveRegionMode.Polite }
-            .padding(start = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text,
-            style = AetherTheme.typography.body,
-            color = colors.ink,
-            modifier = Modifier.weight(1f).testTag(SecurityTestTags.MESSAGE),
-        )
-        SettingsSecondaryButton(
-            text = stringResource(R.string.settings_action_dismiss),
-            onClick = onShown,
-            modifier = Modifier.padding(8.dp),
-        )
-    }
+    SettingsNotice(text, onShown, textTag = SecurityTestTags.MESSAGE)
 }
 
 @Composable
@@ -317,27 +287,13 @@ private fun KeystoreSection(level: KeySecurityLevel?) {
     val detailText = stringResource(detail)
     val description = stringResource(R.string.settings_a11y_status, title, labelText, detailText)
     SettingsSection(title = title) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 56.dp)
-                .clearAndSetSemantics { contentDescription = description }
-                .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            StatusDot(tint)
-            Column(Modifier.weight(1f)) {
-                Text(labelText, style = AetherTheme.typography.bodyEmphasis, color = colors.ink)
-                Text(detailText, style = AetherTheme.typography.bodySmall, color = colors.inkSecondary)
-            }
-        }
+        AetherRow(
+            title = labelText,
+            subtitle = detailText,
+            leading = { IconBead(AetherIcon.Shield.image, tint = tint) },
+            modifier = Modifier.clearAndSetSemantics { contentDescription = description },
+        )
     }
-}
-
-@Composable
-private fun StatusDot(color: Color) {
-    Box(Modifier.size(14.dp).clip(CircleShape).background(color))
 }
 
 @Composable
@@ -347,45 +303,41 @@ private fun PasskeySection(state: SecurityUiState, actions: SecurityActions, con
         footer = stringResource(R.string.settings_security_passkeys_footer),
     ) {
         if (state.passkeys.isEmpty()) {
-            Text(
-                stringResource(R.string.settings_security_no_passkeys),
-                style = AetherTheme.typography.body,
-                color = AetherTheme.colors.inkSecondary,
-                modifier = Modifier.padding(16.dp),
-            )
+            SettingsNote(stringResource(R.string.settings_security_no_passkeys))
         }
         state.passkeys.forEach { passkey ->
             val removeLabel = stringResource(R.string.settings_security_remove_passkey, passkey.label)
             val created = stringResource(R.string.settings_security_passkey_created, formatTime(context, passkey.createdAtMillis))
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 56.dp)
-                    .semantics(mergeDescendants = true) {
-                        customActions = listOf(
-                            CustomAccessibilityAction(removeLabel) {
-                                actions.onRemovePasskey(passkey.credentialId)
-                                true
-                            },
-                        )
+            AetherRow(
+                title = passkey.label,
+                subtitle = created,
+                leading = { IconBead(AetherIcon.Lock.image) },
+                trailing = {
+                    AetherIconButton(
+                        onClick = { actions.onRemovePasskey(passkey.credentialId) },
+                        modifier = Modifier.settingsTouchTarget(),
+                    ) {
+                        Icon(AetherIcon.Delete.image, contentDescription = removeLabel)
                     }
-                    .padding(start = 16.dp, end = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(passkey.label, style = AetherTheme.typography.bodyEmphasis, color = AetherTheme.colors.ink)
-                    Text(created, style = AetherTheme.typography.bodySmall, color = AetherTheme.colors.inkSecondary)
-                }
-                IconButton(onClick = { actions.onRemovePasskey(passkey.credentialId) }, modifier = Modifier.settingsTouchTarget()) {
-                    Icon(Icons.Filled.Delete, contentDescription = removeLabel, tint = AetherTheme.colors.error)
-                }
-            }
+                },
+                modifier = Modifier.semantics(mergeDescendants = true) {
+                    customActions = listOf(
+                        CustomAccessibilityAction(removeLabel) {
+                            actions.onRemovePasskey(passkey.credentialId)
+                            true
+                        },
+                    )
+                },
+            )
         }
         SettingsPrimaryButton(
             text = stringResource(R.string.settings_security_create_passkey),
             onClick = actions.onCreatePasskey,
             enabled = !state.busy,
-            modifier = Modifier.padding(16.dp).fillMaxWidth().testTag(SecurityTestTags.CREATE_PASSKEY),
+            modifier = Modifier
+                .padding(horizontal = SettingsMargin, vertical = 8.dp)
+                .fillMaxWidth()
+                .testTag(SecurityTestTags.CREATE_PASSKEY),
         )
     }
 }
@@ -440,7 +392,7 @@ private fun AuditSection(state: SecurityUiState, actions: SecurityActions, conte
         SettingsSecondaryButton(
             text = stringResource(R.string.settings_audit_verify),
             onClick = actions.onVerifyAudit,
-            modifier = Modifier.padding(16.dp).fillMaxWidth(),
+            modifier = Modifier.padding(horizontal = SettingsMargin, vertical = 8.dp).fillMaxWidth(),
         )
     }
 }
@@ -460,10 +412,8 @@ private fun PinDialog(mode: PinDialogMode, onDismiss: () -> Unit, onConfirm: (Ch
         PinDialogMode.Change -> R.string.settings_security_change_pin
         PinDialogMode.Disable -> R.string.settings_security_disable_pin
     }
-    AlertDialog(
+    AetherDialog(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(28.dp),
-        containerColor = AetherTheme.colors.surfaceElevated,
         title = { Text(stringResource(title), style = AetherTheme.typography.title, color = AetherTheme.colors.ink) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

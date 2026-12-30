@@ -2,7 +2,6 @@ package com.aether.feature.groups.invite
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -11,7 +10,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -20,7 +18,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.aether.core.designsystem.theme.AetherTheme
+import com.aether.core.designsystem.matter.Give
+import com.aether.core.designsystem.matter.rememberPress
+import com.aether.core.designsystem.matter.squish
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
@@ -44,25 +44,22 @@ class QrMatrix(val size: Int, private val bits: BooleanArray) {
 }
 
 /**
- * Branded QR: rounded accent modules on a light tile (always light so every scanner can read it) with a brushed
- * champagne-gold hairline rim and the group's badge in the centre.
+ * The invitation as a code. It is always dark on white and never tinted, so that every scanner can read it; the
+ * middle is kept free for the group's own bubble.
  */
 @Composable
-fun BrandedQrCode(
+fun GroupQrCode(
     matrix: QrMatrix,
-    color: Color,
     description: String,
     modifier: Modifier = Modifier,
     size: Dp = 240.dp,
     badge: @Composable () -> Unit = {},
 ) {
-    val shape = RoundedCornerShape(28.dp)
     Box(
         modifier
-            .clip(shape)
-            .background(Color.White)
-            .border(1.25.dp, AetherTheme.colors.specularHighlight.copy(alpha = 0.55f), shape)
-            .padding(18.dp)
+            .squish(rememberPress(), give = Give.Firm)
+            .background(Color.White, RoundedCornerShape(40.dp))
+            .padding(22.dp)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
@@ -75,7 +72,7 @@ fun BrandedQrCode(
             for (y in 0 until matrix.size) {
                 for (x in 0 until matrix.size) {
                     if (!matrix[x, y] || (x in range && y in range)) continue
-                    drawRoundRect(color, Offset(x * cell, y * cell), Size(cell, cell), radius)
+                    drawRoundRect(DarkModules, Offset(x * cell, y * cell), Size(cell, cell), radius)
                 }
             }
         }
@@ -83,5 +80,6 @@ fun BrandedQrCode(
     }
 }
 
+private val DarkModules = Color(0xFF0B1020)
 private const val MODULE_ROUNDING = 0.38f
 private const val BADGE_FRACTION = 0.22f

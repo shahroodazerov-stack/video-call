@@ -1,23 +1,13 @@
 package com.aether.feature.chat.sheets
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.RadioButtonUnchecked
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -27,14 +17,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.aether.core.designsystem.controls.AetherRow
+import com.aether.core.designsystem.controls.AetherSwitch
+import com.aether.core.designsystem.controls.AetherTextField
+import com.aether.core.designsystem.controls.SelectionBead
+import com.aether.core.designsystem.sheet.SheetTitle
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.sync.chat.OutgoingContent
 import com.aether.feature.chat.R
@@ -119,14 +112,11 @@ fun ColumnScope.PollComposerContent(onCreate: (OutgoingContent.Poll) -> Unit) {
                 if (draft.quiz) {
                     val correct = draft.correctIndex == index
                     val label = stringResource(R.string.chat_poll_correct)
-                    Icon(
-                        if (correct) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                        contentDescription = null,
-                        tint = if (correct) colors.online else colors.inkTertiary,
-                        modifier = Modifier
+                    SelectionBead(
+                        correct,
+                        Modifier
                             .padding(start = 16.dp)
-                            .size(24.dp)
-                            .clickable(role = Role.RadioButton) { draft = draft.copy(correctIndex = index) }
+                            .selectable(correct, role = Role.RadioButton) { draft = draft.copy(correctIndex = index) }
                             .semantics { contentDescription = label }
                             .testTag("poll-correct-$index"),
                     )
@@ -185,37 +175,25 @@ fun ColumnScope.ChecklistComposerContent(onCreate: (OutgoingContent.Checklist) -
     )
 }
 
-/** Single-line inline text field used by the composer sheets and the checklist "add item" row. */
+/** One line to fill in on a composer sheet. */
 @Composable
 fun SheetField(value: String, hint: String, tag: String, modifier: Modifier = Modifier, onValueChange: (String) -> Unit) {
-    val colors = AetherTheme.colors
-    Box(
-        modifier
-            .padding(horizontal = 16.dp, vertical = 4.dp)
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(colors.surfaceElevated)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-    ) {
-        if (value.isEmpty()) Text(hint, style = AetherTheme.typography.body, color = colors.inkTertiary)
-        BasicTextField(
-            value = value,
-            onValueChange = onValueChange,
-            singleLine = true,
-            textStyle = AetherTheme.typography.body.copy(color = colors.ink),
-            cursorBrush = SolidColor(colors.accent),
-            modifier = Modifier.fillMaxWidth().testTag(tag).semantics { contentDescription = hint },
-        )
-    }
+    AetherTextField(
+        value = value,
+        onValueChange = onValueChange,
+        placeholder = hint,
+        modifier = modifier.padding(horizontal = 16.dp, vertical = 5.dp).testTag(tag).semantics { contentDescription = hint },
+    )
 }
 
 @Composable
 private fun ToggleRow(label: String, checked: Boolean, tag: String, onChange: (Boolean) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, style = AetherTheme.typography.body, color = AetherTheme.colors.ink, modifier = Modifier.weight(1f))
-        Switch(checked = checked, onCheckedChange = onChange, modifier = Modifier.testTag(tag))
-    }
+    AetherRow(
+        title = label,
+        checked = checked,
+        role = Role.Switch,
+        onClick = { onChange(!checked) },
+        trailing = { AetherSwitch(checked, onCheckedChange = null) },
+        modifier = Modifier.testTag(tag),
+    )
 }

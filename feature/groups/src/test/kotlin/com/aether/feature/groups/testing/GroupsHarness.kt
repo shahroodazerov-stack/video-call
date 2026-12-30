@@ -45,19 +45,19 @@ import java.time.LocalTime
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 
-/** Theme × direction variants used by every `:feature:groups` golden. */
+/** Theme × direction variants used by every `:feature:groups` golden. Only [Dark] is laid out left-to-right. */
 enum class GroupsVariant(val palette: AetherPalette, val rtl: Boolean) {
-    Light(AetherPalette.PorcelainStudio, false),
-    Dark(AetherPalette.ObsidianVelvet, false),
-    Rtl(AetherPalette.ObsidianVelvet, true),
+    Light(AetherPalette.Day, true),
+    Dark(AetherPalette.Night, false),
+    Rtl(AetherPalette.Night, true),
 }
 
-/** Wraps screens under test in the Aether theme with a static (low-power) wallpaper so Compose reaches idle. */
+/** Wraps screens under test in the Aether theme with the plain wallpaper so Compose reaches idle. */
 @Composable
 fun GroupsUnderTest(variant: GroupsVariant = GroupsVariant.Dark, content: @Composable () -> Unit) {
     AetherTheme(palette = variant.palette) {
         CompositionLocalProvider(
-            LocalAetherWallpaper provides WallpaperSettings(lowPower = true),
+            LocalAetherWallpaper provides WallpaperSettings(),
             LocalLayoutDirection provides if (variant.rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             content = content,
         )
@@ -216,8 +216,6 @@ object GroupSamples {
         date = LocalDate.of(2026, 12, 20),
         time = LocalTime.of(18, 0),
         location = "Livraria Bertrand, Chiado",
-        dateLabel = "Dec 20, 2026",
-        timeLabel = "6:00 PM",
     )
 
     fun event() = EventUiState(

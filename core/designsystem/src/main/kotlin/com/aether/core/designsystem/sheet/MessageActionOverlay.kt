@@ -4,10 +4,12 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,30 +17,29 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
@@ -52,26 +53,22 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aether.core.designsystem.R
-import com.aether.core.designsystem.controls.AetherOrbButton
-import com.aether.core.designsystem.controls.OrbStyle
-import com.aether.core.designsystem.glass.AetherGlassSurface
-import com.aether.core.designsystem.glass.GlassSpec
-import com.aether.core.designsystem.glass.LocalAetherHazeState
+import com.aether.core.designsystem.controls.AetherPebble
+import com.aether.core.designsystem.controls.AetherTray
+import com.aether.core.designsystem.controls.PebbleStyle
 import com.aether.core.designsystem.haptics.HapticEvent
 import com.aether.core.designsystem.icon.AetherIcon
 import com.aether.core.designsystem.icon.AetherIconSize
 import com.aether.core.designsystem.icon.AetherIcons
-import com.aether.core.designsystem.tactile.TactilePressSpec
-import com.aether.core.designsystem.tactile.TactileSound
-import com.aether.core.designsystem.tactile.aetherTactilePress
+import com.aether.core.designsystem.matter.Give
+import com.aether.core.designsystem.matter.MatterShape
+import com.aether.core.designsystem.matter.squish
 import com.aether.core.designsystem.theme.AetherTheme
-import dev.chrisbanes.haze.HazeStyle
-import dev.chrisbanes.haze.HazeTint
-import dev.chrisbanes.haze.hazeEffect
-import kotlin.math.max
+import kotlin.math.exp
 import kotlin.math.roundToInt
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** One row of the long-press action menu. */
 @Immutable
@@ -114,10 +111,10 @@ object ActionOverlayLayout {
 }
 
 /**
- * Long-press 3D message lift overlay: the chat recedes behind soft optical bokeh, the pressed bubble lifts with
- * 3D elevation shadow and subtle caustic depth, floating 3D smoked-glass spherical reaction orbs bloom above it
- * with staggered `orbBloom` springs, and a smoked-crystal action menu appears below. [anchorBounds] are the
- * bubble's window coordinates (`LayoutCoordinates.boundsInWindow()`); host the overlay in a full-window layer.
+ * What a long press on a message opens. The chat dims, the message rises towards the reader, reactions come up
+ * above it as bubbles and the actions below it on one slab. Dragging along the bubbles swells the one under the
+ * finger and lets go of it as the reaction. [anchorBounds] are the message's window coordinates
+ * (`LayoutCoordinates.boundsInWindow()`); host the overlay in a full-window layer.
  */
 @Composable
 fun AetherMessageActionOverlay(
@@ -134,63 +131,53 @@ fun AetherMessageActionOverlay(
     bubble: @Composable () -> Unit,
 ) {
     val motion = AetherTheme.motion
-    val colors = AetherTheme.colors
     val haptics = AetherTheme.haptics
-    val eco = AetherTheme.ecoMode
     val transition = remember { MutableTransitionState(false) }
     transition.targetState = visible
     BackHandler(enabled = visible, onBack = onDismiss)
     AnimatedVisibility(transition, modifier, enter = fadeIn(motion.fade()), exit = fadeOut(motion.fade())) {
         var origin by remember { mutableStateOf(Offset.Zero) }
-        val hazeState = if (eco) null else LocalAetherHazeState.current
         Box(
             Modifier
                 .fillMaxSize()
                 .onGloballyPositioned { origin = it.positionInWindow() }
-                .then(
-                    if (hazeState != null) {
-                        Modifier.hazeEffect(hazeState, HazeStyle(colors.canvas, HazeTint(colors.scrim), BOKEH_BLUR_RADIUS, 0f))
-                    } else {
-                        Modifier.background(colors.scrim)
-                    },
-                )
-                .drawBehind {
-                    if (!eco) {
-                        val radius = max(size.width, size.height) * 0.72f
-                        drawRect(
-                            brush = Brush.radialGradient(
-                                0.0f to colors.causticGlow.copy(alpha = BOKEH_CENTER_GLOW_ALPHA),
-                                0.55f to Color.Transparent,
-                                1.0f to Color.Black.copy(alpha = BOKEH_VIGNETTE_ALPHA),
-                                center = Offset(size.width / 2f, size.height * 0.45f),
-                                radius = radius.coerceAtLeast(1f),
-                            ),
-                        )
-                    }
-                }
+                .background(AetherTheme.colors.scrim)
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss),
         ) {
             val senderOnRight = isOutgoing != (LocalLayoutDirection.current == LayoutDirection.Rtl)
             val local = anchorBounds.translate(-origin)
             val lift = remember { Animatable(1f) }
+            val open = remember { Animatable(if (motion.reducedMotion) 1f else 0f) }
             LaunchedEffect(Unit) {
-                haptics.onOrbLift()
-                lift.snapTo(1f)
+                haptics.perform(HapticEvent.Lift)
+                launch { open.animateTo(1f, motion.orbBloom()) }
                 lift.animateTo(LIFT_SCALE, motion.spatialDepth())
             }
             Layout(
                 contents = listOf(
-                    { ReactionBar(reactions, selectedReaction, onReaction) },
+                    { ReactionBubbles(reactions, selectedReaction, onReaction) },
                     {
-                        LiftedBubbleContainer(
-                            lift = lift.value,
-                            isOutgoing = isOutgoing,
-                            senderOnRight = senderOnRight,
-                            eco = eco,
-                            bubble = bubble,
+                        Box(
+                            Modifier.graphicsLayer {
+                                scaleX = lift.value
+                                scaleY = lift.value
+                                transformOrigin = TransformOrigin(if (senderOnRight) 1f else 0f, 0.5f)
+                            },
+                        ) { bubble() }
+                    },
+                    {
+                        ActionMenu(
+                            actions,
+                            onAction,
+                            Modifier.graphicsLayer {
+                                val v = open.value
+                                scaleX = MENU_START + (1f - MENU_START) * v
+                                scaleY = scaleX
+                                alpha = v.coerceIn(0f, 1f)
+                                transformOrigin = TransformOrigin(if (senderOnRight) 1f else 0f, 0f)
+                            },
                         )
                     },
-                    { ActionMenu(actions, onAction) },
                 ),
             ) { (barM, bubbleM, menuM), constraints ->
                 val loose = constraints.copy(minWidth = 0, minHeight = 0)
@@ -218,143 +205,106 @@ fun AetherMessageActionOverlay(
     }
 }
 
-@Composable
-private fun LiftedBubbleContainer(
-    lift: Float,
-    isOutgoing: Boolean,
-    senderOnRight: Boolean,
-    eco: Boolean,
-    bubble: @Composable () -> Unit,
-) {
-    val colors = AetherTheme.colors
-    val shadowGlow = if (isOutgoing) colors.causticGlow else colors.specularHighlight
-    val shadowGlowAlpha = if (isOutgoing) LIFT_CAUSTIC_OUTGOING else LIFT_CAUSTIC_INCOMING
-    Box(
-        Modifier
-            .drawBehind {
-                if (!eco) {
-                    val spreadX = 14.dp.toPx()
-                    val spreadY = 16.dp.toPx()
-                    val shadowCenter = Offset(size.width / 2f, size.height * 0.62f + 10.dp.toPx())
-                    val shadowRadius = (max(size.width, size.height) * 0.68f).coerceAtLeast(1f)
-                    drawOval(
-                        brush = Brush.radialGradient(
-                            0.0f to Color.Black.copy(alpha = LIFT_AMBIENT_SHADOW),
-                            0.55f to shadowGlow.copy(alpha = shadowGlowAlpha),
-                            1.0f to Color.Transparent,
-                            center = shadowCenter,
-                            radius = shadowRadius,
-                        ),
-                        topLeft = Offset(-spreadX, 6.dp.toPx()),
-                        size = Size(size.width + spreadX * 2f, size.height + spreadY),
-                    )
-                }
-            }
-            .graphicsLayer {
-                scaleX = lift
-                scaleY = lift
-                shadowElevation = LIFT_ELEVATION.toPx()
-                ambientShadowColor = Color.Black
-                spotShadowColor = if (isOutgoing) colors.causticGlow else Color.Black
-                transformOrigin = TransformOrigin(if (senderOnRight) 1f else 0f, 0.5f)
-            },
-    ) {
-        bubble()
+private const val LIFT_SCALE = 1.04f
+private const val MENU_START = 0.72f
+private val OVERLAY_MARGIN = 16.dp
+private val OVERLAY_GAP = 16.dp
+private const val REACTION_STAGGER_MILLIS = 26L
+private val REACTION_SIZE = 48.dp
+private val REACTION_RISE = 26.dp
+
+/** How far the bubbles around a finger swell: a bell curve one and a half bubbles wide. */
+object ReactionSwell {
+    private const val PEAK = 0.55f
+    private const val WIDTH = 1.15f
+
+    /** Extra scale of bubble [index] when the finger is at [finger], both counted in bubbles from the leading edge. */
+    fun at(index: Int, finger: Float): Float {
+        val distance = (index + 0.5f - finger) / WIDTH
+        return PEAK * exp(-distance * distance)
     }
+
+    /** The bubble a finger at [finger] would pick, or -1 when it is outside the row. */
+    fun pick(finger: Float, count: Int): Int = if (finger < 0f || finger >= count) -1 else finger.toInt()
 }
 
-private const val LIFT_SCALE = 1.045f
-private val LIFT_ELEVATION = 24.dp
-private val BOKEH_BLUR_RADIUS = 26.dp
-private val OVERLAY_MARGIN = 16.dp
-private val OVERLAY_GAP = 12.dp
-private const val REACTION_STAGGER_MILLIS = 28L
-private const val BOKEH_CENTER_GLOW_ALPHA = 0.06f
-private const val BOKEH_VIGNETTE_ALPHA = 0.34f
-private const val LIFT_AMBIENT_SHADOW = 0.42f
-private const val LIFT_CAUSTIC_OUTGOING = 0.22f
-private const val LIFT_CAUSTIC_INCOMING = 0.10f
-private val REACTION_ORB_RISE = 10.dp
-
-private val ActionRowTactileSpec = TactilePressSpec(
-    pressedScale = 0.975f,
-    maxTiltDegrees = 2.6f,
-    rippleMaxRadiusDp = 110f,
-    hapticEvent = HapticEvent.CeramicTap,
-    sound = TactileSound.CeramicClick,
-)
-
 @Composable
-private fun ReactionBar(reactions: ImmutableList<String>, selected: String?, onReaction: (String) -> Unit) {
-    val motion = AetherTheme.motion
+private fun ReactionBubbles(reactions: ImmutableList<String>, selected: String?, onReaction: (String) -> Unit) {
     val haptics = AetherTheme.haptics
-    Row(
-        modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        reactions.forEachIndexed { index, emoji ->
-            val bloom = remember { Animatable(if (motion.reducedMotion) 1f else 0f) }
-            LaunchedEffect(Unit) {
-                delay(index * REACTION_STAGGER_MILLIS)
-                bloom.animateTo(1f, motion.orbBloom())
-            }
-            val isSelected = emoji == selected
-            val description = stringResource(R.string.aether_reaction_description, emoji)
-            AetherOrbButton(
-                onClick = {
-                    haptics.onReactionPop()
-                    onReaction(emoji)
-                },
-                contentDescription = description,
-                size = 44.dp,
-                style = if (isSelected) OrbStyle.TurquoiseCrystal else OrbStyle.SmokedGlass,
-                active = isSelected,
-                haptic = HapticEvent.ReactionPop,
-                modifier = Modifier
-                    .graphicsLayer {
-                        val v = bloom.value
-                        scaleX = v
-                        scaleY = v
-                        alpha = v.coerceIn(0f, 1f)
-                        translationY = (1f - v.coerceIn(0f, 1f)) * REACTION_ORB_RISE.toPx()
-                    }
-                    .semantics { this.selected = isSelected },
-            ) {
-                Text(emoji, fontSize = 23.sp)
+    val currentOnReaction by rememberUpdatedState(onReaction)
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    var finger by remember { mutableFloatStateOf(Float.NaN) }
+    val scrub = Modifier.pointerInput(reactions, rtl) {
+        val slot = size.width.toFloat() / reactions.size.coerceAtLeast(1)
+        fun slotAt(x: Float) = (if (rtl) size.width - x else x) / slot
+        var hovered = -1
+        detectHorizontalDragGestures(
+            onDragStart = { finger = slotAt(it.x) },
+            onDragCancel = { finger = Float.NaN },
+            onDragEnd = {
+                val pick = ReactionSwell.pick(finger, reactions.size)
+                finger = Float.NaN
+                if (pick >= 0) currentOnReaction(reactions[pick])
+            },
+        ) { change, _ ->
+            finger = slotAt(change.position.x)
+            val pick = ReactionSwell.pick(finger, reactions.size)
+            if (pick != hovered) {
+                hovered = pick
+                haptics.perform(HapticEvent.BubbleBump)
             }
         }
     }
+    Row(scrub.padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        reactions.forEachIndexed { index, emoji -> ReactionBubble(index, emoji, emoji == selected, { finger }) { onReaction(emoji) } }
+    }
 }
 
 @Composable
-private fun ActionMenu(actions: ImmutableList<MessageAction>, onAction: (MessageAction) -> Unit) {
-    val colors = AetherTheme.colors
-    val dividerColor = lerp(colors.hairline, colors.specularHighlight, 0.14f)
-    AetherGlassSurface(
-        shape = RoundedCornerShape(22.dp),
-        spec = GlassSpec(blurRadius = 28.dp, highlightAlpha = 0.26f, hairlineWidth = 0.85.dp),
-        shadowElevation = 14.dp,
-        border = colors.hairline,
+private fun ReactionBubble(index: Int, emoji: String, isSelected: Boolean, finger: () -> Float, onClick: () -> Unit) {
+    val motion = AetherTheme.motion
+    val bloom = remember { Animatable(if (motion.reducedMotion) 1f else 0f) }
+    LaunchedEffect(Unit) {
+        delay(index * REACTION_STAGGER_MILLIS)
+        bloom.animateTo(1f, motion.orbBloom())
+    }
+    val target by remember(index) { derivedStateOf { finger().let { if (it.isNaN()) 0f else ReactionSwell.at(index, it) } } }
+    val swell by animateFloatAsState(target, motion.tactilePress(), label = "reactionSwell")
+    AetherPebble(
+        onClick = onClick,
+        contentDescription = stringResource(R.string.aether_reaction_description, emoji),
+        size = REACTION_SIZE,
+        style = PebbleStyle.Film,
+        active = isSelected,
+        haptic = HapticEvent.ReactionPop,
+        seed = index * 0.8f,
+        modifier = Modifier
+            .graphicsLayer {
+                val v = bloom.value
+                val scale = v * (1f + swell)
+                scaleX = scale
+                scaleY = scale
+                alpha = v.coerceIn(0f, 1f)
+                translationY = (1f - v) * REACTION_RISE.toPx() - swell * REACTION_RISE.toPx()
+            }
+            .semantics { this.selected = isSelected },
     ) {
-        Column(Modifier.width(232.dp).padding(vertical = 6.dp)) {
-            actions.forEachIndexed { index, action ->
-                if (index > 0) {
-                    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(dividerColor))
-                }
-                val tint = if (action.destructive) {
-                    if (colors.isDark) colors.rubyDanger else colors.error
-                } else {
-                    colors.ink
-                }
+        Text(emoji, fontSize = 23.sp)
+    }
+}
+
+@Composable
+private fun ActionMenu(actions: ImmutableList<MessageAction>, onAction: (MessageAction) -> Unit, modifier: Modifier) {
+    val colors = AetherTheme.colors
+    AetherTray(modifier, matter = AetherTheme.matter.raised) {
+        Column(Modifier.width(236.dp).padding(8.dp)) {
+            actions.forEach { action ->
+                val tint = if (action.destructive) colors.error else colors.ink
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .aetherTactilePress(
-                            enabled = true,
-                            spec = ActionRowTactileSpec,
-                            causticColor = if (action.destructive) tint else colors.specularHighlight,
-                        )
+                        .squish(give = Give.Firm)
+                        .clip(MatterShape.Capsule)
                         .clickable { onAction(action) }
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,

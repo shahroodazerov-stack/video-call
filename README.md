@@ -28,7 +28,7 @@ Pre-built binaries are published automatically on every push to `main` via [`.gi
 | Download | What's inside | Direct Link |
 |---|---|---|
 | **Windows 11/10 Laptop Server** (`aether-windows-server.zip`) | Double-click `aether-server.exe` + automatic Windows 11 closed-lid Wi-Fi standby setup (`setup-laptop-server.ps1`), one-click revert (`restore-laptop-power.ps1`), starter `aether.env`, and live Pure-Persian operator dashboard (`http://127.0.0.1:9464/`) | **[Download Windows Server (.zip)](https://github.com/shahroodazerov-stack/video-call/releases/latest/download/aether-windows-server.zip)** |
-| **Android App — «پیام‌رسان»** (`payamresan-android.apk`) | Universal signed Android APK (`arm64-v8a`, `armeabi-v7a`, `x86_64`), 100% Pure Persian RTL UI with bundled Vazirmatn-UI-FD font | **[Download Android App (.apk)](https://github.com/shahroodazerov-stack/video-call/releases/latest/download/payamresan-android.apk)** |
+| **Android App — «پیام‌رسان»** (`payamresan-android.apk`) | Universal signed Android APK (`arm64-v8a`, `armeabi-v7a`, `x86_64`) with the new soap-bubble interface, 100 % Persian and right-to-left | **[Download Android App (.apk)](https://github.com/shahroodazerov-stack/video-call/releases/latest/download/payamresan-android.apk)** |
 | **SHA-256 Checksums** (`SHA256SUMS.txt`) | Cryptographic hashes for both downloads | **[Download SHA256SUMS.txt](https://github.com/shahroodazerov-stack/video-call/releases/latest/download/SHA256SUMS.txt)** |
 
 > **3-step Windows 11 laptop server setup (no terminal needed):**
@@ -65,44 +65,34 @@ Aether (**«پیام‌رسان»** in the shipped 100% Pure Persian Android app
 
 | Pillar | What it means in code |
 |---|---|
-| **3D «آتلیه فیروزه و بلور» Pure-Persian RTL UI/UX at 120 Hz** | Sculpted 3D Jetpack Compose & Material 3 interface rendered 100% in Pure Persian (`fa`, zero English/Latin words, enforced in CI) with bundled Vazirmatn-UI-FD typography, five custom palettes anchored in Carved Volcanic Basalt, Nishapur Turquoise Crystal & Brushed Champagne Gold (Obsidian Velvet, AMOLED Pitch, Porcelain Studio, Botanical Dusk, Solar Warmth), gyroscope-reactive `SpatialLight` & AGSL optical-crystal/ceramic shaders, `KintsugiOrb` & `AcousticSculptureOrb` hero centerpieces, tactile 3D press physics, choreographed haptics, opt-in crystalline touch audio, 100% edge-to-edge full-screen auto-hiding video calls, and zero technical clutter on everyday screens. |
+| **A 3D interface made of living soap bubbles («حباب»)** | Every person, call and recording is a real soap film whose colours come from thin-film interference, and every control is something soft that light falls on: it dents under the finger, stretches and springs back. People float in a pool you can throw them around in, a call bubble shakes with the other person's voice, the locked app is a sealed bubble that bursts when you open it. AGSL per-pixel lighting on Android 13+, the same mathematics on the CPU elsewhere, one hand-drawn icon set, five palettes, Eco mode and reduced motion respected. 100 % Persian and right-to-left («پیام‌رسان»), enforced in CI. The rules are one page: [`docs/design/SOAP_BUBBLE.md`](docs/design/SOAP_BUBBLE.md). |
 | **Signal-grade end-to-end encryption, post-quantum ready** | PQXDH (X25519 plus ML-KEM-768), Double Ratchet with header encryption, Sender Keys for groups of up to 1,024, unauthenticated sealed sender (`POST /v1/messages/sealed`, ON by default), directional-key RFC 9605 SFrame stealth calling, Argon2id passcode or phone-less anonymous PoW registration, safety numbers, SQLCipher storage keyed from the hardware Keystore, and zero-knowledge backups. |
 | **Works on 2G & 320 bit/s links (ON by default)** | Compact `0x20` session framing (127 bytes for an isolated 100-char text frame), Protobuf with a trained Zstd dictionary, constant-cadence cover traffic, and ultra-low-bandwidth voice/talking-head calling enabled automatically out of the box alongside a 5-profile network quality estimator, pure-Rust GF(256) Reed-Solomon ordered records, an offline-first ULID outbox, 25-byte ThumbHash previews, sub-2 KB progressive photos & `< 1.2 KB` 1-bit document scans, immediate-playback streaming walkie notes, and a seamless 5-gear calling ladder (`1 Mbps → 320 bit/s`). |
 | **Censorship-resistant & blackout-ready (ON by default)** | Stealth mode, Iran blackout profile, unauthenticated sealed sender, constant-cadence cover traffic, and push-free `StealthKeepaliveService` are enabled by default (automatically routing fail-closed over REALITY TLS 1.3 / CDN WebSocket edge bridges whenever configured while staying seamlessly compatible with direct self-hosted laptop servers), plus origin-hiding 2-hop edge bridge chaining (`AETHER_ROLE=bridge`), ephemeral drop-stale `MuxKind::CallMedia` (`0x0e`) real-time call tunneling, relay-only stealth calls, and Play-Services-free Bluetooth RFCOMM / Wi-Fi Direct DTN messaging & SHA-256 verified offline AI pack sharing. |
 
 ## Screenshots
 
-> These images come from the automated screenshot tests (Roborazzi with Robolectric, native graphics) rendered in the shipped **3D «آتلیه فیروزه و بلور» 100% Pure Persian RTL («پیام‌رسان»)** interface with bundled **Vazirmatn-UI-FD** typography, so they show the exact shipped composables.
+> Every picture comes from the automated screenshot tests (Roborazzi with Robolectric, native graphics), so it shows the shipped composables and not a mock-up. The interface is 100 % Persian and right-to-left.
 
-**Product screens (3D Pure Persian RTL): onboarding orb, home hub, conversation, spatial voice call, group spotlight, story viewer**
-<p>
-<img src="feature/auth/src/test/snapshots/Dark/Onboarding.png" alt="صفحه خوشامدگویی سه‌بعدی پیام‌رسان با گوی فیروزه کینتسوگی و حلقه طلایی چرخان" width="32%"/>
-<img src="feature/home/src/test/snapshots/Dark/Home_Populated.png" alt="صفحه اصلی پیام‌رسان با حلقه‌های داستان، پوشه‌های هوشمند، گفتگوهای سنجاق‌شده و کارت‌های سرامیکی سه‌بعدی" width="32%"/>
-<img src="feature/chat/src/test/snapshots/conversation/Dark/Timeline.png" alt="صفحه گفتگو با حباب‌های بلورین فیروزه، واکنش‌ها، نظرسنجی سه‌بعدی و نوار نوشتن شیشه‌ای شناور" width="32%"/>
-</p>
-<p>
-<img src="feature/calls/src/test/snapshots/Rtl/VoiceLive.png" alt="تماس صوتی فضایی با تندیس آکوستیک فیروزه و طلای شامپاینی و نوار کنترل کروی شیشه‌ای" width="32%"/>
-<img src="feature/calls/src/test/snapshots/Rtl/GroupSpotlight.png" alt="تماس گروهی تمام‌صفحه با نمای ویژه و نوار ابزار بلورین در چیدمان راست‌به‌چپ فارسی" width="32%"/>
-<img src="feature/stories/src/test/snapshots/stories/Dark/ViewerReplying.png" alt="نمایشگر داستان تمام‌صفحه با نوار پاسخ شیشه‌ای تمام‌فارسی" width="32%"/>
-</p>
+**Home, a chat, a call and the first screen**
+<img src="docs/screenshots/hero.png" alt="صفحه اصلی با استخر حباب آدم‌ها، گفتگو با حباب‌های صدفی و دودی، تماس صوتی درون یک حباب صابون و صفحه خوشامدگویی" width="100%"/>
 
-**Conversation building blocks: Obsidian Velvet (default dark, 3D Pure Persian RTL)**
-<img src="docs/screenshots/hero_obsidian_dark.png" alt="حباب‌های بلورین خوشه‌ای، واکنش‌های فوری، تیک‌های تحویل، ضبط صدا، پخش‌کننده صوتی با دکمه طلایی، نشانگر وضعیت شبکه و نوار ناوبری شیشه‌ای شناور" width="100%"/>
+**People: a peek into a chat, picking messages, stories and a story**
+<img src="docs/screenshots/people.png" alt="نگاه سریع به گفتگو، انتخاب پیام‌ها، حباب داستان‌ها و نمایشگر داستان" width="100%"/>
 
-**Theme system: AMOLED Pitch, Obsidian Velvet, Porcelain Studio**
-<img src="docs/screenshots/themes_light_dark_amoled.png" alt="نمایش یکسان گفتگو در سه پوسته سیاه مطلق، مخمل سنگ‌آتشفشانی و چینی روشن همراه با رنگ‌های سامانه طراحی" width="100%"/>
+**Calls: a group, a presentation, an incoming call and push-to-talk**
+<img src="docs/screenshots/calls.png" alt="تماس گروهی، ارائه در تماس، تماس تصویری ورودی و بی‌سیم" width="100%"/>
 
-**Surfaces & media placeholders**
-<img src="docs/screenshots/surfaces_and_media.png" alt="سطوح شیشه‌ای، گرادیان مش، نگاره‌های پروفایل گوهری با حلقه داستان، برگه پایینی، پیش‌نمایش‌های فشرده و اسکلت بارگذاری" width="100%"/>
+**Making it yours: settings, theme studio, the look of one chat and storage**
+<img src="docs/screenshots/settings.png" alt="تنظیمات، کارگاه پوسته، ظاهر یک گفتگو و فضای ذخیره‌سازی با حباب‌هایی به اندازه سهم هر گفتگو" width="100%"/>
 
-**Settings: Theme Studio, Privacy, Security Center, Storage (Pure Persian, right-to-left)**
-<img src="docs/screenshots/settings_rtl_persian.png" alt="صفحات تنظیمات سه‌بعدی در چیدمان راست‌به‌چپ تمام‌فارسی" width="100%"/>
+**Signing in: number, code, profile and the photo studio**
+<img src="docs/screenshots/sign_in.png" alt="شماره همراه، شناسه تأیید، ساخت نمایه و کارگاه نگاره" width="100%"/>
 
-**Accessibility: 200% font scale (Pure Persian RTL)**
-<img src="docs/screenshots/settings_font_scale_200.png" alt="صفحات تنظیمات، پشتیبان‌گیری و دسترس‌پذیری با بزرگ‌نمایی ۲۰۰ درصدی قلم" width="80%"/>
-<img src="docs/screenshots/bubbles_rtl_and_200pct.png" alt="حباب‌های پیام بلورین در چیدمان راست‌به‌چپ فارسی و با بزرگ‌نمایی ۲۰۰ درصدی قلم" width="80%"/>
+**The same screens at 200 % text size**
+<img src="docs/screenshots/large_text.png" alt="همان صفحه‌ها با بزرگ‌نمایی ۲۰۰ درصدی قلم" width="100%"/>
 
-Every module with UI keeps its goldens in `src/test/snapshots/` (328 images across the design system and the seven features, in light, dark, right-to-left Pure Persian and 200 % font variants). `./gradlew verifyRoborazziDebug` fails on any pixel change.
+Every module with UI keeps its goldens in `src/test/snapshots/`, in light, dark, right-to-left and 200 % text variants. `./gradlew verifyRoborazziDebug` fails on any pixel change. How the look works and how to extend it is in [`docs/design/SOAP_BUBBLE.md`](docs/design/SOAP_BUBBLE.md).
 
 ## Implementation status
 
@@ -132,7 +122,8 @@ The authoritative build record for phases 001–200 is [`PHASE_LEDGER.md`](PHASE
 | **Ultra-lean RAM & CPU efficiency (`Android` + `backend-rs`)** | ✅ Shipped | Fixed ~128 KiB rotating-Bloom `ReplayCache`, two-tier hibernating `ResumableStore` with strict global replay byte cap (`16 MiB` standard / `256 KiB` micro), shrink-on-idle record/relay scratch buffers (`2 KiB`), zero-alloc mux/bridge framing, `AETHER_PROFILE=micro` single-thread `current_thread` preset with per-connection `rustls` buffer caps & activity-gated `malloc_trim`; on Android, 3-way `EcoMode` (`Auto / On / Off`) freezing live mesh loops and glass blur FBOs, weak-referenced `MemoryTrimRegistry` + `MemoryTrimCoordinator`, pooled native Zstd contexts, bounded SQLCipher page caches (`PRAGMA shrink_memory`), Eco-capped Coil/Thumbnail/Sticker/Mesh caches, gated Cronet install, and idle notification/engine deferral. |
 | **Native Windows & closed-lid laptop standby (`backend-rs/`)** | ✅ Shipped | Full native Windows build (`aether-server.exe`) verified on `windows-latest` CI; built-in zero-dependency laptop standby supervisor (`AETHER_LAPTOP_STANDBY=auto\|on\|off`, Win32 `PowerCreateRequest`/`PowerSetRequest` & `GetSystemPowerStatus` on Windows, `systemd-inhibit`/sysfs on Linux) with low-battery/thermal graceful `redb` flush (`AETHER_MIN_BATTERY_PCT`), forced-suspend wake-jump recovery, `aether_power_*` Prometheus metrics, and a reversible Windows 10/11 closed-lid host kit ([`backend-rs/deploy/windows/`](backend-rs/deploy/windows/README.md)). |
 | **Double-click Windows server, live Persian dashboard, passcode sign-up & 100% Pure Persian UI («پیام‌رسان»)** | ✅ Shipped | Zero-config double-click `aether-server.exe` launcher (auto-loads `aether.env`, elevates `setup-laptop-server.ps1` once via UAC for closed-lid Wi-Fi standby, auto-opens browser dashboard via Win32 `ShellExecuteW`); loopback-only live Pure-Persian operator dashboard (`http://127.0.0.1:9464/`) tracking connected users, exact IPs/origins (offline GeoIP + opt-in browser lookup), message counts/encrypted volume, RX/TX traffic, voice/video/stealth call stats, TURN relay stats, RAM/battery/wake-lock telemetry, and CSRF-protected controls; optional Argon2id passcode + display-name onboarding (`POST /v1/auth/passcode/register`) via a subtle bottom link; 100% Pure Persian RTL UI/UX («پیام‌رسان», bundled Vazirmatn-UI-FD, zero English/Latin words enforced by CI, zero server IP exposure in UI); and automated rolling GitHub Releases (`publish-downloads.yml`). |
-| **3D «آتلیه فیروزه و بلور» UI/UX & Default-ON Stealth** | ✅ Shipped | Complete museum-grade 3D spatial redesign across `:core:designsystem`, all 7 `:feature:*` modules, and `:app`: gyroscope-driven `SpatialLight` & AGSL optical-crystal/ceramic shaders (with automatic software-Canvas & EcoMode fallbacks), `KintsugiOrb` & `AcousticSculptureOrb` hero centerpieces, tactile 3D press physics (`aetherTactile`), expanded choreographed haptics, opt-in crystalline touch audio (`AetherSoundEffects`), 3D `AetherCeramicCard`/`AetherCrystalButton`/`AetherOrbButton`/`AetherCrystalSwitch`/`AetherCrystalSlider` primitives, 100% edge-to-edge full-screen auto-hiding 1:1 & group video calls with zero bitrate clutter, and default-ON stealth, 320 b/s compact framing, sealed sender, constant-cadence cover traffic, and low-bandwidth voice/talking-head protection. |
+| **Default-ON stealth** | ✅ Shipped | Stealth, 320 bit/s compact framing, sealed sender, constant-cadence cover traffic and low-bandwidth voice and talking-head protection switched on out of the box, with edge-to-edge auto-hiding video calls. |
+| **Soap-bubble interface («حباب»)** | ✅ Shipped | Every screen redrawn on a new design kit in `:core:designsystem`: a height-field renderer with thin-film colour (`MatterRenderer`, `MatterShaders`, CPU twin `MatterRaster`), touch physics (`squish`, `BubbleWorld`), inflated Persian lettering (`SculptedText`), one drawn icon set (`AetherIcon`), fragile bubbles that burst for real reasons, new launcher icon, shortcuts and widgets. See [`docs/design/SOAP_BUBBLE.md`](docs/design/SOAP_BUBBLE.md). |
 
 ## Architecture
 
@@ -173,7 +164,7 @@ graph TD
 | `:app` | Hilt root, `AetherNavHost` over every destination, core bindings, startup, `StealthKeepaliveService`, stealth relay-only call policy (`CallTransportAdapters`), notifications, widgets, share targets, shortcuts and deep links |
 | `:core:common` | Dispatchers, `AppResult`, monotonic ULID, UUIDv7, `Clock`, `SafeLogger` with PII redaction, constant-time helpers, navigation contract, zero-PII crash reporter |
 | `:core:proto` | `proto/aether_wire.proto` compiled to Kotlin lite (client), Rust `prost` (`backend-rs/crates/proto`), and Go (`backend/`) |
-| `:core:designsystem` | Tokens, typography with bundled fonts, glass, motion, haptics, icons, mesh wallpaper, bubbles, ThumbHash decoder, waveform, sheets, avatars, adaptive panes, lightbox, theme store |
+| `:core:designsystem` | Tokens, typography with bundled fonts, the soap-bubble renderer, touch physics, motion, haptics, icons, film wallpapers, bubbles, ThumbHash decoder, waveform, sheets, avatars, adaptive panes, lightbox, theme store |
 | `:core:database` | Room + SQLCipher 4, FTS5 search, paging DAOs, exported schema migrations, DataStore preferences including `StealthPreferencesRepository` |
 | `:core:crypto` | Keystore/StrongBox, primitives, PQXDH, Double Ratchet, Sender Keys, safety numbers, chunked media cipher, multi-device linking, sealed sender, app lock, vault and decoy PIN, backup and restore, key transparency, discovery OPRF |
 | `:core:network` | Network quality estimator and policy, Cronet/OkHttp, transport socket with fallback, Zstd + compact `0x20` wire codecs, stealth transport (`BridgePool`, `PinnedDohResolver`, `StealthConnector`, `StealthHttpClient`, `CallMediaWire` / `StealthCallChannel`), heartbeat, backoff and circuit breaker, priority scheduler, bandwidth meter, link previews, chaos simulator |
@@ -417,6 +408,7 @@ CLAUDE.md            Conventions every contributor/agent must follow
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | Generated module graph, E2EE protocol flows, 2G adaptation state machines, sync/outbox/relay data flow, backend services |
 | [`SECURITY.md`](SECURITY.md) | Threat model, server-visible metadata, known limitations, coordinated disclosure |
 | [`backend-rs/README.md`](backend-rs/README.md) | Single-binary Rust gateway build, systemd install, ports, `AETHER_*` knobs, TURN scaling, backups, standby replication, Prometheus metrics, load benchmarks |
+| [`docs/design/SOAP_BUBBLE.md`](docs/design/SOAP_BUBBLE.md) | The interface in one page: what each surface means, touch, type, how it is drawn, checklist for a new screen |
 | [`docs/320bps/DESIGN.md`](docs/320bps/DESIGN.md) | 320 bit/s transport architecture, framing budgets, and ordered-record recovery |
 | [`docs/320bps/RESULTS.md`](docs/320bps/RESULTS.md) | Empirical 320 bit/s emulator runs (English & Persian messaging, warm/cold handshakes, reconnect and offline recovery) |
 | [`LOW_BANDWIDTH_BENCHMARKS.md`](LOW_BANDWIDTH_BENCHMARKS.md) | Wire sizes, compression, ThumbHash, 64 KB resume, Opus, 2G chaos results, CI-only device budgets |

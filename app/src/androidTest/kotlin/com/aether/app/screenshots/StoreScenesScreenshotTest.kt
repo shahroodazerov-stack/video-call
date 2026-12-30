@@ -65,7 +65,7 @@ class StoreScenesScreenshotTest {
     @get:Rule
     val rule = createComposeRule()
 
-    private fun shoot(name: String, palette: AetherPalette = AetherPalette.ObsidianVelvet, content: @Composable () -> Unit) {
+    private fun shoot(name: String, palette: AetherPalette = AetherPalette.Night, content: @Composable () -> Unit) {
         rule.setContent { AetherTheme(palette = palette, content = content) }
         rule.waitForIdle()
         assertTrue(StoreScreenshots.capture(name).length() > 0)
@@ -91,7 +91,7 @@ class StoreScenesScreenshotTest {
     fun story() = shoot("05_story") { StoryViewerScreen(Samples.story, StoryViewerActions()) }
 
     @Test
-    fun settings() = shoot("06_settings", AetherPalette.PorcelainStudio) {
+    fun settings() = shoot("06_settings", AetherPalette.Day) {
         SettingsRootScreen(Samples.settings, onNavigate = {}, onBack = {})
     }
 
@@ -232,7 +232,7 @@ class StoreScenesScreenshotTest {
                     id = "s-1",
                     kind = SlideKind.TextCard,
                     text = "Landed in Lisbon. Pastéis de nata at 7am, no regrets.",
-                    style = StoryCardStyle(StoryFont.Serif, StoryGradient.Ember.colors),
+                    style = StoryCardStyle(StoryFont.Serif, StoryGradient.Pomegranate.colors),
                     imagePath = null,
                     isPreview = false,
                     thumbHash = null,

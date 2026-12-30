@@ -24,7 +24,6 @@ dependencies {
     implementation(libs.androidx.paging.runtime)
     implementation(libs.androidx.paging.compose)
     implementation(libs.androidx.datastore.preferences)
-    implementation(libs.androidx.compose.material.iconsExtended)
     implementation(libs.coil.compose)
 
     testImplementation(libs.androidx.paging.testing)

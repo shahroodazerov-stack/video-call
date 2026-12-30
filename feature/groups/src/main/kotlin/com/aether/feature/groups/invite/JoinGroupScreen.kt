@@ -3,16 +3,10 @@ package com.aether.feature.groups.invite
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.GroupAdd
 import androidx.compose.material3.Icon
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,14 +22,17 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.aether.core.designsystem.controls.AetherCeramicCard
+import com.aether.core.designsystem.controls.AetherHeader
+import com.aether.core.designsystem.controls.AetherSnackbarHost
+import com.aether.core.designsystem.controls.BubbleSatellites
+import com.aether.core.designsystem.controls.PlayBubble
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
 import com.aether.core.designsystem.scaffold.AetherScaffold
-import com.aether.core.designsystem.spatial.KintsugiOrb
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.sync.groups.JoinState
 import com.aether.feature.groups.R
-import com.aether.feature.groups.common.GroupsTopBar
-import com.aether.feature.groups.common.PrimaryPillButton
+import com.aether.feature.groups.common.PageButton
 
 @Composable
 fun JoinGroupRoute(onBack: () -> Unit, onOpenGroup: (String) -> Unit, viewModel: JoinGroupViewModel = hiltViewModel()) {
@@ -60,66 +57,59 @@ fun JoinGroupScreen(
     onOpenGroup: (String) -> Unit,
     snackbar: SnackbarHostState,
 ) {
-    val colors = AetherTheme.colors
     AetherScaffold(
-        topBar = { GroupsTopBar(title = stringResource(R.string.groups_join_title), onBack = onBack) },
-        overlay = { SnackbarHost(snackbar) },
+        topBar = { AetherHeader(title = stringResource(R.string.groups_join_title), onBack = onBack) },
+        overlay = { AetherSnackbarHost(snackbar) },
     ) { padding ->
-        Box(
-            Modifier.fillMaxSize().padding(padding).padding(24.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            AetherCeramicCard(modifier = Modifier.fillMaxWidth(), elevated = true) {
-                Column(
-                    Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 28.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    KintsugiOrb(
-                        modifier = Modifier.size(92.dp),
-                        primaryColor = colors.outgoingBubbleEnd,
-                        deepColor = colors.outgoingBubbleStart,
-                        goldColor = colors.specularHighlight,
-                        showOrbitalRing = false,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.GroupAdd,
-                            contentDescription = null,
-                            tint = colors.onOutgoingBubble,
-                            modifier = Modifier.size(30.dp),
-                        )
-                    }
-                    Spacer(Modifier.height(18.dp))
-                    val body = when {
-                        !state.valid -> R.string.groups_join_invalid
-                        state.joinState == JoinState.REQUESTED -> R.string.groups_join_requested
-                        else -> R.string.groups_join_body
-                    }
-                    Text(stringResource(body), style = AetherTheme.typography.body, color = colors.ink, textAlign = TextAlign.Center)
-                    val groupId = state.groupId
-                    when {
-                        !state.valid || groupId == null -> Unit
-                        state.joinState == JoinState.JOINED -> {
-                            Spacer(Modifier.height(24.dp))
-                            PrimaryPillButton(
-                                stringResource(R.string.groups_join_open),
-                                onClick = { onOpenGroup(groupId) },
-                                modifier = Modifier.fillMaxWidth().testTag(InviteTags.JOIN),
-                            )
-                        }
-                        state.joinState == JoinState.IDLE -> {
-                            Spacer(Modifier.height(24.dp))
-                            PrimaryPillButton(
-                                stringResource(R.string.groups_join_request),
-                                onClick = onRequest,
-                                busy = state.working,
-                                modifier = Modifier.fillMaxWidth().testTag(InviteTags.JOIN),
-                            )
-                        }
-                        else -> Unit
-                    }
-                }
+        val body = when {
+            !state.valid -> R.string.groups_join_invalid
+            state.joinState == JoinState.REQUESTED -> R.string.groups_join_requested
+            else -> R.string.groups_join_body
+        }
+        Doorway(AetherIcon.Communities, stringResource(body), Modifier.padding(padding)) {
+            val groupId = state.groupId
+            if (!state.valid || groupId == null) return@Doorway
+            when (state.joinState) {
+                JoinState.JOINED -> PageButton(
+                    stringResource(R.string.groups_join_open),
+                    onClick = { onOpenGroup(groupId) },
+                    modifier = Modifier.testTag(InviteTags.JOIN),
+                )
+                JoinState.IDLE -> PageButton(
+                    stringResource(R.string.groups_join_request),
+                    onClick = onRequest,
+                    busy = state.working,
+                    modifier = Modifier.testTag(InviteTags.JOIN),
+                )
+                else -> Unit
             }
         }
     }
 }
+
+/** What stands in front of a place one is not in yet: a closed bubble, what is behind it, and the way in. */
+@Composable
+internal fun Doorway(icon: AetherIcon, text: String, modifier: Modifier = Modifier, action: @Composable () -> Unit) {
+    Column(
+        modifier.fillMaxSize().padding(horizontal = 14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            BubbleSatellites(around = DOOR)
+            PlayBubble(size = DOOR, seed = 5.2f) {
+                Icon(icon.image, contentDescription = null, tint = AetherTheme.colors.ink, modifier = Modifier.size(56.dp))
+            }
+        }
+        Text(
+            text,
+            style = AetherTheme.typography.body,
+            color = AetherTheme.colors.ink,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 28.dp),
+        )
+        action()
+    }
+}
+
+private val DOOR = 208.dp

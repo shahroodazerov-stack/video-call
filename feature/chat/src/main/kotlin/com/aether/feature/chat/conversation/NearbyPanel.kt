@@ -4,11 +4,12 @@ import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -18,10 +19,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aether.core.common.id.Ulid
+import com.aether.core.designsystem.controls.AetherTextButton
+import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.sync.mesh.MeshMessenger
 import com.aether.core.sync.mesh.MeshSendResult
 import com.aether.core.sync.mesh.MeshTransport
@@ -97,9 +101,9 @@ internal fun NearbyPanel(chat: String, peer: String, title: String, vm: NearbyVi
             }
         }
     }
-    Column(Modifier.verticalScroll(rememberScrollState())) {
-        Text(stringResource(R.string.nearby_info, title))
-        TextButton(onClick = { if (active) active = false else permission.launch(permissions()) }) {
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        PanelText(stringResource(R.string.nearby_info, title))
+        AetherTextButton(onClick = { if (active) active = false else permission.launch(permissions()) }) {
             Text(stringResource(if (active) R.string.nearby_stop else R.string.nearby_start))
         }
         if (active) NearbyActions(vm, chat, peer) { result = it }
@@ -114,13 +118,13 @@ private fun NearbyActions(vm: NearbyViewModel, chat: String, peer: String, repor
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     requests.forEach { (endpoint, code) ->
-        TextButton(onClick = { vm.radio.decide(endpoint, code, true) }) {
+        AetherTextButton(onClick = { vm.radio.decide(endpoint, code, true) }) {
             Text(stringResource(R.string.nearby_confirm, code))
         }
-        TextButton(onClick = { vm.radio.decide(endpoint, code, false) }) { Text(stringResource(R.string.nearby_reject)) }
+        AetherTextButton(onClick = { vm.radio.decide(endpoint, code, false) }) { Text(stringResource(R.string.nearby_reject)) }
     }
     if (peers.values.any { it.user.toString() == peer }) {
-        TextButton(
+        AetherTextButton(
             enabled = !busy,
             onClick = {
                 busy = true
@@ -138,4 +142,10 @@ private fun NearbyActions(vm: NearbyViewModel, chat: String, peer: String, repor
             },
         ) { Text(stringResource(R.string.nearby_offer)) }
     }
+}
+
+/** Plain words on a panel, in the quiet ink. */
+@Composable
+internal fun PanelText(text: String, modifier: Modifier = Modifier) {
+    Text(text, style = AetherTheme.typography.bodySmall, color = AetherTheme.colors.inkSecondary, modifier = modifier)
 }

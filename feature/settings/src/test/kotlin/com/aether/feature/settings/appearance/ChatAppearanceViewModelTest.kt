@@ -6,7 +6,7 @@ import com.aether.core.database.dao.ChatDao
 import com.aether.core.database.prefs.ChatAppearanceRepository
 import com.aether.core.database.prefs.ChatAppearanceStore
 import com.aether.core.designsystem.theme.AetherPalette
-import com.aether.core.designsystem.wallpaper.MeshWallpaperPreset
+import com.aether.core.designsystem.wallpaper.FilmWallpaper
 import com.aether.feature.settings.testing.MainDispatcherExtension
 import com.aether.feature.settings.testing.TestStores
 import io.mockk.every
@@ -31,15 +31,15 @@ class ChatAppearanceViewModelTest {
         val vm = ChatAppearanceViewModel(SavedStateHandle(mapOf(ChatAppearanceViewModel.CHAT_ID_ARG to chatId)), repo, dao)
         vm.state.test {
             assertTrue(awaitItem().isDefault)
-            vm.setPalette(AetherPalette.BotanicalDusk)
+            vm.setPalette(AetherPalette.Pistachio)
             vm.setGradient(GradientPreset.Rose)
-            vm.setWallpaper(MeshWallpaperPreset.Orchid)
+            vm.setWallpaper(FilmWallpaper.Orchid)
             var state = awaitItem()
             while (state.wallpaper == null) state = awaitItem()
-            assertEquals(AetherPalette.BotanicalDusk, state.palette)
+            assertEquals(AetherPalette.Pistachio, state.palette)
             assertEquals(GradientPreset.Rose, state.gradient)
             val override = state.toOverride()
-            assertEquals(MeshWallpaperPreset.Orchid, override.wallpaper)
+            assertEquals(FilmWallpaper.Orchid, override.wallpaper)
             vm.reset()
             while (!state.isDefault) state = awaitItem()
             cancelAndIgnoreRemainingEvents()

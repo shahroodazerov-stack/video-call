@@ -7,7 +7,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -62,8 +62,8 @@ class ChatSubScreensTest {
 
     private fun show(content: @Composable () -> Unit) {
         rule.setContent {
-            AetherTheme(palette = AetherPalette.ObsidianVelvet) {
-                CompositionLocalProvider(LocalAetherWallpaper provides WallpaperSettings(lowPower = true), content = content)
+            AetherTheme(palette = AetherPalette.Night) {
+                CompositionLocalProvider(LocalAetherWallpaper provides WallpaperSettings(), content = content)
             }
         }
         rule.waitForIdle()
@@ -179,9 +179,9 @@ class ChatSubScreensTest {
         rule.waitForIdle()
         rule.onNodeWithTag("timer-3600").performClick()
         rule.waitForIdle()
-        rule.onNode(hasScrollAction()).performScrollToNode(hasTestTag("info-report"))
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("info-report"))
         rule.onNodeWithTag("info-report").performClick()
-        rule.onNode(hasScrollAction()).performScrollToNode(hasTestTag("tab-VOICE"))
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("tab-VOICE"))
         rule.onNodeWithTag("tab-VOICE").performClick()
         assertEquals(listOf(AetherDestination.SafetyNumber("alice"), AetherDestination.Report("alice", "c1")), navigated)
         assertEquals(listOf<Long?>(3_600L), timers)

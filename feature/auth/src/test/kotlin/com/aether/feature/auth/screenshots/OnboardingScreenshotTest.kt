@@ -21,7 +21,7 @@ class OnboardingScreenshotTest(private val variant: SnapshotVariant) {
 
     @Test
     fun onboarding() = rule.captureVariant(variant, "src/test/snapshots/${variant.name}/Onboarding.png") {
-        OnboardingScreen(onGetStarted = {}, animateBackground = false)
+        OnboardingScreen(onGetStarted = {})
     }
 
     companion object {
