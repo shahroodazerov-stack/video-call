@@ -49,6 +49,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35])
 class LiveKitGroupCallTest {
     private val network = FakeNetworkSignals()
+    private val clock = FakeClock()
     private val local = mockk<LocalParticipant>(relaxed = true)
     private val room = mockk<Room>(relaxed = true)
 
@@ -82,7 +83,7 @@ class LiveKitGroupCallTest {
         keyDistributor = keys,
         network = network,
         noiseSuppression = mockk(relaxed = true),
-        clock = FakeClock(),
+        clock = clock,
         audioTaps = CallAudioTaps(),
         dispatcher = StandardTestDispatcher(testScheduler),
         admits = admits,
@@ -102,6 +103,45 @@ class LiveKitGroupCallTest {
         testScheduler.runCurrent()
         coVerify(exactly = 1) { local.setCameraEnabled(true) }
         call.leave()
+        testScheduler.runCurrent()
+    }
+
+    @Test
+    fun theCameraGivesWayWhenTheUplinkGetsTooSlowAndComesBack() = runTest {
+        var bps = 1_000_000.0
+        every { room.getPublisherRTCStats(any()) } answers {
+            val pair = mapOf("nominated" to true, "state" to "succeeded", "availableOutgoingBitrate" to bps)
+            firstArg<RTCStatsCollectorCallback>().onStatsDelivered(
+                RTCStatsReport(0, mapOf("P" to RTCStats(0, "candidate-pair", "P", pair))),
+            )
+        }
+        every { local.isCameraEnabled } returns false
+        coEvery { local.setCameraEnabled(any()) } answers {
+            every { local.isCameraEnabled } returns firstArg()
+            true
+        }
+        val call = call()
+        call.connect(video = true)
+        testScheduler.runCurrent()
+        roomEvents.tryEmit(RoomEvent.Reconnected(room))
+        ticks(5)
+        assertTrue(local.isCameraEnabled)
+
+        bps = 20_000.0
+        ticks(6)
+        assertFalse(local.isCameraEnabled)
+        assertTrue("what the user chose stays", call.state.value.cameraOn)
+
+        bps = 1_000_000.0
+        ticks(12)
+        assertTrue(local.isCameraEnabled)
+        call.leave()
+        testScheduler.runCurrent()
+    }
+
+    private fun TestScope.ticks(seconds: Int) = repeat(seconds) {
+        clock.advanceBy(1_000)
+        testScheduler.advanceTimeBy(1_000)
         testScheduler.runCurrent()
     }
 

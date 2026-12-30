@@ -656,6 +656,23 @@ class CallManagerTest {
     }
 
     @Test
+    fun `a peer reconnecting to a call that is over here is told so`() = managerTest { _ ->
+        transport.deliver(
+            callSignal {
+                callId = ByteString.copyFrom(ByteArray(16) { 9 })
+                fromUser = ByteString.copyFrom(peerId)
+                fromDevice = 4
+                iceRestart = CallSignal.IceRestartOffer.newBuilder().setSdp("restart").build()
+            },
+        )
+        runCurrent()
+        val told = transport.sent.single()
+        assertEquals(CallSignal.HangupDetail.Reason.FAILED, told.hangup.reason)
+        assertEquals(4, told.toDevice)
+        assertTrue(ended.isEmpty())
+    }
+
+    @Test
     fun `an offer and its hangup in one burst never leave the phone ringing`() = managerTest { m ->
         val callId = ByteArray(16) { 7 }
         transport.deliver(offer(callId))

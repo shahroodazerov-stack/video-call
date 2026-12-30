@@ -12,6 +12,7 @@ import com.aether.core.webrtc.audio.ns.NoiseSuppressionController
 import com.aether.core.webrtc.audio.route
 import com.aether.core.webrtc.audio.spatial.SpatialAudioOutput
 import com.aether.core.webrtc.audio.spatial.SpatialMixer
+import com.aether.core.webrtc.degradation.AudioFirstDegradationFsm
 import com.aether.core.webrtc.e2ee.AetherFrameKeyProvider
 import com.aether.core.webrtc.e2ee.CallKeyDistributor
 import com.aether.core.webrtc.e2ee.CallKeyEnvelope
@@ -22,13 +23,18 @@ import com.aether.core.webrtc.engine.PeerConnectionFactoryProvider
 import com.aether.core.webrtc.net.CallNetworkSignals
 import com.aether.core.webrtc.screenshare.ScreenCaptureGeometry
 import com.aether.core.webrtc.screenshare.SharedScreen
+import com.aether.core.webrtc.sdp.VoiceLevel
 import com.aether.core.webrtc.session.ScreenShareProblem
+import com.aether.core.webrtc.stats.LinkMetrics
+import com.aether.core.webrtc.stats.LinkMetricsTracker
 import com.aether.core.webrtc.stats.RtcStatsParser
 import com.aether.core.webrtc.stats.toEntries
+import com.aether.core.webrtc.util.monotonicMillis
 import com.aether.core.webrtc.video.VideoCodecKind
 import com.aether.core.webrtc.video.VideoLayerPlanner
 import com.aether.core.webrtc.video.VideoSendPlan
 import com.aether.core.webrtc.video.applyLayers
+import com.aether.core.webrtc.video.shrinkLowLayer
 import com.aether.core.webrtc.video.toLiveKitDefaults
 import io.livekit.android.AudioOptions
 import io.livekit.android.ConnectOptions
@@ -100,7 +106,7 @@ class LiveKitGroupCall(
     private val noiseSuppression: NoiseSuppressionController,
     /** Relay-only ICE ("protect IP address"): the SFU only sees the TURN server's address. */
     private val relayOnly: Boolean = false,
-    clock: Clock,
+    private val clock: Clock,
     audioTaps: CallAudioTaps,
     dispatcher: CoroutineDispatcher,
     /** Opus bitrate cap for the microphone (8 kbps for push-to-talk, Phase 158); `null` = LiveKit default. */
@@ -148,7 +154,11 @@ class LiveKitGroupCall(
             adaptiveStream = false,
             dynacast = true,
             e2eeOptions = E2EEOptions(keyProvider, LivekitModels.Encryption.Type.GCM),
-            audioTrackPublishDefaults = AudioTrackPublishDefaults(audioBitrateBps, true, audioBitrateBps == null),
+            audioTrackPublishDefaults = AudioTrackPublishDefaults(
+                audioBitrate = audioBitrateBps ?: VoiceLevel.CLEAR.opus.maxAverageBitrate,
+                dtx = true,
+                red = audioBitrateBps == null,
+            ),
         ),
         LiveKitOverrides(
             eglBase = eglBase(),
@@ -210,6 +220,7 @@ class LiveKitGroupCall(
             refresh()
             scope.launch {
                 network.profile.collect {
+                    voice.onProfile(it)
                     applySubscriptions()
                     applyCamera()
                     screenTrack?.applyLayers(screenPlan())
@@ -224,7 +235,8 @@ class LiveKitGroupCall(
             scope.launch {
                 while (true) {
                     delay(RTT_REFRESH_MS)
-                    reportRoundTrip()
+                    measure()
+                    tuneVoice()
                     keepSharing()
                 }
             }
@@ -263,8 +275,14 @@ class LiveKitGroupCall(
 
     private suspend fun applyCamera() {
         val local = room.localParticipant
+        val fits = network.profile.value.allowsVideo && uplink.state.videoAllowed
+        if (cameraWanted && !fits) {
+            // What the user asked for stays: the camera comes back with the connection.
+            if (local.isCameraEnabled) local.setCameraEnabled(false)
+            return
+        }
         // LiveKit updates isCameraEnabled late, so switching off is never skipped.
-        if (cameraWanted && (local.isCameraEnabled || !network.profile.value.allowsVideo)) return
+        if (cameraWanted && local.isCameraEnabled) return
         val applied = try {
             local.setCameraEnabled(cameraWanted)
         } catch (e: CancellationException) {
@@ -527,8 +545,48 @@ class LiveKitGroupCall(
     }
 
     /** Corrects a network that was wrongly classed as slow, which would keep the camera off for the whole call. */
-    private fun reportRoundTrip() = room.getPublisherRTCStats { report ->
-        RtcStatsParser.parse(0, report.toEntries()).roundTripTimeMs?.let { network.onCallRtt(it.toLong()) }
+    private fun measure() {
+        room.getPublisherRTCStats { report ->
+            val sample = RtcStatsParser.parse(clock.monotonicMillis(), report.toEntries())
+            sample.roundTripTimeMs?.let { network.onCallRtt(it.toLong()) }
+            scope.launch { onUplink(upTracker.update(sample)) }
+        }
+        room.getSubscriberRTCStats { report ->
+            val sample = RtcStatsParser.parse(clock.monotonicMillis(), report.toEntries())
+            scope.launch {
+                val before = voice.limit(network.profile.value)
+                voice.onDownlink(downTracker.update(sample))
+                if (voice.limit(network.profile.value) != before) applySubscriptions()
+            }
+        }
+    }
+
+    private suspend fun onUplink(metrics: LinkMetrics) {
+        if (_state.value.phase != GroupCallPhase.CONNECTED) return
+        voice.onUplink(metrics, videoBps = if (room.localParticipant.isCameraEnabled || screenTrack != null) LOW_VIDEO_BPS else 0)
+        val before = uplink.state.videoAllowed
+        // Without a picture to send there is nothing to give up, and nothing that would show a better link either.
+        if (cameraWanted && uplink.onMetrics(metrics).videoAllowed != before) applyCamera()
+    }
+
+    private val voice = GroupVoice(network.profile.value, if (audioBitrateBps == null) VoiceLevel.CLEAR else VoiceLevel.FLOOR)
+    private val voiceSender = LiveKitVoiceSender()
+    private val uplink = AudioFirstDegradationFsm(startMs = clock.monotonicMillis())
+    private val upTracker = LinkMetricsTracker()
+    private val downTracker = LinkMetricsTracker()
+    private var said: VoiceLevel? = null
+    private var saidAt = 0L
+
+    private fun tuneVoice() {
+        if (_state.value.phase != GroupCallPhase.CONNECTED) return
+        val now = clock.monotonicMillis()
+        voiceSender.apply(room, voice.level(room.remoteParticipants.values.mapNotNull { it.identity?.value }, now))
+        // Said again while it is little: whoever has joined since could not read it before our key arrived.
+        val wanted = voice.wanted
+        if (wanted == (said ?: VoiceLevel.CLEAR) && (wanted == VoiceLevel.CLEAR || now - saidAt < GroupVoice.REPEAT_MS)) return
+        said = wanted
+        saidAt = now
+        send(GroupVoice.TOPIC, byteArrayOf(wanted.ordinal.toByte()))
     }
 
     private suspend fun onRoomEvent(event: RoomEvent) {
@@ -552,7 +610,10 @@ class LiveKitGroupCall(
             is RoomEvent.Connected, is RoomEvent.TrackPublished, is RoomEvent.TrackUnpublished, is RoomEvent.TrackSubscribed ->
                 applySubscriptions()
             // Also comes after a reconnect, which publishes everything again with LiveKit's own layers.
-            is RoomEvent.LocalTrackSubscribed -> screenTrack?.applyLayers(screenPlan())
+            is RoomEvent.LocalTrackSubscribed -> {
+                screenTrack?.applyLayers(screenPlan())
+                (room.localParticipant.getTrackPublication(Track.Source.CAMERA)?.track as? LocalVideoTrack)?.shrinkLowLayer()
+            }
             is RoomEvent.ActiveSpeakersChanged ->
                 _state.update { s -> s.copy(activeSpeakers = event.speakers.mapNotNull { it.identity?.value }.toImmutableList()) }
             is RoomEvent.DataReceived -> onData(event)
@@ -567,7 +628,11 @@ class LiveKitGroupCall(
         val from = event.participant?.identity?.value ?: return
         val topic = event.topic ?: return
         val plain = sealer.open(from, topic, event.data) ?: return
-        _data.tryEmit(GroupDataMessage(from, topic, plain))
+        if (topic == GroupVoice.TOPIC) {
+            voice.onNeed(from, plain, clock.monotonicMillis())
+        } else {
+            _data.tryEmit(GroupDataMessage(from, topic, plain))
+        }
     }
 
     private val rekeying = Mutex()
@@ -639,14 +704,15 @@ class LiveKitGroupCall(
                 }
             }
         }
-        val plan = TileSubscriptionPlanner.plan(videoPubs.map { it.first }, visibleTiles, network.profile.value, audioOnlySaver)
+        val limit = voice.limit(network.profile.value)
+        val plan = TileSubscriptionPlanner.plan(videoPubs.map { it.first }, visibleTiles, limit, audioOnlySaver)
         videoPubs.forEach { (ref, pub) ->
             val sub = plan[ref.trackSid] ?: return@forEach
             if (pub.subscribed != sub.subscribed) pub.setSubscribed(sub.subscribed)
             if (sub.subscribed) {
                 pub.setVideoQuality(sub.quality.toLiveKit())
                 // The later of the two wins; the size of a screen's layers is not the one the server was told.
-                if (!ref.screenShare) pub.setVideoDimensions(Track.Dimensions(sub.widthPx, sub.heightPx))
+                if (!ref.screenShare) pub.setVideoDimensions(sub.layerSize().let { (width, height) -> Track.Dimensions(width, height) })
             }
         }
     }
@@ -729,6 +795,9 @@ class LiveKitGroupCall(
             DisconnectReason.ROOM_DELETED,
         )
         const val TAG = "GroupCall"
+
+        /** The smallest camera layer at its least, with its headers. */
+        const val LOW_VIDEO_BPS = 28_000L
         const val DATA_BUFFER = 64
         const val LEVEL_REFRESH_MS = 250L
         const val RTT_REFRESH_MS = 1_000L

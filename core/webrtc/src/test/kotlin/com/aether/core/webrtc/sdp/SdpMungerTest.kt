@@ -14,7 +14,7 @@ import org.junit.jupiter.params.provider.EnumSource
 
 class SdpMungerTest {
     private val munger = SdpMunger()
-    private val twoG = OpusProfiles.forProfile(CallNetworkProfile.SURVIVAL_2G)
+    private val twoG = VoiceLevel.FLOOR.opus
 
     private fun lines(sdp: String) = sdp.split("\r\n")
     private fun fmtp(sdp: String, pt: Int): Map<String, String> = lines(sdp).first { it.startsWith("a=fmtp:$pt ") }
@@ -22,45 +22,38 @@ class SdpMungerTest {
     private fun audioSection(sdp: String) = lines(sdp).dropWhile { !it.startsWith("m=audio") }.takeWhile { !it.startsWith("m=video") }
 
     @Test
-    fun `2G offer gets 8 kbps FEC DTX VBR narrowband and 60 ms ptime`() {
+    fun `2G offer gets 6 kbps FEC DTX VBR narrowband and 120 ms ptime`() {
         val out = munger.munge(SdpFixtures.LIBWEBRTC_OFFER, twoG, Role.OFFER)
         val params = fmtp(out, 111)
         assertEquals("1", params["useinbandfec"])
         assertEquals("1", params["usedtx"])
         assertEquals("0", params["cbr"])
-        assertEquals("8000", params["maxaveragebitrate"])
+        assertEquals("6000", params["maxaveragebitrate"])
         assertEquals("8000", params["maxplaybackrate"])
         assertEquals("0", params["stereo"])
         assertEquals("10", params["minptime"], "existing parameters are preserved")
-        assertTrue("a=ptime:60" in audioSection(out))
+        assertTrue("a=ptime:120" in audioSection(out))
         assertTrue("a=maxptime:120" in audioSection(out))
-    }
-
-    @Test
-    fun `degraded floor is 6 kbps`() {
-        val degraded = OpusProfiles.forProfile(CallNetworkProfile.STANDARD_4G, degraded = true)
-        val out = munger.munge(SdpFixtures.LIBWEBRTC_OFFER, degraded, Role.OFFER)
-        assertEquals("6000", fmtp(out, 111)["maxaveragebitrate"])
-        assertTrue("a=ptime:60" in audioSection(out))
     }
 
     @ParameterizedTest
     @EnumSource(CallNetworkProfile::class)
     fun `bitrate follows the network profile table`(profile: CallNetworkProfile) {
-        val out = munger.munge(SdpFixtures.LIBWEBRTC_OFFER, OpusProfiles.forProfile(profile), Role.OFFER)
+        val out = munger.munge(SdpFixtures.LIBWEBRTC_OFFER, VoiceLevel.best(profile).opus, Role.OFFER)
         val bitrate = fmtp(out, 111).getValue("maxaveragebitrate").toInt()
-        when (profile) {
-            CallNetworkProfile.OFFLINE, CallNetworkProfile.SURVIVAL_2G -> assertTrue(bitrate in 6_000..8_000)
-            CallNetworkProfile.CONSTRAINED_3G -> assertEquals(16_000, bitrate)
-            CallNetworkProfile.STANDARD_4G, CallNetworkProfile.UNLIMITED_WIFI -> assertTrue(bitrate in 32_000..64_000)
-        }
         val ptime = audioSection(out).first { it.startsWith("a=ptime:") }.substringAfter(':').toInt()
-        assertEquals(if (profile <= CallNetworkProfile.SURVIVAL_2G) 60 else 20, ptime)
+        val expected = when (profile) {
+            CallNetworkProfile.OFFLINE, CallNetworkProfile.SURVIVAL_2G -> 6_000 to 120
+            CallNetworkProfile.CONSTRAINED_3G -> 12_000 to 60
+            CallNetworkProfile.STANDARD_4G -> 24_000 to 40
+            CallNetworkProfile.UNLIMITED_WIFI -> 32_000 to 20
+        }
+        assertEquals(expected, bitrate to ptime)
     }
 
     @Test
     fun `existing RED is moved in front of opus and its fmtp normalised`() {
-        val out = munger.munge(SdpFixtures.LIBWEBRTC_OFFER, twoG, Role.OFFER)
+        val out = munger.munge(SdpFixtures.LIBWEBRTC_OFFER, twoG, Role.OFFER, preferRed = true)
         assertEquals("m=audio 9 UDP/TLS/RTP/SAVPF 63 111 9 0 8 13 110 126", audioSection(out).first())
         assertEquals("111/111", lines(out).first { it.startsWith("a=fmtp:63 ") }.substringAfter(' '))
         assertEquals(1, lines(out).count { it.startsWith("a=rtpmap:63 ") }, "RED not duplicated")
@@ -70,13 +63,13 @@ class SdpMungerTest {
     fun `RED is added to offers that lack it with a free payload type`() {
         val out = munger.munge(SdpFixtures.OFFER_WITHOUT_RED_OR_FMTP, twoG, Role.OFFER)
         val section = audioSection(out)
-        assertEquals("m=audio 9 UDP/TLS/RTP/SAVPF 63 111 0 8", section.first())
+        assertEquals("m=audio 9 UDP/TLS/RTP/SAVPF 111 63 0 8", section.first())
         assertTrue("a=rtpmap:63 red/48000/2" in section)
         assertTrue("a=fmtp:63 111/111" in section)
         val rtpmap = section.indexOf("a=rtpmap:111 OPUS/48000/2")
         assertTrue(section[rtpmap + 1].startsWith("a=fmtp:111 "), "fmtp created right after rtpmap")
         assertEquals(1, section.count { it.startsWith("a=ptime:") })
-        assertTrue("a=ptime:60" in section)
+        assertTrue("a=ptime:120" in section)
     }
 
     @Test
@@ -87,8 +80,8 @@ class SdpMungerTest {
     }
 
     @Test
-    fun `RED can be disabled`() {
-        val out = munger.munge(SdpFixtures.LIBWEBRTC_OFFER, twoG, Role.OFFER, preferRed = false)
+    fun `plain opus comes first unless told otherwise`() {
+        val out = munger.munge(SdpFixtures.LIBWEBRTC_OFFER, twoG, Role.OFFER)
         assertEquals("m=audio 9 UDP/TLS/RTP/SAVPF 111 63 9 0 8 13 110 126", audioSection(out).first())
     }
 
@@ -124,7 +117,7 @@ class SdpMungerTest {
         val lf = SdpFixtures.LIBWEBRTC_OFFER.replace("\r\n", "\n")
         val out = munger.munge(lf, twoG, Role.OFFER)
         assertFalse(out.contains('\r'))
-        assertTrue(out.contains("maxaveragebitrate=8000"))
+        assertTrue(out.contains("maxaveragebitrate=6000"))
     }
 
     @Test
@@ -147,7 +140,7 @@ class SdpMungerTest {
 
     @Test
     fun `stereo flag for wifi spatial calls`() {
-        val stereo = OpusProfiles.forProfile(CallNetworkProfile.UNLIMITED_WIFI).copy(stereo = true)
+        val stereo = VoiceLevel.FULL.opus.copy(stereo = true)
         val params = fmtp(munger.munge(SdpFixtures.LIBWEBRTC_OFFER, stereo, Role.OFFER), 111)
         assertEquals("1", params["stereo"])
         assertEquals("1", params["sprop-stereo"])
@@ -162,15 +155,39 @@ class SdpMungerTest {
     }
 
     @Test
-    fun `sender plan budgets RED redundancy and favours audio`() {
-        val plan = AudioEncodingPlan.of(twoG, CallNetworkProfile.SURVIVAL_2G, redEnabled = true)
-        assertEquals(16_000, plan.maxBitrateBps)
-        assertTrue(plan.adaptivePtime)
-        assertTrue(plan.bitratePriority > 1.0)
-        val wifiOpus = OpusProfiles.forProfile(CallNetworkProfile.UNLIMITED_WIFI)
-        val wifi = AudioEncodingPlan.of(wifiOpus, CallNetworkProfile.UNLIMITED_WIFI, false)
-        assertEquals(64_000, wifi.maxBitrateBps)
-        assertFalse(wifi.adaptivePtime)
+    fun `what the other side described is applied with our own level`() {
+        val theirs = munger.munge(SdpFixtures.LIBWEBRTC_OFFER, VoiceLevel.FULL.opus, Role.OFFER)
+        val out = munger.mungeRemote(theirs, VoicePlan(VoiceLevel.FLOOR))
+        assertEquals("6000", fmtp(out, 111)["maxaveragebitrate"])
+        assertTrue("a=ptime:120" in audioSection(out))
+        assertTrue(audioSection(out).first().contains("SAVPF 111 63 "))
+        assertEquals(theirs.substringAfter("m=video"), out.substringAfter("m=video"))
+    }
+
+    @Test
+    fun `we never send better voice than the other side asked for`() {
+        val theirs = munger.munge(SdpFixtures.LIBWEBRTC_OFFER, VoiceLevel.FLOOR.opus, Role.OFFER)
+        val out = munger.mungeRemote(theirs, VoicePlan(VoiceLevel.FULL))
+        assertEquals("6000", fmtp(out, 111)["maxaveragebitrate"])
+        assertEquals("8000", fmtp(out, 111)["maxplaybackrate"])
+        assertTrue("a=ptime:120" in audioSection(out))
+    }
+
+    @Test
+    fun `redundancy is switched by the order of the codecs, and only if the other side has it`() {
+        val red = VoicePlan(VoiceLevel.FLOOR, red = true)
+        assertTrue(audioSection(munger.mungeRemote(SdpFixtures.LIBWEBRTC_OFFER, red)).first().contains("SAVPF 63 111 "))
+        val without = munger.mungeRemote(SdpFixtures.OFFER_WITHOUT_RED_OR_FMTP, red)
+        assertFalse(without.contains("red/48000"))
+        assertTrue(audioSection(without).first().contains("SAVPF 111 "))
+    }
+
+    @Test
+    fun `the codec a group server chose stays`() {
+        val plain = munger.mungeAnswer(SdpFixtures.LIBWEBRTC_OFFER, twoG)
+        assertTrue(audioSection(plain).first().contains("SAVPF 111 63 "))
+        val red = munger.mungeAnswer(munger.munge(SdpFixtures.LIBWEBRTC_OFFER, twoG, Role.OFFER, preferRed = true), twoG)
+        assertTrue(audioSection(red).first().contains("SAVPF 63 111 "))
     }
 
     @Test

@@ -19,11 +19,15 @@ class FieldTrials private constructor(private val trials: Map<String, String>) {
 
         /**
          * Aether defaults: RFC 2198 RED for Opus (survives 25–30 % loss), Opus DTX noise-pumping avoidance,
-         * flexible FEC for video and the AV1/VP9 SVC encoder paths.
+         * flexible FEC for video and the AV1/VP9 SVC encoder paths. Probing for more bandwidth is left to video: a voice
+         * call has no use for it, and the padding cost more than the voice. Video may shrink to 10 kbps instead of 30, below
+         * which it used to crowd out the voice on a 50 kbps link.
          */
         fun aetherDefaults(): FieldTrials = empty()
             .with("WebRTC-Audio-Red-For-Opus", ENABLED)
             .with("WebRTC-Audio-OpusAvoidNoisePumpingDuringDtx", ENABLED)
+            .with("WebRTC-Audio-AlrProbing", "Disabled")
+            .with("WebRTC-Video-MinVideoBitrate", "Enabled,br:10kbps")
             .with("WebRTC-FlexFEC-03-Advertised", ENABLED)
             .with("WebRTC-FlexFEC-03", ENABLED)
             .with("WebRTC-Video-QualityScaling", ENABLED)

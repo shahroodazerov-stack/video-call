@@ -36,9 +36,9 @@ class AudioFirstDegradationFsmTest {
     }
 
     @Test
-    fun `pauses video after exactly 3 s below 80 kbps`() {
+    fun `pauses video after exactly 3 s below 33 kbps`() {
         val fsm = AudioFirstDegradationFsm()
-        val phases = run(fsm, listOf(500_000L, 70_000, 70_000, 70_000, 70_000))
+        val phases = run(fsm, listOf(500_000L, 25_000, 25_000, 25_000, 25_000))
         assertEquals(
             listOf(
                 DegradationPhase.VIDEO,
@@ -60,15 +60,15 @@ class AudioFirstDegradationFsmTest {
     @Test
     fun `a single good sample during the hold cancels degradation`() {
         val fsm = AudioFirstDegradationFsm()
-        val phases = run(fsm, listOf(70_000L, 70_000, 200_000, 70_000, 70_000, 70_000))
+        val phases = run(fsm, listOf(25_000L, 25_000, 200_000, 25_000, 25_000, 25_000))
         assertEquals(DegradationPhase.VIDEO, phases[2])
         assertEquals(DegradationPhase.DEGRADING, phases[5])
     }
 
     @Test
-    fun `restores video only after 5 s above 150 kbps`() {
+    fun `restores video only after 5 s above 60 kbps`() {
         val fsm = AudioFirstDegradationFsm()
-        run(fsm, List(5) { 50_000L })
+        run(fsm, List(5) { 25_000L })
         assertEquals(DegradationPhase.AUDIO_FIRST, fsm.state.phase)
         val phases = run(fsm, List(7) { 400_000L }, startSecond = 5)
         assertEquals(DegradationPhase.RECOVERING, phases[0])
@@ -82,7 +82,7 @@ class AudioFirstDegradationFsmTest {
     fun `a link that only carries voice is tried with video again, less often each time`() {
         val fsm = AudioFirstDegradationFsm()
         // The estimate never rises by itself: every trial fails.
-        val phases = run(fsm, List(200) { 30_000L })
+        val phases = run(fsm, List(200) { 25_000L })
         val trials = (1 until phases.size).filter { phases[it] == DegradationPhase.VIDEO }
         assertEquals(listOf(13, 49, 105, 181), trials)
     }
@@ -90,30 +90,30 @@ class AudioFirstDegradationFsmTest {
     @Test
     fun `a trial on a recovered link keeps the video`() {
         val fsm = AudioFirstDegradationFsm()
-        run(fsm, List(14) { 30_000L })
+        run(fsm, List(14) { 25_000L })
         // The estimate climbs from what voice left it at, which takes longer than a weak link is given in a running call.
-        val phases = run(fsm, List(40) { 30_000L + it * 5_000L }, startSecond = 14)
+        val phases = run(fsm, List(40) { 25_000L + it * 5_000L }, startSecond = 14)
         assertTrue(phases.none { it == DegradationPhase.AUDIO_FIRST })
         assertEquals(DegradationPhase.VIDEO, phases.last())
     }
 
     @Test
-    fun `hysteresis band between 80 and 150 kbps never flaps`() {
+    fun `hysteresis band between 33 and 60 kbps never flaps`() {
         val fsm = AudioFirstDegradationFsm()
-        run(fsm, List(5) { 40_000L })
-        val phases = run(fsm, List(30) { if (it % 2 == 0) 120_000L else 140_000L }, startSecond = 5)
+        run(fsm, List(5) { 25_000L })
+        val phases = run(fsm, List(30) { if (it % 2 == 0) 45_000L else 55_000L }, startSecond = 5)
         val expected = List(8) { DegradationPhase.AUDIO_FIRST } + List(22) { DegradationPhase.VIDEO }
         assertEquals(expected, phases, "audio-first until the one trial, which the band is good enough for")
         val video = AudioFirstDegradationFsm()
-        val videoPhases = run(video, List(30) { if (it % 2 == 0) 90_000L else 145_000L })
+        val videoPhases = run(video, List(30) { if (it % 2 == 0) 40_000L else 58_000L })
         assertTrue(videoPhases.all { it == DegradationPhase.VIDEO }, "stays video inside the band")
     }
 
     @Test
     fun `dip during recovery resets the 5 s timer`() {
         val fsm = AudioFirstDegradationFsm()
-        run(fsm, List(5) { 40_000L })
-        val trace = listOf(200_000L, 200_000, 200_000, 100_000, 200_000, 200_000, 200_000, 200_000, 200_000, 200_000)
+        run(fsm, List(5) { 25_000L })
+        val trace = listOf(200_000L, 200_000, 200_000, 50_000, 200_000, 200_000, 200_000, 200_000, 200_000, 200_000)
         val phases = run(fsm, trace, 5)
         assertEquals(DegradationPhase.AUDIO_FIRST, phases[3])
         assertEquals(DegradationPhase.RECOVERING, phases[8])
@@ -123,9 +123,9 @@ class AudioFirstDegradationFsmTest {
     @Test
     fun `loss discounts the bandwidth estimate`() {
         val fsm = AudioFirstDegradationFsm()
-        repeat(5) { fsm.onMetrics(metrics(it * 1_000L, 100_000, loss = 0.30)) }
+        repeat(5) { fsm.onMetrics(metrics(it * 1_000L, 40_000, loss = 0.30)) }
         assertEquals(DegradationPhase.AUDIO_FIRST, fsm.state.phase)
-        assertEquals(70_000L, fsm.state.effectiveUplinkBps)
+        assertEquals(28_000L, fsm.state.effectiveUplinkBps)
     }
 
     @Test
@@ -182,7 +182,7 @@ class AudioFirstDegradationFsmTest {
     @Test
     fun `missing bandwidth estimate holds the current phase`() {
         val fsm = AudioFirstDegradationFsm()
-        run(fsm, List(2) { 50_000L })
+        run(fsm, List(2) { 25_000L })
         repeat(10) { fsm.onMetrics(metrics(5_000L + it * 1_000L, 0).copy(availableOutgoingBps = null)) }
         assertEquals(DegradationPhase.DEGRADING, fsm.state.phase)
     }
@@ -195,7 +195,7 @@ class AudioFirstDegradationFsmTest {
             val fsm = AudioFirstDegradationFsm()
             return (0 until 40).map { s ->
                 val bad = s in 10..25
-                fsm.onMetrics(tracker.update(trace.next(s, if (bad) 40_000L else 1_000_000L, if (bad) 0.25 else 0.0)))
+                fsm.onMetrics(tracker.update(trace.next(s, if (bad) 25_000L else 1_000_000L, if (bad) 0.25 else 0.0)))
             }
         }
         assertEquals(replay(), replay())

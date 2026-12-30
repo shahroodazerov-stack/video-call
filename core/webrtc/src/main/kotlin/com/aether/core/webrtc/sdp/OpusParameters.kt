@@ -6,7 +6,8 @@ import com.aether.core.webrtc.net.CallNetworkProfile
  * Opus encoder settings negotiated through the `a=fmtp` line (RFC 7587) plus packetisation time.
  *
  * @property maxAverageBitrate `maxaveragebitrate` in bits per second.
- * @property ptimeMs preferred packet duration (`a=ptime`); 60 ms on 2G cuts per-packet RTP/UDP/IP overhead by 3×.
+ * @property ptimeMs preferred packet duration (`a=ptime`). Every packet carries about 90 bytes that are not voice (IP, UDP,
+ * RTP, SRTP and frame encryption), so the packet length decides the cost of a slow call more than the bitrate does.
  * @property maxPlaybackRate `maxplaybackrate` hint (8 kHz forces SILK narrowband at 6 kbps).
  */
 data class OpusParameters(
@@ -32,22 +33,34 @@ data class OpusParameters(
     }
 }
 
-/** Opus policy per network profile (master prompt §4 / Phase 142). */
-object OpusProfiles {
-    /** 6 kbps SILK used by the Audio-First Degradation FSM while video is paused on a starving link. */
-    val SURVIVAL_FLOOR = OpusParameters(maxAverageBitrate = 6_000, ptimeMs = 60, maxPtimeMs = 120, maxPlaybackRate = 8_000)
+/**
+ * The steps of voice quality. [wireBps] is what one direction costs on the link while someone talks, measured with
+ * `tools/weaklink`: all headers and the reports of the other direction included.
+ */
+enum class VoiceLevel(val opus: OpusParameters, val wireBps: Long) {
+    FLOOR(OpusParameters(maxAverageBitrate = 6_000, ptimeMs = 120, maxPtimeMs = 120, maxPlaybackRate = 8_000), 17_000),
+    LEAN(OpusParameters(maxAverageBitrate = 12_000, ptimeMs = 60, maxPtimeMs = 120, maxPlaybackRate = 16_000), 32_000),
+    CLEAR(OpusParameters(maxAverageBitrate = 24_000, ptimeMs = 40, maxPtimeMs = 120, maxPlaybackRate = 24_000), 51_000),
+    FULL(OpusParameters(maxAverageBitrate = 32_000, ptimeMs = 20, maxPtimeMs = 120, maxPlaybackRate = 48_000), 75_000),
+    ;
 
-    fun forProfile(profile: CallNetworkProfile, degraded: Boolean = false): OpusParameters = when {
-        degraded -> SURVIVAL_FLOOR
-        else -> when (profile) {
-            CallNetworkProfile.OFFLINE, CallNetworkProfile.SURVIVAL_2G ->
-                OpusParameters(maxAverageBitrate = 8_000, ptimeMs = 60, maxPtimeMs = 120, maxPlaybackRate = 8_000)
-            CallNetworkProfile.CONSTRAINED_3G ->
-                OpusParameters(maxAverageBitrate = 16_000, ptimeMs = 20, maxPtimeMs = 60, maxPlaybackRate = 16_000)
-            CallNetworkProfile.STANDARD_4G ->
-                OpusParameters(maxAverageBitrate = 32_000, ptimeMs = 20, maxPtimeMs = 60, maxPlaybackRate = 24_000)
-            CallNetworkProfile.UNLIMITED_WIFI ->
-                OpusParameters(maxAverageBitrate = 64_000, ptimeMs = 20, maxPtimeMs = 60, maxPlaybackRate = 48_000)
+    companion object {
+        /** The best voice a kind of network is given. */
+        fun best(profile: CallNetworkProfile): VoiceLevel = when (profile) {
+            CallNetworkProfile.OFFLINE, CallNetworkProfile.SURVIVAL_2G -> FLOOR
+            CallNetworkProfile.CONSTRAINED_3G -> LEAN
+            CallNetworkProfile.STANDARD_4G -> CLEAR
+            CallNetworkProfile.UNLIMITED_WIFI -> FULL
         }
     }
+}
+
+/**
+ * How this device sends its voice now.
+ *
+ * @property red whether every packet repeats the one before it (RFC 2198), which hides most losses of a link that loses
+ * packets, and would only make things worse on a link that is full.
+ */
+data class VoicePlan(val level: VoiceLevel, val red: Boolean = false) {
+    val opus: OpusParameters get() = level.opus
 }

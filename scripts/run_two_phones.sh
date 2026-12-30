@@ -261,6 +261,8 @@ once together s2_weakLink s2_weakLink || failed=1
 # In case that stage was cut short with its network limit still on.
 unlimit() { for device in wlan0 eth0; do adb -s "$anna" shell tc qdisc del dev "$device" root 2>/dev/null || true; done; }
 unlimit
+once together s2_outage s2_outage || failed=1
+unlimit
 once together s2_shareScreen s2_shareScreen || failed=1
 unlimit
 adb -s "$anna" shell wm user-rotation free || true

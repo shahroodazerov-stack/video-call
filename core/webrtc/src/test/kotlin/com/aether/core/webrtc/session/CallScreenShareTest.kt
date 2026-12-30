@@ -105,7 +105,7 @@ class CallScreenShareTest : CallSessionFixture() {
     fun `a weak link turns the shared screen into a slideshow instead of nothing`() = callTest {
         val c = connectOutgoing(video = true)
         share(c)
-        linkCarries(40_000, seconds = 5)
+        linkCarries(25_000, seconds = 5)
         assertTrue(factory.last.videoSending)
         assertTrue(factory.last.slideshow)
         linkCarries(2_000_000, seconds = 15)

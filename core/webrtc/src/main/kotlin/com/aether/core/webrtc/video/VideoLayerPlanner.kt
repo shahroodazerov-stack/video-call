@@ -155,7 +155,7 @@ object VideoLayerPlanner {
     private const val SCREEN_FPS_3G = 5
     private const val CAPTURE_SHORT = 1080
 
-    /** Below the 80 kbps under which camera video stops, so that voice always fits beside it. */
-    const val SLIDESHOW_BPS = 50_000
+    /** Below the 33 kbps under which camera video stops, so that voice always fits beside it. */
+    const val SLIDESHOW_BPS = 30_000
     const val SLIDESHOW_FPS = 2
 }

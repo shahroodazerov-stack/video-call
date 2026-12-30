@@ -1000,6 +1000,40 @@ class TwoPhonesTest {
         within("the call to end") { ended() }
     }
 
+    /**
+     * Anna's internet is gone for longer than any retry used to last: neither phone hangs up, and they find each other again
+     * once it is back.
+     */
+    @Test
+    fun s2_outage() = stage {
+        load()
+        val call = videoCall()
+        val pictures = awaitPicture(call)
+        call.setMuted(true)
+        within("the other side to see us") { call { it.remoteMuted } }
+        if (isAnna) {
+            try {
+                limitUplink(on = true, "loss 100%")
+                within("the call to look for a connection") { call.state.value.phase == CallPhase.RECONNECTING }
+                delay(OUTAGE_MS)
+                assertEquals("the call waits", CallPhase.RECONNECTING, call.state.value.phase)
+            } finally {
+                limitUplink(on = false)
+            }
+            within("the call to be back", STAGE_MS) { call.state.value.phase == CallPhase.CONNECTED }
+            awaitFreshPicture(pictures)
+            call.setMuted(false)
+            within("the other side to see us again", STAGE_MS) { call { !it.remoteMuted } }
+            app.calls().hangUp(call.state.value.callId)
+        } else {
+            within("the other side to be back", OUTAGE_MS + STAGE_MS) { call { !it.remoteMuted } }
+            assertTrue("the picture stopped: ${pictures.longestGapMs} ms", pictures.longestGapMs >= OUTAGE_MS)
+            awaitFreshPicture(pictures)
+            call.setMuted(false)
+        }
+        within("the call to end") { ended() }
+    }
+
     /** Anna's Wi-Fi goes away in a video call: it moves to mobile data, and both pictures and the call go on. */
     @Test
     fun s2_switchNetwork() = stage {
@@ -1212,7 +1246,7 @@ class TwoPhonesTest {
     }
 
     /** Lets this phone send next to nothing. Needs the root shell the script switches on. */
-    private fun limitUplink(on: Boolean, limit: String = "rate 50kbit limit 10") {
+    private fun limitUplink(on: Boolean, limit: String = "rate 24kbit limit 10") {
         val change = if (on) "replace dev %s root netem $limit" else "del dev %s root"
         listOf("wlan0", "eth0").forEach { shell("tc qdisc ${change.format(it)}") }
         val now = shell("tc qdisc show")
@@ -1278,8 +1312,11 @@ class TwoPhonesTest {
         const val TALK_MS = 4_000L
         const val WEAK_MS = 5_000L
 
-        /** Less than video needs, but with the patience of a real modem: packets wait instead of being dropped at once. */
-        const val SLIDESHOW_LINK = "rate 70kbit limit 60"
+        /** A lost call used to end after 60 seconds. */
+        const val OUTAGE_MS = 90_000L
+
+        /** Less than the camera needs, but with the patience of a real modem: packets wait instead of being dropped at once. */
+        const val SLIDESHOW_LINK = "rate 34kbit limit 60"
         const val SHAPE_TOLERANCE = 0.05f
 
         /** The layer for weak internet, give or take what the encoder rounds. */

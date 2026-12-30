@@ -134,7 +134,7 @@ class VideoLayerPlannerTest {
     fun `the slideshow costs less than voice needs and keeps the size of the picture`() {
         val full = screen(CallNetworkProfile.STANDARD_4G)
         val slow = VideoLayerPlanner.slideshow(full)
-        assertEquals(50_000, slow.layers.single().maxBitrateBps)
+        assertEquals(30_000, slow.layers.single().maxBitrateBps)
         assertEquals(2, slow.layers.single().maxFramerate)
         assertEquals(full.layers.single().scaleResolutionDownBy, slow.layers.single().scaleResolutionDownBy)
         assertEquals(full.degradation, slow.degradation)

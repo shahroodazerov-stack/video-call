@@ -10,7 +10,25 @@ data class TileViewport(val participantId: String, val widthPx: Int, val heightP
 
 enum class TileQuality { LOW, MEDIUM, HIGH }
 
-data class TileSubscription(val subscribed: Boolean, val quality: TileQuality, val widthPx: Int, val heightPx: Int)
+data class TileSubscription(val subscribed: Boolean, val quality: TileQuality, val widthPx: Int, val heightPx: Int) {
+    /**
+     * The size to ask the server for. It goes by this alone, so a tile that is to have no more than the small layer must
+     * not be asked for in its size on the screen.
+     */
+    fun layerSize(): Pair<Int, Int> {
+        val fit = if (quality == TileQuality.LOW && widthPx > 0 && heightPx > 0) {
+            minOf(1.0, LOW_LONG / maxOf(widthPx, heightPx), LOW_SHORT / minOf(widthPx, heightPx))
+        } else {
+            1.0
+        }
+        return (widthPx * fit).toInt() to (heightPx * fit).toInt()
+    }
+
+    private companion object {
+        const val LOW_LONG = 320.0
+        const val LOW_SHORT = 180.0
+    }
+}
 
 /**
  * Selective subscription for large rooms (Phase 153): only tiles that are on screen are subscribed, at the simulcast

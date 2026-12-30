@@ -60,9 +60,9 @@ data class DegradationState(
 }
 
 data class DegradationThresholds(
-    val lowWatermarkBps: Long = 80_000,
+    val lowWatermarkBps: Long = 33_000,
     val lowHoldMs: Long = 3_000,
-    val highWatermarkBps: Long = 150_000,
+    val highWatermarkBps: Long = 60_000,
     val highHoldMs: Long = 5_000,
     val firstRetryMs: Long = 10_000,
     val maxRetryMs: Long = 60_000,
@@ -80,9 +80,10 @@ data class DegradationThresholds(
  * Deterministic Audio-First Graceful Degradation state machine (Phase 144). Fed one [LinkMetrics] per stats poll
  * (every 1 000 ms); time comes exclusively from the metrics' timestamps, so traces replay identically in tests.
  *
- * - VIDEO → DEGRADING when the effective uplink (bandwidth estimate × (1 − loss)) drops below 80 kbps;
+ * - VIDEO → DEGRADING when the effective uplink (bandwidth estimate × (1 − loss)) drops below 33 kbps:
+ *   the smallest picture and the leanest voice still fit above that, on a link of 50 kbit/s;
  * - DEGRADING → AUDIO_FIRST once it stayed below for 3 s (any good sample returns to VIDEO);
- * - AUDIO_FIRST → RECOVERING when it rises above 150 kbps; RECOVERING → VIDEO after 5 s above (any dip resets);
+ * - AUDIO_FIRST → RECOVERING when it rises above 60 kbps; RECOVERING → VIDEO after 5 s above (any dip resets);
  * - AUDIO_FIRST → VIDEO after 10 s as a trial. WebRTC lets the estimate grow only a little above what is being sent, so
  *   6 kbps of voice alone never shows that a link has recovered. A trial has 15 s to climb out of the low range; one
  *   that fails doubles the wait, up to 60 s;

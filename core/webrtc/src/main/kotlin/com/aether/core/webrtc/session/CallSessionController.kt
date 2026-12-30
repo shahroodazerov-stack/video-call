@@ -17,7 +17,8 @@ import com.aether.core.webrtc.ice.IceRestartController
 import com.aether.core.webrtc.ice.TrickleIceBatcher
 import com.aether.core.webrtc.net.CallNetworkProfile
 import com.aether.core.webrtc.screenshare.ScreenShareRequest
-import com.aether.core.webrtc.sdp.OpusProfiles
+import com.aether.core.webrtc.sdp.VoicePlan
+import com.aether.core.webrtc.sdp.VoiceTuner
 import com.aether.core.webrtc.stats.CallStatsSample
 import com.aether.core.webrtc.stats.LinkMetrics
 import com.aether.core.webrtc.util.monotonicMillis
@@ -110,6 +111,8 @@ class CallSessionController(
     /** What our last offer or answer was made for: it tells the peer how good the voice it sends us may be. */
     private var describedProfile = profile
     private var describeJob: Job? = null
+    private val voice = VoiceTuner(profile)
+    private var sentVoice: VoicePlan? = null
     private var degradation: DegradationState? = null
     private var makingOffer = false
 
@@ -659,7 +662,7 @@ class CallSessionController(
         session = s
         pendingCandidates.forEach(s::addRemoteCandidate)
         pendingCandidates.clear()
-        s.applyAudio(OpusProfiles.forProfile(profile), profile)
+        tuneVoice(s)
         // Muted while dialling or answering, before there was a microphone to switch off.
         if (state.value.micMuted) s.setMicrophoneEnabled(false)
         wireSession(s)
@@ -699,7 +702,9 @@ class CallSessionController(
             deps.network.profile.collect { newProfile ->
                 if (newProfile == profile) return@collect
                 profile = newProfile
+                voice.onProfile(newProfile)
                 s.applyNetworkProfile(newProfile)
+                tuneVoice(s)
                 degradationMonitor.setProfile(newProfile)
                 // The camera may have been asked for while the network was too slow to start it.
                 if (newProfile.allowsVideo && state.value.localVideoEnabled) enableCamera(s, true)
@@ -774,16 +779,30 @@ class CallSessionController(
         if (reconnectJob?.isActive == true) return
         deps.network.onCallLinkLost()
         reconnectJob = scope.launch {
-            // One restart is not enough on a bad network: the next network change or a lost answer can undo it.
-            launch {
-                while (true) {
-                    delay(RESTART_AGAIN_MS)
-                    deps.network.onCallLinkLost()
-                    if (!offerPending && !makingOffer) restartIce()
+            // A call that people have talked in stays open until one of them hangs up, however long the network is gone.
+            if (state.value.connectedAtMillis == null) {
+                launch {
+                    delay(deps.timeouts.connectMs)
+                    end(CallEndReason.FAILED, CallSignal.HangupDetail.Reason.FAILED)
                 }
             }
-            delay(deps.timeouts.reconnectMs)
-            end(CallEndReason.FAILED, CallSignal.HangupDetail.Reason.FAILED)
+            // One restart is not enough on a bad network: the next network change or a lost answer can undo it.
+            var wait = RESTART_AGAIN_MS
+            var unanswered = 0
+            while (true) {
+                delay(wait)
+                wait = (wait * 2).coerceAtMost(RESTART_AGAIN_MAX_MS)
+                deps.network.onCallLinkLost()
+                if (makingOffer) continue
+                // An offer made before a long outage names addresses that are gone by now: it is not waited for forever.
+                unanswered = if (offerPending) unanswered + 1 else 0
+                if (unanswered < STALE_OFFER_TRIES) {
+                    if (offerPending) continue
+                } else {
+                    unanswered = 0
+                }
+                restartIce()
+            }
         }
     }
 
@@ -791,16 +810,32 @@ class CallSessionController(
         degradation = degraded
         val s = session ?: return
         applyVideoSending(s)
-        s.applyAudio(OpusProfiles.forProfile(profile, degraded = degraded.protectAudio), profile)
+        voice.onProtect(degraded.protectAudio)
+        tuneVoice(s)
         _state.update {
             it.copy(networkPill = if (it.videoCall) degraded.pill else null, videoPausedByNetwork = it.videoCall && !degraded.videoAllowed)
         }
+    }
+
+    /** On its own: retuning waits for a negotiation that is under way, which must not hold up the metrics. */
+    private fun tuneVoice(s: PeerSession) {
+        val plan = voice.plan
+        if (plan == sentVoice) return
+        sentVoice = plan
+        SafeLogger.i(TAG) { "voice ${plan.level} red=${plan.red}" }
+        scope.launch { s.applyVoice(plan) }
     }
 
     private fun onMetrics(sample: CallStatsSample, metrics: LinkMetrics) {
         val telemetry = SignalQuality.telemetry(sample, metrics)
         qualityAccumulator.add(sample, metrics)
         telemetry.roundTripTimeMs?.let { deps.network.onCallRtt(it.toLong()) }
+        session?.takeIf { link == IceLinkState.CONNECTED }?.let { s ->
+            val showsPicture = state.value.videoCall && state.value.localVideoEnabled && degradation?.videoAllowed != false
+            voice.onMetrics(metrics, videoBps = if (showsPicture) SMALLEST_VIDEO_BPS else 0)
+            tuneVoice(s)
+            metrics.effectiveUplinkBps?.let(s::onUplink)
+        }
         _state.update { it.copy(telemetry = telemetry) }
     }
 
@@ -861,7 +896,20 @@ class CallSessionController(
 
     private suspend fun restartIce() {
         // The callee still has our first offer; a new one now would not match the answer to it.
-        if (isUnanswered()) restartDeferred = true else sendReoffer(iceRestart = true)
+        if (isUnanswered()) {
+            restartDeferred = true
+            return
+        }
+        // Usually at hand; when the broker is slow they are for the next restart, and this one does not wait for them.
+        val refresh = scope.launch { refreshIceServers() }
+        withTimeoutOrNull(ICE_SERVERS_MS) { refresh.join() }
+        sendReoffer(iceRestart = true)
+    }
+
+    /** A call can outlive its relay credentials, or have begun on a link too slow to get any. */
+    private suspend fun refreshIceServers() {
+        val servers = deps.iceServers(callId)
+        if (servers.any { it.password != null }) session?.updateIceServers(servers)
     }
 
     /** An offer the peer answers without asking its user anything, unlike [renegotiate]. */
@@ -969,10 +1017,16 @@ class CallSessionController(
         private const val TAG = "CallSession"
         private val HEADSETS = setOf(AudioRoute.BLUETOOTH, AudioRoute.WIRED_HEADSET)
         private const val APP_DATA_BUFFER = 32
+
+        /** The smallest picture with its headers. */
+        private const val SMALLEST_VIDEO_BPS = 28_000L
         private const val DESCRIBE_DELAY_MS = 2_000L
         private const val RESEND_OFFER_MS = 4_000L
         private const val RESEND_OFFER_MAX_MS = 16_000L
         private const val RESTART_AGAIN_MS = 8_000L
+        private const val RESTART_AGAIN_MAX_MS = 15_000L
+        private const val STALE_OFFER_TRIES = 3
+        private const val ICE_SERVERS_MS = 300L
         private const val MOVE_TIMEOUT_MS = 3_000L
         private const val HANGUP_SEND_MS = 30_000L
         private const val SHARE_PROBLEM_MS = 6_000L
