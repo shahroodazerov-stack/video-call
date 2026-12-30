@@ -62,6 +62,10 @@ pub struct Limits {
     pub peers: Option<Arc<crate::telemetry::PeerRegistry>>,
 }
 
+/// How long the answer to a PING may take. On a slow uplink it waits behind the 64 KiB chunk that is being uploaded, which
+/// takes a minute at 9.6 kbit/s and longer with losses: giving up earlier cuts the upload off, every time it is retried.
+const H2_PONG: Duration = Duration::from_secs(240);
+
 impl Default for Limits {
     fn default() -> Self {
         Limits {
@@ -162,7 +166,7 @@ pub async fn serve<H: Handler>(
         .max_send_buf_size(limits.h2_max_send_buf)
         .max_header_list_size(16 << 10)
         .keep_alive_interval(Some(limits.h2_keepalive))
-        .keep_alive_timeout(Duration::from_secs(20));
+        .keep_alive_timeout(H2_PONG);
     let builder = Arc::new(builder);
     loop {
         let permit = tokio::select! {

@@ -43,6 +43,7 @@ object OkHttpClientFactory {
         .writeTimeout(READ_TIMEOUT_S, TimeUnit.SECONDS)
         .retryOnConnectionFailure(true)
         .addInterceptor(BrotliInterceptor)
+        .addInterceptor(PatientUploads)
         .apply { interceptors.forEach { addInterceptor(it) } }
         .apply { networkInterceptors.forEach { addNetworkInterceptor(it) } }
         .apply(configure)
@@ -51,6 +52,26 @@ object OkHttpClientFactory {
     // 2G links: 800 ms RTT plus TLS 1.3 (1-RTT) plus TCP slow start still fit comfortably.
     private const val CONNECT_TIMEOUT_S = 20L
     private const val READ_TIMEOUT_S = 45L
+}
+
+/**
+ * Waits longer for the answer to a large upload. The body counts as sent once it is in the phone's own buffers: at
+ * 9.6 kbit/s a 64 KiB chunk of a photo is still on its way for a minute after that, and longer when packets get lost.
+ * Without this it would be cut off and started over, every time.
+ */
+internal object PatientUploads : Interceptor {
+    override fun intercept(chain: Interceptor.Chain): Response {
+        val bytes = chain.request().body?.contentLength() ?: 0
+        val extra = (bytes * BITS / SLOWEST_BPS * MILLIS).coerceIn(0, MAX_EXTRA_MS)
+        if (extra == 0L) return chain.proceed(chain.request())
+        val timeout = (chain.readTimeoutMillis() + extra).toInt()
+        return chain.withReadTimeout(timeout, TimeUnit.MILLISECONDS).proceed(chain.request())
+    }
+
+    private const val BITS = 8
+    private const val MILLIS = 1_000
+    private const val SLOWEST_BPS = 4_000
+    private const val MAX_EXTRA_MS = 240_000L
 }
 
 /** [AetherHttpClient] over OkHttp (fallback when the Play Services Cronet provider is unavailable). */

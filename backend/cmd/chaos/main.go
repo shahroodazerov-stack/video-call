@@ -23,6 +23,7 @@ func main() {
 	flag.DurationVar(&cfg.StepTimeout, "step-timeout", 5*time.Minute, "timeout per smoke step")
 	flag.DurationVar(&cfg.FirstBlackoutAfter, "first-blackout", 20*time.Second, "when the first 15 s outage starts")
 	flag.Int64Var(&cfg.Profile.Seed, "seed", chaos.TwoG.Seed, "loss pattern seed")
+	flag.IntVar(&cfg.Profile.RateBitsPerSec, "rate", chaos.TwoG.RateBitsPerSec, "link rate per direction in bit/s")
 	flag.Parse()
 	if cfg.OTP == "" {
 		fmt.Fprintln(os.Stderr, "chaos: -otp (or AETHER_DEV_OTP) is required")
