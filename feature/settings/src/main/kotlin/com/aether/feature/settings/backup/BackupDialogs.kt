@@ -11,10 +11,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -33,6 +31,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.aether.core.designsystem.controls.AetherDialog
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.settings.R
 import com.aether.feature.settings.ui.SettingsPrimaryButton
@@ -47,10 +46,8 @@ private const val KEY_GROUPS_PER_LINE = 4
 internal fun RecoverySetupDialog(setup: RecoverySetupUi, actions: RecoverySetupActions) {
     var typed by remember(setup.formattedKey) { mutableStateOf("") }
     val reveal = setup.step == RecoverySetupStep.Reveal
-    AlertDialog(
+    AetherDialog(
         onDismissRequest = actions.onCancel,
-        shape = RoundedCornerShape(28.dp),
-        containerColor = AetherTheme.colors.surfaceElevated,
         title = {
             Text(
                 stringResource(if (reveal) R.string.settings_backup_key_title else R.string.settings_backup_confirm_title),
@@ -172,10 +169,8 @@ internal fun RecoveryKeyField(value: String, onValueChange: (String) -> Unit, er
 @Composable
 internal fun KeyCheckDialog(onCheck: (String) -> Unit, onDismiss: () -> Unit) {
     var typed by remember { mutableStateOf("") }
-    AlertDialog(
+    AetherDialog(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(28.dp),
-        containerColor = AetherTheme.colors.surfaceElevated,
         title = { Text(
             stringResource(R.string.settings_backup_test_key),
             style = AetherTheme.typography.title,
@@ -207,10 +202,8 @@ internal fun KeyCheckDialog(onCheck: (String) -> Unit, onDismiss: () -> Unit) {
 
 @Composable
 internal fun DisableBackupDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
+    AetherDialog(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(28.dp),
-        containerColor = AetherTheme.colors.surfaceElevated,
         title = { Text(
             stringResource(R.string.settings_backup_disable_title),
             style = AetherTheme.typography.title,

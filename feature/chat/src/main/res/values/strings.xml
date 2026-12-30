@@ -353,7 +353,7 @@
     <string name="chat_pinned_unpin">برداشتن سنجاق</string>
 
     <!-- هدایت پیام -->
-    <string name="chat_forward_title">هدایت به…</string>
+    <string name="chat_forward_title">هدایت به</string>
     <string name="chat_forward_hide_sender">هدایت بدون نام فرستنده</string>
     <string name="chat_forward_send">ارسال</string>
     <string name="chat_forward_search">جستجو در گفتگوها</string>

@@ -17,7 +17,6 @@
     <string name="call_e2ee">رمزنگاری سرتاسری</string>
     <string name="call_remote_muted">%1$s صدا را بسته است</string>
     <string name="call_weak_signal">ارتباط ضعیف · اولویت با صدا</string>
-    <string name="call_spatial_voice_label">تماس صوتی فضایی</string>
 
     <!-- کلیدهای کنترل تماس -->
     <string name="call_action_mute">بی‌صدا</string>
@@ -26,6 +25,8 @@
     <string name="call_action_flip_camera">چرخش دوربین</string>
     <string name="call_action_video">تصویر</string>
     <string name="call_action_saver">صرفه‌جویی</string>
+    <string name="call_action_more">بیشتر</string>
+    <string name="call_action_less">کمتر</string>
     <string name="call_action_end">پایان</string>
     <string name="call_action_answer">پاسخ</string>
     <string name="call_action_answer_video">تصویری</string>
@@ -191,6 +192,7 @@
     <string name="history_title">تماس‌ها</string>
     <string name="history_filter_all">همه</string>
     <string name="history_filter_missed">بی‌پاسخ</string>
+    <string name="history_filter_missed_count">بی‌پاسخ  %1$d</string>
     <string name="history_empty">هنوز تماسی ثبت نشده است</string>
     <string name="history_empty_missed">تماس بی‌پاسخی وجود ندارد</string>
     <string name="history_unknown_caller">ناشناس</string>

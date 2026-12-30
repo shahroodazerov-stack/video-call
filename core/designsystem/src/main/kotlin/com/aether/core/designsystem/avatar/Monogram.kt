@@ -2,22 +2,36 @@ package com.aether.core.designsystem.avatar
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
-import com.aether.core.designsystem.theme.ContrastMath
-import com.aether.core.designsystem.theme.WcagLevel
 import java.text.BreakIterator
 import java.util.Locale
 
-/** Deterministic monogram fallback: initials and a per-identity gradient. */
+/** Deterministic look of somebody without a picture: their initial and a pigment. */
 object Monogram {
     private const val FNV_OFFSET = 0x811C9DC5.toInt()
     private const val FNV_PRIME = 0x01000193
-    private const val HUE_SPREAD = 42f
-    private const val DEGREES = 360
     private const val ZWNJ = "\u200C"
     const val UNKNOWN = "?"
 
+    /** Paper white of every letter; it clears WCAG AA on all [pigments]. */
+    val Ink = Color(0xFFF6F1E8)
+
+    /** A colour a carpet or a manuscript was dyed with, and where the film above it starts its pattern. */
     @Immutable
-    data class Gradient(val start: Color, val end: Color)
+    data class Pigment(val ground: Color, val lit: Color, val seed: Float = 0f)
+
+    /** Madder, verdigris, walnut, lapis, brick, olive, aubergine, slate, indigo and saffron wood. */
+    val pigments: List<Pigment> = listOf(
+        Pigment(Color(0xFF2A0E17), Color(0xFF6A2438)),
+        Pigment(Color(0xFF0C2126), Color(0xFF1F515A)),
+        Pigment(Color(0xFF26200C), Color(0xFF5F4E1F)),
+        Pigment(Color(0xFF10152E), Color(0xFF2E3A72)),
+        Pigment(Color(0xFF2C1209), Color(0xFF74341F)),
+        Pigment(Color(0xFF172312), Color(0xFF3F5736)),
+        Pigment(Color(0xFF1D0F28), Color(0xFF502D66)),
+        Pigment(Color(0xFF201F1D), Color(0xFF575651)),
+        Pigment(Color(0xFF0A1C33), Color(0xFF1E4675)),
+        Pigment(Color(0xFF31180A), Color(0xFF7A4218)),
+    )
 
     /**
      * Up to two user-perceived characters (grapheme clusters): first of the first word and first of the last word.
@@ -32,6 +46,10 @@ object Monogram {
         val separator = if (isArabicScript(first) && isArabicScript(last)) ZWNJ else ""
         return first + separator + last
     }
+
+    /** The single letter shown inside an avatar bubble. */
+    fun letter(displayName: String, locale: Locale = Locale.getDefault()): String =
+        displayName.trim().split(Regex("\\s+")).firstNotNullOfOrNull { firstMeaningfulGrapheme(it) }?.uppercase(locale) ?: UNKNOWN
 
     private fun firstMeaningfulGrapheme(word: String): String? {
         if (word.isEmpty()) return null
@@ -66,30 +84,15 @@ object Monogram {
         return hash
     }
 
-    /** Two-stop gradient derived from [seed] (use a stable user id, never the editable display name). */
-    fun gradientFor(seed: String): Gradient {
-        val hue = Math.floorMod(stableHash(seed), DEGREES).toFloat()
-        val endHue = (hue + HUE_SPREAD) % DEGREES
-        return Gradient(
-            start = legibleTone(hue, saturation = 0.58f, startLightness = 0.48f),
-            end = legibleTone(endHue, saturation = 0.64f, startLightness = 0.38f),
-        )
+    /** The pigment of [seed] (use a stable user id, never the editable display name). */
+    fun pigmentFor(seed: String): Pigment {
+        val hash = stableHash(seed)
+        val phase = Math.floorMod(hash ushr PHASE_SHIFT, PHASES)
+        return pigments[Math.floorMod(hash, pigments.size)].copy(seed = phase * PHASE_STEP)
     }
 
-    /**
-     * Darkens an HSL tone until white initials reach WCAG AA (4.5:1). Yellows and greens need a lower lightness
-     * than blues for the same legibility, so a fixed lightness would fail across the hue wheel.
-     */
-    private fun legibleTone(hue: Float, saturation: Float, startLightness: Float): Color {
-        var lightness = startLightness
-        var color = Color.hsl(hue, saturation, lightness)
-        while (ContrastMath.contrastRatio(Color.White, color) < WcagLevel.AA.minimumRatio && lightness > MIN_LIGHTNESS) {
-            lightness -= LIGHTNESS_STEP
-            color = Color.hsl(hue, saturation, lightness)
-        }
-        return color
-    }
-
-    private const val MIN_LIGHTNESS = 0.1f
-    private const val LIGHTNESS_STEP = 0.02f
+    /** Few distinct patterns, so software renders of the film are shared between people. */
+    private const val PHASES = 6
+    private const val PHASE_STEP = 1.37f
+    private const val PHASE_SHIFT = 8
 }

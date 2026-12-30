@@ -14,18 +14,12 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -35,19 +29,27 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aether.core.common.navigation.CallLink
-import com.aether.core.designsystem.controls.AetherCeramicCard
-import com.aether.core.designsystem.controls.AetherCrystalButton
-import com.aether.core.designsystem.controls.AetherCrystalSwitch
-import com.aether.core.designsystem.controls.AetherOrbButton
-import com.aether.core.designsystem.controls.AetherSecondaryCeramicButton
-import com.aether.core.designsystem.controls.OrbStyle
-import com.aether.core.designsystem.glass.AetherGlassSurface
+import com.aether.core.designsystem.controls.AetherButton
+import com.aether.core.designsystem.controls.AetherHeader
+import com.aether.core.designsystem.controls.AetherQuietButton
+import com.aether.core.designsystem.controls.AetherRow
+import com.aether.core.designsystem.controls.AetherSwitch
+import com.aether.core.designsystem.controls.AetherTextButton
+import com.aether.core.designsystem.controls.AetherTray
+import com.aether.core.designsystem.controls.BubbleLoader
+import com.aether.core.designsystem.controls.EmptyState
+import com.aether.core.designsystem.controls.IconBead
+import com.aether.core.designsystem.controls.PlayBubble
+import com.aether.core.designsystem.controls.TextButtonRole
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
+import com.aether.core.designsystem.matter.riseIn
 import com.aether.core.designsystem.scaffold.AetherScaffold
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.calls.R
@@ -102,22 +104,15 @@ fun NewCallLinkScreen(state: NewCallLinkUi, actions: NewCallLinkActions, onBack:
     LinkPage(stringResource(R.string.call_link_new), onBack) {
         Text(stringResource(R.string.call_link_new_body), style = AetherTheme.typography.body, color = AetherTheme.colors.inkSecondary)
         if (state.link == null) {
-            AetherCeramicCard(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Text(
-                        stringResource(R.string.call_link_video),
-                        Modifier.weight(1f),
-                        style = AetherTheme.typography.bodyEmphasis,
-                        color = AetherTheme.colors.ink,
-                    )
-                    AetherCrystalSwitch(checked = state.video, onCheckedChange = actions.onVideo)
-                }
-            }
-            AetherCrystalButton(
+            AetherRow(
+                title = stringResource(R.string.call_link_video),
+                checked = state.video,
+                role = Role.Switch,
+                onClick = { actions.onVideo(!state.video) },
+                leading = { IconBead(AetherIcon.VideoOn.image) },
+                trailing = { AetherSwitch(checked = state.video, onCheckedChange = null) },
+            )
+            AetherButton(
                 text = stringResource(R.string.call_link_create),
                 onClick = actions.onCreate,
                 enabled = !state.busy,
@@ -125,33 +120,33 @@ fun NewCallLinkScreen(state: NewCallLinkUi, actions: NewCallLinkActions, onBack:
                 modifier = Modifier.fillMaxWidth(),
             )
         } else {
-            AetherCeramicCard(modifier = Modifier.fillMaxWidth(), elevated = true) {
+            AetherTray(modifier = Modifier.fillMaxWidth().riseIn(), matter = AetherTheme.matter.well) {
                 Text(
                     state.url,
                     style = AetherTheme.typography.bodySmall,
                     color = AetherTheme.colors.ink,
-                    modifier = Modifier.padding(16.dp),
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                AetherCrystalButton(
+                AetherButton(
                     text = stringResource(R.string.call_link_share),
                     onClick = actions.onShare,
                     modifier = Modifier.weight(1f),
                 )
-                AetherSecondaryCeramicButton(
+                AetherQuietButton(
                     text = stringResource(R.string.call_link_copy),
                     onClick = actions.onCopy,
                     modifier = Modifier.weight(1f),
                 )
             }
-            AetherSecondaryCeramicButton(
+            AetherQuietButton(
                 text = stringResource(R.string.call_link_open),
                 onClick = actions.onOpen,
                 modifier = Modifier.fillMaxWidth(),
             )
-            TextButton(onClick = actions.onDelete, enabled = !state.busy) {
-                Text(stringResource(R.string.call_link_delete), color = AetherTheme.colors.error)
+            AetherTextButton(onClick = actions.onDelete, enabled = !state.busy, role = TextButtonRole.Danger) {
+                Text(stringResource(R.string.call_link_delete))
             }
         }
         if (state.failed) Text(stringResource(R.string.call_link_failed), color = AetherTheme.colors.error)
@@ -174,45 +169,53 @@ fun JoinCallLinkRoute(token: String, key: String, onBack: () -> Unit, viewModel:
 fun JoinCallLinkScreen(state: JoinCallLinkUi, onJoin: (video: Boolean) -> Unit, onRetry: () -> Unit, onBack: () -> Unit) {
     LinkPage(stringResource(R.string.call_link_title), onBack) {
         when (state) {
-            JoinCallLinkUi.Loading, is JoinCallLinkUi.Joining -> CircularProgressIndicator(
-                color = AetherTheme.colors.accent,
-                modifier = Modifier.align(Alignment.CenterHorizontally),
+            JoinCallLinkUi.Loading, is JoinCallLinkUi.Joining -> BubbleLoader()
+            JoinCallLinkUi.Gone -> EmptyState(icon = AetherIcon.Link.image, title = stringResource(R.string.call_link_gone))
+            JoinCallLinkUi.Failed -> EmptyState(
+                icon = AetherIcon.Link.image,
+                title = stringResource(R.string.call_link_failed),
+                actionLabel = stringResource(R.string.call_link_retry),
+                onAction = onRetry,
             )
-            JoinCallLinkUi.Gone -> AetherCeramicCard(Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.call_link_gone), color = AetherTheme.colors.ink, modifier = Modifier.padding(16.dp))
-            }
-            JoinCallLinkUi.Failed -> {
-                Text(stringResource(R.string.call_link_failed), color = AetherTheme.colors.ink)
-                AetherCrystalButton(text = stringResource(R.string.call_link_retry), onClick = onRetry)
-            }
             is JoinCallLinkUi.Ready -> {
-                AetherCeramicCard(Modifier.fillMaxWidth(), elevated = true) {
-                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            state.creator?.let { stringResource(R.string.call_link_from, it) }
-                                ?: stringResource(R.string.call_link_from_unknown),
-                            style = AetherTheme.typography.bodyEmphasis,
-                            color = AetherTheme.colors.ink,
-                        )
-                        Text(
-                            if (state.participants == 0) {
-                                stringResource(R.string.call_link_nobody)
-                            } else {
-                                pluralStringResource(R.plurals.call_link_people, state.participants, state.participants)
-                            },
-                            style = AetherTheme.typography.bodySmall,
-                            color = AetherTheme.colors.inkSecondary,
-                        )
-                    }
+                PlayBubble(196.dp, Modifier.align(Alignment.CenterHorizontally).padding(vertical = 12.dp), seed = 6.1f) {
+                    Icon(
+                        (if (state.video) AetherIcon.VideoOn else AetherIcon.Calls).image,
+                        contentDescription = null,
+                        tint = AetherTheme.colors.ink,
+                        modifier = Modifier.size(48.dp),
+                    )
+                }
+                Column(
+                    Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        state.creator?.let { stringResource(R.string.call_link_from, it) }
+                            ?: stringResource(R.string.call_link_from_unknown),
+                        style = AetherTheme.typography.title,
+                        color = AetherTheme.colors.ink,
+                        textAlign = TextAlign.Center,
+                    )
+                    Text(
+                        if (state.participants == 0) {
+                            stringResource(R.string.call_link_nobody)
+                        } else {
+                            pluralStringResource(R.plurals.call_link_people, state.participants, state.participants)
+                        },
+                        style = AetherTheme.typography.body,
+                        color = AetherTheme.colors.inkSecondary,
+                    )
                 }
                 if (state.video) {
-                    AetherCrystalButton(
+                    AetherButton(
                         text = stringResource(R.string.call_link_join_video),
                         onClick = { onJoin(true) },
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                AetherSecondaryCeramicButton(
+                AetherQuietButton(
                     text = stringResource(R.string.call_link_join_voice),
                     onClick = { onJoin(false) },
                     modifier = Modifier.fillMaxWidth(),
@@ -224,46 +227,12 @@ fun JoinCallLinkScreen(state: JoinCallLinkUi, onJoin: (video: Boolean) -> Unit, 
 
 @Composable
 private fun LinkPage(title: String, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    val colors = AetherTheme.colors
     AetherScaffold(
         modifier = Modifier.fillMaxSize(),
-        topBar = {
-            AetherGlassSurface(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                shape = RoundedCornerShape(28.dp),
-                border = colors.specularHighlight.copy(alpha = 0.28f),
-                shadowElevation = 6.dp,
-            ) {
-                Row(
-                    Modifier.heightIn(min = 56.dp).padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    AetherOrbButton(
-                        onClick = onBack,
-                        contentDescription = stringResource(R.string.history_back),
-                        size = 42.dp,
-                        style = OrbStyle.SmokedGlass,
-                    ) {
-                        Icon(
-                            Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = null,
-                            tint = colors.ink,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                    Text(
-                        title,
-                        style = AetherTheme.typography.title,
-                        color = colors.ink,
-                        modifier = Modifier.semantics { heading() },
-                    )
-                }
-            }
-        },
+        topBar = { AetherHeader(title = title, onBack = onBack) },
     ) { padding ->
         Column(
-            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(24.dp),
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding).padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
             content = content,
         )

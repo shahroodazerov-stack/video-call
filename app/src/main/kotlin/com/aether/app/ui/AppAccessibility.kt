@@ -8,7 +8,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aether.core.database.prefs.AccessibilityPreferences
 import com.aether.core.database.prefs.AccessibilityPreferencesRepository
-import com.aether.core.designsystem.glass.LocalAetherHighContrast
+import com.aether.core.designsystem.controls.LocalAetherHighContrast
 import com.aether.core.designsystem.motion.LocalAetherMotion
 
 /**

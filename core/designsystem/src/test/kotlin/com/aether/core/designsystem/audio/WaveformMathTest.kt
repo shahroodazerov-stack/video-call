@@ -2,6 +2,7 @@ package com.aether.core.designsystem.audio
 
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class WaveformMathTest {
@@ -52,5 +53,13 @@ class WaveformMathTest {
         assertEquals(PlaybackSpeed.Fast, PlaybackSpeed.Normal.next())
         assertEquals(PlaybackSpeed.Double, PlaybackSpeed.Fast.next())
         assertEquals(PlaybackSpeed.Normal, PlaybackSpeed.Double.next())
+    }
+
+    @Test
+    fun `bars rise under the finger and duck beside it`() {
+        assertEquals(1f, WaveformMath.swellAt(0f), 1e-6f)
+        assertEquals(WaveformMath.swellAt(0.8f), WaveformMath.swellAt(-0.8f), 1e-6f)
+        assertTrue(WaveformMath.swellAt(1.5f) < 0f)
+        assertEquals(0f, WaveformMath.swellAt(6f), 1e-3f)
     }
 }

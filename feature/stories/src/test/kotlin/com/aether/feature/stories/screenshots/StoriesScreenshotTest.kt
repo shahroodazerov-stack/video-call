@@ -56,7 +56,7 @@ private object PersianStoryFixtures {
         isOwn = own,
         slides = persistentListOf(
             StorySamples.textSlide(0, "صبح بخیر، روز آرامی داشته باشید"),
-            StorySamples.textSlide(1, "غروب دل‌انگیز کوهستان در پاییز", StoryGradient.Ember, StoryFont.Serif),
+            StorySamples.textSlide(1, "غروب دل‌انگیز کوهستان در پاییز", StoryGradient.Pomegranate, StoryFont.Serif),
             StorySamples.textSlide(2, "").copy(kind = SlideKind.Image, text = "غروب کنار دریا"),
         ),
         index = index,
@@ -185,7 +185,7 @@ private fun Scenario(scenario: StoriesScenario) {
         StoriesScenario.ViewerPendingMedia -> StoryViewerScreen(PersianStoryFixtures.viewer(index = 2), StoryViewerActions())
         StoriesScenario.ViewerOwnViewers -> StoryViewerScreen(PersianStoryFixtures.ownWithViewers(), StoryViewerActions())
         StoriesScenario.StudioText -> StoryCreatorScreen(
-            StoryCreatorUiState(text = "غروب طلایی در کوهستان", font = StoryFont.Serif, gradient = StoryGradient.Ember),
+            StoryCreatorUiState(text = "غروب طلایی در کوهستان", font = StoryFont.Serif, gradient = StoryGradient.Pomegranate),
             StoryCreatorActions(),
         )
         StoriesScenario.StudioPhotoSource -> StoryCreatorScreen(StoryCreatorUiState(mode = CreatorMode.Photo), StoryCreatorActions())

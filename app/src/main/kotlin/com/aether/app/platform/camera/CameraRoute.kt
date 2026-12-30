@@ -11,11 +11,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -39,8 +34,14 @@ import com.aether.app.platform.share.SharedContentSender
 import com.aether.app.platform.share.SharedItem
 import com.aether.core.common.id.Ulid
 import com.aether.core.common.navigation.AetherDestination
+import com.aether.core.designsystem.controls.AetherHeader
+import com.aether.core.designsystem.controls.DarkStudio
+import com.aether.core.designsystem.controls.EmptyState
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
 import com.aether.core.designsystem.permission.OpenAppSettingsButton
 import com.aether.core.designsystem.permission.rememberPermissionGranted
+import com.aether.core.designsystem.scaffold.AetherScaffold
 import com.aether.core.media.camera.AetherCameraScreen
 import com.aether.core.media.camera.CameraCaptureEngine
 import com.aether.core.media.camera.CapturedShot
@@ -120,15 +121,17 @@ fun CameraRoute(onNavigate: (AetherDestination) -> Unit, onBack: () -> Unit) {
     }
     BackHandler(onBack = onBack)
     if (granted && viewModel.recordsCircle) {
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = SCRIM_ALPHA))) {
-            VideoCircleRecorderOverlay(
-                controller = viewModel.circles,
-                onSend = { circle ->
-                    viewModel.onCircleRecorded(circle)
-                    onBack()
-                },
-                modifier = Modifier.fillMaxSize().safeDrawingPadding(),
-            )
+        DarkStudio {
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = SCRIM_ALPHA))) {
+                VideoCircleRecorderOverlay(
+                    controller = viewModel.circles,
+                    onSend = { circle ->
+                        viewModel.onCircleRecorded(circle)
+                        onBack()
+                    },
+                    modifier = Modifier.fillMaxSize().safeDrawingPadding(),
+                )
+            }
         }
     } else if (granted) {
         AetherCameraScreen(
@@ -157,17 +160,20 @@ private const val SCRIM_ALPHA = 0.85f
 
 @Composable
 private fun CameraPermissionRationale(refused: Boolean, onAllow: () -> Unit, onClose: () -> Unit) {
-    Surface(Modifier.fillMaxSize()) {
+    AetherScaffold(topBar = { AetherHeader("", onBack = onClose) }) { insets ->
         Column(
-            Modifier.fillMaxSize().padding(32.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+            Modifier.fillMaxSize().padding(insets).padding(bottom = 48.dp),
+            verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(stringResource(R.string.camera_permission_title), style = MaterialTheme.typography.headlineSmall)
-            Text(stringResource(R.string.camera_permission_body), style = MaterialTheme.typography.bodyMedium)
-            Button(onClick = onAllow) { Text(stringResource(R.string.camera_permission_allow)) }
+            EmptyState(
+                icon = AetherIcon.Camera.image,
+                title = stringResource(R.string.camera_permission_title),
+                body = stringResource(R.string.camera_permission_body),
+                actionLabel = stringResource(R.string.camera_permission_allow),
+                onAction = onAllow,
+            )
             if (refused) OpenAppSettingsButton()
-            TextButton(onClick = onClose) { Text(stringResource(R.string.camera_permission_close)) }
         }
     }
 }

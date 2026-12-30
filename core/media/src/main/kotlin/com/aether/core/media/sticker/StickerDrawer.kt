@@ -4,7 +4,6 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -12,15 +11,15 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -37,10 +36,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.aether.core.common.log.SafeLogger
+import com.aether.core.designsystem.controls.AetherChip
+import com.aether.core.designsystem.controls.AetherTextField
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
+import com.aether.core.designsystem.matter.Give
+import com.aether.core.designsystem.matter.squish
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.media.R
 import com.airbnb.lottie.compose.LottieAnimation
@@ -81,7 +85,7 @@ fun StickerDrawer(
     modifier: Modifier = Modifier,
 ) {
     var tab by remember { mutableStateOf<DrawerTab>(DrawerTab.Recents) }
-    Column(modifier.fillMaxWidth().background(AetherTheme.colors.surfaceElevated)) {
+    Column(modifier.fillMaxWidth()) {
         Tabs(state, tab, gifs.isEnabled, onSelect = { tab = it }, onCreate = onCreateFromPhoto)
         when (val t = tab) {
             DrawerTab.Recents -> StickerGrid(state.recents, images, onSticker, onToggleFavorite)
@@ -99,7 +103,7 @@ fun StickerDrawer(
 
 @Composable
 private fun Tabs(state: StickerLibraryState, tab: DrawerTab, gifsEnabled: Boolean, onSelect: (DrawerTab) -> Unit, onCreate: () -> Unit) {
-    LazyRow(contentPadding = PaddingValues(8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    LazyRow(contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)) {
         item { TabChip(stringResource(R.string.media_sticker_recents), tab == DrawerTab.Recents) { onSelect(DrawerTab.Recents) } }
         item { TabChip(stringResource(R.string.media_sticker_favorites), tab == DrawerTab.Favorites) { onSelect(DrawerTab.Favorites) } }
         if (gifsEnabled) item { TabChip(stringResource(R.string.media_sticker_gifs), tab == DrawerTab.Gifs) { onSelect(DrawerTab.Gifs) } }
@@ -129,6 +133,7 @@ private fun StickerGrid(
             Box(
                 Modifier
                     .aspectRatio(1f)
+                    .squish(give = Give.Soft)
                     .padding(4.dp)
                     .semantics { contentDescription = sticker.emoji.ifEmpty { stickerLabel } }
                     .combinedClickable(
@@ -191,20 +196,12 @@ private fun GifPane(gifs: GifSearchClient, images: StickerImageLoader, onGif: (G
     LaunchedEffect(nearEnd, next) { if (nearEnd && next != null && !loading) load(reset = false) }
 
     Column {
-        BasicTextField(
+        AetherTextField(
             value = query,
             onValueChange = { query = it },
-            singleLine = true,
-            textStyle = TextStyle(color = AetherTheme.colors.ink),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(8.dp)
-                .background(AetherTheme.colors.surfaceGlass, RoundedCornerShape(18.dp))
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            decorationBox = { inner ->
-                if (query.isEmpty()) Text(stringResource(R.string.media_sticker_search_gifs), color = AetherTheme.colors.inkTertiary)
-                inner()
-            },
+            placeholder = stringResource(R.string.media_sticker_search_gifs),
+            leading = { Icon(AetherIcon.Search.image, contentDescription = null, modifier = Modifier.size(20.dp)) },
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
         )
         if (results.isEmpty() && !loading) {
             Empty(stringResource(if (failed) R.string.media_sticker_gifs_failed else R.string.media_sticker_gifs_none))
@@ -222,10 +219,11 @@ private fun GifPane(gifs: GifSearchClient, images: StickerImageLoader, onGif: (G
                 val ratio = if (gif.previewHeight > 0) gif.previewWidth.toFloat() / gif.previewHeight else 1f
                 Box(
                     Modifier
-                        .padding(2.dp)
+                        .padding(3.dp)
                         .aspectRatio(ratio.coerceIn(MIN_RATIO, MAX_RATIO))
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(AetherTheme.colors.surfaceGlass)
+                        .squish(give = Give.Stiff)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(AetherTheme.colors.surface)
                         .semantics { contentDescription = gif.description.ifBlank { gifLabel } }
                         .clickable(role = Role.Button) { onGif(gif) },
                 ) {
@@ -239,19 +237,7 @@ private fun GifPane(gifs: GifSearchClient, images: StickerImageLoader, onGif: (G
 }
 
 @Composable
-private fun TabChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    val colors = AetherTheme.colors
-    Text(
-        label,
-        style = AetherTheme.typography.label,
-        color = if (selected) colors.onAccent else colors.ink,
-        modifier = Modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(if (selected) colors.accent else colors.surfaceGlass)
-            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-    )
-}
+private fun TabChip(label: String, selected: Boolean, onClick: () -> Unit) = AetherChip(label, selected, onClick, bare = true)
 
 @Composable
 private fun Empty(text: String) {

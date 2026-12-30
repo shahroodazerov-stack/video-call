@@ -2,7 +2,6 @@ package com.aether.feature.chat.conversation
 
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -10,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
+import com.aether.core.designsystem.controls.AetherTextButton
 import com.aether.feature.chat.R
 import com.aether.feature.chat.media.ChatMediaViewModel
 import kotlinx.coroutines.launch
@@ -20,10 +20,10 @@ internal fun DictationDraft(media: ChatMediaViewModel, useText: (String) -> Unit
     var busy by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     var transcript by remember { mutableStateOf<String?>(null) }
-    Text(stringResource(if (failed) R.string.draft_unavailable else R.string.draft_offline))
+    PanelText(stringResource(if (failed) R.string.draft_unavailable else R.string.draft_offline))
     Row {
         listOf("en" to "English", "fa" to "فارسی").forEach { (tag, label) ->
-            TextButton(
+            AetherTextButton(
                 enabled = !busy,
                 onClick = {
                     busy = true
@@ -42,6 +42,6 @@ internal fun DictationDraft(media: ChatMediaViewModel, useText: (String) -> Unit
     }
     transcript?.let { words ->
         Text(words, maxLines = 3)
-        TextButton(onClick = { useText(words) }) { Text(stringResource(R.string.draft_use)) }
+        AetherTextButton(onClick = { useText(words) }) { Text(stringResource(R.string.draft_use)) }
     }
 }

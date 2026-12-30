@@ -24,10 +24,10 @@ import java.util.Locale
 
 /** Snapshot matrix shared by every home screen: light, dark, right-to-left and 200 % font scale (Pure Persian RTL). */
 enum class SnapshotVariant(val palette: AetherPalette, val rtl: Boolean = true, val fontScale: Float = 1f) {
-    Light(AetherPalette.PorcelainStudio),
-    Dark(AetherPalette.ObsidianVelvet),
-    Rtl(AetherPalette.PorcelainStudio),
-    FontScale200(AetherPalette.ObsidianVelvet, fontScale = 2f),
+    Light(AetherPalette.Day),
+    Dark(AetherPalette.Night),
+    Rtl(AetherPalette.Day),
+    FontScale200(AetherPalette.Night, fontScale = 2f),
 }
 
 private const val ROOT = "snapshot-root"

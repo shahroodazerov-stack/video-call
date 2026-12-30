@@ -55,7 +55,7 @@ class SearchScreenTest {
 
         val text = rule.onNodeWithTag(SearchTestTags.snippet("m1"), useUnmergedTree = true).fetchSemanticsNode()
             .config[androidx.compose.ui.semantics.SemanticsProperties.Text].single()
-        val bold = text.spanStyles.filter { it.item.fontWeight == FontWeight.SemiBold }
+        val bold = text.spanStyles.filter { it.item.fontWeight == FontWeight.Bold }
         assertEquals(1, bold.size)
         assertEquals("engine", text.text.substring(bold.single().start, bold.single().end))
     }
@@ -75,7 +75,7 @@ class SearchScreenTest {
         show(SearchSamples.photos)
         rule.onNodeWithTag(SearchTestTags.chip(SearchFilter.Photos)).assertIsSelected()
         rule.onNodeWithTag(SearchTestTags.chip(SearchFilter.Links)).assertIsNotSelected().performClick()
-        rule.onNodeWithContentDescription("جستجو در Engine room").assertIsDisplayed()
+        rule.onNodeWithText("جستجو در Engine room").assertIsDisplayed()
         assertEquals(listOf("filter:Links"), log)
     }
 

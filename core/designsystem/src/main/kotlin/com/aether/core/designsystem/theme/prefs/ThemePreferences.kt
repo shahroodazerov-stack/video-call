@@ -2,7 +2,7 @@ package com.aether.core.designsystem.theme.prefs
 
 import androidx.compose.runtime.Immutable
 import com.aether.core.designsystem.theme.AetherPalette
-import com.aether.core.designsystem.wallpaper.MeshWallpaperPreset
+import com.aether.core.designsystem.wallpaper.FilmWallpaper
 import kotlinx.serialization.Serializable
 
 /** Light/dark selection policy. */
@@ -17,8 +17,8 @@ enum class ThemeMode { System, Light, Dark }
 @Serializable
 data class ThemePreferences(
     val mode: ThemeMode = ThemeMode.System,
-    val lightPalette: AetherPalette = AetherPalette.PorcelainStudio,
-    val darkPalette: AetherPalette = AetherPalette.ObsidianVelvet,
+    val lightPalette: AetherPalette = AetherPalette.Day,
+    val darkPalette: AetherPalette = AetherPalette.Night,
     val useDynamicColor: Boolean = false,
     /** Custom accent hue in degrees [0, 360), or null for the palette's own accent. */
     val accentHue: Float? = null,
@@ -28,12 +28,11 @@ data class ThemePreferences(
     val wallpaperBlur: Float = 0f,
     /** Chat wallpaper dimming, 0 .. [MAX_WALLPAPER_DIM]. */
     val wallpaperDim: Float = 0f,
-    val lowPowerWallpaper: Boolean = false,
     val hapticsEnabled: Boolean = true,
     /** Chat message text scale on top of the system font scale (Phase 170 text-size slider). */
     val chatTextScale: Float = DEFAULT_CHAT_TEXT_SCALE,
-    /** Animated mesh wallpaper preset from the Theme Studio gallery. */
-    val meshWallpaper: MeshWallpaperPreset = MeshWallpaperPreset.PaletteDefault,
+    /** Chat wallpaper from the Theme Studio gallery. */
+    val meshWallpaper: FilmWallpaper = FilmWallpaper.Plain,
     /** Opt-in subtle ceramic and optical-crystal tactile UI sounds (off by default). */
     val tactileSoundsEnabled: Boolean = false,
 ) {
@@ -46,12 +45,12 @@ data class ThemePreferences(
         wallpaperDim = wallpaperDim.takeIf { it.isFinite() }?.coerceIn(0f, MAX_WALLPAPER_DIM) ?: 0f,
         chatTextScale = chatTextScale.takeIf { it.isFinite() }?.coerceIn(MIN_CHAT_TEXT_SCALE, MAX_CHAT_TEXT_SCALE)
             ?: DEFAULT_CHAT_TEXT_SCALE,
-        lightPalette = if (lightPalette.isDark) AetherPalette.PorcelainStudio else lightPalette,
-        darkPalette = if (darkPalette.isDark) darkPalette else AetherPalette.ObsidianVelvet,
+        lightPalette = if (lightPalette.isDark) AetherPalette.Day else lightPalette,
+        darkPalette = if (darkPalette.isDark) darkPalette else AetherPalette.Night,
     )
 
     companion object {
-        const val DEFAULT_BUBBLE_RADIUS = 20f
+        const val DEFAULT_BUBBLE_RADIUS = 24f
         const val MIN_BUBBLE_RADIUS = 8f
         const val MAX_BUBBLE_RADIUS = 28f
         const val MAX_WALLPAPER_DIM = 0.8f

@@ -32,13 +32,13 @@ class AetherThemeSwitchTest {
                 compositions++
             }
         }
-        assertEquals(AetherPalette.ObsidianVelvet, seen)
-        prefs.value = prefs.value.copy(darkPalette = AetherPalette.AmoledPitch)
+        assertEquals(AetherPalette.Night, seen)
+        prefs.value = prefs.value.copy(darkPalette = AetherPalette.Black)
         rule.waitForIdle()
-        assertEquals(AetherPalette.AmoledPitch, seen)
+        assertEquals(AetherPalette.Black, seen)
         prefs.value = prefs.value.copy(mode = ThemeMode.Light)
         rule.waitForIdle()
-        assertEquals(AetherPalette.PorcelainStudio, seen)
+        assertEquals(AetherPalette.Day, seen)
         assertEquals(3, compositions)
     }
 

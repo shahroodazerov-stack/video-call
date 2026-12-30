@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -38,7 +37,7 @@ import com.aether.core.common.id.Ulid
 import com.aether.core.common.navigation.AetherDestination
 import com.aether.core.common.time.Clock
 import com.aether.core.designsystem.bubble.ClusterPosition
-import com.aether.core.designsystem.glass.AetherGlassSurface
+import com.aether.core.designsystem.controls.AetherTray
 import com.aether.core.designsystem.scaffold.AetherScaffold
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.designsystem.wallpaper.AetherChatWallpaper
@@ -274,7 +273,7 @@ fun ThreadScreen(
                 showAttach = false,
                 showRecorder = false,
                 drawerContent = {
-                    AetherGlassSurface(Modifier.fillMaxSize(), shape = RoundedCornerShape(24.dp)) {
+                    AetherTray(Modifier.fillMaxSize().padding(horizontal = 10.dp), matter = AetherTheme.matter.raised) {
                         EmojiPicker(emojiCatalog, persistentListOf(), onPick = vm::insertEmoji)
                     }
                 },

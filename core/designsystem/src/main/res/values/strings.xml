@@ -1,9 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="aether_nav_chats">گفتگوها</string>
-    <string name="aether_nav_stories">داستان‌ها</string>
-    <string name="aether_nav_calls">تماس‌ها</string>
-    <string name="aether_nav_communities">انجمن‌ها</string>
     <plurals name="aether_unread_badge_description">
         <item quantity="one">%d خوانده‌نشده</item>
         <item quantity="other">%d خوانده‌نشده</item>
@@ -27,7 +23,11 @@
     <string name="aether_reaction_description">واکنش با %1$s</string>
     <string name="aether_list_detail_empty">یک گفتگو انتخاب کنید</string>
     <string name="aether_lightbox_close">بستن نمایشگر رسانه</string>
+    <string name="aether_navigate_back">بازگشت</string>
     <string name="aether_open_settings">باز کردن تنظیمات</string>
     <!-- نشانی سیاست حریم خصوصی در صورت تنظیم هنگام ساخت برنامه -->
     <string name="aether_privacy_policy_url" translatable="false"></string>
+    <string name="aether_drum_day">روز</string>
+    <string name="aether_drum_hour">ساعت</string>
+    <string name="aether_drum_minute">دقیقه</string>
 </resources>

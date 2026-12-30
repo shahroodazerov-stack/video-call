@@ -53,7 +53,7 @@ class LocationCardTest {
             .copy(location = LocationUi(52.52, 13.405, "Café", null, isLive = live, previewPath = preview))
 
     private fun show(message: MessageUiModel) = rule.setContent {
-        AetherTheme(palette = AetherPalette.ObsidianVelvet) {
+        AetherTheme(palette = AetherPalette.Night) {
             CompositionLocalProvider(LocalChatMediaHost provides host) { MessageContent(message, actions, showSender = false) }
         }
     }

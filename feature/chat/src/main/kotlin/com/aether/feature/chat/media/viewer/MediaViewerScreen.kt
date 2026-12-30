@@ -9,11 +9,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -26,6 +21,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.aether.core.designsystem.controls.AetherMeter
+import com.aether.core.designsystem.controls.BackPebble
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.media.album.AlbumLightbox
 import com.aether.core.media.document.DocumentInfo
@@ -93,12 +90,7 @@ private fun DocumentPage(
         } else {
             Column(Modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center) {
                 Notice(stringResource(R.string.chat_media_downloading))
-                val progress = state.progress
-                if (progress != null) {
-                    LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().padding(top = 16.dp))
-                } else {
-                    LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 16.dp))
-                }
+                AetherMeter(progress = state.progress, modifier = Modifier.fillMaxWidth().padding(top = 16.dp))
             }
         }
     }
@@ -108,11 +100,13 @@ private fun DocumentPage(
 private fun DocumentShell(title: String, onBack: () -> Unit, modifier: Modifier, content: @Composable () -> Unit) {
     val colors = AetherTheme.colors
     Column(modifier.fillMaxSize().background(colors.canvas).safeDrawingPadding().testTag("media-viewer")) {
-        Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.chat_back), tint = colors.ink)
-            }
-            Text(title, style = AetherTheme.typography.title, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            BackPebble(onBack, contentDescription = stringResource(R.string.chat_back))
+            Text(title, style = AetherTheme.typography.titleSmall, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Box(Modifier.weight(1f).fillMaxWidth()) { content() }
     }

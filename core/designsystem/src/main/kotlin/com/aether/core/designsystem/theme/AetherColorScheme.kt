@@ -1,14 +1,16 @@
 package com.aether.core.designsystem.theme
 
 import androidx.compose.runtime.Immutable
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 
 /**
- * Semantic color tokens for every Aether surface. Components never reference raw hex values, only these roles,
- * so all five palettes, dynamic Material You blends and custom accent hues flow through one type.
+ * Semantic colour tokens for every Aether surface. Components never reference raw hex values, only these roles, so
+ * all five palettes, dynamic Material You blends and custom accent hues flow through one type.
+ *
+ * The palettes hold almost no colour on purpose: colour in Aether comes from light interfering in the soap film
+ * ([filmThickness]), and flat hues are kept for meaning (errors, presence, read receipts).
  */
 @Immutable
 data class AetherColorScheme(
@@ -16,13 +18,13 @@ data class AetherColorScheme(
     val isDark: Boolean,
     /** Window background behind all content. */
     val canvas: Color,
-    /** Opaque card / list surface. */
+    /** Quiet surface that groups things. */
     val surface: Color,
-    /** Raised opaque surface (menus, sheets on API 26–30). */
+    /** Floating surface: menus, sheets, docks. */
     val surfaceElevated: Color,
-    /** Frosted glass tint drawn over a blurred backdrop (alpha encodes the spec'd translucency). */
+    /** Smoked glass laid over live video and photos (alpha encodes the translucency). */
     val surfaceGlass: Color,
-    /** 1dp hairline borders and dividers. */
+    /** Thin dividers. */
     val hairline: Color,
     /** Primary ink for body text and icons. */
     val ink: Color,
@@ -30,276 +32,257 @@ data class AetherColorScheme(
     val inkSecondary: Color,
     /** Tertiary ink for disabled glyphs and placeholders (non-text contrast only). */
     val inkTertiary: Color,
-    val outgoingBubbleStart: Color,
-    val outgoingBubbleEnd: Color,
+    /** Your messages, the primary button and everything switched on. */
+    val outgoingBubble: Color,
     val onOutgoingBubble: Color,
     val onOutgoingBubbleSecondary: Color,
+    /** Renders [outgoingBubble] as translucent gel instead of an opaque skin. */
+    val outgoingGel: Boolean,
     val incomingBubble: Color,
     val onIncomingBubble: Color,
     val onIncomingBubbleSecondary: Color,
-    /** Read-receipt tick color rendered on top of outgoing bubbles. */
+    /** Read-receipt tick rendered on top of outgoing bubbles. */
     val tickRead: Color,
+    /** Round controls and secondary buttons. */
+    val control: Color,
+    val onControl: Color,
+    /** Floor of everything that is filled in: text fields, tracks, meters. */
+    val well: Color,
     val accent: Color,
     val onAccent: Color,
     val alert: Color,
     val onAlert: Color,
     val error: Color,
     val onError: Color,
+    /** Gel of actions that end or destroy something. */
+    val danger: Color,
+    /** Gel of the answer button. */
+    val accept: Color,
+    /** Glyphs on [danger] and [accept]. */
+    val onSignal: Color,
     val online: Color,
-    val storyRingStart: Color,
-    val storyRingEnd: Color,
-    val storySeen: Color,
     val closeFriends: Color,
     val scrim: Color,
     val shimmerBase: Color,
     val shimmerHighlight: Color,
-    /** Four control colors for the procedural mesh wallpaper (Phase 027). */
-    val meshColors: ImmutableList<Color>,
-    /** Brushed metallic rim light for 3D bevels and specular edge highlights. */
-    val specularHighlight: Color = Color(0xFFD8BF92),
-    /** Optical crystal floor glow and tactile caustic highlight color. */
-    val causticGlow: Color = Color(0xFF1CB8B8),
-    /** Subtle top-start ceramic chamfer highlight (alpha encodes translucency). */
-    val ceramicBevelLight: Color = Color(0xFFE8DCC6).copy(alpha = 0.22f),
-    /** Subtle bottom-end recessed ceramic bevel shadow (alpha encodes translucency). */
-    val ceramicBevelShadow: Color = Color(0xFF040609).copy(alpha = 0.62f),
-    /** Sculpted ruby orb color for call hang-up and destructive hardware controls. */
-    val rubyDanger: Color = Color(0xFFE5484D),
-) {
-    /** Diagonal outgoing bubble fill. */
-    val outgoingBubbleBrush: Brush
-        get() = Brush.linearGradient(listOf(outgoingBubbleStart, outgoingBubbleEnd))
+    /** Resting thickness of the soap film in micrometres. */
+    val filmThickness: Float,
+)
 
-    /** Sweep colors for an unseen story halo. */
-    val storyRingColors: ImmutableList<Color>
-        get() = persistentListOf(storyRingStart, storyRingEnd, storyRingStart)
-}
-
-/** Factory for the five handcrafted ceramic and gemstone palettes. */
+/** Factory for the five palettes. */
 object AetherColorSchemes {
 
     fun forPalette(palette: AetherPalette, highContrastBubbles: Boolean = false): AetherColorScheme = when (palette) {
-        AetherPalette.ObsidianVelvet -> obsidianVelvet
-        AetherPalette.AmoledPitch -> amoledPitch
-        AetherPalette.PorcelainStudio -> if (highContrastBubbles) porcelainStudioHighContrast else porcelainStudio
-        AetherPalette.BotanicalDusk -> botanicalDusk
-        AetherPalette.SolarWarmth -> solarWarmth
+        AetherPalette.Night -> night
+        AetherPalette.Black -> black
+        AetherPalette.Day -> if (highContrastBubbles) dayHighContrast else day
+        AetherPalette.Pistachio -> pistachio
+        AetherPalette.Pomegranate -> pomegranate
     }
 
-    val obsidianVelvet = AetherColorScheme(
-        palette = AetherPalette.ObsidianVelvet,
+    val night = AetherColorScheme(
+        palette = AetherPalette.Night,
         isDark = true,
-        canvas = Color(0xFF0B0E12),
-        surface = Color(0xFF141820),
-        surfaceElevated = Color(0xFF1B212C),
-        surfaceGlass = Color(0xFF131820).copy(alpha = 0.80f),
-        hairline = Color(0xFF28303D),
-        ink = Color(0xFFF4F1EA),
-        inkSecondary = Color(0xFFA6ABB5),
-        inkTertiary = Color(0xFF6B7280),
-        outgoingBubbleStart = Color(0xFF0B6D73),
-        outgoingBubbleEnd = Color(0xFF128086),
-        onOutgoingBubble = Color(0xFFFFFFFF),
-        onOutgoingBubbleSecondary = Color(0xFFE6FFFE),
-        incomingBubble = Color(0xFF171C26),
-        onIncomingBubble = Color(0xFFF4F1EA),
-        onIncomingBubbleSecondary = Color(0xFFA6ABB5),
-        tickRead = Color(0xFFF5E6C8),
-        accent = Color(0xFF1CB8B8),
-        onAccent = Color(0xFF061618),
-        alert = Color(0xFFD8BF92),
-        onAlert = Color(0xFF0B0E12),
-        error = Color(0xFFF87171),
-        onError = Color(0xFF0B0E12),
-        online = Color(0xFF2DD4BF),
-        storyRingStart = Color(0xFFE5CFA0),
-        storyRingEnd = Color(0xFF1CB8B8),
-        storySeen = Color(0xFF333B4A),
-        closeFriends = Color(0xFF2DD4BF),
-        scrim = Color(0xFF000000).copy(alpha = 0.58f),
-        shimmerBase = Color(0xFF141922),
-        shimmerHighlight = Color(0xFF222936),
-        meshColors = persistentListOf(Color(0xFF0B0E12), Color(0xFF0E262B), Color(0xFF1A1E29), Color(0xFF1E1A14)),
-        specularHighlight = Color(0xFFD8BF92),
-        causticGlow = Color(0xFF1CB8B8),
-        ceramicBevelLight = Color(0xFFE8DCC6).copy(alpha = 0.22f),
-        ceramicBevelShadow = Color(0xFF040609).copy(alpha = 0.62f),
-        rubyDanger = Color(0xFFE5484D),
+        canvas = Color(0xFF0E0E10),
+        surface = Color(0xFF19191B),
+        surfaceElevated = Color(0xFF232326),
+        surfaceGlass = Color(0xFF0E0E10).copy(alpha = 0.74f),
+        hairline = Color(0xFF2B2B2F),
+        ink = Color(0xFFF4F2ED),
+        inkSecondary = Color(0xFF9F9DA4),
+        inkTertiary = Color(0xFF6A686F),
+        outgoingBubble = Color(0xFFF1EEE8),
+        onOutgoingBubble = Color(0xFF131315),
+        onOutgoingBubbleSecondary = Color(0xFF5A585E),
+        outgoingGel = false,
+        incomingBubble = Color(0xFF212124),
+        onIncomingBubble = Color(0xFFF4F2ED),
+        onIncomingBubbleSecondary = Color(0xFFA6A4AB),
+        tickRead = Color(0xFF1C55D8),
+        control = Color(0xFF242428),
+        onControl = Color(0xFFEFECE5),
+        well = Color(0xFF1B1B1E),
+        accent = Color(0xFFF1EEE8),
+        onAccent = Color(0xFF131315),
+        alert = Color(0xFFF3B24C),
+        onAlert = Color(0xFF1C1204),
+        error = Color(0xFFFF8A80),
+        onError = Color(0xFF2A0504),
+        danger = Color(0xFFD3142E),
+        accept = Color(0xFF178A49),
+        onSignal = Color(0xFFFFFFFF),
+        online = Color(0xFF4ED08A),
+        closeFriends = Color(0xFF4ED08A),
+        scrim = Color(0xFF000000).copy(alpha = 0.62f),
+        shimmerBase = Color(0xFF1A1A1D),
+        shimmerHighlight = Color(0xFF2A2A2E),
+        filmThickness = 0.42f,
     )
 
-    val amoledPitch = AetherColorScheme(
-        palette = AetherPalette.AmoledPitch,
+    val black = AetherColorScheme(
+        palette = AetherPalette.Black,
         isDark = true,
         canvas = Color(0xFF000000),
-        surface = Color(0xFF0D1016),
-        surfaceElevated = Color(0xFF141922),
-        surfaceGlass = Color(0xFF0D1016).copy(alpha = 0.86f),
-        hairline = Color(0xFF222936),
-        ink = Color(0xFFF5F3EE),
-        inkSecondary = Color(0xFFA3A8B2),
-        inkTertiary = Color(0xFF666D7A),
-        outgoingBubbleStart = Color(0xFF09656B),
-        outgoingBubbleEnd = Color(0xFF10787E),
-        onOutgoingBubble = Color(0xFFFFFFFF),
-        onOutgoingBubbleSecondary = Color(0xFFE6FFFE),
-        incomingBubble = Color(0xFF0D1016),
-        onIncomingBubble = Color(0xFFF5F3EE),
-        onIncomingBubbleSecondary = Color(0xFFA3A8B2),
-        tickRead = Color(0xFFF5E6C8),
-        accent = Color(0xFF22C7C7),
-        onAccent = Color(0xFF000000),
-        alert = Color(0xFFD8BF92),
-        onAlert = Color(0xFF000000),
-        error = Color(0xFFF87171),
-        onError = Color(0xFF000000),
-        online = Color(0xFF2DD4BF),
-        storyRingStart = Color(0xFFDFCA9B),
-        storyRingEnd = Color(0xFF1CB8B8),
-        storySeen = Color(0xFF252B36),
-        closeFriends = Color(0xFF2DD4BF),
-        scrim = Color(0xFF000000).copy(alpha = 0.74f),
-        shimmerBase = Color(0xFF0A0D12),
-        shimmerHighlight = Color(0xFF181E28),
-        meshColors = persistentListOf(Color(0xFF000000), Color(0xFF081B1F), Color(0xFF0C1018), Color(0xFF14110B)),
-        specularHighlight = Color(0xFFC9B48B),
-        causticGlow = Color(0xFF1CB8B8),
-        ceramicBevelLight = Color(0xFFDCD3C2).copy(alpha = 0.18f),
-        ceramicBevelShadow = Color(0xFF000000).copy(alpha = 0.74f),
-        rubyDanger = Color(0xFFE5484D),
+        surface = Color(0xFF101012),
+        surfaceElevated = Color(0xFF1A1A1D),
+        surfaceGlass = Color(0xFF000000).copy(alpha = 0.74f),
+        hairline = Color(0xFF232326),
+        ink = Color(0xFFF4F2ED),
+        inkSecondary = Color(0xFF9B99A0),
+        inkTertiary = Color(0xFF646269),
+        outgoingBubble = Color(0xFFEAE7E1),
+        onOutgoingBubble = Color(0xFF101012),
+        onOutgoingBubbleSecondary = Color(0xFF56545A),
+        outgoingGel = false,
+        incomingBubble = Color(0xFF18181B),
+        onIncomingBubble = Color(0xFFF4F2ED),
+        onIncomingBubbleSecondary = Color(0xFFA19FA6),
+        tickRead = Color(0xFF1C55D8),
+        control = Color(0xFF1B1B1E),
+        onControl = Color(0xFFEFECE5),
+        well = Color(0xFF131316),
+        accent = Color(0xFFEAE7E1),
+        onAccent = Color(0xFF101012),
+        alert = Color(0xFFF3B24C),
+        onAlert = Color(0xFF1C1204),
+        error = Color(0xFFFF8A80),
+        onError = Color(0xFF2A0504),
+        danger = Color(0xFFD3142E),
+        accept = Color(0xFF178A49),
+        onSignal = Color(0xFFFFFFFF),
+        online = Color(0xFF4ED08A),
+        closeFriends = Color(0xFF4ED08A),
+        scrim = Color(0xFF000000).copy(alpha = 0.76f),
+        shimmerBase = Color(0xFF111113),
+        shimmerHighlight = Color(0xFF202023),
+        filmThickness = 0.42f,
     )
 
-    val porcelainStudio = AetherColorScheme(
-        palette = AetherPalette.PorcelainStudio,
+    val day = AetherColorScheme(
+        palette = AetherPalette.Day,
         isDark = false,
-        canvas = Color(0xFFF6F4EF),
-        surface = Color(0xFFFFFFFF),
-        surfaceElevated = Color(0xFFFFFFFF),
-        surfaceGlass = Color(0xFFFFFFFF).copy(alpha = 0.80f),
-        hairline = Color(0xFFE3DED4),
-        ink = Color(0xFF12161E),
-        inkSecondary = Color(0xFF495260),
-        inkTertiary = Color(0xFF8B93A1),
-        outgoingBubbleStart = Color(0xFFD6F0EE),
-        outgoingBubbleEnd = Color(0xFFC2E6E4),
-        onOutgoingBubble = Color(0xFF09363A),
-        onOutgoingBubbleSecondary = Color(0xFF0D4C52),
-        incomingBubble = Color(0xFFFFFFFF),
-        onIncomingBubble = Color(0xFF12161E),
-        onIncomingBubbleSecondary = Color(0xFF495260),
-        tickRead = Color(0xFF0A6066),
-        accent = Color(0xFF0B7878),
-        onAccent = Color(0xFFFFFFFF),
-        alert = Color(0xFF9A671F),
+        canvas = Color(0xFFE9E8E4),
+        surface = Color(0xFFF1F0ED),
+        surfaceElevated = Color(0xFFF8F7F5),
+        surfaceGlass = Color(0xFFF1F0ED).copy(alpha = 0.82f),
+        hairline = Color(0xFFD5D3CD),
+        ink = Color(0xFF141416),
+        inkSecondary = Color(0xFF5A5956),
+        inkTertiary = Color(0xFF9A9892),
+        outgoingBubble = Color(0xFF151517),
+        onOutgoingBubble = Color(0xFFF5F3EE),
+        onOutgoingBubbleSecondary = Color(0xFFB0AEAA),
+        outgoingGel = false,
+        incomingBubble = Color(0xFFF6F4F1),
+        onIncomingBubble = Color(0xFF141416),
+        onIncomingBubbleSecondary = Color(0xFF5F5E5B),
+        tickRead = Color(0xFF8FB6FF),
+        control = Color(0xFFF3F1EE),
+        onControl = Color(0xFF141416),
+        well = Color(0xFFDAD8D2),
+        accent = Color(0xFF151517),
+        onAccent = Color(0xFFF5F3EE),
+        alert = Color(0xFF8A5208),
         onAlert = Color(0xFFFFFFFF),
-        error = Color(0xFFB91C1C),
+        error = Color(0xFFB3261E),
         onError = Color(0xFFFFFFFF),
-        online = Color(0xFF0A7B67),
-        storyRingStart = Color(0xFFC59B57),
-        storyRingEnd = Color(0xFF0F9494),
-        storySeen = Color(0xFFD4CFC5),
-        closeFriends = Color(0xFF0A7B67),
-        scrim = Color(0xFF12161E).copy(alpha = 0.30f),
-        shimmerBase = Color(0xFFEDEAE3),
-        shimmerHighlight = Color(0xFFFFFFFF),
-        meshColors = persistentListOf(Color(0xFFF6F4EF), Color(0xFFD9F0EE), Color(0xFFF3E9D8), Color(0xFFE4EFEF)),
-        specularHighlight = Color(0xFFB8955A),
-        causticGlow = Color(0xFF0F9494),
-        ceramicBevelLight = Color(0xFFFFFFFF).copy(alpha = 0.90f),
-        ceramicBevelShadow = Color(0xFF12161E).copy(alpha = 0.14f),
-        rubyDanger = Color(0xFFE5484D),
+        danger = Color(0xFFCF122B),
+        accept = Color(0xFF17804A),
+        onSignal = Color(0xFFFFFFFF),
+        online = Color(0xFF138046),
+        closeFriends = Color(0xFF138046),
+        scrim = Color(0xFF141416).copy(alpha = 0.34f),
+        shimmerBase = Color(0xFFDFDDD8),
+        shimmerHighlight = Color(0xFFF4F2EF),
+        filmThickness = 0.40f,
     )
 
-    /** Porcelain with deep obsidian-teal (`#0C3D42` -> `#145359`) high-contrast outgoing bubbles. */
-    val porcelainStudioHighContrast = porcelainStudio.copy(
-        outgoingBubbleStart = Color(0xFF0C3D42),
-        outgoingBubbleEnd = Color(0xFF145359),
-        onOutgoingBubble = Color(0xFFF8FAFC),
-        onOutgoingBubbleSecondary = Color(0xFFE2F4F4),
-        tickRead = Color(0xFFF5E6C8),
+    /** Day with pure black messages and white text for the strongest reading contrast. */
+    val dayHighContrast = day.copy(
+        outgoingBubble = Color(0xFF000000),
+        onOutgoingBubble = Color(0xFFFFFFFF),
+        onOutgoingBubbleSecondary = Color(0xFFD6D4D0),
+        tickRead = Color(0xFFA9C7FF),
     )
 
-    val botanicalDusk = AetherColorScheme(
-        palette = AetherPalette.BotanicalDusk,
+    val pistachio = AetherColorScheme(
+        palette = AetherPalette.Pistachio,
         isDark = true,
-        canvas = Color(0xFF091311),
-        surface = Color(0xFF11221E),
-        surfaceElevated = Color(0xFF172D28),
-        surfaceGlass = Color(0xFF11221E).copy(alpha = 0.82f),
-        hairline = Color(0xFF213A34),
-        ink = Color(0xFFEEF6F2),
-        inkSecondary = Color(0xFFA4C2B9),
-        inkTertiary = Color(0xFF5E7E75),
-        outgoingBubbleStart = Color(0xFF0B6E63),
-        outgoingBubbleEnd = Color(0xFF108074),
-        onOutgoingBubble = Color(0xFFFFFFFF),
-        onOutgoingBubbleSecondary = Color(0xFFE6FFF9),
-        incomingBubble = Color(0xFF11221E),
-        onIncomingBubble = Color(0xFFEEF6F2),
-        onIncomingBubbleSecondary = Color(0xFFA4C2B9),
-        tickRead = Color(0xFFF3E4C6),
-        accent = Color(0xFF34D1B8),
-        onAccent = Color(0xFF061613),
-        alert = Color(0xFFD5BD88),
-        onAlert = Color(0xFF091311),
-        error = Color(0xFFFCA5A5),
-        onError = Color(0xFF091311),
-        online = Color(0xFF34D1B8),
-        storyRingStart = Color(0xFFC8B07A),
-        storyRingEnd = Color(0xFF18B89E),
-        storySeen = Color(0xFF28443D),
-        closeFriends = Color(0xFF2DD4BF),
-        scrim = Color(0xFF000000).copy(alpha = 0.58f),
-        shimmerBase = Color(0xFF0E1D19),
-        shimmerHighlight = Color(0xFF1B322C),
-        meshColors = persistentListOf(Color(0xFF091311), Color(0xFF0E342D), Color(0xFF1C241B), Color(0xFF181A12)),
-        specularHighlight = Color(0xFFC8B07A),
-        causticGlow = Color(0xFF18B89E),
-        ceramicBevelLight = Color(0xFFDCEBE4).copy(alpha = 0.20f),
-        ceramicBevelShadow = Color(0xFF030A08).copy(alpha = 0.62f),
-        rubyDanger = Color(0xFFE5484D),
+        canvas = Color(0xFF0D110B),
+        surface = Color(0xFF171C14),
+        surfaceElevated = Color(0xFF20271B),
+        surfaceGlass = Color(0xFF0D110B).copy(alpha = 0.74f),
+        hairline = Color(0xFF2A3224),
+        ink = Color(0xFFF1F4E8),
+        inkSecondary = Color(0xFFA3AD95),
+        inkTertiary = Color(0xFF69735D),
+        outgoingBubble = Color(0xFFCBDC94),
+        onOutgoingBubble = Color(0xFF12180B),
+        onOutgoingBubbleSecondary = Color(0xFF44512B),
+        outgoingGel = false,
+        incomingBubble = Color(0xFF1E251A),
+        onIncomingBubble = Color(0xFFF1F4E8),
+        onIncomingBubbleSecondary = Color(0xFFA8B29A),
+        tickRead = Color(0xFF1A4FC4),
+        control = Color(0xFF222A1D),
+        onControl = Color(0xFFE9F0D8),
+        well = Color(0xFF192015),
+        accent = Color(0xFFCBDC94),
+        onAccent = Color(0xFF12180B),
+        alert = Color(0xFFF0B65A),
+        onAlert = Color(0xFF1C1204),
+        error = Color(0xFFFF9A8C),
+        onError = Color(0xFF2A0504),
+        danger = Color(0xFFD3142E),
+        accept = Color(0xFF178A49),
+        onSignal = Color(0xFFFFFFFF),
+        online = Color(0xFF8FD94F),
+        closeFriends = Color(0xFF8FD94F),
+        scrim = Color(0xFF000000).copy(alpha = 0.62f),
+        shimmerBase = Color(0xFF181E15),
+        shimmerHighlight = Color(0xFF283022),
+        filmThickness = 0.35f,
     )
 
-    val solarWarmth = AetherColorScheme(
-        palette = AetherPalette.SolarWarmth,
+    val pomegranate = AetherColorScheme(
+        palette = AetherPalette.Pomegranate,
         isDark = false,
-        canvas = Color(0xFFF9F4EC),
-        surface = Color(0xFFFFFDF9),
-        surfaceElevated = Color(0xFFFFFDF9),
-        surfaceGlass = Color(0xFFFFFDF9).copy(alpha = 0.80f),
-        hairline = Color(0xFFE8DCCB),
-        ink = Color(0xFF1C1713),
-        inkSecondary = Color(0xFF564E46),
-        inkTertiary = Color(0xFFA2978D),
-        outgoingBubbleStart = Color(0xFFB84414),
-        outgoingBubbleEnd = Color(0xFF94350E),
-        onOutgoingBubble = Color(0xFFFFFFFF),
-        onOutgoingBubbleSecondary = Color(0xFFFFF7F0),
-        incomingBubble = Color(0xFFFFFDF9),
-        onIncomingBubble = Color(0xFF1C1713),
-        onIncomingBubbleSecondary = Color(0xFF564E46),
-        tickRead = Color(0xFFFEF3C7),
-        accent = Color(0xFFA34D12),
-        onAccent = Color(0xFFFFFFFF),
-        alert = Color(0xFF9B5210),
+        canvas = Color(0xFFF2E8DD),
+        surface = Color(0xFFF8F1E9),
+        surfaceElevated = Color(0xFFFCF7F1),
+        surfaceGlass = Color(0xFFF8F1E9).copy(alpha = 0.82f),
+        hairline = Color(0xFFE0D1C2),
+        ink = Color(0xFF2A0D12),
+        inkSecondary = Color(0xFF6F4B49),
+        inkTertiary = Color(0xFFAE948B),
+        outgoingBubble = Color(0xFFA90F2B),
+        onOutgoingBubble = Color(0xFFFFF7F2),
+        onOutgoingBubbleSecondary = Color(0xFFFFD8D4),
+        outgoingGel = true,
+        incomingBubble = Color(0xFFFBF5EE),
+        onIncomingBubble = Color(0xFF2A0D12),
+        onIncomingBubbleSecondary = Color(0xFF724E4C),
+        tickRead = Color(0xFFFFFFFF),
+        control = Color(0xFFF9F2EA),
+        onControl = Color(0xFF2A0D12),
+        well = Color(0xFFE4D6C8),
+        accent = Color(0xFFA90F2B),
+        onAccent = Color(0xFFFFF7F2),
+        alert = Color(0xFF8A5208),
         onAlert = Color(0xFFFFFFFF),
-        error = Color(0xFFB91C1C),
+        error = Color(0xFF9C1C12),
         onError = Color(0xFFFFFFFF),
-        online = Color(0xFF15783C),
-        storyRingStart = Color(0xFFC68B59),
-        storyRingEnd = Color(0xFFD97736),
-        storySeen = Color(0xFFD5C9BA),
-        closeFriends = Color(0xFF15783C),
-        scrim = Color(0xFF1C1713).copy(alpha = 0.32f),
-        shimmerBase = Color(0xFFF0E8DC),
-        shimmerHighlight = Color(0xFFFFFDF9),
-        meshColors = persistentListOf(Color(0xFFF9F4EC), Color(0xFFF5D8BA), Color(0xFFF3E2C8), Color(0xFFEFE6D6)),
-        specularHighlight = Color(0xFFC68B59),
-        causticGlow = Color(0xFFD97736),
-        ceramicBevelLight = Color(0xFFFFFDF9).copy(alpha = 0.90f),
-        ceramicBevelShadow = Color(0xFF2B2118).copy(alpha = 0.15f),
-        rubyDanger = Color(0xFFE5484D),
+        danger = Color(0xFFCF122B),
+        accept = Color(0xFF17804A),
+        onSignal = Color(0xFFFFFFFF),
+        online = Color(0xFF138046),
+        closeFriends = Color(0xFF138046),
+        scrim = Color(0xFF2A0D12).copy(alpha = 0.36f),
+        shimmerBase = Color(0xFFEADFD3),
+        shimmerHighlight = Color(0xFFF9F2EA),
+        filmThickness = 0.31f,
     )
 
     val all: ImmutableList<AetherColorScheme> =
-        persistentListOf(obsidianVelvet, amoledPitch, porcelainStudio, porcelainStudioHighContrast, botanicalDusk, solarWarmth)
+        persistentListOf(night, black, day, dayHighContrast, pistachio, pomegranate)
 }

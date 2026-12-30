@@ -7,7 +7,6 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
@@ -21,7 +20,8 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.aether.core.designsystem.R
-import com.aether.core.designsystem.theme.AetherTheme
+import com.aether.core.designsystem.controls.AetherTextButton
+import com.aether.core.designsystem.controls.TextButtonRole
 
 const val OPEN_SETTINGS_TAG = "open-app-settings"
 
@@ -41,7 +41,8 @@ fun rememberPermissionGranted(permission: String): MutableState<Boolean> {
 @Composable
 fun OpenAppSettingsButton(modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    TextButton(
+    AetherTextButton(
+        role = TextButtonRole.Quiet,
         onClick = {
             context.startActivity(
                 Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
@@ -49,5 +50,5 @@ fun OpenAppSettingsButton(modifier: Modifier = Modifier) {
             )
         },
         modifier = modifier.heightIn(min = 48.dp).testTag(OPEN_SETTINGS_TAG),
-    ) { Text(stringResource(R.string.aether_open_settings), color = AetherTheme.colors.accent) }
+    ) { Text(stringResource(R.string.aether_open_settings)) }
 }

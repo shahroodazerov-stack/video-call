@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Disc behind launcher and share-sheet shortcut glyphs (white glyph contrast 6.3:1). -->
-    <color name="shortcut_background">#4F3CC9</color>
+    <!-- Bead behind launcher and share-sheet shortcut glyphs (white glyph contrast 14.9:1). -->
+    <color name="shortcut_background">#26272B</color>
 </resources>

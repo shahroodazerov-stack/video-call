@@ -1,7 +1,6 @@
 package com.aether.feature.chat.sheets
 
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,14 +9,13 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -28,8 +26,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -38,6 +34,11 @@ import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aether.core.designsystem.controls.AetherTextField
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
+import com.aether.core.designsystem.matter.Give
+import com.aether.core.designsystem.matter.squish
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.chat.R
 import com.aether.feature.chat.emoji.Emoji
@@ -73,28 +74,13 @@ fun EmojiPicker(
     val scope = rememberCoroutineScope()
     val cells = remember(catalog, recents, query) { cellsOf(catalog, recents, query) }
     Column(modifier.fillMaxSize()) {
-        Box(
-            Modifier
-                .padding(horizontal = 16.dp, vertical = 6.dp)
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(colors.surfaceElevated)
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-        ) {
-            if (query.isEmpty()) Text(
-                stringResource(R.string.chat_emoji_search),
-                style = AetherTheme.typography.body,
-                color = colors.inkTertiary,
-            )
-            BasicTextField(
-                value = query,
-                onValueChange = { query = it },
-                singleLine = true,
-                textStyle = AetherTheme.typography.body.copy(color = colors.ink),
-                cursorBrush = SolidColor(colors.accent),
-                modifier = Modifier.fillMaxWidth().testTag("emoji-search"),
-            )
-        }
+        AetherTextField(
+            value = query,
+            onValueChange = { query = it },
+            placeholder = stringResource(R.string.chat_emoji_search),
+            leading = { Icon(AetherIcon.Search.image, contentDescription = null, modifier = Modifier.size(20.dp)) },
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp).testTag("emoji-search"),
+        )
         if (query.isBlank()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
                 EmojiCategory.entries.forEach { category ->
@@ -104,7 +90,7 @@ fun EmojiPicker(
                         fontSize = 20.sp,
                         modifier = Modifier
                             .weight(1f)
-                            .clip(CircleShape)
+                            .squish(give = Give.Soft)
                             .combinedClickable(role = Role.Tab, onClick = {
                                 val index = cells.indexOfFirst { it is PickerCell.Header && it.label == category.label }
                                 if (index >= 0) scope.launch { grid.animateScrollToItem(index) }
@@ -125,7 +111,7 @@ fun EmojiPicker(
             )
         }
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(44.dp),
+            columns = GridCells.Adaptive(48.dp),
             state = grid,
             modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp).testTag("emoji-grid"),
         ) {
@@ -155,7 +141,7 @@ private fun GlyphCell(cell: PickerCell.Glyph, onPick: (String) -> Unit, onLongPi
     Box(
         Modifier
             .aspectRatio(1f)
-            .clip(CircleShape)
+            .squish(give = Give.Soft)
             .combinedClickable(
                 role = Role.Button,
                 onClick = { onPick(cell.glyph) },
@@ -173,7 +159,7 @@ private fun GlyphCell(cell: PickerCell.Glyph, onPick: (String) -> Unit, onLongPi
             .testTag("emoji-${cell.glyph}"),
         contentAlignment = Alignment.Center,
     ) {
-        Text(cell.glyph, fontSize = 26.sp)
+        Text(cell.glyph, fontSize = 29.sp)
     }
 }
 

@@ -11,7 +11,6 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
-import kotlinx.collections.immutable.toPersistentList
 
 /** The handful of Material You roles Aether blends from the wallpaper-derived system palette. */
 @Immutable
@@ -24,7 +23,7 @@ data class DynamicSeed(
 
 /**
  * Material You blending. Rather than replacing the handcrafted palette with the system scheme, Aether pulls its
- * expressive roles (bubbles, accent, story halo, wallpaper mesh) towards the wallpaper hues by [strength] and
+ * expressive roles (messages and accent) towards the wallpaper hues by [strength] and
  * tints neutrals only lightly, then re-verifies every text pairing against WCAG so blending can never ship an
  * illegible combination.
  */
@@ -43,20 +42,10 @@ object DynamicColorBlending {
             surface = lerp(base.surface, seed.surface, neutral),
             surfaceElevated = lerp(base.surfaceElevated, seed.surface, neutral),
             surfaceGlass = lerp(base.surfaceGlass, seed.surface.copy(alpha = base.surfaceGlass.alpha), neutral),
-            outgoingBubbleStart = lerp(base.outgoingBubbleStart, if (base.isDark) seed.primary else seed.primaryContainer, t),
-            outgoingBubbleEnd = lerp(base.outgoingBubbleEnd, if (base.isDark) seed.tertiary else seed.primaryContainer, t),
+            outgoingBubble = lerp(base.outgoingBubble, seed.primary, t),
             accent = lerp(base.accent, seed.primary, t),
-            causticGlow = lerp(base.causticGlow, seed.primary, t),
-            storyRingStart = lerp(base.storyRingStart, seed.primary, t),
-            storyRingEnd = lerp(base.storyRingEnd, seed.tertiary, t),
-            meshColors = base.meshColors.mapIndexed { index, color ->
-                when (index) {
-                    0 -> lerp(color, seed.surface, neutral)
-                    1 -> lerp(color, seed.primary, t * 0.4f)
-                    2 -> lerp(color, seed.tertiary, t * 0.4f)
-                    else -> lerp(color, seed.primaryContainer, t * 0.4f)
-                }
-            }.toPersistentList(),
+            control = lerp(base.control, seed.surface, neutral),
+            well = lerp(base.well, seed.surface, neutral),
         )
         return repairContrast(blended)
     }
@@ -66,7 +55,7 @@ object DynamicColorBlending {
      * AAA for primary ink, AA for every bubble/accent text pairing, 3:1 for read ticks.
      */
     fun repairContrast(scheme: AetherColorScheme): AetherColorScheme {
-        val outgoing = listOf(scheme.outgoingBubbleStart, scheme.outgoingBubbleEnd)
+        val outgoing = listOf(scheme.outgoingBubble)
         val surfaces = listOf(scheme.canvas, scheme.surface)
         return scheme.copy(
             ink = ContrastMath.ensureContrast(scheme.ink, surfaces, WcagLevel.AAA.minimumRatio),
@@ -85,6 +74,7 @@ object DynamicColorBlending {
             ),
             tickRead = ContrastMath.ensureContrast(scheme.tickRead, outgoing, WcagLevel.UiComponent.minimumRatio),
             onAccent = ContrastMath.ensureContrast(scheme.onAccent, listOf(scheme.accent), WcagLevel.AA.minimumRatio),
+            onControl = ContrastMath.ensureContrast(scheme.onControl, listOf(scheme.control), WcagLevel.AAA.minimumRatio),
         )
     }
 
@@ -107,11 +97,11 @@ fun AetherColorScheme.toMaterialColorScheme(): ColorScheme {
     return base.copy(
         primary = accent,
         onPrimary = onAccent,
-        primaryContainer = outgoingBubbleStart,
+        primaryContainer = outgoingBubble,
         onPrimaryContainer = onOutgoingBubble,
-        secondary = outgoingBubbleEnd,
+        secondary = outgoingBubble,
         onSecondary = onOutgoingBubble,
-        tertiary = storyRingEnd,
+        tertiary = alert,
         background = canvas,
         onBackground = ink,
         surface = surface,

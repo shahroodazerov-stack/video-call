@@ -90,7 +90,6 @@ class HomeScreenTest {
         rule.onNodeWithTag(HomeTestTags.CALLS).performClick()
         rule.onNodeWithTag(HomeTestTags.MY_STORY).performClick()
         rule.onNodeWithTag(HomeTestTags.story("u-ada")).performClick()
-        rule.onNodeWithTag(HomeTestTags.STORIES).performScrollToNode(hasTestTag(HomeTestTags.ALL_STORIES))
         rule.onNodeWithTag(HomeTestTags.ALL_STORIES).performClick()
         rule.onNodeWithTag(HomeTestTags.LIST).performScrollToNode(hasTestTag(HomeTestTags.ARCHIVED))
         rule.onNodeWithTag(HomeTestTags.ARCHIVED).performClick()

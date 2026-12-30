@@ -2,17 +2,8 @@ package com.aether.feature.settings.privacy
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Call
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -31,9 +22,13 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.aether.core.common.links.LinkAssessment
 import com.aether.core.common.links.SuspiciousLinkDetector
+import com.aether.core.designsystem.controls.AetherDialog
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.settings.R
 import com.aether.feature.settings.ui.SettingsNavigationRow
+import com.aether.feature.settings.ui.SettingsNote
 import com.aether.feature.settings.ui.SettingsPrimaryButton
 import com.aether.feature.settings.ui.SettingsSecondaryButton
 import com.aether.feature.settings.ui.SettingsSection
@@ -52,7 +47,7 @@ internal fun LazyListScope.protectionSections(state: PrivacyUiState, actions: Pr
                 summary = stringResource(R.string.settings_privacy_silence_unknown_summary),
                 checked = state.silenceUnknownCallers,
                 onCheckedChange = actions.onSilenceUnknownCallers,
-                icon = Icons.Filled.Call,
+                icon = AetherIcon.Calls.image,
                 modifier = Modifier.testTag(PrivacyTestTags.SILENCE_UNKNOWN),
             )
             SettingsSwitchRow(
@@ -60,7 +55,7 @@ internal fun LazyListScope.protectionSections(state: PrivacyUiState, actions: Pr
                 summary = stringResource(R.string.settings_privacy_protect_ip_summary),
                 checked = state.protectIpAddressInCalls,
                 onCheckedChange = actions.onProtectIpAddress,
-                icon = Icons.Filled.Lock,
+                icon = AetherIcon.Shield.image,
                 modifier = Modifier.testTag(PrivacyTestTags.PROTECT_IP),
             )
         }
@@ -73,12 +68,12 @@ internal fun LazyListScope.protectionSections(state: PrivacyUiState, actions: Pr
                 summary = stringResource(R.string.settings_privacy_link_warnings_summary),
                 checked = state.suspiciousLinkWarnings,
                 onCheckedChange = actions.onSuspiciousLinkWarnings,
-                icon = Icons.Filled.Warning,
+                icon = AetherIcon.Link.image,
             )
             SettingsNavigationRow(
                 title = stringResource(R.string.settings_privacy_check_link),
                 summary = stringResource(R.string.settings_privacy_check_link_summary),
-                icon = Icons.Filled.Search,
+                icon = AetherIcon.Search.image,
                 onClick = { checking = true },
                 modifier = Modifier.testTag(PrivacyTestTags.CHECK_LINK),
             )
@@ -92,18 +87,13 @@ internal fun LazyListScope.protectionSections(state: PrivacyUiState, actions: Pr
             footer = stringResource(R.string.settings_privacy_blocked_footer),
         ) {
             if (state.blocked.isEmpty()) {
-                Text(
-                    stringResource(R.string.settings_privacy_blocked_empty),
-                    style = AetherTheme.typography.body,
-                    color = AetherTheme.colors.inkSecondary,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp).testTag(PrivacyTestTags.BLOCKED_EMPTY),
-                )
+                SettingsNote(stringResource(R.string.settings_privacy_blocked_empty), Modifier.testTag(PrivacyTestTags.BLOCKED_EMPTY))
             }
             state.blocked.forEach { contact ->
                 SettingsNavigationRow(
                     title = contact.displayName,
                     summary = stringResource(R.string.settings_privacy_blocked_unblock),
-                    icon = Icons.Filled.Person,
+                    icon = AetherIcon.Person.image,
                     showChevron = false,
                     onClick = { unblocking = contact },
                     modifier = Modifier.testTag(PrivacyTestTags.blocked(contact.id)),
@@ -122,10 +112,8 @@ internal fun LazyListScope.protectionSections(state: PrivacyUiState, actions: Pr
 @Composable
 private fun UnblockDialog(name: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
     val colors = AetherTheme.colors
-    AlertDialog(
+    AetherDialog(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(28.dp),
-        containerColor = colors.surfaceElevated,
         title = {
             Text(stringResource(R.string.settings_privacy_unblock_title, name), style = AetherTheme.typography.title, color = colors.ink)
         },
@@ -163,10 +151,8 @@ private fun LinkCheckDialog(onDismiss: () -> Unit) {
         )
         return
     }
-    AlertDialog(
+    AetherDialog(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(28.dp),
-        containerColor = colors.surfaceElevated,
         title = { Text(stringResource(R.string.settings_privacy_check_link), style = AetherTheme.typography.title, color = colors.ink) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

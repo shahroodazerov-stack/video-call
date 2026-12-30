@@ -45,6 +45,8 @@ class GroupCallScreenUiTest {
         onSurfaceSize = { w, h, _ -> events += "size:${w > 0 && h > 0}" },
     )
 
+    private fun openTools() = rule.onNodeWithTag(GroupCallTestTags.MORE).performClick()
+
     @Test
     fun gridTilesAreDrawnAndPinnable() {
         rule.setContent { AetherTheme { GroupCallScreen(SampleGroupModels.grid(), actions) } }
@@ -58,12 +60,15 @@ class GroupCallScreenUiTest {
     @Test
     fun spatialToggleOnlyWithHeadphones() {
         rule.setContent { AetherTheme { GroupCallScreen(SampleGroupModels.grid(), actions) } }
+        openTools()
+        rule.onNodeWithTag(GroupCallTestTags.HAND).assertIsDisplayed()
         rule.onNodeWithTag(GroupCallTestTags.SPATIAL).assertDoesNotExist()
     }
 
     @Test
     fun spatialToggleIsShownOnHeadphones() {
         rule.setContent { AetherTheme { GroupCallScreen(SampleGroupModels.grid().copy(spatialAvailable = true), actions) } }
+        openTools()
         rule.onNodeWithTag(GroupCallTestTags.SPATIAL).performClick()
         assertEquals("spatial", events.last())
     }
@@ -73,6 +78,7 @@ class GroupCallScreenUiTest {
         rule.setContent { AetherTheme { GroupCallScreen(SampleGroupModels.spotlight(), actions) } }
         rule.onNodeWithTag(GroupCallTestTags.FILMSTRIP).assertIsDisplayed()
         rule.onNodeWithText("Cleo در حال ارائه است").assertIsDisplayed()
+        openTools()
         rule.onNodeWithTag(GroupCallTestTags.LAYOUT).performClick()
         assertEquals("mode:${GroupLayoutMode.GRID}", events.last())
     }
@@ -80,8 +86,10 @@ class GroupCallScreenUiTest {
     @Test
     fun reactionsHandAndLeave() {
         rule.setContent { AetherTheme { GroupCallScreen(SampleGroupModels.grid(), actions) } }
+        openTools()
         rule.onNodeWithTag(GroupCallTestTags.REACT).performClick()
         rule.onNodeWithTag(GroupCallTestTags.reaction("🎉")).performClick()
+        openTools()
         rule.onNodeWithTag(GroupCallTestTags.HAND).performClick()
         rule.onNodeWithTag(GroupCallTestTags.LEAVE).performClick()
         assertEquals(listOf("react:🎉", "hand", "leave"), events.filterNot { it.startsWith("size") })

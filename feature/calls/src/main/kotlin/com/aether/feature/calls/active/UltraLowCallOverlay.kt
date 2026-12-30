@@ -13,14 +13,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Face
-import androidx.compose.material.icons.rounded.Landscape
-import androidx.compose.material.icons.rounded.PhotoCamera
-import androidx.compose.material.icons.rounded.RecordVoiceOver
-import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,21 +26,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import com.aether.core.designsystem.controls.AetherOrbButton
-import com.aether.core.designsystem.controls.OrbStyle
-import com.aether.core.designsystem.glass.AetherGlassSurface
+import com.aether.core.designsystem.controls.AetherPebble
+import com.aether.core.designsystem.controls.AetherTray
+import com.aether.core.designsystem.controls.PebbleStyle
 import com.aether.core.designsystem.haptics.HapticEvent
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.webrtc.ultralow.CallGear
 import com.aether.core.webrtc.ultralow.FaceMeshGlRenderer
@@ -56,7 +48,8 @@ import com.aether.core.webrtc.ultralow.FaceMotionFrame
 import com.aether.core.webrtc.ultralow.StealthCallState
 import com.aether.core.webrtc.ultralow.VisualCallMode
 import com.aether.feature.calls.R
-import com.aether.feature.calls.ui.CallColors
+import com.aether.feature.calls.ui.CallNote
+import com.aether.feature.calls.ui.LocalOverVideo
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
@@ -133,12 +126,8 @@ object UltraLowCallTestTags {
 }
 
 /**
- * Discreet, unobtrusive stealth overlay rendered only when an ultra-low-bandwidth call is active.
- *
- * - Full-frame transparent tap-to-sharpen ROI surface with a subtle focus reticle (zero opaque dark box).
- * - Whisper-quiet smoked-glass status pill when active and non-blank.
- * - Floating smoked-glass icon-only edge orbs ([AetherOrbButton], 42dp) preserving all accessibility descriptions.
- * - Refined floating smoked-glass bottom caption ribbon when captions exist or semantic blackout is active.
+ * What a call has when almost no bandwidth is left: a tap sharpens the spot you care about, four pebbles at the edge
+ * choose how to be seen and heard, and the words themselves appear at the bottom when only they get through.
  */
 @Composable
 fun UltraLowCallOverlay(
@@ -161,27 +150,16 @@ fun UltraLowCallOverlay(
         }
 
         if (model.active && model.modePill.isNotBlank()) {
-            AetherGlassSurface(
-                shape = CircleShape,
-                tint = Color(0x660E1218),
-                border = CallColors.ChampagneGold.copy(alpha = 0.28f),
-                modifier = Modifier
+            CallNote(
+                model.modePill,
+                Modifier
                     .align(Alignment.TopCenter)
                     .padding(top = topInset + 8.dp, start = 16.dp, end = 16.dp)
                     .testTag(UltraLowCallTestTags.MODE_PILL),
-            ) {
-                Text(
-                    text = model.modePill,
-                    style = AetherTheme.typography.caption,
-                    color = CallColors.OnMedia.copy(alpha = 0.82f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                )
-            }
+            )
         }
 
-        UltraLowEdgeOrbs(
+        EdgePebbles(
             model = model,
             actions = actions,
             modifier = Modifier
@@ -212,6 +190,7 @@ private fun SurroundingsTapLayer(
     var tapPoint by remember { mutableStateOf<Offset?>(null) }
     var tapCounter by remember { mutableIntStateOf(0) }
     val ripple = remember { Animatable(0f) }
+    val ink = AetherTheme.colors.ink
 
     LaunchedEffect(tapCounter) {
         if (tapCounter == 0) return@LaunchedEffect
@@ -232,7 +211,7 @@ private fun SurroundingsTapLayer(
                     val ny = (offset.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
                     tapPoint = offset
                     tapCounter++
-                    haptics.onCeramicTap()
+                    haptics.perform(HapticEvent.Tap)
                     onTapToSharpen(nx, ny)
                 }
             },
@@ -242,20 +221,8 @@ private fun SurroundingsTapLayer(
             val progress = ripple.value
             val alpha = (1f - progress).coerceIn(0f, 1f)
             Canvas(Modifier.fillMaxSize()) {
-                val baseRadius = 18.dp.toPx()
-                val ringRadius = baseRadius + 30.dp.toPx() * progress
-                drawCircle(
-                    color = CallColors.ChampagneGold.copy(alpha = alpha * 0.85f),
-                    radius = ringRadius,
-                    center = origin,
-                    style = Stroke(width = 1.25.dp.toPx()),
-                )
-                drawCircle(
-                    color = CallColors.Emerald.copy(alpha = alpha * 0.45f),
-                    radius = (ringRadius * 0.52f).coerceAtLeast(1f),
-                    center = origin,
-                    style = Stroke(width = 1.dp.toPx()),
-                )
+                val radius = 18.dp.toPx() + 30.dp.toPx() * progress
+                drawCircle(ink.copy(alpha = alpha), radius, origin, style = Stroke(width = 4.dp.toPx() * alpha))
             }
         }
     }
@@ -263,36 +230,33 @@ private fun SurroundingsTapLayer(
 
 @Composable
 private fun UltraLowCaptionRibbon(model: UltraLowCallUiModel, modifier: Modifier = Modifier) {
-    AetherGlassSurface(
-        shape = RoundedCornerShape(20.dp),
-        tint = Color(0xA60C1016),
-        border = CallColors.ChampagneGold.copy(alpha = 0.30f),
-        shadowElevation = 10.dp,
+    AetherTray(
         modifier = modifier.testTag(UltraLowCallTestTags.CAPTIONS_CARD),
+        matter = if (LocalOverVideo.current) AetherTheme.matter.glass else AetherTheme.matter.theirs,
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             if (model.synthesizedTtsEnabled) {
                 Text(
                     text = stringResource(R.string.call_ultralow_tts_active_badge),
                     style = AetherTheme.typography.caption,
-                    color = CallColors.ChampagneGold,
+                    color = AetherTheme.colors.inkSecondary,
                 )
             }
             if (model.captions.isEmpty()) {
                 Text(
                     text = stringResource(R.string.call_ultralow_semantic_waiting),
                     style = AetherTheme.typography.caption,
-                    color = CallColors.OnMediaSecondary,
+                    color = AetherTheme.colors.inkSecondary,
                 )
             } else {
                 model.captions.forEach { cap ->
                     Text(
                         text = cap.text,
                         style = AetherTheme.typography.bodySmall,
-                        color = if (cap.fromRemote) CallColors.OnMedia else CallColors.OnMediaSecondary,
+                        color = if (cap.fromRemote) AetherTheme.colors.ink else AetherTheme.colors.inkSecondary,
                         textAlign = if (cap.isRtl) TextAlign.End else TextAlign.Start,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -303,7 +267,7 @@ private fun UltraLowCaptionRibbon(model: UltraLowCallUiModel, modifier: Modifier
 }
 
 @Composable
-private fun UltraLowEdgeOrbs(
+private fun EdgePebbles(
     model: UltraLowCallUiModel,
     actions: UltraLowCallActions,
     modifier: Modifier = Modifier,
@@ -319,38 +283,38 @@ private fun UltraLowEdgeOrbs(
         stringResource(R.string.call_ultralow_switch_face_mesh)
     }
     val visualIcon = if (model.visualMode == VisualCallMode.FACE_MESH) {
-        Icons.Rounded.Landscape
+        AetherIcon.Photo.image
     } else {
-        Icons.Rounded.Face
+        AetherIcon.Smile.image
     }
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        StealthEdgeOrb(
+        EdgePebble(
             icon = visualIcon,
             description = visualLabel,
             active = model.visualMode == VisualCallMode.SURROUNDINGS_ROI,
             tag = UltraLowCallTestTags.VISUAL_TOGGLE,
             onClick = { actions.onSelectVisualMode(nextVisual) },
         )
-        StealthEdgeOrb(
-            icon = Icons.Rounded.PhotoCamera,
+        EdgePebble(
+            icon = AetherIcon.Camera.image,
             description = stringResource(R.string.call_ultralow_send_snapshot),
             active = model.hasRealitySnapshot,
             tag = UltraLowCallTestTags.SNAPSHOT_BTN,
             onClick = actions.onSendRealitySnapshot,
         )
-        StealthEdgeOrb(
-            icon = Icons.Rounded.RecordVoiceOver,
+        EdgePebble(
+            icon = AetherIcon.Wave.image,
             description = stringResource(R.string.call_ultralow_tts_chip),
             active = model.synthesizedTtsEnabled,
             tag = UltraLowCallTestTags.TTS_TOGGLE,
             onClick = { actions.onToggleSynthesizedTts(!model.synthesizedTtsEnabled) },
         )
-        StealthEdgeOrb(
-            icon = Icons.Rounded.Shield,
+        EdgePebble(
+            icon = AetherIcon.Shield.image,
             description = stringResource(R.string.call_ultralow_cover_chip),
             active = model.constantCadenceCover,
             tag = UltraLowCallTestTags.COVER_TOGGLE,
@@ -360,28 +324,27 @@ private fun UltraLowEdgeOrbs(
 }
 
 @Composable
-private fun StealthEdgeOrb(
+private fun EdgePebble(
     icon: ImageVector,
     description: String,
     active: Boolean,
     tag: String,
     onClick: () -> Unit,
 ) {
-    AetherOrbButton(
+    AetherPebble(
         onClick = onClick,
         contentDescription = description,
-        size = STEALTH_ORB_SIZE,
-        style = if (active) OrbStyle.TurquoiseCrystal else OrbStyle.SmokedGlass,
+        size = EDGE_PEBBLE,
+        style = when {
+            active -> PebbleStyle.Mine
+            LocalOverVideo.current -> PebbleStyle.Glass
+            else -> PebbleStyle.Quiet
+        },
         active = active,
-        haptic = if (active) HapticEvent.MechanicalDetent else HapticEvent.CeramicTap,
+        haptic = if (active) HapticEvent.Detent else HapticEvent.Tap,
         modifier = Modifier.testTag(tag),
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = if (active) Color.White else CallColors.ChampagneGold,
-            modifier = Modifier.size(19.dp),
-        )
+        Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(21.dp))
     }
 }
 
@@ -464,5 +427,5 @@ fun FaceMeshPortraitView(
     )
 }
 
-private val STEALTH_ORB_SIZE = 42.dp
+private val EDGE_PEBBLE = 48.dp
 private const val RETICLE_DURATION_MS = 750

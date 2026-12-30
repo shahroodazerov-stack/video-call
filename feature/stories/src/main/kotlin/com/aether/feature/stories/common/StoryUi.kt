@@ -1,18 +1,20 @@
 package com.aether.feature.stories.common
 
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import com.aether.core.sync.stories.StoryStyle
+import com.aether.feature.stories.R
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 
 /** Text-card fonts offered by the studio; the key travels in [StoryStyle.font]. */
-enum class StoryFont(val key: String) {
-    Modern("modern"),
-    Serif("serif"),
-    Mono("mono"),
-    Bold("bold"),
+enum class StoryFont(val key: String, @StringRes val label: Int) {
+    Modern("modern", R.string.studio_font_modern),
+    Serif("serif", R.string.studio_font_serif),
+    Mono("mono", R.string.studio_font_mono),
+    Bold("bold", R.string.studio_font_bold),
     ;
 
     companion object {
@@ -20,13 +22,13 @@ enum class StoryFont(val key: String) {
     }
 }
 
-/** Gradient presets for text cards (ARGB stops). */
-enum class StoryGradient(val stops: List<Long>) {
-    Aurora(listOf(0xFF6A11CB, 0xFF2575FC)),
-    Ember(listOf(0xFFFF512F, 0xFFDD2476)),
-    Lagoon(listOf(0xFF0F9B8E, 0xFF38EF7D)),
-    Dusk(listOf(0xFF232526, 0xFF414345)),
-    Citrus(listOf(0xFFF7971E, 0xFFFFD200)),
+/** Painted backdrops for text cards: the shaded floor first, then the lit wall (ARGB). */
+enum class StoryGradient(@StringRes val label: Int, val stops: List<Long>) {
+    Redbud(R.string.studio_wall_redbud, listOf(0xFF2A1233, 0xFF8A4A86)),
+    Pomegranate(R.string.studio_wall_pomegranate, listOf(0xFF4A0A1C, 0xFFC4324A)),
+    Pistachio(R.string.studio_wall_pistachio, listOf(0xFF22361D, 0xFF7A9650)),
+    Ink(R.string.studio_wall_ink, listOf(0xFF0B0D14, 0xFF3B4460)),
+    Saffron(R.string.studio_wall_saffron, listOf(0xFF6E2D08, 0xFFC87A16)),
     ;
 
     val colors: ImmutableList<Color> get() = stops.map { Color(it.toInt()) }.toImmutableList()
@@ -38,7 +40,7 @@ enum class StoryGradient(val stops: List<Long>) {
 @Immutable
 data class StoryCardStyle(val font: StoryFont, val gradient: ImmutableList<Color>) {
     companion object {
-        val Default = StoryCardStyle(StoryFont.Modern, StoryGradient.Aurora.colors)
+        val Default = StoryCardStyle(StoryFont.Modern, StoryGradient.Redbud.colors)
 
         fun of(spec: String?): StoryCardStyle {
             val style = StoryStyle.decode(spec) ?: return Default

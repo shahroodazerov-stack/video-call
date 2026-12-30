@@ -170,8 +170,6 @@ data class CreateEventUiState(
     val length: EventLength = EventLength.HOUR_1,
     val location: String = "",
     val notes: String = "",
-    val dateLabel: String,
-    val timeLabel: String,
     val working: Boolean = false,
     @StringRes val message: Int? = null,
 ) {
@@ -205,9 +203,9 @@ class CreateEventViewModel @Inject constructor(
 
     override fun onTitle(value: String) = local.update { it.copy(title = value.take(MAX_TITLE)) }
 
-    override fun onDate(date: LocalDate) = local.update { it.copy(date = date, dateLabel = DATE.format(date)) }
+    override fun onDate(date: LocalDate) = local.update { it.copy(date = date) }
 
-    override fun onTime(time: LocalTime) = local.update { it.copy(time = time, timeLabel = TIME.format(time)) }
+    override fun onTime(time: LocalTime) = local.update { it.copy(time = time) }
 
     override fun onLength(length: EventLength) = local.update { it.copy(length = length) }
 
@@ -252,16 +250,12 @@ class CreateEventViewModel @Inject constructor(
         return CreateEventUiState(
             date = nextHour.toLocalDate(),
             time = nextHour.toLocalTime(),
-            dateLabel = DATE.format(nextHour.toLocalDate()),
-            timeLabel = TIME.format(nextHour.toLocalTime()),
         )
     }
 
     private companion object {
         const val MAX_TITLE = 120
         const val MAX_TEXT = 1_000
-        val DATE: DateTimeFormatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
-        val TIME: DateTimeFormatter = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
     }
 }
 
