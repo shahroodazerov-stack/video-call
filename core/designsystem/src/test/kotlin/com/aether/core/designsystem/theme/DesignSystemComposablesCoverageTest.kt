@@ -97,7 +97,7 @@ class DesignSystemComposablesCoverageTest {
         settings = WallpaperSettings(blur = 0.5f, dim = 0.3f, film = FilmWallpaper.Lagoon)
         rule.mainClock.advanceTimeBy(FRAME_MS)
         rule.onNodeWithTag("wall").assertIsDisplayed()
-        settings = WallpaperSettings(lowPower = true)
+        settings = WallpaperSettings()
         rule.mainClock.advanceTimeBy(FRAME_MS)
         rule.onNodeWithTag("wall").assertIsDisplayed()
     }

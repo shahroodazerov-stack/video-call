@@ -3,52 +3,70 @@ package com.aether.feature.groups.location
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.aether.core.designsystem.controls.AetherChip
+import com.aether.core.designsystem.controls.AetherPebble
 import com.aether.core.designsystem.controls.AetherSnackbarHost
-import com.aether.core.designsystem.controls.AetherTray
+import com.aether.core.designsystem.controls.AetherTextField
+import com.aether.core.designsystem.controls.BubbleLoader
+import com.aether.core.designsystem.controls.EmptyState
+import com.aether.core.designsystem.controls.SectionTitle
 import com.aether.core.designsystem.icon.AetherIcon
 import com.aether.core.designsystem.icon.image
-import com.aether.core.designsystem.scaffold.AetherScaffold
+import com.aether.core.designsystem.matter.Give
+import com.aether.core.designsystem.matter.MatterShape
+import com.aether.core.designsystem.matter.matter
+import com.aether.core.designsystem.matter.rememberPress
+import com.aether.core.designsystem.matter.soapBubble
+import com.aether.core.designsystem.matter.squish
+import com.aether.core.designsystem.scaffold.AetherPage
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.sync.location.AndroidLocationSource
 import com.aether.core.sync.location.LiveDuration
 import com.aether.core.sync.location.MapProjection
 import com.aether.feature.groups.R
 import com.aether.feature.groups.common.GroupsRow
+import com.aether.feature.groups.common.PageButton
+import com.aether.feature.groups.common.PageMargin
 import java.util.Locale
 import kotlin.math.floor
+import kotlin.math.tanh
 
 @Composable
 fun ShareLocationRoute(onBack: () -> Unit, viewModel: ShareLocationViewModel = hiltViewModel()) {
@@ -123,7 +141,7 @@ fun ShareLocationScreen(
             }
         }
         item(key = "pin") {
-            Column {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 AetherTextField(
                     state.label,
                     actions::onLabel,
@@ -191,8 +209,6 @@ private fun LiveLocation(state: ShareLocationUiState, actions: ShareLocationActi
 @Composable
 private fun MapGlobe(position: PositionUi?) {
     val colors = AetherTheme.colors
-    val matter = AetherTheme.matter
-    val light = rememberStudioLight()
     val press = rememberPress()
     val description = stringResource(R.string.groups_location_map)
     Box(
@@ -214,8 +230,9 @@ private fun MapGlobe(position: PositionUi?) {
                 val radius = (meters / MapProjection.metersPerPixel(position.latitude, ZOOM)).toFloat().coerceIn(MIN_RING, size.maxDimension)
                 drawCircle(colors.ink.copy(alpha = 0.10f), radius, center)
             }
-            val pearl = PEARL.toPx()
-            drawMatter(matter.mine, MatterShape.Capsule, light, center - Offset(pearl / 2, pearl / 2), Size(pearl, pearl))
+        }
+        Box(Modifier.size(PEARL).matter(AetherTheme.matter.mine, MatterShape.Bead), contentAlignment = Alignment.Center) {
+            Icon(AetherIcon.Location.image, contentDescription = null, tint = colors.onOutgoingBubble, modifier = Modifier.size(24.dp))
         }
     }
 }
@@ -285,7 +302,7 @@ object LocationTags {
 }
 
 private val GLOBE = 280.dp
-private val PEARL = 34.dp
+private val PEARL = 46.dp
 private const val LENS_STEPS = 32
 private const val REACH = 1.7f
 private const val ZOOM = 16

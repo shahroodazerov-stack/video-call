@@ -1,5 +1,9 @@
 package com.aether.core.media.voice
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
@@ -191,7 +195,14 @@ class VoiceRecorderUiTest {
 
     @Test
     fun barWalksThroughLockPauseReviewAndSend() {
-        rule.setContent { AetherTheme { VoiceRecorderBar(controller, onSend = { sent += it }) } }
+        // At the bottom of the screen, as in a chat: the lock rises above the bar.
+        rule.setContent {
+            AetherTheme {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+                    VoiceRecorderBar(controller, onSend = { sent += it })
+                }
+            }
+        }
         rule.onNodeWithText("برای ضبط پیام صوتی نگه دارید").assertIsDisplayed()
         rule.onNodeWithContentDescription("برای ضبط پیام صوتی نگه دارید").performTouchInput {
             down(center)

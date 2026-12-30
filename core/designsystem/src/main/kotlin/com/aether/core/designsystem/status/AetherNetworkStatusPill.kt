@@ -59,7 +59,7 @@ data class NetworkPillUiState(val status: NetworkPillStatus, val queuedCount: In
 
 /** Semantic tone of each status. */
 fun NetworkPillStatus.toneColor(colors: AetherColorScheme): Color = when (this) {
-    NetworkPillStatus.Healthy, NetworkPillStatus.Connecting -> colors.accent
+    NetworkPillStatus.Healthy, NetworkPillStatus.Connecting -> colors.inkSecondary
     NetworkPillStatus.Offline -> colors.error
     NetworkPillStatus.SurvivalMode2G, NetworkPillStatus.Reconnecting -> colors.alert
 }

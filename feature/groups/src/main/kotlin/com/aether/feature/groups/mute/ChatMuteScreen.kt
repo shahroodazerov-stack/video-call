@@ -1,15 +1,8 @@
 package com.aether.feature.groups.mute
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -17,8 +10,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -28,16 +19,17 @@ import androidx.navigation.toRoute
 import com.aether.core.common.id.Ulid
 import com.aether.core.common.navigation.AetherDestination
 import com.aether.core.common.time.Clock
-import com.aether.core.designsystem.controls.AetherSwitch
+import com.aether.core.designsystem.controls.SectionTitle
+import com.aether.core.designsystem.controls.SelectionBead
 import com.aether.core.designsystem.icon.AetherIcon
 import com.aether.core.designsystem.icon.image
-import com.aether.core.designsystem.scaffold.AetherScaffold
-import com.aether.core.designsystem.theme.AetherTheme
+import com.aether.core.designsystem.scaffold.AetherPage
 import com.aether.core.sync.chat.ChatMuteRepository
 import com.aether.core.sync.chat.MuteDuration
 import com.aether.core.sync.chat.MuteState
 import com.aether.feature.groups.R
 import com.aether.feature.groups.common.GroupsRow
+import com.aether.feature.groups.common.SwitchRow
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter

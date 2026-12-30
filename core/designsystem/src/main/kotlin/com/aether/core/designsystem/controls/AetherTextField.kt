@@ -19,8 +19,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.aether.core.designsystem.matter.MatterShape
 import com.aether.core.designsystem.matter.matter
@@ -57,7 +60,7 @@ fun AetherTextField(
         singleLine = singleLine,
         minLines = minLines,
         maxLines = maxLines,
-        textStyle = textStyle.copy(color = if (enabled) colors.ink else colors.inkTertiary),
+        textStyle = textStyle.copy(color = if (enabled) colors.ink else colors.inkTertiary, textAlign = textStyle.edge()),
         keyboardOptions = keyboardOptions,
         keyboardActions = keyboardActions,
         visualTransformation = visualTransformation,
@@ -77,7 +80,7 @@ fun AetherTextField(
             ) {
                 CompositionLocalProvider(LocalContentColor provides colors.inkSecondary) {
                     leading?.invoke()
-                    Box(Modifier.weight(1f)) {
+                    Box(Modifier.weight(1f), propagateMinConstraints = true) {
                         if (value.isEmpty() && placeholder != null) Text(placeholder, style = textStyle, color = colors.inkSecondary)
                         field()
                     }
@@ -87,6 +90,14 @@ fun AetherTextField(
             if (supporting != null) FieldNote(supporting, if (isError) colors.error else colors.inkSecondary, AetherTheme.typography.caption)
         }
     }
+}
+
+/** Everything typed starts at the edge where the label is, also a Latin name in a Persian form. */
+@Composable
+private fun TextStyle.edge(): TextAlign = when {
+    textAlign != TextAlign.Unspecified -> textAlign
+    LocalLayoutDirection.current == LayoutDirection.Rtl -> TextAlign.Right
+    else -> TextAlign.Left
 }
 
 @Composable

@@ -1,11 +1,11 @@
 package com.aether.core.designsystem.avatar
 
 import com.aether.core.designsystem.theme.ContrastMath
+import java.util.Locale
+import kotlin.math.hypot
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import kotlin.math.hypot
-import java.util.Locale
 
 class MonogramTest {
 

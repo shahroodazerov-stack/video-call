@@ -5,6 +5,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
@@ -13,6 +14,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.unit.dp
 import com.aether.core.designsystem.haptics.HapticEvent
 import com.aether.core.designsystem.matter.Matter
@@ -20,12 +23,12 @@ import com.aether.core.designsystem.matter.MatterRenderer
 import com.aether.core.designsystem.matter.MatterShape
 import com.aether.core.designsystem.matter.rememberStudioLight
 import com.aether.core.designsystem.theme.AetherTheme
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlin.math.floor
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** Geometry of a close-packed raft: rows sit half a bubble apart, as bubbles do when they float together. */
 internal object RaftLattice {
@@ -62,6 +65,7 @@ internal object RaftLattice {
 class BubbleRaftState internal constructor(private val scope: CoroutineScope) {
     internal val dents = mutableStateMapOf<RaftLattice.Cell, Animatable<Float, *>>()
     internal var pitch = 0f
+    internal var origin = Offset.Zero
 
     /** Pops the bubble under [at]; returns false when there is none or it is already flat. */
     fun pop(at: Offset): Boolean {
@@ -77,6 +81,9 @@ class BubbleRaftState internal constructor(private val scope: CoroutineScope) {
         }
         return true
     }
+
+    /** [pop] for a touch in window coordinates. */
+    fun popInWindow(at: Offset): Boolean = pop(at - origin)
 
     private companion object {
         const val REFILL_MILLIS = 6_000L
@@ -98,8 +105,10 @@ internal fun BubbleRaft(state: BubbleRaftState, modifier: Modifier = Modifier) {
     val light = rememberStudioLight()
     val skin = remember(colors) { Matter(colors.surface, nacre = 0.5f, gloss = 0.55f, thickness = colors.filmThickness) }
     val flat = remember(colors) { Matter(colors.well, hollow = true) }
+    // Without a raft on screen there is nothing to pop.
+    DisposableEffect(state) { onDispose { state.pitch = 0f } }
     Spacer(
-        modifier.fillMaxSize().drawBehind {
+        modifier.fillMaxSize().onGloballyPositioned { state.origin = it.positionInWindow() }.drawBehind {
             val pitch = PITCH.toPx()
             state.pitch = pitch
             val outline = MatterShape.Pixels()

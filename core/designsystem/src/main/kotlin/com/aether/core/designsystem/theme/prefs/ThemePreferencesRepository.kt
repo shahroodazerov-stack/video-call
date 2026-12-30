@@ -79,7 +79,6 @@ class ThemePreferencesRepository(private val dataStore: DataStore<ThemePreferenc
     suspend fun setHighContrastBubbles(enabled: Boolean) = update { it.copy(highContrastBubbles = enabled) }
     suspend fun setWallpaperBlur(blur: Float) = update { it.copy(wallpaperBlur = blur) }
     suspend fun setWallpaperDim(dim: Float) = update { it.copy(wallpaperDim = dim) }
-    suspend fun setLowPowerWallpaper(enabled: Boolean) = update { it.copy(lowPowerWallpaper = enabled) }
     suspend fun setHapticsEnabled(enabled: Boolean) = update { it.copy(hapticsEnabled = enabled) }
     suspend fun setTactileSoundsEnabled(enabled: Boolean) = update { it.copy(tactileSoundsEnabled = enabled) }
     suspend fun setChatTextScale(scale: Float) = update { it.copy(chatTextScale = scale) }

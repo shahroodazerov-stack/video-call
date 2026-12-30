@@ -33,15 +33,15 @@ import coil3.compose.AsyncImage
 import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import com.aether.core.designsystem.controls.PlayBubble
 import com.aether.core.designsystem.matter.BubbleMotion
 import com.aether.core.designsystem.matter.Dent
+import com.aether.core.designsystem.matter.FragileBubble
 import com.aether.core.designsystem.matter.Matter
 import com.aether.core.designsystem.matter.MatterShape
 import com.aether.core.designsystem.matter.matter
-import com.aether.core.designsystem.matter.soapBubble
-import com.aether.core.designsystem.matter.FragileBubble
 import com.aether.core.designsystem.matter.rememberFragileBubble
-import com.aether.core.designsystem.controls.PlayBubble
+import com.aether.core.designsystem.matter.soapBubble
 import com.aether.core.designsystem.theme.AetherTheme
 import kotlinx.collections.immutable.ImmutableList
 

@@ -21,6 +21,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -33,6 +34,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aether.core.designsystem.controls.AetherRing
+import com.aether.core.designsystem.controls.OverlayPebble
 import com.aether.core.designsystem.controls.PebbleStyle
 import com.aether.core.designsystem.icon.AetherIcon
 import com.aether.core.designsystem.icon.image
@@ -40,7 +42,6 @@ import com.aether.core.designsystem.matter.soapBubble
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.media.R
 import com.aether.core.media.pipeline.PreparedVideo
-import com.aether.core.designsystem.controls.OverlayPebble
 import com.aether.core.media.voice.VoiceRecordingEvent
 import com.aether.core.media.voice.VoiceRecordingPhase
 import com.aether.core.media.voice.formatVoiceDuration
@@ -79,7 +80,7 @@ fun VideoCircleRecorderOverlay(controller: VideoCircleController, onSend: (Prepa
             AndroidView({ previewView }, Modifier.size(CircleSize - RingInset).clip(CircleShape))
             AetherRing(state.recordProgress, Modifier.fillMaxSize(), color = colors.error, width = RingWidth)
             if (state.error) {
-                Text(stringResource(R.string.media_circle_camera_error), style = AetherTheme.typography.label, color = colors.ink)
+                Text(stringResource(R.string.media_circle_camera_error), style = AetherTheme.typography.label, color = Color.White)
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) {

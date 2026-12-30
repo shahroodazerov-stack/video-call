@@ -4,10 +4,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
 import com.aether.core.designsystem.matter.Matter
 import com.aether.core.designsystem.matter.MatterShape
 import com.aether.core.designsystem.matter.matter
-import androidx.compose.ui.unit.dp
 
 /**
  * A dent in the pillow of a message for things that lie in it: a quote, a link, a contact. It takes its tone from the

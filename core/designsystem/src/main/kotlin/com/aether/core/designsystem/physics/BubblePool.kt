@@ -43,13 +43,12 @@ import com.aether.core.designsystem.matter.rememberPress
 import com.aether.core.designsystem.matter.rememberStudioLight
 import com.aether.core.designsystem.matter.squish
 import com.aether.core.designsystem.theme.AetherTheme
+import kotlin.math.abs
+import kotlin.math.min
+import kotlin.math.sqrt
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
-import kotlin.math.abs
-import kotlin.math.max
-import kotlin.math.min
-import kotlin.math.sqrt
 
 /** One bubble of a [BubblePool]. [weight] in `[0, 1]` decides its size next to the others. */
 @Immutable

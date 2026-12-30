@@ -66,11 +66,12 @@ fun ReactorsContent(reactors: ImmutableList<ReactorUi>, onRemoveOwn: (String) ->
     }
     LazyColumn(Modifier.fillMaxWidth().testTag("reactors-list")) {
         items(reactors.filter { filter == null || it.emoji == filter }, key = { it.userId + it.emoji }) { reactor ->
+            val name = if (reactor.isSelf) stringResource(R.string.chat_you) else reactor.name
             AetherRow(
-                title = if (reactor.isSelf) stringResource(R.string.chat_you) else reactor.name,
+                title = name,
                 subtitle = if (reactor.isSelf) stringResource(R.string.chat_reaction_tap_to_remove) else null,
                 onClick = if (reactor.isSelf) ({ onRemoveOwn(reactor.emoji) }) else null,
-                leading = { AetherAvatar(AvatarUiModel(id = reactor.userId, displayName = reactor.name), size = 44.dp) },
+                leading = { AetherAvatar(AvatarUiModel(id = reactor.userId, displayName = name), size = 44.dp) },
                 trailing = { Text(reactor.emoji, fontSize = 26.sp) },
             )
         }
@@ -161,9 +162,10 @@ fun VotersContent(poll: PollUi, voters: ImmutableList<VoterUi>) {
                 }
             }
             items(optionVoters, key = { "${option.index}-${it.userId}" }) { voter ->
+                val name = voter.name.ifEmpty { stringResource(R.string.chat_you) }
                 AetherRow(
-                    title = voter.name.ifEmpty { stringResource(R.string.chat_you) },
-                    leading = { AetherAvatar(AvatarUiModel(id = voter.userId, displayName = voter.name), size = 40.dp) },
+                    title = name,
+                    leading = { AetherAvatar(AvatarUiModel(id = voter.userId, displayName = name), size = 40.dp) },
                 )
             }
         }

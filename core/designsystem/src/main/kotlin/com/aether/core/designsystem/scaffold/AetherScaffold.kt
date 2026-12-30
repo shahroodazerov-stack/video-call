@@ -128,8 +128,9 @@ private fun mask(gone: Float, whole: Float, height: Float, fromTop: Boolean): Br
     val to = if (fromTop) whole else height - whole
     return Brush.verticalGradient(
         0f to Color.Transparent,
-        0.55f to Color.Black.copy(alpha = 0.12f),
-        0.82f to Color.Black.copy(alpha = 0.72f),
+        0.50f to Color.Black.copy(alpha = 0.02f),
+        0.70f to Color.Black.copy(alpha = 0.20f),
+        0.86f to Color.Black.copy(alpha = 0.66f),
         1f to Color.Black,
         startY = from,
         endY = to,

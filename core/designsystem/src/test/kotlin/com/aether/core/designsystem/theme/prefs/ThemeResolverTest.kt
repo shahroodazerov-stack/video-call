@@ -7,6 +7,7 @@ import com.aether.core.designsystem.theme.AetherPalette
 import com.aether.core.designsystem.theme.ContrastMath
 import com.aether.core.designsystem.theme.DynamicSeed
 import com.aether.core.designsystem.theme.WcagLevel
+import com.aether.core.designsystem.wallpaper.FilmWallpaper
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -70,7 +71,7 @@ class ThemeResolverTest {
         val resolved = ThemeResolver.resolve(prefs, false, null)
         assertEquals(10.dp, resolved.bubbleGeometry.outerRadius)
         assertEquals(5.dp, resolved.bubbleGeometry.innerRadius)
-        assertEquals(WallpaperSettings(0.5f, 0.2f, false), resolved.wallpaper)
+        assertEquals(WallpaperSettings(0.5f, 0.2f, FilmWallpaper.Plain), resolved.wallpaper)
         assertEquals(true, resolved.tactileSoundsEnabled)
     }
 

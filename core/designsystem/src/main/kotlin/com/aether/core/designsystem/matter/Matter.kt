@@ -5,6 +5,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline as ShapeOutline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -12,7 +13,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.aether.core.designsystem.theme.AetherColorScheme
 import kotlin.math.min
-import androidx.compose.ui.graphics.Outline as ShapeOutline
 
 /**
  * What a surface is made of. The renderer lights it; nothing here describes a gradient or a glow.

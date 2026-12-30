@@ -31,6 +31,15 @@ class ThemeStudioTest {
     }
 
     @Test
+    fun `the drop nearest to the hue swells most, also across the top of the ring`() {
+        val across = (0 until HueRing.DROPS).map { HueRing.swell(it, 352f) }
+        assertEquals(23, across.indices.maxBy { across[it] })
+        assertEquals(HueRing.swell(0, 7.5f), HueRing.swell(1, 7.5f), 1e-5f)
+        assertEquals(0f, across[11], 1e-3f)
+        assertEquals(0f, HueRing.swell(3, null))
+    }
+
+    @Test
     fun `view model writes every studio control through the repository`() = runTest {
         val dir = Files.createTempDirectory("theme").toFile()
         val repo = ThemePreferencesRepository(

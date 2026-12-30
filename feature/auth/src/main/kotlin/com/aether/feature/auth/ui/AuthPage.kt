@@ -137,12 +137,13 @@ internal fun AuthTextField(
     supporting: String? = null,
     isError: Boolean = false,
     enabled: Boolean = true,
+    showLabel: Boolean = true,
     trailingContent: (@Composable () -> Unit)? = null,
 ) {
     AetherTextField(
         value = value,
         onValueChange = onValueChange,
-        label = label,
+        label = label.takeIf { showLabel },
         supporting = supporting,
         enabled = enabled,
         isError = isError,

@@ -14,6 +14,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
@@ -28,7 +29,6 @@ import com.aether.core.designsystem.matter.rememberPress
 import com.aether.core.designsystem.matter.squish
 import com.aether.core.designsystem.tactile.TactileSound
 import com.aether.core.designsystem.theme.AetherTheme
-import androidx.compose.ui.graphics.Color
 
 /** What a wide button means; it decides the material. */
 enum class ButtonRole { Primary, Danger, Accept }

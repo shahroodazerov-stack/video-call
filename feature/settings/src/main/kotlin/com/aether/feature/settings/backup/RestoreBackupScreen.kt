@@ -41,7 +41,6 @@ import com.aether.feature.settings.ui.SettingsMargin
 import com.aether.feature.settings.ui.SettingsPrimaryButton
 import com.aether.feature.settings.ui.SettingsScreenScaffold
 import com.aether.feature.settings.ui.SettingsSecondaryButton
-import com.aether.feature.settings.ui.SettingsSection
 
 /** The restore step of sign-up. [onDone] runs at once when the account has no backup. */
 @Composable
@@ -87,20 +86,20 @@ fun RestoreBackupScreen(
                 Modifier.fillMaxWidth().padding(horizontal = SettingsMargin, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                    when (state.step) {
-                        RestoreStep.Checking, RestoreStep.Done ->
-                            Waiting(stringResource(R.string.settings_restore_checking), progress = null)
-                        RestoreStep.Restoring -> Waiting(stringResource(R.string.settings_restore_running), state.progress)
-                        RestoreStep.Unreachable -> Unreachable(onRetry)
-                        RestoreStep.Offer -> Offer(state, onRestoreWithKey, onUsePasskey)
-                    }
-                    if (state.step == RestoreStep.Offer || state.step == RestoreStep.Unreachable) {
-                        SettingsSecondaryButton(
-                            text = stringResource(R.string.settings_restore_skip),
-                            onClick = { confirmSkip = true },
-                            modifier = Modifier.fillMaxWidth().testTag(RestoreTestTags.SKIP),
-                        )
-                    }
+                when (state.step) {
+                    RestoreStep.Checking, RestoreStep.Done ->
+                        Waiting(stringResource(R.string.settings_restore_checking), progress = null)
+                    RestoreStep.Restoring -> Waiting(stringResource(R.string.settings_restore_running), state.progress)
+                    RestoreStep.Unreachable -> Unreachable(onRetry)
+                    RestoreStep.Offer -> Offer(state, onRestoreWithKey, onUsePasskey)
+                }
+                if (state.step == RestoreStep.Offer || state.step == RestoreStep.Unreachable) {
+                    SettingsSecondaryButton(
+                        text = stringResource(R.string.settings_restore_skip),
+                        onClick = { confirmSkip = true },
+                        modifier = Modifier.fillMaxWidth().testTag(RestoreTestTags.SKIP),
+                    )
+                }
             }
         }
     }

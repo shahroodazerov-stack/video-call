@@ -191,22 +191,22 @@ fun JoinCallLinkScreen(state: JoinCallLinkUi, onJoin: (video: Boolean) -> Unit, 
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                        Text(
-                            state.creator?.let { stringResource(R.string.call_link_from, it) }
-                                ?: stringResource(R.string.call_link_from_unknown),
-                            style = AetherTheme.typography.title,
-                            color = AetherTheme.colors.ink,
-                            textAlign = TextAlign.Center,
-                        )
-                        Text(
-                            if (state.participants == 0) {
-                                stringResource(R.string.call_link_nobody)
-                            } else {
-                                pluralStringResource(R.plurals.call_link_people, state.participants, state.participants)
-                            },
-                            style = AetherTheme.typography.body,
-                            color = AetherTheme.colors.inkSecondary,
-                        )
+                    Text(
+                        state.creator?.let { stringResource(R.string.call_link_from, it) }
+                            ?: stringResource(R.string.call_link_from_unknown),
+                        style = AetherTheme.typography.title,
+                        color = AetherTheme.colors.ink,
+                        textAlign = TextAlign.Center,
+                    )
+                    Text(
+                        if (state.participants == 0) {
+                            stringResource(R.string.call_link_nobody)
+                        } else {
+                            pluralStringResource(R.plurals.call_link_people, state.participants, state.participants)
+                        },
+                        style = AetherTheme.typography.body,
+                        color = AetherTheme.colors.inkSecondary,
+                    )
                 }
                 if (state.video) {
                     AetherButton(

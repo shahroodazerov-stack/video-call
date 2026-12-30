@@ -39,6 +39,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aether.core.designsystem.controls.AetherHeader
 import com.aether.core.designsystem.controls.BubbleSatellites
+import com.aether.core.designsystem.controls.DarkStudio
 import com.aether.core.designsystem.haptics.HapticEvent
 import com.aether.core.designsystem.icon.AetherIcon
 import com.aether.core.designsystem.icon.image
@@ -49,7 +50,6 @@ import com.aether.core.designsystem.matter.soapBubble
 import com.aether.core.designsystem.matter.squish
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.calls.R
-import com.aether.core.designsystem.controls.DarkStudio
 import com.aether.feature.calls.ui.rememberChatter
 
 object PttTestTags {

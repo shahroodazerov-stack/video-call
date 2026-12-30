@@ -43,7 +43,7 @@ internal object MatterRaster {
     fun pillow(key: PillowKey): Bitmap {
         val pixels = IntArray(key.width * key.height)
         val ink = Ink()
-        val room = Room(key.lightZ)
+        val room = Room(key.lightZ, panes = false)
         val hx = key.width / 2f
         val hy = key.height / 2f
         var flat = 0
@@ -78,7 +78,7 @@ internal object MatterRaster {
     fun relief(map: ReliefMap, matter: Matter, density: Float, lightZ: Float, seed: Float): Bitmap {
         val pixels = IntArray(map.width * map.height)
         val ink = Ink()
-        val room = Room(lightZ)
+        val room = Room(lightZ, panes = false)
         for (y in 0 until map.height) {
             for (x in 0 until map.width) {
                 val packed = map.pixels[y * map.width + x]
@@ -99,7 +99,7 @@ internal object MatterRaster {
         val size = key.size
         val pixels = IntArray(size * size)
         val ink = Ink()
-        val room = Room(key.lightZ)
+        val room = Room(key.lightZ, panes = true)
         val radius = size / 2f
         for (y in 0 until size) {
             for (x in 0 until size) {
@@ -213,7 +213,7 @@ internal object Optics {
 }
 
 /** The reflected room for a light at rest; mirrors `studio` in [MatterShaders]. */
-private class Room(lightZ: Float) {
+private class Room(lightZ: Float, private val panes: Boolean) {
     private val key = frame(-0.52f, -0.60f, lightZ)
     private val strip = frame(0.86f, 0.10f, 0.10f)
     val lx get() = key[0]
@@ -250,11 +250,13 @@ private class Room(lightZ: Float) {
     }
 
     private fun window(x: Float, y: Float): Float {
+        val sky = mix(1.25f, 0.75f, (y * 0.9f + 0.5f).coerceIn(0f, 1f))
+        if (!panes) return pane(x, y + 0.08f, 0.22f, 0.46f, 0.20f) * sky
         if (abs(x) > 0.40f || y < -0.70f || y > 0.56f) return 0f
         val ay = y + 0.30f
         val arch = if (ay <= 0.02f) 1f - smooth(0.32f, 0.36f, sqrt(x * x + ay * ay)) else 0f
         val bars = smooth(0.012f, 0.028f, abs(x)) * smooth(0.012f, 0.028f, abs(y + 0.28f)) * smooth(0.012f, 0.028f, abs(y - 0.12f))
-        return max(pane(x, y - 0.10f, 0.34f, 0.42f, 0.02f), arch) * bars * mix(1.25f, 0.75f, (y * 0.9f + 0.5f).coerceIn(0f, 1f))
+        return max(pane(x, y - 0.10f, 0.34f, 0.42f, 0.02f), arch) * bars * sky
     }
 
     private fun pane(x: Float, y: Float, halfWidth: Float, halfHeight: Float, soft: Float): Float {
@@ -345,7 +347,8 @@ private class Ink {
                 r = albedo.red * lit
                 g = albedo.green * lit
                 b = albedo.blue * lit
-                for (i in 0..2) out[i] = light[i] * shine
+                val lip = (1f - nz) * smooth(0.1f, 0.9f, facing) * 0.34f * (1f - lum)
+                for (i in 0..2) out[i] = light[i] * shine + lip
             }
             matter.gel -> {
                 val flat = sqrt(room.lx * room.lx + room.ly * room.ly)

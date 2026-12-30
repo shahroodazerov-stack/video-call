@@ -54,6 +54,7 @@ import com.aether.core.designsystem.avatar.AetherAvatar
 import com.aether.core.designsystem.avatar.AvatarUiModel
 import com.aether.core.designsystem.avatar.PersonBubble
 import com.aether.core.designsystem.controls.BubbleSatellites
+import com.aether.core.designsystem.controls.DarkStudio
 import com.aether.core.designsystem.icon.AetherIcon
 import com.aether.core.designsystem.icon.image
 import com.aether.core.designsystem.matter.BubbleMotion
@@ -71,7 +72,6 @@ import com.aether.core.webrtc.session.CallEndReason
 import com.aether.feature.calls.R
 import com.aether.feature.calls.ui.CallControlButton
 import com.aether.feature.calls.ui.CallControlRow
-import com.aether.core.designsystem.controls.DarkStudio
 import com.aether.feature.calls.ui.CallGlyph
 import com.aether.feature.calls.ui.CallIdentityPill
 import com.aether.feature.calls.ui.HangUpButton

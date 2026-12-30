@@ -92,13 +92,13 @@ import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.designsystem.theme.prefs.WallpaperSettings
 import com.aether.core.designsystem.wallpaper.AetherChatWallpaper
 import com.aether.core.designsystem.wallpaper.FilmWallpaper
-import kotlinx.collections.immutable.ImmutableList
-import kotlinx.collections.immutable.persistentListOf
-import kotlinx.collections.immutable.toImmutableList
+import java.util.Base64
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
-import java.util.Base64
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
 
 /** Every core component showcased by [DesignSystemCatalog] and covered by the screenshot suite. */
 enum class CatalogComponent(val title: String) {

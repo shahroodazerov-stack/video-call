@@ -150,7 +150,7 @@ libraries (`aether.jvm.library`); everything else is an Android library or appli
 | `:feature:settings` | Privacy, security, theme and appearance studios, notifications, storage, backup, language, accessibility, linked devices, diagnostics. |
 | `:core:common` | Dispatchers, `AppResult`, ULID/UUIDv7, HLC-friendly `Clock`, `SafeLogger` + redaction, `ConstantTime`, navigation contract (`AetherDestination`, `AetherLinks`), zero-PII crash reporter. |
 | `:core:proto` | `proto/aether_wire.proto` compiled to Kotlin lite; the Go bindings live in `backend/internal/wire`. |
-| `:core:designsystem` | Tokens, typography, glass, motion, haptics, icons, mesh wallpapers, bubbles, ThumbHash decoder, waveform, sheets, avatars, adaptive panes, lightbox, theme store. |
+| `:core:designsystem` | Tokens, typography, the soap-bubble renderer, touch physics, motion, haptics, icons, film wallpapers, bubbles, ThumbHash decoder, waveform, sheets, avatars, adaptive panes, lightbox, theme store. |
 | `:core:database` | Room on SQLCipher 4, FTS5 search, paging DAOs, DataStore preference stores, schema migrations (exported JSON). |
 | `:core:crypto` | Keystore/StrongBox, primitives, identity and prekeys, PQXDH, Double Ratchet, Sender Keys, sealed sender, safety numbers, media chunk cipher, device linking, app lock and vault, backup, key-transparency verifier, OPRF for discovery. |
 | `:core:network` | Network quality estimator and policies, Cronet/OkHttp with pinning, QUIC → WebSocket transport, wire codec (Protobuf + Zstd dictionary), heartbeat, backoff and circuit breaker, 4-lane scheduler, bandwidth meter, link previews, chaos simulator (debug). |

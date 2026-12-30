@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -20,6 +19,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -41,6 +41,7 @@ import com.aether.core.designsystem.icon.AetherIcon
 import com.aether.core.designsystem.icon.AetherIconSize
 import com.aether.core.designsystem.icon.AetherIcons
 import com.aether.core.designsystem.icon.AnimatedMessageTick
+import com.aether.core.designsystem.icon.MessageTickStatus
 import com.aether.core.designsystem.matter.Give
 import com.aether.core.designsystem.matter.MatterShape
 import com.aether.core.designsystem.matter.matter
@@ -132,9 +133,17 @@ private fun TitleLine(row: ChatRowUi) {
             if (row.muted) RowMark(AetherIcon.BellOff, Modifier.padding(start = 6.dp))
             if (row.pinned) RowMark(AetherIcon.Pin, Modifier.padding(start = 6.dp))
         }
-        row.tick?.let { AnimatedMessageTick(it, Modifier.padding(end = 4.dp)) }
+        row.tick?.let { AnimatedMessageTick(it, Modifier.padding(end = 4.dp), tint = rowTickTint(it)) }
         Text(row.timeLabel, style = type.timestamp, color = if (row.hasUnread) colors.ink else colors.inkSecondary, maxLines = 1)
     }
+}
+
+/** On the open canvas a seen message is in full ink and a waiting one fades back. */
+@Composable
+private fun rowTickTint(status: MessageTickStatus): Color = when (status) {
+    MessageTickStatus.Read -> AetherTheme.colors.ink
+    MessageTickStatus.Failed -> AetherTheme.colors.error
+    else -> AetherTheme.colors.inkTertiary
 }
 
 @Composable

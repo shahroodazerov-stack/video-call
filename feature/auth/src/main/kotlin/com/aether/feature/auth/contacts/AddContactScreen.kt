@@ -5,14 +5,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -23,7 +21,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -41,7 +38,6 @@ import com.aether.core.designsystem.avatar.AvatarUiModel
 import com.aether.core.designsystem.controls.AetherButton
 import com.aether.core.designsystem.controls.AetherQuietButton
 import com.aether.core.designsystem.controls.AetherRow
-import com.aether.core.designsystem.controls.AetherTray
 import com.aether.core.designsystem.controls.BubbleLoader
 import com.aether.core.designsystem.controls.OverlayNote
 import com.aether.core.designsystem.controls.OverlayPebble
@@ -161,41 +157,41 @@ private fun DiscoverySection(status: DiscoveryStatus, actions: AddContactActions
 @Composable
 private fun UsernameSection(state: AddContactUiState, actions: AddContactActions) {
     val colors = AetherTheme.colors
-        Column(Modifier.padding(horizontal = 20.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                AuthTextField(
-                    value = state.username,
-                    onValueChange = actions.onUsernameChanged,
-                    label = stringResource(R.string.contacts_username),
-                    modifier = Modifier.weight(1f),
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Ascii,
-                        autoCorrectEnabled = false,
-                        imeAction = ImeAction.Done,
-                    ),
-                    keyboardActions = KeyboardActions(onDone = { if (state.canAddUsername) actions.onAddUsername() }),
-                    fieldTag = AddContactTestTags.USERNAME,
-                    textDirection = TextDirection.Ltr,
-                )
-                AetherButton(
-                    text = stringResource(R.string.contacts_add),
-                    onClick = actions.onAddUsername,
-                    enabled = state.canAddUsername,
-                    modifier = Modifier.testTag(AddContactTestTags.ADD),
-                )
-            }
-            val (text, color) = when (state.addStatus) {
-                AddStatus.Idle, AddStatus.Searching -> null to colors.inkSecondary
-                AddStatus.Added -> stringResource(R.string.contacts_added) to colors.online
-                AddStatus.NotFound -> stringResource(R.string.contacts_not_found) to colors.error
-                AddStatus.Self -> stringResource(R.string.contacts_self) to colors.inkSecondary
-                AddStatus.InvalidCode -> stringResource(R.string.contacts_invalid_code) to colors.error
-                AddStatus.CameraDenied -> stringResource(R.string.contacts_camera_denied) to colors.inkSecondary
-                AddStatus.Failed -> stringResource(R.string.contacts_failed) to colors.error
-            }
-            if (text != null) StatusText(text, color, AddContactTestTags.ADD_STATUS)
-            if (state.addStatus == AddStatus.CameraDenied) OpenAppSettingsButton()
+    Column(Modifier.padding(horizontal = 20.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            AuthTextField(
+                value = state.username,
+                onValueChange = actions.onUsernameChanged,
+                label = stringResource(R.string.contacts_username),
+                modifier = Modifier.weight(1f),
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Ascii,
+                    autoCorrectEnabled = false,
+                    imeAction = ImeAction.Done,
+                ),
+                keyboardActions = KeyboardActions(onDone = { if (state.canAddUsername) actions.onAddUsername() }),
+                fieldTag = AddContactTestTags.USERNAME,
+                textDirection = TextDirection.Ltr,
+            )
+            AetherButton(
+                text = stringResource(R.string.contacts_add),
+                onClick = actions.onAddUsername,
+                enabled = state.canAddUsername,
+                modifier = Modifier.testTag(AddContactTestTags.ADD),
+            )
         }
+        val (text, color) = when (state.addStatus) {
+            AddStatus.Idle, AddStatus.Searching -> null to colors.inkSecondary
+            AddStatus.Added -> stringResource(R.string.contacts_added) to colors.online
+            AddStatus.NotFound -> stringResource(R.string.contacts_not_found) to colors.error
+            AddStatus.Self -> stringResource(R.string.contacts_self) to colors.inkSecondary
+            AddStatus.InvalidCode -> stringResource(R.string.contacts_invalid_code) to colors.error
+            AddStatus.CameraDenied -> stringResource(R.string.contacts_camera_denied) to colors.inkSecondary
+            AddStatus.Failed -> stringResource(R.string.contacts_failed) to colors.error
+        }
+        if (text != null) StatusText(text, color, AddContactTestTags.ADD_STATUS)
+        if (state.addStatus == AddStatus.CameraDenied) OpenAppSettingsButton()
+    }
 }
 
 /** Your own code on a white tile, which is what a scanner needs, and the way to scan somebody else's. */

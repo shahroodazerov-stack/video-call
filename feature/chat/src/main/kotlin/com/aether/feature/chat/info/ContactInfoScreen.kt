@@ -74,6 +74,8 @@ import com.aether.core.designsystem.matter.rememberPress
 import com.aether.core.designsystem.matter.squish
 import com.aether.core.designsystem.placeholder.ThumbHashImage
 import com.aether.core.designsystem.scaffold.AetherScaffold
+import com.aether.core.designsystem.sheet.AetherSheet
+import com.aether.core.designsystem.sheet.SheetTitle
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.sync.chat.ChatHistoryEraser
 import com.aether.core.sync.chat.ChatRepository
@@ -82,9 +84,7 @@ import com.aether.core.sync.chat.MessageRules
 import com.aether.feature.chat.R
 import com.aether.feature.chat.model.MessageUiMapper
 import com.aether.feature.chat.model.MessageUiModel
-import com.aether.core.designsystem.sheet.AetherSheet
 import com.aether.feature.chat.sheets.SheetRow
-import com.aether.core.designsystem.sheet.SheetTitle
 import com.aether.feature.chat.ui.ChatFormatters
 import com.aether.feature.chat.ui.ChatTopBar
 import com.aether.feature.chat.ui.EmptyNote

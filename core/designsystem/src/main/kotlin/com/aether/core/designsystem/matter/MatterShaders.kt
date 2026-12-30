@@ -51,8 +51,10 @@ float3 keyLight() {
     return normalize(float3(-0.52 + uTilt.x * 0.55, -0.60 + uTilt.y * 0.55, uLightZ));
 }
 
-// The room every surface reflects: one tall arched window, one dim strip, a pale floor and a cool ceiling.
-float3 studio(float3 d) {
+// The room every surface reflects: one tall arched window, one dim strip, a pale floor and a cool ceiling. Only
+// bubbles are large and round enough to show the window itself; on a control its hard edges would look like a scratch,
+// so there it is a soft light.
+float3 studio(float3 d, float panes) {
     float3 L = keyLight();
     float3 T = normalize(float3(L.z, 0.0, -L.x));
     float3 B = cross(L, T);
@@ -66,8 +68,9 @@ float3 studio(float3 d) {
         float bars = smoothstep(0.012, 0.028, abs(w.x)) *
             smoothstep(0.012, 0.028, abs(w.y + 0.28)) *
             smoothstep(0.012, 0.028, abs(w.y - 0.12));
+        float far = pane(w - float2(0.0, -0.08), float2(0.22, 0.46), 0.20);
         float sky = mix(1.25, 0.75, clamp(w.y * 0.9 + 0.5, 0.0, 1.0));
-        c += float3(1.5, 1.4775, 1.44) * (max(body, arch) * bars * sky);
+        c += float3(1.5, 1.4775, 1.44) * (mix(far, max(body, arch) * bars, panes) * sky);
     }
     float3 L2 = normalize(float3(0.86 + uTilt.x * 0.4, 0.10, 0.10));
     float k2 = dot(d, L2);
@@ -99,14 +102,16 @@ half4 shade(float3 N, float s, float2 local, float2 px, float mask) {
     float ndl = dot(N, L);
     float w = flow(float3(px / 150.0, 0.3), uTime, uSeed);
     float3 f = film(uThickness * (0.62 + 0.5 * w + 0.25 * local.y), nz);
-    float3 e = studio(R);
+    float3 e = studio(R, 0.0);
     float3 albedo = float3(uAlbedo.rgb);
     float lum = dot(albedo, float3(0.3333));
     float3 body;
     float3 shine;
     if (uHollow > 0.5) {
         body = albedo * (0.38 + 0.80 * smoothstep(-0.75, 1.0, ndl));
-        shine = e * (0.03 + 0.30 * fr) * (0.35 + lum);
+        // In the dark a hollow is only seen by the light its far lip catches.
+        float lip = (1.0 - nz) * smoothstep(0.1, 0.9, ndl) * 0.34 * (1.0 - lum);
+        shine = e * (0.03 + 0.30 * fr) * (0.35 + lum) + float3(lip);
     } else if (uGel > 0.5) {
         float2 lit = normalize(L.xy);
         float back = clamp(0.5 - 0.5 * dot(N.xy, lit), 0.0, 1.0);
@@ -255,8 +260,8 @@ half4 main(float2 frag) {
     float t2 = uThickness * (0.40 + 0.95 * drain + 0.44 * (flow(float3(q, -nz), uTime, uSeed + 3.1) - 0.5));
     float3 f1 = film(t1, nz);
     float3 f2 = film(t2, nz);
-    float3 e1 = studio(r1);
-    float3 e2 = studio(r2b);
+    float3 e1 = studio(r1, 1.0);
+    float3 e2 = studio(r2b, 1.0);
     float3 col;
     float a;
     if (uFilled > 0.5) {

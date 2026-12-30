@@ -4,9 +4,9 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.aether.core.designsystem.matter.MatterShape
+import kotlin.math.abs
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
-import kotlin.math.abs
 
 /** Where a bubble sits inside a visual cluster of consecutive messages from one sender. */
 enum class ClusterPosition {

@@ -54,7 +54,7 @@ private const val SETTLE_MILLIS = 2_000L
 fun StoriesUnderTest(variant: StoriesVariant = StoriesVariant.Dark, content: @Composable () -> Unit) {
     VariantEnvironment(variant) {
         AetherTheme(palette = variant.palette) {
-            CompositionLocalProvider(LocalAetherWallpaper provides WallpaperSettings(lowPower = true)) {
+            CompositionLocalProvider(LocalAetherWallpaper provides WallpaperSettings()) {
                 Box(Modifier.testTag(ROOT).fillMaxSize().background(AetherTheme.colors.canvas)) { content() }
             }
         }

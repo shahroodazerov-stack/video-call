@@ -8,16 +8,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
@@ -27,10 +20,8 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
@@ -63,11 +54,11 @@ import com.aether.core.database.prefs.AccessibilityPreferencesRepository
 import com.aether.core.database.prefs.NotificationPreferencesRepository
 import com.aether.core.database.prefs.SecurityPreferencesRepository
 import com.aether.core.database.prefs.StealthPreferencesRepository
-import com.aether.core.designsystem.controls.AetherButton
-import com.aether.core.designsystem.controls.AetherTray
-import com.aether.core.designsystem.icon.AetherIcons
+import com.aether.core.designsystem.controls.EmptyState
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
 import com.aether.core.designsystem.input.IncognitoKeyboard
-import com.aether.core.designsystem.spatial.ProvideSpatialLight
+import com.aether.core.designsystem.matter.ProvideStudioLight
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.designsystem.theme.LocalAetherEcoMode
 import com.aether.core.designsystem.theme.prefs.ThemePreferences
@@ -77,9 +68,9 @@ import com.aether.core.webrtc.notification.LockScreenCallWindow
 import com.aether.feature.calls.navigation.callsGraph
 import com.aether.feature.settings.security.PinReminderHost
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
-import javax.inject.Inject
 
 @AndroidEntryPoint
 class MainActivity :

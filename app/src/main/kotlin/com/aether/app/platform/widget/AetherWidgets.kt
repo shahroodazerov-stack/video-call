@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.ColorFilter
@@ -24,6 +25,7 @@ import androidx.glance.appwidget.lazy.LazyColumn
 import androidx.glance.appwidget.lazy.items
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
+import androidx.glance.color.ColorProvider
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
@@ -43,17 +45,15 @@ import androidx.glance.text.TextStyle
 import com.aether.app.MainActivity
 import com.aether.app.R
 import com.aether.core.common.navigation.AetherLinks
+import com.aether.core.designsystem.matter.MatterPictures
+import com.aether.core.designsystem.theme.AetherColorSchemes
+import com.aether.core.designsystem.theme.AetherPalette
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
-import kotlinx.coroutines.flow.Flow
-import androidx.compose.runtime.remember
-import androidx.glance.color.ColorProvider
-import com.aether.core.designsystem.matter.MatterPictures
-import com.aether.core.designsystem.theme.AetherColorSchemes
-import com.aether.core.designsystem.theme.AetherPalette
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.Flow
 
 /** Widgets are created by the launcher, not by Hilt; they reach the graph through this entry point. */
 @EntryPoint

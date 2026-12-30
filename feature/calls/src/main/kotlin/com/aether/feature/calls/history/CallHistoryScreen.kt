@@ -165,7 +165,7 @@ private fun HistoryRow(row: CallHistoryRowUi, onCallBack: (CallHistoryRowUi) -> 
     val name = row.name ?: stringResource(if (row.group) R.string.history_group_call else R.string.history_unknown_caller)
     val details = buildList {
         add(stringResource(outcomeLabel(row)))
-        add(row.timeLabel)
+        add(stringResource(if (row.video) R.string.history_video else R.string.history_voice))
         row.duration?.let(::add)
         row.quality?.let { add(stringResource(qualityLabel(it))) }
     }.joinToString(" · ")
@@ -181,13 +181,17 @@ private fun HistoryRow(row: CallHistoryRowUi, onCallBack: (CallHistoryRowUi) -> 
     ) {
         AetherAvatar(AvatarUiModel(id = row.avatarSeed, displayName = name), size = 54.dp, contentDescription = null)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(
-                name,
-                style = AetherTheme.typography.bodyEmphasis,
-                color = if (row.missed) colors.error else colors.ink,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    name,
+                    style = AetherTheme.typography.bodyEmphasis,
+                    color = if (row.missed) colors.error else colors.ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).alignByBaseline(),
+                )
+                Text(row.timeLabel, style = AetherTheme.typography.timestamp, color = colors.inkTertiary, modifier = Modifier.alignByBaseline())
+            }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 Icon(
                     when {

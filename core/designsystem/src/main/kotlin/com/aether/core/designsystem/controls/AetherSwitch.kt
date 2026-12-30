@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.Role
@@ -44,6 +45,8 @@ fun AetherSwitch(
     enabled: Boolean = true,
 ) {
     val matter = AetherTheme.matter
+    val colors = AetherTheme.colors
+    val idle = if (colors.isDark && enabled) lerp(colors.control, colors.ink, IDLE) else colors.control
     val still = AetherTheme.motion.reducedMotion
     val light = rememberStudioLight()
     val press = rememberPress()
@@ -79,12 +82,12 @@ fun AetherSwitch(
             .drawBehind {
                 val trail = if (enabled) matter.mine else matter.dormant
                 val bead = if (enabled) matter.control else matter.dormant
-                drop(head.coerceIn(-OVERSHOOT, 1f + OVERSHOOT), fill.coerceIn(0f, 1f), trail, bead, light)
+                drop(head.coerceIn(-OVERSHOOT, 1f + OVERSHOOT), fill.coerceIn(0f, 1f), trail, bead, idle, light)
             },
     )
 }
 
-private fun DrawScope.drop(head: Float, fill: Float, trail: Matter, bead: Matter, light: StudioLight) {
+private fun DrawScope.drop(head: Float, fill: Float, trail: Matter, bead: Matter, idle: Color, light: StudioLight) {
     val inset = INSET.toPx()
     val side = size.height - inset * 2f
     val travel = size.width - inset * 2f - side
@@ -97,7 +100,7 @@ private fun DrawScope.drop(head: Float, fill: Float, trail: Matter, bead: Matter
         with(MatterRenderer) { body(matter, MatterShape.Capsule, light, Offset(left, inset + shrink), extent) }
     }
     val tail = at * (1f - fill)
-    val skin = trail.copy(albedo = lerp(bead.albedo, trail.albedo, fill), gel = trail.gel && fill > HALF)
+    val skin = trail.copy(albedo = lerp(idle, trail.albedo, fill), gel = trail.gel && fill > HALF)
     place(tail, side + at - tail, skin, 0f)
     if (fill > 0f) place(at, side, bead, side * EYE)
 }
@@ -109,3 +112,6 @@ private val TrackShape = MatterShape(1000.dp, edge = 9.dp)
 private const val OVERSHOOT = 0.06f
 private const val EYE = 0.17f
 private const val HALF = 0.5f
+
+/** How much lighter than other controls a switched-off drop is at night, so that it shows in its hollow. */
+private const val IDLE = 0.2f

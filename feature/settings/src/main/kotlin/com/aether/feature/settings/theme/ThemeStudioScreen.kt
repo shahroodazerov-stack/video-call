@@ -1,30 +1,21 @@
 package com.aether.feature.settings.theme
 
 import android.os.Build
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,23 +24,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.aether.core.designsystem.icon.AetherIcon
-import com.aether.core.designsystem.icon.image
-import com.aether.core.designsystem.matter.squish
 import com.aether.core.designsystem.theme.AetherPalette
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.designsystem.theme.prefs.ThemeMode
@@ -58,8 +37,6 @@ import com.aether.core.designsystem.theme.prefs.WallpaperSettings
 import com.aether.core.designsystem.wallpaper.AetherChatWallpaper
 import com.aether.core.designsystem.wallpaper.FilmWallpaper
 import com.aether.feature.settings.R
-import com.aether.feature.settings.ui.LocalSettingsVisuals
-import com.aether.feature.settings.ui.MinTouchTarget
 import com.aether.feature.settings.ui.SettingsMargin
 import com.aether.feature.settings.ui.SettingsRadioRow
 import com.aether.feature.settings.ui.SettingsScreenScaffold
@@ -67,7 +44,6 @@ import com.aether.feature.settings.ui.SettingsSecondaryButton
 import com.aether.feature.settings.ui.SettingsSection
 import com.aether.feature.settings.ui.SettingsSliderRow
 import com.aether.feature.settings.ui.SettingsSwitchRow
-import com.aether.feature.settings.ui.settingsTouchTarget
 import kotlin.math.roundToInt
 
 @Composable

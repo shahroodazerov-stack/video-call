@@ -2,7 +2,6 @@ package com.aether.feature.auth.profile
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,8 +16,6 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
@@ -33,19 +30,16 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.aether.core.designsystem.controls.AetherQuietButton
 import com.aether.core.designsystem.controls.AetherSlider
-import com.aether.core.designsystem.controls.AetherTray
 import com.aether.core.designsystem.matter.soapBubble
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.auth.R
@@ -75,9 +69,8 @@ internal fun AvatarStudio(studio: StudioState, busy: Boolean, actions: ProfileSe
         val viewportLabel = stringResource(R.string.studio_viewport)
         Box(
             modifier = Modifier
-                .weight(1f, fill = false)
+                .weight(4f, fill = false)
                 .widthIn(max = 420.dp)
-                .fillMaxWidth()
                 .aspectRatio(1f)
                 .soapBubble(filled = true, flowing = true, seed = 1.6f)
                 .pointerInput(Unit) {

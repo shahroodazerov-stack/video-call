@@ -24,7 +24,6 @@ import com.aether.core.designsystem.icon.AetherIcon
 import com.aether.core.designsystem.icon.image
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.settings.R
-import com.aether.feature.settings.ui.SettingsInfoRow
 import com.aether.feature.settings.ui.SettingsMargin
 import com.aether.feature.settings.ui.SettingsNavigationRow
 import com.aether.feature.settings.ui.SettingsNote

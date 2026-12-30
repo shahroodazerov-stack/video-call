@@ -3,6 +3,7 @@ package com.aether.feature.chat.conversation.components
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -36,9 +37,13 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -50,6 +55,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.aether.core.designsystem.avatar.AetherAvatar
 import com.aether.core.designsystem.avatar.AvatarUiModel
@@ -83,6 +89,8 @@ import com.aether.feature.chat.model.ReplyPreviewUi
 import com.aether.feature.chat.ui.ChatFormatters
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** Per-row presentation flags computed by the timeline. */
 @Immutable
@@ -94,6 +102,8 @@ data class MessageRowState(
     val selected: Boolean,
     /** Avatar ids of the latest thread repliers (Phase 106). */
     val threadParticipants: ImmutableList<String> = persistentListOf(),
+    /** The message came in just now and makes an entrance. */
+    val lands: Boolean = false,
 )
 
 /** Row-level callbacks (gestures, quote jumps, reactions, retry, threads). */
@@ -109,6 +119,8 @@ class MessageRowCallbacks(
     val onOpenThread: (MessageUiModel) -> Unit,
     val replyAuthor: (ReplyPreviewUi) -> String,
     val content: MessageContentActions,
+    /** A tap next to the bubble, in window coordinates; returns true when something behind it took the tap. */
+    val onTapBeside: (Offset) -> Boolean = { false },
 )
 
 /**
@@ -125,6 +137,7 @@ fun MessageRow(
 ) {
     var revealed by remember(message.id) { mutableStateOf(false) }
     var bounds by remember { mutableStateOf(Rect.Zero) }
+    var origin by remember { mutableStateOf(Offset.Zero) }
     val press = rememberPress()
     val pulse = rememberFoundPulse(state.highlighted, press)
     val ink = AetherTheme.colors.ink
@@ -136,6 +149,7 @@ fun MessageRow(
             .fillMaxWidth()
             .drawBehind { if (pulse.value > 0f) drawRect(ink.copy(alpha = HIGHLIGHT_ALPHA * pulse.value)) }
             .testTag("message-${message.id}")
+            .onGloballyPositioned { origin = it.positionInWindow() }
             .semantics(mergeDescendants = false) {
                 selected = state.selected
                 if (state.selected) stateDescription = selectedLabel
@@ -150,7 +164,12 @@ fun MessageRow(
             }
             .pointerInput(message.id, state.selecting) {
                 detectTapGestures(
-                    onTap = { if (state.selecting) callbacks.onTap(message) else revealed = !revealed },
+                    onTap = { at ->
+                        when {
+                            state.selecting -> callbacks.onTap(message)
+                            origin + at in bounds || !callbacks.onTapBeside(origin + at) -> revealed = !revealed
+                        }
+                    },
                     onDoubleTap = if (state.selecting || message.isRevoked) null else ({ callbacks.onDoubleTap(message) }),
                     onLongPress = { callbacks.onLongPress(message, bounds) },
                 )
@@ -161,7 +180,8 @@ fun MessageRow(
         AnimatedVisibility(state.selecting) { SelectionBead(state.selected, Modifier.padding(end = 10.dp)) }
         Column(Modifier.weight(1f)) {
             SwipeToReply(enabled = !state.selecting && !message.isRevoked, onReply = { callbacks.onSwipeReply(message) }) {
-                Bubble(message, state, formatters, callbacks, Modifier.onGloballyPositioned { bounds = it.boundsInWindow() }, press)
+                val measured = Modifier.onGloballyPositioned { bounds = it.boundsInWindow() }
+                Bubble(message, state, formatters, callbacks, measured.landing(state.lands, message.isOutgoing, press), press)
             }
             RowFooter(message, revealed, state.threadParticipants, formatters, callbacks)
         }
@@ -180,6 +200,33 @@ private fun rememberFoundPulse(highlighted: Boolean, press: PressState): Animata
         pulse.animateTo(0f, if (motion.reducedMotion) tween(0) else tween(PULSE_MILLIS))
     }
     return pulse
+}
+
+/**
+ * The entrance of a message that came in just now: it swells out of its own corner, a sent one while rising from the
+ * field it was typed in, and wobbles once when it is there.
+ */
+@Composable
+private fun Modifier.landing(lands: Boolean, outgoing: Boolean, press: PressState): Modifier {
+    val still = AetherTheme.motion.reducedMotion || AetherTheme.ecoMode
+    if (!lands || still) return this
+    val growth = remember { Animatable(0f) }
+    val corner = if (outgoing == (LocalLayoutDirection.current == LayoutDirection.Ltr)) 1f else 0f
+    LaunchedEffect(Unit) {
+        launch {
+            delay(TOUCHDOWN_MILLIS)
+            press.knock(Offset.Zero, strength = 0.7f)
+        }
+        growth.animateTo(1f, spring(dampingRatio = 0.58f, stiffness = 340f))
+    }
+    return graphicsLayer {
+        val scale = LANDING_SCALE + (1f - LANDING_SCALE) * growth.value
+        scaleX = scale
+        scaleY = scale
+        alpha = (growth.value * 4f).coerceIn(0f, 1f)
+        translationY = if (outgoing) (1f - growth.value) * LANDING_RISE.toPx() else 0f
+        transformOrigin = TransformOrigin(corner, 1f)
+    }
 }
 
 /** The bubble alone (no gestures, footer or swipe), used as the lifted copy in the long-press overlay. */
@@ -504,4 +551,7 @@ private fun MessageTickStatus.labelRes(): Int = when (this) {
 private const val BUBBLE_MAX_WIDTH_FRACTION = 0.8f
 private const val POLL_MAX_WIDTH_FRACTION = 0.84f
 private const val PULSE_MILLIS = 1600
+private const val LANDING_SCALE = 0.45f
+private const val TOUCHDOWN_MILLIS = 130L
+private val LANDING_RISE = 44.dp
 private const val HIGHLIGHT_ALPHA = 0.12f

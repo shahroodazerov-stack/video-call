@@ -51,8 +51,8 @@ import com.aether.core.designsystem.matter.matter
 import com.aether.core.designsystem.matter.rememberPress
 import com.aether.core.designsystem.matter.squish
 import com.aether.core.designsystem.theme.AetherTheme
-import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 /**
  * A slab that slides up from below, with springy detents and a bead to pull it by. Place it as the top-most layer

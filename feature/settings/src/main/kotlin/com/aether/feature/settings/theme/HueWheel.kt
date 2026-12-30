@@ -1,6 +1,6 @@
 package com.aether.feature.settings.theme
 
-import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -11,13 +11,11 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
@@ -27,7 +25,7 @@ import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.aether.core.designsystem.controls.LocalAetherHighContrast
+import androidx.compose.ui.unit.lerp
 import com.aether.core.designsystem.haptics.HapticEvent
 import com.aether.core.designsystem.matter.Matter
 import com.aether.core.designsystem.matter.MatterSet
@@ -36,20 +34,15 @@ import com.aether.core.designsystem.matter.drawMatter
 import com.aether.core.designsystem.matter.matter
 import com.aether.core.designsystem.matter.rememberStudioLight
 import com.aether.core.designsystem.matter.soapBubble
-import com.aether.core.designsystem.theme.AetherColorSchemes
-import com.aether.core.designsystem.theme.prefs.AccentHue
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.ui.unit.lerp
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.Alignment
-import kotlin.math.abs
-import kotlin.math.exp
 import com.aether.core.designsystem.tactile.TactileSound
-import com.aether.core.designsystem.theme.AetherColorScheme
+import com.aether.core.designsystem.theme.AetherColorSchemes
 import com.aether.core.designsystem.theme.AetherTheme
+import com.aether.core.designsystem.theme.prefs.AccentHue
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.roundToInt
 import kotlin.math.sin
 

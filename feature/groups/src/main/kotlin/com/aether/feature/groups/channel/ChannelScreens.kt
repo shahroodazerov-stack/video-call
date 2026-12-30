@@ -1,27 +1,16 @@
 package com.aether.feature.groups.channel
 
 import android.content.Intent
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -31,31 +20,38 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.aether.core.designsystem.controls.AetherChip
+import com.aether.core.designsystem.controls.AetherHeader
 import com.aether.core.designsystem.controls.AetherPebble
 import com.aether.core.designsystem.controls.AetherSnackbarHost
-import com.aether.core.designsystem.controls.AetherSwitch
 import com.aether.core.designsystem.controls.AetherTextButton
+import com.aether.core.designsystem.controls.AetherTextField
 import com.aether.core.designsystem.controls.AetherTray
+import com.aether.core.designsystem.controls.EmptyState
 import com.aether.core.designsystem.controls.PebbleStyle
 import com.aether.core.designsystem.controls.TextButtonRole
 import com.aether.core.designsystem.icon.AetherIcon
 import com.aether.core.designsystem.icon.image
-import com.aether.core.designsystem.matter.squish
-import com.aether.core.designsystem.placeholder.ChatListItemSkeleton
+import com.aether.core.designsystem.matter.MatterShape
+import com.aether.core.designsystem.scaffold.AetherPage
 import com.aether.core.designsystem.scaffold.AetherScaffold
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.groups.R
+import com.aether.feature.groups.common.PageButton
+import com.aether.feature.groups.common.PageMargin
+import com.aether.feature.groups.common.PageNote
+import com.aether.feature.groups.common.SwitchRow
+import com.aether.feature.groups.common.handleOf
+import com.aether.feature.groups.common.loadingRows
+import com.aether.feature.groups.invite.Doorway
 import java.text.NumberFormat
 
 @Composable
@@ -157,8 +153,8 @@ private fun Header(state: ChannelUiState, actions: ChannelActions) {
         if (state.subscribed && !state.isOwner) {
             AetherTextButton(
                 onClick = actions::onUnsubscribe,
-                modifier = Modifier.padding(horizontal = PageMargin).testTag(ChannelTags.UNSUBSCRIBE),
-                role = TextButtonRole.Danger,
+                modifier = Modifier.padding(horizontal = PageMargin).padding(top = 4.dp, bottom = 14.dp).testTag(ChannelTags.UNSUBSCRIBE),
+                role = TextButtonRole.Quiet,
             ) { Text(stringResource(R.string.groups_channel_unsubscribe)) }
         }
     }

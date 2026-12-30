@@ -43,11 +43,12 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.aether.core.designsystem.controls.OverlayPebble
 import com.aether.core.designsystem.icon.AetherIcon
 import com.aether.core.designsystem.icon.image
 import com.aether.core.designsystem.matter.soapBubble
+import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.media.R
-import com.aether.core.designsystem.controls.OverlayPebble
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -96,7 +97,7 @@ fun FloatingVideoPlayer(controller: FloatingPlayerController, onExpand: (String)
             Box(
                 Modifier.align(Alignment.BottomCenter).offset(y = (-28).dp).size(76.dp).soapBubble(filled = true, hero = false, seed = 2.2f),
                 contentAlignment = Alignment.Center,
-            ) { Icon(AetherIcon.Close.image, contentDescription = null, tint = Color.White, modifier = Modifier.size(28.dp)) }
+            ) { Icon(AetherIcon.Close.image, contentDescription = null, tint = AetherTheme.colors.ink, modifier = Modifier.size(28.dp)) }
         }
         Box(
             Modifier

@@ -22,12 +22,15 @@ import com.aether.core.designsystem.theme.AetherTheme
 import com.github.takahirom.roborazzi.captureRoboImage
 import java.util.Locale
 
-/** Snapshot matrix shared by every auth screen: light, dark, right-to-left and 200 % font scale. */
+/**
+ * Snapshot matrix shared by every auth screen: light, dark and 200 % font scale. The app runs right-to-left; [Light]
+ * is laid out the other way round to prove that nothing depends on a side.
+ */
 enum class SnapshotVariant(val palette: AetherPalette, val rtl: Boolean, val fontScale: Float) {
     Light(AetherPalette.Day, false, 1f),
-    Dark(AetherPalette.Night, false, 1f),
+    Dark(AetherPalette.Night, true, 1f),
     Rtl(AetherPalette.Day, true, 1f),
-    FontScale200(AetherPalette.Night, false, 2f),
+    FontScale200(AetherPalette.Night, true, 2f),
 }
 
 private const val ROOT = "snapshot-root"

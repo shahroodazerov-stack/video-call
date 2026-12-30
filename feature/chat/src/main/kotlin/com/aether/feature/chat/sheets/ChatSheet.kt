@@ -1,12 +1,9 @@
 package com.aether.feature.chat.sheets
 
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -21,15 +18,11 @@ import com.aether.core.designsystem.controls.AetherButton
 import com.aether.core.designsystem.controls.AetherMomentDrums
 import com.aether.core.designsystem.controls.AetherRow
 import com.aether.core.designsystem.controls.IconBead
-import com.aether.core.designsystem.sheet.AetherBottomSheet
-import com.aether.core.designsystem.sheet.SheetDetent
-import com.aether.core.designsystem.sheet.rememberAetherSheetState
 import com.aether.core.designsystem.theme.AetherTheme
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
-import kotlinx.collections.immutable.persistentListOf
 
 /** One thing to do in a sheet. */
 @Composable

@@ -55,8 +55,11 @@ internal object MatterRenderer {
     private val source = Rect()
     private val target = RectF()
 
+    /** A view that is drawn into a plain bitmap (a drag shadow, a screenshot for sharing) has no GPU to run programs on. */
     @ChecksSdkIntAtLeast(api = Build.VERSION_CODES.TIRAMISU)
-    private fun gpu(light: StudioLight): Boolean = light.shaders && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+    private fun DrawScope.gpu(light: StudioLight): Boolean = light.shaders &&
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        drawContext.canvas.nativeCanvas.isHardwareAccelerated
 
     fun DrawScope.pillow(
         matter: Matter,

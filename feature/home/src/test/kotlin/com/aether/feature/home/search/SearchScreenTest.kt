@@ -75,7 +75,7 @@ class SearchScreenTest {
         show(SearchSamples.photos)
         rule.onNodeWithTag(SearchTestTags.chip(SearchFilter.Photos)).assertIsSelected()
         rule.onNodeWithTag(SearchTestTags.chip(SearchFilter.Links)).assertIsNotSelected().performClick()
-        rule.onNodeWithContentDescription("جستجو در Engine room").assertIsDisplayed()
+        rule.onNodeWithText("جستجو در Engine room").assertIsDisplayed()
         assertEquals(listOf("filter:Links"), log)
     }
 

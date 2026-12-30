@@ -1,8 +1,5 @@
 package com.aether.feature.groups.device
 
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -13,7 +10,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -21,11 +17,12 @@ import androidx.lifecycle.viewModelScope
 import com.aether.core.common.id.Ulid
 import com.aether.core.designsystem.icon.AetherIcon
 import com.aether.core.designsystem.icon.image
-import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.sync.chat.ChatHistoryEraser
 import com.aether.core.sync.chat.ChatRepository
 import com.aether.feature.groups.R
+import com.aether.feature.groups.common.ConfirmLoss
 import com.aether.feature.groups.common.GroupsRow
+import com.aether.feature.groups.common.SwitchRow
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.channels.Channel

@@ -54,6 +54,7 @@ import com.aether.core.designsystem.bubble.LocalBubbleInk
 import com.aether.core.designsystem.bubble.bubbleInset
 import com.aether.core.designsystem.controls.AetherRing
 import com.aether.core.designsystem.controls.AetherSlider
+import com.aether.core.designsystem.controls.OverlayPebble
 import com.aether.core.designsystem.controls.PebbleStyle
 import com.aether.core.designsystem.icon.AetherIcon
 import com.aether.core.designsystem.matter.Give
@@ -61,7 +62,6 @@ import com.aether.core.designsystem.matter.MatterShape
 import com.aether.core.designsystem.matter.squish
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.media.R
-import com.aether.core.designsystem.controls.OverlayPebble
 import com.aether.core.media.voice.formatVoiceDuration
 import java.io.File
 import java.io.IOException

@@ -262,7 +262,7 @@ private fun InputWell(
                     if (it.text != state.text) callbacks.onTextChange(it.text)
                 },
                 textStyle = AetherTheme.typography.body.copy(color = colors.ink),
-                cursorBrush = SolidColor(colors.accent),
+                cursorBrush = SolidColor(colors.ink),
                 maxLines = MAX_LINES,
                 modifier = Modifier.fillMaxWidth().testTag("composer-input"),
             )

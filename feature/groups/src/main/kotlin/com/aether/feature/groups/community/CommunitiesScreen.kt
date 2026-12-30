@@ -1,12 +1,9 @@
 package com.aether.feature.groups.community
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Text
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -19,16 +16,17 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.aether.core.designsystem.controls.AetherPebble
+import com.aether.core.designsystem.controls.EmptyState
 import com.aether.core.designsystem.controls.PebbleStyle
 import com.aether.core.designsystem.icon.AetherIcon
 import com.aether.core.designsystem.icon.image
-import com.aether.core.designsystem.placeholder.ChatListItemSkeleton
-import com.aether.core.designsystem.scaffold.AetherScaffold
-import com.aether.core.designsystem.theme.AetherTheme
+import com.aether.core.designsystem.scaffold.AetherPage
 import com.aether.core.sync.groups.CommunityDetails
 import com.aether.core.sync.groups.CommunityRepository
 import com.aether.feature.groups.R
 import com.aether.feature.groups.common.GroupsRow
+import com.aether.feature.groups.common.loadingRows
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.collections.immutable.ImmutableList

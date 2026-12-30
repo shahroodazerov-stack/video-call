@@ -7,11 +7,8 @@ import android.os.Build
 import android.view.WindowManager
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -20,15 +17,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.credentials.exceptions.GetCredentialUnsupportedException
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -38,7 +31,6 @@ import com.aether.core.database.prefs.BackupFrequency
 import com.aether.core.database.prefs.BackupMethod
 import com.aether.core.database.prefs.BackupRunStatus
 import com.aether.core.database.prefs.BackupVerificationStatus
-import com.aether.core.designsystem.controls.AetherIconButton
 import com.aether.core.designsystem.icon.AetherIcon
 import com.aether.core.designsystem.icon.image
 import com.aether.core.designsystem.theme.AetherTheme
@@ -55,7 +47,6 @@ import com.aether.feature.settings.ui.SettingsScreenScaffold
 import com.aether.feature.settings.ui.SettingsSecondaryButton
 import com.aether.feature.settings.ui.SettingsSection
 import com.aether.feature.settings.ui.SettingsSwitchRow
-import com.aether.feature.settings.ui.settingsTouchTarget
 
 @Composable
 fun BackupRoute(onBack: () -> Unit, viewModel: BackupViewModel = hiltViewModel()) {

@@ -49,7 +49,7 @@ class StoreConversationScreenshotTest {
         rule.setContent {
             AetherTheme(palette = AetherPalette.Night) {
                 // A static wallpaper lets Compose reach idle before the capture.
-                CompositionLocalProvider(LocalAetherWallpaper provides WallpaperSettings(lowPower = true)) {
+                CompositionLocalProvider(LocalAetherWallpaper provides WallpaperSettings()) {
                     val items = remember { flowOf(PagingData.from(Samples.timeline)) }.collectAsLazyPagingItems()
                     ConversationScreen(
                         state = Samples.state,

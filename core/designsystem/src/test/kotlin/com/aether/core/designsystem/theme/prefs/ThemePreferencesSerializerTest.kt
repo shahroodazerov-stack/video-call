@@ -24,7 +24,6 @@ class ThemePreferencesSerializerTest {
             highContrastBubbles = true,
             wallpaperBlur = 0.4f,
             wallpaperDim = 0.3f,
-            lowPowerWallpaper = true,
             hapticsEnabled = false,
             tactileSoundsEnabled = true,
         )

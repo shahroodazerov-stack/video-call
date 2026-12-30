@@ -1,6 +1,7 @@
 package com.aether.feature.calls.history
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -47,7 +48,7 @@ class CallHistoryScreenUiTest {
         rule.onNodeWithText("خروجی · تصویری · 12:04 · کیفیت خوب").assertIsDisplayed()
         rule.onNodeWithText("بی‌پاسخ · صوتی").assertIsDisplayed()
         rule.onNodeWithText("تماس گروهی").assertIsDisplayed()
-        rule.onNodeWithText("2").assertIsDisplayed()
+        rule.onNodeWithTag(HistoryTestTags.FILTER_MISSED).assertTextContains("2", substring = true)
         rule.onNodeWithTag(HistoryTestTags.callBack("01HX0000000000000000000003")).assertDoesNotExist()
         rule.onNodeWithTag(HistoryTestTags.callBack("01HX0000000000000000000002")).performClick()
         rule.onNodeWithTag(HistoryTestTags.FILTER_MISSED).performClick()

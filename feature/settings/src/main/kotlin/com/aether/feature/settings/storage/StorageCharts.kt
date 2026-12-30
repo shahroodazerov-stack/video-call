@@ -1,8 +1,5 @@
 package com.aether.feature.settings.storage
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -17,22 +14,16 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -57,7 +48,6 @@ import com.aether.feature.settings.ui.SettingsMargin
 import kotlin.math.hypot
 import kotlin.math.sqrt
 import kotlinx.collections.immutable.ImmutableList
-import kotlinx.collections.immutable.persistentListOf
 
 /** Where a bubble of the storage raft lies, in units of the raft's radius around its middle; unit-tested. */
 @Immutable
@@ -72,19 +62,36 @@ internal object BubblePacking {
         val radii = shares.map { sqrt(it.coerceAtLeast(SMALLEST_SHARE)) }
         val placed = ArrayList<PackedBubble>(radii.size)
         radii.forEach { radius -> placed += spotFor(radius, placed) }
-        val reach = placed.maxOf { hypot(it.x, it.y) + it.radius }
-        return placed.map { PackedBubble(it.x / reach, it.y / reach, it.radius / reach) }
+        val middle = middleOf(placed)
+        val reach = placed.maxOf { it.reachFrom(middle.x, middle.y) }
+        return placed.map { PackedBubble((it.x - middle.x) / reach, (it.y - middle.y) / reach, it.radius / reach) }
+    }
+
+    private fun PackedBubble.reachFrom(fromX: Float, fromY: Float): Float = hypot(x - fromX, y - fromY) + radius
+
+    /** The middle of the smallest circle around all bubbles, so that the raft sits centred: steps towards the farthest one. */
+    private fun middleOf(placed: List<PackedBubble>): Offset {
+        var x = 0f
+        var y = 0f
+        for (step in 1..CENTRING_STEPS) {
+            val far = placed.maxBy { it.reachFrom(x, y) }
+            x += (far.x - x) / (step + 1)
+            y += (far.y - y) / (step + 1)
+        }
+        return Offset(x, y)
     }
 
     private fun spotFor(radius: Float, placed: List<PackedBubble>): PackedBubble {
         if (placed.isEmpty()) return PackedBubble(0f, 0f, radius)
         if (placed.size == 1) return PackedBubble(placed[0].radius + radius + GAP, 0f, radius)
         var best: PackedBubble? = null
-        for (i in placed.indices) for (j in i + 1 until placed.size) {
-            for (candidate in touching(placed[i], placed[j], radius)) {
-                val free = placed.none { hypot(it.x - candidate.x, it.y - candidate.y) < it.radius + radius + GAP * SLACK }
-                val current = best
-                if (free && (current == null || hypot(candidate.x, candidate.y) < hypot(current.x, current.y))) best = candidate
+        for (i in placed.indices) {
+            for (j in i + 1 until placed.size) {
+                for (candidate in touching(placed[i], placed[j], radius)) {
+                    val free = placed.none { hypot(it.x - candidate.x, it.y - candidate.y) < it.radius + radius + GAP * SLACK }
+                    val current = best
+                    if (free && (current == null || hypot(candidate.x, candidate.y) < hypot(current.x, current.y))) best = candidate
+                }
             }
         }
         return best ?: PackedBubble(placed.maxOf { it.x + it.radius } + radius + GAP, 0f, radius)
@@ -110,6 +117,7 @@ internal object BubblePacking {
 
     private const val SMALLEST_SHARE = 0.004f
     private const val SLACK = 0.98f
+    private const val CENTRING_STEPS = 400
 }
 
 /**

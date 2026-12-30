@@ -14,6 +14,7 @@ import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,7 +30,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -44,13 +44,17 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -65,14 +69,21 @@ import com.aether.core.designsystem.controls.AetherTray
 import com.aether.core.designsystem.controls.PebbleStyle
 import com.aether.core.designsystem.icon.AetherIcon
 import com.aether.core.designsystem.icon.image
+import com.aether.core.designsystem.matter.SculptedCounter
 import com.aether.core.designsystem.matter.recede
 import com.aether.core.designsystem.scaffold.AetherScaffold
 import com.aether.core.designsystem.sheet.AetherMessageActionOverlay
+import com.aether.core.designsystem.sheet.AetherSheet
 import com.aether.core.designsystem.sheet.MessageAction
 import com.aether.core.designsystem.sheet.SheetDetent
+import com.aether.core.designsystem.sheet.SheetTitle
 import com.aether.core.designsystem.sheet.rememberAetherSheetState
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.designsystem.wallpaper.AetherChatWallpaper
+import com.aether.core.designsystem.wallpaper.BubbleRaftState
+import com.aether.core.designsystem.wallpaper.FilmWallpaper
+import com.aether.core.designsystem.wallpaper.RaftPopHaptic
+import com.aether.core.designsystem.wallpaper.rememberBubbleRaftState
 import com.aether.core.media.gallery.GalleryPickerSheet
 import com.aether.core.media.playback.VoiceMiniPlayer
 import com.aether.core.media.sticker.StickerDrawer
@@ -112,7 +123,6 @@ import com.aether.feature.chat.model.MessageUiModel
 import com.aether.feature.chat.model.ReplyPreviewUi
 import com.aether.feature.chat.model.TimelineItem
 import com.aether.feature.chat.sheets.AttachContent
-import com.aether.core.designsystem.sheet.AetherSheet
 import com.aether.feature.chat.sheets.ChecklistComposerContent
 import com.aether.feature.chat.sheets.DateTimePicker
 import com.aether.feature.chat.sheets.DeleteContent
@@ -123,7 +133,6 @@ import com.aether.feature.chat.sheets.PollComposerContent
 import com.aether.feature.chat.sheets.ReactorsContent
 import com.aether.feature.chat.sheets.ReminderContent
 import com.aether.feature.chat.sheets.SendOptionsContent
-import com.aether.core.designsystem.sheet.SheetTitle
 import com.aether.feature.chat.sheets.VotersContent
 import com.aether.feature.chat.ui.ChatFormatters
 import com.aether.feature.chat.ui.rememberChatFormatters
@@ -509,8 +518,10 @@ fun ConversationScreen(
             onPlayVoice = { message -> mediaHost?.playVoice(message, voiceRun(message, items.itemSnapshotList)) },
         )
     }
+    val raft = rememberBubbleRaftState()
     val rowCallbacks = MessageRowCallbacks(
         onTap = { if (state.isSelecting) vm.toggleSelection(it.id) },
+        onTapBeside = { at -> raft.popInWindow(at).also { if (it) haptics.perform(RaftPopHaptic) } },
         onDoubleTap = {
             haptics.onReactionPop()
             vm.quickReact(it)
@@ -530,7 +541,7 @@ fun ConversationScreen(
 
     AetherScaffold(
         modifier = modifier.testTag("conversation"),
-        background = { AetherChatWallpaper() },
+        background = { AetherChatWallpaper(raft = raft) },
         topBar = {
             Column(Modifier.recede(overlay != null)) {
                 if (state.isSelecting) {
@@ -632,7 +643,7 @@ fun ConversationScreen(
             )
         },
     ) { padding ->
-        Box(Modifier.fillMaxSize().recede(overlay != null)) {
+        Box(Modifier.fillMaxSize().popsRaft(raft).recede(overlay != null)) {
             Timeline(items, state, isGroup, formatters, rowCallbacks, listState, padding)
             DatePill(items, listState, formatters, Modifier.align(Alignment.TopCenter).padding(top = padding.calculateTopPadding()))
             val showFab by remember { derivedStateOf { TimelineMath.showJumpFab(listState.firstVisibleItemIndex) } }
@@ -651,6 +662,16 @@ fun ConversationScreen(
     state.viewOnce?.let { ViewOnceViewer(it, onClose = vm::closeViewOnce) }
 }
 
+/** Lets a tap where there are no messages pop the bubble of the wallpaper under it. */
+@Composable
+private fun Modifier.popsRaft(raft: BubbleRaftState): Modifier {
+    if (AetherTheme.wallpaper.film != FilmWallpaper.Raft) return this
+    val haptics = AetherTheme.haptics
+    return pointerInput(raft, haptics) {
+        detectTapGestures { at -> if (raft.pop(at)) haptics.perform(RaftPopHaptic) }
+    }
+}
+
 @Composable
 private fun Timeline(
     items: LazyPagingItems<TimelineItem>,
@@ -661,6 +682,8 @@ private fun Timeline(
     listState: LazyListState,
     padding: PaddingValues,
 ) {
+    val arrivals = remember { Arrivals() }
+    arrivals.see(items.itemSnapshotList)
     LazyColumn(
         state = listState,
         reverseLayout = true,
@@ -687,6 +710,7 @@ private fun Timeline(
                             selecting = state.isSelecting,
                             selected = message.id in state.selection,
                             threadParticipants = state.threadParticipants[message.id] ?: persistentListOf(),
+                            lands = remember(message.id) { arrivals.lands(message.id) },
                         ),
                         formatters = formatters,
                         callbacks = callbacks,
@@ -835,12 +859,10 @@ private fun SelectionBar(
         horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         SelectionPebble(AetherIcon.Close, R.string.chat_clear_selection, onClick = vm::clearSelection)
-        Text(
-            pluralStringResource(R.plurals.chat_selected, state.selection.size, state.selection.size),
-            style = AetherTheme.typography.titleSmall,
-            color = AetherTheme.colors.ink,
-            modifier = Modifier.weight(1f).padding(start = 5.dp),
-        )
+        val count = pluralStringResource(R.plurals.chat_selected, state.selection.size, state.selection.size)
+        Box(Modifier.weight(1f).clearAndSetSemantics { contentDescription = count }, contentAlignment = Alignment.Center) {
+            SculptedCounter("${state.selection.size}", size = 30.sp)
+        }
         if (caps.canForward) {
             SelectionPebble(AetherIcon.Forward, R.string.chat_action_forward, Modifier.testTag("selection-forward")) { vm.forward(state.selection) }
         }

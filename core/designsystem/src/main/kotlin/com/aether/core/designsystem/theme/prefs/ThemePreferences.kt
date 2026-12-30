@@ -28,7 +28,6 @@ data class ThemePreferences(
     val wallpaperBlur: Float = 0f,
     /** Chat wallpaper dimming, 0 .. [MAX_WALLPAPER_DIM]. */
     val wallpaperDim: Float = 0f,
-    val lowPowerWallpaper: Boolean = false,
     val hapticsEnabled: Boolean = true,
     /** Chat message text scale on top of the system font scale (Phase 170 text-size slider). */
     val chatTextScale: Float = DEFAULT_CHAT_TEXT_SCALE,

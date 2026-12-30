@@ -1,16 +1,11 @@
 package com.aether.feature.settings.security
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -19,33 +14,29 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.aether.core.designsystem.controls.AetherButton
-import com.aether.core.designsystem.controls.ButtonRole
-import com.aether.core.designsystem.controls.AetherTray
-import com.aether.core.designsystem.matter.MatterShape
 import com.aether.core.designsystem.controls.AetherDialog
+import com.aether.core.designsystem.controls.AetherTray
 import com.aether.core.designsystem.controls.BubbleLoader
+import com.aether.core.designsystem.controls.ButtonRole
 import com.aether.core.designsystem.icon.AetherIcon
 import com.aether.core.designsystem.icon.image
+import com.aether.core.designsystem.matter.MatterShape
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.settings.R
 import com.aether.feature.settings.ui.SettingsNavigationRow
 import com.aether.feature.settings.ui.SettingsPrimaryButton
 import com.aether.feature.settings.ui.SettingsSecondaryButton
 import com.aether.feature.settings.ui.SettingsSection
-import com.aether.feature.settings.ui.settingsTouchTarget
 
 /** The Security Center's last section: the entry point of account deletion. */
 @Composable

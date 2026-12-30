@@ -8,6 +8,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -49,7 +51,6 @@ import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.progressBarRangeInfo
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
@@ -60,13 +61,14 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import com.aether.core.common.log.SafeLogger
+import com.aether.core.designsystem.controls.AetherButton
+import com.aether.core.designsystem.controls.OverlayNote
 import com.aether.core.designsystem.matter.MatterShape
 import com.aether.core.designsystem.matter.drawMatter
 import com.aether.core.designsystem.matter.rememberStudioLight
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.media.R
 import com.aether.core.media.ui.MediaChip
-import com.aether.core.designsystem.controls.OverlayNote
 import com.aether.core.media.video.VideoInfo
 import com.aether.core.media.video.VideoPreset
 import com.aether.core.media.voice.formatVoiceDuration
@@ -155,15 +157,18 @@ fun VideoTrimmerScreen(
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        // Four choices are wider than a small phone, so they scroll; the way out keeps a line of its own.
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (video.hasAudio && output == TrimOutput.VIDEO) {
                 val sound = stringResource(if (mute) R.string.media_trim_mute else R.string.media_trim_unmute)
                 MediaChip(sound, mute, choice = true) { mute = !mute }
             }
             TrimOutput.entries.forEach { o -> MediaChip(stringResource(o.label()), output == o, choice = true) { output = o } }
-            Box(Modifier.weight(1f))
-            MediaChip(stringResource(if (exporting) R.string.media_trim_exporting else R.string.media_trim_done), selected = true) {
-                if (exporting) return@MediaChip
+        }
+        AetherButton(
+            text = stringResource(if (exporting) R.string.media_trim_exporting else R.string.media_trim_done),
+            onClick = {
+                if (exporting) return@AetherButton
                 exporting = true
                 failed = false
                 player.pause()
@@ -177,8 +182,9 @@ fun VideoTrimmerScreen(
                         exporting = false
                     }
                 }
-            }
-        }
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 

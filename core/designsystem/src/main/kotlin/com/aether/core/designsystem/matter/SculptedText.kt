@@ -23,6 +23,7 @@ import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextPainter
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -50,7 +51,7 @@ fun SculptedText(
 ) {
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer(cacheSize = 0)
-    val style = AetherTheme.typography.sculpted.copy(fontSize = size, color = Color.White)
+    val style = AetherTheme.typography.sculpted.copy(fontSize = size, color = Color.White, textDirection = TextDirection.Content)
     val light = rememberStudioLight()
     val press = rememberPress()
     BoxWithConstraints(

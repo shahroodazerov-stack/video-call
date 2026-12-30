@@ -3,10 +3,7 @@ package com.aether.feature.groups.invite
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
@@ -25,14 +22,17 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.aether.core.designsystem.controls.AetherHeader
 import com.aether.core.designsystem.controls.AetherSnackbarHost
-import com.aether.core.designsystem.controls.AetherTray
+import com.aether.core.designsystem.controls.BubbleSatellites
+import com.aether.core.designsystem.controls.PlayBubble
 import com.aether.core.designsystem.icon.AetherIcon
 import com.aether.core.designsystem.icon.image
 import com.aether.core.designsystem.scaffold.AetherScaffold
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.sync.groups.JoinState
 import com.aether.feature.groups.R
+import com.aether.feature.groups.common.PageButton
 
 @Composable
 fun JoinGroupRoute(onBack: () -> Unit, onOpenGroup: (String) -> Unit, viewModel: JoinGroupViewModel = hiltViewModel()) {

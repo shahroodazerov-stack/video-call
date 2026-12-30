@@ -2,8 +2,6 @@ package com.aether.feature.stories.creator
 
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.snap
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -26,33 +24,19 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -70,7 +54,6 @@ import com.aether.core.database.model.StoryAudience
 import com.aether.core.designsystem.avatar.AetherAvatar
 import com.aether.core.designsystem.controls.AetherButton
 import com.aether.core.designsystem.controls.AetherChip
-import com.aether.core.designsystem.controls.AetherPebble
 import com.aether.core.designsystem.controls.AetherRow
 import com.aether.core.designsystem.controls.AetherTextButton
 import com.aether.core.designsystem.controls.AetherTextField
@@ -79,7 +62,6 @@ import com.aether.core.designsystem.controls.BubbleLoader
 import com.aether.core.designsystem.controls.DarkStudio
 import com.aether.core.designsystem.controls.EmptyState
 import com.aether.core.designsystem.controls.OverlayPebble
-import com.aether.core.designsystem.controls.PebbleStyle
 import com.aether.core.designsystem.controls.SelectionBead
 import com.aether.core.designsystem.controls.TextButtonRole
 import com.aether.core.designsystem.icon.AetherIcon
@@ -95,7 +77,6 @@ import com.aether.core.designsystem.sheet.AetherSheet
 import com.aether.core.designsystem.sheet.SheetDetent
 import com.aether.core.designsystem.sheet.SheetTitle
 import com.aether.core.designsystem.theme.AetherTheme
-import com.aether.core.designsystem.theme.LocalAetherColors
 import com.aether.feature.stories.R
 import com.aether.feature.stories.common.CARD_MARGIN
 import com.aether.feature.stories.common.CardInk
@@ -104,7 +85,6 @@ import com.aether.feature.stories.common.StoryFont
 import com.aether.feature.stories.common.StoryGradient
 import com.aether.feature.stories.common.fittedStyle
 import com.aether.feature.stories.common.textStyle
-import kotlin.math.max
 
 object StoryCreatorTestTags {
     const val ROOT = "studio"

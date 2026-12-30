@@ -52,7 +52,7 @@ fun ConversationUnderTest(
 ) {
     AetherTheme(palette = palette) {
         // Low-power wallpaper keeps the mesh static so Compose can reach idle between test steps.
-        CompositionLocalProvider(LocalAetherWallpaper provides WallpaperSettings(lowPower = true)) {
+        CompositionLocalProvider(LocalAetherWallpaper provides WallpaperSettings()) {
             ConversationContent(state, rows, commands, navigated, now)
         }
     }

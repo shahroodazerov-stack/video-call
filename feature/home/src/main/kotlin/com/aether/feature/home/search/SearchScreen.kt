@@ -118,6 +118,17 @@ private fun SearchHeader(state: SearchUiState, actions: SearchActions, focus: Fo
                 modifier = Modifier.weight(1f).focusRequester(focus).testTag(SearchTestTags.FIELD),
             )
         }
+        // Once something is typed the hint is gone, but it still matters that only one chat is searched.
+        if (state.scopedTitle != null && state.query.isNotEmpty()) {
+            Text(
+                placeholder,
+                style = AetherTheme.typography.caption,
+                color = AetherTheme.colors.inkSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 84.dp, end = 16.dp, bottom = 6.dp),
+            )
+        }
         Row(
             modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,

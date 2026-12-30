@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
@@ -19,6 +20,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import com.aether.core.designsystem.haptics.HapticEvent
 import com.aether.core.designsystem.matter.Give
 import com.aether.core.designsystem.matter.Matter
@@ -89,6 +91,9 @@ fun AetherPebble(
     val colors = AetherTheme.colors
     val matter = AetherTheme.matter
     val skin = remember(style, active, enabled, colors, matter) { PebbleSkin.of(style, active, enabled, colors, matter) }
+    // People who asked for larger targets get larger pebbles, not just a larger invisible margin.
+    val least = LocalMinimumInteractiveComponentSize.current
+    val side = if (least.isSpecified && least > ORDINARY_TARGET) maxOf(size, least) else size
     val body = if (skin.matter == null) {
         Modifier.soapBubble(flowing = true, hero = false, seed = seed + FILM_SEED, press = press)
     } else {
@@ -96,7 +101,7 @@ fun AetherPebble(
     }
     Box(
         modifier = modifier
-            .size(size)
+            .size(side)
             .squish(
                 state = press,
                 enabled = enabled,
@@ -126,4 +131,5 @@ fun AetherPebble(
 }
 
 private val SMALL = 28.dp
+private val ORDINARY_TARGET = 48.dp
 private const val FILM_SEED = 1.9f

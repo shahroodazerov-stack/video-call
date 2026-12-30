@@ -7,7 +7,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.aether.app.platform.ComposeHostActivityRule
 import com.aether.core.database.prefs.AccessibilityPreferences
-import com.aether.core.designsystem.glass.LocalAetherHighContrast
+import com.aether.core.designsystem.controls.LocalAetherHighContrast
 import com.aether.core.designsystem.motion.LocalAetherMotion
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

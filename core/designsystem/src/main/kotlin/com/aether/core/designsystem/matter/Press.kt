@@ -25,11 +25,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import com.aether.core.designsystem.haptics.HapticEvent
 import com.aether.core.designsystem.tactile.TactileSound
 import com.aether.core.designsystem.theme.AetherTheme
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.sqrt
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 
 /**
  * How a surface gives way under a finger. [depth] is how much it squashes, [stretch] how far it can be pulled out of

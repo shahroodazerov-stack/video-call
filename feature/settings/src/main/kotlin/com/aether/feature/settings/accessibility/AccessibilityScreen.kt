@@ -2,6 +2,7 @@ package com.aether.feature.settings.accessibility
 
 import android.content.Intent
 import android.provider.Settings
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -77,6 +78,7 @@ fun ProvideSettingsAccessibility(preferences: AccessibilityPreferences, content:
             highContrastOutlines = preferences.highContrastOutlines,
             minTouchTarget = preferences.minTouchTargetDp.dp,
         ),
+        LocalMinimumInteractiveComponentSize provides preferences.minTouchTargetDp.dp,
         LocalAetherHighContrast provides preferences.highContrastOutlines,
         LocalAetherMotion provides if (preferences.reduceMotion) motion.copy(animatorDurationScale = 0f) else motion,
         content = content,

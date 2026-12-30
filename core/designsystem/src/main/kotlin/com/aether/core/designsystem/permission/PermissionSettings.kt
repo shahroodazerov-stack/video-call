@@ -22,7 +22,6 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import com.aether.core.designsystem.R
 import com.aether.core.designsystem.controls.AetherTextButton
 import com.aether.core.designsystem.controls.TextButtonRole
-import com.aether.core.designsystem.theme.AetherTheme
 
 const val OPEN_SETTINGS_TAG = "open-app-settings"
 

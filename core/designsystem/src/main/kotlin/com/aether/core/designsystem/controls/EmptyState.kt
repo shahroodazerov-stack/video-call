@@ -1,6 +1,5 @@
 package com.aether.core.designsystem.controls
 
-import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,7 +12,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
@@ -25,8 +23,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.aether.core.designsystem.matter.BubbleMotion
-import com.aether.core.designsystem.matter.Give
 import com.aether.core.designsystem.matter.FragileBubble
+import com.aether.core.designsystem.matter.Give
 import com.aether.core.designsystem.matter.rememberFragileBubble
 import com.aether.core.designsystem.matter.rememberPress
 import com.aether.core.designsystem.matter.soapBubble

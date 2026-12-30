@@ -7,8 +7,8 @@ import kotlinx.serialization.Serializable
  * Ultra-Lean / Eco rendering and memory budget policy.
  *
  * - [AUTO]: enables automatically on low-RAM devices, OS Battery Saver, or Stealth / Iran Blackout Mode.
- * - [ON]: always active (0-tick static wallpapers, no real-time Haze blur FBOs, tightest caches).
- * - [OFF]: always use full animations and blur regardless of power/network profile.
+ * - [ON]: always active (still bubbles and wallpapers, no GPU programs, tightest caches).
+ * - [OFF]: always use full animations regardless of power/network profile.
  */
 @Serializable
 enum class EcoMode {

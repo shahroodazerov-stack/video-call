@@ -40,6 +40,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.aether.core.crypto.fingerprint.VerificationResult
 import com.aether.core.designsystem.controls.AetherIconButton
+import com.aether.core.designsystem.controls.AetherQuietButton
 import com.aether.core.designsystem.controls.AetherTray
 import com.aether.core.designsystem.icon.AetherIcon
 import com.aether.core.designsystem.icon.image
@@ -293,16 +294,11 @@ private fun ScanSection(
         Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(QR_SIZE + 60.dp).clip(RoundedCornerShape(34.dp))) {
             scanner(Modifier.fillMaxSize().testTag("safety-scanner"))
         }
-        SheetButton(
-            stringResource(R.string.chat_safety_scan_cancel),
-            enabled = true,
-            onClick = onCloseScanner,
-            modifier = Modifier.testTag("safety-scan-cancel"),
-        )
+        AetherQuietButton(stringResource(R.string.chat_safety_scan_cancel), onCloseScanner, ScanButton.testTag("safety-scan-cancel"))
         return
     }
     if (state.qrText != null) {
-        SheetButton(stringResource(R.string.chat_safety_scan), enabled = true, onClick = onScan, modifier = Modifier.testTag("safety-scan"))
+        AetherQuietButton(stringResource(R.string.chat_safety_scan), onScan, ScanButton.testTag("safety-scan"))
     }
     state.scanResult?.let { result ->
         val message = when (result) {
@@ -320,5 +316,6 @@ private fun ScanSection(
 }
 
 private val QR_SIZE = 220.dp
+private val ScanButton = Modifier.padding(horizontal = 20.dp, vertical = 12.dp).fillMaxWidth()
 
 private const val GROUPS_PER_ROW = 4

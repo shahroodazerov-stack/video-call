@@ -47,7 +47,6 @@ class EcoModeDesignSystemTest {
                             settings = WallpaperSettings(
                                 blur = 0.8f,
                                 dim = 0.25f,
-                                lowPower = false,
                                 film = FilmWallpaper.Lagoon,
                             ),
                         )

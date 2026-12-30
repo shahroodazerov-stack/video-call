@@ -10,17 +10,16 @@ import com.aether.core.designsystem.theme.ContrastMath
 import com.aether.core.designsystem.theme.DynamicColorBlending
 import com.aether.core.designsystem.theme.DynamicSeed
 import com.aether.core.designsystem.theme.WcagLevel
+import com.aether.core.designsystem.wallpaper.FilmWallpaper
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
-import com.aether.core.designsystem.wallpaper.FilmWallpaper
 
 /** Chat wallpaper treatment chosen by the user. */
 @Immutable
 data class WallpaperSettings(
     val blur: Float = 0f,
     val dim: Float = 0f,
-    val lowPower: Boolean = false,
     val film: FilmWallpaper = FilmWallpaper.Plain,
 )
 
@@ -59,7 +58,6 @@ object ThemeResolver {
             wallpaper = WallpaperSettings(
                 prefs.wallpaperBlur,
                 prefs.wallpaperDim,
-                prefs.lowPowerWallpaper,
                 prefs.meshWallpaper,
             ),
             hapticsEnabled = prefs.hapticsEnabled,
@@ -111,11 +109,12 @@ object AccentHue {
 
     /**
      * Hue rotation changes perceived luminance (yellow is far brighter than blue at equal HSL lightness), so walk the
-     * container's lightness away from its [content] colour until the pair meets WCAG AA, keeping hue and saturation.
+     * container's lightness towards whichever end leaves more room below or above its [content] colour until the pair
+     * meets WCAG AA, keeping hue and saturation.
      */
     fun legible(container: Color, content: Color): Color {
         val hsl = toHsl(container)
-        val contentIsLight = ContrastMath.relativeLuminance(content) > ContrastMath.relativeLuminance(container)
+        val contentIsLight = ContrastMath.contrastRatio(content, Color.Black) > ContrastMath.contrastRatio(content, Color.White)
         val step = if (contentIsLight) -LIGHTNESS_STEP else LIGHTNESS_STEP
         var lightness = hsl.lightness
         var candidate = container

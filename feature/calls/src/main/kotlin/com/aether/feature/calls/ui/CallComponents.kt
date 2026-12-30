@@ -296,7 +296,6 @@ internal fun CallNote(text: String, modifier: Modifier = Modifier) {
 @Composable
 internal fun onOffState(on: Boolean): String = stringResource(if (on) R.string.call_state_on else R.string.call_state_off)
 
-
 private const val MAX_BARS = 4
 private const val ICON_RATIO = 0.42f
 private val MAX_CONTROLS_WIDTH = 460.dp

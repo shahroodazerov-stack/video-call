@@ -42,12 +42,14 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aether.core.designsystem.controls.AetherTextButton
 import com.aether.core.designsystem.controls.EmptyState
+import com.aether.core.designsystem.controls.OverlayNote
 import com.aether.core.designsystem.controls.TextButtonRole
 import com.aether.core.designsystem.haptics.HapticEvent
 import com.aether.core.designsystem.icon.AetherIcon
@@ -69,7 +71,6 @@ import com.aether.core.media.thumbnail.MediaThumbnail
 import com.aether.core.media.thumbnail.ThumbnailLoader
 import com.aether.core.media.trim.formatApproxBytes
 import com.aether.core.media.ui.MediaChip
-import com.aether.core.designsystem.controls.OverlayNote
 import com.aether.core.media.voice.formatVoiceDuration
 import java.util.concurrent.TimeUnit
 import kotlinx.collections.immutable.ImmutableList
@@ -237,7 +238,7 @@ private fun GalleryCell(item: GalleryItem, order: Int, thumbnails: ThumbnailLoad
             )
             .semantics { contentDescription = label },
     ) {
-        Box(Modifier.fillMaxSize().padding(inset).clip(RoundedCornerShape(16.dp))) {
+        Box(Modifier.fillMaxSize().padding(inset.coerceAtLeast(0.dp)).clip(RoundedCornerShape(16.dp))) {
             MediaThumbnail(item.uri, item.isVideo, thumbnails, Modifier.fillMaxSize(), maxEdge = THUMB_EDGE)
             if (item.isVideo) {
                 OverlayNote(formatVoiceDuration(item.durationMs), Modifier.align(Alignment.BottomStart).padding(5.dp))

@@ -72,8 +72,8 @@ import com.aether.core.designsystem.audio.AetherAudioScrubber
 import com.aether.core.designsystem.audio.PlaybackSpeed
 import com.aether.core.designsystem.bubble.BubbleInk
 import com.aether.core.designsystem.bubble.bubbleInk
-import com.aether.core.designsystem.bubble.lastLineWidth
 import com.aether.core.designsystem.bubble.bubbleInset
+import com.aether.core.designsystem.bubble.lastLineWidth
 import com.aether.core.designsystem.controls.SelectionBead
 import com.aether.core.designsystem.haptics.HapticEvent
 import com.aether.core.designsystem.icon.AetherIcon

@@ -46,6 +46,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.aether.core.designsystem.controls.AetherRing
+import com.aether.core.designsystem.controls.DarkStudio
+import com.aether.core.designsystem.controls.OverlayNote
+import com.aether.core.designsystem.controls.OverlayPebble
 import com.aether.core.designsystem.icon.AetherIcon
 import com.aether.core.designsystem.lightbox.ZoomMath
 import com.aether.core.designsystem.lightbox.ZoomState
@@ -55,8 +58,6 @@ import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.media.R
 import com.aether.core.media.thumbnail.MediaThumbnail
 import com.aether.core.media.thumbnail.ThumbnailLoader
-import com.aether.core.designsystem.controls.OverlayNote
-import com.aether.core.designsystem.controls.OverlayPebble
 import com.aether.core.media.voice.formatVoiceDuration
 import kotlinx.collections.immutable.ImmutableList
 
@@ -141,7 +142,8 @@ private fun Tile(
     ) {
         item.thumbHash?.let { ThumbHashImage(it, Modifier.fillMaxSize()) }
         item.localUri?.let { MediaThumbnail(it, item.isVideo, thumbnails, Modifier.fillMaxSize(), maxEdge = TILE_EDGE) }
-        if (item.isVideo && item.durationMs > 0) {
+        // While it travels the ring owns the tile; on a small one the two would touch.
+        if (item.isVideo && item.durationMs > 0 && item.progress == null) {
             OverlayNote(formatVoiceDuration(item.durationMs), Modifier.align(Alignment.TopStart).padding(6.dp))
         }
         item.progress?.let { p -> ProgressRing(p, onCancel, Modifier.align(Alignment.Center)) }
@@ -169,7 +171,7 @@ fun AlbumLightbox(
     onPlayVideo: (Int) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
-) {
+) = DarkStudio {
     val pager = rememberPagerState(initialPage = initialIndex.coerceIn(0, items.lastIndex)) { items.size }
     var zoomed by remember { mutableStateOf(false) }
     Box(modifier.fillMaxSize().background(Color.Black)) {

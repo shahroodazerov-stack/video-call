@@ -1,9 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="aether_nav_chats">گفتگوها</string>
-    <string name="aether_nav_stories">داستان‌ها</string>
-    <string name="aether_nav_calls">تماس‌ها</string>
-    <string name="aether_nav_communities">انجمن‌ها</string>
     <plurals name="aether_unread_badge_description">
         <item quantity="one">%d خوانده‌نشده</item>
         <item quantity="other">%d خوانده‌نشده</item>
