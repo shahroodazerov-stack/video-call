@@ -10,19 +10,17 @@ import com.aether.core.designsystem.theme.ContrastMath
 import com.aether.core.designsystem.theme.DynamicColorBlending
 import com.aether.core.designsystem.theme.DynamicSeed
 import com.aether.core.designsystem.theme.WcagLevel
+import com.aether.core.designsystem.wallpaper.FilmWallpaper
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
-import kotlinx.collections.immutable.ImmutableList
 
 /** Chat wallpaper treatment chosen by the user. */
 @Immutable
 data class WallpaperSettings(
     val blur: Float = 0f,
     val dim: Float = 0f,
-    val lowPower: Boolean = false,
-    /** Mesh colours of the chosen gallery preset; `null` uses the palette's own mesh. */
-    val meshColors: ImmutableList<Color>? = null,
+    val film: FilmWallpaper = FilmWallpaper.Plain,
 )
 
 /** Everything [com.aether.core.designsystem.theme.AetherTheme] needs, derived purely from preferences. */
@@ -60,8 +58,7 @@ object ThemeResolver {
             wallpaper = WallpaperSettings(
                 prefs.wallpaperBlur,
                 prefs.wallpaperDim,
-                prefs.lowPowerWallpaper,
-                prefs.meshWallpaper.colors(dark),
+                prefs.meshWallpaper,
             ),
             hapticsEnabled = prefs.hapticsEnabled,
             chatTextScale = prefs.chatTextScale,
@@ -95,36 +92,29 @@ object AccentHue {
 
     fun fromHsl(hsl: Hsl): Color = Color.hsl(((hsl.hue % 360f) + 360f) % 360f, hsl.saturation, hsl.lightness, hsl.alpha)
 
-    fun withHue(color: Color, hue: Float): Color = toHsl(color).let { fromHsl(it.copy(hue = hue)) }
-
     /**
-     * Re-hues the expressive roles (accent, caustic glow, outgoing gradient, story halo, presence) to [hue] while
-     * preserving each role's saturation/lightness and the gradient's internal hue offset, then re-verifies WCAG
-     * contrast.
+     * Dyes your own material with [hue]: a pale gel in dark rooms, a deep one in light rooms. The neutral palettes
+     * have no hue to rotate, so saturation and lightness come from here; contrast is then verified again.
      */
     fun apply(scheme: AetherColorScheme, hue: Float): AetherColorScheme {
-        val startHsl = toHsl(scheme.outgoingBubbleStart)
-        val endHsl = toHsl(scheme.outgoingBubbleEnd)
-        val gradientOffset = endHsl.hue - startHsl.hue
+        val dyed = if (scheme.isDark) Hsl(hue, saturation = 0.62f, lightness = 0.78f) else Hsl(hue, saturation = 0.78f, lightness = 0.32f)
+        val outgoing = legible(fromHsl(dyed), scheme.onOutgoingBubble)
         val recoloured = scheme.copy(
-            accent = legible(withHue(scheme.accent, hue), scheme.onAccent),
-            causticGlow = withHue(scheme.causticGlow, hue),
-            online = withHue(scheme.online, hue),
-            closeFriends = withHue(scheme.closeFriends, hue),
-            outgoingBubbleStart = legible(fromHsl(startHsl.copy(hue = hue)), scheme.onOutgoingBubble),
-            outgoingBubbleEnd = legible(fromHsl(endHsl.copy(hue = hue + gradientOffset)), scheme.onOutgoingBubble),
-            storyRingStart = withHue(scheme.storyRingStart, hue),
+            outgoingBubble = outgoing,
+            accent = legible(fromHsl(dyed), scheme.onAccent),
+            outgoingGel = !scheme.isDark,
         )
         return DynamicColorBlending.repairContrast(recoloured)
     }
 
     /**
      * Hue rotation changes perceived luminance (yellow is far brighter than blue at equal HSL lightness), so walk the
-     * container's lightness away from its [content] colour until the pair meets WCAG AA, keeping hue and saturation.
+     * container's lightness towards whichever end leaves more room below or above its [content] colour until the pair
+     * meets WCAG AA, keeping hue and saturation.
      */
     fun legible(container: Color, content: Color): Color {
         val hsl = toHsl(container)
-        val contentIsLight = ContrastMath.relativeLuminance(content) > ContrastMath.relativeLuminance(container)
+        val contentIsLight = ContrastMath.contrastRatio(content, Color.Black) > ContrastMath.contrastRatio(content, Color.White)
         val step = if (contentIsLight) -LIGHTNESS_STEP else LIGHTNESS_STEP
         var lightness = hsl.lightness
         var candidate = container

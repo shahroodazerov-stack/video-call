@@ -1,10 +1,9 @@
 package com.aether.core.designsystem.avatar
 
-import androidx.compose.ui.graphics.Color
 import com.aether.core.designsystem.theme.ContrastMath
 import java.util.Locale
+import kotlin.math.hypot
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -36,30 +35,42 @@ class MonogramTest {
     }
 
     @Test
-    fun `gradient is deterministic and varies by seed`() {
-        assertEquals(Monogram.gradientFor("user-1"), Monogram.gradientFor("user-1"))
-        assertNotEquals(Monogram.gradientFor("user-1"), Monogram.gradientFor("user-2"))
+    fun `letter is the first meaningful character of the first name`() {
+        assertEquals("س", Monogram.letter("سارا رضایی", Locale.ROOT))
+        assertEquals("A", Monogram.letter("  ada lovelace", Locale.ROOT))
+        assertEquals("?", Monogram.letter("   ", Locale.ROOT))
+    }
+
+    @Test
+    fun `pigment is deterministic and varies by seed`() {
+        assertEquals(Monogram.pigmentFor("user-1"), Monogram.pigmentFor("user-1"))
+        assertTrue((0 until 60).map { Monogram.pigmentFor("user-$it").ground }.toSet().size > 6)
         assertEquals(Monogram.stableHash("aether"), Monogram.stableHash("aether"))
     }
 
     @Test
-    fun `white initials meet AA on every generated gradient`() {
-        (0 until 720).forEach { i ->
-            val g = Monogram.gradientFor("seed-$i")
-            listOf(g.start, g.end).forEach { stop ->
-                val ratio = ContrastMath.contrastRatio(Color.White, stop)
-                assertTrue(ratio >= 4.5, "seed-$i: ${"%.2f".format(ratio)}")
+    fun `letters meet AA on every pigment`() {
+        Monogram.pigments.forEach { pigment ->
+            listOf(pigment.ground, pigment.lit).forEach { stop ->
+                val ratio = ContrastMath.contrastRatio(Monogram.Ink, stop)
+                assertTrue(ratio >= 4.5, "$pigment: ${"%.2f".format(ratio)}")
             }
         }
     }
 
     @Test
-    fun `collage tiles cover the circle without overlap`() {
+    fun `bubbles of a group touch at most and stay inside the avatar`() {
         (1..6).forEach { n ->
-            val tiles = GroupCollage.tiles(n)
-            assertEquals(minOf(n, 4), tiles.size)
-            assertEquals(1f, tiles.sumOf { (it.width * it.height).toDouble() }.toFloat(), 1e-6f)
+            val bubbles = GroupCluster.bubbles(n)
+            assertEquals(minOf(n, GroupCluster.MAX_BUBBLES), bubbles.size)
+            bubbles.forEachIndexed { index, a ->
+                val radius = a.diameter / 2f
+                assertTrue(a.x - radius >= -0.001f && a.x + radius <= 1.001f && a.y - radius >= -0.001f && a.y + radius <= 1.001f)
+                bubbles.drop(index + 1).forEach { b ->
+                    assertTrue(hypot(a.x - b.x, a.y - b.y) >= (a.diameter + b.diameter) / 2f * 0.96f, "$n: $a $b")
+                }
+            }
         }
-        assertTrue(GroupCollage.tiles(0).isEmpty())
+        assertTrue(GroupCluster.bubbles(0).isEmpty())
     }
 }

@@ -16,15 +16,14 @@ class ThemePreferencesSerializerTest {
     fun `round trips every field`() = runTest {
         val prefs = ThemePreferences(
             mode = ThemeMode.Dark,
-            lightPalette = AetherPalette.SolarWarmth,
-            darkPalette = AetherPalette.AmoledPitch,
+            lightPalette = AetherPalette.Pomegranate,
+            darkPalette = AetherPalette.Black,
             useDynamicColor = true,
             accentHue = 210f,
             bubbleCornerRadiusDp = 14f,
             highContrastBubbles = true,
             wallpaperBlur = 0.4f,
             wallpaperDim = 0.3f,
-            lowPowerWallpaper = true,
             hapticsEnabled = false,
             tactileSoundsEnabled = true,
         )
@@ -56,15 +55,15 @@ class ThemePreferencesSerializerTest {
             bubbleCornerRadiusDp = 99f,
             wallpaperBlur = 2f,
             wallpaperDim = -1f,
-            lightPalette = AetherPalette.BotanicalDusk,
-            darkPalette = AetherPalette.SolarWarmth,
+            lightPalette = AetherPalette.Pistachio,
+            darkPalette = AetherPalette.Pomegranate,
         ).sanitized()
         assertEquals(330f, s.accentHue)
         assertEquals(28f, s.bubbleCornerRadiusDp)
         assertEquals(1f, s.wallpaperBlur)
         assertEquals(0f, s.wallpaperDim)
-        assertEquals(AetherPalette.PorcelainStudio, s.lightPalette)
-        assertEquals(AetherPalette.ObsidianVelvet, s.darkPalette)
+        assertEquals(AetherPalette.Day, s.lightPalette)
+        assertEquals(AetherPalette.Night, s.darkPalette)
         assertNull(ThemePreferences(accentHue = Float.NaN).sanitized().accentHue)
     }
 }

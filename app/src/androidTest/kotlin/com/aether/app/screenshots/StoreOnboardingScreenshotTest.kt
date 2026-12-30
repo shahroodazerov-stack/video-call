@@ -39,6 +39,8 @@ class StoreOnboardingScreenshotTest {
             rule.waitUntilAtLeastOneExists(hasTestTag(OnboardingTestTags.ROOT), timeoutMillis = LAUNCH_TIMEOUT_MILLIS)
             rule.mainClock.advanceTimeBy(SETTLE_MILLIS)
             rule.waitForIdle()
+            // The settled screen may have drawn its last frame before the listener was there: ask for one more.
+            rule.runOnUiThread { rule.activity.window.decorView.invalidate() }
             val deadline = SystemClock.uptimeMillis() + LAUNCH_TIMEOUT_MILLIS
             while (draws.get() < MIN_FRAMES && SystemClock.uptimeMillis() < deadline) {
                 rule.mainClock.advanceTimeByFrame()

@@ -1,35 +1,19 @@
 package com.aether.app.platform.picker
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -39,13 +23,24 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aether.app.R
+import com.aether.core.designsystem.avatar.AetherAvatar
+import com.aether.core.designsystem.avatar.AvatarUiModel
+import com.aether.core.designsystem.controls.AetherButton
+import com.aether.core.designsystem.controls.AetherRow
+import com.aether.core.designsystem.controls.AetherTextField
+import com.aether.core.designsystem.controls.AetherTray
+import com.aether.core.designsystem.controls.EmptyState
+import com.aether.core.designsystem.controls.SelectionBead
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
+import com.aether.core.designsystem.matter.MatterShape
+import com.aether.core.designsystem.scaffold.AetherPage
+import com.aether.core.designsystem.theme.AetherTheme
 
 /** Stable test tags of the picker (Compose UI tests and the accessibility suite). */
 object ChatPickerTags {
@@ -83,7 +78,6 @@ fun ChatPickerRoute(onOpenChat: (chatId: String, startVoiceNote: Boolean) -> Uni
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChatPickerScreen(
     state: ChatPickerState,
@@ -94,71 +88,86 @@ fun ChatPickerScreen(
     modifier: Modifier = Modifier,
 ) {
     val sharing = state.share != null && !state.voiceNote
-    Scaffold(
+    AetherPage(
+        title = stringResource(if (state.voiceNote) R.string.picker_title_voice_note else R.string.picker_title_share),
         modifier = modifier,
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        stringResource(if (state.voiceNote) R.string.picker_title_voice_note else R.string.picker_title_share),
-                        modifier = Modifier.semantics { heading() },
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.picker_back))
-                    }
-                },
-            )
-        },
-        bottomBar = {
-            if (sharing) {
-                Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                    if (state.failed) {
-                        Text(
-                            stringResource(R.string.picker_send_failed),
-                            color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.padding(bottom = 8.dp).testTag(ChatPickerTags.ERROR),
-                        )
-                    }
-                    Button(
-                        onClick = onSend,
-                        enabled = state.canSend,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(ChatPickerTags.SEND),
-                    ) {
-                        if (state.sending) {
-                            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                        } else {
-                            Text(stringResource(R.string.picker_send))
-                        }
-                    }
-                }
-            }
-        },
-    ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
-            state.share?.takeIf { sharing }?.let { SharePreviewCard(it) }
-            OutlinedTextField(
+        onBack = onBack,
+        listModifier = Modifier.testTag(ChatPickerTags.LIST),
+        below = {
+            AetherTextField(
                 value = state.query,
                 onValueChange = onQuery,
                 singleLine = true,
-                label = { Text(stringResource(R.string.picker_search)) },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag(ChatPickerTags.SEARCH),
+                placeholder = stringResource(R.string.picker_search),
+                leading = { Icon(AetherIcon.Search.image, contentDescription = null, tint = AetherTheme.colors.inkSecondary) },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp).testTag(ChatPickerTags.SEARCH),
             )
-            if (state.chats.isEmpty()) {
-                Text(
-                    stringResource(R.string.picker_empty),
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(24.dp),
-                )
-            }
-            LazyColumn(
-                modifier = Modifier.fillMaxSize().testTag(ChatPickerTags.LIST),
-                contentPadding = PaddingValues(bottom = 16.dp),
-            ) {
-                items(state.chats, key = { it.chatId }) { chat ->
-                    PickerRow(chat, selectable = sharing, selected = chat.chatId == state.selected, onPick = { onPick(chat.chatId) })
+        },
+        bottomBar = { if (sharing) SendBar(state, onSend) },
+    ) {
+        state.share?.takeIf { sharing }?.let { share -> item(key = "preview") { SharePreviewBubble(share) } }
+        if (state.chats.isEmpty()) {
+            item(key = "empty") { EmptyState(AetherIcon.Chats.image, stringResource(R.string.picker_empty)) }
+        }
+        items(state.chats, key = { it.chatId }) { chat ->
+            PickerRow(
+                chat = chat,
+                selectable = sharing,
+                selected = chat.chatId == state.selected,
+                onPick = { onPick(chat.chatId) },
+                modifier = Modifier.animateItem(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SendBar(state: ChatPickerState, onSend: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp)) {
+        if (state.failed) {
+            Text(
+                stringResource(R.string.picker_send_failed),
+                color = AetherTheme.colors.error,
+                style = AetherTheme.typography.bodySmall,
+                modifier = Modifier.padding(bottom = 8.dp).testTag(ChatPickerTags.ERROR),
+            )
+        }
+        AetherButton(
+            text = stringResource(R.string.picker_send),
+            onClick = onSend,
+            enabled = state.canSend,
+            loading = state.sending,
+            modifier = Modifier.fillMaxWidth().testTag(ChatPickerTags.SEND),
+        )
+    }
+}
+
+/** What is about to be sent, as it will look: a message of yours. */
+@Composable
+private fun SharePreviewBubble(preview: SharePreview) {
+    val colors = AetherTheme.colors
+    Box(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp), contentAlignment = Alignment.CenterEnd) {
+        AetherTray(
+            modifier = Modifier.widthIn(max = 300.dp).testTag(ChatPickerTags.PREVIEW),
+            shape = MatterShape.Field,
+            matter = AetherTheme.matter.mine,
+        ) {
+            Column(Modifier.padding(horizontal = 18.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (preview.itemCount > 0) {
+                    Text(
+                        pluralStringResource(R.plurals.picker_items, preview.itemCount, preview.itemCount),
+                        style = AetherTheme.typography.bodyEmphasis,
+                        color = colors.onOutgoingBubble,
+                    )
+                }
+                preview.text?.let {
+                    Text(
+                        it,
+                        style = AetherTheme.typography.body,
+                        color = colors.onOutgoingBubble,
+                        maxLines = PREVIEW_LINES,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }
@@ -166,53 +175,17 @@ fun ChatPickerScreen(
 }
 
 @Composable
-private fun SharePreviewCard(preview: SharePreview) {
-    Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag(ChatPickerTags.PREVIEW)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (preview.itemCount > 0) {
-                Text(
-                    pluralStringResource(R.plurals.picker_items, preview.itemCount, preview.itemCount),
-                    style = MaterialTheme.typography.titleSmall,
-                )
-            }
-            preview.text?.let {
-                Text(it, style = MaterialTheme.typography.bodyMedium, maxLines = PREVIEW_LINES, overflow = TextOverflow.Ellipsis)
-            }
-        }
-    }
-}
-
-@Composable
-private fun PickerRow(chat: PickerChat, selectable: Boolean, selected: Boolean, onPick: () -> Unit) {
-    val rowModifier = Modifier
-        .fillMaxWidth()
-        .heightIn(min = 56.dp)
-        .selectable(selected = selected, role = if (selectable) Role.RadioButton else Role.Button, onClick = onPick)
-        .padding(horizontal = 16.dp, vertical = 8.dp)
-        .testTag(ChatPickerTags.row(chat.chatId))
-    Row(rowModifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(
-            Modifier.size(40.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                chat.title.removePrefix("@").take(1).uppercase(),
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                style = MaterialTheme.typography.titleMedium,
-            )
-        }
-        Column(Modifier.weight(1f)) {
-            Text(chat.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (chat.isGroup) {
-                Text(
-                    stringResource(R.string.picker_group),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        if (selectable) RadioButton(selected = selected, onClick = null)
-    }
+private fun PickerRow(chat: PickerChat, selectable: Boolean, selected: Boolean, onPick: () -> Unit, modifier: Modifier = Modifier) {
+    AetherRow(
+        title = chat.title,
+        subtitle = if (chat.isGroup) stringResource(R.string.picker_group) else null,
+        onClick = onPick,
+        checked = selected.takeIf { selectable },
+        role = if (selectable) Role.RadioButton else Role.Button,
+        leading = { AetherAvatar(AvatarUiModel(chat.chatId, chat.title.removePrefix("@")), size = 50.dp, contentDescription = null) },
+        trailing = if (selectable) ({ SelectionBead(selected) }) else null,
+        modifier = modifier.testTag(ChatPickerTags.row(chat.chatId)),
+    )
 }
 
 private const val PREVIEW_LINES = 4

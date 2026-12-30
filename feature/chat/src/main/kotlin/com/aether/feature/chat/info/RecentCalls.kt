@@ -1,29 +1,14 @@
 package com.aether.feature.chat.info
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.CallMade
-import androidx.compose.material.icons.automirrored.rounded.CallMissed
-import androidx.compose.material.icons.automirrored.rounded.CallReceived
-import androidx.compose.material.icons.rounded.Call
-import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.SavedStateHandle
@@ -35,7 +20,11 @@ import com.aether.core.database.dao.CallLogDao
 import com.aether.core.database.model.CallDirection
 import com.aether.core.database.model.CallOutcome
 import com.aether.core.database.model.CallType
-import com.aether.core.designsystem.glass.AetherGlassSurface
+import com.aether.core.designsystem.controls.AetherRow
+import com.aether.core.designsystem.controls.IconBead
+import com.aether.core.designsystem.controls.SectionTitle
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.sync.chat.ChatRepository
 import com.aether.feature.chat.R
@@ -121,18 +110,10 @@ fun RecentCallsRoute(onNavigate: (AetherDestination) -> Unit, viewModel: RecentC
 fun RecentCallsCard(state: RecentCallsUi, onNavigate: (AetherDestination) -> Unit) {
     val chatId = state.chatId ?: return
     if (state.calls.isEmpty()) return
-    val colors = AetherTheme.colors
     val formatters = rememberChatFormatters()
-    AetherGlassSurface(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), shape = RoundedCornerShape(22.dp)) {
-        Column(Modifier.testTag("info-calls")) {
-            Text(
-                stringResource(R.string.chat_info_calls),
-                style = AetherTheme.typography.labelSmall,
-                color = colors.inkSecondary,
-                modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 4.dp),
-            )
-            state.calls.forEach { call -> CallRow(call, formatters) { onNavigate(AetherDestination.StartCall(chatId, call.video)) } }
-        }
+    Column(Modifier.testTag("info-calls")) {
+        SectionTitle(stringResource(R.string.chat_info_calls))
+        state.calls.forEach { call -> CallRow(call, formatters) { onNavigate(AetherDestination.StartCall(chatId, call.video)) } }
     }
 }
 
@@ -146,32 +127,29 @@ private fun CallRow(call: RecentCallUi, formatters: ChatFormatters, onCallBack: 
             else -> R.string.chat_info_call_outgoing
         },
     )
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clickable(role = Role.Button, onClickLabel = stringResource(R.string.chat_info_call_back), onClick = onCallBack)
-            .padding(horizontal = 20.dp, vertical = 10.dp)
-            .testTag("info-call-${call.id}"),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            when {
-                call.missed -> Icons.AutoMirrored.Rounded.CallMissed
-                call.incoming -> Icons.AutoMirrored.Rounded.CallReceived
-                else -> Icons.AutoMirrored.Rounded.CallMade
-            },
-            contentDescription = null,
-            tint = if (call.missed) colors.error else colors.inkSecondary,
-        )
-        Spacer(Modifier.width(16.dp))
-        Column(Modifier.weight(1f)) {
-            Text(label, style = AetherTheme.typography.body, color = if (call.missed) colors.error else colors.ink)
-            val detail = formatters.dateTime(call.atMillis) +
-                if (call.durationSeconds > 0) " · " + ChatFormatters.duration(call.durationSeconds * MILLIS) else ""
-            Text(detail, style = AetherTheme.typography.caption, color = colors.inkSecondary)
-        }
-        Icon(if (call.video) Icons.Rounded.Videocam else Icons.Rounded.Call, contentDescription = null, tint = colors.inkSecondary)
+    val icon = when {
+        call.missed -> AetherIcon.CallMissed
+        call.incoming -> AetherIcon.CallIn
+        else -> AetherIcon.CallOut
     }
+    val callBack = stringResource(R.string.chat_info_call_back)
+    val length = if (call.durationSeconds > 0) " · " + ChatFormatters.duration(call.durationSeconds * MILLIS) else ""
+    AetherRow(
+        title = label,
+        titleColor = if (call.missed) colors.error else colors.ink,
+        subtitle = formatters.dateTime(call.atMillis) + length,
+        onClick = onCallBack,
+        leading = { IconBead(icon.image, tint = if (call.missed) colors.error else colors.onControl) },
+        trailing = {
+            Icon(
+                if (call.video) AetherIcon.VideoOn.image else AetherIcon.Calls.image,
+                contentDescription = callBack,
+                tint = colors.inkSecondary,
+                modifier = Modifier.size(22.dp),
+            )
+        },
+        modifier = Modifier.testTag("info-call-${call.id}"),
+    )
 }
 
 private const val MILLIS = 1_000L

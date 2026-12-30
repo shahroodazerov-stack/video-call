@@ -35,7 +35,7 @@ data class StoryCreatorUiState(
     val mode: CreatorMode = CreatorMode.Text,
     val text: String = "",
     val font: StoryFont = StoryFont.Modern,
-    val gradient: StoryGradient = StoryGradient.Aurora,
+    val gradient: StoryGradient = StoryGradient.Redbud,
     val photo: StudioPhotoUi? = null,
     val preparing: Boolean = false,
     val audience: StoryAudience = StoryAudience.ALL_CONTACTS,

@@ -37,7 +37,7 @@
     <string name="stories_back">بازگشت</string>
     <string name="stories_my_story">داستان من</string>
     <string name="stories_add">افزودن داستان</string>
-    <string name="stories_empty">در ۲۴ ساعت گذشته داستانی از مخاطبان شما منتشر نشده است</string>
+    <string name="stories_empty">از دیروز تا امروز کسی داستانی نگذاشته است. اولین حباب را شما بدمید.</string>
     <plurals name="stories_new_count">
         <item quantity="one">%d تازه</item>
         <item quantity="other">%d تازه</item>
@@ -52,6 +52,15 @@
     <string name="studio_text_hint">چیزی بنویسید</string>
     <string name="studio_caption_hint">افزودن شرح</string>
     <string name="studio_font">قلم: %1$s</string>
+    <string name="studio_font_modern">ساده</string>
+    <string name="studio_font_serif">نازک</string>
+    <string name="studio_font_mono">پررنگ</string>
+    <string name="studio_font_bold">پوستر</string>
+    <string name="studio_wall_redbud">ارغوان</string>
+    <string name="studio_wall_pomegranate">انار</string>
+    <string name="studio_wall_pistachio">پسته</string>
+    <string name="studio_wall_ink">مرکب</string>
+    <string name="studio_wall_saffron">زعفران</string>
     <string name="studio_gradient">پس‌زمینه %1$s</string>
     <string name="studio_pick_photo">انتخاب از نگارخانه</string>
     <string name="studio_take_photo">گرفتن نگاره</string>

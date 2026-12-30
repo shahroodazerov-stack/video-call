@@ -8,7 +8,6 @@ import android.media.AudioManager
 import android.media.AudioTrack
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -18,6 +17,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import com.aether.core.designsystem.controls.AetherTextButton
 import com.aether.core.media.voice.LowRateVoice
 import com.aether.feature.chat.R
 import com.aether.feature.chat.media.ChatMediaViewModel
@@ -54,11 +54,11 @@ internal fun ExperimentalNote(media: ChatMediaViewModel, reply: String?, close: 
             }
         }
     }
-    if (failed) Text(stringResource(R.string.note_unavailable))
+    if (failed) PanelText(stringResource(R.string.note_unavailable))
     data?.let { bytes ->
-        Text(stringResource(R.string.note_warning, bytes.size))
+        PanelText(stringResource(R.string.note_warning, bytes.size))
         PlayNote { bytes }
-        TextButton(
+        AetherTextButton(
             enabled = !sending,
             onClick = {
                 sending = true
@@ -83,9 +83,9 @@ internal fun NoteDocument(attachment: AttachmentUi) {
     val host = LocalChatMediaHost.current
     val path = attachment.localPath
     Column {
-        Text(stringResource(R.string.note_label))
+        PanelText(stringResource(R.string.note_label))
         if (path == null) {
-            TextButton(onClick = { host?.download(attachment.id) }) { Text(stringResource(R.string.note_download)) }
+            AetherTextButton(onClick = { host?.download(attachment.id) }) { Text(stringResource(R.string.note_download)) }
         } else {
             PlayNote {
                 File(path).inputStream().use { input ->
@@ -109,7 +109,7 @@ private fun PlayNote(read: () -> ByteArray) {
     val scope = rememberCoroutineScope()
     var job by remember { mutableStateOf<Job?>(null) }
     var failed by remember { mutableStateOf(false) }
-    TextButton(
+    AetherTextButton(
         onClick = {
             if (job != null) {
                 job?.cancel()
@@ -131,7 +131,7 @@ private fun PlayNote(read: () -> ByteArray) {
             }
         },
     ) { Text(stringResource(if (job == null) R.string.note_play else R.string.note_stop)) }
-    if (failed) Text(stringResource(R.string.note_unavailable))
+    if (failed) PanelText(stringResource(R.string.note_unavailable))
 }
 
 /** Playback of already verified, decoded low-rate notes. */

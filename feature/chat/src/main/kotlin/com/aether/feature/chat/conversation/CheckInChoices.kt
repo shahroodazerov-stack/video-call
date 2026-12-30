@@ -1,15 +1,10 @@
 package com.aether.feature.chat.conversation
 
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -22,6 +17,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
+import com.aether.core.designsystem.controls.AetherDialog
+import com.aether.core.designsystem.controls.AetherRow
+import com.aether.core.designsystem.controls.AetherTextButton
+import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.chat.R
 import java.time.Instant
 import java.time.temporal.ChronoUnit
@@ -55,7 +54,7 @@ internal fun CheckInChoices(destination: String, draft: (String) -> Unit) {
     var review by remember(destination) { mutableStateOf<String?>(null) }
     val direction = TextStyle(textDirection = TextDirection.Content)
     review?.let { approved ->
-        AlertDialog(
+        AetherDialog(
             onDismissRequest = { review = null },
             title = { Text(stringResource(R.string.check_destination, destination)) },
             text = {
@@ -65,7 +64,7 @@ internal fun CheckInChoices(destination: String, draft: (String) -> Unit) {
                 }
             },
             confirmButton = {
-                TextButton(
+                AetherTextButton(
                     enabled = destination.isNotBlank(),
                     onClick = {
                         review = null
@@ -74,7 +73,7 @@ internal fun CheckInChoices(destination: String, draft: (String) -> Unit) {
                 ) { Text(stringResource(R.string.check_draft)) }
             },
             dismissButton = {
-                TextButton(onClick = { review = null }) { Text(stringResource(android.R.string.cancel)) }
+                AetherTextButton(onClick = { review = null }) { Text(stringResource(android.R.string.cancel)) }
             },
         )
     }
@@ -83,19 +82,22 @@ internal fun CheckInChoices(destination: String, draft: (String) -> Unit) {
         Modifier
             .semantics { contentDescription = catalog }
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
+            .padding(vertical = 8.dp),
     ) {
-        Text(stringResource(R.string.check_destination, destination))
-        Text(stringResource(R.string.check_review))
+        Text(
+            stringResource(R.string.check_destination, destination),
+            style = AetherTheme.typography.title,
+            color = AetherTheme.colors.ink,
+            modifier = Modifier.padding(horizontal = 20.dp),
+        )
+        PanelText(stringResource(R.string.check_review), Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
         CheckIn.entries.forEach { item ->
-            Row(Modifier.fillMaxWidth()) {
-                val words = stringResource(item.persian)
-                TextButton(
-                    enabled = destination.isNotBlank(),
-                    onClick = { review = item.review(words, Instant.now(), timeFormat) },
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                ) { Text(words, style = direction) }
-            }
+            val words = stringResource(item.persian)
+            AetherRow(
+                title = words,
+                enabled = destination.isNotBlank(),
+                onClick = { review = item.review(words, Instant.now(), timeFormat) },
+            )
         }
     }
 }

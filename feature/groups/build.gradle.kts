@@ -12,7 +12,6 @@ dependencies {
     implementation(projects.core.database)
     implementation(libs.androidx.paging.compose)
     implementation(libs.androidx.activity.compose)
-    implementation(libs.androidx.compose.material.iconsExtended)
     implementation(libs.androidx.exifinterface)
     implementation(libs.zxing.core)
 

@@ -1,21 +1,17 @@
 package com.aether.feature.settings.notifications
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -24,18 +20,27 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.aether.core.database.prefs.VibrationPattern
+import com.aether.core.designsystem.controls.AetherChip
+import com.aether.core.designsystem.controls.AetherDialog
+import com.aether.core.designsystem.controls.AetherIconButton
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
+import com.aether.core.designsystem.matter.MatterShape
+import com.aether.core.designsystem.matter.drawMatter
+import com.aether.core.designsystem.matter.matter
+import com.aether.core.designsystem.matter.rememberStudioLight
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.settings.R
 import com.aether.feature.settings.ui.SettingsPrimaryButton
@@ -114,10 +119,8 @@ fun VibrationPatternDialog(
 ) {
     var pulses by remember(initial) { mutableStateOf(PatternMath.pulses(initial)) }
     val pattern = PatternMath.fromPulses(pulses)
-    AlertDialog(
+    AetherDialog(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(28.dp),
-        containerColor = AetherTheme.colors.surfaceElevated,
         title = { Text(
             stringResource(R.string.settings_vibration_editor_title),
             style = AetherTheme.typography.title,
@@ -127,9 +130,11 @@ fun VibrationPatternDialog(
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     PatternPreset.entries.forEach { preset ->
-                        SettingsSecondaryButton(
-                            text = stringResource(preset.labelRes()),
+                        AetherChip(
+                            label = stringResource(preset.labelRes()),
+                            selected = pattern == preset.pattern,
                             onClick = { pulses = PatternMath.pulses(preset.pattern) },
+                            role = Role.RadioButton,
                         )
                     }
                 }
@@ -179,8 +184,11 @@ private fun PulseEditor(index: Int, pulse: Pulse, isLast: Boolean, onChange: (Pu
                 color = AetherTheme.colors.ink,
                 modifier = Modifier.weight(1f),
             )
-            IconButton(onClick = onRemove, modifier = Modifier.settingsTouchTarget()) {
-                Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.settings_vibration_remove_pulse, index + 1))
+            AetherIconButton(onClick = onRemove, modifier = Modifier.settingsTouchTarget()) {
+                Icon(
+                    AetherIcon.Delete.image,
+                    contentDescription = stringResource(R.string.settings_vibration_remove_pulse, index + 1),
+                )
             }
         }
         SettingsSliderRow(
@@ -202,32 +210,34 @@ private fun PulseEditor(index: Int, pulse: Pulse, isLast: Boolean, onChange: (Pu
     }
 }
 
-/** Horizontal timeline: filled capsules are buzzes, gaps are pauses; mirrored in RTL like reading order. */
+/** The pattern lying in a groove: every buzz is a pill as long as it lasts. Mirrored in RTL like reading order. */
 @Composable
 private fun PatternTimeline(pattern: VibrationPattern) {
-    val colors = AetherTheme.colors
-    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val matter = AetherTheme.matter
+    val light = rememberStudioLight()
     val totalMillis = pattern.totalMillis
     val description = pluralStringResource(R.plurals.settings_vibration_timeline_description, totalMillis.toInt(), totalMillis)
-    Canvas(Modifier.fillMaxWidth().height(36.dp).padding(vertical = 4.dp).semantics { contentDescription = description }) {
-        drawRoundRect(colors.hairline, cornerRadius = CornerRadius(size.height / 2))
-        val total = VibrationPattern.MAX_TOTAL_MILLIS.toFloat()
-        var cursor = 0L
-        pattern.timings.forEachIndexed { index, millis ->
-            if (index % 2 == 1 && millis > 0) {
-                val start = cursor / total * size.width
-                val width = (millis / total * size.width).coerceAtLeast(2f)
-                val x = if (rtl) size.width - start - width else start
-                drawRoundRect(
-                    colors.accent,
-                    topLeft = Offset(x, 0f),
-                    size = Size(width, size.height),
-                    cornerRadius = CornerRadius(size.height / 2),
-                )
-            }
-            cursor += millis
-        }
-    }
+    Spacer(
+        Modifier
+            .fillMaxWidth()
+            .height(44.dp)
+            .semantics { contentDescription = description }
+            .matter(matter.well, MatterShape.Capsule)
+            .padding(5.dp)
+            .drawBehind {
+                val total = VibrationPattern.MAX_TOTAL_MILLIS.toFloat()
+                var cursor = 0L
+                pattern.timings.forEachIndexed { index, millis ->
+                    if (index % 2 == 1 && millis > 0) {
+                        val start = cursor / total * size.width
+                        val width = (millis / total * size.width).coerceAtLeast(6.dp.toPx())
+                        val x = if (layoutDirection == LayoutDirection.Rtl) size.width - start - width else start
+                        drawMatter(matter.mine, MatterShape.Capsule, light, Offset(x, 0f), Size(width, size.height))
+                    }
+                    cursor += millis
+                }
+            },
+    )
 }
 
 const val VIBRATION_ADD_TAG = "vibration-add-pulse"

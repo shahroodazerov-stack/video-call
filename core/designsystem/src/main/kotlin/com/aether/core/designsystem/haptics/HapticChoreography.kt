@@ -29,23 +29,29 @@ enum class HapticEvent {
     /** Short rejecting rattle for validation errors. */
     ErrorShake,
 
-    /** Crisp subtle ceramic micro-click for cards, buttons, and navigation tabs. */
-    CeramicTap,
+    /** Barely-there tick of a control giving way. */
+    Tap,
 
-    /** Rewarding double-primitive rising crystal snap for sending messages and primary CTAs. */
-    CrystalSendPop,
+    /** Two rising beats for the main action of a screen. */
+    PrimaryTap,
 
-    /** Precision watch-crown detent tick for sliders, toggles, and palette gem snapping. */
-    MechanicalDetent,
+    /** One notch of a slider, a switch or a picker. */
+    Detent,
 
-    /** Deep tactile lift thump when long-pressing a message bubble into 3D. */
-    OrbLift,
+    /** A message lifting off the page under a long press. */
+    Lift,
 
-    /** Soft tactile flutter on opening a 3D story orb. */
-    StoryOrbSpin,
+    /** Flutter of a story opening. */
+    StoryOpen,
 
-    /** Decisive weighted double-thump when ending a call. */
-    CallRubyEnd,
+    /** Two heavy beats that end a call. */
+    CallEnd,
+
+    /** Two bubbles touching: soft enough to repeat many times a second. */
+    BubbleBump,
+
+    /** A bubble bursting: one sharp snap and nothing after it. */
+    BubblePop,
 }
 
 /** What the device's vibrator can do. */
@@ -129,31 +135,37 @@ object HapticChoreography {
                 Primitive(PRIMITIVE_CLICK, 0.6f, 40),
                 Primitive(PRIMITIVE_CLICK, 0.8f, 40),
             )
-            HapticEvent.CeramicTap -> persistentListOf(Primitive(PRIMITIVE_TICK, 0.42f))
-            HapticEvent.CrystalSendPop -> persistentListOf(
+            HapticEvent.Tap -> persistentListOf(Primitive(PRIMITIVE_TICK, 0.42f))
+            HapticEvent.PrimaryTap -> persistentListOf(
                 Primitive(PRIMITIVE_QUICK_RISE, 0.55f),
                 Primitive(PRIMITIVE_CLICK, 0.85f, 32),
             )
-            HapticEvent.MechanicalDetent -> if (PRIMITIVE_LOW_TICK in caps.supportedPrimitives) {
+            HapticEvent.Detent -> if (PRIMITIVE_LOW_TICK in caps.supportedPrimitives) {
                 persistentListOf(Primitive(PRIMITIVE_LOW_TICK, 0.65f))
             } else {
                 persistentListOf(Primitive(PRIMITIVE_TICK, 0.5f))
             }
-            HapticEvent.OrbLift -> if (PRIMITIVE_THUD in caps.supportedPrimitives) {
+            HapticEvent.Lift -> if (PRIMITIVE_THUD in caps.supportedPrimitives) {
                 persistentListOf(Primitive(PRIMITIVE_THUD, 0.72f), Primitive(PRIMITIVE_SLOW_RISE, 0.4f, 18))
             } else {
                 persistentListOf(Primitive(PRIMITIVE_LOW_TICK, 0.9f), Primitive(PRIMITIVE_CLICK, 0.65f, 18))
             }
-            HapticEvent.StoryOrbSpin -> persistentListOf(
+            HapticEvent.StoryOpen -> persistentListOf(
                 Primitive(PRIMITIVE_TICK, 0.32f),
                 Primitive(PRIMITIVE_TICK, 0.44f, 28),
                 Primitive(PRIMITIVE_QUICK_FALL, 0.38f, 24),
             )
-            HapticEvent.CallRubyEnd -> if (PRIMITIVE_THUD in caps.supportedPrimitives) {
+            HapticEvent.CallEnd -> if (PRIMITIVE_THUD in caps.supportedPrimitives) {
                 persistentListOf(Primitive(PRIMITIVE_THUD, 0.9f), Primitive(PRIMITIVE_THUD, 0.65f, 85))
             } else {
                 persistentListOf(Primitive(PRIMITIVE_CLICK, 0.95f), Primitive(PRIMITIVE_LOW_TICK, 0.85f, 85))
             }
+            HapticEvent.BubbleBump -> if (PRIMITIVE_LOW_TICK in caps.supportedPrimitives) {
+                persistentListOf(Primitive(PRIMITIVE_LOW_TICK, 0.35f))
+            } else {
+                persistentListOf(Primitive(PRIMITIVE_TICK, 0.22f))
+            }
+            HapticEvent.BubblePop -> persistentListOf(Primitive(PRIMITIVE_CLICK, 0.7f), Primitive(PRIMITIVE_QUICK_FALL, 0.45f))
             HapticEvent.CallIncoming -> return null
         }
         return if (primitives.all { it.id in caps.supportedPrimitives }) HapticPattern.Composition(primitives) else null
@@ -167,12 +179,14 @@ object HapticChoreography {
             HapticEvent.MessageSent -> EFFECT_CLICK
             HapticEvent.ReactionPop -> EFFECT_TICK
             HapticEvent.ErrorShake -> EFFECT_HEAVY_CLICK
-            HapticEvent.CeramicTap -> EFFECT_TICK
-            HapticEvent.CrystalSendPop -> EFFECT_CLICK
-            HapticEvent.MechanicalDetent -> EFFECT_TICK
-            HapticEvent.OrbLift -> EFFECT_HEAVY_CLICK
-            HapticEvent.StoryOrbSpin -> EFFECT_TICK
-            HapticEvent.CallRubyEnd -> EFFECT_DOUBLE_CLICK
+            HapticEvent.Tap -> EFFECT_TICK
+            HapticEvent.PrimaryTap -> EFFECT_CLICK
+            HapticEvent.Detent -> EFFECT_TICK
+            HapticEvent.Lift -> EFFECT_HEAVY_CLICK
+            HapticEvent.StoryOpen -> EFFECT_TICK
+            HapticEvent.CallEnd -> EFFECT_DOUBLE_CLICK
+            HapticEvent.BubbleBump -> EFFECT_TICK
+            HapticEvent.BubblePop -> EFFECT_CLICK
             HapticEvent.CallIncoming -> return null
         }
         return HapticPattern.Predefined(effect)
@@ -185,12 +199,14 @@ object HapticChoreography {
             HapticEvent.MessageSent -> listOf(0L, 22L) to listOf(0, 110)
             HapticEvent.ReactionPop -> listOf(0L, 24L, 24L) to listOf(0, 50, 90)
             HapticEvent.ErrorShake -> listOf(0L, 30L, 40L, 30L, 40L, 30L) to listOf(0, 180, 0, 140, 0, 180)
-            HapticEvent.CeramicTap -> listOf(0L, 10L) to listOf(0, 65)
-            HapticEvent.CrystalSendPop -> listOf(0L, 14L, 28L, 16L) to listOf(0, 110, 0, 195)
-            HapticEvent.MechanicalDetent -> listOf(0L, 8L) to listOf(0, 95)
-            HapticEvent.OrbLift -> listOf(0L, 28L, 16L, 18L) to listOf(0, 185, 0, 115)
-            HapticEvent.StoryOrbSpin -> listOf(0L, 10L, 26L, 10L, 24L, 12L) to listOf(0, 55, 0, 80, 0, 65)
-            HapticEvent.CallRubyEnd -> listOf(0L, 32L, 75L, 26L) to listOf(0, 225, 0, 165)
+            HapticEvent.Tap -> listOf(0L, 10L) to listOf(0, 65)
+            HapticEvent.PrimaryTap -> listOf(0L, 14L, 28L, 16L) to listOf(0, 110, 0, 195)
+            HapticEvent.Detent -> listOf(0L, 8L) to listOf(0, 95)
+            HapticEvent.Lift -> listOf(0L, 28L, 16L, 18L) to listOf(0, 185, 0, 115)
+            HapticEvent.StoryOpen -> listOf(0L, 10L, 26L, 10L, 24L, 12L) to listOf(0, 55, 0, 80, 0, 65)
+            HapticEvent.CallEnd -> listOf(0L, 32L, 75L, 26L) to listOf(0, 225, 0, 165)
+            HapticEvent.BubbleBump -> listOf(0L, 7L) to listOf(0, 40)
+            HapticEvent.BubblePop -> listOf(0L, 12L) to listOf(0, 190)
             HapticEvent.CallIncoming -> return heartbeat(caps)
         }
         return HapticPattern.Waveform(
@@ -216,13 +232,15 @@ object HapticChoreography {
             HapticEvent.CallIncoming -> HapticFeedbackConstants.LONG_PRESS
             HapticEvent.ErrorShake ->
                 if (sdkInt >= API_REJECT_CONSTANT) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS
-            HapticEvent.CeramicTap -> HapticFeedbackConstants.CONTEXT_CLICK
-            HapticEvent.CrystalSendPop ->
+            HapticEvent.Tap -> HapticFeedbackConstants.CONTEXT_CLICK
+            HapticEvent.PrimaryTap ->
                 if (sdkInt >= API_COMPOSITION) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.KEYBOARD_TAP
-            HapticEvent.MechanicalDetent -> HapticFeedbackConstants.CLOCK_TICK
-            HapticEvent.OrbLift -> HapticFeedbackConstants.LONG_PRESS
-            HapticEvent.StoryOrbSpin -> HapticFeedbackConstants.CLOCK_TICK
-            HapticEvent.CallRubyEnd ->
+            HapticEvent.Detent -> HapticFeedbackConstants.CLOCK_TICK
+            HapticEvent.Lift -> HapticFeedbackConstants.LONG_PRESS
+            HapticEvent.StoryOpen -> HapticFeedbackConstants.CLOCK_TICK
+            HapticEvent.BubbleBump -> HapticFeedbackConstants.CLOCK_TICK
+            HapticEvent.BubblePop -> HapticFeedbackConstants.VIRTUAL_KEY
+            HapticEvent.CallEnd ->
                 if (sdkInt >= API_REJECT_CONSTANT) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS
         },
     )

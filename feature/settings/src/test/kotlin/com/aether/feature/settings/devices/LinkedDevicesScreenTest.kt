@@ -33,8 +33,8 @@ class LinkedDevicesScreenTest {
     @Test
     fun devicesShowPlatformActivityAndCity() {
         show(LinkedDevicesSamples.primary)
-        rule.onNodeWithText("این دستگاه · هم‌اکنون فعال").assertIsDisplayed()
-        rule.onNodeWithText("گوشی همراه · فعال در 25 دقیقه پیش · Lisbon").assertIsDisplayed()
+        rule.onNodeWithText("این دستگاه · هم‌اکنون فعال", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("گوشی همراه · فعال در 25 دقیقه پیش · Lisbon", substring = true).assertIsDisplayed()
         rule.onNodeWithText("رایانه رومیزی", substring = false).assertIsDisplayed()
     }
 

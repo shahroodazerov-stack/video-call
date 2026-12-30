@@ -4,7 +4,6 @@ import android.view.TextureView
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -17,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -40,14 +38,15 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.aether.core.designsystem.controls.OverlayPebble
 import com.aether.core.designsystem.icon.AetherIcon
-import com.aether.core.designsystem.icon.AetherIcons
+import com.aether.core.designsystem.icon.image
+import com.aether.core.designsystem.matter.soapBubble
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.media.R
 import kotlin.math.roundToInt
@@ -98,13 +97,11 @@ fun FloatingVideoPlayer(controller: FloatingPlayerController, onExpand: (String)
             Box(
                 Modifier
                     .align(Alignment.BottomCenter)
-                    .offset(y = (-24).dp)
-                    .size(56.dp)
-                    .background(Color.Black.copy(alpha = SCRIM), CircleShape),
+                    .offset(y = (-28).dp)
+                    .size(76.dp)
+                    .soapBubble(filled = true, hero = false, seed = 2.2f),
                 contentAlignment = Alignment.Center,
-            ) {
-                Icon(AetherIcons.vector(AetherIcon.Close), contentDescription = null, tint = Color.White)
-            }
+            ) { Icon(AetherIcon.Close.image, contentDescription = null, tint = AetherTheme.colors.ink, modifier = Modifier.size(28.dp)) }
         }
         Box(
             Modifier
@@ -112,8 +109,8 @@ fun FloatingVideoPlayer(controller: FloatingPlayerController, onExpand: (String)
                 .align(AbsoluteAlignment.TopLeft)
                 .absoluteOffset { IntOffset(position.value.x.roundToInt(), position.value.y.roundToInt()) }
                 .size(with(density) { w.toDp() }, with(density) { h.toDp() })
-                .shadow(12.dp, RoundedCornerShape(14.dp))
-                .clip(RoundedCornerShape(14.dp))
+                .shadow(12.dp, WindowShape)
+                .clip(WindowShape)
                 .background(Color.Black)
                 .pointerInput(uri, w, h) {
                     val tracker = VelocityTracker()
@@ -168,8 +165,8 @@ private fun VideoSurface(controller: FloatingPlayerController, modifier: Modifie
 @Composable
 private fun Controls(state: FloatingPlayerState, controller: FloatingPlayerController, onExpand: () -> Unit) {
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = SCRIM))) {
-        Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            ControlButton(AetherIcon.Forward, stringResource(R.string.media_pip_expand), onExpand)
+        Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ControlButton(AetherIcon.Expand, stringResource(R.string.media_pip_expand), onExpand)
             ControlButton(
                 if (state.isPlaying) AetherIcon.Pause else AetherIcon.Play,
                 stringResource(if (state.isPlaying) R.string.media_pip_pause else R.string.media_pip_play),
@@ -181,14 +178,12 @@ private fun Controls(state: FloatingPlayerState, controller: FloatingPlayerContr
 }
 
 @Composable
-private fun ControlButton(icon: AetherIcon, label: String, onClick: () -> Unit) {
-    Box(
-        Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onClick).semantics { contentDescription = label },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(AetherIcons.vector(icon), contentDescription = null, tint = AetherTheme.colors.onAccent)
-    }
-}
+private fun ControlButton(
+    icon: AetherIcon,
+    label: String,
+    onClick: () -> Unit,
+) = OverlayPebble(icon, label, size = 44.dp, onClick = onClick)
 
+private val WindowShape = RoundedCornerShape(22.dp)
 private const val SCRIM = 0.45f
 private const val CONTROLS_TIMEOUT_MS = 3_000L

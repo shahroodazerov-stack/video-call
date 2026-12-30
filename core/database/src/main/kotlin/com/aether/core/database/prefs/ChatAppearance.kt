@@ -11,7 +11,7 @@ data class BubbleGradient(val startArgb: Int, val endArgb: Int)
 
 /**
  * Per-chat look (Phase 171), stored locally only. Keys are design-system enum names (`AetherPalette`,
- * `MeshWallpaperPreset`) so `:core:database` stays free of UI types; unknown keys are ignored by readers.
+ * `FilmWallpaper`) so `:core:database` stays free of UI types; unknown keys are ignored by readers.
  * Every field `null` means "follow the app-wide theme".
  */
 @Serializable

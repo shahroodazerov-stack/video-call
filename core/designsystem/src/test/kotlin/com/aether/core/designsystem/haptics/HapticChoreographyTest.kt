@@ -76,44 +76,44 @@ class HapticChoreographyTest {
         )
         assertEquals(
             HapticPattern.ViewConstant(HapticFeedbackConstants.CONTEXT_CLICK),
-            HapticChoreography.plan(HapticEvent.CeramicTap, noVibrator),
+            HapticChoreography.plan(HapticEvent.Tap, noVibrator),
         )
         assertEquals(
             HapticPattern.ViewConstant(HapticFeedbackConstants.CONFIRM),
-            HapticChoreography.plan(HapticEvent.CrystalSendPop, noVibrator),
+            HapticChoreography.plan(HapticEvent.PrimaryTap, noVibrator),
         )
         assertEquals(
             HapticPattern.ViewConstant(HapticFeedbackConstants.KEYBOARD_TAP),
-            HapticChoreography.plan(HapticEvent.CrystalSendPop, noVibrator.copy(sdkInt = 28)),
+            HapticChoreography.plan(HapticEvent.PrimaryTap, noVibrator.copy(sdkInt = 28)),
         )
         assertEquals(
             HapticPattern.ViewConstant(HapticFeedbackConstants.REJECT),
-            HapticChoreography.plan(HapticEvent.CallRubyEnd, noVibrator),
+            HapticChoreography.plan(HapticEvent.CallEnd, noVibrator),
         )
         assertEquals(
             HapticPattern.ViewConstant(HapticFeedbackConstants.LONG_PRESS),
-            HapticChoreography.plan(HapticEvent.CallRubyEnd, noVibrator.copy(sdkInt = 28)),
+            HapticChoreography.plan(HapticEvent.CallEnd, noVibrator.copy(sdkInt = 28)),
         )
     }
 
     @Test
     fun `new tactile events use multi-primitive compositions and fall back cleanly when thud or low tick unsupported`() {
-        val sendPop = HapticChoreography.plan(HapticEvent.CrystalSendPop, flagship) as HapticPattern.Composition
+        val sendPop = HapticChoreography.plan(HapticEvent.PrimaryTap, flagship) as HapticPattern.Composition
         assertEquals(listOf(4, 1), sendPop.primitives.map { it.id })
         assertTrue(sendPop.primitives[1].delayMillis > 0)
 
-        val storySpin = HapticChoreography.plan(HapticEvent.StoryOrbSpin, flagship) as HapticPattern.Composition
+        val storySpin = HapticChoreography.plan(HapticEvent.StoryOpen, flagship) as HapticPattern.Composition
         assertEquals(3, storySpin.primitives.size)
 
         val noThud = flagship.copy(supportedPrimitives = persistentSetOf(1, 4, 5, 6, 7, 8))
-        val orbLiftFallback = HapticChoreography.plan(HapticEvent.OrbLift, noThud) as HapticPattern.Composition
+        val orbLiftFallback = HapticChoreography.plan(HapticEvent.Lift, noThud) as HapticPattern.Composition
         assertEquals(listOf(8, 1), orbLiftFallback.primitives.map { it.id })
 
-        val callEndFallback = HapticChoreography.plan(HapticEvent.CallRubyEnd, noThud) as HapticPattern.Composition
+        val callEndFallback = HapticChoreography.plan(HapticEvent.CallEnd, noThud) as HapticPattern.Composition
         assertEquals(listOf(1, 8), callEndFallback.primitives.map { it.id })
 
         val noLowTick = flagship.copy(supportedPrimitives = persistentSetOf(1, 2, 4, 5, 6, 7))
-        val detentFallback = HapticChoreography.plan(HapticEvent.MechanicalDetent, noLowTick) as HapticPattern.Composition
+        val detentFallback = HapticChoreography.plan(HapticEvent.Detent, noLowTick) as HapticPattern.Composition
         assertEquals(listOf(7), detentFallback.primitives.map { it.id })
     }
 
@@ -132,5 +132,16 @@ class HapticChoreographyTest {
     @EnumSource(HapticEvent::class)
     fun `every event has a view fallback when no vibrator is present`(event: HapticEvent) {
         assertTrue(HapticChoreography.plan(event, noVibrator) is HapticPattern.ViewConstant)
+    }
+
+    @Test
+    fun `a bump between bubbles is the softest event and a pop is sharp`() {
+        val bump = HapticChoreography.plan(HapticEvent.BubbleBump, flagship) as HapticPattern.Composition
+        val pop = HapticChoreography.plan(HapticEvent.BubblePop, flagship) as HapticPattern.Composition
+        assertTrue(bump.primitives.single().scale < pop.primitives.first().scale)
+        assertEquals(1, pop.primitives.first().id)
+        val withoutLowTick = flagship.copy(supportedPrimitives = persistentSetOf(1, 2, 4, 5, 6, 7))
+        val fallback = HapticChoreography.plan(HapticEvent.BubbleBump, withoutLowTick) as HapticPattern.Composition
+        assertEquals(7, fallback.primitives.single().id)
     }
 }

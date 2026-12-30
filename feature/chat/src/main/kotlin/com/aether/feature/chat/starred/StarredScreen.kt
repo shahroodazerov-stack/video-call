@@ -1,30 +1,17 @@
 package com.aether.feature.chat.starred
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.NotificationsOff
-import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -39,8 +26,12 @@ import com.aether.core.common.dispatchers.AetherDispatchers
 import com.aether.core.common.id.Ulid
 import com.aether.core.common.navigation.AetherDestination
 import com.aether.core.common.time.Clock
+import com.aether.core.designsystem.controls.AetherIconButton
+import com.aether.core.designsystem.controls.AetherRow
+import com.aether.core.designsystem.controls.SectionTitle
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
 import com.aether.core.designsystem.scaffold.AetherScaffold
-import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.sync.chat.ChatRepository
 import com.aether.core.sync.chat.MessageReminderRepository
 import com.aether.core.sync.chat.MessageRepository
@@ -146,7 +137,7 @@ fun StarredScreen(
             modifier = Modifier.fillMaxSize(),
         ) {
             if (reminders.isNotEmpty()) {
-                item(key = "reminders-header") { SectionLabel(stringResource(R.string.chat_reminders_pending)) }
+                item(key = "reminders-header") { SectionTitle(stringResource(R.string.chat_reminders_pending)) }
                 items(reminders, key = { "reminder-${it.id}" }) { reminder ->
                     EntryRow(
                         title = formatters.dateTime(reminder.remindAtMillis),
@@ -154,18 +145,17 @@ fun StarredScreen(
                         onClick = { onOpen(reminder.chatId, reminder.messageId) },
                         tag = "reminder-${reminder.id}",
                     ) {
-                        IconButton(onClick = { onCancelReminder(reminder.id) }) {
+                        AetherIconButton(onClick = { onCancelReminder(reminder.id) }) {
                             Icon(
-                                Icons.Rounded.NotificationsOff,
+                                AetherIcon.BellOff.image,
                                 contentDescription = stringResource(R.string.chat_reminder_cancel),
-                                tint = AetherTheme.colors.inkSecondary,
                             )
                         }
                     }
                 }
             }
-            item(key = "starred-header") { SectionLabel(stringResource(R.string.chat_starred_title)) }
-            if (items.itemCount == 0) item(key = "empty") { EmptyNote(stringResource(R.string.chat_starred_empty)) }
+            if (reminders.isNotEmpty()) item(key = "starred-header") { SectionTitle(stringResource(R.string.chat_starred_title)) }
+            if (items.itemCount == 0) item(key = "empty") { EmptyNote(stringResource(R.string.chat_starred_empty), icon = AetherIcon.Star) }
             items(count = items.itemCount, key = items.itemKey { it.id }) { index ->
                 val message = items[index] ?: return@items
                 StarredRow(message, formatters, onOpen, onUnstar)
@@ -179,35 +169,13 @@ private fun StarredRow(message: MessageUiModel, formatters: ChatFormatters, onOp
     val author = if (message.isOutgoing) stringResource(R.string.chat_you) else message.senderName.orEmpty()
     val title = author + " · " + formatters.dateTime(message.timestampMillis)
     EntryRow(title, message.copyableText.orEmpty(), { onOpen(message.chatId, message.id) }, "starred-${message.id}") {
-        IconButton(onClick = { onUnstar(message.id) }) {
-            Icon(Icons.Rounded.Star, contentDescription = stringResource(R.string.chat_starred_unstar), tint = AetherTheme.colors.accent)
+        AetherIconButton(onClick = { onUnstar(message.id) }) {
+            Icon(AetherIcon.Star.image, contentDescription = stringResource(R.string.chat_starred_unstar))
         }
     }
-}
-
-@Composable
-private fun SectionLabel(text: String) {
-    Text(
-        text,
-        style = AetherTheme.typography.labelSmall,
-        color = AetherTheme.colors.accent,
-        modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
-    )
 }
 
 @Composable
 private fun EntryRow(title: String, body: String, onClick: () -> Unit, tag: String, trailing: @Composable () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clickable(
-            role = Role.Button,
-            onClick = onClick,
-        ).padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp).testTag(tag),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(title, style = AetherTheme.typography.caption, color = AetherTheme.colors.inkSecondary, maxLines = 1)
-            Text(body, style = AetherTheme.typography.body, color = AetherTheme.colors.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        }
-        trailing()
-    }
+    AetherRow(title = body, subtitle = title, onClick = onClick, trailing = trailing, modifier = Modifier.testTag(tag))
 }

@@ -35,19 +35,19 @@ enum class AetherSpringToken {
     /** Swipe-to-reply snap-back and pill indicator slides. */
     SwipeSnap,
 
-    /** Snappy weighted press-in and rebound for tactile ceramic and crystal controls. */
+    /** Snappy press-in and rebound of controls. */
     TactilePress,
 
-    /** Silky 3D screen depth transition and elevated card lift. */
+    /** Screens moving in depth and messages lifting off the page. */
     SpatialDepth,
 
-    /** Elastic crystal orb pop for floating reaction spheres and hardware orbs. */
+    /** Bubbles coming up: reactions, menus, new stories. */
     OrbBloom,
 }
 
 /**
  * Standardised damped springs (master prompt §3): core tokens use `stiffness = Spring.StiffnessMediumLow` and
- * `dampingRatio = 0.78`, complemented by calibrated 3D tactile, depth, and orb-bloom springs.
+ * `dampingRatio = 0.78`, complemented by springs for touch, depth and rising bubbles.
  * No linear or ease-in-out curves are used for interactive motion.
  */
 object AetherMotion {

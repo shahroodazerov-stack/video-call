@@ -1,43 +1,17 @@
 package com.aether.app.platform.picker
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -52,6 +26,16 @@ import com.aether.core.database.dao.UserDao
 import com.aether.core.database.entity.ChatEntity
 import com.aether.core.database.entity.UserEntity
 import com.aether.core.database.model.ChatType
+import com.aether.core.designsystem.avatar.AetherAvatar
+import com.aether.core.designsystem.avatar.AvatarUiModel
+import com.aether.core.designsystem.controls.AetherRow
+import com.aether.core.designsystem.controls.AetherTextField
+import com.aether.core.designsystem.controls.EmptyState
+import com.aether.core.designsystem.controls.IconBead
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.icon.image
+import com.aether.core.designsystem.scaffold.AetherPage
+import com.aether.core.designsystem.theme.AetherTheme
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Instant
 import javax.inject.Inject
@@ -142,7 +126,6 @@ fun NewChatRoute(onOpenChat: (String) -> Unit, onAddContact: () -> Unit, onBack:
     NewChatScreen(state, viewModel::onQuery, viewModel::onPick, onAddContact, onBack)
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NewChatScreen(
     state: NewChatState,
@@ -152,70 +135,49 @@ fun NewChatScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Scaffold(
+    AetherPage(
+        title = stringResource(R.string.new_chat_title),
         modifier = modifier,
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.new_chat_title), modifier = Modifier.semantics { heading() }) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.picker_back))
-                    }
-                },
-            )
-        },
-    ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
-            OutlinedTextField(
+        onBack = onBack,
+        below = {
+            AetherTextField(
                 value = state.query,
                 onValueChange = onQuery,
                 singleLine = true,
-                label = { Text(stringResource(R.string.new_chat_search)) },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag(NewChatTags.SEARCH),
+                placeholder = stringResource(R.string.new_chat_search),
+                leading = { Icon(AetherIcon.Search.image, contentDescription = null, tint = AetherTheme.colors.inkSecondary) },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp).testTag(NewChatTags.SEARCH),
             )
-            TextButton(
-                onClick = onAddContact,
-                modifier = Modifier.padding(horizontal = 8.dp).heightIn(min = 48.dp).testTag(NewChatTags.ADD_CONTACT),
-            ) {
-                Icon(Icons.Filled.Add, contentDescription = null)
-                Text(stringResource(R.string.new_chat_add_contact), modifier = Modifier.padding(start = 8.dp))
-            }
-            if (state.contacts.isEmpty()) {
-                Text(
-                    stringResource(R.string.new_chat_empty),
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(24.dp),
-                )
-            }
-            LazyColumn(Modifier.fillMaxSize()) {
-                items(state.contacts, key = { it.userId }) { contact -> ContactItem(contact) { onPick(contact.userId) } }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ContactItem(contact: ContactRow, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 8.dp)
-            .testTag(NewChatTags.row(contact.userId)),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        },
     ) {
-        Box(Modifier.size(40.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape), contentAlignment = Alignment.Center) {
-            Text(
-                contact.name.removePrefix("@").take(1).uppercase(),
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                style = MaterialTheme.typography.titleMedium,
+        item(key = "add") {
+            AetherRow(
+                title = stringResource(R.string.new_chat_add_contact),
+                onClick = onAddContact,
+                leading = {
+                    IconBead(
+                        AetherIcon.PersonAdd.image,
+                        size = 50.dp,
+                        matter = AetherTheme.matter.mine,
+                        tint = AetherTheme.colors.onOutgoingBubble,
+                    )
+                },
+                modifier = Modifier.testTag(NewChatTags.ADD_CONTACT),
             )
         }
-        Column(Modifier.weight(1f)) {
-            Text(contact.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            contact.username?.let {
-                Text("@$it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-            }
+        if (state.contacts.isEmpty()) {
+            item(key = "empty") { EmptyState(AetherIcon.Person.image, stringResource(R.string.new_chat_empty)) }
+        }
+        items(state.contacts, key = { it.userId }) { contact ->
+            AetherRow(
+                title = contact.name,
+                subtitle = contact.username?.let { "\u2068@$it\u2069" },
+                onClick = { onPick(contact.userId) },
+                leading = {
+                    AetherAvatar(AvatarUiModel(contact.userId, contact.name.removePrefix("@")), size = 50.dp, contentDescription = null)
+                },
+                modifier = Modifier.animateItem().testTag(NewChatTags.row(contact.userId)),
+            )
         }
     }
 }

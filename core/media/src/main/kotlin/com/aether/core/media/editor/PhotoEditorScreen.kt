@@ -2,9 +2,9 @@ package com.aether.core.media.editor
 
 import android.graphics.Bitmap
 import android.net.Uri
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
@@ -12,15 +12,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -30,7 +28,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -48,13 +45,22 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aether.core.designsystem.controls.AetherTextField
+import com.aether.core.designsystem.controls.OverlayPebble
+import com.aether.core.designsystem.controls.PebbleStyle
+import com.aether.core.designsystem.icon.AetherIcon
+import com.aether.core.designsystem.matter.Give
+import com.aether.core.designsystem.matter.Matter
+import com.aether.core.designsystem.matter.MatterShape
+import com.aether.core.designsystem.matter.matter
+import com.aether.core.designsystem.matter.squish
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.media.R
+import com.aether.core.media.ui.MediaChip
 import kotlin.math.abs
 import kotlin.math.min
 import kotlinx.coroutines.delay
@@ -92,7 +98,7 @@ fun PhotoEditorScreen(
 
     Column(modifier.fillMaxSize().background(AetherTheme.colors.canvas)) {
         EditorTopBar(state, onCancel = onCancel, onDone = { onDone(state.document) })
-        Box(Modifier.weight(1f).fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
             preview?.let { EditorCanvas(state, it) }
             editingText?.let { text ->
                 TextEntry(text, onChange = { editingText = it }, onCommit = {
@@ -222,14 +228,32 @@ private fun Rect.normalize(o: Offset) = NPoint(((o.x - left) / width).coerceIn(0
 private fun EditorTopBar(state: PhotoEditorState, onCancel: () -> Unit, onDone: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Chip(stringResource(R.string.media_editor_cancel), selected = false, onClick = onCancel)
-        Box(Modifier.weight(1f))
-        Chip(stringResource(R.string.media_editor_undo), selected = false, enabled = state.history.canUndo, onClick = state::undo)
-        Chip(stringResource(R.string.media_editor_redo), selected = false, enabled = state.history.canRedo, onClick = state::redo)
-        Chip(stringResource(R.string.media_editor_done), selected = true, onClick = onDone)
+        OverlayPebble(AetherIcon.Close, stringResource(R.string.media_editor_cancel), style = PebbleStyle.Quiet, onClick = onCancel)
+        Spacer(Modifier.weight(1f))
+        OverlayPebble(
+            AetherIcon.Undo,
+            stringResource(R.string.media_editor_undo),
+            enabled = state.history.canUndo,
+            style = PebbleStyle.Quiet,
+            onClick = state::undo,
+        )
+        OverlayPebble(
+            AetherIcon.Redo,
+            stringResource(R.string.media_editor_redo),
+            enabled = state.history.canRedo,
+            style = PebbleStyle.Quiet,
+            onClick = state::redo,
+        )
+        OverlayPebble(
+            AetherIcon.Check,
+            stringResource(R.string.media_editor_done),
+            size = 56.dp,
+            style = PebbleStyle.Mine,
+            onClick = onDone,
+        )
     }
 }
 
@@ -242,26 +266,30 @@ private fun ToolOptions(state: PhotoEditorState) {
     ) {
         when (state.tool) {
             EditorTool.CROP -> {
-                Chip(stringResource(R.string.media_editor_rotate), selected = false, onClick = state::rotate)
+                MediaChip(stringResource(R.string.media_editor_rotate), selected = false, onClick = state::rotate)
                 AspectPreset.entries.forEach { preset ->
-                    Chip(preset.label(), selected = state.document.aspect == preset, choice = true) { state.setAspect(preset) }
+                    MediaChip(preset.label(), selected = state.document.aspect == preset, choice = true) { state.setAspect(preset) }
                 }
             }
             EditorTool.STAMP -> PhotoEditorState.STAMPS.forEach { emoji ->
-                Text(emoji, fontSize = 28.sp, modifier = Modifier.clickable(role = Role.Button) { state.addStamp(emoji) }.padding(4.dp))
+                Text(
+                    emoji,
+                    fontSize = 28.sp,
+                    modifier = Modifier.squish(give = Give.Soft).clickable(role = Role.Button) { state.addStamp(emoji) }.padding(8.dp),
+                )
             }
             EditorTool.BLUR, EditorTool.PIXELATE -> Unit
             else -> PhotoEditorState.PALETTE.forEachIndexed { index, argb ->
                 val name = stringResource(PALETTE_NAMES[index])
+                val chosen by animateDpAsState(if (state.color == argb) 46.dp else 32.dp, AetherTheme.motion.orbBloom(), label = "paint")
                 Box(
                     Modifier
-                        .size(28.dp)
-                        .clip(CircleShape)
-                        .background(Color(argb))
-                        .border(if (state.color == argb) 3.dp else 1.dp, AetherTheme.colors.accent, CircleShape)
+                        .size(48.dp)
+                        .squish(give = Give.Soft)
                         .selectable(selected = state.color == argb, role = Role.RadioButton) { state.color = argb }
                         .semantics { contentDescription = name },
-                )
+                    contentAlignment = Alignment.Center,
+                ) { Spacer(Modifier.size(chosen).matter(Matter(Color(argb)), MatterShape.Capsule)) }
             }
         }
     }
@@ -274,7 +302,7 @@ private fun ToolBar(state: PhotoEditorState, onText: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         EditorTool.entries.forEach { tool ->
-            Chip(stringResource(tool.label()), selected = state.tool == tool, choice = true) {
+            MediaChip(stringResource(tool.label()), selected = state.tool == tool, choice = true) {
                 state.tool = tool
                 if (tool == EditorTool.TEXT) onText()
             }
@@ -285,46 +313,19 @@ private fun ToolBar(state: PhotoEditorState, onText: () -> Unit) {
 @Composable
 private fun TextEntry(text: String, onChange: (String) -> Unit, onCommit: () -> Unit) {
     Column(
-        Modifier
-            .fillMaxWidth()
-            .background(Color.Black.copy(alpha = CROP_SCRIM_ACTIVE), RoundedCornerShape(16.dp))
-            .padding(16.dp),
+        Modifier.fillMaxWidth().matter(AetherTheme.matter.glass, MatterShape.Tray).padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        BasicTextField(
+        AetherTextField(
             value = text,
             onValueChange = onChange,
-            textStyle = TextStyle(color = Color.White, fontSize = 24.sp),
-            modifier = Modifier.fillMaxWidth(),
-            decorationBox = { inner ->
-                if (text.isEmpty()) Text(stringResource(R.string.media_editor_text_hint), color = Color.White.copy(alpha = HINT_ALPHA))
-                inner()
-            },
+            placeholder = stringResource(R.string.media_editor_text_hint),
+            textStyle = AetherTheme.typography.title,
+            singleLine = false,
         )
-        Chip(stringResource(R.string.media_editor_done), selected = true, onClick = onCommit)
+        MediaChip(stringResource(R.string.media_editor_done), selected = true, onClick = onCommit)
     }
-}
-
-@Composable
-private fun Chip(label: String, selected: Boolean, enabled: Boolean = true, choice: Boolean = false, onClick: () -> Unit) {
-    val colors = AetherTheme.colors
-    Text(
-        label,
-        style = AetherTheme.typography.label,
-        color = when {
-            !enabled -> colors.inkTertiary
-            selected -> colors.onAccent
-            else -> colors.ink
-        },
-        modifier = Modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(if (selected) colors.accent else colors.surfaceGlass)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            // An action such as "Done" is only drawn highlighted; it is not a selected option.
-            .semantics { if (choice) this.selected = selected }
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-    )
 }
 
 @Composable
@@ -365,7 +366,6 @@ private const val PRIVACY_PREVIEW_ALPHA = 0.6f
 private const val CROP_SCRIM = 0.55f
 private const val CROP_SCRIM_ACTIVE = 0.65f
 private const val GRID_ALPHA = 0.4f
-private const val HINT_ALPHA = 0.5f
 private const val THIRDS = 3
 private const val PREVIEW_DEBOUNCE_MS = 32L
 private const val HANDLE_SLOP_FRACTION = 0.08f

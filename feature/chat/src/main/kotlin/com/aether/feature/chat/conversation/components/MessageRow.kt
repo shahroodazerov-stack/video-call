@@ -2,33 +2,25 @@ package com.aether.feature.chat.conversation.components
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,13 +33,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -58,27 +54,31 @@ import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.aether.core.designsystem.avatar.AetherAvatar
 import com.aether.core.designsystem.avatar.AvatarUiModel
+import com.aether.core.designsystem.bubble.AetherBubbleSurface
 import com.aether.core.designsystem.bubble.AetherMessageBubble
+import com.aether.core.designsystem.bubble.AetherReplyQuote
+import com.aether.core.designsystem.bubble.BubbleInk
 import com.aether.core.designsystem.bubble.ClusterPosition
 import com.aether.core.designsystem.bubble.LocalAetherBubbleGeometry
 import com.aether.core.designsystem.bubble.MessageBubbleUiModel
 import com.aether.core.designsystem.bubble.ReplyQuote
-import com.aether.core.designsystem.controls.AetherCeramicCard
-import com.aether.core.designsystem.glass.AetherGlassSurface
-import com.aether.core.designsystem.glass.GlassSpec
-import com.aether.core.designsystem.haptics.HapticEvent
+import com.aether.core.designsystem.bubble.bubbleInk
+import com.aether.core.designsystem.bubble.maxWidthFraction
+import com.aether.core.designsystem.controls.AetherTray
+import com.aether.core.designsystem.controls.SelectionBead
 import com.aether.core.designsystem.icon.AetherIcon
 import com.aether.core.designsystem.icon.AetherIcons
 import com.aether.core.designsystem.icon.AnimatedMessageTick
 import com.aether.core.designsystem.icon.MessageTickStatus
-import com.aether.core.designsystem.tactile.TactilePressSpec
-import com.aether.core.designsystem.tactile.TactileSound
-import com.aether.core.designsystem.tactile.aetherTactilePress
+import com.aether.core.designsystem.icon.image
+import com.aether.core.designsystem.matter.MatterShape
+import com.aether.core.designsystem.matter.PressState
+import com.aether.core.designsystem.matter.rememberPress
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.chat.R
 import com.aether.feature.chat.model.AttachmentUi
@@ -89,31 +89,8 @@ import com.aether.feature.chat.model.ReplyPreviewUi
 import com.aether.feature.chat.ui.ChatFormatters
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
-
-private val VoiceBubbleGlassSpec = GlassSpec(
-    blurRadius = 22.dp,
-    highlightAlpha = 0.26f,
-    hairlineWidth = 0.85.dp,
-    fallbackMinAlpha = 0.90f,
-)
-
-private val ThreadChipGlassSpec = GlassSpec(
-    blurRadius = 16.dp,
-    highlightAlpha = 0.20f,
-    hairlineWidth = 0.75.dp,
-    fallbackMinAlpha = 0.86f,
-)
-
-private val ThreadChipTactileSpec = TactilePressSpec(
-    pressedScale = 0.95f,
-    maxTiltDegrees = 3.2f,
-    rippleMaxRadiusDp = 72f,
-    hapticEvent = HapticEvent.CeramicTap,
-    sound = TactileSound.CeramicClick,
-)
-
-private val PollCardShape = RoundedCornerShape(22.dp)
-private val VoiceCapsuleShape = RoundedCornerShape(24.dp)
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** Per-row presentation flags computed by the timeline. */
 @Immutable
@@ -125,6 +102,8 @@ data class MessageRowState(
     val selected: Boolean,
     /** Avatar ids of the latest thread repliers (Phase 106). */
     val threadParticipants: ImmutableList<String> = persistentListOf(),
+    /** The message came in just now and makes an entrance. */
+    val lands: Boolean = false,
 )
 
 /** Row-level callbacks (gestures, quote jumps, reactions, retry, threads). */
@@ -140,12 +119,13 @@ class MessageRowCallbacks(
     val onOpenThread: (MessageUiModel) -> Unit,
     val replyAuthor: (ReplyPreviewUi) -> String,
     val content: MessageContentActions,
+    /** A tap next to the bubble, in window coordinates; returns true when something behind it took the tap. */
+    val onTapBeside: (Offset) -> Boolean = { false },
 )
 
 /**
- * One message in the timeline (Phases 090–092): clustered 3D [AetherMessageBubble], sculpted beveled
- * [AetherCeramicCard] polls, recessed smoked-glass voice capsules, magnetic swipe-to-reply, tap/double-tap/
- * long-press gestures, highlight pulse, floating 3D reaction orbs, thread reply pill, and failed-send retry.
+ * One message in the timeline. The body gives under the finger; a tap shows the exact time, two taps react, a long
+ * press lifts it up and a pull to the side answers it. Jumping here from a quote makes it wobble.
  */
 @Composable
 fun MessageRow(
@@ -157,23 +137,19 @@ fun MessageRow(
 ) {
     var revealed by remember(message.id) { mutableStateOf(false) }
     var bounds by remember { mutableStateOf(Rect.Zero) }
-    val pulse = remember { Animatable(0f) }
-    val motion = AetherTheme.motion
-    LaunchedEffect(state.highlighted) {
-        if (state.highlighted) {
-            pulse.snapTo(1f)
-            pulse.animateTo(0f, if (motion.reducedMotion) tween(0) else tween(PULSE_MILLIS))
-        }
-    }
-    val accent = AetherTheme.colors.accent
+    var origin by remember { mutableStateOf(Offset.Zero) }
+    val press = rememberPress()
+    val pulse = rememberFoundPulse(state.highlighted, press)
+    val ink = AetherTheme.colors.ink
     val tapLabel = stringResource(if (state.selecting) R.string.chat_action_select else R.string.chat_exact_time_reveal)
     val menuLabel = stringResource(R.string.chat_send_options)
     val selectedLabel = stringResource(R.string.chat_selected_single)
     Row(
         modifier
             .fillMaxWidth()
-            .background(accent.copy(alpha = HIGHLIGHT_ALPHA * pulse.value + if (state.selected) SELECTED_ALPHA else 0f))
+            .drawBehind { if (pulse.value > 0f) drawRect(ink.copy(alpha = HIGHLIGHT_ALPHA * pulse.value)) }
             .testTag("message-${message.id}")
+            .onGloballyPositioned { origin = it.positionInWindow() }
             .semantics(mergeDescendants = false) {
                 selected = state.selected
                 if (state.selected) stateDescription = selectedLabel
@@ -188,28 +164,68 @@ fun MessageRow(
             }
             .pointerInput(message.id, state.selecting) {
                 detectTapGestures(
-                    onTap = { if (state.selecting) callbacks.onTap(message) else revealed = !revealed },
+                    onTap = { at ->
+                        when {
+                            state.selecting -> callbacks.onTap(message)
+                            origin + at in bounds || !callbacks.onTapBeside(origin + at) -> revealed = !revealed
+                        }
+                    },
                     onDoubleTap = if (state.selecting || message.isRevoked) null else ({ callbacks.onDoubleTap(message) }),
                     onLongPress = { callbacks.onLongPress(message, bounds) },
                 )
             }
-            .padding(horizontal = 8.dp),
+            .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (state.selecting) {
-            Icon(
-                if (state.selected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                contentDescription = null,
-                tint = if (state.selected) accent else AetherTheme.colors.inkTertiary,
-                modifier = Modifier.padding(end = 6.dp).size(22.dp),
-            )
-        }
+        AnimatedVisibility(state.selecting) { SelectionBead(state.selected, Modifier.padding(end = 10.dp)) }
         Column(Modifier.weight(1f)) {
             SwipeToReply(enabled = !state.selecting && !message.isRevoked, onReply = { callbacks.onSwipeReply(message) }) {
-                Bubble(message, state, formatters, callbacks, Modifier.onGloballyPositioned { bounds = it.boundsInWindow() })
+                val measured = Modifier.onGloballyPositioned { bounds = it.boundsInWindow() }
+                Bubble(message, state, formatters, callbacks, measured.landing(state.lands, message.isOutgoing, press), press)
             }
             RowFooter(message, revealed, state.threadParticipants, formatters, callbacks)
         }
+    }
+}
+
+/** Fades from 1 to 0 after the row was found by a jump, and shakes the bubble so the eye catches it. */
+@Composable
+private fun rememberFoundPulse(highlighted: Boolean, press: PressState): Animatable<Float, AnimationVector1D> {
+    val pulse = remember { Animatable(0f) }
+    val motion = AetherTheme.motion
+    LaunchedEffect(highlighted) {
+        if (!highlighted) return@LaunchedEffect
+        pulse.snapTo(1f)
+        press.knock(Offset.Zero, strength = 1.6f)
+        pulse.animateTo(0f, if (motion.reducedMotion) tween(0) else tween(PULSE_MILLIS))
+    }
+    return pulse
+}
+
+/**
+ * The entrance of a message that came in just now: it swells out of its own corner, a sent one while rising from the
+ * field it was typed in, and wobbles once when it is there.
+ */
+@Composable
+private fun Modifier.landing(lands: Boolean, outgoing: Boolean, press: PressState): Modifier {
+    val still = AetherTheme.motion.reducedMotion || AetherTheme.ecoMode
+    if (!lands || still) return this
+    val growth = remember { Animatable(0f) }
+    val corner = if (outgoing == (LocalLayoutDirection.current == LayoutDirection.Ltr)) 1f else 0f
+    LaunchedEffect(Unit) {
+        launch {
+            delay(TOUCHDOWN_MILLIS)
+            press.knock(Offset.Zero, strength = 0.7f)
+        }
+        growth.animateTo(1f, spring(dampingRatio = 0.58f, stiffness = 340f))
+    }
+    return graphicsLayer {
+        val scale = LANDING_SCALE + (1f - LANDING_SCALE) * growth.value
+        scaleX = scale
+        scaleY = scale
+        alpha = (growth.value * 4f).coerceIn(0f, 1f)
+        translationY = if (outgoing) (1f - growth.value) * LANDING_RISE.toPx() else 0f
+        transformOrigin = TransformOrigin(corner, 1f)
     }
 }
 
@@ -227,6 +243,7 @@ fun MessageBubblePreview(
         formatters,
         callbacks,
         modifier,
+        rememberPress(),
     )
 }
 
@@ -237,17 +254,18 @@ private fun Bubble(
     formatters: ChatFormatters,
     callbacks: MessageRowCallbacks,
     modifier: Modifier,
+    press: PressState,
 ) {
     val activePoll = message.poll?.takeIf { !message.isRevoked && !message.isViewOnce && message.kind == MessageKind.POLL }
     if (activePoll != null) {
-        PollBubbleCard(message, activePoll, state, formatters, callbacks, modifier)
+        PollBubble(message, activePoll, state, formatters, callbacks, modifier)
         return
     }
     val activeVoice = message.attachments.firstOrNull()?.takeIf {
         !message.isRevoked && !message.isViewOnce && message.kind == MessageKind.VOICE_NOTE
     }
     if (activeVoice != null) {
-        VoiceNoteBubbleCard(message, activeVoice, state, formatters, callbacks, modifier)
+        VoiceNoteBubble(message, activeVoice, state, formatters, callbacks, modifier, press)
         return
     }
     val plain = message.isPlainBubble()
@@ -266,18 +284,20 @@ private fun Bubble(
     AetherMessageBubble(
         model = model,
         modifier = modifier,
+        press = press,
         onReplyQuoteClick = message.replyTo?.let { quote -> { callbacks.onQuoteClick(quote.messageId) } },
         media = if (needsSlot) {
             { MessageContent(message, callbacks.content, state.showSender) }
         } else {
             null
         },
+        words = if (plain) null else message.richWords(),
     )
 }
 
-/** Sculpted dark basalt / porcelain [AetherCeramicCard] poll with brushed champagne-gold rim & 3D crystal progress bars. */
+/** A poll is nobody's words: it lies on smoke whoever asked, so that the bars can be in your own matter. */
 @Composable
-private fun PollBubbleCard(
+private fun PollBubble(
     message: MessageUiModel,
     poll: PollUi,
     state: MessageRowState,
@@ -285,175 +305,111 @@ private fun PollBubbleCard(
     callbacks: MessageRowCallbacks,
     modifier: Modifier,
 ) {
-    val colors = AetherTheme.colors
-    val eco = AetherTheme.ecoMode
-    val geometry = LocalAetherBubbleGeometry.current
-    val goldRimBrush = remember(colors.specularHighlight, colors.isDark) {
-        Brush.linearGradient(
-            listOf(
-                colors.specularHighlight.copy(alpha = if (colors.isDark) 0.56f else 0.38f),
-                colors.specularHighlight.copy(alpha = if (colors.isDark) 0.24f else 0.16f),
-                colors.specularHighlight.copy(alpha = if (colors.isDark) 0.42f else 0.28f),
-            ),
-        )
-    }
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(top = geometry.spacingAbove(state.position)),
-        contentAlignment = if (message.isOutgoing) Alignment.CenterEnd else Alignment.CenterStart,
-    ) {
-        AetherCeramicCard(
-            shape = PollCardShape,
-            modifier = Modifier
-                .maxBubbleWidth(POLL_MAX_WIDTH_FRACTION)
-                .fillMaxWidth()
-                .then(if (!eco) Modifier.shadow(8.dp, PollCardShape, clip = false) else Modifier)
-                .border(0.95.dp, goldRimBrush, PollCardShape),
-        ) {
+    CardSlot(message, state, modifier) {
+        AetherTray(Modifier.maxWidthFraction(POLL_MAX_WIDTH_FRACTION).fillMaxWidth(), matter = AetherTheme.matter.theirs) {
             Column(Modifier.fillMaxWidth()) {
-                CardHeaderMeta(message, state, callbacks)
+                CardHeaderMeta(message, state, callbacks, bubbleInk(isOutgoing = false))
                 PollContent(message = message, poll = poll, actions = callbacks.content, modifier = Modifier.fillMaxWidth())
-                CardTimestampFooter(message, formatters)
+                CardTimestampFooter(message, formatters, bubbleInk(isOutgoing = false))
             }
         }
     }
 }
 
-/** Recessed smoked-glass voice note capsule housing the brushed-gold play orb & turquoise-gold waveform. */
 @Composable
-private fun VoiceNoteBubbleCard(
+private fun VoiceNoteBubble(
     message: MessageUiModel,
     attachment: AttachmentUi,
     state: MessageRowState,
     formatters: ChatFormatters,
     callbacks: MessageRowCallbacks,
     modifier: Modifier,
+    press: PressState,
 ) {
-    val colors = AetherTheme.colors
-    val geometry = LocalAetherBubbleGeometry.current
-    val capsuleBorder = if (message.isOutgoing) {
-        colors.causticGlow.copy(alpha = if (colors.isDark) 0.38f else 0.30f)
-    } else {
-        colors.specularHighlight.copy(alpha = if (colors.isDark) 0.24f else 0.22f)
-    }
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(top = geometry.spacingAbove(state.position)),
-        contentAlignment = if (message.isOutgoing) Alignment.CenterEnd else Alignment.CenterStart,
-    ) {
-        AetherGlassSurface(
-            modifier = Modifier
-                .maxBubbleWidth(BUBBLE_MAX_WIDTH_FRACTION)
-                .fillMaxWidth(),
-            shape = VoiceCapsuleShape,
-            hazeState = null,
-            spec = VoiceBubbleGlassSpec,
-            shadowElevation = 6.dp,
-            border = capsuleBorder,
+    val ink = bubbleInk(message.isOutgoing)
+    CardSlot(message, state, modifier) {
+        AetherBubbleSurface(
+            position = state.position,
+            isOutgoing = message.isOutgoing,
+            press = press,
+            modifier = Modifier.maxWidthFraction(BUBBLE_MAX_WIDTH_FRACTION).fillMaxWidth(),
         ) {
             Column(Modifier.fillMaxWidth()) {
-                CardHeaderMeta(message, state, callbacks)
-                VoiceNoteContent(
-                    message = message,
-                    attachment = attachment,
-                    actions = callbacks.content,
-                    embeddedInCapsule = true,
-                )
-                CardTimestampFooter(message, formatters)
+                CardHeaderMeta(message, state, callbacks, ink)
+                VoiceNoteContent(message = message, attachment = attachment, actions = callbacks.content)
+                CardTimestampFooter(message, formatters, ink)
             }
         }
     }
 }
 
+/** Puts a card on the side of its sender, with the same distance to its neighbours as any bubble. */
 @Composable
-private fun CardHeaderMeta(message: MessageUiModel, state: MessageRowState, callbacks: MessageRowCallbacks) {
-    val colors = AetherTheme.colors
+private fun CardSlot(message: MessageUiModel, state: MessageRowState, modifier: Modifier, content: @Composable () -> Unit) {
+    Box(
+        modifier = modifier.fillMaxWidth().padding(top = LocalAetherBubbleGeometry.current.spacingAbove(state.position)),
+        contentAlignment = if (message.isOutgoing) Alignment.CenterEnd else Alignment.CenterStart,
+    ) { content() }
+}
+
+@Composable
+private fun CardHeaderMeta(message: MessageUiModel, state: MessageRowState, callbacks: MessageRowCallbacks, ink: BubbleInk) {
     message.replyTo?.let { reply ->
-        val author = callbacks.replyAuthor(reply)
-        val snippet = reply.snippet.ifEmpty { replySnippetFallback(reply) }
-        val accentBar = remember(colors.causticGlow, colors.specularHighlight) {
-            Brush.verticalGradient(listOf(colors.causticGlow, colors.specularHighlight))
-        }
-        Row(
-            modifier = Modifier
-                .padding(start = 10.dp, end = 10.dp, top = 8.dp)
-                .fillMaxWidth()
-                .height(IntrinsicSize.Min)
-                .clip(RoundedCornerShape(12.dp))
-                .background(colors.ink.copy(alpha = 0.07f))
-                .clickable { callbacks.onQuoteClick(reply.messageId) },
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Box(Modifier.width(3.dp).fillMaxHeight().background(accentBar))
-            Column(Modifier.padding(vertical = 6.dp).padding(end = 10.dp)) {
-                Text(
-                    text = author,
-                    style = AetherTheme.typography.labelSmall,
-                    color = colors.accent,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    snippet,
-                    style = AetherTheme.typography.bodySmall,
-                    color = colors.inkSecondary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
+        AetherReplyQuote(
+            author = callbacks.replyAuthor(reply),
+            snippet = reply.snippet.ifEmpty { replySnippetFallback(reply) },
+            ink = ink,
+            onClick = { callbacks.onQuoteClick(reply.messageId) },
+            modifier = Modifier.fillMaxWidth().padding(start = 7.dp, end = 7.dp, top = 7.dp),
+        )
     }
     if (state.showSender && !message.isOutgoing && message.senderName != null) {
         Text(
             message.senderName,
             style = AetherTheme.typography.labelSmall,
-            color = colors.accent,
-            modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 8.dp),
+            color = ink.primary,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
     }
     if (message.isForwarded) {
+        ForwardedMark(message, ink.secondary, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
+    }
+}
+
+@Composable
+internal fun ForwardedMark(message: MessageUiModel, color: Color, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        Icon(AetherIcon.Forward.image, contentDescription = null, tint = color, modifier = Modifier.size(13.dp))
         Text(
             stringResource(if (message.isFrequentlyForwarded) R.string.chat_forwarded_many else R.string.chat_forwarded),
-            style = AetherTheme.typography.caption.copy(fontStyle = FontStyle.Italic),
-            color = colors.inkSecondary,
-            modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp),
+            style = AetherTheme.typography.caption,
+            color = color,
         )
     }
 }
 
 @Composable
-private fun CardTimestampFooter(message: MessageUiModel, formatters: ChatFormatters) {
-    val colors = AetherTheme.colors
+private fun CardTimestampFooter(message: MessageUiModel, formatters: ChatFormatters, ink: BubbleInk) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 14.dp, end = 14.dp, bottom = 8.dp),
+        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 9.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (message.isEdited && !message.isRevoked) {
-            Text(stringResource(R.string.chat_edited), style = AetherTheme.typography.timestamp, color = colors.inkSecondary)
+            Text(stringResource(R.string.chat_edited), style = AetherTheme.typography.timestamp, color = ink.secondary)
         }
-        Text(formatters.time(message.timestampMillis), style = AetherTheme.typography.timestamp, color = colors.inkSecondary)
+        Text(formatters.time(message.timestampMillis), style = AetherTheme.typography.timestamp, color = ink.secondary)
         if (message.isOutgoing && message.tick != null) {
             val tint = when (message.tick) {
-                MessageTickStatus.Read -> colors.accent
-                MessageTickStatus.Failed -> colors.error
-                else -> colors.inkSecondary
+                MessageTickStatus.Read -> ink.primary
+                MessageTickStatus.Failed -> AetherTheme.colors.error
+                else -> ink.secondary
             }
             AnimatedMessageTick(message.tick, tint = tint)
         }
     }
-}
-
-private fun Modifier.maxBubbleWidth(fraction: Float): Modifier = layout { measurable, constraints ->
-    val max = (constraints.maxWidth * fraction).toInt()
-    val placeable = measurable.measure(constraints.copy(minWidth = 0, maxWidth = max))
-    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
 }
 
 @Composable
@@ -495,36 +451,10 @@ private fun RowFooter(
             isOutgoing = message.isOutgoing,
             onToggle = { callbacks.onToggleReaction(message, it) },
             onShowReactors = { callbacks.onShowReactors(message) },
-            modifier = Modifier.padding(horizontal = 6.dp),
+            modifier = Modifier.padding(horizontal = 26.dp),
         )
         if (message.threadReplyCount > 0) {
-            AetherGlassSurface(
-                modifier = Modifier
-                    .padding(top = 4.dp, start = 6.dp, end = 6.dp)
-                    .aetherTactilePress(enabled = true, spec = ThreadChipTactileSpec, causticColor = AetherTheme.colors.causticGlow)
-                    .clickable(role = Role.Button) { callbacks.onOpenThread(message) }
-                    .testTag("thread-${message.id}"),
-                shape = CircleShape,
-                hazeState = null,
-                spec = ThreadChipGlassSpec,
-                shadowElevation = 3.dp,
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    threadParticipants.forEach { userId ->
-                        AetherAvatar(AvatarUiModel(id = userId, displayName = userId), size = 18.dp, contentDescription = null)
-                        Spacer(Modifier.width(2.dp))
-                    }
-                    if (threadParticipants.isNotEmpty()) Spacer(Modifier.width(4.dp))
-                    Text(
-                        pluralStringResource(R.plurals.chat_thread_replies, message.threadReplyCount, message.threadReplyCount),
-                        style = AetherTheme.typography.labelSmall,
-                        color = AetherTheme.colors.accent,
-                    )
-                }
-            }
+            ThreadLink(message, threadParticipants) { callbacks.onOpenThread(message) }
         }
         if (message.isFailed) {
             val label = stringResource(R.string.chat_status_failed)
@@ -538,7 +468,7 @@ private fun RowFooter(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
-                    Icons.Rounded.ErrorOutline,
+                    AetherIcon.Alert.image,
                     contentDescription = null,
                     tint = AetherTheme.colors.error,
                     modifier = Modifier.size(14.dp),
@@ -549,6 +479,33 @@ private fun RowFooter(
         }
         AnimatedVisibility(revealed, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
             RevealedDetails(message, formatters)
+        }
+    }
+}
+
+/** The people who answered in the thread, and how often. */
+@Composable
+private fun ThreadLink(message: MessageUiModel, participants: ImmutableList<String>, onClick: () -> Unit) {
+    AetherTray(
+        onClick = onClick,
+        shape = MatterShape.Capsule,
+        matter = AetherTheme.matter.control,
+        modifier = Modifier.padding(top = 5.dp, start = 10.dp, end = 10.dp).testTag("thread-${message.id}"),
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 10.dp, end = 15.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            participants.forEach { userId ->
+                AetherAvatar(AvatarUiModel(id = userId, displayName = userId), size = 22.dp, contentDescription = null)
+            }
+            Text(
+                pluralStringResource(R.plurals.chat_thread_replies, message.threadReplyCount, message.threadReplyCount),
+                style = AetherTheme.typography.labelSmall,
+                color = AetherTheme.colors.onControl,
+                modifier = Modifier.padding(start = 5.dp),
+            )
         }
     }
 }
@@ -569,7 +526,7 @@ private fun RevealedDetails(message: MessageUiModel, formatters: ChatFormatters)
             Icon(
                 AetherIcons.vector(AetherIcon.Star),
                 contentDescription = stringResource(R.string.chat_action_star),
-                tint = AetherTheme.colors.accent,
+                tint = AetherTheme.colors.ink,
                 modifier = Modifier.size(12.dp),
             )
             Spacer(Modifier.width(4.dp))
@@ -594,5 +551,7 @@ private fun MessageTickStatus.labelRes(): Int = when (this) {
 private const val BUBBLE_MAX_WIDTH_FRACTION = 0.8f
 private const val POLL_MAX_WIDTH_FRACTION = 0.84f
 private const val PULSE_MILLIS = 1600
-private const val HIGHLIGHT_ALPHA = 0.28f
-private const val SELECTED_ALPHA = 0.12f
+private const val LANDING_SCALE = 0.45f
+private const val TOUCHDOWN_MILLIS = 130L
+private val LANDING_RISE = 44.dp
+private const val HIGHLIGHT_ALPHA = 0.12f

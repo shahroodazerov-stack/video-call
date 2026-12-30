@@ -34,7 +34,6 @@ import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.aether.core.designsystem.bubble.BubbleShape
 import com.aether.core.designsystem.bubble.ClusterPosition
 import com.aether.core.designsystem.theme.AetherTheme
 
@@ -124,7 +123,7 @@ fun MessageBubbleSkeleton(isOutgoing: Boolean, modifier: Modifier = Modifier, wi
     ) {
         SkeletonBlock(
             modifier = Modifier.fillMaxWidth(widthFraction).height(height),
-            shape = BubbleShape(ClusterPosition.Single, isOutgoing, geometry),
+            shape = geometry.shape(ClusterPosition.Single, isOutgoing),
         )
     }
 }

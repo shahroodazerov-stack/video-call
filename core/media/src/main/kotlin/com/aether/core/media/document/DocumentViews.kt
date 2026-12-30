@@ -3,11 +3,11 @@ package com.aether.core.media.document
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import androidx.annotation.OptIn
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -21,10 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -37,14 +33,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -56,8 +49,17 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import com.aether.core.common.dispatchers.AetherDispatchers
 import com.aether.core.common.log.SafeLogger
+import com.aether.core.designsystem.bubble.BubbleInk
+import com.aether.core.designsystem.bubble.LocalBubbleInk
+import com.aether.core.designsystem.bubble.bubbleInset
+import com.aether.core.designsystem.controls.AetherRing
+import com.aether.core.designsystem.controls.AetherSlider
+import com.aether.core.designsystem.controls.OverlayPebble
+import com.aether.core.designsystem.controls.PebbleStyle
 import com.aether.core.designsystem.icon.AetherIcon
-import com.aether.core.designsystem.icon.AetherIcons
+import com.aether.core.designsystem.matter.Give
+import com.aether.core.designsystem.matter.MatterShape
+import com.aether.core.designsystem.matter.squish
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.core.media.R
 import com.aether.core.media.voice.formatVoiceDuration
@@ -66,47 +68,42 @@ import java.io.IOException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-/** Document bubble: type badge (or progress ring while transferring), file name, size/page-count subtitle. */
+/** A file in a message: its kind on a small slab, or a ring while it travels; its name, size and pages. */
 @Composable
 fun DocumentBubble(model: DocumentBubbleModel, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = AetherTheme.colors
+    val ink = LocalBubbleInk.current ?: BubbleInk(colors.ink, colors.inkSecondary)
     val resources = LocalContext.current.resources
     val label = stringResource(R.string.media_doc_open)
     Row(
         modifier
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick)
+            .squish(give = Give.Stiff)
+            .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
             .semantics { contentDescription = "$label ${model.info.fileName}" }
-            .padding(10.dp),
+            .padding(start = 9.dp, end = 14.dp, top = 9.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(
-            Modifier.size(44.dp).background(colors.accent.copy(alpha = BADGE_ALPHA), RoundedCornerShape(10.dp)),
-            contentAlignment = Alignment.Center,
-        ) {
+        Box(Modifier.size(52.dp).bubbleInset(ink, BadgeShape), contentAlignment = Alignment.Center) {
             val transferring = model.transfer == DocumentTransfer.UPLOADING || model.transfer == DocumentTransfer.DOWNLOADING
             if (transferring) {
-                val accent = colors.accent
-                Canvas(Modifier.size(32.dp)) {
-                    drawArc(accent, START_ANGLE, model.progress.coerceIn(0f, 1f) * FULL_TURN, false, style = Stroke(3.dp.toPx()))
-                }
+                AetherRing(model.progress, Modifier.size(34.dp), color = ink.primary)
             } else {
-                Text(model.info.kind.label, style = AetherTheme.typography.caption, color = colors.accent, maxLines = 1)
+                Text(model.info.kind.label, style = AetherTheme.typography.labelSmall, color = ink.primary, maxLines = 1)
             }
         }
         Column(Modifier.weight(1f, fill = false)) {
             Text(
                 model.info.fileName,
                 style = AetherTheme.typography.bodyEmphasis,
-                color = colors.ink,
+                color = ink.primary,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 model.subtitle { n -> resources.getQuantityString(R.plurals.media_doc_pages, n, n) },
                 style = AetherTheme.typography.caption,
-                color = colors.inkSecondary,
+                color = ink.secondary,
             )
         }
     }
@@ -171,7 +168,7 @@ private fun TextPreviewPane(file: File, info: DocumentInfo, dispatchers: AetherD
         text.isBinary -> Message(stringResource(R.string.media_doc_binary), modifier)
         else -> {
             val colors = AetherTheme.colors
-            val palette = CodePalette(colors.accent, colors.online, colors.inkTertiary, colors.alert)
+            val palette = CodePalette(colors.tickRead, colors.online, colors.inkTertiary, colors.alert)
             val comments = remember(info.fileName) { CodeHighlighter.lineCommentsFor(info.fileName) }
             val gutter = text.lines.size.toString().length
             LazyColumn(modifier.fillMaxSize().background(colors.canvas).horizontalScroll(rememberScrollState()).padding(8.dp)) {
@@ -237,7 +234,7 @@ private fun AudioTrackPreview(file: File, info: DocumentInfo, dispatchers: Aethe
             color = colors.inkSecondary,
         )
         val seekLabel = stringResource(R.string.media_doc_seek)
-        Slider(
+        AetherSlider(
             value = position,
             onValueChange = { f ->
                 position = f
@@ -251,19 +248,12 @@ private fun AudioTrackPreview(file: File, info: DocumentInfo, dispatchers: Aethe
             style = AetherTheme.typography.telemetry,
             color = colors.inkSecondary,
         )
-        Box(
-            Modifier
-                .size(64.dp)
-                .background(colors.accent, CircleShape)
-                .clickable(role = Role.Button) { if (player.isPlaying) player.pause() else player.play() },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                AetherIcons.vector(if (playing) AetherIcon.Pause else AetherIcon.Play),
-                contentDescription = stringResource(if (playing) R.string.media_pip_pause else R.string.media_pip_play),
-                tint = colors.onAccent,
-            )
-        }
+        OverlayPebble(
+            icon = if (playing) AetherIcon.Pause else AetherIcon.Play,
+            label = stringResource(if (playing) R.string.media_pip_pause else R.string.media_pip_play),
+            size = 84.dp,
+            style = PebbleStyle.Mine,
+        ) { if (player.isPlaying) player.pause() else player.play() }
     }
 }
 
@@ -288,9 +278,7 @@ private fun Message(text: String, modifier: Modifier) {
 }
 
 private const val TAG = "DocumentViews"
-private const val BADGE_ALPHA = 0.15f
-private const val START_ANGLE = -90f
-private const val FULL_TURN = 360f
 private const val A4_RATIO = 0.707f
 private const val CODE_SIZE = 12
 private const val POLL_MS = 250L
+private val BadgeShape = MatterShape(16.dp, edge = 8.dp)

@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -20,12 +19,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -38,20 +32,23 @@ import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.aether.core.designsystem.avatar.AetherAvatar
-import com.aether.core.designsystem.controls.AetherCeramicCard
-import com.aether.core.designsystem.haptics.HapticEvent
+import com.aether.core.designsystem.controls.AetherBadge
+import com.aether.core.designsystem.controls.TypingBubbles
 import com.aether.core.designsystem.icon.AetherIcon
 import com.aether.core.designsystem.icon.AetherIconSize
 import com.aether.core.designsystem.icon.AetherIcons
 import com.aether.core.designsystem.icon.AnimatedMessageTick
-import com.aether.core.designsystem.navigation.AetherBadge
-import com.aether.core.designsystem.tactile.TactilePressSpec
-import com.aether.core.designsystem.tactile.TactileSound
-import com.aether.core.designsystem.tactile.aetherTactilePress
+import com.aether.core.designsystem.icon.MessageTickStatus
+import com.aether.core.designsystem.matter.Give
+import com.aether.core.designsystem.matter.MatterShape
+import com.aether.core.designsystem.matter.matter
+import com.aether.core.designsystem.matter.rememberPress
+import com.aether.core.designsystem.matter.soapBubble
+import com.aether.core.designsystem.matter.squish
+import com.aether.core.designsystem.matter.swell
 import com.aether.core.designsystem.theme.AetherTheme
 import com.aether.feature.home.R
 import com.aether.feature.home.model.ActivityKind
@@ -64,8 +61,8 @@ import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 
 /**
- * One sculpted carved-ceramic chat slab: 3D avatar, title + timestamp (with delivery tick), live activity /
- * champagne-gold draft / preview, and glossy turquoise unread gem bead or brushed-gold pin icon.
+ * One conversation: a person's bubble next to two lines of plain text. The row is part of the page until it is
+ * touched; then it swells up under the finger and the bubble dents.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -76,8 +73,6 @@ fun ChatRow(
     onLongClick: (() -> Unit)? = null,
     customActions: ImmutableList<CustomAccessibilityAction> = persistentListOf(),
 ) {
-    val colors = AetherTheme.colors
-    val type = AetherTheme.typography
     val secondLine = secondLine(row)
     val description = listOfNotNull(
         row.title,
@@ -88,21 +83,16 @@ fun ChatRow(
         if (row.muted) stringResource(R.string.home_muted) else null,
     ).joinToString(", ")
     val peekLabel = stringResource(R.string.home_peek)
-    val interactionSource = remember { MutableInteractionSource() }
-
-    AetherCeramicCard(
-        shape = ChatSlabShape,
-        elevated = row.pinned,
+    val press = rememberPress()
+    Row(
         modifier = modifier
             .fillMaxWidth()
-            .aetherTactilePress(
-                enabled = true,
-                spec = ChatSlabTactileSpec,
-                causticColor = colors.specularHighlight,
-            )
+            .heightIn(min = 78.dp)
+            .squish(press, give = Give.Stiff)
+            .swell(press)
             .testTag(HomeTestTags.row(row.id))
             .combinedClickable(
-                interactionSource = interactionSource,
+                interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onClick = onClick,
                 onLongClick = onLongClick,
@@ -113,122 +103,94 @@ fun ChatRow(
                 onClick { onClick(); true }
                 if (onLongClick != null) onLongClick(peekLabel) { onLongClick(); true }
                 if (customActions.isNotEmpty()) this.customActions = customActions
-            },
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = ROW_HEIGHT)
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            AetherAvatar(row.avatar, size = 52.dp, contentDescription = null)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        row.title,
-                        style = if (row.hasUnread) type.titleSmall else type.bodyEmphasis,
-                        color = colors.ink,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f).padding(end = 8.dp),
-                    )
-                    row.tick?.let { AnimatedMessageTick(it, Modifier.padding(end = 4.dp)) }
-                    Text(
-                        row.timeLabel,
-                        style = type.timestamp,
-                        color = colors.inkSecondary,
-                    )
-                }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        secondLine.annotated(),
-                        style = if (secondLine.live) type.bodySmall.copy(fontStyle = FontStyle.Italic) else type.bodySmall,
-                        color = if (secondLine.live) colors.accent else colors.inkSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f).testTag(HomeTestTags.preview(row.id)),
-                    )
-                    Trailing(row)
-                }
             }
+            .padding(horizontal = 18.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        AetherAvatar(row.avatar, size = 58.dp, contentDescription = null, press = press)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            TitleLine(row)
+            PreviewLine(row, secondLine)
         }
     }
 }
 
 @Composable
-private fun Trailing(row: ChatRowUi) {
+private fun TitleLine(row: ChatRowUi) {
     val colors = AetherTheme.colors
-    val pinTint = if (colors.isDark) colors.specularHighlight else colors.alert
-    when {
-        row.mentions > 0 -> Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
-            MentionGoldBead(gold = colors.alert, ink = colors.onAlert)
-            if (row.unread > 0) {
-                AetherBadge(row.unread, Modifier.testTag(HomeTestTags.badge(row.id)))
-            }
+    val type = AetherTheme.typography
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f).padding(end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                row.title,
+                style = if (row.hasUnread) type.titleSmall else type.bodyEmphasis,
+                color = colors.ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            if (row.muted) RowMark(AetherIcon.BellOff, Modifier.padding(start = 6.dp))
+            if (row.pinned) RowMark(AetherIcon.Pin, Modifier.padding(start = 6.dp))
         }
-        row.unread > 0 -> AetherBadge(row.unread, Modifier.testTag(HomeTestTags.badge(row.id)))
-        row.markedUnread -> UnreadGemDot(accent = colors.accent, deep = colors.canvas, specular = colors.specularHighlight)
-        row.pinned -> Icon(
-            AetherIcons.vector(AetherIcon.Pin, AetherIconSize.Compact),
-            contentDescription = null,
-            tint = pinTint,
-            modifier = Modifier.size(16.dp),
-        )
+        row.tick?.let { AnimatedMessageTick(it, Modifier.padding(end = 4.dp), tint = rowTickTint(it)) }
+        Text(row.timeLabel, style = type.timestamp, color = if (row.hasUnread) colors.ink else colors.inkSecondary, maxLines = 1)
     }
 }
 
+/** On the open canvas a seen message is in full ink and a waiting one fades back. */
 @Composable
-private fun MentionGoldBead(gold: Color, ink: Color) {
-    Box(
-        modifier = Modifier
-            .sizeIn(minWidth = 20.dp, minHeight = 20.dp)
-            .gemBeadBackground(color = gold, deepTint = MentionBronzeShadow, rimColor = gold)
-            .padding(horizontal = 5.dp),
-        contentAlignment = Alignment.Center,
-    ) {
+private fun rowTickTint(status: MessageTickStatus): Color = when (status) {
+    MessageTickStatus.Read -> AetherTheme.colors.ink
+    MessageTickStatus.Failed -> AetherTheme.colors.error
+    else -> AetherTheme.colors.inkTertiary
+}
+
+@Composable
+private fun RowMark(icon: AetherIcon, modifier: Modifier) {
+    Icon(
+        AetherIcons.vector(icon, AetherIconSize.Compact),
+        contentDescription = null,
+        tint = AetherTheme.colors.inkTertiary,
+        modifier = modifier.size(14.dp),
+    )
+}
+
+@Composable
+private fun PreviewLine(row: ChatRowUi, line: SecondLine) {
+    val colors = AetherTheme.colors
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (line.live) TypingBubbles(size = 13.dp)
         Text(
-            text = "@",
-            style = AetherTheme.typography.timestamp,
-            color = ink,
+            line.annotated(),
+            style = AetherTheme.typography.bodySmall,
+            color = if (line.live) colors.ink else colors.inkSecondary,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).testTag(HomeTestTags.preview(row.id)),
+        )
+        if (row.mentions > 0) MentionBubble()
+        when {
+            row.unread > 0 -> AetherBadge(row.unread, Modifier.testTag(HomeTestTags.badge(row.id)), quiet = row.muted)
+            row.markedUnread -> Spacer(Modifier.size(12.dp).matter(AetherTheme.matter.mine, MatterShape.Bead))
+        }
+    }
+}
+
+/** Someone means you: a small live bubble, unlike the solid count next to it. */
+@Composable
+private fun MentionBubble() {
+    Box(Modifier.size(24.dp).soapBubble(hero = false, seed = 3f), contentAlignment = Alignment.Center) {
+        Icon(
+            AetherIcons.vector(AetherIcon.At, AetherIconSize.Compact),
+            null,
+            tint = AetherTheme.colors.ink,
+            modifier = Modifier.size(13.dp),
         )
     }
 }
 
-@Composable
-private fun UnreadGemDot(accent: Color, deep: Color, specular: Color) {
-    Spacer(
-        modifier = Modifier
-            .size(10.dp)
-            .gemBeadBackground(color = accent, deepTint = deep, rimColor = specular),
-    )
-}
-
-private fun Modifier.gemBeadBackground(color: Color, deepTint: Color, rimColor: Color): Modifier = drawWithCache {
-    val radius = (size.minDimension / 2f).coerceAtLeast(1f)
-    val center = Offset(size.width / 2f, size.height / 2f)
-    val focus = Offset(center.x - radius * 0.28f, center.y - radius * 0.30f)
-    val bodyBrush = Brush.radialGradient(
-        0.0f to lerp(color, Color.White, 0.36f),
-        0.54f to color,
-        1.0f to lerp(color, deepTint, 0.42f),
-        center = focus,
-        radius = radius * 1.45f,
-    )
-    val rimStroke = Stroke(width = 0.75.dp.toPx())
-    val rim = rimColor.copy(alpha = 0.55f)
-    onDrawBehind {
-        drawCircle(brush = bodyBrush, radius = radius, center = center)
-        drawCircle(color = rim, radius = (radius - rimStroke.width / 2f).coerceAtLeast(1f), center = center, style = rimStroke)
-    }
-}
-
-/** The second line, resolved to text; [prefix] (champagne-gold draft label / sender) is drawn emphasised. */
+/** The second line, resolved to text; [prefix] (the draft label or the sender) is drawn emphasised. */
 @Immutable
 private class SecondLine(val prefix: String?, val body: String, val live: Boolean, val draft: Boolean) {
     val text: String get() = listOfNotNull(prefix, body).joinToString(" ")
@@ -332,15 +294,4 @@ internal fun kindLabel(kind: PreviewKind): String = stringResource(
         PreviewKind.Event -> R.string.home_preview_event
         PreviewKind.StoryReply -> R.string.home_preview_story_reply
     },
-)
-
-private val ROW_HEIGHT = 76.dp
-private val MentionBronzeShadow = Color(0xFF4A381C)
-
-private val ChatSlabTactileSpec = TactilePressSpec(
-    pressedScale = 0.978f,
-    maxTiltDegrees = 3.0f,
-    rippleMaxRadiusDp = 128f,
-    hapticEvent = HapticEvent.CeramicTap,
-    sound = TactileSound.CeramicClick,
 )

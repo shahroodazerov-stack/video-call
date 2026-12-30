@@ -42,7 +42,7 @@ class ShareLocationScreenTest {
     @Test
     fun pinsAndLiveSharesAreSentWithTheChosenWindow() {
         show(GroupSamples.location().copy(label = ""))
-        rule.onNodeWithText("38.71388, -9.13945 · ±18 m").assertExists()
+        rule.onNodeWithText("\u206638.71388, -9.13945\u2069 · با دقت 18 متر").assertExists()
         rule.onNodeWithTag(LocationTags.LABEL).performTextInput("Café")
         rule.onNodeWithTag(LocationTags.SEND_PIN).performClick()
         rule.onNodeWithTag(LocationTags.duration(LiveDuration.HOURS_8)).performScrollTo().performClick()
