@@ -229,6 +229,7 @@ private fun SearchInputCapsule(
         modifier = modifier,
         shape = CircleShape,
         tint = colors.surface,
+        hazeState = null,
         spec = SearchCapsuleGlassSpec,
         border = if (focused) colors.specularHighlight.copy(alpha = SEARCH_FOCUS_RIM_ALPHA) else colors.hairline,
     ) {

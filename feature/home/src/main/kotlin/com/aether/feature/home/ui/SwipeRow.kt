@@ -192,6 +192,7 @@ private fun BoxScope.SwipeBackground(
                 },
                 shape = CircleShape,
                 tint = colors.surfaceElevated,
+                hazeState = null,
                 spec = SwipeTrackGlassSpec,
                 border = colors.hairline,
             ) {

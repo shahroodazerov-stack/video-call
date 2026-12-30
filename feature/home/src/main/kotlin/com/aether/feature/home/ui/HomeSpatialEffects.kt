@@ -160,6 +160,7 @@ internal fun SmartFilterPill(
             modifier = baseModifier.then(interactionModifier),
             shape = CircleShape,
             tint = colors.surfaceGlass,
+            hazeState = null,
             spec = InactivePillGlassSpec,
             border = if (colors.isDark) null else colors.hairline,
         ) {

@@ -5,6 +5,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.aether.core.designsystem.spatial.SpatialLightMath
 import kotlin.math.max
 
 /** How a glass surface is rendered on the current device. */
@@ -38,10 +39,22 @@ object GlassRendering {
     private const val LIGHT_SPECULAR_MULTIPLIER = 2.15f
     private const val LIGHT_SPECULAR_MAX_ALPHA = 0.56f
 
-    fun isBlurSupported(sdkInt: Int = Build.VERSION.SDK_INT): Boolean = sdkInt >= Build.VERSION_CODES.S
+    fun isBlurSupported(
+        sdkInt: Int = Build.VERSION.SDK_INT,
+        softwareEmulatedGpu: Boolean = SpatialLightMath.isSoftwareEmulatedGpu(),
+    ): Boolean = sdkInt >= Build.VERSION_CODES.S && !softwareEmulatedGpu
 
-    fun mode(sdkInt: Int, hasBackdropSource: Boolean, blurAllowed: Boolean = true): GlassMode =
-        if (blurAllowed && hasBackdropSource && isBlurSupported(sdkInt)) GlassMode.Blur else GlassMode.TranslucentFallback
+    fun mode(
+        sdkInt: Int,
+        hasBackdropSource: Boolean,
+        blurAllowed: Boolean = true,
+        softwareEmulatedGpu: Boolean = SpatialLightMath.isSoftwareEmulatedGpu(),
+    ): GlassMode =
+        if (blurAllowed && hasBackdropSource && isBlurSupported(sdkInt, softwareEmulatedGpu)) {
+            GlassMode.Blur
+        } else {
+            GlassMode.TranslucentFallback
+        }
 
     /** Tint used when blur is not available: same hue, raised opacity. */
     fun fallbackTint(tint: Color, spec: GlassSpec): Color = tint.copy(alpha = max(tint.alpha, spec.fallbackMinAlpha))

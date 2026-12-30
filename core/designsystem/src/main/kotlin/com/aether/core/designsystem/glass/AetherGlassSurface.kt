@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -34,6 +35,12 @@ import dev.chrisbanes.haze.rememberHazeState
  * screen that registers content with [aetherGlassSource]); `null` means glass falls back to a translucent scrim.
  */
 val LocalAetherHazeState = staticCompositionLocalOf<HazeState?> { null }
+
+/**
+ * True while composing descendants inside an [aetherGlassSource] container so inline [AetherGlassSurface] nodes never
+ * attach a recursive [hazeEffect] to their own ancestor source.
+ */
+internal val LocalInsideGlassSource = staticCompositionLocalOf { false }
 
 /** Creates the backdrop state for a screen. */
 @Composable
@@ -67,11 +74,12 @@ fun AetherGlassSurface(
     val colors = AetherTheme.colors
     val eco = AetherTheme.ecoMode
     val light = LocalSpatialLight.current
+    val insideSource = LocalInsideGlassSource.current
     val outline = border ?: colors.ink.takeIf { LocalAetherHighContrast.current }
-    val activeHaze = if (eco) null else hazeState
+    val activeHaze = if (eco || insideSource) null else hazeState
     val mode = GlassRendering.mode(Build.VERSION.SDK_INT, hasBackdropSource = activeHaze != null)
     val fallbackTint = GlassRendering.fallbackTint(tint, spec)
-    val backdrop = if (activeHaze != null) {
+    val backdrop = if (activeHaze != null && mode == GlassMode.Blur) {
         Modifier.hazeEffect(
             state = activeHaze,
             style = HazeStyle(
@@ -82,7 +90,7 @@ fun AetherGlassSurface(
                 fallbackTint = HazeTint(fallbackTint),
             ),
         ) {
-            blurEnabled = mode == GlassMode.Blur
+            blurEnabled = true
         }
     } else {
         Modifier.background(fallbackTint)
@@ -101,8 +109,11 @@ fun AetherGlassSurface(
                 isDark = colors.isDark,
                 light = light,
             ),
-        content = content,
-    )
+    ) {
+        CompositionLocalProvider(LocalAetherHazeState provides null) {
+            content()
+        }
+    }
 }
 
 /**

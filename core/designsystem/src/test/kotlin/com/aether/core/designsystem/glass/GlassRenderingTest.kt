@@ -10,12 +10,16 @@ class GlassRenderingTest {
 
     @Test
     fun `blur is used only on API 31 plus with a backdrop source`() {
-        assertEquals(GlassMode.Blur, GlassRendering.mode(31, hasBackdropSource = true))
-        assertEquals(GlassMode.Blur, GlassRendering.mode(35, hasBackdropSource = true))
-        assertEquals(GlassMode.TranslucentFallback, GlassRendering.mode(30, hasBackdropSource = true))
-        assertEquals(GlassMode.TranslucentFallback, GlassRendering.mode(26, hasBackdropSource = true))
-        assertEquals(GlassMode.TranslucentFallback, GlassRendering.mode(34, hasBackdropSource = false))
-        assertEquals(GlassMode.TranslucentFallback, GlassRendering.mode(34, hasBackdropSource = true, blurAllowed = false))
+        assertEquals(GlassMode.Blur, GlassRendering.mode(31, hasBackdropSource = true, softwareEmulatedGpu = false))
+        assertEquals(GlassMode.Blur, GlassRendering.mode(35, hasBackdropSource = true, softwareEmulatedGpu = false))
+        assertEquals(GlassMode.TranslucentFallback, GlassRendering.mode(34, hasBackdropSource = true, softwareEmulatedGpu = true))
+        assertEquals(GlassMode.TranslucentFallback, GlassRendering.mode(30, hasBackdropSource = true, softwareEmulatedGpu = false))
+        assertEquals(GlassMode.TranslucentFallback, GlassRendering.mode(26, hasBackdropSource = true, softwareEmulatedGpu = false))
+        assertEquals(GlassMode.TranslucentFallback, GlassRendering.mode(34, hasBackdropSource = false, softwareEmulatedGpu = false))
+        assertEquals(
+            GlassMode.TranslucentFallback,
+            GlassRendering.mode(34, hasBackdropSource = true, blurAllowed = false, softwareEmulatedGpu = false),
+        )
     }
 
     @Test

@@ -27,6 +27,7 @@ import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Constraints
 import com.aether.core.designsystem.glass.LocalAetherHazeState
+import com.aether.core.designsystem.glass.LocalInsideGlassSource
 import com.aether.core.designsystem.glass.aetherGlassSource
 import com.aether.core.designsystem.glass.rememberAetherGlassState
 import com.aether.core.designsystem.theme.AetherTheme
@@ -79,7 +80,9 @@ fun AetherScaffold(
             val backgroundPlaceables = subcompose(ScaffoldSlot.Background) { Box(Modifier.fillMaxSize()) { background() } }
                 .map { it.measure(full) }
             val contentPlaceables = subcompose(ScaffoldSlot.Content) {
-                Box(Modifier.fillMaxSize().aetherGlassSource(glass)) { content(padding) }
+                CompositionLocalProvider(LocalInsideGlassSource provides true) {
+                    Box(Modifier.fillMaxSize().aetherGlassSource(glass)) { content(padding) }
+                }
             }.map { it.measure(full) }
             val scrims = if (systemBarScrims) {
                 subcompose(ScaffoldSlot.Scrims) { SystemBarScrims(containerColor) }.map { it.measure(full) }

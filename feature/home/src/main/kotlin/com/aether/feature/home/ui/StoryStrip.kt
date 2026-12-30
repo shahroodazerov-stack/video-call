@@ -124,6 +124,7 @@ private fun AllStoriesChip(onClick: () -> Unit) {
             modifier = Modifier.size(STORY_ORB_SIZE),
             shape = CircleShape,
             tint = colors.surfaceGlass,
+            hazeState = null,
             spec = StoryAllGlassSpec,
             border = if (colors.isDark) null else colors.hairline,
         ) {

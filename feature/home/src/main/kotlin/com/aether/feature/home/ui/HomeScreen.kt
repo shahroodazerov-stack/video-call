@@ -513,6 +513,7 @@ private fun EmptyState(onAddContact: () -> Unit) {
                 modifier = Modifier.size(60.dp),
                 shape = CircleShape,
                 tint = colors.surfaceGlass,
+                hazeState = null,
                 border = colors.hairline,
             ) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
