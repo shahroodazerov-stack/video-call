@@ -331,6 +331,11 @@ fi
 # In case that stage was cut short with its network limit still on.
 unlimit() { for device in wlan0 eth0; do adb -s "$anna" shell tc qdisc del dev "$device" root 2>/dev/null || true; done; }
 unlimit
+once together s2_weakVoice s2_weakVoice || failed=1
+unlimit
+for part in weakvoice weaklag; do
+  echo "WEAK ${LAPTOP:+laptop }$(adb -s "$ben" shell run-as "$app" cat "files/s320-$part" | tr -d '\r')" | tee -a "$logs/quality.txt"
+done
 # The same video call measured on a clean link and on a poor one, to compare the two routes to the server.
 measure() {
   local label=$1

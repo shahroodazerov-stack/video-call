@@ -1117,6 +1117,50 @@ class TwoPhonesTest {
         within("the call to end") { ended() }
     }
 
+    /**
+     * The same weak uplink, watched for what matters when the video pauses: the voice goes on arriving at the other
+     * phone, and once the connection is good again nothing is left queued behind.
+     */
+    @Test
+    fun s2_weakVoice() = stage {
+        load()
+        val call = videoCall()
+        val pictures = awaitPicture(call)
+        if (isAnna) {
+            try {
+                limitUplink(on = true)
+                awaitVideo(call, paused = true)
+                delay(LISTEN_MS)
+            } finally {
+                limitUplink(on = false)
+            }
+            awaitVideo(call, paused = false)
+            delay(STEADY_MS)
+        } else {
+            within("the other side's video to stop") { while (pictures.sinceLastMs < STOPPED_MS) delay(POLL_MS) }
+            // Only the voice is left now. Every window has to bring some of it.
+            val windows = mutableListOf<Long>()
+            var before = call.quality.summary().bytesReceived
+            repeat(WINDOWS) {
+                delay(WINDOW_MS)
+                val now = call.quality.summary().bytesReceived
+                windows += now - before
+                before = now
+            }
+            marker("weakvoice", "bytes per $WINDOW_MS ms $windows")
+            assertTrue("the voice stopped: $windows", windows.all { it > 0 })
+            within("the picture to return", STAGE_MS) { while (pictures.sinceLastMs >= STOPPED_MS) delay(POLL_MS) }
+            delay(STEADY_MS)
+            val telemetry = call.state.value.telemetry
+            marker("weaklag", "afterwards $telemetry")
+            val roundTrip = checkNotNull(telemetry?.roundTripTimeMs) { "no round trip measured" }
+            assertTrue("still behind: $telemetry", roundTrip < CAUGHT_UP_MS)
+            assertTrue("the picture stopped again: ${pictures.sinceLastMs} ms", pictures.sinceLastMs < SETTLE_MS)
+        }
+        if (isAnna) app.calls().hangUp(call.state.value.callId)
+        within("the call to end") { ended() }
+    }
+
     /** Anna's connection turns bad in a video call: her video pauses, the call goes on, and the video comes back by itself. */
     @Test
     fun s2_weakLink() = stage {
@@ -1473,6 +1517,11 @@ class TwoPhonesTest {
         const val SETTLE_MS = 3_000L
         const val TALK_MS = 4_000L
         const val QUALITY_MS = 30_000L
+        const val LISTEN_MS = 30_000L
+        const val STOPPED_MS = 2_000L
+        const val WINDOW_MS = 3_000L
+        const val WINDOWS = 5
+        const val CAUGHT_UP_MS = 1_000
         const val WEAK_MS = 5_000L
 
         /** A lost call used to end after 60 seconds. */
