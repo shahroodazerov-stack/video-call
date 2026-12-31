@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.ServiceConnection
 import android.os.IBinder
 import android.os.SystemClock
+import com.aether.app.BuildConfig
 import com.aether.core.common.log.SafeLogger
 import com.aether.core.network.server.TorSocks
 import dagger.Binds
@@ -13,6 +14,7 @@ import dagger.Module
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
@@ -58,10 +60,14 @@ class EmbeddedTor @Inject constructor(@ApplicationContext private val context: C
     private fun bind() {
         if (bound) return
         // Before Tor starts: it reads this once.
-        TorService.getTorrc(context).writeText(TorBridges.torrc(snowflakeProgram(context)))
+        TorService.getTorrc(context).writeText(testNetwork() ?: TorBridges.torrc(snowflakeProgram(context)))
         bound = context.bindService(Intent(context, TorService::class.java), connection, Context.BIND_AUTO_CREATE)
         if (!bound) SafeLogger.w(TAG) { "the Tor service could not be started" }
     }
+
+    /** Debug builds only: the private Tor network of the connection test (scripts/tor_test_net.sh), if one was left. */
+    private fun testNetwork(): String? =
+        File(context.filesDir, "test-torrc").takeIf { BuildConfig.DEBUG && it.isFile }?.readText()
 
     private companion object {
         const val TAG = "EmbeddedTor"

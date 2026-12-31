@@ -38,6 +38,7 @@ finish() {
       echo
     done
   fi
+  [[ "${TOR:-}" != 1 ]] || bash "$root/scripts/tor_test_net.sh" stop "$work/tor"
   for pid in "$gateway_pid" "$livekit_pid" "$proxy_pid"; do [[ -n "$pid" ]] && kill "$pid" 2>/dev/null || true; done
   for phone in "$anna" "$ben"; do "$root/scripts/collect_device_logs.sh" "$phone" "$logs"; done
   if [[ $code -eq 0 ]]; then echo "RESULT: PASS"; else echo "RESULT: FAIL (logs in $logs)"; fi
@@ -64,6 +65,11 @@ if [[ "${LAPTOP:-}" == 1 ]]; then
   [[ -n "$server_code" ]] || { tail -40 "$logs/gateway.log"; exit 1; }
   # An emulator reaches this machine at 10.0.2.2, whatever its own addresses are.
   server_code="${server_code%/*}/10.0.2.2:8443"
+  if [[ "${TOR:-}" == 1 ]]; then
+    # Maximum privacy: the gateway is an onion service on a private Tor network of this machine.
+    bash "$root/scripts/tor_test_net.sh" start "$work/tor" 8443 8443
+    server_code="$server_code,$(cat "$work/tor/onion"):8443"
+  fi
 else
 host_ip="$(hostname -I | awk '{print $1}')"
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 2 -subj "/CN=Aether two-phone test CA" \
@@ -107,15 +113,41 @@ fi
 # ---- phones ----
 hash=""
 [[ "${LAPTOP:-}" == 1 ]] || hash="$(openssl x509 -subject_hash_old -noout -in "$work/ca.pem")"
+# Everything the app sends is rejected and counted, except to itself and to the relays of the private Tor network.
+# The counters are read at the end: maximum privacy holds only if they are zero.
+fence() {
+  local phone=$1 uid=$2 data="/data/data/$app" host ports
+  host="$(cat "$work/tor/host")"
+  ports="$(cat "$work/tor/ports")"
+  adb -s "$phone" shell mkdir -p "$data/files"
+  adb -s "$phone" push "$work/tor/phone-torrc" "$data/files/test-torrc" >/dev/null
+  adb -s "$phone" shell "chown -R $uid:$uid $data/files && chmod 660 $data/files/test-torrc && restorecon -R $data/files"
+  for tables in iptables ip6tables; do
+    adb -s "$phone" shell "$tables -N fence 2>/dev/null; $tables -F fence; $tables -D OUTPUT -m owner --uid-owner $uid -j fence 2>/dev/null; $tables -I OUTPUT -m owner --uid-owner $uid -j fence; $tables -A fence -o lo -j RETURN"
+  done
+  # multiport takes at most 15 ports.
+  adb -s "$phone" shell "iptables -A fence -p tcp -d $host -m multiport --dports $ports -j RETURN"
+  adb -s "$phone" shell "iptables -A fence -j REJECT && ip6tables -A fence -j REJECT"
+  # The fence has to be seen to work: a connection made as the app, around Tor, must be counted.
+  adb -s "$phone" shell "su $uid sh -c 'echo | timeout 5 nc 10.0.2.2 8443'" >/dev/null 2>&1 || true
+  [[ "$(rejected "$phone")" -gt 0 ]] || { echo "the fence on $phone does not count a direct connection"; exit 1; }
+  adb -s "$phone" shell "iptables -Z fence && ip6tables -Z fence"
+}
+rejected() {
+  adb -s "$1" shell "iptables -nvxL fence; ip6tables -nvxL fence" | awk '$3 == "REJECT" { total += $1 } END { print total + 0 }'
+}
 # What scanning the dashboard's QR code stores, written before the app first starts.
 connect_to_laptop() {
   local phone=$1 prefs="/data/data/$app/shared_prefs" owner
   owner="$(adb -s "$phone" shell stat -c %u "/data/data/$app" | tr -d '\r')"
-  printf '<?xml version="1.0" encoding="utf-8" standalone="yes" ?>\n<map><string name="code">%s</string></map>\n' \
-    "$server_code" > "$work/aether_server.xml"
+  local private=""
+  [[ "${TOR:-}" != 1 ]] || private='<boolean name="max_privacy" value="true" />'
+  printf '<?xml version="1.0" encoding="utf-8" standalone="yes" ?>\n<map><string name="code">%s</string>%s</map>\n' \
+    "$server_code" "$private" > "$work/aether_server.xml"
   adb -s "$phone" shell mkdir -p "$prefs"
   adb -s "$phone" push "$work/aether_server.xml" "$prefs/aether_server.xml" >/dev/null
   adb -s "$phone" shell "chown -R $owner:$owner $prefs && chmod 771 $prefs && chmod 660 $prefs/aether_server.xml && restorecon -R $prefs"
+  [[ "${TOR:-}" != 1 ]] || fence "$phone" "$owner"
 }
 prepare() {
   local phone=$1 trusted=/data/misc/user/0/cacerts-added
@@ -235,6 +267,15 @@ once() {
 for phone in "$anna" "$ben"; do adb -s "$phone" shell settings put global hide_error_dialogs 1; done
 
 once together s1_text s1_text
+if [[ "${TOR:-}" == 1 ]]; then
+  # Signing up, finding each other, texts and ticks. Calls are off in this mode, so the later stages do not apply.
+  for phone in "$anna" "$ben"; do
+    count="$(rejected "$phone")"
+    echo "$phone: $count packets tried to go around Tor"
+    [[ "$count" == 0 ]] || { adb -s "$phone" shell "iptables -nvL fence"; exit 1; }
+  done
+  exit 0
+fi
 if [[ "${S320_DISPOSABLE:-}" == yes ]]; then
   [[ "$anna" == emulator-5554 && "$ben" == emulator-5556 && "${GITHUB_ACTIONS:-}" == true ]]
   for phone in "$anna" "$ben"; do
