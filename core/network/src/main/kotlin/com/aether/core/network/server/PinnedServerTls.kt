@@ -1,6 +1,7 @@
 package com.aether.core.network.server
 
 import java.net.InetAddress
+import java.net.Socket
 import java.security.MessageDigest
 import java.security.cert.CertificateException
 import java.security.cert.X509Certificate
@@ -8,6 +9,7 @@ import java.util.Base64
 import javax.net.ssl.HostnameVerifier
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLPeerUnverifiedException
+import javax.net.ssl.SSLSocketFactory
 import javax.net.ssl.X509TrustManager
 import okhttp3.Dns
 import okhttp3.OkHttpClient
@@ -55,7 +57,7 @@ class PinnedServerTls(private val code: ServerCode) {
 
     fun applyTo(builder: OkHttpClient.Builder) {
         val context = SSLContext.getInstance("TLS").apply { init(null, arrayOf(trustManager), null) }
-        builder.sslSocketFactory(context.socketFactory, trustManager).hostnameVerifier(hostnameVerifier)
+        builder.sslSocketFactory(Unnamed(context.socketFactory), trustManager).hostnameVerifier(hostnameVerifier)
         val key = code.key ?: return
         builder.addInterceptor { chain ->
             val request = chain.request()
@@ -63,6 +65,29 @@ class PinnedServerTls(private val code: ServerCode) {
             val keyed = if (request.url.host == HOST) request.newBuilder().addHeader("Cookie", "sid=$key").build() else request
             chain.proceed(keyed)
         }
+    }
+
+    /**
+     * The server name in a TLS hello crosses the network in the clear, and [HOST] there would name this app to
+     * anyone watching. Told that the peer is an address, TLS sends no name, as a browser does for an address.
+     */
+    private class Unnamed(private val tls: SSLSocketFactory) : SSLSocketFactory() {
+        override fun createSocket(socket: Socket, host: String?, port: Int, autoClose: Boolean): Socket =
+            tls.createSocket(socket, socket.inetAddress?.hostAddress ?: host, port, autoClose)
+
+        override fun getDefaultCipherSuites(): Array<String> = tls.defaultCipherSuites
+
+        override fun getSupportedCipherSuites(): Array<String> = tls.supportedCipherSuites
+
+        override fun createSocket(host: String?, port: Int): Socket = tls.createSocket(host, port)
+
+        override fun createSocket(host: String?, port: Int, localHost: InetAddress?, localPort: Int): Socket =
+            tls.createSocket(host, port, localHost, localPort)
+
+        override fun createSocket(host: InetAddress?, port: Int): Socket = tls.createSocket(host, port)
+
+        override fun createSocket(address: InetAddress?, port: Int, localAddress: InetAddress?, localPort: Int): Socket =
+            tls.createSocket(address, port, localAddress, localPort)
     }
 
     companion object {

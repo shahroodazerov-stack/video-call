@@ -76,6 +76,8 @@ class ServerCodeTest {
             val trusted = PinnedServerTls(ServerCode(right, listOf("127.0.0.1"), server.port))
             client(trusted).newCall(Request.Builder().url(trusted.baseUrl + "/x").build()).execute()
                 .use { assertEquals("ok", it.body.string()) }
+            // No server name in the hello: the placeholder host would identify the app on the wire.
+            assertEquals(emptyList<String>(), server.takeRequest().handshakeServerNames)
 
             val wrong = PinnedServerTls(ServerCode(pin, listOf("127.0.0.1"), server.port))
             assertThrows(IOException::class.java) {
