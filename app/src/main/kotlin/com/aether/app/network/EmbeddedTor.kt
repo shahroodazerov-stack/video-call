@@ -60,7 +60,12 @@ class EmbeddedTor @Inject constructor(@ApplicationContext private val context: C
     private fun bind() {
         if (bound) return
         // Before Tor starts: it reads this once.
-        TorService.getTorrc(context).writeText(testNetwork() ?: TorBridges.torrc(snowflakeProgram(context)))
+        val torrc = testNetwork() ?: run {
+            // Without it there is no way in; the next connection attempt tries again.
+            val client = SnowflakeClient.start(context) ?: return
+            TorBridges.torrc(client.port)
+        }
+        TorService.getTorrc(context).writeText(torrc)
         bound = context.bindService(Intent(context, TorService::class.java), connection, Context.BIND_AUTO_CREATE)
         if (!bound) SafeLogger.w(TAG) { "the Tor service could not be started" }
     }
@@ -74,9 +79,6 @@ class EmbeddedTor @Inject constructor(@ApplicationContext private val context: C
         const val POLL_MS = 200L
     }
 }
-
-/** Where the Snowflake client built by :core:tor was unpacked. */
-internal fun snowflakeProgram(context: Context): String = "${context.applicationInfo.nativeLibraryDir}/libsnowflake.so"
 
 @Module
 @InstallIn(SingletonComponent::class)

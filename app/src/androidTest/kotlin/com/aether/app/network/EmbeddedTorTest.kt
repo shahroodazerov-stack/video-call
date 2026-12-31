@@ -6,7 +6,6 @@ import java.net.InetAddress
 import java.net.Socket
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -28,26 +27,11 @@ class EmbeddedTorTest {
         }
     }
 
-    /** Speaks to the client the way Tor does, up to the point where it says it is listening. */
     @Test
     fun theSnowflakeClientRunsFromThePackage() {
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val builder = ProcessBuilder(snowflakeProgram(context))
-        builder.environment().putAll(
-            mapOf(
-                "TOR_PT_MANAGED_TRANSPORT_VER" to "1",
-                "TOR_PT_CLIENT_TRANSPORTS" to "snowflake",
-                "TOR_PT_STATE_LOCATION" to context.cacheDir.resolve("pt").path,
-                "TOR_PT_EXIT_ON_STDIN_CLOSE" to "1",
-            ),
-        )
-        val process = builder.start()
-        try {
-            val lines = process.inputStream.bufferedReader().lineSequence().takeWhile { it != "CMETHODS DONE" }.toList()
-            assertTrue(lines.toString(), lines.any { it.startsWith("CMETHOD snowflake socks5 127.0.0.1:") })
-        } finally {
-            process.destroy()
-        }
+        val client = SnowflakeClient.start(InstrumentationRegistry.getInstrumentation().targetContext)
+        assertNotNull("the Snowflake client did not start listening", client)
+        client!!.stop()
     }
 
     private companion object {

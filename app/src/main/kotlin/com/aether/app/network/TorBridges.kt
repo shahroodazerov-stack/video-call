@@ -19,10 +19,10 @@ internal object TorBridges {
             ".m-online.net:3478 utls-imitate=hellorandomizedalpn",
     )
 
-    /** The `torrc` that reaches the network through them; [snowflake] is the client program Tor starts. */
-    fun torrc(snowflake: String): String = buildString {
+    /** The `torrc` that reaches the network through them, by way of the [SnowflakeClient] listening on [port]. */
+    fun torrc(port: Int): String = buildString {
         appendLine("UseBridges 1")
-        appendLine("ClientTransportPlugin snowflake exec $snowflake")
+        appendLine("ClientTransportPlugin snowflake socks5 127.0.0.1:$port")
         LINES.forEach { appendLine("Bridge $it") }
     }
 }
