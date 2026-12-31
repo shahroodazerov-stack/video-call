@@ -12,6 +12,7 @@ import com.aether.feature.auth.onboarding.OnboardingScreen
 import com.aether.feature.auth.phone.AuthExit
 import com.aether.feature.auth.phone.PhoneAuthRoute
 import com.aether.feature.auth.profile.ProfileSetupRoute
+import com.aether.feature.auth.server.ServerConnectRoute
 
 /**
  * Registers every `:feature:auth` destination inside `:app`'s NavHost. Cross-feature targets (Home after sign-up)
@@ -21,8 +22,12 @@ fun NavGraphBuilder.authGraph(navigator: AetherNavigator) {
     composable<AetherDestination.Onboarding> {
         OnboardingScreen(
             onGetStarted = { navigator.navigate(AetherDestination.PhoneAuth) },
+            onOwnServer = { navigator.navigate(AetherDestination.ServerConnect()) },
             onLinkDevice = { navigator.navigate(AetherDestination.LinkDeviceScanner(fromSettings = false)) },
         )
+    }
+    composable<AetherDestination.ServerConnect> {
+        ServerConnectRoute(onBack = navigator::back)
     }
     composable<AetherDestination.PhoneAuth> {
         PhoneAuthRoute(

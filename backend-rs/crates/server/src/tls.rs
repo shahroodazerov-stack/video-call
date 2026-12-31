@@ -6,13 +6,14 @@
 //! post-quantum hybrid group first. Stateless session tickets let reconnecting phones resume without a full
 //! handshake and keep no per-client state on the server.
 
-use graviola::hashing::Sha256;
+use graviola::hashing::{Hash, Sha256};
 use graviola::signing::ecdsa::{P256, SigningKey};
 use rustls::ServerConfig;
 use rustls::server::{ClientHello, ResolvesServerCert};
 use rustls::sign::CertifiedKey;
 use rustls_pki_types::pem::PemObject;
 use rustls_pki_types::{CertificateDer, PrivateKeyDer};
+use std::path::Path;
 use std::sync::{Arc, PoisonError, RwLock};
 use std::time::Duration;
 
@@ -33,6 +34,10 @@ pub enum TlsError {
     #[error("quic: {0}")]
     Quic(String),
 }
+
+const DEV_VALIDITY: Duration = Duration::from_secs(90 * 24 * 3600);
+/// A pinned certificate cannot rotate without every phone connecting again.
+const PINNED_VALIDITY: Duration = Duration::from_secs(20 * 365 * 24 * 3600);
 
 /// Hosts the development certificate is valid for (Go `LoadTLS` defaults plus extras).
 pub const DEV_HOSTS: [&str; 4] = ["localhost", "gateway", "127.0.0.1", "::1"];
@@ -89,11 +94,52 @@ impl Identity {
                     "AETHER_TLS_CERT and AETHER_TLS_KEY are not set: serving a self-signed development certificate, \
                      which release builds of the app reject"
                 );
-                let (certs, key) = self_signed(extra_hosts)?;
+                let (certs, key) = self_signed(extra_hosts, DEV_VALIDITY)?;
                 (certify(certs, key)?, None)
             }
         };
         Ok(Identity { certificate: Arc::new(Certificate(RwLock::new(certified))), files })
+    }
+
+    /// [`Identity::load`], except that without configured files the self-signed certificate is created once
+    /// under `dir` and reused: phones pin its key, so it must survive restarts.
+    pub fn load_or_create(cert_file: Option<&str>, key_file: Option<&str>, dir: &Path) -> Result<Self, TlsError> {
+        if cert_file.is_some() || key_file.is_some() {
+            return Self::load(cert_file, key_file, &[]);
+        }
+        let (cert_path, key_path) = (dir.join("self-signed.crt.der"), dir.join("self-signed.key.der"));
+        let (certs, key) = match (std::fs::read(&cert_path), std::fs::read(&key_path)) {
+            (Ok(cert), Ok(key)) => {
+                let key = PrivateKeyDer::try_from(key)
+                    .map_err(|e| TlsError::Parse { path: key_path.display().to_string(), message: e.to_owned() })?;
+                (vec![CertificateDer::from(cert)], key)
+            }
+            (Err(e), _) | (_, Err(e)) if e.kind() != std::io::ErrorKind::NotFound => {
+                return Err(TlsError::Read { path: dir.display().to_string(), source: e });
+            }
+            _ => {
+                let (certs, key) = self_signed(&[], PINNED_VALIDITY)?;
+                let write = |path: &Path, bytes: &[u8]| {
+                    write_private(path, bytes)
+                        .map_err(|source| TlsError::Read { path: path.display().to_string(), source })
+                };
+                std::fs::create_dir_all(dir)
+                    .map_err(|source| TlsError::Read { path: dir.display().to_string(), source })?;
+                write(&key_path, key.secret_der())?;
+                write(&cert_path, &certs[0])?;
+                (certs, key)
+            }
+        };
+        Ok(Identity { certificate: Arc::new(Certificate(RwLock::new(certify(certs, key)?))), files: None })
+    }
+
+    /// SHA-256 of the leaf's `SubjectPublicKeyInfo`: what a phone pins.
+    pub fn public_key_sha256(&self) -> Option<[u8; 32]> {
+        let cert = self.certificate.current().cert.first()?.clone();
+        let spki = subject_public_key_info(&cert)?;
+        let mut digest = [0u8; 32];
+        digest.copy_from_slice(Sha256::hash(spki).as_ref());
+        Some(digest)
     }
 
     /// The live certificate (for metrics).
@@ -162,6 +208,29 @@ fn der(input: &[u8]) -> Option<(u8, &[u8], &[u8])> {
         rest = &rest[n..];
     }
     (rest.len() >= len).then(|| (tag, &rest[..len], &rest[len..]))
+}
+
+/// The whole `SubjectPublicKeyInfo` element, header included.
+fn subject_public_key_info(cert: &[u8]) -> Option<&[u8]> {
+    let (_, certificate, _) = der(cert)?;
+    let (_, tbs, _) = der(certificate)?;
+    // version [0] (absent in v1), serialNumber, signature, issuer, validity, subject.
+    let (tag, _, mut rest) = der(tbs)?;
+    for _ in 0..if tag == 0xa0 { 5 } else { 4 } {
+        rest = der(rest)?.2;
+    }
+    let after = der(rest)?.2;
+    Some(&rest[..rest.len() - after.len()])
+}
+
+/// Writes a file only its owner can read (on Windows it inherits the folder's permissions).
+fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write as _;
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    options.open(path)?.write_all(bytes)
 }
 
 /// `notAfter` of an X.509 certificate as Unix time.
@@ -275,7 +344,10 @@ fn load_pem(
     Ok((certs, key))
 }
 
-fn self_signed(extra_hosts: &[String]) -> Result<(Vec<CertificateDer<'static>>, PrivateKeyDer<'static>), TlsError> {
+fn self_signed(
+    extra_hosts: &[String],
+    validity: Duration,
+) -> Result<(Vec<CertificateDer<'static>>, PrivateKeyDer<'static>), TlsError> {
     let mut hosts: Vec<String> = DEV_HOSTS.iter().map(|h| (*h).to_owned()).collect();
     hosts.extend(extra_hosts.iter().cloned());
     let key = DevKey::generate()?;
@@ -284,7 +356,7 @@ fn self_signed(extra_hosts: &[String]) -> Result<(Vec<CertificateDer<'static>>, 
     params.distinguished_name.push(rcgen::DnType::OrganizationName, "Aether development");
     let now = std::time::SystemTime::now();
     params.not_before = (now - std::time::Duration::from_secs(3600)).into();
-    params.not_after = (now + std::time::Duration::from_secs(90 * 24 * 3600)).into();
+    params.not_after = (now + validity).into();
     params.key_usages = vec![rcgen::KeyUsagePurpose::DigitalSignature];
     params.extended_key_usages = vec![rcgen::ExtendedKeyUsagePurpose::ServerAuth];
     // A positive 127-bit random serial (RFC 5280 §4.1.2.2), as rcgen's own crypto backend would draw.
@@ -407,7 +479,7 @@ mod tests {
 
     #[test]
     fn rsa_keys_are_recognised() {
-        let (_, key) = super::self_signed(&[]).unwrap();
+        let (_, key) = super::self_signed(&[], super::DEV_VALIDITY).unwrap();
         assert!(!super::is_rsa(&key), "the development key is ECDSA");
         // PKCS#8 header of an RSA key: SEQUENCE, version 0, AlgorithmIdentifier { rsaEncryption, NULL }.
         let mut rsa8 = vec![0x30, 0x82, 0x04, 0xbd, 0x02, 0x01, 0x00, 0x30, 0x0d];
@@ -443,7 +515,7 @@ mod tests {
             std::fs::write(&key, &pair.1).unwrap();
         };
         let issue = || {
-            let (certs, key) = super::self_signed(&[]).unwrap();
+            let (certs, key) = super::self_signed(&[], super::DEV_VALIDITY).unwrap();
             (pem("CERTIFICATE", &certs[0]), pem("PRIVATE KEY", key.secret_der()))
         };
         let (old, new) = (issue(), issue());
@@ -473,5 +545,16 @@ mod tests {
         let sig = rcgen::SigningKey::sign(&key, b"aether").unwrap();
         let vk = VerifyingKey::<graviola::signing::ecdsa::P256>::from_x962_uncompressed(&key.public).unwrap();
         vk.verify_asn1::<graviola::hashing::Sha256>(&[b"aether"], &sig).unwrap();
+    }
+
+    #[test]
+    fn a_self_signed_identity_keeps_its_key_across_restarts() {
+        let dir = tempfile::tempdir().unwrap();
+        let first = super::Identity::load_or_create(None, None, dir.path()).unwrap();
+        let again = super::Identity::load_or_create(None, None, dir.path()).unwrap();
+        assert_eq!(first.public_key_sha256().unwrap(), again.public_key_sha256().unwrap());
+        let other = tempfile::tempdir().unwrap();
+        let second = super::Identity::load_or_create(None, None, other.path()).unwrap();
+        assert_ne!(first.public_key_sha256(), second.public_key_sha256());
     }
 }

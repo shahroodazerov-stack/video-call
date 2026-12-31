@@ -69,6 +69,7 @@ object OnboardingTestTags {
     const val PAGER = "onboarding-pager"
     const val LINK_DEVICE = "onboarding-link-device"
     const val SKIP = "onboarding-skip"
+    const val OWN_SERVER = "onboarding-own-server"
     const val PRIMARY = "onboarding-primary"
     const val INDICATOR = "onboarding-indicator"
     fun title(page: OnboardingPage) = "onboarding-title-${page.name}"
@@ -80,7 +81,12 @@ object OnboardingTestTags {
  * bursts under the finger, and each page blows a new one.
  */
 @Composable
-fun OnboardingScreen(onGetStarted: () -> Unit, modifier: Modifier = Modifier, onLinkDevice: (() -> Unit)? = null) {
+fun OnboardingScreen(
+    onGetStarted: () -> Unit,
+    modifier: Modifier = Modifier,
+    onLinkDevice: (() -> Unit)? = null,
+    onOwnServer: (() -> Unit)? = null,
+) {
     val pages = OnboardingPage.entries
     val pager = rememberPagerState { pages.size }
     val scope = rememberCoroutineScope()
@@ -121,6 +127,13 @@ fun OnboardingScreen(onGetStarted: () -> Unit, modifier: Modifier = Modifier, on
                 text = stringResource(R.string.onboarding_link_device),
                 onClick = onLinkDevice,
                 modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp).testTag(OnboardingTestTags.LINK_DEVICE),
+            )
+        }
+        if (onOwnServer != null) {
+            OtherWay(
+                text = stringResource(R.string.onboarding_own_server),
+                onClick = onOwnServer,
+                modifier = Modifier.align(Alignment.CenterHorizontally).testTag(OnboardingTestTags.OWN_SERVER),
             )
         }
         Box(Modifier.height(14.dp))

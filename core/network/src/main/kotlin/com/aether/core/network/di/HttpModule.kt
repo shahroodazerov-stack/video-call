@@ -99,6 +99,7 @@ object HttpModule {
     @Provides
     @Singleton
     fun provideOkHttpClient(
+        config: NetworkConfig,
         pinning: CertificatePinningPolicy,
         pool: BridgePool,
         doh: PinnedDohResolver,
@@ -109,11 +110,11 @@ object HttpModule {
         interceptors = interceptors.toList(),
         networkInterceptors = networkInterceptors.toList(),
     ) {
-        dns(
-            Dns { hostname ->
-                if (pool.stealthEnabled) doh.lookup(hostname) else Dns.SYSTEM.lookup(hostname)
-            },
-        )
+        val names = Dns { hostname ->
+            if (pool.stealthEnabled) doh.lookup(hostname) else Dns.SYSTEM.lookup(hostname)
+        }
+        config.pinnedServer?.applyTo(this)
+        dns(config.pinnedServer?.dns(names) ?: names)
     }
 
     @Provides
@@ -132,6 +133,7 @@ object HttpModule {
     @Provides
     @Singleton
     fun provideHttpStack(
+        config: NetworkConfig,
         factory: CronetEngineFactory,
         okHttp: OkHttpClient,
         @CronetCallbacks executor: Executor,
@@ -139,7 +141,8 @@ object HttpModule {
         pool: BridgePool,
         stealthConnector: StealthConnector,
     ): AetherHttpStack = AetherHttpStack(
-        cronetSource = CronetEngineSource { factory.createOrNull() },
+        // Cronet only trusts certificate authorities, so a self-signed gateway is reached through OkHttp.
+        cronetSource = CronetEngineSource { if (config.pinnedServer == null) factory.createOrNull() else null },
         okHttp = okHttp,
         cronetExecutor = executor,
         meter = meter,
