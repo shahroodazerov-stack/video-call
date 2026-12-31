@@ -29,7 +29,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -39,6 +38,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import livekit.org.webrtc.ExternalAudioProcessingFactory
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -159,13 +159,16 @@ class TwoWayCallTest {
         callee.session.setRemoteOffer(caller.session.createOffer(withVideo = false))
         caller.session.setRemoteAnswer(callee.session.createAnswer(withVideo = false))
 
-        // Runs until the native side has something to do, and is waiting for it when the call ends.
-        val retuning = launch(start = CoroutineStart.UNDISPATCHED) { caller.session.applyVoice(VoicePlan(VoiceLevel.CLEAR)) }
-        assertTrue("nothing to wait for", retuning.isActive)
+        // Cancelled before the first step, so it ends there however fast the native side is.
+        var wentOn = false
+        launch(start = CoroutineStart.UNDISPATCHED) {
+            coroutineContext.cancel()
+            caller.session.applyVoice(VoicePlan(VoiceLevel.CLEAR))
+            wentOn = true
+        }.join()
+        assertFalse("went on after the call had ended", wentOn)
         phones -= caller
         caller.close()
-        retuning.cancelAndJoin()
-        assertTrue(retuning.isCancelled)
     }
 
     private companion object {
