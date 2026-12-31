@@ -4,10 +4,12 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Point
 import android.hardware.display.DisplayManager
+import android.hardware.display.VirtualDisplay
 import android.media.projection.MediaProjection
 import android.os.Handler
 import android.os.HandlerThread
 import android.view.Display
+import android.view.Surface
 import com.aether.core.common.log.SafeLogger
 import livekit.org.webrtc.CapturerObserver
 import livekit.org.webrtc.ScreenCapturerAndroid
@@ -63,6 +65,9 @@ class CallScreenCapturer(
     private var capturing = false
     private var captured: Pair<Int, Int> = sizer.size
 
+    /** That of the display while it is switched off. */
+    private var surface: Surface? = null
+
     /** What [startCapture] will capture. */
     val captureSize: Pair<Int, Int> get() = synchronized(this) { sizer.size }
 
@@ -78,7 +83,27 @@ class CallScreenCapturer(
             removeCallbacks = handler::removeCallbacks,
             repeatFrame = helper::forceFrame,
         )
-        capturer.initialize(helper, applicationContext, repeater)
+        val starter = CaptureStarter(
+            target = repeater,
+            postDelayed = { task, delay -> handler.postDelayed(task, delay) },
+            removeCallbacks = handler::removeCallbacks,
+            switchDisplay = ::switchDisplay,
+        )
+        capturer.initialize(helper, applicationContext, starter)
+    }
+
+    /** A virtual display is on while it has a surface to draw on. Runs on the capture thread, which also releases it. */
+    private fun switchDisplay(on: Boolean) {
+        val display = capturer.virtualDisplay() ?: return
+        if (on) {
+            // A resize in between has already given it a new one.
+            if (display.surface == null) display.surface = surface
+            surface = null
+        } else {
+            SafeLogger.w(TAG) { "no picture of the screen yet, switching its display off and on" }
+            surface = display.surface
+            display.surface = null
+        }
     }
 
     /**
@@ -142,4 +167,16 @@ class CallScreenCapturer(
     private companion object {
         const val TAG = "ScreenCapture"
     }
+}
+
+/** The display it captures; libwebrtc has no way to ask for it. `null` when not capturing. */
+internal fun ScreenCapturerAndroid.virtualDisplay(): VirtualDisplay? = try {
+    virtualDisplayField.get(this) as VirtualDisplay?
+} catch (e: ReflectiveOperationException) {
+    SafeLogger.w("ScreenCapture", e) { "the capture's display is out of reach" }
+    null
+}
+
+private val virtualDisplayField by lazy {
+    ScreenCapturerAndroid::class.java.getDeclaredField("virtualDisplay").apply { isAccessible = true }
 }

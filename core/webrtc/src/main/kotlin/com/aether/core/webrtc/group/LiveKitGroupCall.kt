@@ -830,7 +830,8 @@ class LiveKitGroupCall(
 
     private fun refresh() {
         val local = room.localParticipant
-        room.e2eeManager?.useSenderKeyIndex(localParticipantId, sendKeyIndex)
+        // LiveKit is freeing what this reaches for once the room is lost, which it says first.
+        if (room.state != Room.State.DISCONNECTED) room.e2eeManager?.useSenderKeyIndex(localParticipantId, sendKeyIndex)
         val members = buildList {
             add(local.snapshot(localParticipantId, localName, isLocal = true))
             room.remoteParticipants.values.take(GroupCallState.MAX_PARTICIPANTS - 1).forEach { p ->
