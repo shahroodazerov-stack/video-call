@@ -30,6 +30,8 @@ Bound strictly to loopback (`127.0.0.1`) so it is only reachable on your laptop 
 Group calls work out of the box: the `livekit` folder in the download is started by the server and reached through
 the same port. Keep the folder beside `aether-server.exe`.
 
+The `tor` folder in the download lets the dashboard publish the server on the Tor network too. It is off until you turn it on, and the phone app does not use that route yet.
+
 The dashboard shows a QR code. In the app, tap «اتصال به سرور خودم» on the first screen and scan it. On the same Wi-Fi this is all it takes.
 
 For phones outside your home, press «اجازه اتصال از اینترنت» on the dashboard. It asks your router to forward port 443 (TCP and UDP) and adds your public address to the code; scan the new code. Only a phone with the code can sign up or use the server (`AETHER_PRIVATE=true`); anyone else sees an ordinary web page. Anyone who has the code can see your home address and join, so share it only with people you trust. If the router cannot be set up automatically, or your provider gives no public address, the dashboard says so.

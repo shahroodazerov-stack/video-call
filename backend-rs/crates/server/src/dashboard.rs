@@ -21,6 +21,7 @@ pub struct DashboardSnapshot {
     pub connect_qr_svg: Option<String>,
     pub internet: crate::internet::Status,
     pub public_certificate: crate::acme::Status,
+    pub tor: crate::tor::Status,
     pub listen_port: Option<u16>,
     pub uptime_secs: u64,
     pub now_secs: i64,
@@ -231,6 +232,7 @@ pub fn build_snapshot(sources: &Sources) -> DashboardSnapshot {
         connect_qr_svg,
         internet: crate::internet::status(),
         public_certificate: crate::acme::status(),
+        tor: crate::tor::status(),
         listen_port: crate::connect::port(),
         uptime_secs: sources.started.elapsed().as_secs(),
         now_secs,
@@ -422,6 +424,10 @@ th{color:var(--muted);font-weight:600}
       <div id="certificateText"></div>
       <button id="btnCertificate"></button>
     </div>
+    <div class="internet">
+      <div id="torText"></div>
+      <button id="btnTor"></button>
+    </div>
   </div>
 
   <div class="section">
@@ -598,6 +604,26 @@ document.getElementById("btnCertificate").onclick = async () => {
   if (!ok) toast("خطا در تغییر تنظیم");
 };
 
+let torOn = false;
+
+function showTor(state) {
+  torOn = state !== "off";
+  const texts = {
+    off: "راه پیام‌ها از شبکه تور خاموش است.",
+    missing: "برنامه تور کنار سرور پیدا نشد.",
+    starting: "تور در حال راه‌اندازی است...",
+    running: "تور روشن است. برنامه گوشی هنوز از این راه استفاده نمی‌کند و این بخش در نسخه بعدی کامل می‌شود.",
+    failed: "تور متوقف شد. یک دقیقه دیگر دوباره تلاش می‌شود."
+  };
+  document.getElementById("torText").textContent = texts[state];
+  document.getElementById("btnTor").textContent = torOn ? "خاموش کردن تور" : "روشن کردن تور";
+}
+
+document.getElementById("btnTor").onclick = async () => {
+  const ok = await postAction("/api/tor", { on: !torOn });
+  if (!ok) toast("خطا در تغییر تنظیم");
+};
+
 async function refresh() {
   try {
     const r = await fetch("/api/dashboard", { cache: "no-store" });
@@ -619,6 +645,7 @@ async function refresh() {
     }
     showInternet(d.internet, d.listen_port);
     showCertificate(d.public_certificate);
+    showTor(d.tor);
     const totalCalls = d.calls_voice_started + d.calls_video_started + d.stealth_calls_started;
     document.getElementById("mCalls").textContent = fa(totalCalls);
     document.getElementById("mCallsSub").textContent =

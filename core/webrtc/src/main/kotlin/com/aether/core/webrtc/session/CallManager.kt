@@ -560,6 +560,7 @@ class CallManager internal constructor(
         if (!system.awaitScreenCaptureForeground()) {
             SafeLogger.w(TAG) { "mediaProjection foreground service unavailable; not sharing" }
             system.showNotification(model(c, CallNotificationKind.ONGOING))
+            c.screenShareRefused()
             return@launch
         }
         c.startScreenShare(request).join()

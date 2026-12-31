@@ -156,7 +156,8 @@ class CallForegroundController @Inject constructor(
 
     private companion object {
         const val TAG = "CallFgs"
-        const val PROJECTION_TIMEOUT_MS = 2_000L
+        /** A busy or slow phone takes several seconds to restart the service; giving up early loses the share. */
+        const val PROJECTION_TIMEOUT_MS = 15_000L
     }
 }
 

@@ -40,16 +40,18 @@ pub fn current_code() -> Option<String> {
     if let crate::internet::Status::Open(public) = crate::internet::status() {
         addresses.insert(0, IpAddr::V4(public));
     }
-    code(&addresses, listener.port, &listener.pin, listener.key.as_deref())
+    let onion = crate::tor::address();
+    code(&addresses, onion.as_deref(), listener.port, &listener.pin, listener.key.as_deref())
 }
 
-fn code(addresses: &[IpAddr], port: u16, pin: &[u8; 32], key: Option<&str>) -> Option<String> {
-    let list: Vec<String> = addresses
+fn code(addresses: &[IpAddr], onion: Option<&str>, port: u16, pin: &[u8; 32], key: Option<&str>) -> Option<String> {
+    let mut list: Vec<String> = addresses
         .iter()
         .filter(|a| !a.is_loopback() && !a.is_unspecified())
         .take(MAX_ADDRESSES)
         .map(|a| std::net::SocketAddr::new(*a, port).to_string())
         .collect();
+    list.extend(onion.map(|host| format!("{host}:{port}")));
     let key = key.map(|k| format!(".{k}")).unwrap_or_default();
     (!list.is_empty()).then(|| format!("aether-server:v1/{}{key}/{}", URL_SAFE_NO_PAD.encode(pin), list.join(",")))
 }
@@ -113,10 +115,12 @@ mod tests {
     #[test]
     fn the_code_lists_reachable_addresses_and_the_pin() {
         let ips: [IpAddr; 2] = ["127.0.0.1".parse().unwrap(), "192.168.1.23".parse().unwrap()];
-        let text = code(&ips, 8443, &[0xfb; 32], None).unwrap();
+        let text = code(&ips, None, 8443, &[0xfb; 32], None).unwrap();
         assert_eq!(text, format!("aether-server:v1/{}/192.168.1.23:8443", URL_SAFE_NO_PAD.encode([0xfb; 32])));
-        assert_eq!(code(&ips[..1], 8443, &[0; 32], None), None);
-        assert!(code(&ips, 443, &[0; 32], Some("k-_1")).unwrap().contains(".k-_1/192.168.1.23:443"));
+        assert_eq!(code(&ips[..1], None, 8443, &[0; 32], None), None);
+        assert!(code(&ips, None, 443, &[0; 32], Some("k-_1")).unwrap().contains(".k-_1/192.168.1.23:443"));
+        let with_onion = code(&ips, Some("abc.onion"), 443, &[0; 32], None).unwrap();
+        assert!(with_onion.ends_with("/192.168.1.23:443,abc.onion:443"));
         assert!(qr_svg(&text).unwrap().starts_with("<svg"));
     }
 

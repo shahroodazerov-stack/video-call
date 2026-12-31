@@ -35,6 +35,7 @@ mod secrets;
 mod services;
 mod telemetry;
 mod tls;
+mod tor;
 #[cfg(test)]
 mod ultra_low_calls_e2e;
 mod watchdog;
@@ -388,6 +389,7 @@ async fn run(
         // Only a private gateway is ever opened to the internet: otherwise whoever finds it can sign up.
         if cfg.private && !cfg.http_addr.ip().is_loopback() {
             internet::start(port, cfg.data_dir.clone());
+            tor::start(port, cfg.data_dir.join("tor"));
             if let Some(issuable) = identity.issuable() {
                 acme::start(issuable, cfg.data_dir.join("tls"));
             }
