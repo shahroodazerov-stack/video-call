@@ -19,6 +19,8 @@ use tokio::net::TcpStream;
 /// The settings the hosted deployment uses, with its weak-link tuning.
 const SETTINGS: &str = include_str!("../../../../backend/livekit/livekit.yaml");
 const SIGNAL_PORT: u16 = 7880;
+/// Where LiveKit takes media (`rtc.port_range_*` in the settings), which the relay has to be allowed to reach.
+pub const MEDIA_PORTS: std::ops::RangeInclusive<u16> = 50_000..=50_060;
 const RESTART_AFTER: Duration = Duration::from_secs(10);
 /// The host name the app gives its own gateway (`PinnedServerTls.HOST`).
 const APP_HOST: &str = "gateway.aether.invalid";
@@ -57,7 +59,8 @@ pub fn plan(cfg: &mut Config) -> Result<Option<Plan>, String> {
     Ok(Some(Plan { program, keys, node_ip: crate::connect::relay_ip() }))
 }
 
-/// The hosted settings for one machine: no shared store, and signalling on loopback only.
+/// The hosted settings for one machine: no shared store, signalling on loopback only, and no media over TCP, which the
+/// relay does not use and which would be one more open port.
 fn settings() -> String {
     let mut out = String::new();
     let mut in_redis = false;
@@ -66,7 +69,7 @@ fn settings() -> String {
             in_redis = line.starts_with("redis:");
         }
         if !in_redis {
-            out.push_str(&line.replace("\"0.0.0.0\"", "\"127.0.0.1\""));
+            out.push_str(&line.replace("\"0.0.0.0\"", "\"127.0.0.1\"").replace("tcp_port: 7881", "tcp_port: 0"));
             out.push('\n');
         }
     }
@@ -160,7 +163,10 @@ mod tests {
     fn one_machine_needs_no_shared_store_and_listens_on_loopback() {
         let text = settings();
         assert!(!text.contains("redis"), "{text}");
+        assert!(text.contains("tcp_port: 0"), "{text}");
         assert!(text.contains("\"127.0.0.1\"") && !text.contains("0.0.0.0"));
         assert!(text.contains("probe_min_bps: 40000") && text.contains("\nroom:"));
+        assert!(text.contains(&format!("port_range_start: {}", MEDIA_PORTS.start())));
+        assert!(text.contains(&format!("port_range_end: {}", MEDIA_PORTS.end())));
     }
 }

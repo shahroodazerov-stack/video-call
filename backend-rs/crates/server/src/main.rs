@@ -314,8 +314,11 @@ async fn run(
     }
 
     // Before the services are built: they issue the credentials phones use on it.
-    let own_relay = private_relay(&mut cfg)?;
+    let mut own_relay = private_relay(&mut cfg)?;
     let own_livekit = livekit::plan(&mut cfg)?;
+    if let (Some(relay), Some(_)) = (own_relay.as_mut(), own_livekit.as_ref()) {
+        relay.local_peer_ports = Some(livekit::MEDIA_PORTS);
+    }
     let clock = aether_core::Clock::system();
     let svc = services::build(&cfg, clock.clone())?;
     let _ = watchdog::STORE.set(svc.store.clone());
@@ -805,6 +808,9 @@ fn private_relay(cfg: &mut config::Config) -> Result<Option<aether_turn::TurnCon
     let mut relay = aether_turn::TurnConfig::new(cfg.turn_realm.clone(), cfg.turn_secret.as_bytes().to_vec(), ip);
     relay.allow_peers = vec![(ip, if ip.is_ipv4() { 32 } else { 128 })];
     relay.relay_ports = cfg.turn_relay_ports.clone();
+    // Phones come in through the gateway's port only; a STUN server answering on 3478 would name this box.
+    relay.listen_udp = None;
+    relay.listen_tcp = None;
     Ok(Some(relay))
 }
 

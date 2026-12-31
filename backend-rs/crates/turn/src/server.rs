@@ -78,6 +78,7 @@ struct Settings {
     rate_bytes: u64,
     burst_bytes: u64,
     allow_peers: Box<[(IpAddr, u8)]>,
+    local_peer_ports: Option<(u16, u16)>,
     nonce_lifetime_s: i64,
     default_lifetime_s: u32,
     max_lifetime_s: u32,
@@ -656,9 +657,10 @@ impl Shared {
             }
         }
         if own {
-            // Our own address (public, or private behind NAT): only another allocation's relay port is a valid
-            // peer, never the control listeners or any other local service.
-            return !ip.is_loopback() && (self.s.relay_ports.0..=self.s.relay_ports.1).contains(&port);
+            // Our own address (public, or private behind NAT): only another allocation's relay port or the media
+            // server's is a valid peer, never the control listeners or any other local service.
+            let within = |(low, high): (u16, u16)| (low..=high).contains(&port);
+            return !ip.is_loopback() && (within(self.s.relay_ports) || self.s.local_peer_ports.is_some_and(within));
         }
         public || self.s.allow_peers.iter().any(|(net, prefix)| in_prefix(ip, *net, *prefix))
     }
@@ -1112,6 +1114,7 @@ impl TurnServer {
             rate_bytes,
             burst_bytes,
             allow_peers: cfg.allow_peers.clone().into_boxed_slice(),
+            local_peer_ports: cfg.local_peer_ports.as_ref().map(|r| (*r.start(), *r.end())),
             nonce_lifetime_s: i64::from(secs(cfg.nonce_lifetime).max(1)),
             default_lifetime_s: secs(cfg.default_lifetime).max(1),
             max_lifetime_s: secs(cfg.max_lifetime).max(1),
@@ -1236,6 +1239,7 @@ mod tests {
                 rate_bytes: 0,
                 burst_bytes: 0,
                 allow_peers: allow.into_boxed_slice(),
+                local_peer_ports: Some((50_000, 50_060)),
                 nonce_lifetime_s: 600,
                 default_lifetime_s: 600,
                 max_lifetime_s: 3600,
@@ -1274,6 +1278,9 @@ mod tests {
         assert!(!s.peer_allowed(addr("10.1.2.3:3478")));
         // Own public address: relay ports only (another allocation), never control or other ports.
         assert!(s.peer_allowed(addr("203.0.113.7:49170")));
+        assert!(s.peer_allowed(addr("203.0.113.7:50000")), "the media server on this machine");
+        assert!(!s.peer_allowed(addr("203.0.113.7:50061")));
+        assert!(!s.peer_allowed(addr("127.0.0.1:50000")));
         assert!(!s.peer_allowed(addr("203.0.113.7:3478")));
         assert!(!s.peer_allowed(addr("203.0.113.7:443")));
         assert!(!s.peer_allowed(addr("203.0.113.7:22")));
