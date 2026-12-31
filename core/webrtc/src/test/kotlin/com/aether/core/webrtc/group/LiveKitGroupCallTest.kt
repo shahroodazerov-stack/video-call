@@ -208,6 +208,11 @@ class LiveKitGroupCallTest {
         assertEquals(listOf("ann:1", "ben:1", "cat:1"), keys.sent.last().first)
         assertEquals("everyone hears us", keys.sent.last().second.keyIndex, used.last())
         assertTrue("two people joining together cost at most two keys", keys.sent.size <= 3)
+
+        every { room.state } returns Room.State.DISCONNECTED
+        used.clear()
+        testScheduler.advanceTimeBy(2_000)
+        assertEquals("what belonged to a lost room is being freed", emptyList<Int>(), used)
         call.leave()
         testScheduler.runCurrent()
     }
