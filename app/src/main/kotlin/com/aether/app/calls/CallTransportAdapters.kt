@@ -174,9 +174,14 @@ class PreferenceCallPrivacyPolicy @Inject constructor(
     private val privacy: PrivacyPreferencesRepository,
     private val bridgePool: com.aether.core.network.stealth.BridgePool,
     private val network: com.aether.core.network.http.NetworkConfig,
+    client: dagger.Lazy<okhttp3.OkHttpClient>,
 ) : CallPrivacyPolicy {
-    override fun ownRelayUrls(): List<String> = network.pinnedServer?.relayUrls.orEmpty()
+    private val tunnel by lazy {
+        network.pinnedServer?.let { com.aether.core.network.server.LocalRelayTunnel(it.code, client.get()) }
+    }
+
+    override fun ownRelayUrls(): List<String> = listOfNotNull(tunnel?.url)
 
     override suspend fun relayOnly(): Boolean =
-        ownRelayUrls().isNotEmpty() || bridgePool.forceRelayCalls || privacy.protectIpAddressInCalls.first()
+        network.pinnedServer != null || bridgePool.forceRelayCalls || privacy.protectIpAddressInCalls.first()
 }

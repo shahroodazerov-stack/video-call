@@ -20,15 +20,11 @@ import okhttp3.OkHttpClient
  * matter, and no certificate authority can vouch for another key), and requests go to the placeholder host
  * [HOST], which resolves to every address in the code.
  */
-class PinnedServerTls(private val code: ServerCode) {
+class PinnedServerTls(val code: ServerCode) {
     private val pin: ByteArray = Base64.getUrlDecoder().decode(code.pin)
 
     /** The gateway URL the rest of the network stack uses. */
     val baseUrl: String = "https://$HOST:${code.port}"
-
-    /** The gateway's relay for calls, which shares its port: TURN over TLS, by address, so no name is sent. */
-    val relayUrls: List<String> =
-        code.hosts.map { host -> "turns:${if (':' in host) "[$host]" else host}:${code.port}?transport=tcp" }
 
     private fun matches(certificate: java.security.cert.Certificate): Boolean =
         MessageDigest.isEqual(MessageDigest.getInstance("SHA-256").digest(certificate.publicKey.encoded), pin)

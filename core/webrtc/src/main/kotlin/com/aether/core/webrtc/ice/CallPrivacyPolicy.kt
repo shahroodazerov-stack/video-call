@@ -9,8 +9,8 @@ fun interface CallPrivacyPolicy {
     suspend fun relayOnly(): Boolean
 
     /**
-     * TURN-over-TLS addresses of a self-hosted gateway, which relays calls on the port it serves everything else on.
-     * When there are any, they are the only ICE servers: no STUN, no UDP, nothing that looks like a call.
+     * TURN addresses of a self-hosted gateway's relay, reached through the app's own connection to it. When there
+     * are any, they are the only ICE servers: no STUN, no UDP, nothing on the network that looks like a call.
      */
     fun ownRelayUrls(): List<String> = emptyList()
 

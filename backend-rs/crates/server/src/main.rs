@@ -24,6 +24,7 @@ mod net;
 mod peers;
 mod power;
 mod private;
+mod relay_upgrade;
 mod replication;
 #[cfg(test)]
 mod resource_efficiency;
@@ -41,7 +42,7 @@ mod witness;
 use aether_core::http::{Request, Response};
 use aether_core::router::Router;
 use std::process::ExitCode;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 use tokio::sync::watch;
 
@@ -348,6 +349,12 @@ async fn run(
         true => Some(private::load_or_create_key(&cfg.data_dir.join("tls")).map_err(|e| format!("access key: {e}"))?),
         false => None,
     };
+    // A private gateway carries calls on its own port: an upgrade request, which like every other request has to
+    // carry the key, becomes a TURN connection.
+    let own_turn: Arc<OnceLock<aether_turn::TurnHandle>> = Arc::default();
+    if cfg.private {
+        relay_upgrade::route(&mut router, own_turn.clone(), stop_rx.clone());
+    }
     let app = Arc::new(App { router, key: key.clone() });
 
     let identity =
@@ -413,8 +420,10 @@ async fn run(
         }
         None => start_turn(&cfg, &identity, clock.clone()).await?,
     };
-    if cfg.private {
-        limits.turn = turn_server.as_ref().map(|s| s.handle());
+    if cfg.private
+        && let Some(server) = &turn_server
+    {
+        let _ = own_turn.set(server.handle());
     }
     let turn_handle = turn_server.as_ref().map(|s| s.handle());
     let turn = turn_server.map(|server| tokio::spawn(server.run(stop_rx.clone())));
