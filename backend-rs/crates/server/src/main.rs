@@ -19,6 +19,7 @@ mod internet;
 #[cfg(test)]
 mod iran_stealth_320bps_e2e;
 mod launcher;
+mod livekit;
 mod logging;
 mod metrics;
 mod net;
@@ -314,6 +315,7 @@ async fn run(
 
     // Before the services are built: they issue the credentials phones use on it.
     let own_relay = private_relay(&mut cfg)?;
+    let own_livekit = livekit::plan(&mut cfg)?;
     let clock = aether_core::Clock::system();
     let svc = services::build(&cfg, clock.clone())?;
     let _ = watchdog::STORE.set(svc.store.clone());
@@ -355,6 +357,10 @@ async fn run(
     let own_turn: Arc<OnceLock<aether_turn::TurnHandle>> = Arc::default();
     if cfg.private {
         relay_upgrade::route(&mut router, own_turn.clone(), stop_rx.clone());
+        if let Some(plan) = own_livekit {
+            livekit::route(&mut router);
+            livekit::start(plan, &cfg.data_dir).map_err(|e| format!("livekit: {e}"))?;
+        }
     }
     let app = Arc::new(App { router, key: key.clone() });
 

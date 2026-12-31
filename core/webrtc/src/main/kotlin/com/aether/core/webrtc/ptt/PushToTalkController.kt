@@ -94,6 +94,7 @@ class PushToTalkController @Inject constructor(
             dispatcher = dispatchers.default.limitedParallelism(1),
             audioBitrateBps = PTT_BITRATE_BPS,
             admits = GroupCallInfo(title = "", selfName = "", members)::admits,
+            own = privacy.ownRoom(grant.callId),
         )
         val control = FloorControl(localId)
         room = call
