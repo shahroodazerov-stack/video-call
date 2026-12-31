@@ -18,11 +18,11 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.paging.PagingData
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.paging.PagingData
 import com.aether.core.common.navigation.AetherDestination
 import com.aether.core.sync.chat.OutgoingContent
 import com.aether.feature.chat.model.MessageKind

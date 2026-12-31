@@ -124,8 +124,8 @@ class StoryViewerScreenTest {
     fun ownStoryThatHasNotLeftThePhoneSaysSoInsteadOfAViewCount() {
         val own = StorySamples.viewer(own = true)
         show(own.copy(slides = own.slides.map { it.copy(post = PostState.Failed) }.toImmutableList()))
-        rule.onNodeWithText("Not sent yet. Will retry.").assertIsDisplayed()
-        rule.onNodeWithText("Seen by 3").assertDoesNotExist()
+        rule.onNodeWithText("هنوز ارسال نشده است. دوباره تلاش می‌شود.").assertIsDisplayed()
+        rule.onNodeWithText("دیده‌شده توسط 3 نفر").assertDoesNotExist()
     }
 
     @Test
