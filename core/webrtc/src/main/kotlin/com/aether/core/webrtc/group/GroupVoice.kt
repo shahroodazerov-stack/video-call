@@ -26,6 +26,7 @@ internal class GroupVoice(profile: CallNetworkProfile, private val best: VoiceLe
     private val up = VoiceTuner(profile)
     private val down = VoiceTuner(profile)
     private val listeners = HashMap<String, Need>()
+    private var uplinkBps: Long? = null
 
     private class Need(val level: VoiceLevel, val atMillis: Long)
 
@@ -38,12 +39,15 @@ internal class GroupVoice(profile: CallNetworkProfile, private val best: VoiceLe
     }
 
     fun onUplink(metrics: LinkMetrics, videoBps: Long) {
+        uplinkBps = metrics.effectiveUplinkBps
         up.onMetrics(metrics, videoBps)
     }
 
     fun onDownlink(metrics: LinkMetrics) {
-        // The server's estimate of our downlink stays with the server: delay and loss have to do.
-        down.onMetrics(metrics.copy(availableOutgoingBps = null, uplinkLossFraction = metrics.downlinkLossFraction))
+        // The server's estimate of our downlink stays with the server: delay and loss have to do. Until they show that it is
+        // slow, we take it to be as fast as our uplink.
+        val guess = uplinkBps?.takeIf { !down.full && it > down.plan.level.wireBps }
+        down.onMetrics(metrics.copy(availableOutgoingBps = guess, uplinkLossFraction = metrics.downlinkLossFraction))
     }
 
     /** A listener said what it can take; it says so again and again while that is little. */
@@ -58,7 +62,7 @@ internal class GroupVoice(profile: CallNetworkProfile, private val best: VoiceLe
     }
 
     /** The most video this device can take, seen from how its downlink does. */
-    fun limit(profile: CallNetworkProfile): CallNetworkProfile = when (down.plan.level) {
+    fun limit(profile: CallNetworkProfile): CallNetworkProfile = when (down.plan.level.takeIf { down.full }) {
         VoiceLevel.FLOOR -> minOf(profile, CallNetworkProfile.SURVIVAL_2G)
         VoiceLevel.LEAN -> minOf(profile, CallNetworkProfile.CONSTRAINED_3G)
         else -> profile
@@ -74,8 +78,7 @@ internal class GroupVoice(profile: CallNetworkProfile, private val best: VoiceLe
 
 /**
  * Changes how the voice sent to a LiveKit room is packed. Packet length is only read from the server's description, so the
- * one it gave last is applied again with ours in it, without telling the server: see `WebRtcPeerSession.applyVoice`. The
- * codec stays as published, because the server goes silent when plain Opus and RED change places during a call.
+ * one it gave last is applied again with ours in it, without telling the server: see `WebRtcPeerSession.applyVoice`.
  */
 internal class LiveKitVoiceSender(private val munger: SdpMunger = SdpMunger()) {
     private var applied: Pair<VoiceLevel, String>? = null

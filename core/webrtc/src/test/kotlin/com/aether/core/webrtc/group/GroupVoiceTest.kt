@@ -19,11 +19,18 @@ class GroupVoiceTest {
         jitterMs = null,
     )
 
+    private fun fast(profile: CallNetworkProfile) = GroupVoice(profile).apply {
+        repeat(3) {
+            onUplink(metrics(bps = 300_000), videoBps = 0)
+            onDownlink(metrics())
+        }
+    }
+
     private fun need(level: VoiceLevel) = byteArrayOf(level.ordinal.toByte())
 
     @Test
     fun `the slowest listener decides, while it is there and says so`() {
-        val voice = GroupVoice(CallNetworkProfile.UNLIMITED_WIFI)
+        val voice = fast(CallNetworkProfile.UNLIMITED_WIFI)
         assertEquals(VoiceLevel.CLEAR, voice.level(listOf("bob", "cleo"), 0))
         voice.onNeed("bob", need(VoiceLevel.FLOOR), 0)
         voice.onNeed("cleo", need(VoiceLevel.LEAN), 0)
@@ -33,8 +40,16 @@ class GroupVoiceTest {
     }
 
     @Test
-    fun `nonsense from another member changes nothing`() {
+    fun `everyone starts small, without giving up the pictures of the others`() {
         val voice = GroupVoice(CallNetworkProfile.STANDARD_4G)
+        assertEquals(VoiceLevel.FLOOR, voice.level(emptyList(), 0))
+        assertEquals(VoiceLevel.FLOOR, voice.wanted)
+        assertEquals(CallNetworkProfile.STANDARD_4G, voice.limit(CallNetworkProfile.STANDARD_4G))
+    }
+
+    @Test
+    fun `nonsense from another member changes nothing`() {
+        val voice = fast(CallNetworkProfile.STANDARD_4G)
         voice.onNeed("bob", byteArrayOf(), 0)
         voice.onNeed("bob", byteArrayOf(99), 0)
         voice.onNeed("bob", byteArrayOf(-1), 0)
@@ -44,8 +59,7 @@ class GroupVoiceTest {
 
     @Test
     fun `a full downlink asks the others for less and takes less video`() {
-        val voice = GroupVoice(CallNetworkProfile.STANDARD_4G)
-        repeat(3) { voice.onDownlink(metrics()) }
+        val voice = fast(CallNetworkProfile.STANDARD_4G)
         repeat(5) { voice.onDownlink(metrics(down = 0.3, rtt = 2_000.0)) }
         assertEquals(VoiceLevel.FLOOR, voice.wanted)
         assertEquals(CallNetworkProfile.SURVIVAL_2G, voice.limit(CallNetworkProfile.STANDARD_4G))
@@ -54,7 +68,7 @@ class GroupVoiceTest {
 
     @Test
     fun `a slow uplink lowers our own voice only`() {
-        val voice = GroupVoice(CallNetworkProfile.STANDARD_4G)
+        val voice = fast(CallNetworkProfile.STANDARD_4G)
         repeat(2) { voice.onUplink(metrics(bps = 20_000), videoBps = 0) }
         assertEquals(VoiceLevel.FLOOR, voice.level(emptyList(), 0))
         assertEquals(VoiceLevel.CLEAR, voice.wanted)

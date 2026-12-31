@@ -92,7 +92,7 @@ class WebRtcPeerSession(
 
     /** One description at a time: retuning the voice must not come between the steps of a real negotiation. */
     private val describing = Mutex()
-    private var voice = VoicePlan(VoiceLevel.best(config.profile))
+    private var voice = VoicePlan(VoiceLevel.FLOOR)
     private var appliedVoice: VoicePlan? = null
     private val ladder = VideoLadder()
 
@@ -157,6 +157,8 @@ class WebRtcPeerSession(
             }
         })
         audioSender.applyVoice(voice.opus)
+        // WebRTC begins with 300 kbit/s: on a slow link that line takes half a minute to clear. A fast one is found by probes.
+        pc.setBitrate(null, START_BPS, null)
     }
 
     override suspend fun createOffer(withVideo: Boolean, iceRestart: Boolean): String = describing.withLock {
@@ -261,7 +263,7 @@ class WebRtcPeerSession(
     }
 
     override fun onUplink(bps: Long) {
-        if (ladder.onUplink(bps) != null) applyVideoPlan()
+        if (ladder.onUplink(bps)) applyVideoPlan()
     }
 
     override fun addRemoteCandidate(candidate: IceCandidateSpec) {
@@ -466,7 +468,7 @@ class WebRtcPeerSession(
 
     private fun applyVideoPlan() {
         val sender = videoTransceiver?.sender ?: return
-        val plan = videoPlan().fittedTo(ladder.size)
+        val plan = videoPlan().fittedTo(ladder.size, ladder.maxBitrateBps)
         val sending = videoSendAllowed && (localVideo != null || screenTrack != null)
         val effective = if (sending) plan else plan.copy(layers = plan.layers.map { it.copy(active = false) })
         sender.applyVideoPlan(effective)
@@ -553,6 +555,7 @@ class WebRtcPeerSession(
     }
 
     private companion object {
+        const val START_BPS = 20_000
         const val TAG = "PeerSession"
         const val EVENT_BUFFER = 128
         const val AUDIO_TRACK_ID = "aether-audio"

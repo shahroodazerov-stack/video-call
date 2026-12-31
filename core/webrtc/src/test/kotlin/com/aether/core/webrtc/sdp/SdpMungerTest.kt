@@ -67,9 +67,18 @@ class SdpMungerTest {
         assertTrue("a=rtpmap:63 red/48000/2" in section)
         assertTrue("a=fmtp:63 111/111" in section)
         val rtpmap = section.indexOf("a=rtpmap:111 OPUS/48000/2")
-        assertTrue(section[rtpmap + 1].startsWith("a=fmtp:111 "), "fmtp created right after rtpmap")
+        assertEquals("a=rtcp-fb:111 nack", section[rtpmap + 1])
+        assertTrue(section[rtpmap + 2].startsWith("a=fmtp:111 "), "fmtp created with its codec")
         assertEquals(1, section.count { it.startsWith("a=ptime:") })
         assertTrue("a=ptime:120" in section)
+    }
+
+    @Test
+    fun `lost voice is asked for again, and that is said once`() {
+        val once = munger.mungeRemote(SdpFixtures.OFFER_WITHOUT_RED_OR_FMTP, VoicePlan(VoiceLevel.FLOOR))
+        val twice = munger.mungeRemote(once, VoicePlan(VoiceLevel.FLOOR))
+        assertEquals(1, audioSection(twice).count { it == "a=rtcp-fb:111 nack" })
+        assertEquals(once, twice)
     }
 
     @Test

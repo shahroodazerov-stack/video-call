@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 
 class AudioFirstDegradationFsmTest {
-    private fun metrics(t: Long, bps: Long, loss: Double = 0.0) = LinkMetrics(
+    private fun metrics(t: Long, bps: Long, loss: Double = 0.0, rtt: Double? = null) = LinkMetrics(
         timestampMs = t,
         availableOutgoingBps = bps,
         uplinkLossFraction = loss,
@@ -19,7 +19,7 @@ class AudioFirstDegradationFsmTest {
         sendBps = 0,
         receiveBps = 0,
         audioSendBps = 0,
-        roundTripTimeMs = null,
+        roundTripTimeMs = rtt,
         jitterMs = null,
     )
 
@@ -58,6 +58,18 @@ class AudioFirstDegradationFsmTest {
     }
 
     @Test
+    fun `a low estimate alone does not cost the picture while packets still arrive in time`() {
+        val fsm = AudioFirstDegradationFsm()
+        repeat(60) { fsm.onMetrics(metrics(it * 1_000L, 25_000, rtt = 200.0)) }
+        assertEquals(DegradationPhase.VIDEO, fsm.state.phase)
+        repeat(5) { fsm.onMetrics(metrics(60_000L + it * 1_000L, 25_000, rtt = 1_500.0)) }
+        assertEquals(DegradationPhase.AUDIO_FIRST, fsm.state.phase, "they wait in line")
+        val hopeless = AudioFirstDegradationFsm()
+        repeat(5) { hopeless.onMetrics(metrics(it * 1_000L, 8_000, rtt = 200.0)) }
+        assertEquals(DegradationPhase.AUDIO_FIRST, hopeless.state.phase)
+    }
+
+    @Test
     fun `a single good sample during the hold cancels degradation`() {
         val fsm = AudioFirstDegradationFsm()
         val phases = run(fsm, listOf(25_000L, 25_000, 200_000, 25_000, 25_000, 25_000))
@@ -84,7 +96,7 @@ class AudioFirstDegradationFsmTest {
         // The estimate never rises by itself: every trial fails.
         val phases = run(fsm, List(200) { 25_000L })
         val trials = (1 until phases.size).filter { phases[it] == DegradationPhase.VIDEO }
-        assertEquals(listOf(13, 49, 105, 181), trials)
+        assertEquals(listOf(13, 59, 165), trials)
     }
 
     @Test
@@ -136,8 +148,8 @@ class AudioFirstDegradationFsmTest {
         val phases = (0..4).map {
             fsm.onMetrics(tracker.update(trace.next(it, bandwidthBps = 32_000, lossFraction = 0.25, rttMs = 800.0))).phase
         }
-        assertEquals(DegradationPhase.DEGRADING, phases[0])
-        assertEquals(DegradationPhase.AUDIO_FIRST, phases[3])
+        assertEquals(DegradationPhase.DEGRADING, phases[1], "loss is known from the second sample on")
+        assertEquals(DegradationPhase.AUDIO_FIRST, phases[4])
         assertTrue(fsm.state.protectAudio)
         val loss = tracker.update(trace.next(5, 32_000, 0.25)).uplinkLossFraction
         assertTrue(loss in 0.05..0.5, "measured loss $loss")

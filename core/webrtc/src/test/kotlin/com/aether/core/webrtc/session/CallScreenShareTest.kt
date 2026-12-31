@@ -78,7 +78,7 @@ class CallScreenShareTest : CallSessionFixture() {
             second++
             CallStatsSample(
                 timestampMs = 0,
-                roundTripTimeMs = 42.0,
+                roundTripTimeMs = if (second > 1 && bitrate < 33_000) 1_500.0 else 42.0,
                 availableOutgoingBitrateBps = bitrate,
                 packetsSent = second * 50,
                 audioBytesSent = second * 1_000,

@@ -201,7 +201,7 @@ class CallSessionControllerTest : CallSessionFixture() {
             second++
             CallStatsSample(
                 timestampMs = 0,
-                roundTripTimeMs = 42.0,
+                roundTripTimeMs = if (second < 2) 42.0 else 1_500.0,
                 availableOutgoingBitrateBps = 25_000,
                 packetsSent = second * 50,
                 audioBytesSent = second * 1_000,
@@ -218,8 +218,8 @@ class CallSessionControllerTest : CallSessionFixture() {
         assertEquals(DegradationState.PILL_WEAK_SIGNAL, c.state.value.networkPill)
         assertTrue(c.state.value.videoPausedByNetwork)
         assertNotNull(c.state.value.telemetry)
-        assertEquals(setOf(42L), network.callRtts.toSet())
-        repeat(9) {
+        assertEquals(setOf(42L, 1_500L), network.callRtts.toSet())
+        repeat(10) {
             clock.advanceBy(1_000)
             advanceTimeBy(1_000)
             runCurrent()

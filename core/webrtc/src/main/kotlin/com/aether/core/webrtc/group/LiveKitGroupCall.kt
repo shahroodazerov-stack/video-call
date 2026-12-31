@@ -157,7 +157,9 @@ class LiveKitGroupCall(
             audioTrackPublishDefaults = AudioTrackPublishDefaults(
                 audioBitrate = audioBitrateBps ?: VoiceLevel.CLEAR.opus.maxAverageBitrate,
                 dtx = true,
-                red = audioBitrateBps == null,
+                // Does not fit through 16 kbit/s, and cannot be turned off during a call: the server goes silent when plain Opus
+                // and RED change places. Lost packets are sent again instead.
+                red = false,
             ),
         ),
         LiveKitOverrides(

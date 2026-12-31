@@ -14,41 +14,52 @@ enum class VideoSize(val height: Int, val fps: Int, val maxBitrateBps: Int, val 
 }
 
 /**
- * Follows the connection with the size of the picture: smaller at once when the link gets slower, larger only after it
+ * Follows the connection with the size of the picture, which starts small: smaller at once when the link gets slower, larger only after it
  * has been good for a while. Fed one estimate a second.
  */
 class VideoLadder {
-    var size = VideoSize.P240
+    var size = VideoSize.P144
         private set
     private var goodFor = 0
 
-    /** Returns the new size if it changed. */
-    fun onUplink(bps: Long): VideoSize? {
-        val before = size
+    /** Until the picture had to get smaller once, a fast link is taken at its word. */
+    private var fresh = true
+    private var fedFor = 0
+
+    /** More than the size needs at first: WebRTC does not test a link for more than it is allowed to send. */
+    val maxBitrateBps: Int get() = if (fresh) maxOf(size.maxBitrateBps, FRESH_BPS) else size.maxBitrateBps
+
+    /** Returns whether the picture has to be sent differently now. */
+    fun onUplink(bps: Long): Boolean {
+        val before = size to maxBitrateBps
+        if (++fedFor > FRESH_FOR && size < VideoSize.P360) fresh = false
         val larger = VideoSize.entries.getOrNull(size.ordinal + 1)
         when {
             bps < size.fromBps * SMALLER_BELOW -> {
                 size = VideoSize.entries.last { it.fromBps <= bps.coerceAtLeast(0) }
                 goodFor = 0
+                fresh = false
             }
-            larger != null && bps >= larger.fromBps * LARGER_ABOVE -> if (++goodFor >= LARGER_AFTER) {
-                size = larger
+            larger != null && bps >= larger.fromBps * LARGER_ABOVE -> if (++goodFor >= (if (fresh) 2 else LARGER_AFTER)) {
+                size = if (fresh) VideoSize.entries.last { it.fromBps * LARGER_ABOVE <= bps } else larger
                 goodFor = 0
             }
             else -> goodFor = 0
         }
-        return size.takeIf { it != before }
+        return before != size to maxBitrateBps
     }
 
     private companion object {
         const val SMALLER_BELOW = 0.85
         const val LARGER_ABOVE = 1.1
         const val LARGER_AFTER = 4
+        const val FRESH_FOR = 10
+        const val FRESH_BPS = 600_000
     }
 }
 
 /** The plan with its picture no larger than [size], in one layer, which is all that a call between two phones uses. */
-fun VideoSendPlan.fittedTo(size: VideoSize): VideoSendPlan {
+fun VideoSendPlan.fittedTo(size: VideoSize, maxBitrateBps: Int = size.maxBitrateBps): VideoSendPlan {
     val top = topLayer() ?: return this
     if (content != VideoContentKind.CAMERA || size == VideoSize.entries.last()) return this
     val height = minOf(top.height, size.height)
@@ -57,7 +68,7 @@ fun VideoSendPlan.fittedTo(size: VideoSize): VideoSendPlan {
         height = height,
         scaleResolutionDownBy = captureHeight.toDouble() / height,
         maxFramerate = minOf(top.maxFramerate, size.fps),
-        maxBitrateBps = minOf(top.maxBitrateBps, size.maxBitrateBps),
+        maxBitrateBps = minOf(top.maxBitrateBps, maxBitrateBps),
     )
     return copy(layers = listOf(fitted))
 }

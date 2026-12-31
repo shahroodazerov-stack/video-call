@@ -16,13 +16,20 @@ function rewriteAudio(sdp, want) {
   const opus = pt('opus');
   const red = pt('red');
   const fmtp = `a=fmtp:${opus} minptime=10;useinbandfec=1;usedtx=1;cbr=0;maxaveragebitrate=${want.average};` +
-    `maxplaybackrate=${want.playback};stereo=0;sprop-stereo=0`;
+    `maxplaybackrate=${want.playback};stereo=0;sprop-stereo=0${want.start ? `;x-google-start-bitrate=${want.start}` : ''}`;
   audio = audio.filter((l) => !l.startsWith(`a=fmtp:${opus} `) && !l.startsWith('a=ptime') && !l.startsWith('a=maxptime'));
+  if (!audio.includes(`a=rtcp-fb:${opus} nack`)) audio.push(`a=rtcp-fb:${opus} nack`);
   audio.push(fmtp, `a=ptime:${want.ptime}`, `a=maxptime:${Math.max(want.ptime, 60)}`);
   const m = audio[0].split(' ');
   const first = want.red ? [red, opus] : [opus];
   audio[0] = [...m.slice(0, 3), ...first, ...m.slice(3).filter((p) => !first.includes(p))].join(' ');
-  return [...lines.slice(0, from), ...audio, ...lines.slice(to)].join('\r\n');
+  // The app sets this on the connection (PeerConnection.setBitrate), which a page cannot do. It has to be the same in every section, and
+  // only at the start: said again, WebRTC forgets what it has measured.
+  const rest = lines.slice(to).flatMap((l) => {
+    const vp8 = want.start && l.match(/^a=rtpmap:(\d+) VP8/);
+    return vp8 ? [l, `a=fmtp:${vp8[1]} x-google-start-bitrate=${want.start}`] : [l];
+  });
+  return [...lines.slice(0, from), ...audio, ...rest].join('\r\n');
 }
 
 function preferVideo(pc, codec) {
@@ -129,7 +136,7 @@ window.call = async ({ voice, video, audioBase64, host, portA, portB }) => {
       picturer = pc.addTrack(picture(video.width, video.height, video.fps));
       seal(picturer);
     }
-    peers.push({ pc, audio, video: picturer, wants: voice, port });
+    peers.push({ pc, audio, video: picturer, wants: voice, port, height: video?.height });
   }
   const [a, b] = peers;
   if (video?.codec) preferVideo(a.pc, video.codec);
@@ -147,7 +154,7 @@ window.call = async ({ voice, video, audioBase64, host, portA, portB }) => {
     await p.audio.setParameters(parameters);
     if (p.video) {
       const v = p.video.getParameters();
-      Object.assign(v.encodings[0], { maxBitrate: video.max, maxFramerate: video.fps, scaleResolutionDownBy: 1 });
+      Object.assign(v.encodings[0], { maxBitrate: video.max, maxFramerate: video.fps, scaleResolutionDownBy: video.scale ?? 1 });
       v.degradationPreference = 'balanced';
       await p.video.setParameters(v);
     }
@@ -240,6 +247,32 @@ window.groupSample = async () => {
   return { state: window.rooms[0].state, from, to: await heard(window.rooms[0]) };
 };
 
+/** What WebRtcPeerSession does with a new plan: the same description again with our wishes in it, without telling anyone. */
+window.control = async (i, plan) => {
+  const { pc, audio, video, sent = {}, height } = window.peers[i];
+  if (pc.signalingState !== 'stable') return;
+  if (sent.level !== plan.level || sent.red !== plan.red) {
+    const setup = (sdp) => sdp.match(/a=setup:(\w+)/)[1];
+    const answered = pc.currentLocalDescription.type === 'answer'
+      ? setup(pc.currentLocalDescription.sdp) : (setup(pc.currentRemoteDescription.sdp) === 'active' ? 'passive' : 'active');
+    const said = rewriteAudio(pc.currentRemoteDescription.sdp, plan)
+      .replace(/a=setup:\w+/g, `a=setup:${answered === 'active' ? 'passive' : 'active'}`);
+    await pc.setLocalDescription(await pc.createOffer());
+    await pc.setRemoteDescription({ type: 'answer', sdp: said });
+    const parameters = audio.getParameters();
+    parameters.encodings[0].maxBitrate = plan.max;
+    await audio.setParameters(parameters);
+  }
+  if (video && (sent.video !== plan.video || sent.height !== plan.height || sent.videoMax !== plan.videoMax)) {
+    const parameters = video.getParameters();
+    Object.assign(parameters.encodings[0], {
+      active: plan.video, maxBitrate: plan.videoMax, maxFramerate: plan.fps, scaleResolutionDownBy: Math.max(1, height / plan.height),
+    });
+    await video.setParameters(parameters);
+  }
+  window.peers[i].sent = plan;
+};
+
 window.sample = async () => {
   const result = [];
   for (const p of window.peers) {
@@ -255,8 +288,15 @@ window.sample = async () => {
       rtt: pair.currentRoundTripTime,
       codec: report.find((r) => r.id === spoken.codecId)?.mimeType,
       target: spoken.targetBitrate,
+      asked: spoken.nackCount,
+      resent: spoken.retransmittedPacketsSent,
       packets: spoken.packetsSent,
       audioBytes: spoken.bytesSent,
+      sent: spoken.packetsSent + (one('outbound-rtp', 'video').packetsSent ?? 0),
+      bytesSent: spoken.bytesSent + (one('outbound-rtp', 'video').bytesSent ?? 0),
+      lost: report.filter((r) => r.type === 'remote-inbound-rtp').reduce((sum, r) => sum + Math.max(0, r.packetsLost), 0),
+      received: heard.packetsReceived + (seen.packetsReceived ?? 0),
+      missed: Math.max(0, heard.packetsLost ?? 0) + Math.max(0, seen.packetsLost ?? 0),
       samples: heard.totalSamplesReceived,
       concealed: (heard.concealedSamples ?? 0) - (heard.silentConcealedSamples ?? 0),
       delay: heard.jitterBufferDelay / heard.jitterBufferEmittedCount,

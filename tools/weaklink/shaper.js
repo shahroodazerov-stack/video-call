@@ -18,7 +18,7 @@ class Direction {
   }
 
   pass(size, deliver) {
-    const { kbps, delayMs, loss, queueMs } = this.link;
+    const { kbps, delayMs, loss, queueMs, jitterMs = 0 } = this.link;
     const now = performance.now();
     const bytes = size + HEADERS;
     this.stats.offered += bytes;
@@ -30,7 +30,9 @@ class Direction {
     this.freeAt = start + (kbps ? (bytes * 8) / kbps : 0);
     this.stats.packets++;
     this.stats.bytes += bytes;
-    setTimeout(deliver, this.freeAt - now + delayMs);
+    // A radio delays packets by different times but keeps their order.
+    this.arrivesAt = Math.max(this.arrivesAt ?? 0, this.freeAt + delayMs + this.random() * jitterMs);
+    setTimeout(deliver, this.arrivesAt - now);
   }
 }
 

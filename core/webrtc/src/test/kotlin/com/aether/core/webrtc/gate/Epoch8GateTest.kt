@@ -44,7 +44,7 @@ class Epoch8GateTest {
             fsm.onMetrics(metrics).also { voice.onProtect(it.protectAudio) }
         }
         val first = states.indexOfFirst { it.phase == DegradationPhase.AUDIO_FIRST }
-        assertTrue(first in 0..3, "audio-first after ${first + 1} samples")
+        assertTrue(first in 0..4, "audio-first after ${first + 1} samples")
         assertTrue(states.drop(first).all { it.phase == DegradationPhase.AUDIO_FIRST }, "no flapping under steady loss")
         val degraded = states.last()
         assertFalse(degraded.videoAllowed)

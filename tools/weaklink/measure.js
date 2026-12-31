@@ -9,21 +9,12 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { chromium } = require('playwright');
+const { TRIALS, option: read } = require('./options');
 const { Shaper } = require('./shaper');
 
-/** What the app sets in FieldTrials.aetherDefaults, as far as it matters for bandwidth. */
-const TRIALS = [
-  'WebRTC-Audio-Red-For-Opus/Enabled/',
-  'WebRTC-Audio-OpusAvoidNoisePumpingDuringDtx/Enabled/',
-  'WebRTC-Audio-AlrProbing/Disabled/',
-  'WebRTC-Video-MinVideoBitrate/Enabled,br:10kbps/',
-].join('');
 
 const args = process.argv.slice(2);
-const option = (name, fallback) => {
-  const at = args.indexOf(name);
-  return at < 0 ? fallback : args.splice(at, 2)[1];
-};
+const option = (name, fallback) => read(args, name, fallback);
 
 async function run(browser, scenario, speech) {
   const { voice, video, link = {}, seconds = 20, warmup = 8 } = scenario;

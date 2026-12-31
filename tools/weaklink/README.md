@@ -24,7 +24,27 @@ has to be resolvable. One JSON line per scenario:
 | `concealed` | share of the voice that the other phone had to make up: above 3 to 5 % it is heard |
 | `fps`, `height`, `frozenS` | the picture that arrived |
 
-`--trials 'WebRTC-X/Enabled/'` adds field trials to those of the app.
+`--trials 'WebRTC-X/Enabled/'` adds field trials to those of the app (`options.js`).
+
+## Long calls that adjust themselves
+
+    node tools/weaklink/long.js --chrome <chrome-headless-shell> --speech speech.wav --classpath <classes> --minutes 20 --log <dir>
+
+Here nothing is fixed: once a second the numbers of both peers go to the app's own `VoiceTuner`, `AudioFirstDegradationFsm` and
+`VideoLadder` (through `WeakLinkBrain` in the tests of `:core:webrtc`), and what they decide is applied as `WebRtcPeerSession`
+does it. The classpath is `core/webrtc/build/tmp/kotlin-classes/debug`, `.../debugUnitTest` and the Kotlin standard library,
+after `./gradlew :core:webrtc:compileDebugUnitTestKotlin`. The calls of `long.json` run at the same time, so the computer needs
+cores to spare. For each side of a call:
+
+| Field | Meaning |
+|---|---|
+| `madeUpFirst20s`, `madeUp` | percent of the voice that was made up in the first 20 seconds, and after them |
+| `badSeconds` | seconds after the first 20 in which more than a tenth was made up |
+| `notConnected` | seconds in which the connection was gone |
+| `levels`, `red`, `videoSwitches`, `sizes` | how often the voice, its repetition, the picture as a whole and its size changed |
+| `longestStillS`, `fps` | the longest time without a new picture, and the pictures per second |
+
+The seconds of an `outage` and the 10 after it are left out, except in `notConnected`. `--log` keeps every second as JSON.
 
 ## In a group
 

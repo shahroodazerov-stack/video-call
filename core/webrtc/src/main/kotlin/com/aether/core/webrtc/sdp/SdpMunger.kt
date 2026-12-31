@@ -9,6 +9,7 @@ package com.aether.core.webrtc.sdp
  *  - replaces `a=ptime` / `a=maxptime`;
  *  - completes the `a=fmtp:<red> <opus>/<opus>` line of RFC 2198 `audio/red` (redundancy of Opus frames), in offers adds
  *    RED when the local stack did not, and puts either RED or plain Opus first: a sender uses the first codec;
+ *  - asks for `nack`, so that a lost packet of voice is sent again while there is still time to play it.
  * Video bandwidth is never capped here: the other phone would keep a `b=` line's limit for the rest of the call.
  *
  * Line endings of the input are preserved (`\r\n` per RFC 8866, `\n` tolerated).
@@ -88,6 +89,8 @@ class SdpMunger {
         upsertOpusFmtp(lines, opusPt, opus)
         val redPt = findPayloadType(lines, "red") ?: if (role == Role.OFFER) addRed(lines, opusPt) else null
         if (redPt != null) ensureRedFmtp(lines, redPt, opusPt)
+        val nack = "a=rtcp-fb:$opusPt nack"
+        if (nack !in lines) lines.add(rtpmapIndex(lines, opusPt) + 1, nack)
         reorderPayloads(lines, if (preferRed) listOfNotNull(redPt, opusPt) else listOfNotNull(opusPt, redPt))
         setAttribute(lines, "ptime", opus.ptimeMs.toString())
         setAttribute(lines, "maxptime", opus.maxPtimeMs.toString())

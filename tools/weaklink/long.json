@@ -1,0 +1,91 @@
+[
+  {
+    "name": "voice 16k",
+    "link": {
+      "kbps": 16,
+      "delayMs": 75,
+      "loss": 0,
+      "jitterMs": 0
+    }
+  },
+  {
+    "name": "voice 16k, slow and shaky",
+    "link": {
+      "kbps": 16,
+      "delayMs": 300,
+      "loss": 0,
+      "jitterMs": 100
+    }
+  },
+  {
+    "name": "voice 16k, 2% loss",
+    "link": {
+      "kbps": 16,
+      "delayMs": 150,
+      "loss": 0.02,
+      "jitterMs": 40
+    }
+  },
+  {
+    "name": "voice 16k on 2G, outage",
+    "profile": "SURVIVAL_2G",
+    "link": {
+      "kbps": 16,
+      "delayMs": 150,
+      "loss": 0,
+      "jitterMs": 0
+    },
+    "outages": [
+      {
+        "at": 60,
+        "seconds": 15
+      }
+    ]
+  },
+  {
+    "name": "video 50k",
+    "video": true,
+    "link": {
+      "kbps": 50,
+      "delayMs": 75,
+      "loss": 0,
+      "jitterMs": 0
+    }
+  },
+  {
+    "name": "video 50k, slow and shaky",
+    "video": true,
+    "link": {
+      "kbps": 50,
+      "delayMs": 300,
+      "loss": 0,
+      "jitterMs": 100
+    }
+  },
+  {
+    "name": "video 50k, 2% loss",
+    "video": true,
+    "link": {
+      "kbps": 50,
+      "delayMs": 150,
+      "loss": 0.02,
+      "jitterMs": 40
+    }
+  },
+  {
+    "name": "video 50k, outage",
+    "video": true,
+    "link": {
+      "kbps": 50,
+      "delayMs": 150,
+      "loss": 0,
+      "jitterMs": 0
+    },
+    "outages": [
+      {
+        "at": 60,
+        "seconds": 15
+      }
+    ]
+  }
+]

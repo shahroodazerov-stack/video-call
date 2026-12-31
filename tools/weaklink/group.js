@@ -9,13 +9,10 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { chromium } = require('playwright');
+const { TRIALS, option } = require('./options');
 const { Direction, relayTo } = require('./shaper');
 
 const args = process.argv.slice(2);
-const option = (name, fallback) => {
-  const at = args.indexOf(name);
-  return at < 0 ? fallback : args.splice(at, 2)[1];
-};
 
 function token(key, secret, room, identity) {
   const encode = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
@@ -67,18 +64,18 @@ async function run(browser, scenario, setup) {
 
 (async () => {
   const setup = {
-    client: option('--client', process.env.WEAKLINK_LIVEKIT_CLIENT),
-    server: option('--server', 'ws://127.0.0.1:7880'),
-    udp: Number(option('--udp', '50000')),
-    key: option('--key', 'devkey'),
-    secret: option('--secret', process.env.WEAKLINK_LIVEKIT_SECRET),
+    client: option(args, '--client', process.env.WEAKLINK_LIVEKIT_CLIENT),
+    server: option(args, '--server', 'ws://127.0.0.1:7880'),
+    udp: Number(option(args, '--udp', '50000')),
+    key: option(args, '--key', 'devkey'),
+    secret: option(args, '--secret', process.env.WEAKLINK_LIVEKIT_SECRET),
   };
-  const chrome = option('--chrome', process.env.WEAKLINK_CHROME);
-  setup.speech = fs.readFileSync(option('--speech', process.env.WEAKLINK_SPEECH)).toString('base64');
+  const chrome = option(args, '--chrome', process.env.WEAKLINK_CHROME);
+  setup.speech = fs.readFileSync(option(args, '--speech', process.env.WEAKLINK_SPEECH)).toString('base64');
   const browser = await chromium.launch({
     executablePath: chrome,
     args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required', '--disable-features=WebRtcHideLocalIpsWithMdns',
-      '--force-fieldtrials=WebRTC-Audio-Red-For-Opus/Enabled/WebRTC-Audio-AlrProbing/Disabled/'],
+      `--force-fieldtrials=${TRIALS}`],
   });
   try {
     const waiting = args.flatMap((f) => JSON.parse(fs.readFileSync(f, 'utf8')));
