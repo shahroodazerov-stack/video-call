@@ -16,6 +16,7 @@ import com.aether.feature.calls.active.AddPersonDialog
 import com.aether.feature.calls.active.CallScreenVisibility
 import com.aether.feature.calls.active.CallWindow
 import com.aether.feature.calls.active.ScreenShareDialog
+import com.aether.feature.calls.active.ScreenShareWaiting
 import com.aether.feature.calls.active.rememberCallPermissionGate
 import com.aether.feature.calls.di.CallsPlatformEntryPoint
 import com.aether.feature.calls.engine.CallTarget
@@ -84,6 +85,8 @@ fun GroupCallRoute(
             if (source != null) {
                 val mirror = tile.isLocal && !tile.screenShare && model.frontCamera
                 CallVideo(source, renderContext, modifier, mirror = mirror, fill = !tile.screenShare)
+            } else if (tile.screenShare) {
+                ScreenShareWaiting(modifier)
             }
         },
     )

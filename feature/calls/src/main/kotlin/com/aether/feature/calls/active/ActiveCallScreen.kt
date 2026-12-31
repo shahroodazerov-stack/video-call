@@ -250,6 +250,7 @@ private fun ActiveCallContent(
         VideoUpgradeConsentLayer(
             requester = model.videoRequestFrom,
             fallbackName = model.peerName,
+            screen = model.remoteScreenSharing,
             onAccept = actions.onAcceptVideo,
             onAudioOnly = actions.onDeclineVideo,
             modifier = Modifier.align(Alignment.Center),
@@ -275,6 +276,7 @@ private fun ActiveCallContent(
 private fun VideoUpgradeConsentLayer(
     requester: String?,
     fallbackName: String,
+    screen: Boolean,
     onAccept: () -> Unit,
     onAudioOnly: () -> Unit,
     modifier: Modifier = Modifier,
@@ -289,6 +291,7 @@ private fun VideoUpgradeConsentLayer(
             fromName = requester ?: fallbackName,
             onAccept = onAccept,
             onAudioOnly = onAudioOnly,
+            screen = screen,
         )
     }
 }
@@ -318,6 +321,7 @@ private fun ActiveCallChrome(
             StatusPills(model)
         }
         if (model.screenSharing) StopSharingPill(actions.onStopSharing, Modifier.padding(top = 12.dp))
+        model.screenShareProblem?.let { ScreenShareNotice(it, model.peerName, Modifier.padding(top = 12.dp)) }
         if (showVideo) {
             Spacer(Modifier.weight(1f))
         } else {

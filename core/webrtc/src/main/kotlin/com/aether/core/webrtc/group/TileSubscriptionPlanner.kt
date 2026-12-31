@@ -38,7 +38,12 @@ object TileSubscriptionPlanner {
             heightPx <= MEDIUM_MAX_HEIGHT -> TileQuality.MEDIUM
             else -> TileQuality.HIGH
         }
-        val cap = if (profile == CallNetworkProfile.CONSTRAINED_3G) TileQuality.LOW else TileQuality.HIGH
+        val cap = when {
+            profile != CallNetworkProfile.CONSTRAINED_3G -> TileQuality.HIGH
+            // Text needs the size; the server goes down to the small layer by itself when the link carries no more.
+            screenShare -> TileQuality.MEDIUM
+            else -> TileQuality.LOW
+        }
         return minOf(bySize, cap)
     }
 

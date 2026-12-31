@@ -3,12 +3,14 @@ package com.aether.core.webrtc.video
 import com.aether.core.webrtc.ice.IceServerSpec
 import com.aether.core.webrtc.ice.RtcConfigurationFactory
 import com.aether.core.webrtc.net.CallNetworkProfile
+import io.livekit.android.room.track.LocalVideoTrack
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
 import livekit.org.webrtc.PeerConnection
 import livekit.org.webrtc.RtpParameters
 import livekit.org.webrtc.RtpSender
+import livekit.org.webrtc.RtpTransceiver
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -133,5 +135,23 @@ class RtcParameterMappingTest {
         assertEquals(PeerConnection.IceTransportsType.RELAY, survival.iceTransportsType)
         assertEquals(0, survival.iceCandidatePoolSize)
         assertEquals(100, survival.audioJitterBufferMaxPackets)
+    }
+
+    @Test
+    fun tuningALayerLeavesTheServersChoiceOfLayersAlone() {
+        val (sender, applied) = sender(
+            listOf(RtpParameters.Encoding("q", true, 6.0), RtpParameters.Encoding("h", false, 3.0), RtpParameters.Encoding("f", true, 1.0)),
+        )
+        assertTrue(sender.tuneLayers(VideoLayerPlanner.roomScreenShare(VideoCodecKind.H264, CallNetworkProfile.STANDARD_4G)))
+        val encodings = applied().encodings
+        assertEquals(listOf(true, false, true), encodings.map { it.active })
+        assertEquals(listOf(2.0, 1.5, 1.0), encodings.map { it.scaleResolutionDownBy })
+        assertEquals(listOf(100_000, 300_000, 1_200_000), encodings.map { it.maxBitrateBps })
+    }
+
+    /** Fails when a LiveKit update moves what [applyLayers] reaches for. */
+    @Test
+    fun liveKitTracksStillHoldTheirTransceiver() {
+        assertEquals(RtpTransceiver::class.java, LocalVideoTrack::class.java.getDeclaredField("transceiver").type)
     }
 }

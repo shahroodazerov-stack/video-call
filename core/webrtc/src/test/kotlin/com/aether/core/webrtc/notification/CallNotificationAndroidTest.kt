@@ -245,4 +245,14 @@ class CallNotificationAndroidTest {
         // Only a ringing call can be shown without the service; other refusals are the caller's to handle.
         assertThrows(IllegalStateException::class.java) { controller.show(model(CallNotificationKind.ONGOING)) }
     }
+
+    @Test
+    fun aSharedScreenCanBeStoppedFromTheNotification() {
+        fun stopActions(model: CallNotificationModel) = factory.build(model).actions.orEmpty()
+            .filter { shadowOf(it.actionIntent).savedIntent.action == CallIntents.ACTION_STOP_SHARING }
+        val ongoing = model(CallNotificationKind.ONGOING)
+        assertEquals(0, stopActions(ongoing).size)
+        val stop = stopActions(ongoing.copy(screenSharing = true)).single()
+        assertEquals("call-1", shadowOf(stop.actionIntent).savedIntent.getStringExtra(CallIntents.EXTRA_CALL_ID))
+    }
 }

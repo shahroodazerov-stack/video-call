@@ -3,18 +3,23 @@ package com.aether.app.e2e
 import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.graphics.Point
+import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Base64
+import android.view.Display
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
 import com.aether.app.MainActivity
 import com.aether.app.debug.TwoPhonesAccess
 import com.aether.core.common.id.Ulid
@@ -36,16 +41,22 @@ import com.aether.core.webrtc.group.CallRoom
 import com.aether.core.webrtc.group.GroupCallPhase
 import com.aether.core.webrtc.group.LiveKitGroupCall
 import com.aether.core.webrtc.group.TileViewport
+import com.aether.core.webrtc.screenshare.ScreenShareRequest
 import com.aether.core.webrtc.session.CallPhase
 import com.aether.core.webrtc.session.CallSessionController
 import com.aether.core.webrtc.session.CallUiState
+import com.aether.feature.calls.screenshare.ScreenCaptureContract
 import com.aether.feature.settings.backup.BackupOutcome
 import com.aether.feature.settings.backup.RestoreOutcome
 import dagger.hilt.android.EntryPointAccessors
 import io.livekit.android.room.Room
+import io.livekit.android.room.track.RemoteTrackPublication
+import io.livekit.android.room.track.Track
+import io.livekit.android.room.track.VideoQuality
 import java.io.File
 import java.io.IOException
 import java.time.Instant
+import kotlin.math.abs
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.TimeoutCancellationException
@@ -715,6 +726,69 @@ class TwoPhonesTest {
     @Test
     fun s7_joinLater() = stage {
         load()
+        awaitHearingEachOther(groupCall())
+        delay(SETTLE_MS)
+        app.groupCalls().leave()
+    }
+
+    /**
+     * Anna shares her screen into the group: Ben sees all of it, and a layer for weak internet that can still be read.
+     * Then she is cut off until her room is lost, and the screen goes on by itself in the next one.
+     */
+    @Test
+    fun s7_shareScreen() = stage {
+        load()
+        val call = groupCall()
+        awaitHearingEachOther(call)
+        delay(SETTLE_MS)
+        if (isAnna) {
+            app.groupCalls().startScreenShare(ScreenShareRequest(screenConsent(), withSystemAudio = false)).join()
+            assertTrue("not sharing: ${call.state.value}", call.state.value.screenSharing)
+            within("the other side to see the screen", STAGE_MS) { call.state.first { room -> room.participants.any { !it.handRaised } } }
+            try {
+                limitUplink(on = true, "loss 100%")
+                within("the room to be lost", STAGE_MS) { app.groupCalls().active.first { it !== call } }
+            } finally {
+                limitUplink(on = false)
+            }
+            within("the other side to see the screen again", STAGE_MS) {
+                app.groupCalls().state.filterNotNull().first { room -> room.participants.any { !it.isLocal && it.handRaised } }
+            }
+            assertTrue("still sharing", checkNotNull(app.groupCalls().state.value).screenSharing)
+            app.groupCalls().stopScreenShare()
+            within("the screen to stop") { app.groupCalls().state.filterNotNull().first { !it.screenSharing } }
+            delay(SETTLE_MS)
+        } else {
+            val anna = within("the screen to be shared") {
+                call.state.mapNotNull { room -> room.participants.firstOrNull { !it.isLocal && it.screenSharing } }.first().id
+            }
+            call.setVisibleTiles(listOf(TileViewport(anna, 1_080, 1_920, screenShare = true)))
+            within("the track of the screen") { while (call.videoTrack(anna, screenShare = true) == null) delay(POLL_MS) }
+            val pictures = Pictures()
+            checkNotNull(call.videoTrack(anna, screenShare = true)).addRenderer(pictures)
+            awaitShape(pictures, portrait = true)
+            val screen = call.room.remoteParticipants.values.single().getTrackPublication(Track.Source.SCREEN_SHARE)
+            (screen as RemoteTrackPublication).setVideoQuality(VideoQuality.LOW)
+            try {
+                withTimeout(STEP_MS) { while (pictures.width !in SMALL_SCREEN) delay(POLL_MS) }
+            } catch (e: TimeoutCancellationException) {
+                throw AssertionError("no small layer: ${pictures.width}x${pictures.height}", e)
+            }
+            val before = call.videoTrack(anna, screenShare = true)
+            call.interactions.setHandRaised(false)
+            within("the screen to come back", STAGE_MS) {
+                while (call.videoTrack(anna, screenShare = true).let { it == null || it === before }) delay(POLL_MS)
+            }
+            val again = Pictures()
+            checkNotNull(call.videoTrack(anna, screenShare = true)).addRenderer(again)
+            awaitShape(again, portrait = true)
+            call.interactions.setHandRaised(true)
+            within("the screen to go away") { call.state.first { room -> room.participants.none { it.screenSharing } } }
+        }
+        app.groupCalls().leave()
+    }
+
+    private suspend fun groupCall(): LiveKitGroupCall {
         val group = checkNotNull(app.groupDao().getByChat(theGroup())) { "no group" }
         val room = CallRoom.Group(group.id.toBytes())
         if (isAnna) {
@@ -727,13 +801,10 @@ class TwoPhonesTest {
             delay(SETTLE_MS)
             app.groupCalls().join(room, group.name, role, video = false, micOn = true)
         }
-        val call = within("both in the room", STAGE_MS) {
+        return within("both in the room", STAGE_MS) {
             app.groupCalls().state.filterNotNull().first { it.phase == GroupCallPhase.CONNECTED && it.participants.size == 2 }
             checkNotNull(app.groupCalls().active.value)
         }
-        awaitHearingEachOther(call)
-        delay(SETTLE_MS)
-        app.groupCalls().leave()
     }
 
     /** A photo: uploaded, announced, downloaded and the same bytes. */
@@ -959,6 +1030,88 @@ class TwoPhonesTest {
         within("the call to end") { ended() }
     }
 
+    /**
+     * Anna shares her screen in a video call: Ben sees all of it, also after she turns the phone, still gets new pictures
+     * when her connection is too weak for video, and sees her camera again afterwards. Muting is how they take turns.
+     */
+    @Test
+    fun s2_shareScreen() = stage {
+        load()
+        val call = videoCall()
+        val pictures = awaitPicture(call)
+        call.setMuted(true)
+        within("the other side to see us") { call { it.remoteMuted } }
+        if (isAnna) {
+            app.calls().startScreenShare(ScreenShareRequest(screenConsent(), withSystemAudio = false)).join()
+            assertTrue("not sharing: ${call.state.value}", call.state.value.screenSharing)
+            within("the other side to see the screen", STAGE_MS) { call { !it.remoteMuted } }
+            try {
+                shell("wm user-rotation lock 1")
+                within("the other side to see it turned", STAGE_MS) { call { it.remoteMuted } }
+            } finally {
+                shell("wm user-rotation lock 0")
+            }
+            try {
+                limitUplink(on = true, SLIDESHOW_LINK)
+                awaitVideo(call, paused = true)
+                call.setMuted(false)
+                within("the other side to see the slideshow", STAGE_MS) { call { !it.remoteMuted } }
+                assertTrue("still sharing: ${call.state.value}", call.state.value.screenSharing)
+            } finally {
+                limitUplink(on = false)
+            }
+            app.calls().stopScreenShare()
+            within("the camera to be back", STAGE_MS) { call { it.localVideoEnabled && it.remoteMuted } }
+            app.calls().hangUp(call.state.value.callId)
+        } else {
+            within("the screen to be shared", STAGE_MS) { call { it.remoteScreenSharing } }
+            awaitShape(pictures, portrait = true)
+            call.setMuted(false)
+            awaitShape(pictures, portrait = false)
+            call.setMuted(true)
+            within("the other side's connection to turn bad", STAGE_MS) { call { !it.remoteMuted } }
+            delay(SETTLE_MS)
+            awaitFreshPicture(pictures)
+            call.setMuted(false)
+            within("the screen to stop", STAGE_MS) { call { !it.remoteScreenSharing } }
+            delay(SETTLE_MS)
+            awaitFreshPicture(pictures)
+            call.setMuted(true)
+        }
+        within("the call to end") { ended() }
+    }
+
+    /** The user's yes to Android's own question, which the app op answers in their place. */
+    private suspend fun screenConsent(): Intent {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        shell("appops set ${instrumentation.targetContext.packageName} PROJECT_MEDIA allow")
+        val answer = CompletableDeferred<Intent?>()
+        instrumentation.runOnMainSync {
+            val activity = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)
+                .filterIsInstance<MainActivity>().single()
+            activity.activityResultRegistry.register("e2e-screen", ScreenCaptureContract()) { answer.complete(it) }.launch(Unit)
+        }
+        return checkNotNull(within("the consent to share the screen") { answer.await() }) { "the screen may not be captured" }
+    }
+
+    /** Pictures as tall and as wide as the other phone's display, which is the same model as this one: nothing cut off, no bars. */
+    private suspend fun awaitShape(pictures: Pictures, portrait: Boolean) {
+        val size = Point()
+        @Suppress("DEPRECATION") // The size of the display, not of a window.
+        ApplicationProvider.getApplicationContext<Context>().getSystemService(DisplayManager::class.java)
+            .getDisplay(Display.DEFAULT_DISPLAY).getRealSize(size)
+        val long = maxOf(size.x, size.y).toFloat()
+        val short = minOf(size.x, size.y)
+        val expected = if (portrait) short / long else long / short
+        try {
+            withTimeout(STEP_MS) {
+                while (pictures.height == 0 || abs(pictures.width.toFloat() / pictures.height / expected - 1) > SHAPE_TOLERANCE) delay(POLL_MS)
+            }
+        } catch (e: TimeoutCancellationException) {
+            throw AssertionError("$role: picture ${pictures.width}x${pictures.height} instead of $expected", e)
+        }
+    }
+
     /** A picture that arrived only after this was called. */
     private suspend fun awaitFreshPicture(pictures: Pictures) {
         val since = SystemClock.elapsedRealtime()
@@ -1040,20 +1193,27 @@ class TwoPhonesTest {
 
         @Volatile var longestGapMs = 0L
             private set
+
+        @Volatile var width = 0
+            private set
+
+        @Volatile var height = 0
+            private set
         val sinceLastMs get() = SystemClock.elapsedRealtime() - last
 
         override fun onFrame(frame: VideoFrame) {
             val now = SystemClock.elapsedRealtime()
             if (last != 0L) longestGapMs = maxOf(longestGapMs, now - last)
             last = now
+            width = frame.rotatedWidth
+            height = frame.rotatedHeight
             first.complete(Unit)
         }
     }
 
     /** Lets this phone send next to nothing. Needs the root shell the script switches on. */
-    private fun limitUplink(on: Boolean) {
-        val change = if (on) "replace dev %s root netem rate 50kbit limit 10" else "del dev %s root"
-        listOf("wlan0", "eth0").forEach { shell("tc qdisc ${change.format(it)}") }
+    private fun limitUplink(on: Boolean, limit: String = "rate 50kbit limit 10") {
+        listOf("wlan0", "eth0").forEach { shell(if (on) "tc qdisc replace dev $it root netem $limit" else "tc qdisc del dev $it root") }
         val now = shell("tc qdisc show")
         assertEquals("network limit: $now", on, "netem" in now)
     }
@@ -1116,6 +1276,13 @@ class TwoPhonesTest {
         const val SETTLE_MS = 3_000L
         const val TALK_MS = 4_000L
         const val WEAK_MS = 5_000L
+
+        /** Less than video needs, but with the patience of a real modem: packets wait instead of being dropped at once. */
+        const val SLIDESHOW_LINK = "rate 70kbit limit 60"
+        const val SHAPE_TOLERANCE = 0.05f
+
+        /** The layer for weak internet, give or take what the encoder rounds. */
+        val SMALL_SCREEN = 500..580
 
         /** Longer than a retry of the video that fails. */
         const val STEADY_MS = 20_000L

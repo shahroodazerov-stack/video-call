@@ -3,6 +3,7 @@ package com.aether.feature.calls.active
 import com.aether.core.webrtc.audio.ns.NoiseSuppressionMode
 import com.aether.core.webrtc.session.CallDirectionKind
 import com.aether.core.webrtc.session.CallPhase
+import com.aether.core.webrtc.session.ScreenShareProblem
 import com.aether.feature.calls.testing.callState
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -27,6 +28,17 @@ class CallScreenMapperTest {
         val paused = CallScreenMapper.map(video.copy(videoPausedByNetwork = true), 0)
         assertFalse(paused.localVideoOn)
         assertTrue(paused.weakSignal)
+    }
+
+    @Test
+    fun aSharedScreenStaysVisibleOnAWeakLinkAndSoDoesTheReasonForNotSharing() {
+        val watching = callState(video = true).copy(remoteScreenSharing = true)
+        assertTrue(CallScreenMapper.map(watching, 0).remoteScreenSharing)
+        assertTrue(CallScreenMapper.map(watching.copy(videoPausedByNetwork = true), 0).remoteVideoVisible)
+        assertFalse(CallScreenMapper.map(watching.copy(audioOnlySaver = true), 0).remoteVideoVisible)
+        assertFalse(CallScreenMapper.map(watching.copy(remoteVideoActive = false), 0).remoteVideoVisible)
+        val refused = callState().copy(screenShareProblem = ScreenShareProblem.REFUSED)
+        assertEquals(ScreenShareProblem.REFUSED, CallScreenMapper.map(refused, 0).screenShareProblem)
     }
 
     @Test

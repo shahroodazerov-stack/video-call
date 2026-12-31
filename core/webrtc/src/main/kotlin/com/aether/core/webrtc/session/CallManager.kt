@@ -502,7 +502,7 @@ class CallManager internal constructor(
             return@launch
         }
         val now = call.state.value
-        deps.groupCalls.join(room, title, selfName, video = now.localVideoEnabled, micOn = !now.micMuted)
+        deps.groupCalls.join(room, title, selfName, video = call.wantsCamera, micOn = !now.micMuted)
         deps.groupCalls.invite(userId)
     }
 
@@ -512,7 +512,7 @@ class CallManager internal constructor(
         val now = call.state.value
         if (now.phase != CallPhase.CONNECTED && now.phase != CallPhase.RECONNECTING) return
         // First, so that the screen and the foreground service pass from one call to the other.
-        deps.groupCalls.join(CallRoom.Link(link), call.peer.displayName, selfName, now.localVideoEnabled, micOn = !now.micMuted)
+        deps.groupCalls.join(CallRoom.Link(link), call.peer.displayName, selfName, call.wantsCamera, micOn = !now.micMuted)
         call.moved()
     }
 
@@ -537,11 +537,18 @@ class CallManager internal constructor(
             system.showNotification(model(c, CallNotificationKind.ONGOING))
             return@launch
         }
-        c.startScreenShare(request)
+        c.startScreenShare(request).join()
+        // Refused after all: Android shows the user a running capture for as long as the service has its type.
+        val state = c.state.value
+        if (state.isActive && !state.screenSharing) system.showNotification(model(c, CallNotificationKind.ONGOING))
     }
 
     fun stopScreenShare() {
         _activeCall.value?.stopScreenShare()
+    }
+
+    override fun stopScreenShare(callId: String) {
+        controller(callId)?.stopScreenShare()
     }
 
     fun selectAudioRoute(route: AudioRoute) {

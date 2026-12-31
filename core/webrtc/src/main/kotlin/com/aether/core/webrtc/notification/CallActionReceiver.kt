@@ -14,6 +14,7 @@ interface CallActionHandler {
     fun decline(callId: String)
     fun hangUp(callId: String)
     fun toggleMute(callId: String)
+    fun stopScreenShare(callId: String)
 
     /** Ends the running call and takes the one that waits. */
     fun answerWaiting(callId: String) = Unit
@@ -38,6 +39,7 @@ class CallActionReceiver : BroadcastReceiver() {
                 CallIntents.ACTION_DECLINE -> handler.decline(callId)
                 CallIntents.ACTION_HANG_UP -> handler.hangUp(callId)
                 CallIntents.ACTION_TOGGLE_MUTE -> handler.toggleMute(callId)
+                CallIntents.ACTION_STOP_SHARING -> handler.stopScreenShare(callId)
             }
         }
     }

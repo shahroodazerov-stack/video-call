@@ -217,7 +217,14 @@ internal fun CallTool(
 
 /** The other side wants to turn on video: two answers, both of them fine. */
 @Composable
-internal fun VideoUpgradeConsent(fromName: String, onAccept: () -> Unit, onAudioOnly: () -> Unit, modifier: Modifier = Modifier) {
+internal fun VideoUpgradeConsent(
+    fromName: String,
+    onAccept: () -> Unit,
+    onAudioOnly: () -> Unit,
+    modifier: Modifier = Modifier,
+    /** The peer asks to show its screen, not to turn on the cameras. */
+    screen: Boolean = false,
+) {
     AetherTray(
         modifier = modifier.padding(horizontal = 20.dp).widthIn(max = 420.dp).testTag(CallTestTags.CONSENT),
         matter = AetherTheme.matter.raised,
@@ -227,12 +234,12 @@ internal fun VideoUpgradeConsent(fromName: String, onAccept: () -> Unit, onAudio
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                stringResource(R.string.call_video_request, fromName),
+                stringResource(if (screen) R.string.call_share_request else R.string.call_video_request, fromName),
                 style = AetherTheme.typography.title,
                 color = AetherTheme.colors.ink,
             )
             Text(
-                stringResource(R.string.call_video_request_body),
+                stringResource(if (screen) R.string.call_share_request_body else R.string.call_video_request_body),
                 style = AetherTheme.typography.bodySmall,
                 color = AetherTheme.colors.inkSecondary,
             )

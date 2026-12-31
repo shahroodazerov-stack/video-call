@@ -19,8 +19,10 @@ object VideoLayerPlanner {
         content: VideoContentKind,
         profile: CallNetworkProfile,
         lowLight: Boolean = false,
+        /** Short side of a screen capture, which unlike the camera's follows the phone. */
+        captureShort: Int = CAPTURE_SHORT,
     ): VideoSendPlan = when (content) {
-        VideoContentKind.SCREEN_SHARE -> screenShare(codec, profile)
+        VideoContentKind.SCREEN_SHARE -> screenShare(codec, profile, captureShort)
         VideoContentKind.CAMERA -> camera(codec, profile, lowLight)
     }
 
@@ -73,35 +75,75 @@ object VideoLayerPlanner {
         return VideoSendPlan(codec, VideoContentKind.CAMERA, captureW, captureH, ladder.maxOf { it.fps }, layers, degradation)
     }
 
-    /** Text-friendly sharing: full 1080p resolution at 10 fps, never trading sharpness for motion. */
-    private fun screenShare(codec: VideoCodecKind, profile: CallNetworkProfile): VideoSendPlan {
+    /** Text-friendly sharing: full 1080p resolution at 10 fps, never trading sharpness for motion; 720p at 5 fps on 3G. */
+    private fun screenShare(codec: VideoCodecKind, profile: CallNetworkProfile, captureShort: Int): VideoSendPlan {
         if (!profile.allowsVideo) return VideoSendPlan.disabled(codec, VideoContentKind.SCREEN_SHARE)
-        val bitrate = when (profile) {
-            CallNetworkProfile.UNLIMITED_WIFI -> 2_500_000
-            CallNetworkProfile.STANDARD_4G -> 1_200_000
-            else -> 300_000
-        }
-        val height = if (profile == CallNetworkProfile.CONSTRAINED_3G) 720 else 1080
-        val layer = VideoLayer(
-            rid = null,
-            width = widthFor(height, 1920, 1080),
-            height = height,
-            scaleResolutionDownBy = scale(1080, height),
-            maxFramerate = SCREEN_FPS,
-            maxBitrateBps = bitrate,
+        val constrained = profile == CallNetworkProfile.CONSTRAINED_3G
+        val rung = Rung(
+            rid = "f",
+            height = if (constrained) 720 else CAPTURE_SHORT,
+            fps = if (constrained) SCREEN_FPS_3G else SCREEN_FPS,
+            bitrate = screenBitrate(profile),
             active = true,
-            scalabilityMode = if (codec.supportsSvc) SVC_MODE_SCREEN else null,
         )
-        return VideoSendPlan(
-            codec = codec,
-            content = VideoContentKind.SCREEN_SHARE,
-            captureWidth = 1920,
-            captureHeight = 1080,
-            captureFps = SCREEN_FPS,
-            layers = listOf(layer),
-            degradation = DegradationMode.MAINTAIN_RESOLUTION,
-        )
+        val layer = screenLayer(rung, captureShort)
+            .copy(rid = null, scalabilityMode = if (codec.supportsSvc) SVC_MODE_SCREEN else null)
+        return screenPlan(codec, listOf(layer))
     }
+
+    /**
+     * A shared screen on a link too weak for camera video: a slow slideshow beside the voice instead of nothing. The
+     * picture keeps its size, because changing it costs a full new frame, which such a link needs many seconds for.
+     */
+    fun slideshow(plan: VideoSendPlan): VideoSendPlan = plan.copy(
+        layers = plan.layers.map {
+            it.copy(
+                maxFramerate = it.maxFramerate.coerceAtMost(SLIDESHOW_FPS),
+                maxBitrateBps = it.maxBitrateBps.coerceAtMost(SLIDESHOW_BPS),
+            )
+        },
+    )
+
+    /**
+     * A screen shared into a room: the small layer reaches the members (and leaves a presenter) with weak internet, still
+     * readable, while everyone else gets the full picture. LiveKit's own small layers are 90 and 180 pixels, which no
+     * text survives. [captureShort] is the short side of the capture.
+     */
+    fun roomScreenShare(codec: VideoCodecKind, profile: CallNetworkProfile, captureShort: Int = CAPTURE_SHORT): VideoSendPlan {
+        if (!profile.allowsVideo) return VideoSendPlan.disabled(codec, VideoContentKind.SCREEN_SHARE)
+        val ladder = listOf(
+            Rung("q", 540, 3, 100_000, true),
+            Rung("h", 720, SCREEN_FPS_3G, 300_000, true),
+            Rung("f", CAPTURE_SHORT, SCREEN_FPS, screenBitrate(profile), true),
+        )
+        return screenPlan(codec, ladder.map { screenLayer(it, captureShort) })
+    }
+
+    private fun screenBitrate(profile: CallNetworkProfile): Int = when (profile) {
+        CallNetworkProfile.UNLIMITED_WIFI -> 2_500_000
+        CallNetworkProfile.STANDARD_4G -> 1_200_000
+        else -> 300_000
+    }
+
+    private fun screenLayer(rung: Rung, captureShort: Int) = VideoLayer(
+        rid = rung.rid,
+        width = widthFor(rung.height, 1920, CAPTURE_SHORT),
+        height = rung.height,
+        scaleResolutionDownBy = scale(captureShort, rung.height).coerceAtLeast(1.0),
+        maxFramerate = rung.fps,
+        maxBitrateBps = rung.bitrate,
+        active = rung.active,
+    )
+
+    private fun screenPlan(codec: VideoCodecKind, layers: List<VideoLayer>) = VideoSendPlan(
+        codec = codec,
+        content = VideoContentKind.SCREEN_SHARE,
+        captureWidth = 1920,
+        captureHeight = CAPTURE_SHORT,
+        captureFps = SCREEN_FPS,
+        layers = layers,
+        degradation = DegradationMode.MAINTAIN_RESOLUTION,
+    )
 
     private data class Rung(val rid: String, val height: Int, val fps: Int, val bitrate: Int, val active: Boolean)
 
@@ -110,4 +152,10 @@ object VideoLayerPlanner {
     private fun widthFor(height: Int, captureW: Int, captureH: Int): Int = ((height.toDouble() * captureW / captureH) / 2).roundToInt() * 2
 
     const val SCREEN_FPS = 10
+    private const val SCREEN_FPS_3G = 5
+    private const val CAPTURE_SHORT = 1080
+
+    /** Below the 80 kbps under which camera video stops, so that voice always fits beside it. */
+    const val SLIDESHOW_BPS = 50_000
+    const val SLIDESHOW_FPS = 2
 }

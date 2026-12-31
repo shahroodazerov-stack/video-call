@@ -16,6 +16,7 @@ object CallIntents {
     const val ACTION_DECLINE = "com.aether.call.action.DECLINE"
     const val ACTION_HANG_UP = "com.aether.call.action.HANG_UP"
     const val ACTION_TOGGLE_MUTE = "com.aether.call.action.TOGGLE_MUTE"
+    const val ACTION_STOP_SHARING = "com.aether.call.action.STOP_SHARING"
     const val EXTRA_CALL_ID = "com.aether.call.extra.CALL_ID"
     const val EXTRA_WITH_VIDEO = "com.aether.call.extra.WITH_VIDEO"
 }

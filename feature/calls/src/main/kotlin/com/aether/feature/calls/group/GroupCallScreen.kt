@@ -111,6 +111,7 @@ import com.aether.feature.calls.active.CallTool
 import com.aether.feature.calls.active.CallTools
 import com.aether.feature.calls.active.CaptionsOverlay
 import com.aether.feature.calls.active.MoreButton
+import com.aether.feature.calls.active.ScreenShareNotice
 import com.aether.feature.calls.active.StopSharingPill
 import com.aether.feature.calls.active.VideoShade
 import com.aether.feature.calls.active.routeGlyph
@@ -279,6 +280,9 @@ private fun GroupCallContent(
             FloatingReactions(model, Modifier.align(Alignment.CenterStart).padding(start = 18.dp))
             if (model.screenSharing) {
                 StopSharingPill(actions.onStopSharing, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 68.dp))
+            }
+            model.screenShareProblem?.let {
+                ScreenShareNotice(it, model.title, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 68.dp))
             }
         }
     }
