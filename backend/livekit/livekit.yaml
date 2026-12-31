@@ -10,6 +10,16 @@ rtc:
   use_external_ip: false
   # Relay through the dedicated Coturn instead of LiveKit's embedded TURN.
   enable_loopback_candidate: false
+  # On a slow link one complete small picture takes the time of five others.
+  pli_throttle:
+    low_quality: 1s
+    mid_quality: 1s
+    high_quality: 1s
+  congestion_control:
+    stream_allocator:
+      # The server tries out now and then whether a phone's link carries more. The default of 200 kbit/s fills one of
+      # 50 kbit/s for a whole second, and the voice breaks up.
+      probe_min_bps: 40000
 redis:
   address: redis:6379
 room:
@@ -30,8 +40,10 @@ video:
         # On a slow link the smallest camera layer has 7 pictures a second, and pauses for more than half a second after a
         # complete one. By default it then counts as gone, and those on slow links are sent the next larger layer instead.
         0: {samples_required: 1, cycles_required: 1, cycle_duration: 2s}
-        1: {samples_required: 5, cycles_required: 20, cycle_duration: 500ms}
-        2: {samples_required: 5, cycles_required: 20, cycle_duration: 500ms}
+        # A larger layer that starts again counts as there after 1 second instead of 10. Until then the server asks for one
+        # complete small picture after another, which leaves those on slow links 2 pictures a second.
+        1: {samples_required: 2, cycles_required: 2, cycle_duration: 500ms}
+        2: {samples_required: 2, cycles_required: 2, cycle_duration: 500ms}
 turn:
   enabled: false
 logging:

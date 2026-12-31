@@ -20,7 +20,10 @@ internal class PictureOffer {
     private var secondsFor = 0
     private var wait = FIRST_WAIT
 
-    /** Once a second. [uplinkBps] is the estimate of what we can send, `null` while we send no picture, and [scoutedBps] what [LinkScout] found. */
+    /**
+     * Once a second. [uplinkBps] is the estimate of what we can send, `null` while we send no picture, and [scoutedBps] what
+     * [LinkScout] found.
+     */
     fun onUplink(uplinkBps: Long?, scoutedBps: Long?) {
         look = false
         if (uplinkBps == null) {

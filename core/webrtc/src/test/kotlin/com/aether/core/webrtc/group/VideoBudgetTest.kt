@@ -55,18 +55,25 @@ class VideoBudgetTest {
     @Test
     fun `a line empties before the next picture, which waits for longer each time`() {
         run(10, kbps = 50)
-        assertEquals(Step.NONE, run(2, kbps = 50, rtt = 1_500.0).last())
+        assertEquals(Step.NONE, run(5, kbps = 50, rtt = 1_500.0).last())
         assertEquals(Step.NONE, run(25, kbps = 50).last())
         assertEquals(Step.ONE, run(15, kbps = 50).last())
-        assertEquals(Step.NONE, run(2, kbps = 50, rtt = 1_500.0).last())
+        assertEquals(Step.NONE, run(5, kbps = 50, rtt = 1_500.0).last())
         assertEquals(Step.NONE, run(60, kbps = 50).last())
     }
 
     @Test
     fun `what went well for a while is not given up after one bad moment`() {
         run(60, kbps = 50)
-        assertEquals(Step.NONE, run(2, kbps = 50, rtt = 1_500.0).last())
+        assertEquals(Step.NONE, run(5, kbps = 50, rtt = 1_500.0).last())
         assertEquals(Step.ONE, run(5, kbps = 50).last())
+    }
+
+    @Test
+    fun `a jam that passes by itself costs no picture`() {
+        run(10, kbps = 50)
+        assertEquals(Step.ONE, run(4, kbps = 50, rtt = 1_500.0).last())
+        assertEquals(Step.ONE, run(10, kbps = 50).last())
     }
 
     @Test
@@ -78,7 +85,7 @@ class VideoBudgetTest {
     @Test
     fun `heavy loss is trouble too`() {
         run(10, kbps = 50)
-        repeat(2) { budget.onDownlink(metrics(loss = 0.3), shown = 1, downBps = 50_000) }
+        repeat(5) { budget.onDownlink(metrics(loss = 0.3), shown = 1, downBps = 50_000) }
         assertEquals(Step.NONE, budget.step)
     }
 }

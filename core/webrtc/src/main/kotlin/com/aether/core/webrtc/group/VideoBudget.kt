@@ -61,7 +61,8 @@ class VideoBudget {
         heldFor++
         troubledFor = if (troubled) troubledFor + 1 else 0
         when {
-            troubledFor >= TROUBLED -> onTrouble(shown)
+            // One complete picture after a loss fills a slow link for two or three seconds. If all this should fit, that passes.
+            troubledFor >= (if (measured) TROUBLED_ALTHOUGH_MEASURED else TROUBLED) -> onTrouble(shown)
             troubled || shown == 0 -> calmFor = 0
             ++calmFor >= patience(shown, voices, downBps) -> grow(shown)
         }
@@ -70,6 +71,7 @@ class VideoBudget {
 
     private fun onTrouble(shown: Int) {
         val steady = heldFor >= STEADY
+        if (heldFor >= FORGIVEN) failed = false
         troubledFor = 0
         calmFor = 0
         heldFor = 0
@@ -111,7 +113,8 @@ class VideoBudget {
     }
 
     /** One step at a time, of those that make a difference. */
-    private fun next(shown: Int): Step? = Step.entries.firstOrNull { it > allowed && (allowed.tiles < shown || it.quality > allowed.quality) }
+    private fun next(shown: Int): Step? =
+        Step.entries.firstOrNull { it > allowed && (allowed.tiles < shown || it.quality > allowed.quality) }
 
     private fun grow(shown: Int) {
         calmFor = 0
@@ -150,6 +153,7 @@ class VideoBudget {
         // In samples, one a second.
         const val UNMEASURED = 6
         const val TROUBLED = 2
+        const val TROUBLED_ALTHOUGH_MEASURED = 5
         const val CLEARING = 3
         const val CLEARING_MOST = 15
         const val QUICK = 2
@@ -157,6 +161,7 @@ class VideoBudget {
         const val FAR = 20
         const val VERY_FAR = 120
         const val STEADY = 30
+        const val FORGIVEN = 120
         const val FIRST_WAIT = 300
         const val MEASURED_WAIT = 30
 

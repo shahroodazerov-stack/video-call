@@ -92,7 +92,9 @@ private class GroupBrain(profile: CallNetworkProfile) {
         fun voiceOf(opus: OpusParameters) = """{"average":${opus.maxAverageBitrate},"playback":${opus.maxPlaybackRate},""" +
             """"ptime":${opus.ptimeMs},"max":${opus.maxAverageBitrate}}"""
         return """{"up":${voiceOf(opus)},"wanted":${voiceOf(wanted)},"small":${voice.smallest(emptyList(), n[0])},""" +
-            """"only":${voice.message[1]},"alone":${voice.alone},"look":${voice.look},"ask":${voice.askForSpeed},"upBps":${voice.speeds.first},"downBps":${voice.speeds.second},"needy":${voice.wanted == VoiceLevel.FLOOR},"camera":$camera,"step":"${voice.pictures}",""" +
+            """"only":${voice.message[1]},"alone":${voice.alone},"look":${voice.look},"ask":${voice.askForSpeed},""" +
+            """"upBps":${voice.speeds.first},"downBps":${voice.speeds.second},""" +
+            """"needy":${voice.wanted == VoiceLevel.FLOOR},"camera":$camera,"step":"${voice.pictures}",""" +
             """"tiles":${voice.pictures.tiles},"quality":${voice.pictures.quality.ordinal}}"""
     }
 }

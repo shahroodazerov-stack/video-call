@@ -36,6 +36,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.aether.core.designsystem.haptics.HapticEvent
 import com.aether.core.designsystem.matter.Give
 import com.aether.core.designsystem.matter.PressState
@@ -141,13 +142,15 @@ fun BubblePool(
                 .fillMaxSize()
                 .then(if (moves) Modifier.pointerInput(bodies) { throwBubbles(state, bodies.values) } else Modifier),
         ) {
-            bubbles.forEach { bubble ->
+            bubbles.forEachIndexed { index, bubble ->
                 val body = bodies.getValue(bubble.id)
                 key(bubble.id) {
                     val press = rememberPress()
                     val diameter = with(density) { (body.radius * 2f).toDp() }
                     Box(
                         modifier = Modifier
+                            // The first bubble floats on top, so nothing rolls over what it carries.
+                            .zIndex((bubbles.size - index).toFloat())
                             .size(diameter)
                             .graphicsLayer {
                                 @Suppress("UNUSED_EXPRESSION")
@@ -207,7 +210,7 @@ private fun Motion(state: BubblePoolState, onFrame: () -> Unit) {
 private suspend fun PointerInputScope.throwBubbles(state: BubblePoolState, bodies: Collection<BubbleBody>) = awaitEachGesture {
     val down = awaitFirstDown(requireUnconsumed = false)
     val at = down.position
-    val body = bodies.lastOrNull {
+    val body = bodies.firstOrNull {
         val dx = at.x - it.x
         val dy = at.y - it.y
         dx * dx + dy * dy <= it.radius * it.radius

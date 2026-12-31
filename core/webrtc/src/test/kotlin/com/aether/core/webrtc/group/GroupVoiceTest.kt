@@ -22,11 +22,10 @@ class GroupVoiceTest {
     )
 
     private fun fast(profile: CallNetworkProfile) = GroupVoice(profile).apply {
-        repeat(3) {
-            onUplink(metrics(bps = 300_000), videoBps = 0)
+        repeat(60) {
+            onUplink(metrics(), videoBps = 0)
             alone(metrics())
         }
-        repeat(20) { alone(metrics()) }
     }
 
     private fun GroupVoice.alone(metrics: LinkMetrics) = onDownlink(metrics, pictures = 0, others = 0, camera = false)
@@ -140,7 +139,7 @@ class GroupVoiceTest {
     @Test
     fun `a slow uplink lowers our own voice only`() {
         val voice = fast(CallNetworkProfile.STANDARD_4G)
-        repeat(2) { voice.onUplink(metrics(bps = 20_000), videoBps = 0) }
+        repeat(2) { voice.onUplink(metrics(bps = 48_000), videoBps = 28_000) }
         assertEquals(VoiceLevel.FLOOR, voice.level(emptyList(), 0))
         assertEquals(VoiceLevel.CLEAR, voice.wanted)
     }

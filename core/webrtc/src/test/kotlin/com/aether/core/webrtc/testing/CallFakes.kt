@@ -26,7 +26,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
-class FakePeerSession(val config: PeerSessionConfig) : PeerSession {
+class FakePeerSession(val config: PeerSessionConfig, private val gathered: List<IceCandidateSpec> = emptyList()) : PeerSession {
     override val events = MutableSharedFlow<PeerEvent>(extraBufferCapacity = 64)
     override val videoTracks: StateFlow<CallVideoTracks> = MutableStateFlow(CallVideoTracks())
     val log = mutableListOf<String>()
@@ -40,13 +40,18 @@ class FakePeerSession(val config: PeerSessionConfig) : PeerSession {
     var closed = false
     var statsProvider: () -> CallStatsSample? = { null }
 
+    /** Like libwebrtc, which reports them while the description is being applied and does not wait for a listener. */
+    private fun gather() = gathered.forEach { events.tryEmit(PeerEvent.LocalCandidate(it)) }
+
     override suspend fun createOffer(withVideo: Boolean, iceRestart: Boolean): String {
         log += "offer(video=$withVideo,restart=$iceRestart)"
+        gather()
         return "offer-sdp video=$withVideo restart=$iceRestart"
     }
 
     override suspend fun createAnswer(withVideo: Boolean): String {
         log += "answer(video=$withVideo)"
+        gather()
         return if (withVideo) "answer-sdp video-send" else "answer-sdp audio"
     }
 
@@ -141,7 +146,11 @@ class FakePeerSession(val config: PeerSessionConfig) : PeerSession {
 class FakePeerSessionFactory : PeerSessionFactory {
     val sessions = mutableListOf<FakePeerSession>()
     val last: FakePeerSession get() = sessions.last()
-    override fun create(config: PeerSessionConfig): PeerSession = FakePeerSession(config).also { sessions += it }
+
+    /** Reported by every session as soon as it makes an offer or an answer. */
+    var gathered: List<IceCandidateSpec> = emptyList()
+
+    override fun create(config: PeerSessionConfig): PeerSession = FakePeerSession(config, gathered).also { sessions += it }
 }
 
 class FakeNetworkSignals(initial: CallNetworkProfile = CallNetworkProfile.STANDARD_4G) : CallNetworkSignals {

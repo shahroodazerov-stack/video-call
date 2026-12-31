@@ -582,7 +582,8 @@ class LiveKitGroupCall(
 
     private suspend fun onUplink(metrics: LinkMetrics) {
         if (_state.value.phase != GroupCallPhase.CONNECTED) return
-        voice.onUplink(metrics, videoBps = if (room.localParticipant.isCameraEnabled || screenTrack != null) GroupVoice.SMALLEST_PICTURE_BPS else 0)
+        val sendsVideo = room.localParticipant.isCameraEnabled || screenTrack != null
+        voice.onUplink(metrics, videoBps = if (sendsVideo) GroupVoice.SMALLEST_PICTURE_BPS else 0)
         if (voice.look && screenTrack == null) startWith(PictureOffer.LOOK_BPS)
         val before = uplink.state.videoAllowed
         // Without a picture to send there is nothing to give up, and nothing that would show a better link either.
@@ -807,7 +808,10 @@ class LiveKitGroupCall(
             }
             if (pub.subscribed != sub.subscribed) {
                 // Said first: LiveKit begins with the largest, and going down from there takes until a key frame gets through.
-                if (sub.subscribed) LiveKitPublisher.askFor(room, pub.sid, sub.quality.toProto(), sub.layerSize().takeIf { !ref.screenShare }?.let { (width, height) -> Track.Dimensions(width, height) })
+                if (sub.subscribed) {
+                    val size = if (ref.screenShare) null else sub.layerSize().let { (width, height) -> Track.Dimensions(width, height) }
+                    LiveKitPublisher.askFor(room, pub.sid, sub.quality.toProto(), size)
+                }
                 pub.setSubscribed(sub.subscribed)
             }
             if (sub.subscribed) {

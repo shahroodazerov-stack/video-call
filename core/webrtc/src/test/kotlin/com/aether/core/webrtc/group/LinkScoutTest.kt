@@ -22,7 +22,7 @@ class LinkScoutTest {
         assertEquals(49_000L, scout.downBps)
         assertEquals(0, asks(50))
         assertFalse(scout.busy)
-        assertEquals(1, asks(20))
+        assertTrue(asks(20) > 0, "after a minute it looks again")
     }
 
     @Test

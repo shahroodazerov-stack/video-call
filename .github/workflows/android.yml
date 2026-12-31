@@ -113,9 +113,14 @@ jobs:
           profile: pixel_6
           ram-size: 4096M
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          # Not swiftshader_indirect: it sometimes crashes the whole emulator mid-test (see two-phones.yml).
+          emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none
+          # A new emulator's Play services restarts itself once it has fetched its modules, and Android then kills every
+          # app that has its provider open, ours included (Cronet comes from there). No test here uses Play services,
+          # so it is off; two-phones.yml runs with it on.
           script: |
             adb logcat -G 16M
+            adb shell pm disable-user --user 0 com.google.android.gms
             ./gradlew connectedDebugAndroidTest --continue || { scripts/collect_device_logs.sh emulator-5554 build/device-logs; exit 1; }
       - name: Upload instrumentation reports
         if: always()
