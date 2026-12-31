@@ -13,6 +13,7 @@ object RtcConfigurationFactory {
             PeerConnection.IceServer.builder(spec.urls).apply {
                 spec.username?.let(::setUsername)
                 spec.password?.let(::setPassword)
+                if (spec.unverifiedTls) setTlsCertPolicy(PeerConnection.TlsCertPolicy.TLS_CERT_POLICY_INSECURE_NO_CHECK)
             }.createIceServer()
         }
         return PeerConnection.RTCConfiguration(iceServers).apply {

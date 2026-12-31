@@ -20,9 +20,12 @@ use hyper_util::server::graceful::GracefulShutdown;
 use std::convert::Infallible;
 use std::future::Future;
 use std::net::SocketAddr;
+use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::task::{Context, Poll};
 use std::time::Duration;
+use tokio::io::ReadBuf;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{Semaphore, watch};
 use tokio_rustls::TlsAcceptor;
@@ -60,6 +63,8 @@ pub struct Limits {
     pub gauge: Arc<crate::metrics::ConnGauge>,
     /// Live peer connection registry (shared with the local operator dashboard).
     pub peers: Option<Arc<crate::telemetry::PeerRegistry>>,
+    /// A private gateway relays calls on this port too: a TLS stream that opens with STUN goes to the relay.
+    pub turn: Option<aether_turn::TurnHandle>,
 }
 
 impl Default for Limits {
@@ -80,6 +85,7 @@ impl Default for Limits {
             alt_svc: None,
             gauge: Arc::default(),
             peers: None,
+            turn: None,
         }
     }
 }
@@ -251,6 +257,24 @@ pub async fn serve<H: Handler>(
                 }
                 return;
             }
+            // STUN starts with two zero bits; an HTTP request or preface starts with a letter. WebRTC sends no
+            // ALPN, but neither does a scanner, so the first byte decides.
+            let mut tls = Prefixed::new(tls);
+            if let Some(turn) = &limits.turn
+                && tls.inner.get_ref().1.alpn_protocol().is_none()
+            {
+                match tokio::time::timeout(first_deadline, tls.peek()).await {
+                    Ok(Some(first)) if first < 0x40 => {
+                        let local = tls.inner.get_ref().0.local_addr();
+                        if let Ok(local) = local {
+                            turn.serve_stream(tls, peer, local, true, stopping).await;
+                        }
+                        return;
+                    }
+                    Ok(Some(_)) => {}
+                    _ => return,
+                }
+            }
             drop(stopping);
             let mut builder = builder;
             if first_deadline > limits.header_timeout {
@@ -308,6 +332,52 @@ pub async fn serve<H: Handler>(
     }
     drop(listener);
     let _ = tokio::time::timeout(drain, graceful.shutdown()).await;
+}
+
+/// A stream whose first byte can be looked at before someone else reads it.
+struct Prefixed<S> {
+    inner: S,
+    first: Option<u8>,
+}
+
+impl<S: tokio::io::AsyncRead + Unpin> Prefixed<S> {
+    fn new(inner: S) -> Self {
+        Prefixed { inner, first: None }
+    }
+
+    async fn peek(&mut self) -> Option<u8> {
+        use tokio::io::AsyncReadExt as _;
+        if self.first.is_none() {
+            self.first = self.inner.read_u8().await.ok();
+        }
+        self.first
+    }
+}
+
+impl<S: tokio::io::AsyncRead + Unpin> tokio::io::AsyncRead for Prefixed<S> {
+    fn poll_read(mut self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &mut ReadBuf<'_>) -> Poll<std::io::Result<()>> {
+        if buf.remaining() > 0
+            && let Some(first) = self.first.take()
+        {
+            buf.put_slice(&[first]);
+            return Poll::Ready(Ok(()));
+        }
+        Pin::new(&mut self.inner).poll_read(cx, buf)
+    }
+}
+
+impl<S: tokio::io::AsyncWrite + Unpin> tokio::io::AsyncWrite for Prefixed<S> {
+    fn poll_write(mut self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &[u8]) -> Poll<std::io::Result<usize>> {
+        Pin::new(&mut self.inner).poll_write(cx, buf)
+    }
+
+    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        Pin::new(&mut self.inner).poll_flush(cx)
+    }
+
+    fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        Pin::new(&mut self.inner).poll_shutdown(cx)
+    }
 }
 
 fn header_budget(
@@ -612,5 +682,15 @@ mod tests {
             let closed = tokio::time::timeout(Duration::from_secs(5), c.read_to_end(&mut out)).await;
             assert!(closed.is_ok(), "still open after sending {} bytes", sent.len());
         }
+    }
+
+    #[tokio::test]
+    async fn peeking_keeps_the_first_byte() {
+        let mut stream = Prefixed::new(&b"\x00\x01rest"[..]);
+        assert_eq!(stream.peek().await, Some(0));
+        assert_eq!(stream.peek().await, Some(0));
+        let mut all = Vec::new();
+        stream.read_to_end(&mut all).await.unwrap();
+        assert_eq!(all, b"\x00\x01rest");
     }
 }

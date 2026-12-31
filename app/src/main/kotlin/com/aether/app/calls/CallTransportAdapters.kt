@@ -173,6 +173,10 @@ class RoomGroupCallDirectory @Inject constructor(
 class PreferenceCallPrivacyPolicy @Inject constructor(
     private val privacy: PrivacyPreferencesRepository,
     private val bridgePool: com.aether.core.network.stealth.BridgePool,
+    private val network: com.aether.core.network.http.NetworkConfig,
 ) : CallPrivacyPolicy {
-    override suspend fun relayOnly(): Boolean = bridgePool.forceRelayCalls || privacy.protectIpAddressInCalls.first()
+    override fun ownRelayUrls(): List<String> = network.pinnedServer?.relayUrls.orEmpty()
+
+    override suspend fun relayOnly(): Boolean =
+        ownRelayUrls().isNotEmpty() || bridgePool.forceRelayCalls || privacy.protectIpAddressInCalls.first()
 }

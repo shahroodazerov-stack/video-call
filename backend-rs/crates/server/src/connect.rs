@@ -54,6 +54,11 @@ fn code(addresses: &[IpAddr], port: u16, pin: &[u8; 32], key: Option<&str>) -> O
     (!list.is_empty()).then(|| format!("aether-server:v1/{}{key}/{}", URL_SAFE_NO_PAD.encode(pin), list.join(",")))
 }
 
+/// The address the built-in relay of a private gateway hands out: this box's own.
+pub fn relay_ip() -> IpAddr {
+    lan_addresses().first().copied().unwrap_or(IpAddr::V4(Ipv4Addr::LOCALHOST))
+}
+
 /// Private IPv4 addresses of every interface, the one carrying the default route first. A laptop also has virtual
 /// adapters (Hyper-V, WSL, VPNs), so the phone is given all of them and uses the one that answers.
 fn lan_addresses() -> Vec<IpAddr> {

@@ -42,6 +42,15 @@ class ServerCodeTest {
     }
 
     @Test
+    fun `calls are relayed over TLS on the gateway's own port`() {
+        val code = ServerCode(pin, listOf("192.168.1.23", "fd00::5"), 443)
+        assertEquals(
+            listOf("turns:192.168.1.23:443?transport=tcp", "turns:[fd00::5]:443?transport=tcp"),
+            PinnedServerTls(code).relayUrls,
+        )
+    }
+
+    @Test
     fun `rejects anything else`() {
         listOf(
             "",

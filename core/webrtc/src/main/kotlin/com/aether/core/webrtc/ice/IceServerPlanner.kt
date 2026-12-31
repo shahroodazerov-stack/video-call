@@ -3,7 +3,13 @@ package com.aether.core.webrtc.ice
 import java.net.URI
 
 /** Native-free ICE server description (one `RTCIceServer`). */
-data class IceServerSpec(val urls: List<String>, val username: String? = null, val password: String? = null) {
+data class IceServerSpec(
+    val urls: List<String>,
+    val username: String? = null,
+    val password: String? = null,
+    /** A self-signed gateway: WebRTC cannot be told its key, and the media inside is end-to-end encrypted anyway. */
+    val unverifiedTls: Boolean = false,
+) {
     override fun toString(): String = "IceServerSpec(urls=$urls, credentials=${if (username == null) "none" else "[REDACTED]"})"
 }
 
@@ -44,6 +50,12 @@ object IceServerPlanner {
             if (stun.isNotEmpty()) add(IceServerSpec(stun))
             if (turn.isNotEmpty()) add(IceServerSpec(turn, credentials.username, credentials.password))
         }
+    }
+
+    /** The ICE servers of a self-hosted gateway: its own relay addresses, or nothing without credentials. */
+    fun ownRelay(urls: List<String>, credentials: TurnCredentialSet?): List<IceServerSpec> {
+        if (credentials == null) return emptyList()
+        return listOf(IceServerSpec(urls, credentials.username, credentials.password, unverifiedTls = true))
     }
 
     /** Extracts the host of `stun:`/`turn:`/`turns:` URIs (RFC 7064/7065), IPv6 literals included. */

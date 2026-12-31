@@ -296,7 +296,7 @@ async fn run_standby(cfg: &config::Config, peer: &replication::Peer) -> Result<O
 }
 
 async fn run(
-    cfg: config::Config,
+    mut cfg: config::Config,
     peer: Option<replication::Peer>,
     witness: Option<(replication::Peer, String)>,
     term: u64,
@@ -310,6 +310,8 @@ async fn run(
         );
     }
 
+    // Before the services are built: they issue the credentials phones use on it.
+    let own_relay = private_relay(&mut cfg)?;
     let clock = aether_core::Clock::system();
     let svc = services::build(&cfg, clock.clone())?;
     let _ = watchdog::STORE.set(svc.store.clone());
@@ -405,7 +407,15 @@ async fn run(
     } else {
         None
     };
-    let turn_server = start_turn(&cfg, &identity, clock.clone()).await?;
+    let turn_server = match own_relay {
+        Some(tc) => {
+            Some(aether_turn::TurnServer::bind(tc, None, clock.clone()).await.map_err(|e| format!("turn: {e}"))?)
+        }
+        None => start_turn(&cfg, &identity, clock.clone()).await?,
+    };
+    if cfg.private {
+        limits.turn = turn_server.as_ref().map(|s| s.handle());
+    }
     let turn_handle = turn_server.as_ref().map(|s| s.handle());
     let turn = turn_server.map(|server| tokio::spawn(server.run(stop_rx.clone())));
     let relay = svc.relay.clone();
@@ -755,6 +765,25 @@ async fn store_poisoned(store: &aether_store::Store) {
 }
 
 /// Binds the built-in STUN/TURN relay when `AETHER_TURN_LISTEN` is set (it replaces a separate coturn).
+/// A private gateway without a relay of its own configured relays calls on the port it already serves: no TURN
+/// port is opened, and nothing but TLS crosses the network. Phones build the addresses from their connection code,
+/// so the advertised URI only marks the relay as present.
+fn private_relay(cfg: &mut config::Config) -> Result<Option<aether_turn::TurnConfig>, String> {
+    if !cfg.private || cfg.turn_listen.is_some() {
+        return Ok(None);
+    }
+    let mut secret = [0u8; 32];
+    graviola::random::fill(&mut secret).map_err(|e| format!("turn secret: {e:?}"))?;
+    cfg.turn_secret = base64::Engine::encode(&base64::engine::general_purpose::URL_SAFE_NO_PAD, secret);
+    cfg.turn_uris = vec!["turns:gateway:443?transport=tcp".to_owned()];
+    // Both ends of a call are relayed here, so the relay addresses only ever talk to each other.
+    let ip = connect::relay_ip();
+    let mut relay = aether_turn::TurnConfig::new(cfg.turn_realm.clone(), cfg.turn_secret.as_bytes().to_vec(), ip);
+    relay.allow_peers = vec![(ip, if ip.is_ipv4() { 32 } else { 128 })];
+    relay.relay_ports = cfg.turn_relay_ports.clone();
+    Ok(Some(relay))
+}
+
 async fn start_turn(
     cfg: &config::Config,
     identity: &tls::Identity,

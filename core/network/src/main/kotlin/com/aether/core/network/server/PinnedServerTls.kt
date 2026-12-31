@@ -26,6 +26,10 @@ class PinnedServerTls(private val code: ServerCode) {
     /** The gateway URL the rest of the network stack uses. */
     val baseUrl: String = "https://$HOST:${code.port}"
 
+    /** The gateway's relay for calls, which shares its port: TURN over TLS, by address, so no name is sent. */
+    val relayUrls: List<String> =
+        code.hosts.map { host -> "turns:${if (':' in host) "[$host]" else host}:${code.port}?transport=tcp" }
+
     private fun matches(certificate: java.security.cert.Certificate): Boolean =
         MessageDigest.isEqual(MessageDigest.getInstance("SHA-256").digest(certificate.publicKey.encoded), pin)
 
