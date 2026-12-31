@@ -10,10 +10,12 @@ import com.aether.core.webrtc.engine.CallAudioTaps
 import com.aether.core.webrtc.engine.PeerConnectionFactoryProvider
 import com.aether.core.webrtc.notification.CallForegroundController
 import com.aether.core.webrtc.notification.CallNotificationModel
+import com.aether.core.webrtc.screenshare.SharedScreen
 import com.aether.core.webrtc.session.CallDirectionKind
 import com.aether.core.webrtc.session.CallEndReason
 import com.aether.core.webrtc.session.CallLifecycleListener
 import com.aether.core.webrtc.session.EndedCall
+import com.aether.core.webrtc.session.ScreenShareProblem
 import com.aether.core.webrtc.testing.FakeIdentity
 import com.aether.core.webrtc.testing.FakeKeyDistributor
 import com.aether.core.webrtc.testing.FakeNetworkSignals
@@ -294,5 +296,95 @@ class GroupCallManagerTest {
         assertEquals(GroupCallPhase.ENDED, calls.state.value?.phase)
         assertEquals("ارتباط قطع شد", calls.state.value?.error)
         assertEquals(1, ended.size)
+    }
+
+    /** A room that takes the screen, or refuses it as the capture would. */
+    private fun screens(order: MutableList<String> = mutableListOf()) = object {
+        var refusing = false
+        var running = false
+
+        init {
+            mockkConstructor(SharedScreen::class)
+            every { anyConstructed<SharedScreen>().running } answers { running }
+            every { anyConstructed<SharedScreen>().close() } answers {
+                running = false
+                order += "close"
+            }
+            coEvery { foreground.awaitMediaProjectionType(any()) } answers {
+                order += "type"
+                true
+            }
+            every { anyConstructed<LiveKitGroupCall>().startScreenShare(any()) } answers {
+                order += "capture"
+                running = !refusing
+                roomState.value = roomState.value.copy(screenShareProblem = ScreenShareProblem.REFUSED.takeIf { refusing })
+                Job().apply { complete() }
+            }
+            every { anyConstructed<LiveKitGroupCall>().resumeScreenShare(any()) } answers {
+                order += "resume"
+                Job().apply { complete() }
+            }
+            every { anyConstructed<LiveKitGroupCall>().stopScreenShare() } returns Job()
+        }
+    }
+
+    @Test
+    fun aSharedScreenGetsItsServiceTypeFirstAndGivesItBackWhenRefused() = runTest {
+        val order = mutableListOf<String>()
+        val screens = screens(order)
+        val calls = manager()
+        calls.join(CallRoom.Group(group), "Design crew", "Me", video = true)
+        runCurrent()
+        connectWith()
+        shown.clear()
+        screens.refusing = true
+        calls.startScreenShare(mockk())
+        runCurrent()
+        assertEquals(listOf("type", "capture", "close"), order)
+        assertTrue(shown.first().screenSharing)
+        assertEquals("nothing is captured, so the type goes", false, shown.last().screenSharing)
+
+        screens.refusing = false
+        calls.startScreenShare(mockk())
+        runCurrent()
+        assertTrue(shown.last().screenSharing)
+        assertEquals(true, calls.state.value?.screenSharing)
+        calls.stopScreenShare("another call")
+        runCurrent()
+        assertTrue(screens.running)
+        calls.stopScreenShare(id)
+        runCurrent()
+        assertEquals(false, screens.running)
+        assertEquals(false, shown.last().screenSharing)
+        assertEquals(false, calls.state.value?.screenSharing)
+        calls.leave()
+        runCurrent()
+    }
+
+    @Test
+    fun aSharedScreenGoesOnInTheRoomThatReplacesALostOneAndEndsWithTheCall() = runTest {
+        val order = mutableListOf<String>()
+        val screens = screens(order)
+        val calls = manager()
+        calls.join(CallRoom.Group(group), "Design crew", "Me", video = false)
+        runCurrent()
+        connectWith()
+        calls.startScreenShare(mockk())
+        runCurrent()
+        shown.clear()
+        roomState.value = roomState.value.copy(phase = GroupCallPhase.ENDED, dropped = true)
+        runCurrent()
+        assertEquals(GroupCallPhase.RECONNECTING, calls.state.value?.phase)
+        assertEquals(true, calls.state.value?.screenSharing)
+        roomState.value = GroupCallState(id, GroupCallPhase.CONNECTED)
+        advanceTimeBy(2_000)
+        runCurrent()
+        assertEquals(listOf("type", "capture", "resume"), order)
+        assertTrue("Android ends a capture whose service loses the type", shown.all { it.screenSharing })
+        assertEquals(true, calls.state.value?.screenSharing)
+
+        calls.leave()
+        runCurrent()
+        assertEquals(false, screens.running)
     }
 }

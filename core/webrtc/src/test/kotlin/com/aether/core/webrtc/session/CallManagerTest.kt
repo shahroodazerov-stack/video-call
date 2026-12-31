@@ -601,6 +601,34 @@ class CallManagerTest {
         assertFalse(system.notifications.last().screenSharing)
     }
 
+    @Test
+    fun `a refused capture gives its service type back and the notification can stop a running one`() = managerTest { m ->
+        m.startCall(peerId, video = true)
+        runCurrent()
+        val call = m.activeCall.value!!
+        transport.deliver(incoming(call.callId) { setAnswer(CallSignal.SdpAnswer.newBuilder().setSdp("a")) })
+        runCurrent()
+        factory.last.events.tryEmit(PeerEvent.IceState(IceLinkState.CONNECTED))
+        runCurrent()
+
+        factory.last.shareSucceeds = false
+        m.startScreenShare(ScreenShareRequest(Intent(), withSystemAudio = false))
+        runCurrent()
+        assertTrue(system.notifications.any { it.screenSharing }, "the type comes before the capture")
+        assertFalse(system.notifications.last().screenSharing)
+
+        factory.last.shareSucceeds = true
+        m.startScreenShare(ScreenShareRequest(Intent(), withSystemAudio = false))
+        runCurrent()
+        m.stopScreenShare("ffff")
+        runCurrent()
+        assertTrue(factory.last.sharing)
+        m.stopScreenShare(call.callIdHex)
+        runCurrent()
+        assertFalse(factory.last.sharing)
+        assertFalse(system.notifications.last().screenSharing)
+    }
+
     private fun hangup(callId: ByteArray, reason: CallSignal.HangupDetail.Reason) =
         incoming(callId) { setHangup(CallSignal.HangupDetail.newBuilder().setReason(reason)) }
 

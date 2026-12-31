@@ -45,6 +45,21 @@ fun RtpSender.applyVideoPlan(plan: VideoSendPlan): Boolean {
     return setParameters(parameters)
 }
 
+/**
+ * Gives the layers of a track LiveKit has published the sizes and rates of [plan]. Which of them are sent stays as it is:
+ * the server switches off the ones nobody watches. Returns false when LiveKit changed the sender at the same moment.
+ */
+fun RtpSender.tuneLayers(plan: VideoSendPlan): Boolean {
+    val parameters = parameters
+    parameters.encodings.forEach { encoding ->
+        val layer = plan.layers.firstOrNull { it.rid == encoding.rid } ?: plan.topLayer() ?: return true
+        encoding.maxBitrateBps = layer.maxBitrateBps
+        encoding.maxFramerate = layer.maxFramerate
+        encoding.scaleResolutionDownBy = layer.scaleResolutionDownBy
+    }
+    return setParameters(parameters)
+}
+
 /** LiveKit publish defaults derived from the same plan (group calls, Phase 153). */
 fun VideoSendPlan.toLiveKitDefaults(): VideoTrackPublishDefaults {
     val top = topLayer()

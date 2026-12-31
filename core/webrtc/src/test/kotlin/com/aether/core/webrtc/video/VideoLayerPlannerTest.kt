@@ -114,4 +114,38 @@ class VideoLayerPlannerTest {
         val floor = VideoBitrateController.allocate(plan, availableOutgoingBps = 40_000, audioBps = 32_000)
         assertFalse(floor.enabled)
     }
+
+    private fun screen(profile: CallNetworkProfile, captureShort: Int = 1080) =
+        VideoLayerPlanner.plan(VideoCodecKind.H264, VideoContentKind.SCREEN_SHARE, profile, captureShort = captureShort)
+
+    @Test
+    fun `a shared screen stays readable on 3G for a fraction of the data`() {
+        val layer = screen(CallNetworkProfile.CONSTRAINED_3G).layers.single()
+        assertEquals(720, layer.height)
+        assertEquals(1.5, layer.scaleResolutionDownBy)
+        assertEquals(5, layer.maxFramerate)
+        assertEquals(300_000, layer.maxBitrateBps)
+        val narrow = screen(CallNetworkProfile.CONSTRAINED_3G, captureShort = 600).layers.single()
+        assertEquals(1.0, narrow.scaleResolutionDownBy, "a small capture is never enlarged")
+        assertFalse(screen(CallNetworkProfile.SURVIVAL_2G).enabled)
+    }
+
+    @Test
+    fun `the slideshow costs less than voice needs and keeps the size of the picture`() {
+        val full = screen(CallNetworkProfile.STANDARD_4G)
+        val slow = VideoLayerPlanner.slideshow(full)
+        assertEquals(50_000, slow.layers.single().maxBitrateBps)
+        assertEquals(2, slow.layers.single().maxFramerate)
+        assertEquals(full.layers.single().scaleResolutionDownBy, slow.layers.single().scaleResolutionDownBy)
+        assertEquals(full.degradation, slow.degradation)
+    }
+
+    @Test
+    fun `a screen shared into a room has a readable layer for weak internet`() {
+        val plan = VideoLayerPlanner.roomScreenShare(VideoCodecKind.H264, CallNetworkProfile.STANDARD_4G, captureShort = 864)
+        assertEquals(listOf("q", "h", "f"), plan.layers.map { it.rid })
+        assertEquals(listOf(1.6, 1.2, 1.0), plan.layers.map { it.scaleResolutionDownBy })
+        assertEquals(listOf(100_000, 300_000, 1_200_000), plan.layers.map { it.maxBitrateBps })
+        assertFalse(VideoLayerPlanner.roomScreenShare(VideoCodecKind.H264, CallNetworkProfile.SURVIVAL_2G).enabled)
+    }
 }

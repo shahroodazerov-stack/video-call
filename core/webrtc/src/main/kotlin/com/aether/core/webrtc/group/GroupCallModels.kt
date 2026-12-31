@@ -3,6 +3,7 @@ package com.aether.core.webrtc.group
 import com.aether.core.common.navigation.CallLink
 import com.aether.core.common.toHex
 import com.aether.core.webrtc.audio.AudioRoute
+import com.aether.core.webrtc.session.ScreenShareProblem
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.flow.StateFlow
@@ -88,6 +89,9 @@ data class GroupParticipant(
     val micOn: Boolean = true,
     val cameraOn: Boolean = false,
     val screenSharing: Boolean = false,
+    /** Whether the track of the camera or the screen is here to be shown; it arrives after [cameraOn] or [screenSharing]. */
+    val cameraReady: Boolean = false,
+    val screenReady: Boolean = false,
     val handRaised: Boolean = false,
     /** Server join order; keeps tiles stable when nobody is speaking. */
     val joinOrder: Int = 0,
@@ -102,6 +106,8 @@ data class GroupCallState(
     val micMuted: Boolean = false,
     val cameraOn: Boolean = false,
     val screenSharing: Boolean = false,
+    /** Why our screen is not shared although the user asked for it; gone after a few seconds. */
+    val screenShareProblem: ScreenShareProblem? = null,
     /** Binaural placement of speakers (Phase 156; headphones only). */
     val spatialAudio: Boolean = false,
     /** Where the room's sound plays; `null` until the audio devices are known. */

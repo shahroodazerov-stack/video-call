@@ -21,12 +21,14 @@ import com.aether.core.webrtc.engine.CallAudioTaps
 import com.aether.core.webrtc.engine.PeerConnectionFactoryProvider
 import com.aether.core.webrtc.net.CallNetworkSignals
 import com.aether.core.webrtc.screenshare.ScreenCaptureGeometry
-import com.aether.core.webrtc.screenshare.ScreenShareRequest
+import com.aether.core.webrtc.screenshare.SharedScreen
+import com.aether.core.webrtc.session.ScreenShareProblem
 import com.aether.core.webrtc.stats.RtcStatsParser
 import com.aether.core.webrtc.stats.toEntries
 import com.aether.core.webrtc.video.VideoCodecKind
-import com.aether.core.webrtc.video.VideoContentKind
 import com.aether.core.webrtc.video.VideoLayerPlanner
+import com.aether.core.webrtc.video.VideoSendPlan
+import com.aether.core.webrtc.video.applyLayers
 import com.aether.core.webrtc.video.toLiveKitDefaults
 import io.livekit.android.AudioOptions
 import io.livekit.android.ConnectOptions
@@ -42,6 +44,7 @@ import io.livekit.android.events.RoomEvent
 import io.livekit.android.room.Room
 import io.livekit.android.room.participant.AudioTrackPublishDefaults
 import io.livekit.android.room.participant.Participant
+import io.livekit.android.room.participant.VideoTrackPublishOptions
 import io.livekit.android.room.track.CameraPosition
 import io.livekit.android.room.track.DataPublishReliability
 import io.livekit.android.room.track.LocalAudioTrack
@@ -53,11 +56,11 @@ import io.livekit.android.room.track.Track
 import io.livekit.android.room.track.VideoCaptureParameter
 import io.livekit.android.room.track.VideoQuality
 import io.livekit.android.room.track.VideoTrack
-import io.livekit.android.room.track.screencapture.ScreenCaptureParams
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -73,8 +76,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import livekit.LivekitModels
 import livekit.org.webrtc.AudioTrackSink
+import livekit.org.webrtc.EglBase
 import livekit.org.webrtc.PeerConnection
-import livekit.org.webrtc.ScreenCapturerAndroid
 
 /** A decrypted data message from another member. */
 class GroupDataMessage(val fromParticipantId: String, val topic: String, val payload: ByteArray)
@@ -105,6 +108,7 @@ class LiveKitGroupCall(
     linkKey: ByteArray? = null,
     /** Whether a participant of the room belongs to the call: nobody else gets this device's media key. */
     private val admits: suspend (participantId: String) -> Boolean = { true },
+    eglBase: () -> EglBase? = { SharedScreen.roomEgl },
 ) {
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private val keyRing = CallMediaKeyRing(localParticipantId, linkKey)
@@ -147,6 +151,7 @@ class LiveKitGroupCall(
             audioTrackPublishDefaults = AudioTrackPublishDefaults(audioBitrateBps, true, audioBitrateBps == null),
         ),
         LiveKitOverrides(
+            eglBase = eglBase(),
             audioOptions = AudioOptions(
                 // Decoded room audio also feeds live captions (Phase 157).
                 javaAudioDeviceModuleCustomizer = { builder ->
@@ -207,6 +212,7 @@ class LiveKitGroupCall(
                 network.profile.collect {
                     applySubscriptions()
                     applyCamera()
+                    screenTrack?.applyLayers(screenPlan())
                 }
             }
             scope.launch {
@@ -219,6 +225,7 @@ class LiveKitGroupCall(
                 while (true) {
                     delay(RTT_REFRESH_MS)
                     reportRoundTrip()
+                    keepSharing()
                 }
             }
             scope.launch {
@@ -292,40 +299,127 @@ class LiveKitGroupCall(
     }
 
     /**
-     * Phase 155: presents the screen at 1080p @ 10 fps (resolution-preserving, no simulcast) through LiveKit's own
-     * mediaProjection foreground service, optionally mixing system audio into the microphone track (Android 10+).
+     * Phase 155: presents the screen at 1080p @ 10 fps (resolution-preserving) with a smaller layer for weak internet
+     * ([VideoLayerPlanner.roomScreenShare]), optionally mixing system audio into the microphone track (Android 10+).
+     * Call through [GroupCallManager.startScreenShare], which first moves the foreground service to the mediaProjection
+     * type.
      */
-    fun startScreenShare(request: ScreenShareRequest) = scope.launch {
+    fun startScreenShare(shared: SharedScreen) = scope.launch {
+        if (screen != null) return@launch
+        reportShareProblem(null)
+        val problem = when {
+            !screenPlan().enabled -> ScreenShareProblem.WEAK_NETWORK
+            !publishScreen(shared) -> ScreenShareProblem.REFUSED
+            else -> null
+        }
+        if (problem != null) reportShareProblem(problem)
+        refresh()
+    }
+
+    /** Goes on with a screen that was shared in the room lost before this one, once this one is connected and fast enough. */
+    fun resumeScreenShare(shared: SharedScreen) = scope.launch {
+        screen = shared
+        shareGapSeconds = SHARE_GAP_SECONDS
+    }
+
+    /** Shares again what should be shared and is not: after a lost room, or a reconnect that could not publish it. */
+    private suspend fun keepSharing() {
+        val shared = screen ?: return
+        if (publishingScreen || room.localParticipant.isScreenShareActive()) {
+            shareGapSeconds = 0
+            return
+        }
+        // LiveKit may be publishing it again itself just now.
+        if (_state.value.phase != GroupCallPhase.CONNECTED || ++shareGapSeconds < SHARE_GAP_SECONDS || !screenPlan().enabled) return
+        shareGapSeconds = 0
+        closeTrack()
+        if (!publishScreen(shared)) screen = shared.takeIf { it.running }
+        refresh()
+    }
+
+    private suspend fun publishScreen(shared: SharedScreen): Boolean = try {
+        publishingScreen = true
+        screen = shared
+        captureAndPublish(shared)
+    } finally {
+        publishingScreen = false
+    }
+
+    private suspend fun captureAndPublish(shared: SharedScreen): Boolean {
         val local = room.localParticipant
-        val metrics = context.resources.displayMetrics
-        val (width, height) = ScreenCaptureGeometry.fit(metrics.widthPixels, metrics.heightPixels)
-        val plan = VideoLayerPlanner.plan(VideoCodecKind.H264, VideoContentKind.SCREEN_SHARE, network.profile.value)
-        if (plan.topLayer() == null) return@launch
-        local.screenShareTrackPublishDefaults = plan.toLiveKitDefaults()
-        local.screenShareTrackCaptureDefaults = LocalVideoTrackOptions(
+        // The capture has a size of its own, which changes when the phone is turned; LiveKit would crop it to this one.
+        val options = LocalVideoTrackOptions(
             isScreencast = true,
-            captureParams = VideoCaptureParameter(width, height, ScreenCaptureGeometry.FPS),
+            captureParams = ScreenCaptureGeometry.run { VideoCaptureParameter(MAX_SHORT, MAX_LONG, FPS, adaptOutputToDimensions = false) },
         )
-        val started = try {
-            local.setScreenShareEnabled(true, ScreenCaptureParams(request.projectionData, null, null) { stopScreenShare() })
+        val track = local.createVideoTrack("screen", shared.source(), options)
+        screenTrack = track
+        val published = try {
+            track.startCapture()
+            local.publishVideoTrack(track, VideoTrackPublishOptions(null, screenPlan().toLiveKitDefaults(), Track.Source.SCREEN_SHARE))
         } catch (e: CancellationException) {
+            closeScreen()
             throw e
         } catch (e: Exception) {
             SafeLogger.w(TAG, e) { "screen share failed" }
             false
         }
-        if (started && request.systemAudioSupported) attachSystemAudio()
-        refresh()
+        if (!published) {
+            closeScreen()
+            return false
+        }
+        // Stopped by the user before the room had taken it.
+        if (screenTrack !== track) return true
+        track.applyLayers(screenPlan())
+        if (shared.withSystemAudio) attachSystemAudio(shared)
+        return true
     }
 
+    /** Takes the screen out of the room; its capture is ended by [GroupCallManager]. */
     fun stopScreenShare() = scope.launch {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) screenAudio?.releaseAudioResources()
-        screenAudio = null
-        micTrack()?.setAudioBufferCallback(null)
-        room.localParticipant.setScreenShareEnabled(false)
+        closeScreen()
         refresh()
     }
 
+    private fun closeScreen() {
+        screen = null
+        closeTrack()
+    }
+
+    private fun closeTrack() {
+        val track = screenTrack ?: return
+        screenTrack = null
+        detachSystemAudio()
+        room.localParticipant.unpublishTrack(track)
+        // Not published yet: nothing has stopped it.
+        track.stop()
+        track.dispose()
+    }
+
+    private fun screenPlan(): VideoSendPlan {
+        val captureShort = screen?.captureSize?.let { (width, height) -> minOf(width, height) } ?: ScreenCaptureGeometry.MAX_SHORT
+        return VideoLayerPlanner.roomScreenShare(VideoCodecKind.H264, network.profile.value, captureShort)
+    }
+
+    private var shareProblemJob: Job? = null
+
+    private fun reportShareProblem(problem: ScreenShareProblem?) {
+        shareProblemJob?.cancel()
+        _state.update { it.copy(screenShareProblem = problem) }
+        if (problem == null) return
+        shareProblemJob = scope.launch {
+            delay(SHARE_PROBLEM_MS)
+            _state.update { it.copy(screenShareProblem = null) }
+        }
+    }
+
+    /** What should be shared, also while the room does not have it. */
+    private var screen: SharedScreen? = null
+    private var shareGapSeconds = 0
+
+    /** Our screen in this room, from the moment it is being published. */
+    private var screenTrack: LocalVideoTrack? = null
+    private var publishingScreen = false
     private var screenAudio: ScreenAudioCapturer? = null
 
     // ------------------------------------------------------------------------------------------ Phase 156
@@ -380,15 +474,22 @@ class LiveKitGroupCall(
         spatialOutput.start()
     }
 
-    private fun attachSystemAudio() {
+    private fun attachSystemAudio(shared: SharedScreen) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
         // Playback capture records through the audio stack and needs the microphone grant held for the call.
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
-        val screenTrack = room.localParticipant.getTrackPublication(Track.Source.SCREEN_SHARE)?.track as? LocalVideoTrack
-        val projection = (screenTrack?.capturer as? ScreenCapturerAndroid)?.mediaProjection ?: return
-        val capturer = ScreenAudioCapturer(projection)
+        val capturer = ScreenAudioCapturer(shared.mediaProjection ?: return)
         screenAudio = capturer
         micTrack()?.setAudioBufferCallback(capturer)
+        noiseSuppression.setSharingSound(true)
+    }
+
+    private fun detachSystemAudio() {
+        val capturer = screenAudio ?: return
+        screenAudio = null
+        micTrack()?.setAudioBufferCallback(null)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) capturer.releaseAudioResources()
+        noiseSuppression.setSharingSound(false)
     }
 
     private fun micTrack(): LocalAudioTrack? =
@@ -413,6 +514,11 @@ class LiveKitGroupCall(
 
     private fun release() {
         spatialOutput.stop()
+        detachSystemAudio()
+        // The capture may go on in the next room, and must not reach the video source that goes away with this one.
+        screenTrack?.capturer?.stopCapture()
+        screenTrack = null
+        screen = null
         room.release()
         sealer.close()
         keyProvider.dispose()
@@ -445,6 +551,8 @@ class LiveKitGroupCall(
             // connected: look again then. It also ignores the quality of a video that has not arrived yet.
             is RoomEvent.Connected, is RoomEvent.TrackPublished, is RoomEvent.TrackUnpublished, is RoomEvent.TrackSubscribed ->
                 applySubscriptions()
+            // Also comes after a reconnect, which publishes everything again with LiveKit's own layers.
+            is RoomEvent.LocalTrackSubscribed -> screenTrack?.applyLayers(screenPlan())
             is RoomEvent.ActiveSpeakersChanged ->
                 _state.update { s -> s.copy(activeSpeakers = event.speakers.mapNotNull { it.identity?.value }.toImmutableList()) }
             is RoomEvent.DataReceived -> onData(event)
@@ -537,7 +645,8 @@ class LiveKitGroupCall(
             if (pub.subscribed != sub.subscribed) pub.setSubscribed(sub.subscribed)
             if (sub.subscribed) {
                 pub.setVideoQuality(sub.quality.toLiveKit())
-                pub.setVideoDimensions(Track.Dimensions(sub.widthPx, sub.heightPx))
+                // The later of the two wins; the size of a screen's layers is not the one the server was told.
+                if (!ref.screenShare) pub.setVideoDimensions(Track.Dimensions(sub.widthPx, sub.heightPx))
             }
         }
     }
@@ -579,6 +688,8 @@ class LiveKitGroupCall(
             micOn = isMicrophoneEnabled,
             cameraOn = isCameraEnabled,
             screenSharing = isScreenShareActive(),
+            cameraReady = hasPicture(Track.Source.CAMERA),
+            screenReady = hasPicture(Track.Source.SCREEN_SHARE),
             handRaised = previous?.handRaised ?: false,
             joinOrder = order,
         )
@@ -593,6 +704,9 @@ class LiveKitGroupCall(
 
     private fun Participant.isScreenShareActive(): Boolean =
         trackPublications.values.any { it.source == Track.Source.SCREEN_SHARE && !it.muted }
+
+    private fun Participant.hasPicture(source: Track.Source): Boolean =
+        trackPublications.values.any { it.source == source && it.track != null }
 
     private fun TileQuality.toLiveKit(): VideoQuality = when (this) {
         TileQuality.LOW -> VideoQuality.LOW
@@ -619,6 +733,10 @@ class LiveKitGroupCall(
         const val LEVEL_REFRESH_MS = 250L
         const val RTT_REFRESH_MS = 1_000L
         const val MEMBER_CHECK_MS = 5_000L
+        const val SHARE_PROBLEM_MS = 6_000L
+
+        /** How long a screen may be missing from the room before it is published again. */
+        const val SHARE_GAP_SECONDS = 4
 
         /** A key took 1.2 s to arrive on two slow emulators. */
         const val KEY_TRAVEL_MS = 2_000L

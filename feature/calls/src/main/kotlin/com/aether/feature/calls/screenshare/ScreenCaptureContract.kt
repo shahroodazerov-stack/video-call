@@ -12,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import com.aether.core.webrtc.screenshare.ScreenShareRequest
 
@@ -22,6 +23,8 @@ import com.aether.core.webrtc.screenshare.ScreenShareRequest
 class ScreenCaptureContract : ActivityResultContract<Unit, Intent?>() {
     override fun createIntent(context: Context, input: Unit): Intent =
         context.getSystemService(MediaProjectionManager::class.java).createScreenCaptureIntent()
+            // Opening the dialog is not leaving the call: before Android 12 the call would shrink into its small window.
+            .addFlags(Intent.FLAG_ACTIVITY_NO_USER_ACTION)
 
     override fun parseResult(resultCode: Int, intent: Intent?): Intent? = intent.takeIf { resultCode == Activity.RESULT_OK }
 }
@@ -37,7 +40,7 @@ class ScreenShareLauncher internal constructor(private val launch: (Boolean) -> 
 @Composable
 fun rememberScreenShareLauncher(onConsent: (ScreenShareRequest) -> Unit): ScreenShareLauncher {
     val callback by rememberUpdatedState(onConsent)
-    var withAudio by remember { mutableStateOf(false) }
+    var withAudio by rememberSaveable { mutableStateOf(false) }
     val launcher = rememberLauncherForActivityResult(ScreenCaptureContract()) { data ->
         if (data != null) callback(ScreenShareRequest(data, withAudio))
     }

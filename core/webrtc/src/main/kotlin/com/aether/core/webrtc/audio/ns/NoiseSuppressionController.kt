@@ -21,7 +21,19 @@ class NoiseSuppressionController @Inject constructor(private val base: AudioProc
 
     fun setMode(mode: NoiseSuppressionMode) {
         _mode.value = mode
-        processor.mode = mode
+        applyMode()
+    }
+
+    /** The microphone also carries the sound of a shared screen, whose music the spectral gate would take for noise. */
+    fun setSharingSound(sharing: Boolean) {
+        sharingSound = sharing
+        applyMode()
+    }
+
+    @Volatile private var sharingSound = false
+
+    private fun applyMode() {
+        processor.mode = if (sharingSound) NoiseSuppressionMode.STUDIO_WIDE else _mode.value
     }
 
     fun sourceConfig(): AudioProcessingConfig = _mode.value.sourceConfig(base)
