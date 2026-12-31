@@ -1213,8 +1213,7 @@ class TwoPhonesTest {
 
     /** Lets this phone send next to nothing. Needs the root shell the script switches on. */
     private fun limitUplink(on: Boolean, limit: String = "rate 50kbit limit 10") {
-        val change = if (on) "replace dev %s root netem $limit" else "del dev %s root"
-        listOf("wlan0", "eth0").forEach { shell("tc qdisc ${change.format(it)}") }
+        listOf("wlan0", "eth0").forEach { shell(if (on) "tc qdisc replace dev $it root netem $limit" else "tc qdisc del dev $it root") }
         val now = shell("tc qdisc show")
         assertEquals("network limit: $now", on, "netem" in now)
     }

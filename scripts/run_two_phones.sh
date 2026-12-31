@@ -278,6 +278,7 @@ once together s6_oldFriend s6_newPhone
 once together s7_group s7_group || failed=1
 once together s7_joinLater s7_joinLater || failed=1
 once together s7_shareScreen s7_shareScreen || failed=1
+unlimit
 once together s8_photo s8_photo || failed=1
 
 # Anna's second device takes over Ben's phone. The code it shows is carried to the first one, as a camera would.
