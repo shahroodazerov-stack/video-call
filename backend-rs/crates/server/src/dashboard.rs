@@ -17,6 +17,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 #[derive(Serialize)]
 pub struct DashboardSnapshot {
+    pub connect_code: Option<String>,
+    pub connect_qr_svg: Option<String>,
     pub uptime_secs: u64,
     pub now_secs: i64,
     pub connected_total: usize,
@@ -218,7 +220,12 @@ pub fn build_snapshot(sources: &Sources) -> DashboardSnapshot {
     let bytes_tx = relay_tx.saturating_add(peer_tx).saturating_add(turn_relayed_bytes).saturating_add(sc.routed_bytes);
 
     let _ = Ordering::Relaxed;
+    let connect_code = crate::connect::current_code();
+    let connect_qr_svg = connect_code.as_deref().and_then(crate::connect::qr_svg);
+
     DashboardSnapshot {
+        connect_code,
+        connect_qr_svg,
         uptime_secs: sources.started.elapsed().as_secs(),
         now_secs,
         connected_total,
@@ -316,6 +323,10 @@ th{color:var(--muted);font-weight:600}
 .mono{direction:ltr;unicode-bidi:bidi-override;font-family:ui-monospace,Consolas,monospace;font-size:.84rem}
 .toggle{display:inline-flex;align-items:center;gap:8px;font-size:.84rem;color:var(--muted);cursor:pointer}
 .empty{text-align:center;color:var(--muted);padding:18px}
+.connect{display:flex;flex-wrap:wrap;gap:18px;align-items:center}
+.connect>div:last-child{flex:1;min-width:240px}
+#connectQr svg{width:240px;height:240px;display:block;border-radius:10px}
+.code{word-break:break-all;user-select:all;margin:8px 0;padding:8px;border:1px dashed var(--line);border-radius:8px}
 .toast{position:fixed;bottom:20px;left:20px;background:#162230;border:1px solid var(--acc);padding:10px 16px;border-radius:10px;display:none;z-index:99}
 </style>
 </head>
@@ -377,6 +388,21 @@ th{color:var(--muted);font-weight:600}
       <div class="label">پایداری لپ‌تاپ در حالت بسته</div>
       <div class="val" id="mRecoveries">۰ بازیابی</div>
       <div class="small" id="mPowerSub">خاموشی محافظ باتری: ۰</div>
+    </div>
+  </div>
+
+  <div class="section" id="connectBox" hidden>
+    <div class="section-head">
+      <h2>اتصال گوشی‌ها به این لپ‌تاپ</h2>
+    </div>
+    <div class="connect">
+      <div id="connectQr"></div>
+      <div>
+        <div>گوشی و لپ‌تاپ را به یک وای‌فای وصل کنید. در برنامه، «اتصال به سرور خودم» را بزنید و این تصویر را اسکن کنید.</div>
+        <div class="small">اگر دوربین کار نکرد، این کد را برای گوشی بفرستید و در همان صفحه بچسبانید:</div>
+        <div class="mono code" id="connectCode"></div>
+        <button id="btnCopy">رونوشت کد</button>
+      </div>
     </div>
   </div>
 
@@ -505,6 +531,11 @@ document.getElementById("btnShutdown").onclick = async () => {
   toast(ok ? "سرور در حال خاموشی ایمن است..." : "خطا در ارسال فرمان خاموشی");
 };
 
+document.getElementById("btnCopy").onclick = async () => {
+  await navigator.clipboard.writeText(document.getElementById("connectCode").textContent);
+  toast("کد رونوشت شد");
+};
+
 async function refresh() {
   try {
     const r = await fetch("/api/dashboard", { cache: "no-store" });
@@ -519,6 +550,11 @@ async function refresh() {
     document.getElementById("mTraffic").textContent = fmtBytes(d.bytes_rx + d.bytes_tx);
     document.getElementById("mTrafficSub").textContent =
       "دریافت: " + fmtBytes(d.bytes_rx) + " | ارسال: " + fmtBytes(d.bytes_tx);
+    document.getElementById("connectBox").hidden = !d.connect_code;
+    if (d.connect_code && document.getElementById("connectCode").textContent !== d.connect_code) {
+      document.getElementById("connectCode").textContent = d.connect_code;
+      document.getElementById("connectQr").innerHTML = d.connect_qr_svg || "";
+    }
     const totalCalls = d.calls_voice_started + d.calls_video_started + d.stealth_calls_started;
     document.getElementById("mCalls").textContent = fa(totalCalls);
     document.getElementById("mCallsSub").textContent =

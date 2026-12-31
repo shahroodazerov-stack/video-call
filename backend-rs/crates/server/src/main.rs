@@ -8,6 +8,7 @@ mod backup;
 mod bridge;
 mod call_router;
 mod config;
+mod connect;
 mod dashboard;
 mod direct;
 mod geoip;
@@ -333,12 +334,22 @@ async fn run(
     let app = Arc::new(App { router });
 
     let identity =
-        tls::Identity::load(cfg.tls_cert.as_deref(), cfg.tls_key.as_deref(), &[]).map_err(|e| e.to_string())?;
+        tls::Identity::load_or_create(cfg.tls_cert.as_deref(), cfg.tls_key.as_deref(), &cfg.data_dir.join("tls"))
+            .map_err(|e| e.to_string())?;
     identity.watch();
     let protocols: &[&[u8]] = if cfg.direct_tls { &[direct::ALPN, b"h2", b"http/1.1"] } else { &[b"h2", b"http/1.1"] };
     let tls = tls::server_config(&identity, protocols).map_err(|e| e.to_string())?;
     let listener = net::bind(cfg.http_addr).map_err(|e| format!("listen {}: {e}", cfg.http_addr))?;
     let port = listener.local_addr().map_err(|e| e.to_string())?.port();
+    // Only the self-signed certificate needs pinning; a configured one is validated the ordinary way.
+    if cfg.tls_cert.is_none()
+        && let Some(pin) = identity.public_key_sha256()
+    {
+        connect::publish(cfg.http_addr.ip(), port, pin);
+        if let Some(code) = connect::current_code() {
+            tracing::info!(%code, "phones connect with this code (also shown as a QR code on the dashboard)");
+        }
+    }
     // One per-network count for both transports: a host cannot double its share by mixing TCP and QUIC.
     let per_network = peers::PeerLimit::new(cfg.max_connections_per_network);
     let base_net_limits =
