@@ -155,7 +155,8 @@ class LiveKitGroupCall(
             dynacast = true,
             e2eeOptions = E2EEOptions(keyProvider, LivekitModels.Encryption.Type.GCM),
             audioTrackPublishDefaults = AudioTrackPublishDefaults(
-                audioBitrate = audioBitrateBps ?: VoiceLevel.CLEAR.opus.maxAverageBitrate,
+                // Until the voice is tuned.
+                audioBitrate = audioBitrateBps ?: VoiceLevel.FLOOR.opus.maxAverageBitrate,
                 dtx = true,
                 // Does not fit through 16 kbit/s, and cannot be turned off during a call: the server goes silent when plain Opus
                 // and RED change places. Lost packets are sent again instead.
@@ -215,6 +216,7 @@ class LiveKitGroupCall(
             room.connect(grant.url, grant.token, ConnectOptions(autoSubscribe = false, rtcConfig = relayOnlyConfig()))
             // A button pressed while the room was still connecting wins over how the call was joined.
             room.localParticipant.setMicrophoneEnabled(micChosen ?: micEnabled)
+            tuneVoiceSoon()
             cameraWanted = cameraChosen ?: video
             applyCamera()
             scope.launch { rekey() }
@@ -260,6 +262,7 @@ class LiveKitGroupCall(
     fun setMicEnabled(enabled: Boolean) = scope.launch {
         micChosen = enabled
         room.localParticipant.setMicrophoneEnabled(enabled)
+        if (enabled) tuneVoiceSoon()
         refresh()
     }
 
@@ -579,6 +582,17 @@ class LiveKitGroupCall(
     private var said: VoiceLevel? = null
     private var saidAt = 0L
 
+    /**
+     * LiveKit publishes with packets of 20 ms, whose headers alone are too much for a slow link: a second of that waits in
+     * line for several. The server's answer comes a moment after the track is published.
+     */
+    private fun tuneVoiceSoon() = scope.launch {
+        repeat(TUNE_TRIES) {
+            delay(TUNE_EVERY_MS)
+            tuneVoice()
+        }
+    }
+
     private fun tuneVoice() {
         if (_state.value.phase != GroupCallPhase.CONNECTED) return
         val now = clock.monotonicMillis()
@@ -803,6 +817,8 @@ class LiveKitGroupCall(
         const val DATA_BUFFER = 64
         const val LEVEL_REFRESH_MS = 250L
         const val RTT_REFRESH_MS = 1_000L
+        const val TUNE_EVERY_MS = 100L
+        const val TUNE_TRIES = 30
         const val MEMBER_CHECK_MS = 5_000L
         const val SHARE_PROBLEM_MS = 6_000L
 

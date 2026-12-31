@@ -153,17 +153,45 @@ and doubled it, and probing filled the rest. It needed a link of about 40 kbps; 
 
 | Group voice call, LiveKit 1.8.4 (without the bytes of frame encryption) | Before | Now, at the floor |
 |---|---|---|
-| Per talker, each direction | 108–113 kbps | about 10.5 kbps, 16 kbps with RED |
+| Per talker, each direction | 108–113 kbps | about 10.5 kbps |
 | Slowest link without gaps | not measured | 16 kbps, one talker |
-| 10 % loss | not measured | 1.2 % made up with RED |
+| 10 % loss | not measured | 1 % made up |
+
+### Long calls at the limit
+
+`tools/weaklink/long.js` and `group.js`: here the app's own classes decide every second how to send. The 1:1 calls lasted 20
+minutes each and the group calls 13. "Made up" is the part of the voice that a phone did not get in time and filled in, the
+worse of the two sides, after the first 20 seconds.
+
+| Call | Link | Lost connection | Made up | First 20 s | Seconds with a gap that is heard | Picture |
+|---|---|---|---|---|---|---|
+| Voice | 16 kbps | never | 0.04 % | 2 % | 3 of 1180 | |
+| Voice | 16 kbps, 600 ms RTT, 100 ms jitter | never | 0.06 % | 1.6 % | 4 | |
+| Voice | 16 kbps, 2 % loss | never | 0.5 % | 2.7 % | 36 | |
+| Voice, 2G | 16 kbps, 15 s without a connection | reconnected | 0.01 % | 1.2 % | 1 | |
+| Video | 50 kbps | never | 0.2 % | 1.9 % | 10 | 144p, 6.4 fps, never paused |
+| Video | 50 kbps, 600 ms RTT, 100 ms jitter | never | 0.5 % | 2.4 % | 29 | 5.5 fps, never paused |
+| Video | 50 kbps, 2 % loss | never | 0.7 % | 3.7 % | 47 | 6.2 fps, never paused, once still for 2 s |
+| Video | 50 kbps, 15 s without a connection | reconnected | 0.3 % | 1.9 % | 16 | 6 fps, paused once |
+| Group voice | 16 kbps | never | 0 % | 0 % | | |
+| Group voice | 16 kbps, 2 % loss | never | 0.6 % | 2.4 % | | |
+| Group voice, 3 talkers | 50 kbps, 2 % loss | never | 0.5 % | 1.8 % | | |
+
+Before, the first 20 seconds had 11–38 % made up, and video switched off and on 4–7 times in 2.5 minutes. What changed it:
+
+- A call starts with the smallest voice and picture and one small probe; a fast link has a sharp picture after 3 seconds.
+- An estimate that swings at the limit no longer pauses the video while packets still arrive in time.
+- Lost packets of voice are sent again, and played a little later where that is needed (2 % loss: from about 2 % made up to 0.5 %).
+- Trying for a better voice is rare on a link that never got better, because a try that fails is heard.
+- Group voice is sent without RED, which needed 16 kbps by itself, and with long packets from its first moment.
 
 What picks the level, and what keeps a call open:
 
 | Behaviour | Produced by |
 |---|---|
-| Voice level from the estimate, delay and loss; RED only for losses without queueing | [`VoiceTunerTest`](core/webrtc/src/test/kotlin/com/aether/core/webrtc/sdp/VoiceTunerTest.kt), [`Epoch8GateTest`](core/webrtc/src/test/kotlin/com/aether/core/webrtc/gate/Epoch8GateTest.kt) |
+| Voice level from the estimate, delay and loss; RED only between two phones, for more than 5 % loss without queueing | [`VoiceTunerTest`](core/webrtc/src/test/kotlin/com/aether/core/webrtc/sdp/VoiceTunerTest.kt), [`Epoch8GateTest`](core/webrtc/src/test/kotlin/com/aether/core/webrtc/gate/Epoch8GateTest.kt) |
 | Picture size from 144p to 720p | [`VideoLadderTest`](core/webrtc/src/test/kotlin/com/aether/core/webrtc/video/VideoLadderTest.kt) |
-| Video pauses under an estimate of 33 kbps for 3 s, and comes back above 60 kbps for 5 s or in a trial | [`AudioFirstDegradationFsmTest`](core/webrtc/src/test/kotlin/com/aether/core/webrtc/degradation/AudioFirstDegradationFsmTest.kt) |
+| Video pauses under an estimate of 33 kbps for 3 s while packets are late or lost, and comes back above 60 kbps for 5 s or in a trial | [`AudioFirstDegradationFsmTest`](core/webrtc/src/test/kotlin/com/aether/core/webrtc/degradation/AudioFirstDegradationFsmTest.kt) |
 | In a group, everybody's voice suits the slowest listener | [`GroupVoiceTest`](core/webrtc/src/test/kotlin/com/aether/core/webrtc/group/GroupVoiceTest.kt) |
 | A connected call never ends by itself, however long the connection is gone | `CallSessionControllerTest`, `GroupCallManagerTest`; on two emulators, 90 s without internet: `s2_outage` in `TwoPhonesTest` |
 

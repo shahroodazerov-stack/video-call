@@ -229,9 +229,16 @@ window.groupCall = async ({ tokens, voice, red, server, audioBase64, ports, udp 
       red, dtx: true, audioPreset: { maxBitrate: voice?.max ?? 48000 }, source: 'microphone',
     });
     window.rooms.push(room);
+    // LiveKit publishes with packets of 20 ms, which already is too much for a slow link: the app is as quick.
+    for (let tries = 0; voice && tries < 50; tries++) {
+      await new Promise((r) => setTimeout(r, 100));
+      const pc = connection(room, 'publisher');
+      if (pc.signalingState !== 'stable' || !pc.currentRemoteDescription) continue;
+      await retune(room, voice);
+      break;
+    }
   }
   await new Promise((r) => setTimeout(r, 1500));
-  if (voice) for (const room of window.rooms) await retune(room, voice);
 };
 
 window.groupSample = async () => {
