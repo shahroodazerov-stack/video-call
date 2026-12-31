@@ -3,6 +3,7 @@ package com.aether.feature.stories.viewer
 import com.aether.core.database.entity.StoryViewEntity
 import com.aether.core.database.entity.UserEntity
 import com.aether.core.database.model.StoryMediaType
+import com.aether.core.database.model.TransferState
 import com.aether.core.database.relation.StoryWithViews
 import com.aether.core.designsystem.avatar.AvatarUiModel
 import com.aether.core.designsystem.placeholder.ThumbHashBytes
@@ -66,8 +67,20 @@ object StoryPlayback {
             minutesAgo = Duration.between(story.createdAt, now).toMinutes().coerceAtLeast(0),
             durationMs = durationOf(story.mediaType, story.durationMs),
             viewCount = story.viewCount,
+            post = postState(story.isOutgoing, story.transferState),
         )
     }
+
+    fun postState(isOutgoing: Boolean, state: TransferState): PostState = when {
+        !isOutgoing -> PostState.Sent
+        state == TransferState.FAILED -> PostState.Failed
+        state == TransferState.PENDING_UPLOAD || state == TransferState.UPLOADING -> PostState.Sending
+        else -> PostState.Sent
+    }
+
+    /** The authors to continue with after [current]: muted ones are only played when opened directly. */
+    fun authorOrder(authors: List<String>, muted: Set<String>, current: String): List<String> =
+        authors.filter { it == current || it !in muted }
 
     fun viewer(view: StoryViewEntity, user: UserEntity?, now: Instant): StoryViewerRowUi {
         val name = user?.displayName?.takeIf { it.isNotBlank() } ?: user?.username?.let { "@$it" } ?: "?"

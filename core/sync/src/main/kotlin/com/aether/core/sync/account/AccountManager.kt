@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -70,6 +71,23 @@ class AccountManager(
         .filter { it is AccountState.Registered || it is AccountState.Unregistered }
         .map { it is AccountState.Registered }
         .distinctUntilChanged()
+
+    /**
+     * A linked device that was logged out from the primary erases itself: it waits for the server to disown it, then
+     * wipes the chats and keys and goes back to the start. The primary never does; it only loses its place by
+     * registering again elsewhere. Returns once it has erased.
+     */
+    suspend fun eraseIfRemoved() {
+        store.unknownToServer.first { it }
+        val erase = mutex.withLock {
+            val record = store.current()
+            if (record == null || record.isPrimary) return@withLock false
+            SafeLogger.i(TAG) { "this linked device was removed from the account; erasing" }
+            store.clear()
+            true
+        }
+        if (erase) wiper.wipe()
+    }
 
     suspend fun load(): AccountState = withContext(dispatchers.io) { store.load() }
 

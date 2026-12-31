@@ -18,6 +18,10 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.paging.PagingData
 import com.aether.core.common.navigation.AetherDestination
 import com.aether.core.sync.chat.OutgoingContent
@@ -120,6 +124,24 @@ class ConversationScreenTest {
         rule.onNodeWithTag("message-${own.id}").assertIsDisplayed()
         rule.onNodeWithTag("day-divider").assertExists()
         rule.onNodeWithTag("composer-input").assertIsDisplayed()
+    }
+
+    @Test
+    fun nothingIsMarkedReadWhileTheScreenIsNotInFront() {
+        val owner = object : LifecycleOwner {
+            val registry = LifecycleRegistry.createUnsafe(this)
+            override val lifecycle: Lifecycle get() = registry
+        }
+        rule.runOnUiThread { owner.registry.currentState = Lifecycle.State.CREATED }
+        rule.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides owner) { ConversationUnderTest(baseState, rows, commands) }
+        }
+        rule.waitForIdle()
+        assertTrue("onReadUpTo" !in commands.names())
+
+        rule.runOnUiThread { owner.registry.currentState = Lifecycle.State.RESUMED }
+        rule.waitForIdle()
+        assertTrue("onReadUpTo" in commands.names())
     }
 
     @Test

@@ -153,7 +153,17 @@ class AccountStore(private val blobs: SecureBlobStore) : DeviceCredentials, Auth
         record?.authPrivateKey?.wipe()
         record = null
         loaded = true
+        _unknownToServer.value = false
         _state.value = AccountState.Unregistered
+    }
+
+    private val _unknownToServer = MutableStateFlow(false)
+
+    /** True once the server has refused to know this registration; see [AccountManager.eraseIfRemoved]. */
+    val unknownToServer: StateFlow<Boolean> = _unknownToServer.asStateFlow()
+
+    override fun onUnknownDevice() {
+        _unknownToServer.value = true
     }
 
     override suspend fun userId(): Ulid = registered().userId

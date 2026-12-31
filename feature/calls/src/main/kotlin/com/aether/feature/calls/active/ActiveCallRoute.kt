@@ -1,5 +1,6 @@
 package com.aether.feature.calls.active
 
+import android.content.ActivityNotFoundException
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.Text
@@ -140,7 +141,10 @@ fun ActiveCallRoute(
                 WatchTogetherPanel(
                     model = state.watch,
                     peerName = call.peerName,
-                    onPick = { picker.launch(arrayOf(VIDEO_MIME)) },
+                    onPick = {
+                        runCatching { picker.launch(arrayOf(VIDEO_MIME)) }
+                            .onFailure { if (it !is ActivityNotFoundException) throw it }
+                    },
                     onClose = {
                         watchOpen = false
                         viewModel.closeWatch()

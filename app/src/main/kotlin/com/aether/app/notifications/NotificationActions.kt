@@ -11,9 +11,11 @@ import com.aether.core.common.id.Ulid
 import com.aether.core.common.log.SafeLogger
 import com.aether.core.database.dao.ChatDao
 import com.aether.core.database.dao.MessageDao
+import com.aether.core.database.model.MessageStatus
 import com.aether.core.sync.chat.ChatRepository
 import com.aether.core.sync.chat.MessageRepository
 import com.aether.core.sync.chat.OutgoingContent
+import com.aether.core.sync.push.MessageNotifier
 import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -37,13 +39,20 @@ class NotificationActions @Inject constructor(
     private val chatRepository: ChatRepository,
     private val messageRepository: MessageRepository,
     private val dispatchers: AetherDispatchers,
+    private val notifier: MessageNotifier,
 ) {
     /** Sends [text] to [chatId], then marks the chat read (replying means the user has seen it). */
     suspend fun reply(chatId: Ulid, text: String) {
         val body = text.trim().take(MAX_REPLY)
         if (body.isEmpty()) return
-        messageRepository.send(chatId, OutgoingContent.Text(body))
-        markRead(chatId)
+        val sent = messageRepository.send(chatId, OutgoingContent.Text(body))
+        val refused = withContext(dispatchers.io) { messages.get(sent.messageId)?.status } == MessageStatus.FAILED
+        if (refused) {
+            // Only admins may post here, or the person is blocked: dismissing would look like it was sent.
+            notifier.onMessagesChanged(listOf(sent.messageId))
+        } else {
+            markRead(chatId)
+        }
     }
 
     /** Marks everything in [chatId] read and dismisses its notification. */

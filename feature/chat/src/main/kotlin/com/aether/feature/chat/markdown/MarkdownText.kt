@@ -51,7 +51,9 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import com.aether.core.designsystem.bubble.InlineMeta
@@ -212,7 +214,10 @@ private fun chatBody(): TextStyle {
     val body = AetherTheme.typography.body
     val scale = AetherTheme.chatTextScale
     return remember(body, scale) {
-        if (scale == 1f) body else body.copy(fontSize = body.fontSize * scale, lineHeight = body.lineHeight * scale)
+        // Each message reads in its own direction, so an English one keeps its full stop at the end. Both stay against
+        // the right edge: the time sits on the left of the last line.
+        val own = body.copy(textDirection = TextDirection.Content, textAlign = TextAlign.Right)
+        if (scale == 1f) own else own.copy(fontSize = body.fontSize * scale, lineHeight = body.lineHeight * scale)
     }
 }
 

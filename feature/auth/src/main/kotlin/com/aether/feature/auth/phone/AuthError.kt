@@ -18,6 +18,8 @@ sealed interface AuthError {
     data class RateLimited(val retryAfterSeconds: Long?) : AuthError
     data object WrongPin : AuthError
     data object WrongPasscode : AuthError
+
+    data object PasscodeDisabled : AuthError
     data object SmsUnavailable : AuthError
 
     /** Moderation closed this account. */
@@ -55,6 +57,7 @@ internal object AuthErrors {
 
     fun forPasscode(error: Throwable): AuthError = when {
         error is ApiException && error.status == TOO_MANY_REQUESTS -> AuthError.RateLimited(error.retryAfterMillis?.div(MILLIS_PER_SECOND))
+        error is ApiException && error.errorCode == "passcode_disabled" -> AuthError.PasscodeDisabled
         error is ApiException && (error.status == UNAUTHORIZED || error.errorCode == "invalid_passcode" || error.status == BAD_REQUEST) ->
             AuthError.WrongPasscode
         else -> generic(error)

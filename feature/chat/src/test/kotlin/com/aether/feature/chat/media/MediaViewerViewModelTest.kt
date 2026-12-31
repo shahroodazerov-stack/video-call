@@ -12,6 +12,8 @@ import com.aether.core.media.pip.FloatingPlayerController
 import com.aether.core.media.thumbnail.ThumbnailLoader
 import com.aether.core.media.transfer.download.EncryptedMediaUris
 import com.aether.core.media.transfer.download.MediaDownloadScheduler
+import com.aether.feature.chat.media.viewer.ExportRequest
+import com.aether.feature.chat.media.viewer.MediaExporter
 import com.aether.feature.chat.media.viewer.MediaViewerState
 import com.aether.feature.chat.media.viewer.MediaViewerViewModel
 import io.mockk.every
@@ -28,6 +30,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -74,6 +77,7 @@ class MediaViewerViewModelTest {
         floating,
         mockk<ThumbnailLoader>(relaxed = true),
         SingleAetherDispatchers(UnconfinedTestDispatcher()),
+        mockk<MediaExporter>(relaxed = true),
     )
 
     @Test
@@ -96,6 +100,15 @@ class MediaViewerViewModelTest {
     @Test
     fun theViewerOpensOnTheTappedAlbumItem() = runTest {
         assertEquals(2, viewModel(index = 2).initialIndex)
+    }
+
+    @Test
+    fun onlyFilesOnDiskCanBeSaved() = runTest {
+        rows.value = listOf(entity(1, AttachmentKind.DOCUMENT, "application/pdf").copy(fileName = "a.pdf"))
+        val vm = viewModel()
+        assertNull(vm.exportRequest(0))
+        rows.value = rows.value.map { it.copy(localPath = "/tmp/a.pdf") }
+        assertEquals(ExportRequest("a.pdf", "application/pdf"), vm.exportRequest(0))
     }
 
     @Test

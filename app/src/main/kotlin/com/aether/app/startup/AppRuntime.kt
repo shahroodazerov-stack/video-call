@@ -123,6 +123,7 @@ class AppRuntime @Inject constructor(
             visibility.foreground.first { it }
             sweepMediaLeftovers()
         }
+        scope.launch(dispatchers.io) { accounts.eraseIfRemoved() }
         scope.launch {
             accounts.state
                 .map { it is AccountState.Registered }

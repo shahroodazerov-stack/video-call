@@ -58,6 +58,8 @@ Copy `target\release\aether-server.exe` next to `aether.env.laptop` (renamed to 
 
 ## 2. Customize `aether.env` (optional)
 
+Passcode sign-up is off until you set `AETHER_JOIN_PASSCODE` in `aether.env` and restart the server. Without it, and without an SMS service, people can still create a phone-less account from the app. Accounts that already exist keep signing in.
+
 Start from [`aether.env.laptop`](aether.env.laptop) (bundled as `aether.env` in the release zip) or [`../aether.env.example`](../aether.env.example). For a quiet, ultra-lean closed-lid laptop server (e.g. a stealth bridge or small origin gateway), `AETHER_PROFILE=micro` keeps RAM and CPU usage tiny:
 
 ```ini

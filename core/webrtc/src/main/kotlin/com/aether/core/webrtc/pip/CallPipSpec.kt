@@ -38,13 +38,29 @@ data class CallPipSpec(
                 state.phase == CallPhase.CONNECTING
             if (!live) return null
             val (w, h) = clampRatio(remoteWidth, remoteHeight)
-            val mute = if (state.micMuted) {
+            val controls = actions(state.micMuted, icons)
+            return CallPipSpec(state.callId, w, h, controls, autoEnter = state.phase == CallPhase.CONNECTED)
+        }
+
+        /** A group call floats once it is connected and somebody's picture is on it; its tiles fill a portrait window. */
+        fun ofGroup(
+            roomId: String,
+            connected: Boolean,
+            video: Boolean,
+            micMuted: Boolean,
+            icons: PipIcons = PipIcons.DEFAULT,
+        ): CallPipSpec? {
+            if (!connected || !video) return null
+            return CallPipSpec(roomId, DEFAULT_W, DEFAULT_H, actions(micMuted, icons), autoEnter = true)
+        }
+
+        private fun actions(micMuted: Boolean, icons: PipIcons): List<PipActionSpec> {
+            val mute = if (micMuted) {
                 PipActionSpec(CallIntents.ACTION_TOGGLE_MUTE, R.string.webrtc_unmute, icons.micOff)
             } else {
                 PipActionSpec(CallIntents.ACTION_TOGGLE_MUTE, R.string.webrtc_mute, icons.mic)
             }
-            val hangUp = PipActionSpec(CallIntents.ACTION_HANG_UP, R.string.webrtc_hang_up, icons.hangUp)
-            return CallPipSpec(state.callId, w, h, listOf(mute, hangUp), autoEnter = state.phase == CallPhase.CONNECTED)
+            return listOf(mute, PipActionSpec(CallIntents.ACTION_HANG_UP, R.string.webrtc_hang_up, icons.hangUp))
         }
 
         /** Keeps the remote video's ratio when legal, otherwise clamps it; portrait 9:16 when unknown. */

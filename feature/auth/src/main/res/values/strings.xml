@@ -37,7 +37,7 @@
     <string name="auth_code_resend_in">ارسال دوباره پس از %1$d ثانیه</string>
     <string name="auth_code_wrong_number">شماره نادرست است؟</string>
     <string name="auth_pin_title">تأیید دومرحله‌ای</string>
-    <string name="auth_pin_body">این شماره با رمز عددی محافظت شده است. برای ادامه، رمز شش‌رقمی خود در پیام‌رسان را وارد کنید تا شناسه تازه‌ای بفرستیم.</string>
+    <string name="auth_pin_body">این شماره با رمز عددی محافظت شده است. برای ادامه، رمز شش‌رقمی خود در پیام‌رسان را وارد کنید تا شناسه تازه‌ای بفرستیم. رمز را فراموش کرده‌اید؟ اگر حساب ۷ روز استفاده نشده باشد، کد پیامکی برای ورود کافی است.</string>
     <string name="auth_pin_label">رمز شش‌رقمی</string>
     <string name="auth_enroll_title">ورود سریع‌تر در دفعه بعد</string>
     <string name="auth_enroll_body">یک گذرکلید با قفل نمایشگر ذخیره کنید تا هنگام جابه‌جایی گوشی بدون نیاز به پیامک حساب خود را بازیابی نمایید.</string>
@@ -50,6 +50,7 @@
     <string name="auth_error_rate_limited_seconds">درخواست‌های بسیار زیاد. پس از %1$d ثانیه دوباره تلاش کنید.</string>
     <string name="auth_error_wrong_pin">رمز عددی نادرست است. دوباره وارد کنید تا شناسه تازه‌ای بفرستیم.</string>
     <string name="auth_error_wrong_passcode">گذرواژه نادرست است. دوباره بررسی کنید و تلاش نمایید.</string>
+    <string name="auth_error_passcode_disabled">ورود با گذرواژه روی این سرور خاموش است. گردانندهٔ سرور باید در پرونده تنظیمات یک گذرواژه بگذارد. می‌توانید از راه دیگری هم وارد شوید.</string>
     <string name="auth_passcode_link">ورود با گذرواژه</string>
     <string name="auth_passcode_title">ورود با گذرواژه</string>
     <string name="auth_passcode_body">گذرواژه دعوت را برای پیوستن به پیام‌رسان وارد کنید.</string>

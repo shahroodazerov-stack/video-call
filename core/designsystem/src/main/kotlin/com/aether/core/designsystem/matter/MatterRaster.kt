@@ -3,6 +3,7 @@ package com.aether.core.designsystem.matter
 import android.graphics.Bitmap
 import androidx.compose.ui.graphics.Color
 import java.nio.IntBuffer
+import java.util.stream.IntStream
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.max
@@ -42,37 +43,39 @@ internal data class BubbleKey(
 internal object MatterRaster {
     fun pillow(key: PillowKey): Bitmap {
         val pixels = IntArray(key.width * key.height)
-        val ink = Ink()
         val room = Room(key.lightZ, panes = false)
         val hx = key.width / 2f
         val hy = key.height / 2f
-        var flat = 0
-        var flatReady = false
-        for (y in 0 until key.height) {
-            for (x in 0 until key.width) {
-                val px = x + 0.5f - hx
-                val py = y + 0.5f - hy
-                val r = cornerRadius(key.radii, px, py)
-                val s = ink.pillowNormal(px, py, hx, hy, r, key.power, key.edge)
-                if (ink.mask <= 0f) continue
-                val inFlat = s >= 1f && ink.mask >= 1f && key.still
-                if (inFlat && flatReady) {
-                    pixels[y * key.width + x] = flat
-                    continue
-                }
-                val turn = if (key.matter.hollow) -HOLLOW_SLOPE else 1f
-                ink.nx *= turn
-                ink.ny *= turn
-                val flow = if (key.still) {
-                    STILL_FLOW
-                } else {
-                    Optics.flow(px / key.density / FLOW_SCALE, py / key.density / FLOW_SCALE, 0.3f, key.seed)
-                }
-                val color = ink.shade(key.matter, room, s, if (key.still) 0f else py / hy, flow)
-                pixels[y * key.width + x] = color
-                if (inFlat) {
-                    flat = color
-                    flatReady = true
+        inBands(key.height) { rows ->
+            val ink = Ink()
+            var flat = 0
+            var flatReady = false
+            for (y in rows) {
+                for (x in 0 until key.width) {
+                    val px = x + 0.5f - hx
+                    val py = y + 0.5f - hy
+                    val r = cornerRadius(key.radii, px, py)
+                    val s = ink.pillowNormal(px, py, hx, hy, r, key.power, key.edge)
+                    if (ink.mask <= 0f) continue
+                    val inFlat = s >= 1f && ink.mask >= 1f && key.still
+                    if (inFlat && flatReady) {
+                        pixels[y * key.width + x] = flat
+                        continue
+                    }
+                    val turn = if (key.matter.hollow) -HOLLOW_SLOPE else 1f
+                    ink.nx *= turn
+                    ink.ny *= turn
+                    val flow = if (key.still) {
+                        STILL_FLOW
+                    } else {
+                        Optics.flow(px / key.density / FLOW_SCALE, py / key.density / FLOW_SCALE, 0.3f, key.seed)
+                    }
+                    val color = ink.shade(key.matter, room, s, if (key.still) 0f else py / hy, flow)
+                    pixels[y * key.width + x] = color
+                    if (inFlat) {
+                        flat = color
+                        flatReady = true
+                    }
                 }
             }
         }
@@ -81,19 +84,21 @@ internal object MatterRaster {
 
     fun relief(map: ReliefMap, matter: Matter, density: Float, lightZ: Float, seed: Float): Bitmap {
         val pixels = IntArray(map.width * map.height)
-        val ink = Ink()
         val room = Room(lightZ, panes = false)
-        for (y in 0 until map.height) {
-            for (x in 0 until map.width) {
-                val packed = map.pixels[y * map.width + x]
-                val coverage = (packed and BYTE) / FULL
-                if (coverage <= COVERAGE_FLOOR) continue
-                ink.mask = coverage
-                ink.setSlope((packed shr RED and BYTE) / FULL * 2f - 1f, (packed shr GREEN and BYTE) / FULL * 2f - 1f)
-                val slope = sqrt(ink.nx * ink.nx + ink.ny * ink.ny)
-                val py = (y - map.height / 2f)
-                val flow = Optics.flow((x - map.width / 2f) / density / FLOW_SCALE, py / density / FLOW_SCALE, 0.3f, seed)
-                pixels[y * map.width + x] = ink.shade(matter, room, 1f - slope, py / (map.height / 2f), flow)
+        inBands(map.height) { rows ->
+            val ink = Ink()
+            for (y in rows) {
+                for (x in 0 until map.width) {
+                    val packed = map.pixels[y * map.width + x]
+                    val coverage = (packed and BYTE) / FULL
+                    if (coverage <= COVERAGE_FLOOR) continue
+                    ink.mask = coverage
+                    ink.setSlope((packed shr RED and BYTE) / FULL * 2f - 1f, (packed shr GREEN and BYTE) / FULL * 2f - 1f)
+                    val slope = sqrt(ink.nx * ink.nx + ink.ny * ink.ny)
+                    val py = (y - map.height / 2f)
+                    val flow = Optics.flow((x - map.width / 2f) / density / FLOW_SCALE, py / density / FLOW_SCALE, 0.3f, seed)
+                    pixels[y * map.width + x] = ink.shade(matter, room, 1f - slope, py / (map.height / 2f), flow)
+                }
             }
         }
         return bitmap(pixels, map.width, map.height)
@@ -102,16 +107,18 @@ internal object MatterRaster {
     fun bubble(key: BubbleKey): Bitmap {
         val size = key.size
         val pixels = IntArray(size * size)
-        val ink = Ink()
         val room = Room(key.lightZ, panes = true)
         val radius = size / 2f
-        for (y in 0 until size) {
-            for (x in 0 until size) {
-                val qx = (x + 0.5f - radius) / radius
-                val qy = (y + 0.5f - radius) / radius
-                val r = sqrt(qx * qx + qy * qy)
-                val mask = 1f - smooth(1f - 1.5f / radius, 1f + 0.5f / radius, r)
-                if (mask > 0f) pixels[y * size + x] = ink.bubble(key, room, qx, qy, r, mask)
+        inBands(size) { rows ->
+            val ink = Ink()
+            for (y in rows) {
+                for (x in 0 until size) {
+                    val qx = (x + 0.5f - radius) / radius
+                    val qy = (y + 0.5f - radius) / radius
+                    val r = sqrt(qx * qx + qy * qy)
+                    val mask = 1f - smooth(1f - 1.5f / radius, 1f + 0.5f / radius, r)
+                    if (mask > 0f) pixels[y * size + x] = ink.bubble(key, room, qx, qy, r, mask)
+                }
             }
         }
         return bitmap(pixels, size, size)
@@ -141,6 +148,16 @@ internal object MatterRaster {
         return bitmap(pixels, width, height)
     }
 
+    /**
+     * Shades bands of rows on every core. These renders run while a frame is being drawn, so the main thread waits for
+     * them: on one core the first screen of a phone without shaders stalls. [band] must keep its scratch state local.
+     */
+    private fun inBands(height: Int, band: (IntRange) -> Unit) {
+        val count = (Runtime.getRuntime().availableProcessors() * BANDS_PER_CORE).coerceAtMost(height)
+        // Rows differ a lot in cost, so there are more bands than cores for idle ones to take.
+        IntStream.range(0, count).parallel().forEach { band(height * it / count until height * (it + 1) / count) }
+    }
+
     private fun bitmap(pixels: IntArray, width: Int, height: Int): Bitmap =
         Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply {
             isPremultiplied = true
@@ -155,6 +172,7 @@ internal object MatterRaster {
     }
 }
 
+private const val BANDS_PER_CORE = 4
 private const val HOLLOW_SLOPE = 0.9f
 private const val FLOW_SCALE = 150f
 private const val STILL_FLOW = 0.5f

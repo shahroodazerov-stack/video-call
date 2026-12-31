@@ -1,5 +1,6 @@
 package com.aether.feature.groups.export
 
+import android.content.ActivityNotFoundException
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -144,7 +145,11 @@ fun ChatExportRoute(onBack: () -> Unit, viewModel: ChatExportViewModel = hiltVie
         viewModel.onDocument(it)
     }
     LaunchedEffect(viewModel) {
-        viewModel.documentRequests.collect { request -> launcher.launch(request.suggestedName) }
+        viewModel.documentRequests.collect { request ->
+            // A device without a file manager has nothing to create the document with.
+            runCatching { launcher.launch(request.suggestedName) }
+                .onFailure { if (it !is ActivityNotFoundException) throw it }
+        }
     }
     ChatExportScreen(state, viewModel, onBack)
 }

@@ -90,8 +90,10 @@ class AccountManagerTest {
     private val preKeyApi = FakePreKeyApi()
     private val config = NetworkConfig(apiBaseUrl = "https://api.aether.test")
     private val api = HttpAccountApi({ http }, config, AuthenticatedHttp({ http }, config) { "tok" })
+    private var wipes = 0
     private val manager = AccountManager(
-        store, api, identityStore, preKeyStore, preKeyApi, db.userDao(), clock, SingleAetherDispatchers(Dispatchers.Unconfined), random, {},
+        store, api, identityStore, preKeyStore, preKeyApi, db.userDao(), clock,
+        SingleAetherDispatchers(Dispatchers.Unconfined), random, { wipes++ },
     )
 
     @After
@@ -281,6 +283,29 @@ class AccountManagerTest {
         assertEquals("the link code belongs to a different account", error.message)
         assertEquals(AccountState.Unregistered, manager.state.value)
         assertTrue("DELETE v1/devices/2" in paths())
+    }
+
+    @Test
+    fun `a linked device the server no longer knows erases itself`() = runBlocking {
+        deviceId = 2
+        manager.verifyOtp(PhoneVerification("s1", 60, "+1555"), "1")
+
+        store.onUnknownDevice()
+        manager.eraseIfRemoved()
+
+        assertNull(store.current())
+        assertEquals(1, wipes)
+    }
+
+    @Test
+    fun `the primary is never erased that way`() = runBlocking {
+        manager.verifyOtp(PhoneVerification("s1", 60, "+1555"), "1")
+
+        store.onUnknownDevice()
+        manager.eraseIfRemoved()
+
+        assertTrue(store.current() != null)
+        assertEquals(0, wipes)
     }
 
     @Test

@@ -293,6 +293,10 @@ once together s7_joinLater s7_joinLater || failed=1
 once together s7_shareScreen s7_shareScreen || failed=1
 unlimit
 once together s8_photo s8_photo || failed=1
+once together s8_messages s8_messages || failed=1
+once together s8_voiceAndFile s8_voiceAndFile || failed=1
+once together s8_story s8_story || failed=1
+once together s8_channel s8_channel || failed=1
 
 # Anna's second device takes over Ben's phone. The code it shows is carried to the first one, as a camera would.
 adb -s "$ben" shell pm clear "$app" >/dev/null
