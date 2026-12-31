@@ -1358,13 +1358,21 @@ class TwoPhonesTest {
             }
             marker("weakvoice", "bytes per $WINDOW_MS ms $windows")
             assertTrue("the voice stopped: $windows", windows.all { it > 0 })
-            within("the picture to return", STAGE_MS) { while (pictures.sinceLastMs >= STOPPED_MS) delay(POLL_MS) }
-            delay(STEADY_MS)
+            // Anna's link stays bad for LISTEN_MS, and her app tries the video in between: a picture that shows up
+            // before the link is good again says nothing about recovery.
+            delay(LISTEN_MS - WINDOWS * WINDOW_MS)
+            val lifted = SystemClock.elapsedRealtime()
+            var liveSince = lifted
+            within("the picture to return and stay", RECOVERY_MS) {
+                while (SystemClock.elapsedRealtime() - liveSince < HOLD_MS) {
+                    delay(POLL_MS)
+                    if (pictures.sinceLastMs >= STOPPED_MS) liveSince = SystemClock.elapsedRealtime()
+                }
+            }
             val telemetry = call.state.value.telemetry
-            marker("weaklag", "afterwards $telemetry")
+            marker("weaklag", "steady ${liveSince - lifted} ms after the link was good again, then $telemetry")
             val roundTrip = checkNotNull(telemetry?.roundTripTimeMs) { "no round trip measured" }
             assertTrue("still behind: $telemetry", roundTrip < CAUGHT_UP_MS)
-            assertTrue("the picture stopped again: ${pictures.sinceLastMs} ms", pictures.sinceLastMs < SETTLE_MS)
         }
         if (isAnna) app.calls().hangUp(call.state.value.callId)
         within("the call to end") { ended() }
@@ -1741,6 +1749,10 @@ class TwoPhonesTest {
         const val WINDOW_MS = 3_000L
         const val WINDOWS = 5
         const val CAUGHT_UP_MS = 1_000
+
+        /** The app waits longer before each new try of the video; recovery has this long. */
+        const val RECOVERY_MS = 45_000L
+        const val HOLD_MS = 10_000L
         const val SOCKET_SAMPLES = 10
         const val SOCKET_MS = 3_000L
         const val SERVER_PORT = 8443
