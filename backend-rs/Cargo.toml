@@ -27,6 +27,9 @@ aether-core = { path = "crates/core" }
 aether-proto = { path = "crates/proto" }
 
 base64 = "0.23"
+if-addrs = "0.15"
+igd-next = { version = "0.18", default-features = false, features = ["aio_tokio"] }
+qrcodegen = "1.8"
 bytes = "1"
 prost = "0.14"
 prost-build = "0.14"

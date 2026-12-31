@@ -29,6 +29,8 @@ import com.aether.core.media.sticker.GifProxyConfig
 import com.aether.core.media.transfer.MediaTransferApi
 import com.aether.core.network.http.AuthenticatedHttp
 import com.aether.core.network.http.NetworkConfig
+import com.aether.core.network.server.PinnedServerTls
+import com.aether.core.network.server.ServerCodeStore
 import com.aether.core.sync.calls.CallLinks
 import com.aether.core.sync.calls.GroupCallRooms
 import com.aether.core.sync.chat.AttachmentUploads
@@ -123,14 +125,18 @@ abstract class IntegrationModule {
 
         @Provides
         @Singleton
-        fun provideNetworkConfig(): NetworkConfig = NetworkConfig(
-            apiBaseUrl = BuildConfig.AETHER_API_URL,
-            userAgent = "Aether-Android/${BuildConfig.VERSION_NAME}",
-            stealthBridges = BuildConfig.AETHER_STEALTH_BRIDGES
-                .split(',', ' ', '\n', '\r', '\t')
-                .map(String::trim)
-                .filter(String::isNotEmpty),
-        )
+        fun provideNetworkConfig(servers: ServerCodeStore): NetworkConfig {
+            val own = servers.load()?.let(::PinnedServerTls)
+            return NetworkConfig(
+                apiBaseUrl = own?.baseUrl ?: BuildConfig.AETHER_API_URL,
+                userAgent = "Aether-Android/${BuildConfig.VERSION_NAME}",
+                stealthBridges = BuildConfig.AETHER_STEALTH_BRIDGES
+                    .split(',', ' ', '\n', '\r', '\t')
+                    .map(String::trim)
+                    .filter(String::isNotEmpty),
+                pinnedServer = own,
+            )
+        }
 
         /** GIF search goes through the configured privacy proxy only; unset disables GIF search. */
         @Provides

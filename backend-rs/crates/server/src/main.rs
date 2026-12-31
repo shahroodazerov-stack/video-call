@@ -8,11 +8,13 @@ mod backup;
 mod bridge;
 mod call_router;
 mod config;
+mod connect;
 mod dashboard;
 mod direct;
 mod geoip;
 mod h3;
 mod heap;
+mod internet;
 #[cfg(test)]
 mod iran_stealth_320bps_e2e;
 mod launcher;
@@ -21,6 +23,7 @@ mod metrics;
 mod net;
 mod peers;
 mod power;
+mod private;
 mod replication;
 #[cfg(test)]
 mod resource_efficiency;
@@ -140,11 +143,20 @@ fn stopped(err: &dyn std::fmt::Display) -> ExitCode {
 /// The request entry point: the route table.
 struct App {
     router: Router,
+    /// Set on a private gateway: the key every request has to carry.
+    key: Option<String>,
 }
 
 impl net::Handler for App {
     fn handle(&self, req: Request) -> impl std::future::Future<Output = Response> + Send {
-        self.router.dispatch(req)
+        let admitted = self.key.as_deref().is_none_or(|key| private::admits(&req, key));
+        let answer = if admitted { Ok(self.router.dispatch(req)) } else { Err(private::decoy(&req)) };
+        async move {
+            match answer {
+                Ok(dispatched) => dispatched.await,
+                Err(decoy) => decoy,
+            }
+        }
     }
 }
 
@@ -219,7 +231,7 @@ async fn run_witness(cfg: config::Config) -> Result<(), String> {
     let (_power_status, mut power_stop_rx) = power::spawn(power_cfg(&cfg), stop_rx.clone());
     tracing::info!(addr = %cfg.http_addr, "witness listening");
     let acceptor = tokio_rustls::TlsAcceptor::from(tls);
-    let app = Arc::new(App { router });
+    let app = Arc::new(App { router, key: None });
     let server = tokio::spawn(net::serve(listener, acceptor, app, net::Limits::default(), stop_rx, DRAIN));
     tokio::select! {
         () = wait_for_signal() => {}
@@ -262,7 +274,7 @@ async fn run_standby(cfg: &config::Config, peer: &replication::Peer) -> Result<O
         serve_metrics(addr, sources, dashboard_control(dash_stop_tx), cfg.dashboard_open, stop_rx.clone());
     }
     let acceptor = tokio_rustls::TlsAcceptor::from(tls);
-    let app = Arc::new(App { router });
+    let app = Arc::new(App { router, key: None });
     let limits = net::Limits { peers: Some(peers), ..net::Limits::default() };
     let server = tokio::spawn(net::serve(listener, acceptor, app, limits, stop_rx, DRAIN));
     tracing::info!(addr = %cfg.http_addr, peer = repl.peer, "standby listening");
@@ -330,15 +342,33 @@ async fn run(
     svc.routes(&mut router);
     let assetlinks = wellknown::assetlinks_body(&cfg.android_packages, &cfg.android_cert_sha256)?;
     wellknown::assetlinks_route(&mut router, assetlinks);
-    let app = Arc::new(App { router });
+    let key = match cfg.private {
+        true => Some(private::load_or_create_key(&cfg.data_dir.join("tls")).map_err(|e| format!("access key: {e}"))?),
+        false => None,
+    };
+    let app = Arc::new(App { router, key: key.clone() });
 
     let identity =
-        tls::Identity::load(cfg.tls_cert.as_deref(), cfg.tls_key.as_deref(), &[]).map_err(|e| e.to_string())?;
+        tls::Identity::load_or_create(cfg.tls_cert.as_deref(), cfg.tls_key.as_deref(), &cfg.data_dir.join("tls"))
+            .map_err(|e| e.to_string())?;
     identity.watch();
     let protocols: &[&[u8]] = if cfg.direct_tls { &[direct::ALPN, b"h2", b"http/1.1"] } else { &[b"h2", b"http/1.1"] };
     let tls = tls::server_config(&identity, protocols).map_err(|e| e.to_string())?;
     let listener = net::bind(cfg.http_addr).map_err(|e| format!("listen {}: {e}", cfg.http_addr))?;
     let port = listener.local_addr().map_err(|e| e.to_string())?.port();
+    // Only the self-signed certificate needs pinning; a configured one is validated the ordinary way.
+    if cfg.tls_cert.is_none()
+        && let Some(pin) = identity.public_key_sha256()
+    {
+        connect::publish(cfg.http_addr.ip(), port, pin, key);
+        // Only a private gateway is ever opened to the internet: otherwise whoever finds it can sign up.
+        if cfg.private && !cfg.http_addr.ip().is_loopback() {
+            internet::start(port, cfg.data_dir.clone());
+        }
+        if let Some(code) = connect::current_code() {
+            tracing::info!(%code, "phones connect with this code (also shown as a QR code on the dashboard)");
+        }
+    }
     // One per-network count for both transports: a host cannot double its share by mixing TCP and QUIC.
     let per_network = peers::PeerLimit::new(cfg.max_connections_per_network);
     let base_net_limits =

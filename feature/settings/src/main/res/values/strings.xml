@@ -659,4 +659,6 @@
     <string name="settings_stealth_eco_on_summary">کمترین مصرف حافظه، پردازنده و نیرو در همه برگه‌ها</string>
     <string name="settings_stealth_eco_off">خاموش</string>
     <string name="settings_stealth_eco_off_summary">شیشه مات کامل، پس‌زمینه زنده و انباره‌های معمولی</string>
+    <string name="settings_root_server">سرور خودم</string>
+    <string name="settings_root_server_summary">نشانی تازه سرور خصوصی</string>
 </resources>

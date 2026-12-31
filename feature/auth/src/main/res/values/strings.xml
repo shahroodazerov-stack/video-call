@@ -163,4 +163,12 @@
     <string name="auth_change_back">بازگشت</string>
     <string name="auth_change_error_taken">حساب دیگری پیش‌تر از این شماره استفاده می‌کند.</string>
     <string name="auth_change_error_primary">تغییر شماره تنها از گوشی اصلی امکان‌پذیر است.</string>
+    <string name="onboarding_own_server">اتصال به سرور خودم</string>
+    <string name="server_title">سرور خودم</string>
+    <string name="server_body">تصویری را که در صفحه سرور روی لپ‌تاپ می‌بینید اسکن کنید، یا کد زیر آن را بچسبانید. برنامه یک بار بسته و دوباره باز می‌شود.</string>
+    <string name="server_body_connected">این گوشی به یک سرور خصوصی وصل است. اگر نشانی آن عوض شده، کد تازه را اسکن کنید یا بچسبانید.</string>
+    <string name="server_code_label">کد اتصال</string>
+    <string name="server_connect">اتصال</string>
+    <string name="server_problem_not_a_code">این کد اتصال سرور نیست. آن را کامل رونوشت کنید و دوباره بچسبانید.</string>
+    <string name="server_problem_other_server">این کد برای سرور دیگری است. حساب شما فقط روی سرور قبلی است.</string>
 </resources>
