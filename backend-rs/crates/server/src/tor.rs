@@ -183,10 +183,12 @@ mod tests {
     #[test]
     fn tor_publishes_only_the_gateway() {
         let text = torrc(Path::new("/data dir/tor"), 443, None);
+        // The system's own separator, which a quoted value has to escape on Windows.
+        let (quoted, plain) = if cfg!(windows) { (r"\\", "\\") } else { ("/", "/") };
         assert!(text.contains("HiddenServicePort 443 127.0.0.1:443\n"));
         assert!(text.contains("SocksPort 0\n"));
-        assert!(text.contains("DataDirectory \"/data dir/tor/data\"\n"));
-        assert!(text.contains("Log notice file /data dir/tor/tor.log\n"));
+        assert!(text.contains(&format!("DataDirectory \"/data dir/tor{quoted}data\"\n")));
+        assert!(text.contains(&format!("Log notice file /data dir/tor{plain}tor.log\n")));
         assert!(!text.contains("%include"));
         assert!(torrc(Path::new("d"), 1, Some(Path::new(r"C:\b.txt"))).ends_with("%include \"C:\\\\b.txt\"\n"));
     }
