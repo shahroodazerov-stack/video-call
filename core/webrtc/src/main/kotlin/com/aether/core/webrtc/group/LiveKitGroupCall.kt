@@ -347,10 +347,10 @@ class LiveKitGroupCall(
 
     private suspend fun captureAndPublish(shared: SharedScreen): Boolean {
         val local = room.localParticipant
-        // Not used: the capture has a size of its own, and the source passes on what comes.
+        // The capture has a size of its own, which changes when the phone is turned; LiveKit would crop it to this one.
         val options = LocalVideoTrackOptions(
             isScreencast = true,
-            captureParams = ScreenCaptureGeometry.run { VideoCaptureParameter(MAX_SHORT, MAX_LONG, FPS) },
+            captureParams = ScreenCaptureGeometry.run { VideoCaptureParameter(MAX_SHORT, MAX_LONG, FPS, adaptOutputToDimensions = false) },
         )
         val track = local.createVideoTrack("screen", shared.source(), options)
         screenTrack = track
