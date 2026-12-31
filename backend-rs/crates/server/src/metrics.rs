@@ -454,6 +454,21 @@ async fn handle_request(
                 hyper::Response::builder().status(status).body(Full::new(Bytes::new()))
             }
         }
+        (http::Method::POST, "/api/public-certificate") => {
+            if !token_matches(&req, token) {
+                hyper::Response::builder().status(http::StatusCode::FORBIDDEN).body(Full::new(Bytes::new()))
+            } else {
+                let collected = Limited::new(req.into_body(), 256).collect().await.ok().map(|b| b.to_bytes());
+                let wanted =
+                    collected.and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok()?["on"].as_bool());
+                let status = match wanted {
+                    Some(on) if crate::acme::switch(on) => http::StatusCode::OK,
+                    Some(_) => http::StatusCode::NOT_IMPLEMENTED,
+                    None => http::StatusCode::BAD_REQUEST,
+                };
+                hyper::Response::builder().status(status).body(Full::new(Bytes::new()))
+            }
+        }
         (http::Method::POST, "/api/shutdown") => {
             if !token_matches(&req, token) {
                 hyper::Response::builder().status(http::StatusCode::FORBIDDEN).body(Full::new(Bytes::new()))

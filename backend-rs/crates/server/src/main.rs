@@ -4,6 +4,7 @@
 //! the listeners; any start-up failure logs `gateway stopped` with the error and exits 1. SIGINT/SIGTERM stop
 //! accepting, then drain in-flight requests for at most ten seconds.
 
+mod acme;
 mod backup;
 mod bridge;
 mod call_router;
@@ -362,7 +363,12 @@ async fn run(
             .map_err(|e| e.to_string())?;
     identity.watch();
     let protocols: &[&[u8]] = if cfg.direct_tls { &[direct::ALPN, b"h2", b"http/1.1"] } else { &[b"h2", b"http/1.1"] };
-    let tls = tls::server_config(&identity, protocols).map_err(|e| e.to_string())?;
+    // A private gateway can be given a public certificate, whose check arrives on this port.
+    let mut protocols = protocols.to_vec();
+    if cfg.private {
+        protocols.push(tls::ACME_ALPN);
+    }
+    let tls = tls::server_config(&identity, &protocols).map_err(|e| e.to_string())?;
     let listener = net::bind(cfg.http_addr).map_err(|e| format!("listen {}: {e}", cfg.http_addr))?;
     let port = listener.local_addr().map_err(|e| e.to_string())?.port();
     // Only the self-signed certificate needs pinning; a configured one is validated the ordinary way.
@@ -373,6 +379,9 @@ async fn run(
         // Only a private gateway is ever opened to the internet: otherwise whoever finds it can sign up.
         if cfg.private && !cfg.http_addr.ip().is_loopback() {
             internet::start(port, cfg.data_dir.clone());
+            if let Some(issuable) = identity.issuable() {
+                acme::start(issuable, cfg.data_dir.join("tls"));
+            }
         }
         if let Some(code) = connect::current_code() {
             tracing::info!(%code, "phones connect with this code (also shown as a QR code on the dashboard)");
