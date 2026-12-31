@@ -1,10 +1,12 @@
 package com.aether.app.debug
 
+import com.aether.app.platform.AppLock
 import com.aether.core.common.id.UlidGenerator
 import com.aether.core.database.dao.CallLogDao
 import com.aether.core.database.dao.ChatDao
 import com.aether.core.database.dao.GroupDao
 import com.aether.core.database.dao.MessageDao
+import com.aether.core.database.prefs.SecurityPreferencesRepository
 import com.aether.core.database.search.MessageSearchEngine
 import com.aether.core.media.transfer.download.ResumableMediaDownloader
 import com.aether.core.media.transfer.upload.MediaUploadScheduler
@@ -23,6 +25,7 @@ import com.aether.core.sync.outbox.OutboxProcessor
 import com.aether.core.sync.stories.StoryRepository
 import com.aether.core.webrtc.group.GroupCallManager
 import com.aether.core.webrtc.session.CallManager
+import com.aether.feature.home.data.ChatListActions
 import com.aether.feature.settings.backup.BackupCoordinator
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
@@ -81,4 +84,10 @@ interface TwoPhonesAccess {
     fun channels(): ChannelRepository
 
     fun search(): MessageSearchEngine
+
+    fun chatList(): ChatListActions
+
+    fun securityPreferences(): SecurityPreferencesRepository
+
+    fun appLock(): AppLock
 }
