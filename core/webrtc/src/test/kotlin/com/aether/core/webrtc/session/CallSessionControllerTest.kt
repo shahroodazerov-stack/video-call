@@ -10,6 +10,8 @@ import com.aether.core.webrtc.ice.IceLinkState
 import com.aether.core.webrtc.net.CallNetworkProfile
 import com.aether.core.webrtc.net.NetworkHandover
 import com.aether.core.webrtc.stats.CallStatsSample
+import com.aether.core.webrtc.testing.FakeIdentity
+import com.google.protobuf.ByteString
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
