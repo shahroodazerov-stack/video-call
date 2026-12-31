@@ -40,6 +40,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -171,6 +172,7 @@ fun AlbumLightbox(
     onPlayVideo: (Int) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    onSave: ((Int) -> Unit)? = null,
 ) = DarkStudio {
     val pager = rememberPagerState(initialPage = initialIndex.coerceIn(0, items.lastIndex)) { items.size }
     var zoomed by remember { mutableStateOf(false) }
@@ -193,6 +195,18 @@ fun AlbumLightbox(
             Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(12.dp),
             onClick = onDismiss,
         )
+        // Only what is fully on disk can be saved.
+        if (onSave != null && items.getOrNull(pager.currentPage)?.localUri != null) {
+            Box(
+                Modifier
+                    .align(Alignment.TopStart)
+                    .safeDrawingPadding()
+                    .padding(12.dp)
+                    .clickable(role = Role.Button) { onSave(pager.currentPage) },
+            ) {
+                OverlayNote(stringResource(R.string.media_album_save))
+            }
+        }
     }
 }
 

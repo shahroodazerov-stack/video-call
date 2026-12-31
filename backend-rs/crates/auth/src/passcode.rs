@@ -4,8 +4,7 @@
 //! directly so the server verifies join passcodes in constant time using memory-hard hashing without storing or
 //! logging any plaintext secret in source control.
 //!
-//! Operators can override the default salted digest locally via `AETHER_JOIN_PASSCODE` (hashed at startup, or
-//! `"disabled"` to turn off passcode sign-up) or `AETHER_JOIN_PASSCODE_HASH` (`$argon2id$m=...,t=...,p=...$<salt>$<hash>`).
+//! Passcode sign-up is off until the operator sets `AETHER_JOIN_PASSCODE` (hashed at startup) or `AETHER_JOIN_PASSCODE_HASH` (`$argon2id$m=...,t=...,p=...$<salt>$<hash>`).
 
 use aether_core::b64;
 use subtle::ConstantTimeEq;
@@ -16,14 +15,6 @@ pub const DEFAULT_M_KIB: u32 = 16_384;
 pub const DEFAULT_T_COST: u32 = 3;
 pub const DEFAULT_P_COST: u32 = 1;
 const TAG_LEN: usize = 32;
-
-/// Salted Argon2id parameters & digest of the default join passcode (no plaintext stored).
-const DEFAULT_SALT: [u8; 16] =
-    [0x7a, 0x31, 0x9c, 0x4e, 0x52, 0xd8, 0x0f, 0xb6, 0x44, 0x89, 0x2b, 0xe3, 0x1d, 0x67, 0xc0, 0x5a];
-const DEFAULT_DIGEST: [u8; 32] = [
-    0x8f, 0xa3, 0x97, 0x0b, 0x6f, 0x68, 0xfa, 0xe8, 0xf6, 0xb4, 0x3a, 0xf6, 0xb2, 0x9b, 0x1f, 0x12, 0x1d, 0xd1, 0x4b,
-    0xf1, 0x73, 0x6f, 0x05, 0xf5, 0xb1, 0xae, 0x96, 0x70, 0xb3, 0x77, 0xcd, 0xa8,
-];
 
 /// Immutable Argon2id verifier for join passcodes.
 #[derive(Clone)]
@@ -46,17 +37,6 @@ impl std::fmt::Debug for PasscodeVerifier {
 }
 
 impl PasscodeVerifier {
-    /// Built-in default verifier (salted Argon2id digest).
-    pub fn built_in() -> Self {
-        Self {
-            m_kib: DEFAULT_M_KIB,
-            t_cost: DEFAULT_T_COST,
-            p_cost: DEFAULT_P_COST,
-            salt: DEFAULT_SALT.to_vec(),
-            digest: DEFAULT_DIGEST,
-        }
-    }
-
     /// Derives a fresh salted Argon2id verifier from a runtime passcode (`AETHER_JOIN_PASSCODE`).
     pub fn from_plaintext(passcode: &str) -> Result<Self, String> {
         let normalized = normalize_passcode(passcode);

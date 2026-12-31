@@ -123,4 +123,11 @@ class GroupCallScreenUiTest {
         rule.onNodeWithContentDescription("چرخش دوربین").performClick()
         assertEquals(listOf("route:EARPIECE", "flip"), events.filterNot { it.startsWith("size") })
     }
+
+    @Test
+    fun pictureInPictureShowsOnlyThePeople() {
+        rule.setContent { AetherTheme { GroupCallScreen(SampleGroupModels.grid(), actions, inPip = true) } }
+        rule.onNodeWithTag(GroupCallTestTags.tile("b")).assertIsDisplayed()
+        rule.onNodeWithTag(GroupCallTestTags.LEAVE).assertDoesNotExist()
+    }
 }

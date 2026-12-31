@@ -8,6 +8,7 @@ use aether_proto::wire::{self, call_signal, server_error::Code, server_frame};
 use bytes::Bytes;
 
 const MAX_CALL_ID: usize = 64;
+const REASON_DECLINED: i32 = 3;
 const REASON_ANSWERED_ELSEWHERE: i32 = 6;
 /// How long call set-up is worth delivering. The callee rings for 45 s; an offer that reaches a phone later than this
 /// would ring for a caller who has given up (the stored hangup then tells it about the missed call).
@@ -103,13 +104,20 @@ pub(crate) async fn handle(
     } else {
         Vec::new()
     };
-    let answered = matches!(sig.payload, Some(call_signal::Payload::Answer(_)));
+    // What the other devices of whoever sent this are told, so that they stop ringing.
+    let stop = match &sig.payload {
+        Some(call_signal::Payload::Answer(_)) => Some(REASON_ANSWERED_ELSEWHERE),
+        Some(call_signal::Payload::Hangup(h)) if h.reason == REASON_DECLINED && to != p.user_id => {
+            Some(REASON_DECLINED)
+        }
+        _ => None,
+    };
     let call_id = sig.call_id.clone();
     let out = call_frame(raw, sig, p, msg_id);
     relay.route(to, &targets, msg_id, out, 0, expires_at).await?;
     relay.wake(to, &online);
-    if answered {
-        // Stop the answering user's other devices from ringing, including one the stored offer is still waking.
+    if let Some(reason) = stop {
+        // Stop this user's other devices from ringing, including one the stored offer is still waking.
         let mine = relay.devices_of(p.user_id, 0, Some(p))?;
         if !mine.is_empty() {
             let hangup = wire::CallSignal {
@@ -118,9 +126,7 @@ pub(crate) async fn handle(
                 from_device: u32::from(p.device_id),
                 to_user: Bytes::copy_from_slice(&p.user_id.0),
                 to_device: 0,
-                payload: Some(call_signal::Payload::Hangup(call_signal::HangupDetail {
-                    reason: REASON_ANSWERED_ELSEWHERE,
-                })),
+                payload: Some(call_signal::Payload::Hangup(call_signal::HangupDetail { reason })),
             };
             let id = Ulid::new();
             let f = Bytes::from(with_mailbox_id(frame(server_frame::Body::Call(hangup)), id));

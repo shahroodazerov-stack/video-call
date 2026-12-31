@@ -127,4 +127,5 @@
     <string name="media_trim_failed">آماده‌سازی نماهنگ ممکن نشد. دوباره تلاش کنید.</string>
     <string name="media_sticker_gifs_failed">بارگذاری نگاره‌های متحرک ممکن نشد. اتصال خود را بررسی کنید.</string>
     <string name="media_sticker_gifs_none">نگاره متحرکی یافت نشد</string>
+    <string name="media_album_save">ذخیره</string>
 </resources>

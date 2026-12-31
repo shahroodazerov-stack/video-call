@@ -827,3 +827,28 @@ async fn passcode_registration_accepts_valid_code_and_persian_digits() {
     assert!(!access_token.is_empty());
     assert_eq!(e.call("GET", "/v1/devices", Some(&access_token), Vec::new()).await.status, 200);
 }
+
+#[tokio::test]
+async fn an_idle_account_gives_up_its_registration_lock() {
+    let e = env();
+    let a = register(&e, "+14155550170", 1).await;
+    let t = token(&e, &a).await;
+    let set = serde_json::to_vec(&json!({"token": b64::encode(&[7u8; 32])})).expect("j");
+    assert_eq!(e.call("PUT", "/v1/account/registration-lock", Some(&t), set).await.status, 204);
+
+    let verify = async || {
+        let s = e.post("/v1/auth/phone/start", None, json!({"phone": "+14155550170"})).await;
+        let mut body = reg_fields(&a.identity, &a.auth);
+        body.insert("session_id".into(), s.json()["session_id"].clone());
+        body.insert("code".into(), json!("123456"));
+        e.post("/v1/auth/phone/verify", None, Value::Object(body)).await
+    };
+    e.clock.advance(Duration::from_secs(6 * 24 * 3600));
+    assert_eq!(verify().await.status, 423);
+    e.clock.advance(Duration::from_secs(24 * 3600));
+    let v = verify().await;
+    assert_eq!((v.status, v.json()["user_id"].as_str()), (200, Some(a.user.as_str())));
+    // The lock is gone, not merely skipped.
+    e.clock.advance(Duration::from_secs(31));
+    assert_eq!(verify().await.status, 200);
+}

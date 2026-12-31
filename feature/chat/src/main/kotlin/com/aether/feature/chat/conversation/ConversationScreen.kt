@@ -59,8 +59,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemContentType
@@ -802,8 +805,9 @@ private fun InitialUnreadScroll(items: LazyPagingItems<TimelineItem>, listState:
 
 @Composable
 private fun ReadMarking(items: LazyPagingItems<TimelineItem>, listState: LazyListState, vm: ConversationCommands) {
-    LaunchedEffect(items, listState) {
-        snapshotFlow {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(items, listState, lifecycle) {
+        val readable = snapshotFlow {
             if (listState.firstVisibleItemIndex > TimelineMath.LIVE_EDGE_ROWS || items.itemCount == 0) {
                 null
             } else {
@@ -813,7 +817,10 @@ private fun ReadMarking(items: LazyPagingItems<TimelineItem>, listState: LazyLis
             }
         }
             .distinctUntilChanged { a, b -> a?.first?.id == b?.first?.id && a?.second?.size == b?.second?.size }
-            .collect { candidates -> candidates?.let { (newest, incoming) -> vm.onReadUpTo(newest, incoming) } }
+        // The screen stays composed behind another app or a locked phone: nothing is read until it is on screen again.
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            readable.collect { candidates -> candidates?.let { (newest, incoming) -> vm.onReadUpTo(newest, incoming) } }
+        }
     }
 }
 

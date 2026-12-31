@@ -135,6 +135,7 @@ abstract class ChatDataModule {
             groupMembers = { scope ->
                 Ulid.parseOrNull(scope)?.let { id -> groups.activeMembers(id).map { it.userId.toString() } }.orEmpty()
             },
+            visibility = privacy::presenceVisibility,
         )
     }
 }

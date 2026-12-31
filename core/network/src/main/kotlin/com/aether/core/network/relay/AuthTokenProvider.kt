@@ -29,6 +29,9 @@ interface DeviceCredentials {
 
     /** Ed25519 signature over [message] with the device auth key registered at `/v1/devices`. */
     suspend fun sign(message: ByteArray): ByteArray
+
+    /** The server says this registration does not exist any more. */
+    fun onUnknownDevice() = Unit
 }
 
 class AuthenticationException(message: String) : IOException(message)
@@ -100,7 +103,8 @@ class DeviceTokenAuthenticator(
             }
         }
         val ref = DeviceRef(user.toString(), device)
-        val challenge = parse<Challenge>("v1/auth/challenge", post("v1/auth/challenge", json.encodeToString(DeviceRef.serializer(), ref)))
+        val asked = post("v1/auth/challenge", json.encodeToString(DeviceRef.serializer(), ref), credentials::onUnknownDevice)
+        val challenge = parse<Challenge>("v1/auth/challenge", asked)
         val nonce = decodeNonce(challenge.nonce)
         val signature = credentials.sign(authMessage(nonce, user, device))
         val body = json.encodeToString(
@@ -147,10 +151,11 @@ class DeviceTokenAuthenticator(
         return nonce
     }
 
-    private suspend fun post(path: String, body: String): String {
+    private suspend fun post(path: String, body: String, onUnauthorized: () -> Unit = {}): String {
         val response = http.client().execute(
             HttpRequest("POST", config.url(path), body = body.toByteArray(), contentType = "application/json"),
         )
+        if (response.code == UNAUTHORIZED) onUnauthorized()
         if (!response.isSuccessful) throw AuthenticationException("$path failed with ${response.code}")
         return response.body.decodeToString()
     }
@@ -158,6 +163,7 @@ class DeviceTokenAuthenticator(
     companion object {
         private val DOMAIN = "AETHER-AUTH-V1".toByteArray()
         private const val MILLIS = 1_000L
+        private const val UNAUTHORIZED = 401
         private const val REFRESH_MARGIN_MS = 60_000L
         private const val MIN_NONCE_BYTES = 16
 

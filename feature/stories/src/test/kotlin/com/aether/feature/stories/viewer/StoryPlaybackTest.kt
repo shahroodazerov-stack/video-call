@@ -116,4 +116,10 @@ class StoryPlaybackTest {
         assertEquals(10L, StoryPlayback.viewer(view, null, now).minutesAgo)
         assertEquals("🔥", StoryPlayback.viewer(view, null, now).reaction)
     }
+
+    @Test
+    fun `muted authors are skipped when continuing to the next author`() {
+        assertEquals(listOf("a", "c"), StoryPlayback.authorOrder(listOf("a", "b", "c"), setOf("b"), "a"))
+        assertEquals(listOf("a", "b"), StoryPlayback.authorOrder(listOf("a", "b"), setOf("b"), "b"))
+    }
 }
