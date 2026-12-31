@@ -868,7 +868,9 @@ class TwoPhonesTest {
                 }
                 found.message.id
             }
-            assertTrue("vote refused", app.messages().vote(chat, poll, setOf(0)))
+            // A vote names the poll itself, not the message that carries it.
+            val pollId = app.messages().observeMessage(poll).filterNotNull().first().poll?.poll?.id
+            assertTrue("vote refused", app.messages().vote(chat, checkNotNull(pollId) { "no poll" }, setOf(0)))
             val hits = app.search().search(MessageSearchQuery("edited"))
             assertTrue("search missed the edited message", hits.isNotEmpty())
         }
