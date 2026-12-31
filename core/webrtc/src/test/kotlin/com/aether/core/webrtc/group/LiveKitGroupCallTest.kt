@@ -25,6 +25,7 @@ import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.mockkStatic
 import io.mockk.unmockkAll
+import io.mockk.verify
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -144,6 +145,12 @@ class LiveKitGroupCallTest {
         coVerify(exactly = 1) { local.publishVideoTrack(any(), any(), any()) }
         coEvery { local.publishVideoTrack(any(), any(), any()) } returns true
         testScheduler.advanceTimeBy(4_001)
+        coVerify(exactly = 2) { local.publishVideoTrack(any(), any(), any()) }
+        verify(exactly = 1) { track.dispose() }
+
+        call.stopScreenShare()
+        testScheduler.advanceTimeBy(10_000)
+        verify { local.unpublishTrack(track) }
         coVerify(exactly = 2) { local.publishVideoTrack(any(), any(), any()) }
         call.leave()
         testScheduler.runCurrent()

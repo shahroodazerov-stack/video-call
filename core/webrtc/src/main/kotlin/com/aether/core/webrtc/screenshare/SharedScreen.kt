@@ -15,6 +15,7 @@ import livekit.org.webrtc.VideoFrame
 class SharedScreen(
     private val context: Context,
     private val request: ScreenShareRequest,
+    private val egl: () -> EglBase.Context = { roomEgl.eglBaseContext },
     private val onStopped: () -> Unit,
 ) {
     private val output = SwitchingObserver()
@@ -35,7 +36,7 @@ class SharedScreen(
     private fun start() = synchronized(this) {
         check(!closed) { "no longer shared" }
         if (capturer != null) return
-        val surface = SurfaceTextureHelper.create("AetherSharedScreen", roomEgl.eglBaseContext)
+        val surface = SurfaceTextureHelper.create("AetherSharedScreen", egl())
         val screen = CallScreenCapturer(context, request.projectionData, onStopped)
         try {
             screen.initialize(surface, context, output)
