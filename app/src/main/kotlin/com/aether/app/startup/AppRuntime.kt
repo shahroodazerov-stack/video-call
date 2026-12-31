@@ -108,6 +108,9 @@ class AppRuntime @Inject constructor(
         connectivity.start()
         doze.start()
         estimator.start(scope)
+        // A process started without a screen (restart, update, push) has nobody else to read the account record,
+        // and until it is read nothing connects and no call can ring.
+        scope.launch(dispatchers.io) { accounts.load() }
         scope.launch(dispatchers.io) { keepStealthPreferencesInSync() }
         scope.launch(dispatchers.io) { keepStealthKeepaliveInSync() }
         // A registered session already measures relay replies and idle pongs. A separate
