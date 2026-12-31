@@ -36,6 +36,9 @@ pub struct TurnConfig {
     pub bandwidth_burst_bytes: u64,
     /// Peer networks allowed even though they are not public (tests, LAN deployments): `(network, prefix length)`.
     pub allow_peers: Vec<(IpAddr, u8)>,
+    /// Ports of a media server on this same machine that relaying to is allowed, such as its own LiveKit's; all other
+    /// local services stay out of reach.
+    pub local_peer_ports: Option<RangeInclusive<u16>>,
     /// SOFTWARE attribute value; empty omits the attribute (the coturn deployment ran `no-software-attribute`).
     pub software: String,
     /// How long a NONCE stays valid before 438 Stale Nonce (coturn `stale-nonce=600`).
@@ -77,6 +80,7 @@ impl fmt::Debug for TurnConfig {
             .field("bandwidth_bps", &self.bandwidth_bps)
             .field("bandwidth_burst_bytes", &self.bandwidth_burst_bytes)
             .field("allow_peers", &self.allow_peers)
+            .field("local_peer_ports", &self.local_peer_ports)
             .field("software", &self.software)
             .field("nonce_lifetime", &self.nonce_lifetime)
             .field("default_lifetime", &self.default_lifetime)
@@ -114,6 +118,7 @@ impl TurnConfig {
             bandwidth_bps: 1_500_000,
             bandwidth_burst_bytes: 0,
             allow_peers: Vec::new(),
+            local_peer_ports: None,
             software: String::new(),
             nonce_lifetime: Duration::from_secs(600),
             default_lifetime: Duration::from_secs(600),

@@ -40,6 +40,11 @@ jobs:
           if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
 
+          # LiveKit (group calls) rides along; the gateway starts it from this folder. Sum from the release's checksums.txt.
+          $livekit = Join-Path $env:RUNNER_TEMP "livekit.zip"
+          Invoke-WebRequest "https://github.com/livekit/livekit/releases/download/v1.8.4/livekit_1.8.4_windows_amd64.zip" -OutFile $livekit
+          if ((Get-FileHash $livekit -Algorithm SHA256).Hash -ne "e694983155bf6c01c94f73bfd189ec214210ed400e489af721d6abfe1835278e") { throw "LiveKit checksum mismatch" }
+          Expand-Archive $livekit -DestinationPath (Join-Path $stage "livekit") -Force
           Copy-Item "backend-rs\target\release\aether-server.exe" (Join-Path $stage "aether-server.exe")
           Copy-Item "backend-rs\deploy\windows\setup-laptop-server.ps1" (Join-Path $stage "setup-laptop-server.ps1")
           Copy-Item "backend-rs\deploy\windows\restore-laptop-power.ps1" (Join-Path $stage "restore-laptop-power.ps1")

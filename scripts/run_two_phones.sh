@@ -49,9 +49,11 @@ trap finish EXIT
 code="$(printf '%06d' $((RANDOM * RANDOM % 1000000)))"
 if [[ "${LAPTOP:-}" == 1 ]]; then
   # The server as it runs on someone's own laptop: its own certificate that the app pins from the connection code, the
-  # access key, and calls relayed through the same port. No certificate authority, LiveKit or separate TURN port.
+  # access key, and calls relayed through the same port. No certificate authority or separate TURN port; the gateway
+  # starts LiveKit itself.
   AETHER_HTTP_ADDR=0.0.0.0:8443 AETHER_METRICS_ADDR=127.0.0.1:9464 AETHER_DATA_DIR="$work/data" AETHER_PRIVATE=true \
-    AETHER_DASHBOARD_OPEN=false AETHER_DEV_OTP="$code" "$server" --no-host-setup > "$logs/gateway.log" 2>&1 &
+    AETHER_DASHBOARD_OPEN=false AETHER_DEV_OTP="$code" AETHER_LIVEKIT_SERVER="$(command -v "$livekit")" \
+    "$server" --no-host-setup > "$logs/gateway.log" 2>&1 &
   gateway_pid=$!
   server_code=""
   for _ in $(seq 1 50); do
@@ -357,7 +359,11 @@ measure() {
 }
 measure clean
 measure "delay 100 ms, loss 3%" -e e2eNetem delay_100ms_loss_3%
-if [[ "${LAPTOP:-}" == 1 ]]; then exit "$failed"; fi
+if [[ "${LAPTOP:-}" == 1 ]]; then
+  # A third person moves the call into a LiveKit room, reached and relayed through the gateway's one port.
+  once together s2_addPerson s2_addPerson || failed=1
+  exit "$failed"
+fi
 once together s2_outage s2_outage || failed=1
 unlimit
 once together s2_shareScreen s2_shareScreen || failed=1

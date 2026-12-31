@@ -13,6 +13,7 @@ import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Request
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import okhttp3.TlsVersion
@@ -83,7 +84,7 @@ class OkHttpAetherClient(private val client: OkHttpClient) : AetherHttpClient {
             .url(request.url)
             .apply { request.headers.forEach { (k, v) -> header(k, v) } }
             .tag(TrafficCategory::class.java, request.category)
-            .method(request.method, request.body?.toRequestBody(request.contentType?.toMediaTypeOrNull()))
+            .method(request.method, body(request))
             .build()
         val call = client.newCall(okRequest)
         val response = call.await()
@@ -102,6 +103,16 @@ class OkHttpAetherClient(private val client: OkHttpClient) : AetherHttpClient {
                 engine = engine,
             )
         }
+    }
+
+    /** OkHttp, unlike Cronet, will not send these methods with no body at all. */
+    private fun body(request: HttpRequest): RequestBody? {
+        val bytes = request.body ?: if (request.method in NEEDS_BODY) ByteArray(0) else return null
+        return bytes.toRequestBody(request.contentType?.toMediaTypeOrNull())
+    }
+
+    private companion object {
+        val NEEDS_BODY = setOf("POST", "PUT", "PATCH")
     }
 }
 

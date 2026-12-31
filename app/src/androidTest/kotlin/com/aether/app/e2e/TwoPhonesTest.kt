@@ -1128,6 +1128,10 @@ class TwoPhonesTest {
         }
     }
 
+    private suspend fun pinSheet() {
+        surface("the phone's PIN sheet") { it.isEditable && it.isVisibleToUser && it.isPassword }
+    }
+
     /** Settings opened by hand, then the app lock: it covers the app and the phone's PIN opens it. */
     @Test
     fun s10_lockAndSettings() {
@@ -1144,9 +1148,18 @@ class TwoPhonesTest {
                 within("the lock to be on") { app.appLock().state.first { it == AppLockState.Unlocked } }
                 app.appLock().engine.lockNow()
                 val unlock = string(com.aether.app.R.string.app_lock_unlock)
-                surface("the lock screen") { it.isVisibleToUser && it.text?.toString() == unlock }
-                // The system's own PIN sheet opens by itself.
-                surface("the phone's PIN sheet") { it.isEditable && it.isVisibleToUser && it.isPassword }
+                // The system's own PIN sheet opens by itself, at once, and hides what it covers: put it away first.
+                pinSheet()
+                val ui = InstrumentationRegistry.getInstrumentation().uiAutomation
+                within("the sheet to close") {
+                    while (ui.rootInActiveWindow?.packageName?.toString() != InstrumentationRegistry.getInstrumentation().targetContext.packageName) {
+                        // The first press may only close the keyboard.
+                        shell("input keyevent KEYCODE_BACK")
+                        delay(SETTLE_MS)
+                    }
+                }
+                tap(unlock)
+                pinSheet()
                 shell("input text $PIN")
                 shell("input keyevent KEYCODE_ENTER")
                 within("the app to open") { app.appLock().state.first { it == AppLockState.Unlocked } }
