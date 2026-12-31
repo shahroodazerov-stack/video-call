@@ -1297,6 +1297,87 @@ class TwoPhonesTest {
         within("the call to end") { ended() }
     }
 
+    /** A video call of fixed length whose own summary (rate, round trip, loss, score) the script collects. */
+    @Test
+    fun s2_quality() = stage {
+        load()
+        val call = videoCall()
+        awaitPicture(call)
+        // netem words joined by underscores: the script passes one argument.
+        val netem = args.getString("e2eNetem")?.replace('_', ' ')
+        try {
+            if (isAnna && netem != null) limitUplink(on = true, netem)
+            delay(QUALITY_MS)
+            marker("quality", call.quality.summary().toString())
+        } finally {
+            if (isAnna && netem != null) limitUplink(on = false)
+        }
+        if (isAnna) {
+            delay(SETTLE_MS)
+            app.calls().hangUp(call.state.value.callId)
+        }
+        within("the call to end") { ended() }
+    }
+
+    /**
+     * The same weak uplink, watched for what matters when the video pauses: the voice goes on arriving at the other
+     * phone, and once the connection is good again nothing is left queued behind.
+     */
+    @Test
+    fun s2_weakVoice() = stage {
+        load()
+        val call = videoCall()
+        val pictures = awaitPicture(call)
+        if (isAnna) {
+            try {
+                limitUplink(on = true)
+                awaitVideo(call, paused = true)
+                delay(LISTEN_MS)
+            } finally {
+                limitUplink(on = false)
+            }
+            // What the connections to the server are doing while the call recovers, for when it does not.
+            val sockets = StringBuilder()
+            repeat(SOCKET_SAMPLES) {
+                sockets.append("+${it * SOCKET_MS} ms ${serverSockets()} paused=${call.state.value.videoPausedByNetwork}\n")
+                delay(SOCKET_MS)
+            }
+            marker("weaktcp", sockets.toString())
+            awaitVideo(call, paused = false)
+            delay(STEADY_MS)
+        } else {
+            within("the other side's video to stop") { while (pictures.sinceLastMs < STOPPED_MS) delay(POLL_MS) }
+            // Only the voice is left now. Every window has to bring some of it.
+            val windows = mutableListOf<Long>()
+            var before = call.quality.summary().bytesReceived
+            repeat(WINDOWS) {
+                delay(WINDOW_MS)
+                val now = call.quality.summary().bytesReceived
+                windows += now - before
+                before = now
+            }
+            marker("weakvoice", "bytes per $WINDOW_MS ms $windows")
+            assertTrue("the voice stopped: $windows", windows.all { it > 0 })
+            // Anna's link stays bad for LISTEN_MS, and her app tries the video in between: a picture that shows up
+            // before the link is good again says nothing about recovery.
+            delay(LISTEN_MS - WINDOWS * WINDOW_MS)
+            val lifted = SystemClock.elapsedRealtime()
+            var liveSince = lifted
+            within("the picture to return and stay", RECOVERY_MS) {
+                while (SystemClock.elapsedRealtime() - liveSince < HOLD_MS) {
+                    delay(POLL_MS)
+                    if (pictures.sinceLastMs >= STOPPED_MS) liveSince = SystemClock.elapsedRealtime()
+                }
+            }
+            val telemetry = call.state.value.telemetry
+            marker("weaklag", "steady ${liveSince - lifted} ms after the link was good again, then $telemetry")
+            val roundTrip = checkNotNull(telemetry?.roundTripTimeMs) { "no round trip measured" }
+            assertTrue("still behind: $telemetry", roundTrip < CAUGHT_UP_MS)
+        }
+        if (isAnna) app.calls().hangUp(call.state.value.callId)
+        within("the call to end") { ended() }
+    }
+
     /** Anna's connection turns bad in a video call: her video pauses, the call goes on, and the video comes back by itself. */
     @Test
     fun s2_weakLink() = stage {
@@ -1322,7 +1403,10 @@ class TwoPhonesTest {
             app.calls().hangUp(call.state.value.callId)
         } else {
             within("the other side's video to come back", STAGE_MS) { call { !it.remoteMuted } }
-            assertTrue("the picture stopped: ${pictures.longestGapMs} ms", pictures.longestGapMs >= WEAK_MS)
+            // A laptop server's calls travel over TCP, which delivers the pictures sent just before the pause late instead
+            // of losing them: they fill the start of the pause, so the other side sees a shorter stop (3.3 s of 5 measured).
+            val stop = if (args.getString("e2eLaptop") == "1") WEAK_MS / 2 else WEAK_MS
+            assertTrue("the picture stopped: ${pictures.longestGapMs} ms", pictures.longestGapMs >= stop)
             assertTrue("the picture is back: ${pictures.sinceLastMs} ms ago", pictures.sinceLastMs < SETTLE_MS)
             call.setMuted(false)
         }
@@ -1584,6 +1668,16 @@ class TwoPhonesTest {
         assertEquals("network limit: $now", on, "netem" in now)
     }
 
+    /** State, queues and TCP timers of this phone's connections to the server: no addresses but the port. */
+    private fun serverSockets(): String = shell("ss -tino").lines().windowed(2)
+        .filter { (socket, _) -> ":$SERVER_PORT " in "$socket " }
+        .joinToString(" | ") { (socket, info) ->
+            val queues = socket.trim().split(Regex("\\s+")).take(3).joinToString(" ")
+            val timer = socket.substringAfter("timer:", "none")
+            val tcp = info.trim().split(' ').filter { it.substringBefore(':') in TCP_FIELDS }.joinToString(" ")
+            "$queues timer=$timer $tcp"
+        }
+
     private fun shell(command: String): String {
         val output = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command)
         return ParcelFileDescriptor.AutoCloseInputStream(output).bufferedReader().use { it.readText() }
@@ -1649,6 +1743,20 @@ class TwoPhonesTest {
         const val POLL_MS = 500L
         const val SETTLE_MS = 3_000L
         const val TALK_MS = 4_000L
+        const val QUALITY_MS = 30_000L
+        const val LISTEN_MS = 30_000L
+        const val STOPPED_MS = 2_000L
+        const val WINDOW_MS = 3_000L
+        const val WINDOWS = 5
+        const val CAUGHT_UP_MS = 1_000
+
+        /** The app waits longer before each new try of the video; recovery has this long. */
+        const val RECOVERY_MS = 45_000L
+        const val HOLD_MS = 10_000L
+        const val SOCKET_SAMPLES = 10
+        const val SOCKET_MS = 3_000L
+        const val SERVER_PORT = 8443
+        val TCP_FIELDS = setOf("rto", "backoff", "cwnd", "unacked", "retrans", "lastsnd", "lastrcv")
         const val WEAK_MS = 5_000L
 
         /** A lost call used to end after 60 seconds. */

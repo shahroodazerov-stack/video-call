@@ -385,7 +385,11 @@ class CallManager internal constructor(
     private fun sessionDeps() = CallSessionDeps(
         transport = deps.transport,
         peerSessionFactory = deps.peerSessionFactory,
-        iceServers = { id -> IceServerPlanner.plan(deps.turn.get(id)) },
+        iceServers = { id ->
+            val own = deps.privacy.ownRelayUrls()
+            val credentials = deps.turn.get(id)
+            if (own.isEmpty()) IceServerPlanner.plan(credentials) else IceServerPlanner.ownRelay(own, credentials)
+        },
         network = deps.network,
         keyDistributor = deps.keyDistributor,
         audioRouting = deps.audioRouting,

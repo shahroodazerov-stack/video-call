@@ -46,6 +46,12 @@ object IceServerPlanner {
         }
     }
 
+    /** The ICE servers of a self-hosted gateway: its own relay addresses, or nothing without credentials. */
+    fun ownRelay(urls: List<String>, credentials: TurnCredentialSet?): List<IceServerSpec> {
+        if (credentials == null) return emptyList()
+        return listOf(IceServerSpec(urls, credentials.username, credentials.password))
+    }
+
     /** Extracts the host of `stun:`/`turn:`/`turns:` URIs (RFC 7064/7065), IPv6 literals included. */
     fun hostOf(uri: String): String? {
         val scheme = uri.substringBefore(':', "")

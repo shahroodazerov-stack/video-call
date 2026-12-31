@@ -20,6 +20,7 @@ pub struct DashboardSnapshot {
     pub connect_code: Option<String>,
     pub connect_qr_svg: Option<String>,
     pub internet: crate::internet::Status,
+    pub public_certificate: crate::acme::Status,
     pub listen_port: Option<u16>,
     pub uptime_secs: u64,
     pub now_secs: i64,
@@ -229,6 +230,7 @@ pub fn build_snapshot(sources: &Sources) -> DashboardSnapshot {
         connect_code,
         connect_qr_svg,
         internet: crate::internet::status(),
+        public_certificate: crate::acme::status(),
         listen_port: crate::connect::port(),
         uptime_secs: sources.started.elapsed().as_secs(),
         now_secs,
@@ -416,6 +418,10 @@ th{color:var(--muted);font-weight:600}
       <div id="internetText"></div>
       <button id="btnInternet"></button>
     </div>
+    <div class="internet">
+      <div id="certificateText"></div>
+      <button id="btnCertificate"></button>
+    </div>
   </div>
 
   <div class="section">
@@ -570,6 +576,28 @@ document.getElementById("btnInternet").onclick = async () => {
   if (!ok) toast("خطا در تغییر تنظیم");
 };
 
+let certificateOn = false;
+const certificateRisk = "نشانی اینترنتی خانه شما در فهرست عمومی گواهی‌ها ثبت می‌شود و هر کسی می‌تواند آن را ببیند؛ خاموش کردن هم آن را پاک نمی‌کند. گواهی برای نشانی بدون نام کمیاب است و خودش می‌تواند توجه فیلترینگ را جلب کند.";
+
+function showCertificate(state) {
+  certificateOn = state !== "off";
+  const texts = {
+    off: "گواهی عمومی خاموش است. گوشی‌ها با گواهی خود این لپ‌تاپ وصل می‌شوند.",
+    needs_internet: "برای گرفتن گواهی، اول باید اتصال از اینترنت باز باشد.",
+    working: "در حال گرفتن گواهی...",
+    active: "گواهی عمومی فعال است و خودکار تمدید می‌شود.",
+    failed: "گواهی گرفته نشد. چند ساعت دیگر دوباره تلاش می‌شود."
+  };
+  document.getElementById("certificateText").textContent = texts[state];
+  document.getElementById("btnCertificate").textContent = certificateOn ? "خاموش کردن گواهی عمومی" : "گرفتن گواهی عمومی رایگان";
+}
+
+document.getElementById("btnCertificate").onclick = async () => {
+  if (!certificateOn && !confirm(certificateRisk + " با ادامه، شرایط استفاده صادرکننده رایگان گواهی را می‌پذیرید. ادامه می‌دهید؟")) return;
+  const ok = await postAction("/api/public-certificate", { on: !certificateOn });
+  if (!ok) toast("خطا در تغییر تنظیم");
+};
+
 async function refresh() {
   try {
     const r = await fetch("/api/dashboard", { cache: "no-store" });
@@ -590,6 +618,7 @@ async function refresh() {
       document.getElementById("connectQr").innerHTML = d.connect_qr_svg || "";
     }
     showInternet(d.internet, d.listen_port);
+    showCertificate(d.public_certificate);
     const totalCalls = d.calls_voice_started + d.calls_video_started + d.stealth_calls_started;
     document.getElementById("mCalls").textContent = fa(totalCalls);
     document.getElementById("mCallsSub").textContent =

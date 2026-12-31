@@ -42,17 +42,36 @@ const PINNED_VALIDITY: Duration = Duration::from_secs(20 * 365 * 24 * 3600);
 /// Hosts the development certificate is valid for (Go `LoadTLS` defaults plus extras).
 pub const DEV_HOSTS: [&str; 4] = ["localhost", "gateway", "127.0.0.1", "::1"];
 
-/// The certificate every listener presents, swapped in place when the files change.
+/// The protocol a certificate authority asks for when it checks who holds an address (RFC 8737).
+pub const ACME_ALPN: &[u8] = b"acme-tls/1";
+
+/// The certificate every listener presents, swapped in place when it is renewed.
 #[derive(Debug)]
-pub struct Certificate(RwLock<Arc<CertifiedKey>>);
+pub struct Certificate {
+    live: RwLock<Arc<CertifiedKey>>,
+    /// Presented only to an authority's check, while an order is open.
+    challenge: RwLock<Option<Arc<CertifiedKey>>>,
+}
 
 impl Certificate {
-    pub(crate) fn current(&self) -> Arc<CertifiedKey> {
-        self.0.read().unwrap_or_else(PoisonError::into_inner).clone()
+    fn new(certified: Arc<CertifiedKey>) -> Arc<Self> {
+        Arc::new(Self { live: RwLock::new(certified), challenge: RwLock::new(None) })
     }
 
-    fn replace(&self, key: Arc<CertifiedKey>) {
-        *self.0.write().unwrap_or_else(PoisonError::into_inner) = key;
+    pub(crate) fn current(&self) -> Arc<CertifiedKey> {
+        self.live.read().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    pub(crate) fn replace(&self, key: Arc<CertifiedKey>) {
+        *self.live.write().unwrap_or_else(PoisonError::into_inner) = key;
+    }
+
+    fn set_challenge(&self, key: Option<Arc<CertifiedKey>>) {
+        *self.challenge.write().unwrap_or_else(PoisonError::into_inner) = key;
+    }
+
+    pub(crate) fn clear_challenge(&self) {
+        self.set_challenge(None);
     }
 
     /// The leaf certificate in use (what tests pin).
@@ -68,7 +87,10 @@ impl Certificate {
 }
 
 impl ResolvesServerCert for Certificate {
-    fn resolve(&self, _hello: ClientHello<'_>) -> Option<Arc<CertifiedKey>> {
+    fn resolve(&self, hello: ClientHello<'_>) -> Option<Arc<CertifiedKey>> {
+        if hello.alpn().is_some_and(|mut offered| offered.all(|p| p == ACME_ALPN)) {
+            return self.challenge.read().unwrap_or_else(PoisonError::into_inner).clone();
+        }
         Some(self.current())
     }
 }
@@ -79,6 +101,59 @@ pub struct Identity {
     certificate: Arc<Certificate>,
     /// The configured files, when there are any.
     files: Option<(String, String)>,
+    /// The kept self-signed pair, when this box made its own.
+    own: Option<(Arc<CertifiedKey>, Arc<Vec<u8>>)>,
+}
+
+/// What it takes to get a public certificate over the gateway's own key.
+pub struct Issuable {
+    pub certificate: Arc<Certificate>,
+    self_signed: Arc<CertifiedKey>,
+    pkcs8: Arc<Vec<u8>>,
+}
+
+impl Issuable {
+    /// Presents the self-signed certificate again.
+    pub fn restore(&self) {
+        self.certificate.replace(self.self_signed.clone());
+    }
+
+    /// Pairs a PEM chain with the gateway's key; an error when the chain is for another key.
+    pub fn pair(&self, chain: &[u8]) -> Result<Arc<CertifiedKey>, TlsError> {
+        let certs: Vec<CertificateDer<'static>> = CertificateDer::pem_slice_iter(chain)
+            .collect::<Result<_, _>>()
+            .map_err(|e| TlsError::Parse { path: "public certificate".into(), message: e.to_string() })?;
+        let key = PrivateKeyDer::try_from(self.pkcs8.to_vec())
+            .map_err(|e| TlsError::Parse { path: "key".into(), message: e.to_owned() })?;
+        certify(certs, key)
+    }
+
+    /// Answers a TLS-ALPN-01 check for `ip` with `digest` of the key authorization (RFC 8737 §3).
+    pub fn answer(&self, ip: std::net::IpAddr, digest: &[u8]) -> Result<(), TlsError> {
+        let key = DevKey::generate()?;
+        let mut params = address_params(ip)?;
+        params.custom_extensions = vec![rcgen::CustomExtension::new_acme_identifier(digest)];
+        let cert = params.self_signed(&key).map_err(|e| TlsError::SelfSigned(e.to_string()))?;
+        // Not `certify`: its key check refuses the critical extension that makes this a challenge certificate.
+        let signer = rustls_graviola::default_provider().key_provider.load_private_key(key.private_der()?)?;
+        self.certificate.set_challenge(Some(Arc::new(CertifiedKey::new(vec![cert.der().clone()], signer))));
+        Ok(())
+    }
+
+    /// A certificate signing request for `ip` over the gateway's key, DER.
+    pub fn signing_request(&self, ip: std::net::IpAddr) -> Result<Vec<u8>, TlsError> {
+        let key = DevKey::from_pkcs8(&self.pkcs8)?;
+        let request = address_params(ip)?.serialize_request(&key).map_err(|e| TlsError::SelfSigned(e.to_string()))?;
+        Ok(request.der().to_vec())
+    }
+}
+
+/// Parameters naming only an address: authorities refuse a common name that is not one of the names.
+fn address_params(ip: std::net::IpAddr) -> Result<rcgen::CertificateParams, TlsError> {
+    let mut params =
+        rcgen::CertificateParams::new(vec![ip.to_string()]).map_err(|e| TlsError::SelfSigned(e.to_string()))?;
+    params.distinguished_name = rcgen::DistinguishedName::new();
+    Ok(params)
 }
 
 impl Identity {
@@ -98,7 +173,7 @@ impl Identity {
                 (certify(certs, key)?, None)
             }
         };
-        Ok(Identity { certificate: Arc::new(Certificate(RwLock::new(certified))), files })
+        Ok(Identity { certificate: Certificate::new(certified), files, own: None })
     }
 
     /// [`Identity::load`], except that without configured files the self-signed certificate is created once
@@ -130,7 +205,10 @@ impl Identity {
                 (certs, key)
             }
         };
-        Ok(Identity { certificate: Arc::new(Certificate(RwLock::new(certify(certs, key)?))), files: None })
+        let pkcs8 = Arc::new(key.secret_der().to_vec());
+        let certified = certify(certs, key)?;
+        let own = Some((certified.clone(), pkcs8));
+        Ok(Identity { certificate: Certificate::new(certified), files: None, own })
     }
 
     /// SHA-256 of the leaf's `SubjectPublicKeyInfo`: what a phone pins.
@@ -145,6 +223,15 @@ impl Identity {
     /// The live certificate (for metrics).
     pub fn certificate(&self) -> Arc<Certificate> {
         self.certificate.clone()
+    }
+
+    /// `Some` for a self-signed identity kept on disk, which a public certificate can be layered over.
+    pub fn issuable(&self) -> Option<Issuable> {
+        self.own.as_ref().map(|(self_signed, pkcs8)| Issuable {
+            certificate: self.certificate.clone(),
+            self_signed: self_signed.clone(),
+            pkcs8: pkcs8.clone(),
+        })
     }
 
     /// Reads the files again and switches new handshakes over when they hold a different, matching pair; `true`
@@ -165,7 +252,7 @@ impl Identity {
         if self.files.is_none() {
             return;
         }
-        let this = Identity { certificate: self.certificate.clone(), files: self.files.clone() };
+        let this = Identity { certificate: self.certificate.clone(), files: self.files.clone(), own: None };
         tokio::spawn(async move {
             let mut tick = tokio::time::interval(RELOAD_EVERY);
             tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -224,7 +311,7 @@ fn subject_public_key_info(cert: &[u8]) -> Option<&[u8]> {
 }
 
 /// Writes a file only its owner can read (on Windows it inherits the folder's permissions).
-fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+pub(crate) fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::io::Write as _;
     let mut options = std::fs::OpenOptions::new();
     options.write(true).create(true).truncate(true);
@@ -365,10 +452,7 @@ fn self_signed(
     serial[0] &= 0x7f;
     params.serial_number = Some(rcgen::SerialNumber::from_slice(&serial));
     let cert = params.self_signed(&key).map_err(|e| TlsError::SelfSigned(e.to_string()))?;
-    let mut buf = [0u8; 256];
-    let pkcs8 = key.key.to_pkcs8_der(&mut buf).map_err(|e| TlsError::SelfSigned(format!("{e:?}")))?;
-    let der = PrivateKeyDer::try_from(pkcs8.to_vec()).map_err(|e| TlsError::SelfSigned(e.to_string()))?;
-    Ok((vec![cert.der().clone()], der))
+    Ok((vec![cert.der().clone()], key.private_der()?))
 }
 
 /// An ECDSA P-256 key generated and used by graviola, signing the development certificate through rcgen's
@@ -383,6 +467,18 @@ impl DevKey {
         let key = SigningKey::<P256>::generate().map_err(|e| TlsError::SelfSigned(format!("{e:?}")))?;
         let public = key.private_key.public_key_uncompressed();
         Ok(Self { key, public })
+    }
+
+    fn from_pkcs8(der: &[u8]) -> Result<Self, TlsError> {
+        let key = SigningKey::<P256>::from_pkcs8_der(der).map_err(|e| TlsError::SelfSigned(format!("{e:?}")))?;
+        let public = key.private_key.public_key_uncompressed();
+        Ok(Self { key, public })
+    }
+
+    fn private_der(&self) -> Result<PrivateKeyDer<'static>, TlsError> {
+        let mut buf = [0u8; 256];
+        let pkcs8 = self.key.to_pkcs8_der(&mut buf).map_err(|e| TlsError::SelfSigned(format!("{e:?}")))?;
+        PrivateKeyDer::try_from(pkcs8.to_vec()).map_err(|e| TlsError::SelfSigned(e.to_string()))
     }
 }
 

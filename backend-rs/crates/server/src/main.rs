@@ -4,6 +4,7 @@
 //! the listeners; any start-up failure logs `gateway stopped` with the error and exits 1. SIGINT/SIGTERM stop
 //! accepting, then drain in-flight requests for at most ten seconds.
 
+mod acme;
 mod backup;
 mod bridge;
 mod call_router;
@@ -24,6 +25,7 @@ mod net;
 mod peers;
 mod power;
 mod private;
+mod relay_upgrade;
 mod replication;
 #[cfg(test)]
 mod resource_efficiency;
@@ -41,7 +43,7 @@ mod witness;
 use aether_core::http::{Request, Response};
 use aether_core::router::Router;
 use std::process::ExitCode;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 use tokio::sync::watch;
 
@@ -296,7 +298,7 @@ async fn run_standby(cfg: &config::Config, peer: &replication::Peer) -> Result<O
 }
 
 async fn run(
-    cfg: config::Config,
+    mut cfg: config::Config,
     peer: Option<replication::Peer>,
     witness: Option<(replication::Peer, String)>,
     term: u64,
@@ -310,6 +312,8 @@ async fn run(
         );
     }
 
+    // Before the services are built: they issue the credentials phones use on it.
+    let own_relay = private_relay(&mut cfg)?;
     let clock = aether_core::Clock::system();
     let svc = services::build(&cfg, clock.clone())?;
     let _ = watchdog::STORE.set(svc.store.clone());
@@ -346,6 +350,12 @@ async fn run(
         true => Some(private::load_or_create_key(&cfg.data_dir.join("tls")).map_err(|e| format!("access key: {e}"))?),
         false => None,
     };
+    // A private gateway carries calls on its own port: an upgrade request, which like every other request has to
+    // carry the key, becomes a TURN connection.
+    let own_turn: Arc<OnceLock<aether_turn::TurnHandle>> = Arc::default();
+    if cfg.private {
+        relay_upgrade::route(&mut router, own_turn.clone(), stop_rx.clone());
+    }
     let app = Arc::new(App { router, key: key.clone() });
 
     let identity =
@@ -353,7 +363,12 @@ async fn run(
             .map_err(|e| e.to_string())?;
     identity.watch();
     let protocols: &[&[u8]] = if cfg.direct_tls { &[direct::ALPN, b"h2", b"http/1.1"] } else { &[b"h2", b"http/1.1"] };
-    let tls = tls::server_config(&identity, protocols).map_err(|e| e.to_string())?;
+    // A private gateway can be given a public certificate, whose check arrives on this port.
+    let mut protocols = protocols.to_vec();
+    if cfg.private {
+        protocols.push(tls::ACME_ALPN);
+    }
+    let tls = tls::server_config(&identity, &protocols).map_err(|e| e.to_string())?;
     let listener = net::bind(cfg.http_addr).map_err(|e| format!("listen {}: {e}", cfg.http_addr))?;
     let port = listener.local_addr().map_err(|e| e.to_string())?.port();
     // Only the self-signed certificate needs pinning; a configured one is validated the ordinary way.
@@ -364,6 +379,9 @@ async fn run(
         // Only a private gateway is ever opened to the internet: otherwise whoever finds it can sign up.
         if cfg.private && !cfg.http_addr.ip().is_loopback() {
             internet::start(port, cfg.data_dir.clone());
+            if let Some(issuable) = identity.issuable() {
+                acme::start(issuable, cfg.data_dir.join("tls"));
+            }
         }
         if let Some(code) = connect::current_code() {
             tracing::info!(%code, "phones connect with this code (also shown as a QR code on the dashboard)");
@@ -405,7 +423,17 @@ async fn run(
     } else {
         None
     };
-    let turn_server = start_turn(&cfg, &identity, clock.clone()).await?;
+    let turn_server = match own_relay {
+        Some(tc) => {
+            Some(aether_turn::TurnServer::bind(tc, None, clock.clone()).await.map_err(|e| format!("turn: {e}"))?)
+        }
+        None => start_turn(&cfg, &identity, clock.clone()).await?,
+    };
+    if cfg.private
+        && let Some(server) = &turn_server
+    {
+        let _ = own_turn.set(server.handle());
+    }
     let turn_handle = turn_server.as_ref().map(|s| s.handle());
     let turn = turn_server.map(|server| tokio::spawn(server.run(stop_rx.clone())));
     let relay = svc.relay.clone();
@@ -755,6 +783,25 @@ async fn store_poisoned(store: &aether_store::Store) {
 }
 
 /// Binds the built-in STUN/TURN relay when `AETHER_TURN_LISTEN` is set (it replaces a separate coturn).
+/// A private gateway without a relay of its own configured relays calls on the port it already serves: no TURN
+/// port is opened, and nothing but TLS crosses the network. Phones build the addresses from their connection code,
+/// so the advertised URI only marks the relay as present.
+fn private_relay(cfg: &mut config::Config) -> Result<Option<aether_turn::TurnConfig>, String> {
+    if !cfg.private || cfg.turn_listen.is_some() {
+        return Ok(None);
+    }
+    let mut secret = [0u8; 32];
+    graviola::random::fill(&mut secret).map_err(|e| format!("turn secret: {e:?}"))?;
+    cfg.turn_secret = base64::Engine::encode(&base64::engine::general_purpose::URL_SAFE_NO_PAD, secret);
+    cfg.turn_uris = vec!["turns:gateway:443?transport=tcp".to_owned()];
+    // Both ends of a call are relayed here, so the relay addresses only ever talk to each other.
+    let ip = connect::relay_ip();
+    let mut relay = aether_turn::TurnConfig::new(cfg.turn_realm.clone(), cfg.turn_secret.as_bytes().to_vec(), ip);
+    relay.allow_peers = vec![(ip, if ip.is_ipv4() { 32 } else { 128 })];
+    relay.relay_ports = cfg.turn_relay_ports.clone();
+    Ok(Some(relay))
+}
+
 async fn start_turn(
     cfg: &config::Config,
     identity: &tls::Identity,
