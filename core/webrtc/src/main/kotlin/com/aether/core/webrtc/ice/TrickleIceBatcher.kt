@@ -40,6 +40,8 @@ class TrickleIceBatcher(
     /** Sends whatever is pending immediately (end-of-candidates, call teardown). */
     suspend fun flushNow() {
         val batch = mutex.withLock {
+            // Sending can take longer than the window. What is gathered meanwhile needs a timer of its own, or it stays here.
+            timer = null
             if (pending.isEmpty()) return
             pending.toList().also { pending.clear() }
         }

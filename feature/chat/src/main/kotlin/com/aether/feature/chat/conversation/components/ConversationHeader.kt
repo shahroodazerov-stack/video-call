@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -98,7 +99,12 @@ fun ConversationHeader(
             }
         }
         if (header.canCall && !header.isNoteToSelf) {
-            AetherPebble(onClick = { onCall(false) }, contentDescription = stringResource(R.string.chat_voice_call), size = 48.dp) {
+            AetherPebble(
+                onClick = { onCall(false) },
+                contentDescription = stringResource(R.string.chat_voice_call),
+                modifier = Modifier.testTag("header-voice-call"),
+                size = 48.dp,
+            ) {
                 Icon(AetherIcon.Calls.image, contentDescription = null, modifier = Modifier.size(21.dp))
             }
             AetherPebble(onClick = { onCall(true) }, contentDescription = stringResource(R.string.chat_video_call), size = 48.dp) {

@@ -157,10 +157,23 @@ gms_kills() {
   for phone in "$anna" "$ben"; do timeout 30 adb -s "$phone" logcat -d -b system 2>/dev/null || true; done |
     grep -acE "Killing [0-9]+:$app/.* depends on provider com\.google\.android\.gms/" || true
 }
+# A phone that is gone fails every later stage with a misleading reason, such as the other phone not ringing. Say what
+# happened and stop instead. adb may lose a healthy phone for a moment, so it gets half a minute.
+require_phones() {
+  for phone in "$anna" "$ben"; do
+    for _ in $(seq 1 15); do
+      [[ "$(timeout 10 adb -s "$phone" get-state 2>/dev/null | tr -d '\r')" == device ]] && continue 2
+      sleep 2
+    done
+    echo "PHONE GONE: $phone no longer answers adb. The device or emulator died; this is not a failure of the app."
+    exit 1
+  done
+}
 once() {
   local before
   before=$(gms_kills)
   "$@" && return 0
+  require_phones
   [[ $(gms_kills) -gt $before ]] || return 1
   echo "Play services restarted and took the app with it: running this stage again"
   "$@"

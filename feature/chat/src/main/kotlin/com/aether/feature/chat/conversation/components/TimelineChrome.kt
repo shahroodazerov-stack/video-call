@@ -161,15 +161,15 @@ fun DayChip(label: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun DayDividerRow(label: String) {
-    Box(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 6.dp).testTag("day-divider"), contentAlignment = Alignment.Center) {
+fun DayDividerRow(label: String, modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxWidth().padding(top = 18.dp, bottom = 6.dp).testTag("day-divider"), contentAlignment = Alignment.Center) {
         Text(label, style = AetherTheme.typography.labelSmall, color = AetherTheme.colors.inkSecondary)
     }
 }
 
 @Composable
-fun UnreadDividerRow(count: Int) {
-    Box(Modifier.fillMaxWidth().padding(vertical = 12.dp).testTag("unread-divider"), contentAlignment = Alignment.Center) {
+fun UnreadDividerRow(count: Int, modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxWidth().padding(vertical = 12.dp).testTag("unread-divider"), contentAlignment = Alignment.Center) {
         AetherTray(shape = MatterShape.Capsule, matter = AetherTheme.matter.mine) {
             Text(
                 text = pluralStringResource(R.plurals.chat_unread_divider, count, count),

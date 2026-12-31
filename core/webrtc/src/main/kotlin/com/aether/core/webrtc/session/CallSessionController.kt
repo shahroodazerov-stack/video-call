@@ -25,6 +25,7 @@ import com.google.protobuf.ByteString
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -136,6 +137,9 @@ class CallSessionController(
     private var restartDeferred = false
     private var timeoutJob: Job? = null
     private var reconnectJob: Job? = null
+
+    /** Runs from the answer until the first connection. */
+    private var connectJob: Job? = null
     private val qualityAccumulator = CallQualityAccumulator()
 
     /** Running quality summary of this call (written to the call log when it ends). */
@@ -224,6 +228,7 @@ class CallSessionController(
         pendingRemoteOffer = null
         if (video) enableCamera(s, true)
         val sdp = makeAnswer(s, withVideo = video)
+        awaitConnection()
         send { setAnswer(CallSignal.SdpAnswer.newBuilder().setSdp(sdp)) }
         deps.audioRouting.activate()
     }
@@ -347,9 +352,11 @@ class CallSessionController(
         applyVideoSending(s, held)
         s.sendData(CallControlMessage.Held(held).encode())
         if (held) {
+            connectJob?.cancel()
             _state.update { it.copy(phase = CallPhase.ON_HOLD) }
         } else {
             _state.update { it.copy(phase = if (it.connectedAtMillis == null) CallPhase.CONNECTING else CallPhase.CONNECTED) }
+            if (state.value.phase == CallPhase.CONNECTING) awaitConnection()
             // The connection may have been made or lost meanwhile.
             onIceState(link)
         }
@@ -582,6 +589,7 @@ class CallSessionController(
             current.phase == CallPhase.CALLING || current.phase == CallPhase.RINGING_REMOTE -> {
                 timeoutJob?.cancel()
                 _state.update { it.copy(phase = CallPhase.CONNECTING) }
+                awaitConnection()
                 deps.audioRouting.activate()
                 if (restartDeferred) {
                     restartDeferred = false
@@ -681,7 +689,9 @@ class CallSessionController(
         scope.launch {
             restart.lastBlip.collect { blip -> if (blip != null) _state.update { it.copy(lastHandoverBlipMs = blip.blipMs) } }
         }
-        scope.launch { s.events.collect { onPeerEvent(it, trickle, restart) } }
+        // Listens before this returns: the session keeps no event for later, and an offer made right after this can report
+        // our candidates before a queued coroutine has started. Without them the peer may have no way to reach us.
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { s.events.collect { onPeerEvent(it, trickle, restart) } }
         scope.launch { s.videoTracks.collect { tracks -> _videoTracks.value = tracks } }
         val degradationMonitor = DegradationMonitor(source = { s.stats() }, clock = deps.clock)
         monitor = degradationMonitor
@@ -750,6 +760,7 @@ class CallSessionController(
         if (phase == CallPhase.ENDED) return
         when (ice) {
             IceLinkState.CONNECTED -> {
+                connectJob?.cancel()
                 reconnectJob?.cancel()
                 if (phase == CallPhase.CONNECTING || phase == CallPhase.RECONNECTING) {
                     _state.update {
@@ -768,10 +779,31 @@ class CallSessionController(
         }
     }
 
+    /**
+     * An answered call whose candidates got lost on the way reports neither a connection nor a failure and would say
+     * "connecting" for good. The caller, whose offer wins when both make one, starts over; in the end the call gives up.
+     */
+    private fun awaitConnection() {
+        connectJob?.cancel()
+        if (link == IceLinkState.CONNECTED) return
+        connectJob = scope.launch {
+            launch {
+                while (true) {
+                    delay(CONNECT_AGAIN_MS)
+                    deps.network.onCallLinkLost()
+                    if (direction == CallDirectionKind.OUTGOING && !offerPending && !makingOffer) restartIce()
+                }
+            }
+            delay(deps.timeouts.reconnectMs)
+            end(CallEndReason.FAILED, CallSignal.HangupDetail.Reason.FAILED)
+        }
+    }
+
     private fun onIceLost(phase: CallPhase) {
         if (phase != CallPhase.CONNECTED && phase != CallPhase.CONNECTING) return
         if (phase == CallPhase.CONNECTED) _state.update { it.copy(phase = CallPhase.RECONNECTING) }
         if (reconnectJob?.isActive == true) return
+        connectJob?.cancel()
         deps.network.onCallLinkLost()
         reconnectJob = scope.launch {
             // One restart is not enough on a bad network: the next network change or a lost answer can undo it.
@@ -950,6 +982,7 @@ class CallSessionController(
         }
         timeoutJob?.cancel()
         reconnectJob?.cancel()
+        connectJob?.cancel()
         iceRestart?.cancel()
         monitor?.stop()
         session?.close()
@@ -973,6 +1006,9 @@ class CallSessionController(
         private const val RESEND_OFFER_MS = 4_000L
         private const val RESEND_OFFER_MAX_MS = 16_000L
         private const val RESTART_AGAIN_MS = 8_000L
+
+        /** Longer than a first connection takes on 2G, where starting over too early would only delay it. */
+        private const val CONNECT_AGAIN_MS = 15_000L
         private const val MOVE_TIMEOUT_MS = 3_000L
         private const val HANGUP_SEND_MS = 30_000L
         private const val SHARE_PROBLEM_MS = 6_000L

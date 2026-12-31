@@ -3,6 +3,7 @@ package com.aether.feature.chat.conversation
 import com.aether.feature.chat.model.TimelineItem
 import com.aether.feature.chat.testing.item
 import com.aether.feature.chat.testing.message
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -44,5 +45,19 @@ class ArrivalsTest {
         arrivals.see(rows(3, 2, 1))
         arrivals.see(rows(2, 1))
         assertFalse(lands(2))
+    }
+
+    @Test
+    fun `the others make room only when messages come or go`() {
+        arrivals.see(rows(3, 2, 1))
+        assertEquals(0, arrivals.moves)
+        arrivals.see(rows(3, 2, 1))
+        assertEquals(0, arrivals.moves)
+        arrivals.see(rows(4, 3, 2, 1))
+        assertEquals(1, arrivals.moves)
+        arrivals.see(rows(4, 2, 1))
+        assertEquals(2, arrivals.moves)
+        arrivals.see(rows(90, 89, 88))
+        assertEquals(2, arrivals.moves)
     }
 }
