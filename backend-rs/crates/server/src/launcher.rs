@@ -45,7 +45,7 @@ where
 /// 1. Real process environment variables (`std::env::var`).
 /// 2. Local `aether.env` located next to the executable (or in the current working directory).
 /// 3. On Windows zero-arg double-click (when `AETHER_HTTP_ADDR` is unset), zero-config laptop
-///    server defaults (`0.0.0.0:8443`, `127.0.0.1:9464`, `AETHER_LAPTOP_STANDBY=on`,
+///    server defaults (`0.0.0.0:443`, `127.0.0.1:9464`, `AETHER_LAPTOP_STANDBY=on`,
 ///    `AETHER_PROFILE=micro`, `<exe-dir>\data`, `AETHER_DASHBOARD_OPEN=true`).
 pub fn load_config(flags: &LaunchFlags) -> Result<Config, ConfigError> {
     let exe_dir = executable_dir();
@@ -85,7 +85,7 @@ fn load_config_with(
         }
         if double_click_laptop {
             return match key {
-                "AETHER_HTTP_ADDR" => "0.0.0.0:8443".to_owned(),
+                "AETHER_HTTP_ADDR" => "0.0.0.0:443".to_owned(),
                 "AETHER_METRICS_ADDR" => "127.0.0.1:9464".to_owned(),
                 "AETHER_LAPTOP_STANDBY" => "on".to_owned(),
                 "AETHER_PROFILE" => "micro".to_owned(),
@@ -338,7 +338,7 @@ mod tests {
         let flags = LaunchFlags::default();
         let dir = PathBuf::from("/tmp/aether-win");
         let cfg = load_config_with(&flags, Some(&dir), &HashMap::new(), true, |_| String::new()).unwrap();
-        assert_eq!(cfg.http_addr, "0.0.0.0:8443".parse().unwrap());
+        assert_eq!(cfg.http_addr, "0.0.0.0:443".parse().unwrap());
         assert_eq!(cfg.metrics_addr, Some("127.0.0.1:9464".parse().unwrap()));
         assert_eq!(cfg.laptop_standby, config::LaptopStandbyMode::On);
         assert_eq!(cfg.profile, config::Profile::Micro);

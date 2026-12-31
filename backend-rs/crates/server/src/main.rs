@@ -14,6 +14,7 @@ mod direct;
 mod geoip;
 mod h3;
 mod heap;
+mod internet;
 #[cfg(test)]
 mod iran_stealth_320bps_e2e;
 mod launcher;
@@ -346,6 +347,9 @@ async fn run(
         && let Some(pin) = identity.public_key_sha256()
     {
         connect::publish(cfg.http_addr.ip(), port, pin);
+        if !cfg.http_addr.ip().is_loopback() {
+            internet::start(port, cfg.data_dir.clone());
+        }
         if let Some(code) = connect::current_code() {
             tracing::info!(%code, "phones connect with this code (also shown as a QR code on the dashboard)");
         }

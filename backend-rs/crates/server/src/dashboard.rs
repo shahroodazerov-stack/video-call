@@ -19,6 +19,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 pub struct DashboardSnapshot {
     pub connect_code: Option<String>,
     pub connect_qr_svg: Option<String>,
+    pub internet: crate::internet::Status,
+    pub listen_port: Option<u16>,
     pub uptime_secs: u64,
     pub now_secs: i64,
     pub connected_total: usize,
@@ -226,6 +228,8 @@ pub fn build_snapshot(sources: &Sources) -> DashboardSnapshot {
     DashboardSnapshot {
         connect_code,
         connect_qr_svg,
+        internet: crate::internet::status(),
+        listen_port: crate::connect::port(),
         uptime_secs: sources.started.elapsed().as_secs(),
         now_secs,
         connected_total,
@@ -327,6 +331,8 @@ th{color:var(--muted);font-weight:600}
 .connect>div:last-child{flex:1;min-width:240px}
 #connectQr svg{width:240px;height:240px;display:block;border-radius:10px}
 .code{word-break:break-all;user-select:all;margin:8px 0;padding:8px;border:1px dashed var(--line);border-radius:8px}
+.internet{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
+.internet>div{flex:1;min-width:240px}
 .toast{position:fixed;bottom:20px;left:20px;background:#162230;border:1px solid var(--acc);padding:10px 16px;border-radius:10px;display:none;z-index:99}
 </style>
 </head>
@@ -403,6 +409,10 @@ th{color:var(--muted);font-weight:600}
         <div class="mono code" id="connectCode"></div>
         <button id="btnCopy">رونوشت کد</button>
       </div>
+    </div>
+    <div class="internet">
+      <div id="internetText"></div>
+      <button id="btnInternet"></button>
     </div>
   </div>
 
@@ -536,6 +546,28 @@ document.getElementById("btnCopy").onclick = async () => {
   toast("کد رونوشت شد");
 };
 
+let internetOn = false;
+
+function showInternet(s, port) {
+  internetOn = s.state !== "off";
+  const texts = {
+    off: "فقط گوشی‌های همین وای‌فای می‌توانند وصل شوند.",
+    working: "در حال تنظیم مودم...",
+    open: "از بیرون خانه هم می‌توان وصل شد. کد بالا نشانی خانه شما را دارد؛ آن را فقط به کسانی بدهید که به آن‌ها اعتماد دارید.",
+    no_upnp: "مودم خودکار تنظیم نشد. در صفحه تنظیمات مودم، درگاه " + fa(port) + " را به این لپ‌تاپ بفرستید یا تنظیم خودکار درگاه را روشن کنید.",
+    not_public: "شرکت اینترنت شما نشانی مستقیم نداده است. از آن‌ها نشانی اینترنتی عمومی بخواهید.",
+    refused: "مودم اجازه نداد. تنظیم خودکار درگاه را در مودم بررسی کنید."
+  };
+  document.getElementById("internetText").textContent = texts[s.state];
+  document.getElementById("btnInternet").textContent = internetOn ? "بستن دسترسی از اینترنت" : "اجازه اتصال از اینترنت";
+}
+
+document.getElementById("btnInternet").onclick = async () => {
+  if (!internetOn && !confirm("لپ‌تاپ شما از اینترنت دیده می‌شود و هر کسی که کد را داشته باشد نشانی خانه شما را می‌بیند. ادامه می‌دهید؟")) return;
+  const ok = await postAction("/api/internet", { on: !internetOn });
+  if (!ok) toast("خطا در تغییر تنظیم");
+};
+
 async function refresh() {
   try {
     const r = await fetch("/api/dashboard", { cache: "no-store" });
@@ -555,6 +587,7 @@ async function refresh() {
       document.getElementById("connectCode").textContent = d.connect_code;
       document.getElementById("connectQr").innerHTML = d.connect_qr_svg || "";
     }
+    showInternet(d.internet, d.listen_port);
     const totalCalls = d.calls_voice_started + d.calls_video_started + d.stealth_calls_started;
     document.getElementById("mCalls").textContent = fa(totalCalls);
     document.getElementById("mCallsSub").textContent =

@@ -7,7 +7,7 @@ This kit lets you turn any Windows 10 or Windows 11 laptop into a quiet, always-
 1. Download **[`aether-windows-server.zip`](https://github.com/shahroodazerov-stack/video-call/releases/latest/download/aether-windows-server.zip)** and unzip it to any folder on your Windows 10/11 laptop.
 2. **Double-click `aether-server.exe`** in the unzipped folder.
 3. On first launch, `aether-server.exe` automatically:
-   - Loads `aether.env` from the same folder (or applies built-in zero-config laptop defaults: `AETHER_PROFILE=micro`, `AETHER_HTTP_ADDR=0.0.0.0:8443`, `AETHER_METRICS_ADDR=127.0.0.1:9464`, `AETHER_LAPTOP_STANDBY=on`, `AETHER_DATA_DIR=.\data`).
+   - Loads `aether.env` from the same folder (or applies built-in zero-config laptop defaults: `AETHER_PROFILE=micro`, `AETHER_HTTP_ADDR=0.0.0.0:443`, `AETHER_METRICS_ADDR=127.0.0.1:9464`, `AETHER_LAPTOP_STANDBY=on`, `AETHER_DATA_DIR=.\data`).
    - Checks whether the `"Aether Laptop Server"` Windows power plan is active; if not, elevates `setup-laptop-server.ps1` once via Windows UAC so closing the lid never sleeps the laptop or disconnects Wi-Fi (set `AETHER_AUTO_SETUP_WINDOWS=off` to skip).
    - Starts the encrypted server + Win32 closed-lid wake lock (`PowerSetRequest`) and opens the **live Pure-Persian operator dashboard** in your default browser at **`http://127.0.0.1:9464/`** (set `AETHER_DASHBOARD_OPEN=false` to keep it headless).
 
@@ -20,6 +20,14 @@ Bound strictly to loopback (`127.0.0.1`) so it is only reachable on your laptop 
 - **Voice, video & stealth calls:** active 1:1 / group / stealth calls, per-call codec/mode and media byte volume, plus TURN relay allocations and relayed traffic.
 - **Laptop power & health:** uptime, resident RAM, active power scheme, AC/battery percentage, wake-lock status, and suspend recovery counter.
 - **One-click controls** (CSRF-protected with a random per-boot `X-Aether-Token`): disconnect a single client, **restore your original Windows power plan** (`restore-laptop-power.ps1`), or perform a **safe `redb`-flushed shutdown**.
+
+---
+
+## Connect phones
+
+The dashboard shows a QR code. In the app, tap «اتصال به سرور خودم» on the first screen and scan it. On the same Wi-Fi this is all it takes.
+
+For phones outside your home, press «اجازه اتصال از اینترنت» on the dashboard. It asks your router to forward port 443 (TCP and UDP) and adds your public address to the code; scan the new code. Anyone who has the code can see your home address. If the router cannot be set up automatically, or your provider gives no public address, the dashboard says so.
 
 ---
 
@@ -53,7 +61,7 @@ Start from [`aether.env.laptop`](aether.env.laptop) (bundled as `aether.env` in 
 ```ini
 AETHER_PROFILE=micro
 AETHER_DATA_DIR=.\data
-AETHER_HTTP_ADDR=0.0.0.0:8443
+AETHER_HTTP_ADDR=0.0.0.0:443
 AETHER_METRICS_ADDR=127.0.0.1:9464
 AETHER_DASHBOARD_OPEN=true
 

@@ -27,10 +27,18 @@ pub fn publish(bound: IpAddr, port: u16, pin: [u8; 32]) {
     let _ = LISTENER.set(Listener { bound, port, pin });
 }
 
+/// The port phones connect to, once it is being served.
+pub fn port() -> Option<u16> {
+    LISTENER.get().map(|l| l.port)
+}
+
 /// The code for the addresses the box has right now; `None` when nothing but itself can reach it.
 pub fn current_code() -> Option<String> {
     let listener = LISTENER.get()?;
-    let addresses = if listener.bound.is_unspecified() { lan_addresses() } else { vec![listener.bound] };
+    let mut addresses = if listener.bound.is_unspecified() { lan_addresses() } else { vec![listener.bound] };
+    if let crate::internet::Status::Open(public) = crate::internet::status() {
+        addresses.insert(0, IpAddr::V4(public));
+    }
     code(&addresses, listener.port, &listener.pin)
 }
 
