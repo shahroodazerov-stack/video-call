@@ -304,6 +304,7 @@ class GroupCallManager @Inject constructor(
         dispatcher = dispatchers.default.limitedParallelism(1),
         linkKey = (room as? CallRoom.Link)?.link?.keyBytes(),
         admits = { room !is CallRoom.Group || directory.find(room.groupId)?.admits(it) == true },
+        own = privacy.ownRoom(grant.callId),
     )
 
     private suspend fun release(grant: GroupCallGrant) {

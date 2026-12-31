@@ -20,6 +20,7 @@ import com.aether.core.webrtc.e2ee.CallMediaKeyRing
 import com.aether.core.webrtc.e2ee.useSenderKeyIndex
 import com.aether.core.webrtc.engine.CallAudioTaps
 import com.aether.core.webrtc.engine.PeerConnectionFactoryProvider
+import com.aether.core.webrtc.ice.OwnRoom
 import com.aether.core.webrtc.net.CallNetworkSignals
 import com.aether.core.webrtc.screenshare.ScreenCaptureGeometry
 import com.aether.core.webrtc.screenshare.SharedScreen
@@ -118,6 +119,8 @@ class LiveKitGroupCall(
     /** Whether a participant of the room belongs to the call: nobody else gets this device's media key. */
     private val admits: suspend (participantId: String) -> Boolean = { true },
     eglBase: () -> EglBase? = { SharedScreen.roomEgl },
+    /** Set on a self-hosted gateway, which only its own client and relay reach. */
+    private val own: OwnRoom? = null,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private val keyRing = CallMediaKeyRing(localParticipantId, linkKey)
@@ -167,6 +170,7 @@ class LiveKitGroupCall(
             ),
         ),
         LiveKitOverrides(
+            okHttpClient = own?.http,
             eglBase = eglBase(),
             audioOptions = AudioOptions(
                 // Decoded room audio also feeds live captions (Phase 157).
@@ -956,10 +960,16 @@ class LiveKitGroupCall(
     }
 
     /** `null` keeps LiveKit's default (all candidate types); otherwise relay candidates only. */
-    private fun relayOnlyConfig(): PeerConnection.RTCConfiguration? = if (!relayOnly) {
-        null
-    } else {
-        PeerConnection.RTCConfiguration(emptyList()).apply { iceTransportsType = PeerConnection.IceTransportsType.RELAY }
+    private fun relayOnlyConfig(): PeerConnection.RTCConfiguration? {
+        if (!relayOnly) return null
+        // Servers given here replace the ones the room's server names.
+        val servers = own?.relay.orEmpty().map { spec ->
+            PeerConnection.IceServer.builder(spec.urls)
+                .setUsername(spec.username.orEmpty())
+                .setPassword(spec.password.orEmpty())
+                .createIceServer()
+        }
+        return PeerConnection.RTCConfiguration(servers).apply { iceTransportsType = PeerConnection.IceTransportsType.RELAY }
     }
 
     private companion object {
