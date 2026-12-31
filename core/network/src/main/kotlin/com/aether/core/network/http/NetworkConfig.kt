@@ -1,5 +1,7 @@
 package com.aether.core.network.http
 
+import com.aether.core.network.server.PinnedServerTls
+
 /**
  * Deployment configuration of the networking stack, provided by `:app` (debug/release flavours point at
  * different gateways).
@@ -23,6 +25,8 @@ data class NetworkConfig(
     val stealthBridges: List<String> = emptyList(),
     /** Whether Stealth Mode starts enabled before user preferences override it. */
     val stealthEnabledByDefault: Boolean = false,
+    /** A self-hosted gateway trusted by its own key instead of a certificate authority; [apiBaseUrl] is then its. */
+    val pinnedServer: PinnedServerTls? = null,
 ) {
     init {
         require(apiBaseUrl.startsWith("https://")) { "the gateway is only reachable over TLS" }

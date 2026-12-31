@@ -102,6 +102,7 @@ internal enum class SettingsEntry(val section: Int, val titleRes: Int, val summa
     Accessibility(1, R.string.settings_accessibility_title, R.string.settings_root_accessibility_summary, AetherDestination.Accessibility),
     Storage(2, R.string.settings_storage_title, R.string.settings_root_storage_summary, AetherDestination.StorageAndData),
     Backup(2, R.string.settings_backup_title, R.string.settings_root_backup_summary, AetherDestination.Backup),
+    Server(2, R.string.settings_root_server, R.string.settings_root_server_summary, AetherDestination.ServerConnect(signedIn = true)),
     NetworkLab(2, R.string.settings_root_network_lab, R.string.settings_root_network_lab_summary, AetherDestination.NetworkLab),
     Diagnostics(2, R.string.settings_diagnostics_title, R.string.settings_root_diagnostics_summary, AetherDestination.Diagnostics),
 }
@@ -123,6 +124,7 @@ private fun SettingsEntry.icon() = when (this) {
     SettingsEntry.Accessibility -> AetherIcon.Smile
     SettingsEntry.Storage -> AetherIcon.Photo
     SettingsEntry.Backup -> AetherIcon.Archive
+    SettingsEntry.Server -> AetherIcon.Globe
     SettingsEntry.NetworkLab -> AetherIcon.Wave
     SettingsEntry.Diagnostics -> AetherIcon.Checklist
 }.image

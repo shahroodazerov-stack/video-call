@@ -5,8 +5,10 @@ import io.livekit.android.room.track.LocalVideoTrack
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import livekit.org.webrtc.RtpParameters
 import livekit.org.webrtc.RtpSender
 import livekit.org.webrtc.RtpTransceiver
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
 class LiveKitSenderTest {
@@ -33,5 +35,29 @@ class LiveKitSenderTest {
         every { sender.parameters } throws IllegalStateException("disposed")
         track.applyLayers(plan)
         verify(exactly = 1) { sender.parameters }
+    }
+
+    private fun layer(rid: String, bps: Int) = RtpParameters.Encoding(rid, true, null).apply { maxBitrateBps = bps }
+
+    @Test
+    fun `the small layer shrinks, and the larger ones are off only while a slow link sends it alone`() {
+        publish()
+        val layers = listOf(layer("q", 160_000), layer("h", 450_000), layer("f", 1_700_000))
+        val parameters = mockk<RtpParameters>()
+        RtpParameters::class.java.getDeclaredField("encodings").apply { isAccessible = true }.set(parameters, layers)
+        every { sender.parameters } returns parameters
+        every { sender.setParameters(any()) } returns true
+        track.shrinkLowLayer(smallest = true, alone = true, wasAlone = false)
+        assertEquals(28_000, layers[0].maxBitrateBps)
+        assertEquals(listOf(true, false, false), layers.map { it.active })
+        track.shrinkLowLayer(smallest = true, alone = true, wasAlone = true)
+        verify(exactly = 1) { sender.setParameters(any()) }
+        track.shrinkLowLayer(smallest = false, alone = false, wasAlone = true)
+        assertEquals(60_000, layers[0].maxBitrateBps)
+        assertEquals(listOf(true, true, true), layers.map { it.active })
+        // LiveKit switched one off itself.
+        layers[2].active = false
+        track.shrinkLowLayer(smallest = false, alone = false, wasAlone = false)
+        assertEquals(listOf(true, true, false), layers.map { it.active })
     }
 }

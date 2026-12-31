@@ -14,6 +14,9 @@ sealed interface AetherDestination {
     // --- :feature:auth ---
     @Serializable data object Onboarding : AetherDestination
     @Serializable data object PhoneAuth : AetherDestination
+
+    /** Scans the connection code of a self-hosted gateway; [signedIn] only takes a new address of the same one. */
+    @Serializable data class ServerConnect(val signedIn: Boolean = false) : AetherDestination
     @Serializable data object ProfileSetup : AetherDestination
 
     /** The same profile editor after onboarding (Settings → your profile): saves and returns. */
