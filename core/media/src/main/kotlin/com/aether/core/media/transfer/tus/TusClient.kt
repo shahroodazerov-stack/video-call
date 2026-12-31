@@ -126,7 +126,9 @@ class TusClient @Inject constructor(private val api: MediaTransferApi) {
             }
             val body = response.body.string()
             val signed = FlatJson.string(body, "url") ?: throw IOException("bad signed URL response")
-            DownloadGrant.Signed(SignedMediaUrl(signed, FlatJson.long(body, "expires_at") ?: 0L))
+            // A private gateway answers with a path: it belongs to the address this request went to.
+            val absolute = url.toHttpUrl().resolve(signed)?.toString() ?: throw IOException("bad signed URL response")
+            DownloadGrant.Signed(SignedMediaUrl(absolute, FlatJson.long(body, "expires_at") ?: 0L))
         }
     }
 

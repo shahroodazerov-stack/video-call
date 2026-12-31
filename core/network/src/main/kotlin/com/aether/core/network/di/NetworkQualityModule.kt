@@ -7,9 +7,11 @@ import com.aether.core.common.time.Clock
 import com.aether.core.network.device.AndroidSystemConstraintsSource
 import com.aether.core.network.device.DeviceConstraintsMonitor
 import com.aether.core.network.device.SystemConstraintsSource
+import com.aether.core.network.http.NetworkConfig
 import com.aether.core.network.nqe.AndroidConnectivityMonitor
 import com.aether.core.network.nqe.ConnectivityMonitor
 import com.aether.core.network.nqe.NetworkQualityEstimator
+import com.aether.core.network.nqe.NqeConfig
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -22,7 +24,8 @@ import javax.inject.Singleton
 object NetworkQualityModule {
     @Provides
     @Singleton
-    fun provideNetworkQualityEstimator(clock: Clock): NetworkQualityEstimator = NetworkQualityEstimator(clock)
+    fun provideNetworkQualityEstimator(clock: Clock, config: NetworkConfig): NetworkQualityEstimator =
+        NetworkQualityEstimator(clock, NqeConfig(slowSetupMeansScarce = config.pinnedServer?.code?.onionHost == null))
 
     @Provides
     @Singleton

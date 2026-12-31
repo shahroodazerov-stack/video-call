@@ -13,12 +13,12 @@ import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 
 class InlineDownloadTest {
-    private fun client(size: Int, offer: Boolean = true, legacy: Boolean = false): TusClient {
+    private fun client(size: Int, offer: Boolean = true, legacy: Boolean = false, link: String = "https://example.org/file"): TusClient {
         val http = OkHttpClient.Builder().addInterceptor { chain ->
             assertEquals(if (offer) "inline-v1" else null, chain.request().header("Aether-Object"))
             val reply = Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
             if (legacy) {
-                reply.body("""{"url":"https://example.org/file","expires_at":12}""".toResponseBody())
+                reply.body("""{"url":"$link","expires_at":12}""".toResponseBody())
             } else {
                 reply.header("Aether-Object", "inline-v1")
                     .header("Content-Type", "application/octet-stream")
@@ -48,5 +48,11 @@ class InlineDownloadTest {
     fun oldServerCanReturnSignedUrl() {
         val grant = client(0, legacy = true).downloadGrant("test", 2) as DownloadGrant.Signed
         assertEquals(SignedMediaUrl("https://example.org/file", 12), grant.link)
+    }
+
+    @Test
+    fun aRelativeSignedUrlBelongsToTheGatewayItCameFrom() {
+        val link = client(0, offer = false, legacy = true, link = "/v1/media/test?exp=12&sig=a").signDownloadUrl("test")
+        assertEquals("https://example.org/v1/media/test?exp=12&sig=a", link.url)
     }
 }

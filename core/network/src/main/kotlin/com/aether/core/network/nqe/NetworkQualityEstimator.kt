@@ -27,6 +27,8 @@ data class NqeConfig(
     val upgradeBias: Double = 0.2,
     val lossWindow: Int = LossWindow.DEFAULT_CAPACITY,
     val tickMillis: Long = 1_000,
+    /** Off where connecting is slow by design (through Tor) and so says nothing about the link. */
+    val slowSetupMeansScarce: Boolean = true,
 )
 
 /**
@@ -108,7 +110,7 @@ class NetworkQualityEstimator(
 
     /** Completed setup is a scheduling hint, never a payload rate or a ping observation. */
     fun recordRelaySetup(networkId: Long, elapsedMillis: Long) = synchronized(lock) {
-        if (link.usable && link.networkId == networkId && elapsedMillis >= 0L) {
+        if (config.slowSetupMeansScarce && link.usable && link.networkId == networkId && elapsedMillis >= 0L) {
             setupAt = if (elapsedMillis >= SLOW_SETUP_MS) now() else null
             setupMillis = elapsedMillis
             quickReplies = 0
