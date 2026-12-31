@@ -53,6 +53,7 @@ import com.aether.core.webrtc.group.CallRoom
 import com.aether.core.webrtc.group.GroupCallPhase
 import com.aether.core.webrtc.group.LiveKitGroupCall
 import com.aether.core.webrtc.group.TileViewport
+import com.aether.core.webrtc.notification.CallIntents
 import com.aether.core.webrtc.screenshare.ScreenShareRequest
 import com.aether.core.webrtc.session.CallPhase
 import com.aether.core.webrtc.session.CallSessionController
@@ -1093,7 +1094,7 @@ class TwoPhonesTest {
 
     /** The main paths with a finger on the real buttons: open a chat, write, send, call, answer and hang up. */
     @Test
-    fun s10_taps() = stage {
+    fun s10_taps() = unscopedStage {
         load()
         val chat = chatWithPeer()
         val text = "tapped $run"
@@ -1111,7 +1112,16 @@ class TwoPhonesTest {
         } else {
             awaitText(chat, text)
             send(chat, "got it $run")
-            within("the phone to ring") { call { it.phase == CallPhase.RINGING_LOCAL } }
+            val ringing = within("the phone to ring") { call { it.phase == CallPhase.RINGING_LOCAL } }
+            // With the app open the call rings as a banner of Android's own. Touching it opens the call screen,
+            // which is what this does; the banner is in a window the test cannot read.
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            context.startActivity(
+                Intent(context, MainActivity::class.java)
+                    .setAction(CallIntents.ACTION_SHOW_INCOMING)
+                    .putExtra(CallIntents.EXTRA_CALL_ID, ringing.callId)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            )
             tap(string(com.aether.feature.calls.R.string.call_action_answer))
             talk()
             within("the call to end") { ended() }
