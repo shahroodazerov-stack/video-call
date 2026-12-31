@@ -23,5 +23,14 @@ class LiveKitSenderKeyTest {
         manager.useSenderKeyIndex("me", 3)
         verify(exactly = 1) { ours.setKeyIndex(3) }
         verify(exactly = 0) { theirs.setKeyIndex(any()) }
+
+        manager.useSenderKeyIndex("me", 3)
+        verify(exactly = 1) { ours.setKeyIndex(any()) }
+        val screen = mockk<FrameCryptor>(relaxed = true)
+        cryptors["screen" to Participant.Identity("me")] = screen
+        manager.useSenderKeyIndex("me", 3)
+        verify(exactly = 1) { screen.setKeyIndex(3) }
+        manager.useSenderKeyIndex("me", 4)
+        verify(exactly = 1) { ours.setKeyIndex(4) }
     }
 }
