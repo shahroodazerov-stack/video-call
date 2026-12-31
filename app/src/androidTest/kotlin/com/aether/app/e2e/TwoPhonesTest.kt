@@ -951,7 +951,12 @@ class TwoPhonesTest {
     @Test
     fun tor_held() = stage {
         load()
-        val id = send(chatWithPeer(), "held $run")
+        // The chat the phone already has: looking the other person up would itself need the gateway.
+        val chat = within("the chat on the phone") {
+            app.chatDao().observeChatList(archived = false, includeLocked = false)
+                .first { chats -> chats.any { it.chat.type == ChatType.DIRECT } }.first { it.chat.type == ChatType.DIRECT }.chat.id
+        }
+        val id = send(chat, "held $run")
         delay(HELD_MS)
         val status = checkNotNull(app.messageDao().observe(id).filterNotNull().first()).message.status
         assertTrue("the text left while Tor was cut: $status", status.code < MessageStatus.SENT.code)
