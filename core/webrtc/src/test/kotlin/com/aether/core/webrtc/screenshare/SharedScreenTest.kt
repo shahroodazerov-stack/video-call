@@ -2,23 +2,29 @@ package com.aether.core.webrtc.screenshare
 
 import android.content.Context
 import android.content.Intent
+import android.hardware.display.VirtualDisplay
 import android.os.Handler
 import android.os.Looper
+import android.view.Surface
 import androidx.test.core.app.ApplicationProvider
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkConstructor
 import io.mockk.mockkStatic
+import io.mockk.slot
 import io.mockk.unmockkAll
 import io.mockk.verify
+import java.time.Duration
 import livekit.org.webrtc.CapturerObserver
 import livekit.org.webrtc.EglBase
 import livekit.org.webrtc.ScreenCapturerAndroid
 import livekit.org.webrtc.SurfaceTextureHelper
+import livekit.org.webrtc.VideoFrame
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -84,6 +90,72 @@ class SharedScreenTest {
         verify(exactly = 1) { anyConstructed<ScreenCapturerAndroid>().stopCapture() }
         verify(exactly = 1) { helper.dispose() }
         assertThrows(IllegalStateException::class.java) { screen.room(first).startCapture(0, 0, 0) }
+    }
+
+    @Test
+    fun aDisplayThatGivesNoPictureIsSwitchedOffAndOnUntilItDoes() {
+        val surface = mockk<Surface>()
+        var drawnOn: Surface? = surface
+        val switches = mutableListOf<Boolean>()
+        val display = mockk<VirtualDisplay> {
+            every { getSurface() } answers { drawnOn }
+            every { setSurface(any()) } answers {
+                drawnOn = firstArg()
+                switches += drawnOn != null
+            }
+        }
+        mockkStatic(ScreenCapturerAndroid::virtualDisplay)
+        every { any<ScreenCapturerAndroid>().virtualDisplay() } returns display
+        val capture = slot<CapturerObserver>()
+        every { anyConstructed<ScreenCapturerAndroid>().initialize(any(), any(), capture(capture)) } returns Unit
+        every { anyConstructed<ScreenCapturerAndroid>().startCapture(any(), any(), any()) } answers {
+            capture.captured.onCapturerStarted(true)
+        }
+        val screen = screen()
+        screen.room(first).startCapture(0, 0, 0)
+        val looper = shadowOf(Looper.getMainLooper())
+        looper.idleFor(Duration.ofMillis(999))
+        assertEquals("most captures start by themselves", emptyList<Boolean>(), switches)
+        looper.idleFor(Duration.ofMillis(1))
+        assertEquals(listOf(false), switches)
+        looper.idleFor(Duration.ofMillis(250))
+        assertEquals(listOf(false, true), switches)
+        assertSame(surface, drawnOn)
+
+        looper.idleFor(Duration.ofMillis(1_000))
+        assertEquals("still nothing", listOf(false, true, false), switches)
+        capture.captured.onFrameCaptured(VideoFrame(mockk<VideoFrame.Buffer>(relaxed = true), 0, 0))
+        looper.idleFor(Duration.ofSeconds(20))
+        assertEquals("a late picture does not leave it off", listOf(false, true, false, true), switches)
+        assertSame(surface, drawnOn)
+        verify { first.onFrameCaptured(any()) }
+        screen.close()
+    }
+
+    /** Fails when libwebrtc renames the field that the app reads. */
+    @Test
+    fun theDisplayOfACaptureCanBeReached() {
+        val capturer = ScreenCapturerAndroid(Intent(), mockk(relaxed = true))
+        assertNull("nothing is captured yet", capturer.virtualDisplay())
+        val display = mockk<VirtualDisplay>()
+        ScreenCapturerAndroid::class.java.getDeclaredField("virtualDisplay").apply { isAccessible = true }.set(capturer, display)
+        assertSame(display, capturer.virtualDisplay())
+    }
+
+    @Test
+    fun aCaptureThatEndedIsNotSwitchedOnAgain() {
+        val display = mockk<VirtualDisplay>(relaxed = true)
+        val looper = Handler(Looper.getMainLooper())
+        val starter = CaptureStarter(first, looper::postDelayed, looper::removeCallbacks) { on ->
+            display.surface = mockk<Surface>().takeIf { on }
+        }
+        starter.onCapturerStarted(true)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(CaptureStarter.PATIENCE_MS))
+        starter.onCapturerStopped()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(20))
+        verify(exactly = 1) { display.surface = null }
+        verify(exactly = 1) { display.surface = any() }
+        verify { first.onCapturerStopped() }
     }
 
     @Test
