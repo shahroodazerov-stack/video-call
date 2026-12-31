@@ -297,6 +297,10 @@ once together s8_messages s8_messages || failed=1
 once together s8_voiceAndFile s8_voiceAndFile || failed=1
 once together s8_story s8_story || failed=1
 once together s8_channel s8_channel || failed=1
+once together s8_controls s8_controls || failed=1
+once together s8_videoAndStories s8_videoAndStories || failed=1
+once together s10_taps s10_taps || failed=1
+once stage s10_lockAndSettings anna || failed=1
 
 # Anna's second device takes over Ben's phone. The code it shows is carried to the first one, as a camera would.
 adb -s "$ben" shell pm clear "$app" >/dev/null

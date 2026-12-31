@@ -23,6 +23,7 @@ import androidx.test.runner.lifecycle.Stage
 import com.aether.app.MainActivity
 import com.aether.app.debug.TwoPhonesAccess
 import com.aether.core.common.id.Ulid
+import com.aether.core.crypto.applock.AppLockState
 import com.aether.core.crypto.backup.BackupCredential
 import com.aether.core.crypto.backup.RecoveryKey
 import com.aether.core.database.entity.ChatEntity
@@ -45,6 +46,7 @@ import com.aether.core.sync.groups.ChannelInvite
 import com.aether.core.sync.groups.NewChannel
 import com.aether.core.sync.groups.NewGroup
 import com.aether.core.sync.stories.StoryDraft
+import com.aether.core.sync.stories.StoryDraftMedia
 import com.aether.core.webrtc.group.CallRoom
 import com.aether.core.webrtc.group.GroupCallPhase
 import com.aether.core.webrtc.group.LiveKitGroupCall
@@ -54,6 +56,7 @@ import com.aether.core.webrtc.session.CallPhase
 import com.aether.core.webrtc.session.CallSessionController
 import com.aether.core.webrtc.session.CallUiState
 import com.aether.feature.calls.screenshare.ScreenCaptureContract
+import com.aether.feature.home.model.ChatSwipeAction
 import com.aether.feature.settings.backup.BackupOutcome
 import com.aether.feature.settings.backup.RestoreOutcome
 import dagger.hilt.android.EntryPointAccessors
@@ -986,6 +989,166 @@ class TwoPhonesTest {
         within("both messages to leave") { app.outbox().pendingCount.first { it == 0 } }
     }
 
+    /** Forwarding, pinning, muting, archiving, blocking and a disappearing message. */
+    @Test
+    fun s8_controls() = stage {
+        load()
+        val chat = chatWithPeer()
+        val group = theGroup()
+        if (isAnna) {
+            val original = send(chat, "forward $run")
+            app.messages().forward(listOf(original), listOf(group), hideSender = false)
+            listRowActions(chat)
+
+            awaitText(group, "blocked $run")
+            send(chat, "while blocked $run")
+            send(group, "sent $run")
+            awaitText(group, "unblocked $run")
+            send(chat, "after block $run")
+
+            app.chats().setDisappearingTimer(chat, SHORTEST_TIMER)
+            val vanishing = send(chat, "vanishes $run")
+            awaitStatus(vanishing, MessageStatus.READ)
+            within("my disappearing message to go", GONE_MS) { while ("vanishes $run" in bodies(chat)) delay(POLL_MS) }
+            app.chats().setDisappearingTimer(chat, null)
+        } else {
+            awaitText(group, "forward $run")
+            val peer = peerId().toString()
+            assertTrue("block refused", app.chats().setBlocked(peer, true))
+            send(group, "blocked $run")
+            awaitText(group, "sent $run")
+            delay(SETTLE_MS)
+            assertTrue("a blocked person's message arrived", "while blocked $run" !in bodies(chat))
+            assertTrue("unblock refused", app.chats().setBlocked(peer, false))
+            send(group, "unblocked $run")
+            awaitText(chat, "after block $run")
+
+            readFromPeer("vanishes $run")
+            assertEquals(SHORTEST_TIMER, app.chatDao().get(chat)?.disappearingTimerSeconds)
+            within("the disappearing message to go", GONE_MS) { while ("vanishes $run" in bodies(chat)) delay(POLL_MS) }
+        }
+    }
+
+    /** Each swipe action of the chat list, on and off again. */
+    private suspend fun listRowActions(chat: Ulid) {
+        suspend fun row() = checkNotNull(app.chatDao().get(chat))
+        listOf(true, false).forEach { on ->
+            app.chatList().apply(chat.toString(), ChatSwipeAction.TogglePin)
+            assertEquals("pin", on, row().pinnedAt != null)
+            app.chatList().apply(chat.toString(), ChatSwipeAction.ToggleMute)
+            assertEquals("mute", on, row().mutedUntil != null)
+            app.chatList().apply(chat.toString(), ChatSwipeAction.ToggleArchive)
+            assertEquals("archive", on, row().isArchived)
+        }
+    }
+
+    /** A video message, a photo status and a video status: each arrives with the same bytes. */
+    @Test
+    fun s8_videoAndStories() = stage {
+        load()
+        val chat = chatWithPeer()
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        fun bytes(seed: Int) = ByteArray(PHOTO_BYTES) { (it * seed + it / 13).toByte() }
+        val statuses = listOf("image/jpeg" to bytes(17), "video/mp4" to bytes(23))
+        if (isAnna) {
+            val file = File(context.filesDir, "circle-$run").apply { writeBytes(bytes(29)) }
+            val circle = PreparedAttachment(AttachmentKind.VIDEO_CIRCLE, "video/mp4", file.path, file.length(), durationMs = 2_000L)
+            val sent = app.messages().send(chat, OutgoingContent.Media(listOf(circle), caption = "circle $run"))
+            sent.pendingUploads.forEach { app.uploads().enqueue(it) }
+            awaitStatus(sent.messageId, MessageStatus.READ)
+            statuses.forEach { (mime, content) ->
+                val media = File(context.filesDir, "status-${content.first()}-${mime.substringBefore('/')}-$run").apply { writeBytes(content) }
+                val draft = StoryDraft(StoryAudience.ALL_CONTACTS, media = StoryDraftMedia(media, null, mime, 64, 64, null))
+                assertTrue("$mime status not published", app.stories().publish(app.stories().post(draft)))
+            }
+        } else {
+            val message = readFromPeer("circle $run")
+            val attachment = checkNotNull(app.messageDao().getWithRelations(message.id)).attachments.single()
+            val downloaded = within("the video message") { app.downloads().download(attachment.id) }
+            assertTrue("video message changed on the way", bytes(29).contentEquals(downloaded.readBytes()))
+            val author = peerId().toString()
+            statuses.forEach { (mime, content) ->
+                val story = within("the $mime status") {
+                    app.stories().observeStories(author).first { list -> list.any { it.story.mimeType == mime } }
+                        .first { it.story.mimeType == mime }.story
+                }
+                val path = within("the download of the $mime status") {
+                    var path = app.stories().fetchMedia(story.id, preview = false)
+                    while (path == null) {
+                        delay(POLL_MS)
+                        path = app.stories().fetchMedia(story.id, preview = false)
+                    }
+                    path
+                }
+                assertTrue("$mime status changed on the way", content.contentEquals(File(path).readBytes()))
+            }
+        }
+    }
+
+    /** The main paths with a finger on the real buttons: open a chat, write, send, call, answer and hang up. */
+    @Test
+    fun s10_taps() = stage {
+        load()
+        val chat = chatWithPeer()
+        val text = "tapped $run"
+        if (isAnna) {
+            tap("ben")
+            typeDraft(text)
+            sendDraft()
+            awaitText(chat, text)
+            awaitText(chat, "got it $run")
+            tap(string(com.aether.feature.chat.R.string.chat_voice_call))
+            talk()
+            tap(string(com.aether.feature.calls.R.string.call_action_end))
+            within("the call to end") { ended() }
+        } else {
+            awaitText(chat, text)
+            send(chat, "got it $run")
+            within("the phone to ring") { call { it.phase == CallPhase.RINGING_LOCAL } }
+            tap(string(com.aether.feature.calls.R.string.call_action_answer))
+            talk()
+            within("the call to end") { ended() }
+        }
+    }
+
+    /** Settings opened by hand, then the app lock: it covers the app and the phone's PIN opens it. */
+    @Test
+    fun s10_lockAndSettings() {
+        shell("locksettings set-pin $PIN")
+        try {
+            stage {
+                load()
+                tap(string(com.aether.feature.home.R.string.home_settings))
+                tap(string(com.aether.feature.settings.R.string.settings_privacy_title))
+                surface("the privacy page") {
+                    it.isVisibleToUser && it.text?.toString() == string(com.aether.feature.settings.R.string.settings_privacy_read_receipts)
+                }
+                app.securityPreferences().setAppLock(true)
+                within("the lock to be on") { app.appLock().state.first { it == AppLockState.Unlocked } }
+                app.appLock().engine.lockNow()
+                val unlock = string(com.aether.app.R.string.app_lock_unlock)
+                surface("the lock screen") { it.isVisibleToUser && it.text?.toString() == unlock }
+                // The system's own PIN sheet opens by itself.
+                surface("the phone's PIN sheet") { it.isEditable && it.isVisibleToUser && it.isPassword }
+                shell("input text $PIN")
+                shell("input keyevent KEYCODE_ENTER")
+                within("the app to open") { app.appLock().state.first { it == AppLockState.Unlocked } }
+                app.securityPreferences().setAppLock(false)
+            }
+        } finally {
+            shell("locksettings clear --old $PIN")
+        }
+    }
+
+    private fun string(id: Int): String = ApplicationProvider.getApplicationContext<Context>().getString(id)
+
+    /** Presses whatever on screen is labelled [label]. */
+    private suspend fun tap(label: String) = clickLabel(
+        surface("\"$label\" to press") {
+            it.isVisibleToUser && (it.text?.toString() == label || it.contentDescription?.toString() == label)
+        },
+    )
+
     // ---- steps ----
 
     private suspend fun load() {
@@ -1415,6 +1578,9 @@ class TwoPhonesTest {
         const val LATEST = 50
         const val GROUP = "Two phones"
         const val PHOTO_BYTES = 300_000
+        const val SHORTEST_TIMER = 30L
+        const val GONE_MS = 150_000L
+        const val PIN = "2580"
         const val THUMB = "👍"
     }
 }
