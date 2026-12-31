@@ -1187,7 +1187,7 @@ class TwoPhonesTest {
 
     private suspend fun meetPeer(): Ulid {
         val added = within("finding $peerName") {
-            var result: AddContactResult
+            var result: AddContactResult? = null
             do {
                 // The other phone may still be signing up. Asking too often is refused, so wait as long as told.
                 result = try {
