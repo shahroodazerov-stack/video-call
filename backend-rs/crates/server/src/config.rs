@@ -601,12 +601,17 @@ pub fn load_from(get: impl Fn(&str) -> String) -> Result<Config, ConfigError> {
     let dashboard_open =
         parse_bool(&or("AETHER_DASHBOARD_OPEN", "false")).map_err(|e| err("AETHER_DASHBOARD_OPEN", e))?;
 
+    let private = parse_bool(&or("AETHER_PRIVATE", "false")).map_err(|e| err("AETHER_PRIVATE", e))?;
+    // A private gateway has no address of its own to put in a link: phones reach it by whatever their connection code
+    // says, so links are left relative and the phone resolves them against the address it is using.
+    let public_url = or("AETHER_PUBLIC_URL", if private { "" } else { "https://localhost:8443" });
+
     Ok(Config {
         role,
         replication,
         http_addr,
-        public_url: or("AETHER_PUBLIC_URL", "https://localhost:8443").trim_end_matches('/').to_owned(),
-        private: parse_bool(&or("AETHER_PRIVATE", "false")).map_err(|e| err("AETHER_PRIVATE", e))?,
+        public_url: public_url.trim_end_matches('/').to_owned(),
+        private,
         tls_cert,
         tls_key,
         jwt_seed,
@@ -885,6 +890,15 @@ mod tests {
         assert_eq!(c.workers, 2);
         assert!(c.turn_listen.is_none());
         assert_eq!(c.turn_relay_ports, 49160..=49200);
+    }
+
+    #[test]
+    fn a_private_gateway_hands_out_relative_links() {
+        let c = load(&[("AETHER_PRIVATE", "true")]).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(c.public_url, "");
+        let c = load(&[("AETHER_PRIVATE", "true"), ("AETHER_PUBLIC_URL", "https://chat.example/")])
+            .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(c.public_url, "https://chat.example");
     }
 
     #[test]

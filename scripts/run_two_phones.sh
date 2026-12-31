@@ -498,6 +498,10 @@ measure "delay 100 ms, loss 3%" -e e2eNetem delay_100ms_loss_3%
 if [[ "${LAPTOP:-}" == 1 ]]; then
   # A third person moves the call into a LiveKit room, reached and relayed through the gateway's one port.
   once together s2_addPerson s2_addPerson || failed=1
+  # Files too: their links come from a gateway that has no address of its own.
+  once together s8_photo s8_photo || failed=1
+  once together s8_voiceAndFile s8_voiceAndFile || failed=1
+  once together s8_story s8_story || failed=1
   exit "$failed"
 fi
 once together s2_outage s2_outage || failed=1
