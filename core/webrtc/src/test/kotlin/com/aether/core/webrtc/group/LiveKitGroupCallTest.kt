@@ -18,12 +18,14 @@ import io.livekit.android.room.participant.LocalParticipant
 import io.livekit.android.room.participant.Participant
 import io.livekit.android.room.participant.RemoteParticipant
 import io.livekit.android.room.track.LocalVideoTrack
+import io.livekit.android.room.track.LocalVideoTrackOptions
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.mockkStatic
+import io.mockk.slot
 import io.mockk.unmockkAll
 import io.mockk.verify
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -170,7 +172,8 @@ class LiveKitGroupCallTest {
             every { withSystemAudio } returns false
             every { captureSize } returns (864 to 1920)
         }
-        every { local.createVideoTrack(any(), any<VideoCapturer>(), any(), any()) } returns track
+        val options = slot<LocalVideoTrackOptions>()
+        every { local.createVideoTrack(any(), any<VideoCapturer>(), capture(options), any()) } returns track
         coEvery { local.publishVideoTrack(any(), any(), any()) } returns false
         val call = call()
         call.connect(video = false)
@@ -183,6 +186,7 @@ class LiveKitGroupCallTest {
         network.profile.value = CallNetworkProfile.CONSTRAINED_3G
         testScheduler.advanceTimeBy(1_001)
         coVerify(exactly = 1) { local.publishVideoTrack(any(), any(), any()) }
+        assertFalse("the screen would be cropped", options.captured.captureParams.adaptOutputToDimensions)
         coEvery { local.publishVideoTrack(any(), any(), any()) } returns true
         testScheduler.advanceTimeBy(4_001)
         coVerify(exactly = 2) { local.publishVideoTrack(any(), any(), any()) }
