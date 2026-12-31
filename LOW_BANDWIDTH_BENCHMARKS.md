@@ -13,8 +13,8 @@ Targets come from the definition-of-done matrix in [`docs/MASTER_PROMPT.md`](doc
 | Zstd dictionary savings | ≥ 55 % | **56.9 %** on 400 held-out chat bursts; **85.2 %** for a 50-message offline backlog over chaotic 2G | Met for bursts. Not met for a single message (gap G8) |
 | Media placeholder | ~25 B ThumbHash | **19, 23 and 24 B** for the three reference images; ≤ 25 B asserted | Met |
 | Resume granularity | exact 64 KB byte ranges | **65,536 B** ciphertext per chunk; a 2G chaos run resumed at **65,536 B** | Met |
-| 2G voice calling | Opus 6–8 kbps with FEC, RED and DTX | SDP: **8 kbps** on 2G, **6 kbps** degraded floor, 60 ms ptime, FEC, DTX, RED first | Configuration verified. On-air bitrate not measured (see §4) |
-| 2G end-to-end suite | everything works through the link | **10/10** smoke steps through a real-time 2G link emulator; **51** lost segments retransmitted | Met (in-process run) |
+| 2G voice calling | Opus 6–8 kbps with FEC, RED and DTX | **14.5 kbps on the wire** at 6 kbps Opus with 120 ms packets, all headers included; no gaps on a 16 kbps link, **2.4 %** concealed at 25 % loss and 800 ms RTT with RED | Met on the bench (see §4). Not measured on phones |
+| 2G end-to-end suite | everything works through the link | **11/11** smoke steps against the Rust server at 32, 16 and 9.6 kbps, each with 25 % loss and 15 s outages | Met (see §5) |
 
 ---
 
@@ -132,20 +132,116 @@ under 60 KB. Asserted in `MediaPipelineBoundsTest` (the voice-bitrate test check
 | 250 ms send coalescing, receipts merged per chat and flushed every 5 s, typing suppressed on 2G; bulk work yields during calls | [`PriorityFrameSchedulerTest`](core/network/src/test/kotlin/com/aether/core/network/scheduler/PriorityFrameSchedulerTest.kt) |
 | 50 offline messages delivered exactly once, in order, over 32 kbps / 800 ms / 25 % loss with resets and an airplane-mode flap | `ChaosDeliveryTest` (phase 079) |
 
-## 4. Voice calls on 2G
+## 4. Calls on slow links
 
-| Measurement | Result | Produced by |
+Measured with [`tools/weaklink`](tools/weaklink/README.md): two desktop Chrome 125 peers (the libwebrtc release that the app
+ships) through a UDP shaper, someone talking without a pause, IP and UDP headers included. A bench, not phones on a mobile
+network.
+
+Before, the "8 kbps" 2G setting sent 55–59 kbps: 60 ms packets still cost their headers, RED was counted into the Opus bitrate
+and doubled it, and probing filled the rest. It needed a link of about 40 kbps; at 24 kbps a quarter of the packets were lost.
+
+| One direction of a 1:1 call | Link | Sent | Voice made up | Picture |
+|---|---|---|---|---|
+| Voice floor (6 kbps, 120 ms) | 16 kbps | 14.5 kbps | 0 % | |
+| Voice floor | 12 kbps | 14.5 kbps | 9.6 % | |
+| Voice floor with RED | 32 kbps, 25 % loss, 800 ms RTT | 20.9 kbps | 2.4 % | |
+| Voice lean (12 kbps, 60 ms) | 48 kbps | 32 kbps | 0 % | |
+| Voice clear (24 kbps, 40 ms) | 64 kbps | 45.6 kbps | 0 % | |
+| Voice floor and video | 50 kbps | 46 kbps | 0 % | 144p, 6.5 fps |
+| Voice floor and video | 100 kbps | 91.5 kbps | 0 % | 180p, 9.7 fps |
+
+| Group voice call, LiveKit 1.8.4 (without the bytes of frame encryption) | Before | Now, at the floor |
 |---|---|---|
-| 2G offer | `maxaveragebitrate=8000`, `useinbandfec=1`, `usedtx=1`, VBR, 8 kHz max playback, `a=ptime:60` | [`SdpMungerTest`](core/webrtc/src/test/kotlin/com/aether/core/webrtc/sdp/SdpMungerTest.kt) `2G offer gets 8 kbps FEC DTX VBR narrowband and 60 ms ptime` |
-| Degraded floor | 6 kbps | `SdpMungerTest` `degraded floor is 6 kbps` |
-| RFC 2198 RED | moved in front of Opus, added to offers that lack it | `SdpMungerTest` RED cases |
-| 2G / 25 % loss trace end to end | the FSM ends in `AUDIO_FIRST` and the munged libwebrtc offer carries 6 kbps, FEC, DTX, VBR, 60 ms ptime and RED first; recovery restores 32 kbps; munging is idempotent | [`Epoch8GateTest`](core/webrtc/src/test/kotlin/com/aether/core/webrtc/gate/Epoch8GateTest.kt) (phase 160) |
-| Degradation thresholds and hold times | 80 kbps / 3 s down, 150 kbps / 5 s up | [`AudioFirstDegradationFsmTest`](core/webrtc/src/test/kotlin/com/aether/core/webrtc/degradation/AudioFirstDegradationFsmTest.kt) with the [`LinkTrace`](core/webrtc/src/test/kotlin/com/aether/core/webrtc/degradation/LinkTrace.kt) loss simulator |
+| Per talker, each direction | 108–113 kbps | about 10.5 kbps |
+| Slowest link without gaps | not measured | 16 kbps, one talker |
+| 10 % loss | not measured | 1 % made up |
 
-**Not measured:** the actual on-air Opus bitrate and "zero call drop" during a real call under 32 kbps / 25 % loss /
-800 ms RTT. The results above verify the negotiated configuration and the state machine on the JVM. The phase-187
-chaos suite carries call *signalling* through the 2G link, but its smoke client has no media plane. Measuring the
-audio itself needs two devices (or emulators) and a network shaper.
+### Long calls at the limit
+
+`tools/weaklink/long.js` and `group.js`: here the app's own classes decide every second how to send. The 1:1 calls lasted 20
+minutes each and the group calls 13. "Made up" is the part of the voice that a phone did not get in time and filled in, the
+worse of the two sides, after the first 20 seconds.
+
+| Call | Link | Lost connection | Made up | First 20 s | Seconds with a gap that is heard | Picture |
+|---|---|---|---|---|---|---|
+| Voice | 16 kbps | never | 0.04 % | 2 % | 3 of 1180 | |
+| Voice | 16 kbps, 600 ms RTT, 100 ms jitter | never | 0.06 % | 1.6 % | 4 | |
+| Voice | 16 kbps, 2 % loss | never | 0.5 % | 2.7 % | 36 | |
+| Voice, 2G | 16 kbps, 15 s without a connection | reconnected | 0.01 % | 1.2 % | 1 | |
+| Video | 50 kbps | never | 0.2 % | 1.9 % | 10 | 144p, 6.4 fps, never paused |
+| Video | 50 kbps, 600 ms RTT, 100 ms jitter | never | 0.5 % | 2.4 % | 29 | 5.5 fps, never paused |
+| Video | 50 kbps, 2 % loss | never | 0.7 % | 3.7 % | 47 | 6.2 fps, never paused, once still for 2 s |
+| Video | 50 kbps, 15 s without a connection | reconnected | 0.3 % | 1.9 % | 16 | 6 fps, paused once |
+| Group voice | 16 kbps | never | 0 % | 0 % | | |
+| Group voice | 16 kbps, 2 % loss | never | 0.6 % | 2.4 % | | |
+| Group voice, 3 talkers | 50 kbps, 2 % loss | never | 0.5 % | 1.8 % | | |
+
+Before, the first 20 seconds had 11–38 % made up, and video switched off and on 4–7 times in 2.5 minutes. What changed it:
+
+- A call starts with the smallest voice and picture and one small probe; a fast link has a sharp picture after 3 seconds.
+- An estimate that swings at the limit no longer pauses the video while packets still arrive in time.
+- Lost packets of voice are sent again, and played a little later where that is needed (2 % loss: from about 2 % made up to 0.5 %).
+- Trying for a better voice is rare on a link that never got better, because a try that fails is heard.
+- Group voice is sent without RED, which needed 16 kbps by itself, and with long packets from its first moment.
+
+### Group video
+
+`tools/weaklink/group.js` with `video.adjusts`: one phone on the slow link, the others on fast ones, LiveKit 1.8.4 with the settings of
+[`backend/livekit/livekit.yaml`](backend/livekit/livekit.yaml). "Steady" means that voice and the pictures named stay for the whole call.
+
+| People | Slowest link that is steady | What the slow phone sees | What the others see of it |
+|---|---|---|---|
+| 2 | 46 kbps | the other one | 180p, 7 fps |
+| 3 | 62 kbps, one picture; 105 kbps, both (calculated) | the one who speaks | the same |
+| 4 | 100 kbps, one picture; 150 kbps, all three | the one who speaks | the same |
+| 2 | 40 kbps | nobody: only the voice | the same |
+| 2 | 16 kbps | nobody: only the voice | nothing: the camera waits |
+
+A voice takes about 12 kbps of the slow phone's downlink and a small picture about 34, whoever is shown.
+
+Calls of ten minutes; "made up" is the worse direction, first second included:
+
+| People | Link | Dropped | Made up | Picture seen by the slow phone | Its own picture |
+|---|---|---|---|---|---|
+| 2 | 50 kbps | never | 0.2 % | 6.8 fps, never paused | 6.9 fps |
+| 2 | 50 kbps, 2 % loss | never | 1.0 % | 4.1 fps, never paused | 6.8 fps |
+| 3 | 70 kbps | never | 0.2 % | 5.8 fps, never paused | 6.9 fps |
+
+The runs at 62, 46 and 40 kbps lasted one to three minutes, with 0.2 to 0.6 % made up. At 2 % loss a lost packet of the picture holds
+it for as long as it takes to send that again, hence 4 pictures a second.
+
+What it took:
+
+- **`LinkScout`**: two small packets to another member, sent back to back, arrive further apart the slower the link is. That tells both
+  directions within a second (50 kbps is read as 45 to 52), where a probe of WebRTC blocks such a link for three.
+- **`VideoBudget`** asks the server only for pictures that fit, and **`PictureOffer`** sends only the small one until the uplink is known.
+- **The server.** With its defaults LiveKit took a small picture that paused for half a second for gone and sent the large one,
+  asked for complete pictures several times a second, and tested the link of a slow phone with 200 kbps. A server that runs already has to
+  be restarted with the new `livekit.yaml`.
+
+### What stays, and why
+
+- **A stutter of about a third of a second in the third second of a 1:1 voice call at 16 kbps.** The encrypted handshake, the first look
+  at the link and the first voice share a line that carries 2 kB a second. The delay jumps by half a second once and the player stretches
+  the sound to match. With a first look of one packet instead of five it halves (1.8 % to 0.8 % of the first 20 s), but a fast link then
+  stays at 144p for more than 12 seconds instead of 3, so the five stay.
+- **Short gaps at 2 % loss, about 0.5 % of the voice at 16 kbps.** A packet holds 120 ms of voice. Asking for a lost one again and getting
+  it takes at least 400 ms on this line, so the player has to be half a second behind; that is learned from the first losses, and a second
+  copy can get lost too. Sending everything twice needs about 21 kbps, which 16 kbps does not carry.
+
+What picks the level, and what keeps a call open:
+
+| Behaviour | Produced by |
+|---|---|
+| Voice level from the estimate, delay and loss; RED only between two phones, for more than 5 % loss without queueing | [`VoiceTunerTest`](core/webrtc/src/test/kotlin/com/aether/core/webrtc/sdp/VoiceTunerTest.kt), [`Epoch8GateTest`](core/webrtc/src/test/kotlin/com/aether/core/webrtc/gate/Epoch8GateTest.kt) |
+| Picture size from 144p to 720p | [`VideoLadderTest`](core/webrtc/src/test/kotlin/com/aether/core/webrtc/video/VideoLadderTest.kt) |
+| Video pauses under an estimate of 33 kbps for 3 s while packets are late or lost, and comes back above 60 kbps for 5 s or in a trial | [`AudioFirstDegradationFsmTest`](core/webrtc/src/test/kotlin/com/aether/core/webrtc/degradation/AudioFirstDegradationFsmTest.kt) |
+| Which pictures of a group are asked for and sent | [`VideoBudgetTest`](core/webrtc/src/test/kotlin/com/aether/core/webrtc/group/VideoBudgetTest.kt), [`LinkScoutTest`](core/webrtc/src/test/kotlin/com/aether/core/webrtc/group/LinkScoutTest.kt), [`PictureOfferTest`](core/webrtc/src/test/kotlin/com/aether/core/webrtc/group/PictureOfferTest.kt) |
+| In a group, everybody's voice suits the slowest listener | [`GroupVoiceTest`](core/webrtc/src/test/kotlin/com/aether/core/webrtc/group/GroupVoiceTest.kt) |
+| A connected call never ends by itself, however long the connection is gone | `CallSessionControllerTest`, `GroupCallManagerTest`; on two emulators, 90 s without internet: `s2_outage` in `TwoPhonesTest` |
+
+**Not measured:** real phones on a real slow network, and what the change of level sounds like there.
 
 ## 5. 2G chaos end-to-end suite (phase 187)
 
@@ -160,6 +256,11 @@ losses and blackouts actually hit the run.
 | Compressed profile, race detector (`go test -race ./internal/chaos/`) | **10/10** smoke steps, 51 lost segments, 14 blackout waits | local run, phase 187 |
 | Real-time 2G profile, in-process gateway (`AETHER_CHAOS_FULL=1 go test -run TwoGProfile ./internal/chaos/`) | **10/10** steps (registration, device auth, prekeys, relay WebSocket, E2EE message delivery, resumable media upload, TURN, call signalling, SFU grant); 51 lost segments retransmitted; 3 blackout waits; 3 min 10 s total; media upload resumed at 65,536 B after 112 s | local run, phase 187 |
 | Real-time 2G profile against the docker stack | not run locally (no docker daemon in the build sandbox) | CI: [`.github/workflows/chaos.yml`](.github/workflows/chaos.yml) job "2G profile (docker stack)" |
+| Real-time profile against the Rust server, at 32, 16 and 9.6 kbps (`cmd/chaos -rate`) | **11/11** steps each; a message took 1.9, 6.6 and 22 s; three chunks of media 119, 182 and 256 s. At 4.8 kbps messages and media (480 s) arrive too; the smoke client, which sends no heartbeats, is then disconnected as idle | local run |
+
+At 9.6 kbps the Rust server used to cut every upload off: it closed the connection when the answer to its HTTP/2 PING had
+waited 20 s behind the chunk being uploaded. It now waits 240 s, and the app waits longer for the answer to a chunk
+(`PatientUploads`).
 
 The suite found one real defect: the gateway's 10 s `ReadHeaderTimeout` dropped requests after a 15 s blackout; it
 is now 30 s (`backend/internal/server/timeouts.go`). Run it with `scripts/run_chaos_suite.sh`.

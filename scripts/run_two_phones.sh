@@ -105,8 +105,27 @@ prepare() {
   adb -s "$phone" logcat -G 16M || true
   adb -s "$phone" logcat -c || true
 }
+# Android's own interface may not answer while a busy emulator boots, and its error dialog then stays on the screen for good.
+# The first press of HOME closes the dialog by ending that process, and until it is back nothing lights the screen for a
+# call. So the dialog is closed here, between the stages, and not in the middle of one.
+settle_screen() {
+  local phone=$1 windows
+  for _ in $(seq 1 45); do
+    windows="$(timeout 20 adb -s "$phone" shell dumpsys window windows 2>/dev/null || true)"
+    if grep -q "Application Not Responding: com.android.systemui" <<< "$windows"; then
+      echo "$phone: closing the error dialog of Android's interface"
+      adb -s "$phone" shell input keyevent KEYCODE_HOME || true
+    elif grep -qE "Window\{[^}]* StatusBar\}" <<< "$windows"; then
+      return 0
+    fi
+    sleep 2
+  done
+  echo "$phone: Android's interface did not come back"
+}
 prepare "$anna"
 prepare "$ben"
+settle_screen "$anna"
+settle_screen "$ben"
 if [[ "${S320_SPEECH_REVIEW:-}" == 1 ]]; then
   bash tools/320bps/codec/android/review.sh "$anna" en
   bash tools/320bps/codec/android/review.sh "$ben" fa
@@ -274,11 +293,14 @@ once together s2_weakLink s2_weakLink || failed=1
 # In case that stage was cut short with its network limit still on.
 unlimit() { for device in wlan0 eth0; do adb -s "$anna" shell tc qdisc del dev "$device" root 2>/dev/null || true; done; }
 unlimit
+once together s2_outage s2_outage || failed=1
+unlimit
 once together s2_shareScreen s2_shareScreen || failed=1
 unlimit
 adb -s "$anna" shell wm user-rotation free || true
 once together s2_switchNetwork s2_switchNetwork || failed=1
 adb -s "$anna" shell svc wifi enable
+settle_screen "$ben"
 once together s2_lockedRing s2_lockedRing || failed=1
 adb -s "$ben" shell 'input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard'
 once together s2_addPerson s2_addPerson || failed=1

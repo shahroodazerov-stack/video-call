@@ -1,0 +1,142 @@
+[
+  {
+    "name": "voice floor, 16 kbit/s",
+    "voice": {
+      "average": 6000,
+      "playback": 8000,
+      "ptime": 120,
+      "red": false,
+      "max": 6000,
+      "adaptive": false
+    },
+    "link": {
+      "kbps": 16,
+      "delayMs": 150,
+      "loss": 0
+    },
+    "warmup": 12,
+    "seconds": 15
+  },
+  {
+    "name": "voice floor, 12 kbit/s",
+    "voice": {
+      "average": 6000,
+      "playback": 8000,
+      "ptime": 120,
+      "red": false,
+      "max": 6000,
+      "adaptive": false
+    },
+    "link": {
+      "kbps": 12,
+      "delayMs": 150,
+      "loss": 0
+    },
+    "warmup": 12,
+    "seconds": 15
+  },
+  {
+    "name": "voice floor repeated, 32 kbit/s, 25% loss, 800 ms",
+    "voice": {
+      "average": 6000,
+      "playback": 8000,
+      "ptime": 120,
+      "red": true,
+      "max": 6000,
+      "adaptive": false
+    },
+    "link": {
+      "kbps": 32,
+      "delayMs": 400,
+      "loss": 0.25
+    },
+    "warmup": 12,
+    "seconds": 15
+  },
+  {
+    "name": "voice lean, 48 kbit/s",
+    "voice": {
+      "average": 12000,
+      "playback": 16000,
+      "ptime": 60,
+      "red": false,
+      "max": 12000,
+      "adaptive": false
+    },
+    "link": {
+      "kbps": 48,
+      "delayMs": 150,
+      "loss": 0
+    },
+    "warmup": 12,
+    "seconds": 15
+  },
+  {
+    "name": "voice clear, 64 kbit/s",
+    "voice": {
+      "average": 24000,
+      "playback": 24000,
+      "ptime": 40,
+      "red": false,
+      "max": 24000,
+      "adaptive": false
+    },
+    "link": {
+      "kbps": 64,
+      "delayMs": 150,
+      "loss": 0
+    },
+    "warmup": 12,
+    "seconds": 15
+  },
+  {
+    "name": "video 144p and voice floor, 50 kbit/s",
+    "voice": {
+      "average": 6000,
+      "playback": 8000,
+      "ptime": 120,
+      "red": false,
+      "max": 6000,
+      "adaptive": false
+    },
+    "video": {
+      "codec": "VP8",
+      "width": 256,
+      "height": 144,
+      "fps": 7,
+      "max": 50000
+    },
+    "link": {
+      "kbps": 50,
+      "delayMs": 150,
+      "loss": 0
+    },
+    "warmup": 12,
+    "seconds": 15
+  },
+  {
+    "name": "video 180p and voice floor, 100 kbit/s",
+    "voice": {
+      "average": 6000,
+      "playback": 8000,
+      "ptime": 120,
+      "red": false,
+      "max": 6000,
+      "adaptive": false
+    },
+    "video": {
+      "codec": "VP8",
+      "width": 320,
+      "height": 180,
+      "fps": 10,
+      "max": 120000
+    },
+    "link": {
+      "kbps": 100,
+      "delayMs": 150,
+      "loss": 0
+    },
+    "warmup": 12,
+    "seconds": 15
+  }
+]

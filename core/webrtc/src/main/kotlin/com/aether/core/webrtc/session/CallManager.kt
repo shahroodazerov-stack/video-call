@@ -30,6 +30,7 @@ import com.aether.core.webrtc.telecom.TelecomAudioEndpoint
 import com.aether.core.webrtc.telecom.TelecomCallEvents
 import com.aether.core.webrtc.telecom.TelecomCallInfo
 import com.aether.core.webrtc.telecom.TelecomCallRegistry
+import com.google.protobuf.ByteString
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -187,8 +188,28 @@ class CallManager internal constructor(
         when (signal.payloadCase) {
             CallSignal.PayloadCase.OFFER -> onIncomingOffer(signal, callId)
             CallSignal.PayloadCase.HANGUP -> onUnknownHangup(signal, callId)
+            CallSignal.PayloadCase.ICE_RESTART -> endForPeer(signal)
             else -> Unit
         }
+    }
+
+    /**
+     * The peer is still reconnecting to a call that is over here: it missed the hangup, or this app was restarted. It would
+     * wait forever, so it is told again. As a failure: a plain hangup of an unknown call is taken for a missed call.
+     */
+    private suspend fun endForPeer(signal: CallSignal) {
+        if (signal.fromUser.toByteArray().contentEquals(deps.identity.userId)) return
+        val hangup = CallSignal.HangupDetail.newBuilder().setReason(CallSignal.HangupDetail.Reason.FAILED)
+        deps.transport.send(
+            CallSignal.newBuilder()
+                .setCallId(signal.callId)
+                .setFromUser(ByteString.copyFrom(deps.identity.userId))
+                .setFromDevice(deps.identity.deviceId)
+                .setToUser(signal.fromUser)
+                .setToDevice(signal.fromDevice)
+                .setHangup(hangup)
+                .build(),
+        )
     }
 
     /**

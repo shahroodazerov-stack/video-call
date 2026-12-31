@@ -7,6 +7,7 @@ import com.aether.core.common.navigation.CallLink
 import com.aether.core.database.dao.GroupDao
 import com.aether.core.database.dao.UserDao
 import com.aether.core.database.prefs.PrivacyPreferencesRepository
+import com.aether.core.network.http.ApiException
 import com.aether.core.network.relay.RelayClient
 import com.aether.core.proto.wire.CallSignal
 import com.aether.core.proto.wire.ClientFrame
@@ -25,6 +26,7 @@ import com.aether.core.webrtc.group.CallRoom
 import com.aether.core.webrtc.group.GroupCallDirectory
 import com.aether.core.webrtc.group.GroupCallGrant
 import com.aether.core.webrtc.group.GroupCallInfo
+import com.aether.core.webrtc.group.GroupCallRefused
 import com.aether.core.webrtc.group.GroupCallTokenProvider
 import com.aether.core.webrtc.ice.CallPrivacyPolicy
 import com.aether.core.webrtc.session.CallPeerResolver
@@ -140,9 +142,13 @@ class GatewayGroupCallTokens @Inject constructor(
     private val links: CallLinks,
 ) : GroupCallTokenProvider {
     override suspend fun grant(room: CallRoom, video: Boolean): GroupCallGrant {
-        val grant = when (room) {
-            is CallRoom.Group -> rooms.join(room.groupId)
-            is CallRoom.Link -> links.join(room.link.token)
+        val grant = try {
+            when (room) {
+                is CallRoom.Group -> rooms.join(room.groupId)
+                is CallRoom.Link -> links.join(room.link.token)
+            }
+        } catch (e: ApiException) {
+            throw if (e.status in REFUSED) GroupCallRefused(e) else e
         }
         return GroupCallGrant(url = grant.url, token = grant.token, callId = grant.room.toBytes())
     }
@@ -150,6 +156,11 @@ class GatewayGroupCallTokens @Inject constructor(
     override suspend fun release(grant: GroupCallGrant) = rooms.leave(Ulid.fromBytes(grant.callId))
 
     override suspend fun newLink(video: Boolean): CallLink = links.create(video)
+
+    private companion object {
+        /** Forbidden, or the link or room is gone for good. */
+        val REFUSED = setOf(403, 404, 410)
+    }
 }
 
 /** The group and its active members from Room. A group this account has left, or never was in, is not found. */

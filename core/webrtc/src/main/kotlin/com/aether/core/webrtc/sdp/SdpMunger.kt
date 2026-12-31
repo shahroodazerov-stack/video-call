@@ -7,8 +7,9 @@ package com.aether.core.webrtc.sdp
  *  - rewrites (or creates) the Opus `a=fmtp` line with `useinbandfec`, `usedtx`, `cbr`, `maxaveragebitrate`,
  *    `maxplaybackrate`, `stereo` / `sprop-stereo` while preserving unrelated parameters (e.g. `minptime`);
  *  - replaces `a=ptime` / `a=maxptime`;
- *  - prefers RFC 2198 `audio/red` (redundancy of Opus frames) by moving its payload type to the front of the `m=` line,
- *    completing its `a=fmtp:<red> <opus>/<opus>` line and, in offers only, adding RED when the local stack did not;
+ *  - completes the `a=fmtp:<red> <opus>/<opus>` line of RFC 2198 `audio/red` (redundancy of Opus frames), in offers adds
+ *    RED when the local stack did not, and puts either RED or plain Opus first: a sender uses the first codec;
+ *  - asks for `nack`, so that a lost packet of voice is sent again while there is still time to play it.
  * Video bandwidth is never capped here: the other phone would keep a `b=` line's limit for the rest of the call.
  *
  * Line endings of the input are preserved (`\r\n` per RFC 8866, `\n` tolerated).
@@ -20,8 +21,35 @@ class SdpMunger {
         sdp: String,
         opus: OpusParameters,
         role: Role,
-        preferRed: Boolean = true,
-    ): String {
+        preferRed: Boolean = false,
+    ): String = rewrite(sdp) { rewriteAudio(it, opus, role, preferRed) }
+
+    /**
+     * Rewrites what the *other* side described, before it is applied here: that decides how this device sends its voice.
+     * Never better than the other side asked for, and with redundancy only if it can take it.
+     */
+    fun mungeRemote(sdp: String, plan: VoicePlan): String = rewrite(sdp) { section ->
+        val pt = findPayloadType(section, "opus")
+        val asked = section.firstOrNull { it.startsWith("a=fmtp:$pt ") }?.let { parseFmtp(it.substringAfter(' ')) }.orEmpty()
+        val ptime = section.firstOrNull { it.startsWith("a=ptime:") }?.substringAfter(':')?.trim()?.toIntOrNull() ?: 0
+        val opus = plan.opus.copy(
+            maxAverageBitrate = lower(plan.opus.maxAverageBitrate, asked["maxaveragebitrate"]),
+            maxPlaybackRate = lower(plan.opus.maxPlaybackRate, asked["maxplaybackrate"]),
+            ptimeMs = if (ptime in PTIMES) maxOf(plan.opus.ptimeMs, ptime) else plan.opus.ptimeMs,
+        )
+        rewriteAudio(section, opus, Role.ANSWER, plan.red)
+    }
+
+    /** The same for the answer of a LiveKit server, whose choice between RED and plain Opus has to stay. */
+    fun mungeAnswer(sdp: String, opus: OpusParameters): String = rewrite(sdp) { section ->
+        val red = findPayloadType(section, "red")
+        rewriteAudio(section, opus, Role.ANSWER, preferRed = red != null && mLinePayloads(section).firstOrNull() == red)
+    }
+
+    private fun lower(ours: Int, theirs: String?): Int =
+        minOf(ours, theirs?.toIntOrNull()?.takeIf { it >= OpusParameters.MIN_BITRATE } ?: ours)
+
+    private fun rewrite(sdp: String, audio: (List<String>) -> List<String>): String {
         val eol = if (sdp.contains("\r\n")) "\r\n" else "\n"
         val trailing = sdp.endsWith(eol)
         val lines = sdp.split(eol).let { if (trailing) it.dropLast(1) else it }
@@ -29,7 +57,7 @@ class SdpMunger {
         val out = ArrayList<String>(lines.size + 8)
         sections.forEach { section ->
             val rewritten = when (section.kind) {
-                "audio" -> rewriteAudio(section.lines, opus, role, preferRed)
+                "audio" -> audio(section.lines)
                 else -> section.lines
             }
             out += rewritten
@@ -59,18 +87,11 @@ class SdpMunger {
         val lines = section.toMutableList()
         val opusPt = findPayloadType(lines, "opus") ?: return lines
         upsertOpusFmtp(lines, opusPt, opus)
-        if (preferRed) {
-            var redPt = findPayloadType(lines, "red")
-            if (redPt == null && role == Role.OFFER) redPt = addRed(lines, opusPt)
-            if (redPt != null) {
-                ensureRedFmtp(lines, redPt, opusPt)
-                reorderPayloads(lines, listOf(redPt, opusPt))
-            } else {
-                reorderPayloads(lines, listOf(opusPt))
-            }
-        } else {
-            reorderPayloads(lines, listOf(opusPt))
-        }
+        val redPt = findPayloadType(lines, "red") ?: if (role == Role.OFFER) addRed(lines, opusPt) else null
+        if (redPt != null) ensureRedFmtp(lines, redPt, opusPt)
+        val nack = "a=rtcp-fb:$opusPt nack"
+        if (nack !in lines) lines.add(rtpmapIndex(lines, opusPt) + 1, nack)
+        reorderPayloads(lines, if (preferRed) listOfNotNull(redPt, opusPt) else listOfNotNull(opusPt, redPt))
         setAttribute(lines, "ptime", opus.ptimeMs.toString())
         setAttribute(lines, "maxptime", opus.maxPtimeMs.toString())
         return lines
@@ -157,5 +178,6 @@ class SdpMunger {
     private companion object {
         /** `m=<media> <port> <proto>` precede the format list. */
         const val M_LINE_FIXED_FIELDS = 3
+        val PTIMES = setOf(20, 40, 60, 120)
     }
 }

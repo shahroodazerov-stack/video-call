@@ -9,16 +9,16 @@ import com.aether.core.webrtc.engine.AudioProcessingConfig
 import com.aether.core.webrtc.engine.PeerConnectionFactoryProvider
 import com.aether.core.webrtc.ice.IceCandidateSpec
 import com.aether.core.webrtc.ice.IceLinkState
+import com.aether.core.webrtc.ice.IceServerSpec
 import com.aether.core.webrtc.ice.RtcConfigurationFactory
 import com.aether.core.webrtc.net.CallNetworkProfile
 import com.aether.core.webrtc.screenshare.CallScreenCapturer
 import com.aether.core.webrtc.screenshare.ScreenShareRequest
-import com.aether.core.webrtc.sdp.AudioEncodingPlan
-import com.aether.core.webrtc.sdp.OpusParameters
-import com.aether.core.webrtc.sdp.OpusProfiles
 import com.aether.core.webrtc.sdp.SdpInspector
 import com.aether.core.webrtc.sdp.SdpMunger
-import com.aether.core.webrtc.sdp.applyAudioPlan
+import com.aether.core.webrtc.sdp.VoiceLevel
+import com.aether.core.webrtc.sdp.VoicePlan
+import com.aether.core.webrtc.sdp.applyVoice
 import com.aether.core.webrtc.session.CallVideoTracks
 import com.aether.core.webrtc.session.PeerEvent
 import com.aether.core.webrtc.session.PeerSession
@@ -29,14 +29,17 @@ import com.aether.core.webrtc.stats.RtcStatsParser
 import com.aether.core.webrtc.stats.toEntries
 import com.aether.core.webrtc.video.VideoCodecKind
 import com.aether.core.webrtc.video.VideoContentKind
+import com.aether.core.webrtc.video.VideoLadder
 import com.aether.core.webrtc.video.VideoLayerPlanner
 import com.aether.core.webrtc.video.VideoSendPlan
 import com.aether.core.webrtc.video.applyVideoPlan
+import com.aether.core.webrtc.video.fittedTo
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.nio.ByteBuffer
 import javax.inject.Inject
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -44,6 +47,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import livekit.org.webrtc.AudioSource
 import livekit.org.webrtc.AudioTrack
 import livekit.org.webrtc.Camera2Enumerator
@@ -81,13 +86,24 @@ class WebRtcPeerSession(
     private val factory = provider.factory
     private var profile = config.profile
     private val pendingCandidates = ArrayList<IceCandidate>()
-    private var remoteDescriptionSet = false
+
+    /** What the other side described last, as it was sent, and which of its DTLS roles goes with it in an answer. */
+    private var remote: SessionDescription? = null
+    private var remoteSetup: String? = null
+
+    /** One description at a time: retuning the voice must not come between the steps of a real negotiation. */
+    private val describing = Mutex()
+    private var voice = VoicePlan(VoiceLevel.FLOOR)
+    private var appliedVoice: VoicePlan? = null
+    private val ladder = VideoLadder()
 
     private val keyProvider = AetherFrameKeyProvider(config.keyRing)
     private val cryptors = PeerFrameCryptors(factory, keyProvider)
 
+    private val rtcConfiguration = RtcConfigurationFactory.create(config.iceServers, profile, config.relayOnly)
+
     private val pc: PeerConnection = factory.createPeerConnection(
-        RtcConfigurationFactory.create(config.iceServers, profile, config.relayOnly),
+        rtcConfiguration,
         Observer(),
     ) ?: error("PeerConnection creation failed")
 
@@ -141,26 +157,29 @@ class WebRtcPeerSession(
                 _events.tryEmit(PeerEvent.DataReceived(bytes))
             }
         })
-        applyAudio(OpusProfiles.forProfile(profile), profile)
+        audioSender.applyVoice(voice.opus)
+        // WebRTC begins with 300 kbit/s: on a slow link that line takes half a minute to clear. A fast one is found by probes.
+        pc.setBitrate(null, START_BPS, null)
     }
 
-    override suspend fun createOffer(withVideo: Boolean, iceRestart: Boolean): String {
+    override suspend fun createOffer(withVideo: Boolean, iceRestart: Boolean): String = describing.withLock {
         ensureVideo(withVideo)
         val constraints = MediaConstraints().apply {
             if (iceRestart) mandatory.add(MediaConstraints.KeyValuePair("IceRestart", "true"))
         }
         val offer = awaitCreate { pc.createOffer(it, constraints) }
-        val munged = munger.munge(offer.description, OpusProfiles.forProfile(profile), SdpMunger.Role.OFFER)
+        val munged = munger.munge(offer.description, VoiceLevel.best(profile).opus, SdpMunger.Role.OFFER)
         awaitSet { pc.setLocalDescription(it, SessionDescription(SessionDescription.Type.OFFER, munged)) }
-        return munged
+        munged
     }
 
-    override suspend fun createAnswer(withVideo: Boolean): String {
+    override suspend fun createAnswer(withVideo: Boolean): String = describing.withLock {
         ensureVideo(withVideo)
         val answer = awaitCreate { pc.createAnswer(it, MediaConstraints()) }
-        val munged = munger.munge(answer.description, OpusProfiles.forProfile(profile), SdpMunger.Role.ANSWER)
+        val munged = munger.munge(answer.description, VoiceLevel.best(profile).opus, SdpMunger.Role.ANSWER)
         awaitSet { pc.setLocalDescription(it, SessionDescription(SessionDescription.Type.ANSWER, munged)) }
-        return munged
+        remoteSetup = if (SETUP.find(munged)?.groupValues?.get(1) == ACTIVE) PASSIVE else ACTIVE
+        munged
     }
 
     override suspend fun setRemoteOffer(sdp: String) = setRemote(SessionDescription.Type.OFFER, sdp)
@@ -171,16 +190,89 @@ class WebRtcPeerSession(
         remoteParticipantId = participantId
     }
 
-    private suspend fun setRemote(type: SessionDescription.Type, sdp: String) {
-        awaitSet { pc.setRemoteDescription(it, SessionDescription(type, sdp)) }
-        remoteDescriptionSet = true
+    private suspend fun setRemote(type: SessionDescription.Type, sdp: String) = describing.withLock {
+        val plan = voice
+        awaitSet { pc.setRemoteDescription(it, SessionDescription(type, munger.mungeRemote(sdp, plan))) }
+        remote = SessionDescription(type, sdp)
+        remoteSetup = null
+        appliedVoice = plan
         pendingCandidates.forEach { pc.addIceCandidate(it) }
         pendingCandidates.clear()
     }
 
+    /**
+     * Packet length and redundancy are only read from the other side's description. So we negotiate with ourselves: a new
+     * offer of ours, answered with what the other side said last. It changes nothing the other side would have to know,
+     * costs no traffic and leaves no gap in the sound (`tools/weaklink`).
+     */
+    override suspend fun applyVoice(plan: VoicePlan) {
+        voice = plan
+        audioSender.applyVoice(plan.opus)
+        updatePatience()
+        describing.withLock { retune() }
+    }
+
+    private suspend fun retune() {
+        val said = remote ?: return
+        val plan = voice
+        // While an offer is out its answer will be applied with the new plan anyway.
+        if (plan == appliedVoice || pc.signalingState() != PeerConnection.SignalingState.STABLE) return
+        val answer = if (said.type == SessionDescription.Type.ANSWER) {
+            said.description
+        } else {
+            said.description.replace(SETUP, "a=setup:${remoteSetup ?: return}")
+        }
+        try {
+            val offer = awaitCreate { pc.createOffer(it, MediaConstraints()) }
+            // Something new of ours is waiting for a real offer, which will also bring the new plan.
+            if (sections(offer.description) != sections(answer)) return
+            awaitSet { pc.setLocalDescription(it, offer) }
+            val munged = munger.mungeRemote(answer, plan)
+            awaitSet { pc.setRemoteDescription(it, SessionDescription(SessionDescription.Type.ANSWER, munged)) }
+            appliedVoice = plan
+        } catch (e: CancellationException) {
+            // It is an IllegalStateException too. The call has ended meanwhile, and touching its connection now crashes the app.
+            throw e
+        } catch (e: IllegalStateException) {
+            SafeLogger.w(TAG, e) { "voice not retuned" }
+            // Not again for this plan: the call goes on as it was.
+            appliedVoice = plan
+            if (pc.signalingState() == PeerConnection.SignalingState.HAVE_LOCAL_OFFER) {
+                awaitSet { pc.setLocalDescription(it, SessionDescription(SessionDescription.Type.ROLLBACK, "")) }
+            }
+        }
+    }
+
+    private fun sections(sdp: String): Int = sdp.lineSequence().count { it.startsWith("m=") }
+
+    private fun updatePatience() {
+        val patient = voice.level == VoiceLevel.FLOOR || profile == CallNetworkProfile.SURVIVAL_2G
+        val wanted = RtcConfigurationFactory.unwritableMs(patient)
+        if (rtcConfiguration.iceUnwritableTimeMs == wanted) return
+        rtcConfiguration.iceUnwritableTimeMs = wanted
+        reconfigure()
+    }
+
+    private var iceServers = config.iceServers
+
+    override fun updateIceServers(servers: List<IceServerSpec>) {
+        if (servers == iceServers) return
+        iceServers = servers
+        rtcConfiguration.iceServers = RtcConfigurationFactory.native(servers)
+        reconfigure()
+    }
+
+    private fun reconfigure() {
+        if (!pc.setConfiguration(rtcConfiguration)) SafeLogger.w(TAG) { "connection settings not changed" }
+    }
+
+    override fun onUplink(bps: Long) {
+        if (ladder.onUplink(bps)) applyVideoPlan()
+    }
+
     override fun addRemoteCandidate(candidate: IceCandidateSpec) {
         val ice = IceCandidate(candidate.sdpMid, candidate.sdpMLineIndex, candidate.candidate)
-        if (remoteDescriptionSet) pc.addIceCandidate(ice) else pendingCandidates += ice
+        if (remote != null) pc.addIceCandidate(ice) else pendingCandidates += ice
     }
 
     override fun setMicrophoneEnabled(enabled: Boolean) {
@@ -248,13 +340,9 @@ class WebRtcPeerSession(
         applyVideoPlan()
     }
 
-    override fun applyAudio(opus: OpusParameters, profile: CallNetworkProfile) {
-        audioSender.applyAudioPlan(AudioEncodingPlan.of(opus, profile, redEnabled = true))
-    }
-
     override fun applyNetworkProfile(profile: CallNetworkProfile) {
         this.profile = profile
-        applyAudio(OpusProfiles.forProfile(profile), profile)
+        updatePatience()
         applyVideoPlan()
     }
 
@@ -384,7 +472,7 @@ class WebRtcPeerSession(
 
     private fun applyVideoPlan() {
         val sender = videoTransceiver?.sender ?: return
-        val plan = videoPlan()
+        val plan = videoPlan().fittedTo(ladder.size, ladder.maxBitrateBps)
         val sending = videoSendAllowed && (localVideo != null || screenTrack != null)
         val effective = if (sending) plan else plan.copy(layers = plan.layers.map { it.copy(active = false) })
         sender.applyVideoPlan(effective)
@@ -471,6 +559,7 @@ class WebRtcPeerSession(
     }
 
     private companion object {
+        const val START_BPS = 20_000
         const val TAG = "PeerSession"
         const val EVENT_BUFFER = 128
         const val AUDIO_TRACK_ID = "aether-audio"
@@ -481,6 +570,9 @@ class WebRtcPeerSession(
         const val CAPTURE_THREAD = "AetherCapture"
         const val SCREEN_THREAD = "AetherScreen"
         const val SCREEN_TRACK_ID = "aether-screen"
+        const val ACTIVE = "active"
+        const val PASSIVE = "passive"
+        val SETUP = Regex("a=setup:(\\w+)")
         const val MICROS = 1_000.0
         const val MIN_W = 640
         const val MIN_H = 360

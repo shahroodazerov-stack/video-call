@@ -32,6 +32,7 @@ import io.mockk.mockkStatic
 import io.mockk.slot
 import io.mockk.unmockkAll
 import io.mockk.verify
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -44,6 +45,7 @@ import livekit.org.webrtc.VideoCapturer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -56,6 +58,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35])
 class LiveKitGroupCallTest {
     private val network = FakeNetworkSignals()
+    private val clock = FakeClock()
     private val local = mockk<LocalParticipant>(relaxed = true)
     private val room = mockk<Room>(relaxed = true)
 
@@ -72,11 +75,16 @@ class LiveKitGroupCallTest {
         coEvery { local.setCameraEnabled(any()) } returns true
         mockkObject(LiveKit)
         every { LiveKit.create(any(), any(), any()) } returns room
+        // As the real one: its result is always null.
+        coEvery { room.connect(any(), any(), any()) } returns null
+        mockkStatic(LiveKitPublisher::class)
+        every { LiveKitPublisher.isConnected(any()) } answers { connected }
     }
 
     @After
     fun tearDown() = unmockkAll()
 
+    private var connected = true
     private val roomEvents = MutableSharedFlow<RoomEvent>(extraBufferCapacity = 8)
     private val keys = FakeKeyDistributor()
 
@@ -89,7 +97,7 @@ class LiveKitGroupCallTest {
         keyDistributor = keys,
         network = network,
         noiseSuppression = mockk(relaxed = true),
-        clock = FakeClock(),
+        clock = clock,
         audioTaps = CallAudioTaps(),
         dispatcher = StandardTestDispatcher(testScheduler),
         admits = admits,
@@ -109,6 +117,76 @@ class LiveKitGroupCallTest {
         testScheduler.runCurrent()
         coVerify(exactly = 1) { local.setCameraEnabled(true) }
         call.leave()
+        testScheduler.runCurrent()
+    }
+
+    @Test
+    fun theCameraGivesWayWhenTheUplinkGetsTooSlowAndComesBack() = runTest {
+        var bps = 1_000_000.0
+        every { room.getPublisherRTCStats(any()) } answers {
+            val pair = mapOf("nominated" to true, "state" to "succeeded", "availableOutgoingBitrate" to bps)
+            firstArg<RTCStatsCollectorCallback>().onStatsDelivered(
+                RTCStatsReport(0, mapOf("P" to RTCStats(0, "candidate-pair", "P", pair))),
+            )
+        }
+        every { local.isCameraEnabled } returns false
+        coEvery { local.setCameraEnabled(any()) } answers {
+            every { local.isCameraEnabled } returns firstArg()
+            true
+        }
+        val call = call()
+        call.connect(video = true)
+        testScheduler.runCurrent()
+        roomEvents.tryEmit(RoomEvent.Reconnected(room))
+        ticks(5)
+        assertTrue(local.isCameraEnabled)
+
+        bps = 20_000.0
+        ticks(6)
+        assertFalse(local.isCameraEnabled)
+        assertTrue("what the user chose stays", call.state.value.cameraOn)
+
+        bps = 1_000_000.0
+        ticks(12)
+        assertTrue(local.isCameraEnabled)
+        call.leave()
+        testScheduler.runCurrent()
+    }
+
+    /** LiveKit's reconnecting may hang without a word: see `giveUpWhenStuck`. */
+    @Test
+    fun aRoomThatDoesNotComeBackIsGivenUpToBeJoinedAnew() = runTest {
+        val call = call()
+        call.connect(video = false)
+        testScheduler.runCurrent()
+        connected = false
+        ticks(50)
+        connected = true
+        ticks(5)
+        connected = false
+        ticks(50)
+        assertTrue("it had come back in between", call.state.value.isActive)
+
+        ticks(12)
+        assertEquals(GroupCallPhase.ENDED, call.state.value.phase)
+        assertTrue(call.state.value.dropped)
+        verify { room.disconnect() }
+    }
+
+    @Test
+    fun aRoomThatNeverAnswersIsAFailedTry() = runTest {
+        coEvery { room.connect(any(), any(), any()) } coAnswers { awaitCancellation() }
+        val call = call()
+        call.connect(video = false)
+        ticks(61)
+        assertEquals(GroupCallPhase.ENDED, call.state.value.phase)
+        assertNotNull(call.state.value.error)
+        verify { room.disconnect() }
+    }
+
+    private fun TestScope.ticks(seconds: Int) = repeat(seconds) {
+        clock.advanceBy(1_000)
+        testScheduler.advanceTimeBy(1_000)
         testScheduler.runCurrent()
     }
 

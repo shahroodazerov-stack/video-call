@@ -6,7 +6,7 @@ import com.aether.core.webrtc.ice.IceLinkState
 import com.aether.core.webrtc.ice.IceServerSpec
 import com.aether.core.webrtc.net.CallNetworkProfile
 import com.aether.core.webrtc.screenshare.ScreenShareRequest
-import com.aether.core.webrtc.sdp.OpusParameters
+import com.aether.core.webrtc.sdp.VoicePlan
 import com.aether.core.webrtc.stats.CallStatsSample
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
@@ -36,7 +36,7 @@ data class PeerSessionConfig(
 
 /**
  * One 1:1 media session (a PeerConnection). Abstracted so the call state machine is testable without native code.
- * All SDP returned/accepted here is already munged (Opus 6–64 kbps, RED, ptime) for the current network profile.
+ * All SDP returned/accepted here is already munged (Opus 6–32 kbps, ptime) for the current network profile.
  */
 interface PeerSession {
     val events: Flow<PeerEvent>
@@ -69,7 +69,15 @@ interface PeerSession {
      * what is sent under what a very weak link carries beside the voice.
      */
     fun setVideoSendAllowed(allowed: Boolean, slideshow: Boolean = false)
-    fun applyAudio(opus: OpusParameters, profile: CallNetworkProfile)
+
+    /** Changes how our voice is sent, at once and without a word to the other side. */
+    suspend fun applyVoice(plan: VoicePlan)
+
+    /** The bandwidth estimate, once a second: the picture follows it with its size. */
+    fun onUplink(bps: Long)
+
+    /** Replaces the STUN and TURN servers: the first ones may have expired, or not been there when the call began. */
+    fun updateIceServers(servers: List<IceServerSpec>)
     fun applyNetworkProfile(profile: CallNetworkProfile)
 
     /** Whether the remote description currently negotiates a video m-line with media flowing to us. */

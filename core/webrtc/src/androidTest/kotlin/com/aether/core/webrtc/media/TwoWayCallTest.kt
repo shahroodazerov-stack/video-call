@@ -15,6 +15,8 @@ import com.aether.core.webrtc.engine.PlaybackPcmListener
 import com.aether.core.webrtc.ice.IceLinkState
 import com.aether.core.webrtc.net.CallNetworkProfile
 import com.aether.core.webrtc.sdp.SdpInspector
+import com.aether.core.webrtc.sdp.VoiceLevel
+import com.aether.core.webrtc.sdp.VoicePlan
 import com.aether.core.webrtc.session.PeerEvent
 import com.aether.core.webrtc.session.PeerSessionConfig
 import java.nio.ByteBuffer
@@ -24,6 +26,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -35,6 +38,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import livekit.org.webrtc.ExternalAudioProcessingFactory
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -145,6 +149,26 @@ class TwoWayCallTest {
         }
         assertTrue("the caller hears nothing", caller.hears())
         assertTrue("the callee hears nothing", callee.hears())
+    }
+
+    /** Hanging up while the voice is being retuned: what is left of that must not touch the connection any more. */
+    @Test
+    fun hangingUpWhileTheVoiceChanges(): Unit = runBlocking {
+        val caller = Phone("aa:1", expectedPeer = "bb:2", polite = false)
+        val callee = Phone("bb:2", expectedPeer = "aa:1", polite = true)
+        callee.session.setRemoteOffer(caller.session.createOffer(withVideo = false))
+        caller.session.setRemoteAnswer(callee.session.createAnswer(withVideo = false))
+
+        // Cancelled before the first step, so it ends there however fast the native side is.
+        var wentOn = false
+        launch(start = CoroutineStart.UNDISPATCHED) {
+            coroutineContext.cancel()
+            caller.session.applyVoice(VoicePlan(VoiceLevel.CLEAR))
+            wentOn = true
+        }.join()
+        assertFalse("went on after the call had ended", wentOn)
+        phones -= caller
+        caller.close()
     }
 
     private companion object {

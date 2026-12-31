@@ -78,7 +78,7 @@ class CallScreenShareTest : CallSessionFixture() {
             second++
             CallStatsSample(
                 timestampMs = 0,
-                roundTripTimeMs = 42.0,
+                roundTripTimeMs = if (second > 1 && bitrate < 33_000) 1_500.0 else 42.0,
                 availableOutgoingBitrateBps = bitrate,
                 packetsSent = second * 50,
                 audioBytesSent = second * 1_000,
@@ -105,7 +105,7 @@ class CallScreenShareTest : CallSessionFixture() {
     fun `a weak link turns the shared screen into a slideshow instead of nothing`() = callTest {
         val c = connectOutgoing(video = true)
         share(c)
-        linkCarries(40_000, seconds = 5)
+        linkCarries(25_000, seconds = 5)
         assertTrue(factory.last.videoSending)
         assertTrue(factory.last.slideshow)
         linkCarries(2_000_000, seconds = 15)
