@@ -7,6 +7,7 @@ import com.aether.core.proto.wire.turnCredentials
 import com.aether.core.webrtc.net.NetworkHandover
 import com.aether.core.webrtc.testing.FakeSignalingTransport
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
@@ -106,6 +107,20 @@ class IceTest {
         runCurrent()
         batcher.flushNow()
         assertEquals(2, batches.size)
+    }
+
+    @Test
+    fun `a candidate found while a batch is being sent is sent too`() = runTest {
+        val sent = mutableListOf<String>()
+        val batcher = TrickleIceBatcher(backgroundScope, TrickleIceBatcher.WINDOW_DEFAULT_MS) { batch ->
+            delay(500)
+            sent += batch.map { it.candidate }
+        }
+        batcher.add(IceCandidateSpec("host", "0", 0))
+        advanceTimeBy(200)
+        batcher.add(IceCandidateSpec("relay", "0", 0))
+        advanceTimeBy(1_000)
+        assertEquals(listOf("host", "relay"), sent)
     }
 
     @Test
