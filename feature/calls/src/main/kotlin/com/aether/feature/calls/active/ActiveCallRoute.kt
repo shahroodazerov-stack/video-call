@@ -93,6 +93,7 @@ fun ActiveCallRoute(
                     source = WebRtcTrackSource(track),
                     context = renderContext,
                     modifier = modifier,
+                    fill = !call.remoteScreenSharing,
                     onResolution = viewModel::onRemoteResolution,
                 )
             }
@@ -117,7 +118,14 @@ fun ActiveCallRoute(
             onHangUp = viewModel::hangUp,
             onAnswer = { withVideo -> permissions.withPermissions(withVideo) { allowed -> viewModel.answer(allowed) } },
             onDecline = viewModel::decline,
-            onAcceptVideo = { permissions.withPermissions(video = true) { if (it) viewModel.acceptVideo() else viewModel.declineVideo() } },
+            onAcceptVideo = {
+                // Looking at the peer's screen needs no camera.
+                if (call.remoteScreenSharing) {
+                    viewModel.acceptVideo()
+                } else {
+                    permissions.withPermissions(video = true) { if (it) viewModel.acceptVideo() else viewModel.declineVideo() }
+                }
+            },
             onDeclineVideo = viewModel::declineVideo,
             onNoiseMode = viewModel::setNoiseMode,
             onToggleCaptions = viewModel::toggleCaptions,

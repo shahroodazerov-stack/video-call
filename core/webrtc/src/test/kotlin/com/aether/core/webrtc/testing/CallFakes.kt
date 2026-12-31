@@ -87,8 +87,10 @@ class FakePeerSession(val config: PeerSessionConfig, private val gathered: List<
 
     override suspend fun switchCamera(): Boolean = cameraOn
 
-    override fun setVideoSendAllowed(allowed: Boolean) {
+    var slideshow = false
+    override fun setVideoSendAllowed(allowed: Boolean, slideshow: Boolean) {
         videoSending = allowed
+        this.slideshow = slideshow
     }
 
     override fun applyAudio(opus: OpusParameters, profile: CallNetworkProfile) {

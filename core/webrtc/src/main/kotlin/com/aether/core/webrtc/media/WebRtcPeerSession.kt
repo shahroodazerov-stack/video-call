@@ -1,7 +1,6 @@
 package com.aether.core.webrtc.media
 
 import android.content.Context
-import android.media.projection.MediaProjection
 import com.aether.core.common.log.SafeLogger
 import com.aether.core.webrtc.audio.ns.NoiseSuppressionController
 import com.aether.core.webrtc.e2ee.AetherFrameKeyProvider
@@ -12,7 +11,7 @@ import com.aether.core.webrtc.ice.IceCandidateSpec
 import com.aether.core.webrtc.ice.IceLinkState
 import com.aether.core.webrtc.ice.RtcConfigurationFactory
 import com.aether.core.webrtc.net.CallNetworkProfile
-import com.aether.core.webrtc.screenshare.ScreenCaptureGeometry
+import com.aether.core.webrtc.screenshare.CallScreenCapturer
 import com.aether.core.webrtc.screenshare.ScreenShareRequest
 import com.aether.core.webrtc.sdp.AudioEncodingPlan
 import com.aether.core.webrtc.sdp.OpusParameters
@@ -31,6 +30,7 @@ import com.aether.core.webrtc.stats.toEntries
 import com.aether.core.webrtc.video.VideoCodecKind
 import com.aether.core.webrtc.video.VideoContentKind
 import com.aether.core.webrtc.video.VideoLayerPlanner
+import com.aether.core.webrtc.video.VideoSendPlan
 import com.aether.core.webrtc.video.applyVideoPlan
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.nio.ByteBuffer
@@ -57,7 +57,6 @@ import livekit.org.webrtc.PeerConnection
 import livekit.org.webrtc.RtpReceiver
 import livekit.org.webrtc.RtpSender
 import livekit.org.webrtc.RtpTransceiver
-import livekit.org.webrtc.ScreenCapturerAndroid
 import livekit.org.webrtc.SdpObserver
 import livekit.org.webrtc.SessionDescription
 import livekit.org.webrtc.SurfaceTextureHelper
@@ -71,6 +70,8 @@ class WebRtcPeerSession(
     private val config: PeerSessionConfig,
     apm: AudioProcessingConfig,
     private val munger: SdpMunger = SdpMunger(),
+    /** Told while the sound of a shared screen goes out with the microphone. */
+    private val onSharingSound: (Boolean) -> Unit = {},
 ) : PeerSession {
     private val _events = MutableSharedFlow<PeerEvent>(extraBufferCapacity = EVENT_BUFFER)
     override val events: Flow<PeerEvent> = _events.asSharedFlow()
@@ -110,7 +111,8 @@ class WebRtcPeerSession(
     private var videoSource: VideoSource? = null
     private var localVideo: VideoTrack? = null
     private var videoSendAllowed = true
-    private var screen: ScreenCapturerAndroid? = null
+    private var slideshow = false
+    private var screen: CallScreenCapturer? = null
     private var screenHelper: SurfaceTextureHelper? = null
     private var screenSource: VideoSource? = null
     private var screenTrack: VideoTrack? = null
@@ -240,8 +242,9 @@ class WebRtcPeerSession(
         }
     }
 
-    override fun setVideoSendAllowed(allowed: Boolean) {
+    override fun setVideoSendAllowed(allowed: Boolean, slideshow: Boolean) {
         videoSendAllowed = allowed
+        this.slideshow = slideshow
         applyVideoPlan()
     }
 
@@ -259,20 +262,13 @@ class WebRtcPeerSession(
 
     override suspend fun startScreenShare(request: ScreenShareRequest, onStopped: () -> Unit): Boolean {
         stopScreenShare()
-        stopCamera()
-        val metrics = context.resources.displayMetrics
-        val (width, height) = ScreenCaptureGeometry.fit(metrics.widthPixels, metrics.heightPixels)
-        val capturer = ScreenCapturerAndroid(
-            request.projectionData,
-            object : MediaProjection.Callback() {
-                override fun onStop() = onStopped()
-            },
-        )
+        val capturer = CallScreenCapturer(context, request.projectionData, onStopped)
         val helper = SurfaceTextureHelper.create(SCREEN_THREAD, provider.eglBase.eglBaseContext)
         val source = factory.createVideoSource(true)
         try {
             capturer.initialize(helper, context, source.capturerObserver)
-            capturer.startCapture(width, height, ScreenCaptureGeometry.FPS)
+            val (width, height) = capturer.captureSize
+            capturer.startCapture(width, height, VideoLayerPlanner.SCREEN_FPS)
         } catch (e: RuntimeException) {
             // SecurityException (consent reused/revoked) or IllegalStateException (no mediaProjection FGS).
             SafeLogger.w(TAG, e) { "screen capture refused" }
@@ -281,6 +277,8 @@ class WebRtcPeerSession(
             helper.dispose()
             return false
         }
+        // Not before: a refused capture leaves the camera as it was.
+        stopCamera()
         val track = factory.createVideoTrack(SCREEN_TRACK_ID, source)
         screen = capturer
         screenHelper = helper
@@ -289,13 +287,15 @@ class WebRtcPeerSession(
         sendVideo(track)
         applyVideoPlan()
         _videoTracks.value = _videoTracks.value.copy(local = track)
-        if (request.systemAudioSupported) capturer.mediaProjection?.let { provider.screenAudioMixer.attach(context, it) }
+        val projection = capturer.mediaProjection.takeIf { request.systemAudioSupported }
+        onSharingSound(projection != null && provider.screenAudioMixer.attach(context, projection))
         return true
     }
 
     override fun stopScreenShare() {
         val capturer = screen ?: return
         provider.screenAudioMixer.detach()
+        onSharingSound(false)
         try {
             capturer.stopCapture()
         } catch (e: InterruptedException) {
@@ -384,11 +384,17 @@ class WebRtcPeerSession(
 
     private fun applyVideoPlan() {
         val sender = videoTransceiver?.sender ?: return
-        val content = if (screenTrack != null) VideoContentKind.SCREEN_SHARE else VideoContentKind.CAMERA
-        val plan = VideoLayerPlanner.plan(VideoCodecKind.H264, content, profile)
+        val plan = videoPlan()
         val sending = videoSendAllowed && (localVideo != null || screenTrack != null)
         val effective = if (sending) plan else plan.copy(layers = plan.layers.map { it.copy(active = false) })
         sender.applyVideoPlan(effective)
+    }
+
+    private fun videoPlan(): VideoSendPlan {
+        val capturer = screen ?: return VideoLayerPlanner.plan(VideoCodecKind.H264, VideoContentKind.CAMERA, profile)
+        val (width, height) = capturer.captureSize
+        val plan = VideoLayerPlanner.plan(VideoCodecKind.H264, VideoContentKind.SCREEN_SHARE, profile, captureShort = minOf(width, height))
+        return if (slideshow) VideoLayerPlanner.slideshow(plan) else plan
     }
 
     private fun stopCamera() {
@@ -490,6 +496,12 @@ class WebRtcPeerSessionFactory @Inject constructor(
 ) : PeerSessionFactory {
     override fun create(config: PeerSessionConfig): PeerSession {
         noiseSuppression.attachTo(provider.audioProcessing)
-        return WebRtcPeerSession(context, provider, config, noiseSuppression.sourceConfig())
+        return WebRtcPeerSession(
+            context,
+            provider,
+            config,
+            noiseSuppression.sourceConfig(),
+            onSharingSound = noiseSuppression::setSharingSound,
+        )
     }
 }
