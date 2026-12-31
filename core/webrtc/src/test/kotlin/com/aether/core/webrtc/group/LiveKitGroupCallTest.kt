@@ -32,6 +32,7 @@ import io.mockk.mockkStatic
 import io.mockk.slot
 import io.mockk.unmockkAll
 import io.mockk.verify
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -44,6 +45,7 @@ import livekit.org.webrtc.VideoCapturer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -73,11 +75,14 @@ class LiveKitGroupCallTest {
         coEvery { local.setCameraEnabled(any()) } returns true
         mockkObject(LiveKit)
         every { LiveKit.create(any(), any(), any()) } returns room
+        mockkStatic(LiveKitPublisher::class)
+        every { LiveKitPublisher.isConnected(any()) } answers { connected }
     }
 
     @After
     fun tearDown() = unmockkAll()
 
+    private var connected = true
     private val roomEvents = MutableSharedFlow<RoomEvent>(extraBufferCapacity = 8)
     private val keys = FakeKeyDistributor()
 
@@ -144,6 +149,36 @@ class LiveKitGroupCallTest {
         assertTrue(local.isCameraEnabled)
         call.leave()
         testScheduler.runCurrent()
+    }
+
+    /** LiveKit's reconnecting may hang without a word: see `giveUpWhenStuck`. */
+    @Test
+    fun aRoomThatDoesNotComeBackIsGivenUpToBeJoinedAnew() = runTest {
+        val call = call()
+        call.connect(video = false)
+        testScheduler.runCurrent()
+        connected = false
+        ticks(50)
+        connected = true
+        ticks(5)
+        connected = false
+        ticks(50)
+        assertTrue("it had come back in between", call.state.value.isActive)
+
+        ticks(12)
+        assertEquals(GroupCallPhase.ENDED, call.state.value.phase)
+        assertTrue(call.state.value.dropped)
+        verify { room.disconnect() }
+    }
+
+    @Test
+    fun aRoomThatNeverAnswersIsAFailedTry() = runTest {
+        coEvery { room.connect(any(), any(), any()) } coAnswers { awaitCancellation() }
+        val call = call()
+        call.connect(video = false)
+        ticks(61)
+        assertEquals(GroupCallPhase.ENDED, call.state.value.phase)
+        assertNotNull(call.state.value.error)
     }
 
     private fun TestScope.ticks(seconds: Int) = repeat(seconds) {

@@ -1,5 +1,6 @@
 package com.aether.core.webrtc.group;
 
+import io.livekit.android.room.ConnectionState;
 import io.livekit.android.room.PeerConnectionTransport;
 import io.livekit.android.room.Room;
 import io.livekit.android.room.track.Track;
@@ -23,6 +24,11 @@ final class LiveKitPublisher {
             if (!transport.isClosed()) action.invoke(transport.getPeerConnection$livekit_android_sdk_release());
             return kotlin.Unit.INSTANCE;
         });
+    }
+
+    /** Whether LiveKit has its connection to the room: it says nothing to anybody while it first tries to get that back. */
+    static boolean isConnected(Room room) {
+        return room.getEngine$livekit_android_sdk_release().getConnectionState() == ConnectionState.CONNECTED;
     }
 
     /** Which layer of the video [sid] the server shall send. LiveKit's own way to say it does nothing until the video is there. */

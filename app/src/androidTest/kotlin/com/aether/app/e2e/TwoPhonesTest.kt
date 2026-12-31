@@ -1029,8 +1029,9 @@ class TwoPhonesTest {
             app.calls().hangUp(call.state.value.callId)
         } else {
             within("the other side to be back", OUTAGE_MS + STAGE_MS) { call { !it.remoteMuted } }
-            assertTrue("the picture stopped: ${pictures.longestGapMs} ms", pictures.longestGapMs >= OUTAGE_MS)
+            // The gap counts once a picture ends it.
             awaitFreshPicture(pictures)
+            assertTrue("the picture stopped: ${pictures.longestGapMs} ms", pictures.longestGapMs >= OUTAGE_MS)
             call.setMuted(false)
         }
         within("the call to end") { ended() }
@@ -1262,7 +1263,8 @@ class TwoPhonesTest {
     private suspend fun placeCall() {
         app.calls().startCall(peerId().toBytes(), video = false).join()
         talk()
-        val callId = checkNotNull(current()).callId
+        // Not before the other side has talked as well: a slow phone gets there later.
+        val callId = within("the other side to have talked") { call { it.remoteMuted } }.callId
         app.calls().hangUp(callId)
         within("the call to end") { ended() }
         heardThePeer(callId)
@@ -1272,6 +1274,7 @@ class TwoPhonesTest {
         val ringing = within("the phone to ring") { call { it.phase == CallPhase.RINGING_LOCAL } }
         app.calls().answer(ringing.callId, withVideo = false)
         talk()
+        checkNotNull(app.calls().activeCall.value).setMuted(true)
         within("the other side to hang up") { ended() }
         heardThePeer(ringing.callId)
     }

@@ -82,6 +82,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import livekit.LivekitModels
 import livekit.org.webrtc.AudioTrackSink
 import livekit.org.webrtc.EglBase
@@ -215,7 +216,9 @@ class LiveKitGroupCall(
             }
         }
         try {
-            room.connect(grant.url, grant.token, ConnectOptions(autoSubscribe = false, rtcConfig = relayOnlyConfig()))
+            withTimeoutOrNull(STUCK_MS) {
+                room.connect(grant.url, grant.token, ConnectOptions(autoSubscribe = false, rtcConfig = relayOnlyConfig()))
+            } ?: error("no answer from the room's server")
             startWith(VOICE_START_BPS)
             // A button pressed while the room was still connecting wins over how the call was joined.
             room.localParticipant.setMicrophoneEnabled(micChosen ?: micEnabled)
@@ -251,6 +254,7 @@ class LiveKitGroupCall(
                     keepSharing()
                 }
             }
+            scope.launch { giveUpWhenStuck() }
             scope.launch {
                 while (true) {
                     delay(MEMBER_CHECK_MS)
@@ -550,6 +554,23 @@ class LiveKitGroupCall(
         release()
     }
 
+    /**
+     * LiveKit's own way back into a room can stop for good: it misses that a try failed when that happens at once, as it
+     * does without any network. Whoever holds this call then joins the room anew, for as long as it takes.
+     */
+    private suspend fun giveUpWhenStuck() {
+        var lostFor = 0L
+        while (lostFor < STUCK_MS) {
+            delay(RTT_REFRESH_MS)
+            lostFor = if (LiveKitPublisher.isConnected(room)) 0 else lostFor + RTT_REFRESH_MS
+        }
+        SafeLogger.w(TAG) { "the room did not come back: joining it anew" }
+        // First: what LiveKit says about disconnecting would count as the end of the call.
+        _state.update { it.copy(phase = GroupCallPhase.ENDED, dropped = true) }
+        room.disconnect()
+        release()
+    }
+
     private fun release() {
         spatialOutput.stop()
         detachSystemAudio()
@@ -599,7 +620,8 @@ class LiveKitGroupCall(
         val before = voice.cameraFits
         voice.onSecond(picturesToShow, room.remoteParticipants.size, cameraWanted)
         if (cameraWanted && voice.cameraFits != before) applyCamera()
-        if (voice.askForSpeed) askForSpeed()
+        // Not in the way of the rest: LiveKit holds on to a packet for many seconds while the connection is gone.
+        if (voice.askForSpeed && LiveKitPublisher.isConnected(room)) scope.launch { askForSpeed() }
     }
 
     private val linkPair = LinkPair()
@@ -946,6 +968,7 @@ class LiveKitGroupCall(
         const val TAG = "GroupCall"
 
         const val SETTLE_MS = 3_000L
+        const val STUCK_MS = 60_000L
         const val NANOS_PER_MS = 1_000_000.0
         const val VOICE_START_BPS = 20_000
 
