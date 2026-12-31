@@ -175,9 +175,38 @@ class PresenceRepositoryTest {
             ),
         )
         val mapped = ChatPrivacyRules.settingsOf(restricted)
-        assertFalse(mapped.shareLastSeen)
-        assertFalse("online can never be more visible than last seen", mapped.shareOnlineStatus)
+        assertTrue("contacts still see it", mapped.shareLastSeen && mapped.shareOnlineStatus)
         assertFalse(mapped.sendReadReceipts)
+        assertEquals(PresenceVisibility(online = true, lastSeen = true), ChatPrivacyRules.visibilityOf(restricted, peer, true))
+        assertEquals(
+            "online can never be more visible than last seen",
+            PresenceVisibility(online = false, lastSeen = false),
+            ChatPrivacyRules.visibilityOf(restricted, peer, false),
+        )
+    }
+
+    @Test
+    fun presenceGoesOnlyToThoseAllowedToSeeIt(): Unit = runBlocking {
+        val own = mutableListOf<PresenceUpdate>()
+        val contact = h.fx.ulids.next().toString()
+        val stranger = h.fx.ulids.next().toString()
+        val perPeer = PresenceRepository(
+            MutableSharedFlow(),
+            { update -> own += update; true },
+            profile,
+            privacy,
+            h.db.userDao(),
+            h.addressing,
+            h.clock,
+            audience = { listOf(contact, stranger) },
+            visibility = { user, _ -> PresenceVisibility(online = user == contact, lastSeen = user == contact) },
+        )
+
+        assertTrue(perPeer.setOnline(true))
+        assertTrue(perPeer.setOnline(false))
+
+        assertEquals(List(2) { Ulid.parse(contact).toByteString() }, own.map { it.chatId })
+        assertTrue(own.last().lastSeen > 0)
     }
 
     @Test

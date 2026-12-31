@@ -15,6 +15,7 @@ import androidx.compose.ui.test.swipeUp
 import com.aether.feature.stories.testing.StoriesUnderTest
 import com.aether.feature.stories.testing.StoriesVariant
 import com.aether.feature.stories.testing.StorySamples
+import kotlinx.collections.immutable.toImmutableList
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -117,6 +118,14 @@ class StoryViewerScreenTest {
         rule.onNodeWithTag(StoryViewerTestTags.DELETE).performClick()
         assertEquals(listOf("viewers:true", "delete"), calls)
         rule.onNodeWithTag(StoryViewerTestTags.REPLY_OPEN).assertDoesNotExist()
+    }
+
+    @Test
+    fun ownStoryThatHasNotLeftThePhoneSaysSoInsteadOfAViewCount() {
+        val own = StorySamples.viewer(own = true)
+        show(own.copy(slides = own.slides.map { it.copy(post = PostState.Failed) }.toImmutableList()))
+        rule.onNodeWithText("هنوز ارسال نشده است. دوباره تلاش می‌شود.").assertIsDisplayed()
+        rule.onNodeWithText("دیده‌شده توسط 3 نفر").assertDoesNotExist()
     }
 
     @Test

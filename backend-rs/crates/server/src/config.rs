@@ -256,7 +256,7 @@ pub struct Config {
     pub min_battery_pct: u8,
     /// Power/battery polling & suspend-jump check interval (`AETHER_POWER_POLL_SECS`, default `15`, `5..=300`).
     pub power_poll_interval: Duration,
-    /// Argon2id join-passcode verifier (`AETHER_JOIN_PASSCODE` / `AETHER_JOIN_PASSCODE_HASH`; `off` disables).
+    /// Argon2id join-passcode verifier (`AETHER_JOIN_PASSCODE` / `AETHER_JOIN_PASSCODE_HASH`; off unless one is set).
     pub join_passcode: Option<aether_auth::PasscodeVerifier>,
     /// Auto-open the loopback operator dashboard in the system browser on startup (`AETHER_DASHBOARD_OPEN`).
     pub dashboard_open: bool,
@@ -593,7 +593,7 @@ pub fn load_from(get: impl Fn(&str) -> String) -> Result<Config, ConfigError> {
             "off" | "disabled" | "none" => None,
             _ => Some(aether_auth::PasscodeVerifier::from_plaintext(&raw).map_err(|e| err("AETHER_JOIN_PASSCODE", e))?),
         },
-        _ => Some(aether_auth::PasscodeVerifier::built_in()),
+        _ => None,
     };
     let dashboard_open =
         parse_bool(&or("AETHER_DASHBOARD_OPEN", "false")).map_err(|e| err("AETHER_DASHBOARD_OPEN", e))?;
@@ -856,6 +856,13 @@ mod example_tests {
 mod tests {
     use super::*;
     use std::collections::HashMap;
+
+    #[test]
+    fn passcode_sign_up_is_off_until_a_code_is_set() {
+        assert!(load(&[]).expect("config").join_passcode.is_none());
+        let set = load(&[("AETHER_JOIN_PASSCODE", "731904")]).expect("config");
+        assert!(set.join_passcode.is_some_and(|v| v.verify("731904")));
+    }
 
     fn load(vars: &[(&str, &str)]) -> Result<Config, ConfigError> {
         let m: HashMap<String, String> = vars.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect();

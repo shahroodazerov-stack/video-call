@@ -93,4 +93,6 @@
     <string name="stories_mute">بی‌صدا کردن داستان‌ها</string>
     <string name="stories_unmute">لغو بی‌صدا کردن داستان‌ها</string>
     <string name="stories_muted">بی‌صداشده</string>
+    <string name="stories_sending">در حال ارسال…</string>
+    <string name="stories_not_sent">هنوز ارسال نشده است. دوباره تلاش می‌شود.</string>
 </resources>

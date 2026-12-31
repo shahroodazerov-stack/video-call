@@ -394,6 +394,9 @@ fn change_domain(user: Ulid) -> Vec<u8> {
     [b"AETHER-CHANGE-NUMBER-V1".as_slice(), &user.0].concat()
 }
 
+/// How long an account must be unused before its registration lock no longer guards the number.
+const LOCK_IDLE_MS: i64 = 7 * 24 * 3600 * 1000;
+
 impl AuthService {
     fn now(&self) -> i64 {
         self.clock.now_ms()
@@ -472,6 +475,12 @@ impl AuthService {
         Ok(v)
     }
 
+    /// No device of `user` has signed in or been connected to the relay for [`LOCK_IDLE_MS`].
+    fn idle(&self, user: Ulid) -> Result<bool> {
+        let since = self.now() - LOCK_IDLE_MS;
+        Ok(self.store.list_devices(user)?.iter().all(|d| d.last_seen_at <= since))
+    }
+
     async fn phone_verify(self: Svc, req: Request) -> Result<Response> {
         let b: body::PhoneVerify = json_body(req).await?;
         let id = Ulid::parse(&b.session_id).map_err(|_| Error::BadCode)?;
@@ -479,14 +488,20 @@ impl AuthService {
         let v = self.check_code(id, &b.code, &[]).await?;
         match self.store.user_by_phone_hash(&v.phone_hash) {
             Ok(u) => {
-                if let Some(lock) = u.registration_lock.clone().filter(|l| !l.is_empty())
-                    && (b.registration_lock.len() != 32 || !ct_eq(&sha256(&[&b.registration_lock]), &lock))
-                {
-                    return Err(Error::RegistrationLocked);
+                let lock = u.registration_lock.as_deref().filter(|l| !l.is_empty());
+                let proven =
+                    lock.is_some_and(|l| b.registration_lock.len() == 32 && ct_eq(&sha256(&[&b.registration_lock]), l));
+                if lock.is_some() && !proven {
+                    // A forgotten PIN must not lose the number for good: once the account has been idle for a
+                    // week, the SMS code alone is enough and the lock is removed.
+                    if !self.idle(u.id)? {
+                        return Err(Error::RegistrationLocked);
+                    }
+                    self.store.set_registration_lock(u.id, None).await?;
                 }
-                // Without a lock the SMS code proves only that the caller holds the number, which may have been
+                // Without the PIN the SMS code proves only that the caller holds the number, which may have been
                 // recycled: passkeys added by whoever held the account before must not recover it later.
-                if u.registration_lock.is_none_or(|l| l.is_empty()) {
+                if !proven {
                     for p in self.store.list_passkeys(u.id)? {
                         self.store.remove_passkey(u.id, &p.credential_id).await?;
                     }
@@ -768,7 +783,7 @@ impl AuthService {
     async fn passcode_register(self: Svc, req: Request) -> Result<Response> {
         let peer = req.extensions().get::<h::RemoteAddr>().map(|a| a.0.ip());
         let Some(verifier) = self.cfg.join_passcode.clone() else {
-            return Err(Error::Unauthorized);
+            return Err(Error::PasscodeDisabled);
         };
         let b: body::PasscodeRegister = json_body(req).await?;
         let agreement = validate(&b.reg(), true)?;

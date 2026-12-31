@@ -18,6 +18,8 @@ pub enum Error {
     IdentityMismatch,
     RegistrationLocked,
     Forbidden,
+    /// The operator set no join passcode, so passcode sign-up is off.
+    PasscodeDisabled,
     /// Moderation suspended the account.
     AccountSuspended,
     TooManyAttempts,
@@ -67,6 +69,9 @@ impl Error {
                 ApiError::new(S::LOCKED, "registration_locked", "two-step verification PIN required")
             }
             Error::Forbidden => ApiError::new(S::FORBIDDEN, "forbidden", "not allowed for this device"),
+            Error::PasscodeDisabled => {
+                ApiError::new(S::FORBIDDEN, "passcode_disabled", "no join passcode is set on this server")
+            }
             Error::AccountSuspended => ApiError::new(S::FORBIDDEN, "account_suspended", "this account is suspended"),
             Error::TooManyAttempts => ApiError::new(S::TOO_MANY_REQUESTS, "rate_limited", "auth: too many attempts"),
             Error::RateLimited => ApiError::new(S::TOO_MANY_REQUESTS, "rate_limited", "auth: rate limited"),

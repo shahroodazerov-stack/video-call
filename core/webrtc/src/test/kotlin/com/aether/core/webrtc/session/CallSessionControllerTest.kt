@@ -11,6 +11,8 @@ import com.aether.core.webrtc.net.CallNetworkProfile
 import com.aether.core.webrtc.net.NetworkHandover
 import com.aether.core.webrtc.sdp.VoiceLevel
 import com.aether.core.webrtc.stats.CallStatsSample
+import com.aether.core.webrtc.testing.FakeIdentity
+import com.google.protobuf.ByteString
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
@@ -165,6 +167,28 @@ class CallSessionControllerTest : CallSessionFixture() {
         c.onSignal(hangup(CallSignal.HangupDetail.Reason.ANSWERED_ELSEWHERE))
         runCurrent()
         assertEquals(CallPhase.CONNECTING, c.state.value.phase)
+    }
+
+    @Test
+    fun `a decline on another device of this account stops only a ringing one`() = callTest {
+        val declined = hangup(CallSignal.HangupDetail.Reason.DECLINED).toBuilder()
+            .setFromUser(ByteString.copyFrom(FakeIdentity().userId))
+            .build()
+        val answered = controller(CallDirectionKind.INCOMING, video = false)
+        answered.ring(offer())
+        runCurrent()
+        answered.answer(false)
+        runCurrent()
+        answered.onSignal(declined)
+        runCurrent()
+        assertEquals(CallPhase.CONNECTING, answered.state.value.phase)
+
+        val ringing = controller(CallDirectionKind.INCOMING, video = false)
+        ringing.ring(offer())
+        runCurrent()
+        ringing.onSignal(declined)
+        runCurrent()
+        assertEquals(CallEndReason.DECLINED, ringing.state.value.endReason)
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.aether.feature.settings.notifications
 
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
@@ -61,7 +62,8 @@ fun NotificationStudioRoute(onBack: () -> Unit, viewModel: NotificationStudioVie
             onLockScreenPrivacy = viewModel::setLockScreenPrivacy,
             onPickTone = { target, current ->
                 toneTarget = target
-                picker.launch(ToneRequest(current, pickerTitle))
+                runCatching { picker.launch(ToneRequest(current, pickerTitle)) }
+                    .onFailure { if (it !is ActivityNotFoundException) throw it }
             },
             onPreviewVibration = viewModel.vibrationPreviewer::play,
             onMessageVibration = viewModel::setMessageVibration,

@@ -8,9 +8,13 @@ import android.graphics.RectF
 import android.graphics.RuntimeShader
 import android.graphics.Shader
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.util.LruCache
 import androidx.annotation.ChecksSdkIntAtLeast
 import androidx.annotation.RequiresApi
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -20,6 +24,8 @@ import androidx.compose.ui.graphics.toArgb
 import com.aether.core.common.memory.MemoryTrimLevel
 import com.aether.core.common.memory.MemoryTrimRegistry
 import com.aether.core.common.memory.MemoryTrimmable
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
@@ -51,6 +57,7 @@ internal object MatterRenderer {
     private const val PATCH_CORE = 6
     private const val LARGEST_RASTER = 300
     private const val SHEET_WIDTH = 96
+    private const val PENDING_ALPHA = 0.25f
     private val stretch = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
     private val source = Rect()
     private val target = RectF()
@@ -110,7 +117,13 @@ internal object MatterRenderer {
             filled = look.filled,
             daylight = look.daylight,
         )
-        val image = RasterCache.obtain(key) { MatterRaster.bubble(key) }
+        val image = RasterCache.request(key) { MatterRaster.bubble(key) }
+        if (image == null) {
+            // Until the film is ready: a plain disc, dark enough under a face to keep its letter readable.
+            val tone = if (look.filled) Color.DarkGray else Color.Gray.copy(alpha = PENDING_ALPHA)
+            drawCircle(tone, diameter / 2f, topLeft + Offset(extent.width / 2f, extent.height / 2f))
+            return
+        }
         val left = topLeft.x + (extent.width - diameter) / 2f
         val top = topLeft.y + (extent.height - diameter) / 2f
         blit(image, null, left, top, left + diameter, top + diameter)
@@ -160,7 +173,13 @@ internal object MatterRenderer {
             still = still,
             matter = matter,
         )
-        val image = RasterCache.obtain(key) { MatterRaster.pillow(key) }
+        val image = RasterCache.request(key) { MatterRaster.pillow(key) }
+        if (image == null) {
+            // Until the render is ready: the body's own colour, so what is written on it stays readable.
+            val round = CornerRadius(outline.radii.max())
+            drawRoundRect(matter.albedo, topLeft, extent, round, alpha = if (matter.hollow) PENDING_ALPHA else 1f)
+            return
+        }
         val x = topLeft.x
         val y = topLeft.y
         val right = x + width
@@ -290,12 +309,22 @@ internal class ReliefMap(val width: Int, val height: Int, val pixels: IntArray) 
     }
 }
 
-/** Software renders, bounded by bytes and dropped when the system asks for memory. */
+/**
+ * Software renders, bounded by bytes and dropped when the system asks for memory. A shaded pixel costs enough that a
+ * screen of them stalls the main thread on a phone without shaders, so the app renders them [off it][drawInBackground].
+ */
 internal object RasterCache : MemoryTrimmable {
     private const val CAPACITY_BYTES = 10 * 1024 * 1024
     private val images = object : LruCache<Any, Bitmap>(CAPACITY_BYTES) {
         override fun sizeOf(key: Any, value: Bitmap): Int = value.allocationByteCount
     }
+    private val pending = ConcurrentHashMap.newKeySet<Any>()
+    private val arrived = mutableIntStateOf(0)
+    private val main by lazy { Handler(Looper.getMainLooper()) }
+    private val renderer by lazy { Executors.newSingleThreadExecutor { Thread(it, "matter-raster") } }
+
+    @Volatile
+    var drawInBackground = false
 
     init {
         MemoryTrimRegistry.register(this)
@@ -303,6 +332,31 @@ internal object RasterCache : MemoryTrimmable {
 
     fun obtain(key: Any, render: () -> Bitmap): Bitmap = images.get(key) ?: render().also { images.put(key, it) }
 
+    /**
+     * The render for [key] if there is one. Otherwise, in the background mode, starts it and returns null; the draw
+     * that asked has read [arrived], so it runs again when the bitmap is there.
+     */
+    fun request(key: Any, render: () -> Bitmap): Bitmap? {
+        if (!drawInBackground) return obtain(key, render)
+        arrived.intValue
+        images.get(key)?.let { return it }
+        if (pending.add(key)) {
+            renderer.execute {
+                images.put(key, render())
+                pending.remove(key)
+                main.post { arrived.intValue++ }
+            }
+        }
+        return null
+    }
+
     override fun onTrimMemory(level: MemoryTrimLevel) =
         if (level == MemoryTrimLevel.CRITICAL) images.evictAll() else images.trimToSize(CAPACITY_BYTES / 2)
+}
+
+/** Turns on background rendering of matter. The app does; snapshot tests keep the first frame complete. */
+object MatterRendering {
+    fun renderInBackground() {
+        RasterCache.drawInBackground = true
+    }
 }

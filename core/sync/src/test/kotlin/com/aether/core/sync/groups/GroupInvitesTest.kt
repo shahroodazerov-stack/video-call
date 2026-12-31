@@ -86,6 +86,18 @@ class GroupInvitesTest {
     }
 
     @Test
+    fun `a promoted admin shares the same invite link instead of having to reset it`() = runBlocking<Unit> {
+        val id = newGroup()
+        val invite = alice.invites.resetLink(id)
+        net.deliverAll()
+
+        alice.groups.setRole(id, bob.userId, GroupRole.ADMIN)
+        net.deliverAll()
+
+        assertEquals(invite.token, bob.invites.observeInvite(id).first()?.token)
+    }
+
+    @Test
     fun `who may add me to groups is respected, and an invite I used always works`() = runBlocking<Unit> {
         val tablet = net.device("dave-tablet", userId = dave.userId, deviceId = 2)
         dave.groupAdds = AudienceRule.MyContacts

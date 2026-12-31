@@ -487,7 +487,11 @@ private fun OwnFooter(state: StoryViewerUiState, actions: StoryViewerActions) {
             ) {
                 Icon(AetherIcon.Eye.image, contentDescription = null, tint = CardInk, modifier = Modifier.size(20.dp))
                 Text(
-                    text = pluralStringResource(R.plurals.stories_seen_by, count, count),
+                    text = when (state.current?.post) {
+                        PostState.Sending -> stringResource(R.string.stories_sending)
+                        PostState.Failed -> stringResource(R.string.stories_not_sent)
+                        else -> pluralStringResource(R.plurals.stories_seen_by, count, count)
+                    },
                     style = AetherTheme.typography.label,
                     color = CardInk,
                 )

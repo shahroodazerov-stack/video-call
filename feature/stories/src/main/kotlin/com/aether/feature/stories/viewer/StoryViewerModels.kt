@@ -9,6 +9,9 @@ import kotlinx.collections.immutable.persistentListOf
 
 enum class SlideKind { TextCard, Image, Video }
 
+/** Where one of our own stories is on its way to the audience. */
+enum class PostState { Sent, Sending, Failed }
+
 /** One story in the viewer. [imagePath] is the full media when available, else the micro-preview ([isPreview]). */
 @Immutable
 data class StorySlideUi(
@@ -22,6 +25,7 @@ data class StorySlideUi(
     val minutesAgo: Long,
     val durationMs: Long,
     val viewCount: Int,
+    val post: PostState = PostState.Sent,
 ) {
     /** Text cards are ready at once; media once at least its preview is on disk. */
     val ready: Boolean get() = kind == SlideKind.TextCard || imagePath != null
