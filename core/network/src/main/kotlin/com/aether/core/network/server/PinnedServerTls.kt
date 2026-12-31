@@ -2,6 +2,7 @@ package com.aether.core.network.server
 
 import java.net.InetAddress
 import java.net.Socket
+import java.net.UnknownHostException
 import java.security.MessageDigest
 import java.security.cert.CertificateException
 import java.security.cert.X509Certificate
@@ -51,8 +52,9 @@ class PinnedServerTls(val code: ServerCode) {
     /** Resolves [HOST] to the code's addresses; every other name is left to [fallback]. */
     fun dns(fallback: Dns): Dns = Dns { name ->
         if (name != HOST) return@Dns fallback.lookup(name)
-        val found = code.hosts.flatMap { host -> runCatching { InetAddress.getAllByName(host).toList() }.getOrDefault(emptyList()) }
-        found.ifEmpty { fallback.lookup(code.hosts.first()) }
+        val direct = code.directHosts.ifEmpty { throw UnknownHostException("the code has only a Tor address") }
+        val found = direct.flatMap { host -> runCatching { InetAddress.getAllByName(host).toList() }.getOrDefault(emptyList()) }
+        found.ifEmpty { fallback.lookup(direct.first()) }
     }
 
     fun applyTo(builder: OkHttpClient.Builder) {
