@@ -104,6 +104,8 @@ class TwoPhonesTest {
         Manifest.permission.CAMERA,
         Manifest.permission.RECORD_AUDIO,
         Manifest.permission.POST_NOTIFICATIONS,
+        // The call screen asks for a headset too; an unanswered system box would hold the tapped call back.
+        Manifest.permission.BLUETOOTH_CONNECT,
     )
 
     private val args: Bundle = InstrumentationRegistry.getArguments()
