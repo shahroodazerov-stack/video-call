@@ -1336,6 +1336,13 @@ class TwoPhonesTest {
             } finally {
                 limitUplink(on = false)
             }
+            // What the connections to the server are doing while the call recovers, for when it does not.
+            val sockets = StringBuilder()
+            repeat(SOCKET_SAMPLES) {
+                sockets.append("+${it * SOCKET_MS} ms ${serverSockets()} paused=${call.state.value.videoPausedByNetwork}\n")
+                delay(SOCKET_MS)
+            }
+            marker("weaktcp", sockets.toString())
             awaitVideo(call, paused = false)
             delay(STEADY_MS)
         } else {
@@ -1653,6 +1660,16 @@ class TwoPhonesTest {
         assertEquals("network limit: $now", on, "netem" in now)
     }
 
+    /** State, queues and TCP timers of this phone's connections to the server: no addresses but the port. */
+    private fun serverSockets(): String = shell("ss -tino").lines().windowed(2)
+        .filter { (socket, _) -> ":$SERVER_PORT " in "$socket " }
+        .joinToString(" | ") { (socket, info) ->
+            val queues = socket.trim().split(Regex("\\s+")).take(3).joinToString(" ")
+            val timer = socket.substringAfter("timer:", "none")
+            val tcp = info.trim().split(' ').filter { it.substringBefore(':') in TCP_FIELDS }.joinToString(" ")
+            "$queues timer=$timer $tcp"
+        }
+
     private fun shell(command: String): String {
         val output = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command)
         return ParcelFileDescriptor.AutoCloseInputStream(output).bufferedReader().use { it.readText() }
@@ -1724,6 +1741,10 @@ class TwoPhonesTest {
         const val WINDOW_MS = 3_000L
         const val WINDOWS = 5
         const val CAUGHT_UP_MS = 1_000
+        const val SOCKET_SAMPLES = 10
+        const val SOCKET_MS = 3_000L
+        const val SERVER_PORT = 8443
+        val TCP_FIELDS = setOf("rto", "backoff", "cwnd", "unacked", "retrans", "lastsnd", "lastrcv")
         const val WEAK_MS = 5_000L
 
         /** A lost call used to end after 60 seconds. */

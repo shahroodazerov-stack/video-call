@@ -336,6 +336,7 @@ unlimit() { for device in wlan0 eth0; do adb -s "$anna" shell tc qdisc del dev "
 unlimit
 once together s2_weakVoice s2_weakVoice || failed=1
 unlimit
+adb -s "$anna" shell run-as "$app" cat files/s320-weaktcp | tr -d '\r' | sed "s/^/TCP ${LAPTOP:+laptop }/" | tee -a "$logs/quality.txt"  || true
 for part in weakvoice weaklag; do
   echo "WEAK ${LAPTOP:+laptop }$(adb -s "$ben" shell run-as "$app" cat "files/s320-$part" | tr -d '\r')" | tee -a "$logs/quality.txt"
 done
