@@ -11,7 +11,10 @@ import com.aether.app.startup.PushSetup
 import com.aether.app.startup.StartupTrace
 import com.aether.core.crypto.applock.AppLockLifecycleObserver
 import com.aether.core.database.prefs.SecurityPreferencesRepository
+import com.aether.core.network.server.DeadProxy
+import com.aether.core.network.server.ServerCodeStore
 import dagger.hilt.android.HiltAndroidApp
+import java.net.ProxySelector
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.map
@@ -21,6 +24,9 @@ class AetherApplication : Application(), Configuration.Provider {
 
     @Inject
     lateinit var workerFactory: HiltWorkerFactory
+
+    @Inject
+    lateinit var servers: ServerCodeStore
 
     @Inject
     lateinit var deferredInitializer: DeferredInitializer
@@ -43,7 +49,8 @@ class AetherApplication : Application(), Configuration.Provider {
             super.onCreate()
             java.util.Locale.setDefault(java.util.Locale.forLanguageTag("fa-IR"))
             com.aether.core.designsystem.matter.MatterRendering.renderInBackground()
-            PushSetup.initialize(this)
+            // Maximum privacy: no Firebase, and anything that asks Java for a route is sent nowhere.
+            if (servers.maxPrivacy) ProxySelector.setDefault(DeadProxy) else PushSetup.initialize(this)
             appLock.start(securityPreferences.preferences.map { it.appLock }, applicationScope)
             AppLockLifecycleObserver(appLock.engine).install()
             memoryTrimCoordinator.installProcessLifecycleObserver(applicationScope)

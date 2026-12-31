@@ -192,7 +192,9 @@ class PreferenceCallPrivacyPolicy @Inject constructor(
         network.pinnedServer?.let { com.aether.core.network.server.LocalRelayTunnel(it.code, client.get()) }
     }
 
-    override fun ownRelayUrls(): List<String> = listOfNotNull(tunnel?.url)
+    override val callsAllowed: Boolean get() = !network.maxPrivacy
+
+    override fun ownRelayUrls(): List<String> = if (callsAllowed) listOfNotNull(tunnel?.url) else emptyList()
 
     override suspend fun ownRoom(callId: ByteArray): com.aether.core.webrtc.ice.OwnRoom? {
         val urls = ownRelayUrls().ifEmpty { return null }

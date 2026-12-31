@@ -14,6 +14,7 @@ import com.aether.core.webrtc.group.GroupCallInfo
 import com.aether.core.webrtc.group.GroupCallPhase
 import com.aether.core.webrtc.group.GroupCallState
 import com.aether.core.webrtc.group.GroupCalls
+import com.aether.core.webrtc.ice.CallPrivacyPolicy
 import com.aether.core.webrtc.ice.IceLinkState
 import com.aether.core.webrtc.ice.TurnCredentialProvider
 import com.aether.core.webrtc.notification.CallNotificationKind
@@ -71,6 +72,7 @@ class CallManagerTest {
     private val system = FakeSystem()
     private val ended = mutableListOf<EndedCall>()
     private var screening = CallScreening.RING
+    private var callsAllowed = true
 
     class FakeSystem : CallSystemIntegration {
         val log = mutableListOf<String>()
@@ -175,6 +177,11 @@ class CallManagerTest {
             dispatcher = StandardTestDispatcher(testScheduler),
             listeners = setOf(CallLifecycleListener { ended += it }),
             groupCalls = groupCalls,
+            privacy = object : CallPrivacyPolicy {
+                override suspend fun relayOnly() = false
+
+                override val callsAllowed get() = this@CallManagerTest.callsAllowed
+            },
             directory = { id ->
                 GroupCallInfo("Design crew", "Me", listOf(peerId, FakeIdentity().userId)).takeIf { id.contentEquals(group) }
             },
@@ -210,6 +217,19 @@ class CallManagerTest {
         runCurrent()
         assertEquals(CallPhase.CONNECTING, m.callState.value?.phase)
         assertTrue(transport.sent.any { it.hasAnswer() })
+    }
+
+    @Test
+    fun `while calls are not allowed none is placed or rung`() = managerTest { m ->
+        callsAllowed = false
+        m.startCall(peerId, video = false)
+        runCurrent()
+        assertNull(m.callState.value)
+        transport.deliver(offer(ByteArray(16) { 7 }))
+        runCurrent()
+        assertNull(m.callState.value)
+        assertEquals(CallSignal.HangupDetail.Reason.BUSY, transport.sent.last().hangup.reason)
+        assertFalse("ring" in system.log)
     }
 
     @Test

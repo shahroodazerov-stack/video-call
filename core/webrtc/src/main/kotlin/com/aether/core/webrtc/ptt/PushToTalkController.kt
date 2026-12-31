@@ -70,6 +70,7 @@ class PushToTalkController @Inject constructor(
     /** [members] are the account ids of the chat's members: nobody else in the room gets this device's media key. */
     fun join(chatId: ByteArray, members: List<ByteArray>) = scope.launch {
         leaveNow()
+        if (!privacy.callsAllowed) return@launch
         val localId = CallSessionController.participantId(identity.userId, identity.deviceId)
         val grant = try {
             tokens.grant(CallRoom.Group(chatId), video = false)
