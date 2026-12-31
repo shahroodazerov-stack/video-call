@@ -251,6 +251,7 @@ dependencies {
     implementation(projects.core.database)
     implementation(projects.core.crypto)
     implementation(projects.core.network)
+    implementation(projects.core.tor)
     implementation(projects.core.sync)
     implementation(projects.core.media)
     implementation(projects.core.webrtc)

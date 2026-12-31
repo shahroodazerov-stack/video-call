@@ -82,7 +82,7 @@ class LocalRelayTunnel(private val code: ServerCode, private val client: OkHttpC
     /** A connection to the first of the gateway's addresses that answers, upgraded to the relay. */
     private fun connect(): Socket {
         var failure: IOException = IOException("the gateway has no address")
-        for (address in client.dns.lookup(PinnedServerTls.HOST)) {
+        for (address in addresses()) {
             val tcp = Socket()
             try {
                 tcp.connect(InetSocketAddress(address, code.port), client.connectTimeoutMillis)
@@ -100,6 +100,15 @@ class LocalRelayTunnel(private val code: ServerCode, private val client: OkHttpC
             }
         }
         throw failure
+    }
+
+    /**
+     * Calls stay direct when texts go through Tor. The client's resolver then answers with a stand-in, so the
+     * code's own addresses are looked up here; the onion name is not one of them.
+     */
+    private fun addresses(): List<InetAddress> {
+        if (code.onionHost == null) return client.dns.lookup(PinnedServerTls.HOST)
+        return code.directHosts.flatMap { host -> runCatching { InetAddress.getAllByName(host).toList() }.getOrDefault(emptyList()) }
     }
 
     private fun upgrade(tls: SSLSocket) {

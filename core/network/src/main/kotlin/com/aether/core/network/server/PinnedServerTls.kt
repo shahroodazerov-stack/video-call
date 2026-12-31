@@ -52,6 +52,8 @@ class PinnedServerTls(val code: ServerCode) {
     /** Resolves [HOST] to the code's addresses; every other name is left to [fallback]. */
     fun dns(fallback: Dns): Dns = Dns { name ->
         if (name != HOST) return@Dns fallback.lookup(name)
+        // Through Tor the onion name is the destination; this address is never connected to, and nothing is looked up.
+        if (code.onionHost != null) return@Dns listOf(InetAddress.getByAddress(HOST, byteArrayOf(LOOPBACK_FIRST, 0, 0, 1)))
         val direct = code.directHosts.ifEmpty { throw UnknownHostException("the code has only a Tor address") }
         val found = direct.flatMap { host -> runCatching { InetAddress.getAllByName(host).toList() }.getOrDefault(emptyList()) }
         found.ifEmpty { fallback.lookup(direct.first()) }
@@ -95,5 +97,6 @@ class PinnedServerTls(val code: ServerCode) {
     companion object {
         /** `.invalid` never resolves (RFC 2606), so nothing but [dns] can point it anywhere. */
         const val HOST = "gateway.aether.invalid"
+        private const val LOOPBACK_FIRST: Byte = 127
     }
 }
