@@ -67,6 +67,17 @@ class HttpStackTest {
     }
 
     @Test
+    fun `a POST with nothing to say is sent with an empty body`() = runTest {
+        server.enqueue(MockResponse.Builder().code(200).body("ok").build())
+        val response = client(emptyList())
+            .execute(HttpRequest("POST", server.url("/join").toString(), body = null))
+        assertEquals(200, response.code)
+        val sent = server.takeRequest()
+        assertEquals("POST", sent.method)
+        assertEquals("0", sent.headers["Content-Length"])
+    }
+
+    @Test
     fun `mismatched pins are rejected but expired pin sets fall back to WebPKI`() {
         server.enqueue(MockResponse.Builder().body("x").build())
         val pins = listOf(PinSet("localhost", listOf(backupPin, otherPin), expiresAtMillis = 1_000))
