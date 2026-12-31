@@ -52,3 +52,16 @@ The seconds of an `outage` and the 10 after it are left out, except in `notConne
       --server ws://127.0.0.1:7880 --udp <the server's udp_port> --key <key> --secret <secret> scenario.json
 
 A scenario has the same `voice` and `link`, plus `talkers` (how many others speak to the slow phone) and `red`.
+
+With `"video": {"max": 28000, "fps": 7, "adjusts": true}` everybody has a camera, and with `--classpath` (see above) the app's own
+`GroupVoice` decides every second for the slow phone, as `LiveKitGroupCall` does it. Start the server with the settings of
+`backend/livekit/livekit.yaml`. `--log <dir>` keeps every second as JSON.
+
+| Field | Meaning |
+|---|---|
+| `upKbps`, `downKbps`, `droppedUp`, `droppedDown` | what the slow link carried, and the packets it lost |
+| `gapsHeardFromSlowPhone`, `gapsHeardOnSlowPhone` | share of each voice that was made up |
+| `seenFromSlowPhone`, `seenOnSlowPhone` | pictures per second, the longest time without one, and the last height |
+
+The slow phone shows whoever speaks, so with several people the pictures of one of them stop while another is shown. Run one long call at
+a time: a computer that is short of cores pauses the pages, and that looks like a bad link in all calls in the same second.

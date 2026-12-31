@@ -185,6 +185,51 @@ Before, the first 20 seconds had 11–38 % made up, and video switched off and o
 - Trying for a better voice is rare on a link that never got better, because a try that fails is heard.
 - Group voice is sent without RED, which needed 16 kbps by itself, and with long packets from its first moment.
 
+### Group video
+
+`tools/weaklink/group.js` with `video.adjusts`: one phone on the slow link, the others on fast ones, LiveKit 1.8.4 with the settings of
+[`backend/livekit/livekit.yaml`](backend/livekit/livekit.yaml). "Steady" means that voice and the pictures named stay for the whole call.
+
+| People | Slowest link that is steady | What the slow phone sees | What the others see of it |
+|---|---|---|---|
+| 2 | 46 kbps | the other one | 180p, 7 fps |
+| 3 | 62 kbps, one picture; 105 kbps, both (calculated) | the one who speaks | the same |
+| 4 | 100 kbps, one picture; 150 kbps, all three | the one who speaks | the same |
+| 2 | 40 kbps | nobody: only the voice | the same |
+| 2 | 16 kbps | nobody: only the voice | nothing: the camera waits |
+
+A voice takes about 12 kbps of the slow phone's downlink and a small picture about 34, whoever is shown.
+
+Calls of ten minutes; "made up" is the worse direction, first second included:
+
+| People | Link | Dropped | Made up | Picture seen by the slow phone | Its own picture |
+|---|---|---|---|---|---|
+| 2 | 50 kbps | never | 0.2 % | 6.8 fps, never paused | 6.9 fps |
+| 2 | 50 kbps, 2 % loss | never | 1.0 % | 4.1 fps, never paused | 6.8 fps |
+| 3 | 70 kbps | never | 0.2 % | 5.8 fps, never paused | 6.9 fps |
+
+The runs at 62, 46 and 40 kbps lasted one to three minutes, with 0.2 to 0.6 % made up. At 2 % loss a lost packet of the picture holds
+it for as long as it takes to send that again, hence 4 pictures a second.
+
+What it took:
+
+- **`LinkScout`**: two small packets to another member, sent back to back, arrive further apart the slower the link is. That tells both
+  directions within a second (50 kbps is read as 45 to 52), where a probe of WebRTC blocks such a link for three.
+- **`VideoBudget`** asks the server only for pictures that fit, and **`PictureOffer`** sends only the small one until the uplink is known.
+- **The server.** With its defaults LiveKit took a small picture that paused for half a second for gone and sent the large one,
+  asked for complete pictures several times a second, and tested the link of a slow phone with 200 kbps. A server that runs already has to
+  be restarted with the new `livekit.yaml`.
+
+### What stays, and why
+
+- **A stutter of about a third of a second in the third second of a 1:1 voice call at 16 kbps.** The encrypted handshake, the first look
+  at the link and the first voice share a line that carries 2 kB a second. The delay jumps by half a second once and the player stretches
+  the sound to match. With a first look of one packet instead of five it halves (1.8 % to 0.8 % of the first 20 s), but a fast link then
+  stays at 144p for more than 12 seconds instead of 3, so the five stay.
+- **Short gaps at 2 % loss, about 0.5 % of the voice at 16 kbps.** A packet holds 120 ms of voice. Asking for a lost one again and getting
+  it takes at least 400 ms on this line, so the player has to be half a second behind; that is learned from the first losses, and a second
+  copy can get lost too. Sending everything twice needs about 21 kbps, which 16 kbps does not carry.
+
 What picks the level, and what keeps a call open:
 
 | Behaviour | Produced by |
@@ -192,6 +237,7 @@ What picks the level, and what keeps a call open:
 | Voice level from the estimate, delay and loss; RED only between two phones, for more than 5 % loss without queueing | [`VoiceTunerTest`](core/webrtc/src/test/kotlin/com/aether/core/webrtc/sdp/VoiceTunerTest.kt), [`Epoch8GateTest`](core/webrtc/src/test/kotlin/com/aether/core/webrtc/gate/Epoch8GateTest.kt) |
 | Picture size from 144p to 720p | [`VideoLadderTest`](core/webrtc/src/test/kotlin/com/aether/core/webrtc/video/VideoLadderTest.kt) |
 | Video pauses under an estimate of 33 kbps for 3 s while packets are late or lost, and comes back above 60 kbps for 5 s or in a trial | [`AudioFirstDegradationFsmTest`](core/webrtc/src/test/kotlin/com/aether/core/webrtc/degradation/AudioFirstDegradationFsmTest.kt) |
+| Which pictures of a group are asked for and sent | [`VideoBudgetTest`](core/webrtc/src/test/kotlin/com/aether/core/webrtc/group/VideoBudgetTest.kt), [`LinkScoutTest`](core/webrtc/src/test/kotlin/com/aether/core/webrtc/group/LinkScoutTest.kt), [`PictureOfferTest`](core/webrtc/src/test/kotlin/com/aether/core/webrtc/group/PictureOfferTest.kt) |
 | In a group, everybody's voice suits the slowest listener | [`GroupVoiceTest`](core/webrtc/src/test/kotlin/com/aether/core/webrtc/group/GroupVoiceTest.kt) |
 | A connected call never ends by itself, however long the connection is gone | `CallSessionControllerTest`, `GroupCallManagerTest`; on two emulators, 90 s without internet: `s2_outage` in `TwoPhonesTest` |
 
