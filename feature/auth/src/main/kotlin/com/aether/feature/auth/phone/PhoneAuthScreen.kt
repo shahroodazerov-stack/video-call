@@ -469,6 +469,7 @@ private fun AuthProblem(error: AuthError) {
             ?: stringResource(R.string.auth_error_rate_limited)
         AuthError.WrongPin -> stringResource(R.string.auth_error_wrong_pin)
         AuthError.WrongPasscode -> stringResource(R.string.auth_error_wrong_passcode)
+        AuthError.PasscodeDisabled -> stringResource(R.string.auth_error_passcode_disabled)
         AuthError.AccountSuspended -> stringResource(R.string.auth_error_suspended)
         AuthError.SmsUnavailable -> stringResource(R.string.auth_error_sms_unavailable)
         AuthError.NoPasskey -> stringResource(R.string.auth_error_no_passkey)

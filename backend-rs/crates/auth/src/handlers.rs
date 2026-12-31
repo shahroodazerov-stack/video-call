@@ -783,7 +783,7 @@ impl AuthService {
     async fn passcode_register(self: Svc, req: Request) -> Result<Response> {
         let peer = req.extensions().get::<h::RemoteAddr>().map(|a| a.0.ip());
         let Some(verifier) = self.cfg.join_passcode.clone() else {
-            return Err(Error::Unauthorized);
+            return Err(Error::PasscodeDisabled);
         };
         let b: body::PasscodeRegister = json_body(req).await?;
         let agreement = validate(&b.reg(), true)?;

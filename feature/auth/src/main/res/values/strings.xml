@@ -50,6 +50,7 @@
     <string name="auth_error_rate_limited_seconds">درخواست‌های بسیار زیاد. پس از %1$d ثانیه دوباره تلاش کنید.</string>
     <string name="auth_error_wrong_pin">رمز عددی نادرست است. دوباره وارد کنید تا شناسه تازه‌ای بفرستیم.</string>
     <string name="auth_error_wrong_passcode">گذرواژه نادرست است. دوباره بررسی کنید و تلاش نمایید.</string>
+    <string name="auth_error_passcode_disabled">ورود با گذرواژه روی این سرور خاموش است. گردانندهٔ سرور باید در پرونده تنظیمات یک گذرواژه بگذارد. می‌توانید از راه دیگری هم وارد شوید.</string>
     <string name="auth_passcode_link">ورود با گذرواژه</string>
     <string name="auth_passcode_title">ورود با گذرواژه</string>
     <string name="auth_passcode_body">گذرواژه دعوت را برای پیوستن به پیام‌رسان وارد کنید.</string>
