@@ -45,11 +45,17 @@ class LocalRelayTunnel(private val code: ServerCode, private val client: OkHttpC
             local.use {
                 local.tcpNoDelay = true
                 connect().use { remote ->
+                    // Taken here: a socket that the other direction has already closed refuses to hand out a stream, and
+                    // that failure must not be thrown on a thread where nothing catches it.
+                    val fromPhone = local.inputStream
+                    val toPhone = local.outputStream
+                    val fromGateway = remote.inputStream
+                    val toGateway = remote.outputStream
                     val down = thread(name = "relay-tunnel-down", isDaemon = true) {
-                        pipe(remote.inputStream, local.outputStream)
+                        pipe(fromGateway, toPhone)
                         local.close()
                     }
-                    pipe(local.inputStream, remote.outputStream)
+                    pipe(fromPhone, toGateway)
                     remote.close()
                     down.join()
                 }
