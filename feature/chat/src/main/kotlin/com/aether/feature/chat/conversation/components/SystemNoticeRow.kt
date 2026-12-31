@@ -24,7 +24,7 @@ import com.aether.feature.chat.ui.ChatFormatters
  * never sent over the wire). Rows of an event this build does not know render nothing.
  */
 @Composable
-fun SystemNoticeRow(message: MessageUiModel, formatters: ChatFormatters) {
+fun SystemNoticeRow(message: MessageUiModel, formatters: ChatFormatters, modifier: Modifier = Modifier) {
     val actor = if (message.isOutgoing) null else message.senderName ?: stringResource(R.string.chat_notice_someone)
     val text = message.timerNotice?.let { timerText(it, actor, formatters) }
         ?: message.groupNotice?.let { groupText(it, actor) }
@@ -33,7 +33,7 @@ fun SystemNoticeRow(message: MessageUiModel, formatters: ChatFormatters) {
             ?.let { stringResource(R.string.chat_notice_pending, it.senderName ?: stringResource(R.string.chat_notice_someone)) }
         ?: return
     Box(
-        Modifier.fillMaxWidth().padding(vertical = 4.dp).testTag("system-notice"),
+        modifier.fillMaxWidth().padding(vertical = 4.dp).testTag("system-notice"),
         contentAlignment = Alignment.Center,
     ) { DayChip(text) }
 }

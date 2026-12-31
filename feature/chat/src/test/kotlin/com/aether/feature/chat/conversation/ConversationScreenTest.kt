@@ -18,6 +18,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.paging.PagingData
 import com.aether.core.common.navigation.AetherDestination
 import com.aether.core.sync.chat.OutgoingContent
 import com.aether.feature.chat.model.MessageKind
@@ -32,6 +33,7 @@ import com.aether.feature.chat.testing.message
 import com.aether.feature.chat.testing.samplePoll
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentSetOf
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -69,6 +71,45 @@ class ConversationScreenTest {
         rule.runOnIdle { timeline.value = listOf(item(arrival)) + history }
         rule.waitForIdle()
         rule.onNodeWithTag("message-${arrival.id}").assertIsDisplayed()
+    }
+
+    @Test
+    fun messagesAndTheirDayMoveTogetherWhenARowGrows() {
+        val pages = MutableStateFlow(PagingData.from(rows))
+        rule.setContent { ConversationUnderTest(baseState, pages, commands) }
+        rule.waitForIdle()
+        fun dayTop() = rule.onNodeWithTag("day-divider").getUnclippedBoundsInRoot().top
+        fun gap() = rule.onNodeWithTag("message-${incoming.id}").getUnclippedBoundsInRoot().top - dayTop()
+        val settled = gap()
+        val before = dayTop()
+        val reacted = own.copy(reactions = persistentListOf(ReactionPillUi("🔥", 1, includesSelf = false, pending = false)))
+        rule.mainClock.autoAdvance = false
+        rule.runOnUiThread { pages.value = PagingData.from(listOf(item(reacted)) + rows.drop(1)) }
+        repeat(FRAMES) {
+            rule.mainClock.advanceTimeByFrame()
+            assertEquals("frame $it", settled.value, gap().value, 0.5f)
+        }
+        assertTrue("the row grew", dayTop() < before)
+    }
+
+    @Test
+    fun messagesAndTheirDayGlideTogetherWhenANewOneComesIn() {
+        val pages = MutableStateFlow(PagingData.from(rows))
+        rule.setContent { ConversationUnderTest(baseState, pages, commands) }
+        rule.waitForIdle()
+        fun dayTop() = rule.onNodeWithTag("day-divider").getUnclippedBoundsInRoot().top
+        fun gap() = rule.onNodeWithTag("message-${incoming.id}").getUnclippedBoundsInRoot().top - dayTop()
+        val settled = gap()
+        val before = dayTop()
+        rule.mainClock.autoAdvance = false
+        rule.runOnUiThread { pages.value = PagingData.from(listOf(item(message(3, body = "And now this"))) + rows) }
+        val path = List(FRAMES) {
+            rule.mainClock.advanceTimeByFrame()
+            assertEquals("frame $it", settled.value, gap().value, 0.5f)
+            dayTop()
+        }
+        assertTrue("it rises", path.last() < before - 20.dp)
+        assertTrue("it glides there: $path", path.count { it < before - 1.dp && it > path.last() + 1.dp } > 3)
     }
 
     @Test
@@ -298,5 +339,10 @@ class ConversationScreenTest {
         val width = rule.onRoot().getUnclippedBoundsInRoot().right
         assertTrue(rule.onNodeWithText("Hello there").getUnclippedBoundsInRoot().left > width / 2)
         assertTrue(rule.onNodeWithText("Hi Alice").getUnclippedBoundsInRoot().right < width / 2)
+    }
+
+    private companion object {
+        /** Longer than any placement spring takes. */
+        const val FRAMES = 40
     }
 }

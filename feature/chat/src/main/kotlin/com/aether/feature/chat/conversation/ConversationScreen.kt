@@ -35,6 +35,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -53,6 +54,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -141,6 +143,7 @@ import java.time.ZoneId
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
@@ -685,20 +688,31 @@ private fun Timeline(
 ) {
     val arrivals = remember { Arrivals() }
     arrivals.see(items.itemSnapshotList)
+    val moves = arrivals.moves
+    var settled by remember { mutableIntStateOf(moves) }
+    LaunchedEffect(moves) {
+        delay(GLIDE_MILLIS)
+        settled = moves
+    }
+    val spring = AetherTheme.motion.swipeSnap<IntOffset>()
     LazyColumn(
         state = listState,
         reverseLayout = true,
         contentPadding = PaddingValues(top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 8.dp),
         modifier = Modifier.fillMaxSize().testTag("timeline"),
     ) {
+        // Rows may be laid out before this screen recomposes, so the newest ones are looked at here as well.
+        arrivals.see(items.itemSnapshotList)
+        val glide = if (arrivals.moves != settled) spring else null
         items(
             count = items.itemCount,
             key = items.itemKey { it.key },
             contentType = items.itemContentType { it.contentType },
         ) { index ->
+            val place = Modifier.animateItem(fadeInSpec = null, placementSpec = glide)
             when (val item = items[index]) {
                 is TimelineItem.Message -> if (item.message.kind == MessageKind.SYSTEM) {
-                    SystemNoticeRow(item.message, formatters)
+                    SystemNoticeRow(item.message, formatters, place)
                 } else {
                     val message = item.message
                     val position = TimelineMath.clusterPosition(items.peekOrNull(index - 1), message, items.peekOrNull(index + 1))
@@ -715,11 +729,11 @@ private fun Timeline(
                         ),
                         formatters = formatters,
                         callbacks = callbacks,
-                        modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = AetherTheme.motion.swipeSnap()),
+                        modifier = place,
                     )
                 }
-                is TimelineItem.DayDivider -> DayDividerRow(formatters.day(item.epochDay))
-                is TimelineItem.UnreadDivider -> UnreadDividerRow(item.count)
+                is TimelineItem.DayDivider -> DayDividerRow(formatters.day(item.epochDay), place)
+                is TimelineItem.UnreadDivider -> UnreadDividerRow(item.count, place)
                 null -> Box(Modifier.fillMaxWidth().padding(vertical = 24.dp))
             }
         }
@@ -1117,6 +1131,9 @@ private const val JUMP_WAIT_MILLIS = 1_500L
 private const val UNREAD_WAIT_MILLIS = 2_000L
 private const val TOAST_MILLIS = 2_000L
 private const val SHORT_ID = 8
+
+/** Long enough for the glide of the other messages to come to rest. */
+private const val GLIDE_MILLIS = 700L
 
 /** "Save to contacts" for a shared card that is not an Aether account: the system editor, pre-filled. */
 private fun saveContact(context: Context, contact: ContactUi) {
