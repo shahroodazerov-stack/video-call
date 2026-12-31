@@ -88,8 +88,8 @@ internal class GroupVoice(profile: CallNetworkProfile, private val best: VoiceLe
         up.onMetrics(if (uplinkBps != null) metrics else metrics.copy(availableOutgoingBps = null), videoBps)
     }
 
-    /** [pictures] is how many there are to show, [others] how many people there are to hear, and [camera] whether ours is wanted. */
-    fun onDownlink(metrics: LinkMetrics, pictures: Int, others: Int, camera: Boolean) {
+    /** Once a second. [others] is how many people there are to hear, and [camera] whether ours is wanted. */
+    fun onSecond(pictures: Int, others: Int, camera: Boolean) {
         val up = scout.upBps
         secondsAsked = if (camera && others > 0) secondsAsked + 1 else 0
         cameraFits = when {
@@ -98,9 +98,13 @@ internal class GroupVoice(profile: CallNetworkProfile, private val best: VoiceLe
             secondsAsked in 1..SCOUTING -> cameraFits
             else -> camera || others == 0
         }
-        budget.onDownlink(metrics, pictures, others.coerceAtMost(VOICES), scout.downBps, scout.busy)
         val slow = pictures > 0 && budget.step < VideoBudget.Step.HIGH || camera && offer.smallOnly
         askForSpeed = slow && scout.tick(others)
+    }
+
+    /** [pictures] is how many there are to show, and [others] how many people there are to hear. */
+    fun onDownlink(metrics: LinkMetrics, pictures: Int, others: Int) {
+        budget.onDownlink(metrics, pictures, others.coerceAtMost(VOICES), scout.downBps, scout.busy)
         watching = pictures > 0 && budget.step > VideoBudget.Step.NONE
         // The server's estimate of our downlink stays with the server: delay and loss have to do.
         val seen = metrics.copy(availableOutgoingBps = null, uplinkLossFraction = metrics.downlinkLossFraction)

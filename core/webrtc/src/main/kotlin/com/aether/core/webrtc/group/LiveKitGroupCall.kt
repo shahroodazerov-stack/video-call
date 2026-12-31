@@ -219,6 +219,7 @@ class LiveKitGroupCall(
             room.localParticipant.setMicrophoneEnabled(micChosen ?: micEnabled)
             tuneVoiceSoon()
             cameraWanted = cameraChosen ?: video
+            scoutLink()
             applyCamera()
             scope.launch { rekey() }
             applySubscriptions()
@@ -241,6 +242,7 @@ class LiveKitGroupCall(
             scope.launch {
                 while (true) {
                     delay(RTT_REFRESH_MS)
+                    scoutLink()
                     measure()
                     tuneVoice()
                     if (waiting) applySubscriptions()
@@ -571,10 +573,7 @@ class LiveKitGroupCall(
             val sample = RtcStatsParser.parse(clock.monotonicMillis(), report.toEntries())
             scope.launch {
                 val before = voice.pictures
-                val couldSee = voice.cameraFits
-                voice.onDownlink(downTracker.update(sample), picturesToShow, room.remoteParticipants.size, cameraWanted)
-                if (cameraWanted && voice.cameraFits != couldSee) applyCamera()
-                if (voice.askForSpeed) askForSpeed()
+                voice.onDownlink(downTracker.update(sample), picturesToShow, room.remoteParticipants.size)
                 if (voice.pictures != before) applySubscriptions()
             }
         }
@@ -588,6 +587,13 @@ class LiveKitGroupCall(
         val before = uplink.state.videoAllowed
         // Without a picture to send there is nothing to give up, and nothing that would show a better link either.
         if (cameraWanted && uplink.onMetrics(metrics).videoAllowed != before) applyCamera()
+    }
+
+    private suspend fun scoutLink() {
+        val before = voice.cameraFits
+        voice.onSecond(picturesToShow, room.remoteParticipants.size, cameraWanted)
+        if (cameraWanted && voice.cameraFits != before) applyCamera()
+        if (voice.askForSpeed) askForSpeed()
     }
 
     private val linkPair = LinkPair()

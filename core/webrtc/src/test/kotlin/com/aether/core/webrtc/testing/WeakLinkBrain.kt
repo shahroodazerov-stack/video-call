@@ -85,7 +85,8 @@ private class GroupBrain(profile: CallNetworkProfile) {
         )
         val camera = n[9] == 1L && voice.cameraFits && fsm.onMetrics(sent).videoAllowed
         if (n[10] >= 0) voice.onSpeed(LinkPair.Answer(upBps = n[10], downBps = n[11]))
-        voice.onDownlink(got, pictures = n[8].toInt(), others = n[12].toInt(), camera = n[9] == 1L)
+        voice.onSecond(pictures = n[8].toInt(), others = n[12].toInt(), camera = n[9] == 1L)
+        voice.onDownlink(got, pictures = n[8].toInt(), others = n[12].toInt())
         voice.onUplink(sent, videoBps = if (camera) GroupVoice.SMALLEST_PICTURE_BPS else 0)
         val opus = LiveKitVoiceSender.opusOf(voice.level(emptyList(), n[0]))
         val wanted = LiveKitVoiceSender.opusOf(voice.wanted)

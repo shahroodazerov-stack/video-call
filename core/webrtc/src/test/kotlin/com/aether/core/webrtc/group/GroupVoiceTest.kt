@@ -28,10 +28,13 @@ class GroupVoiceTest {
         }
     }
 
-    private fun GroupVoice.alone(metrics: LinkMetrics) = onDownlink(metrics, pictures = 0, others = 0, camera = false)
+    private fun GroupVoice.alone(metrics: LinkMetrics) = onDownlink(metrics, pictures = 0, others = 0)
 
     private fun GroupVoice.watch(seconds: Int, pictures: Int = 1, camera: Boolean = true) =
-        repeat(seconds) { onDownlink(metrics(), pictures, others = 1, camera = camera) }
+        repeat(seconds) {
+            onSecond(pictures, others = 1, camera = camera)
+            onDownlink(metrics(), pictures, others = 1)
+        }
 
     private fun need(level: VoiceLevel, smallOnly: Boolean = false) = byteArrayOf(level.ordinal.toByte(), if (smallOnly) 1 else 0)
 
@@ -92,7 +95,7 @@ class GroupVoiceTest {
     @Test
     fun `with nobody there, or nobody who answers, the camera starts all the same`() {
         val alone = GroupVoice(CallNetworkProfile.STANDARD_4G)
-        alone.onDownlink(metrics(), pictures = 0, others = 0, camera = true)
+        alone.onSecond(pictures = 0, others = 0, camera = true)
         assertTrue(alone.cameraFits)
         alone.watch(1)
         assertTrue(alone.cameraFits, "it is not switched off when somebody joins")
