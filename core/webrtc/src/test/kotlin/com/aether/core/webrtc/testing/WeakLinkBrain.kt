@@ -41,7 +41,8 @@ private class Brain(private val profile: CallNetworkProfile, private val video: 
         voice.onMetrics(metrics, videoBps = if (showsPicture) SMALLEST_VIDEO_BPS else 0)
         metrics.effectiveUplinkBps?.let(ladder::onUplink)
         val opus = voice.plan.opus
-        val layer = VideoLayerPlanner.plan(VideoCodecKind.H264, VideoContentKind.CAMERA, profile).fittedTo(ladder.size, ladder.maxBitrateBps).layers.lastOrNull()
+        val layer = VideoLayerPlanner.plan(VideoCodecKind.H264, VideoContentKind.CAMERA, profile)
+            .fittedTo(ladder.size, ladder.maxBitrateBps).layers.lastOrNull()
         return """{"level":"${voice.plan.level}","average":${opus.maxAverageBitrate},"playback":${opus.maxPlaybackRate},""" +
             """"ptime":${opus.ptimeMs},"red":${voice.plan.red},"max":${opus.maxAverageBitrate},"video":$showsPicture,""" +
             """"height":${layer?.height ?: 144},"fps":${layer?.maxFramerate ?: 7},"videoMax":${layer?.maxBitrateBps ?: 0}}"""

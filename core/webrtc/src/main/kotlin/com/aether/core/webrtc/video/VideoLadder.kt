@@ -14,8 +14,8 @@ enum class VideoSize(val height: Int, val fps: Int, val maxBitrateBps: Int, val 
 }
 
 /**
- * Follows the connection with the size of the picture, which starts small: smaller at once when the link gets slower, larger only after it
- * has been good for a while. Fed one estimate a second.
+ * Follows the connection with the size of the picture, which starts small: smaller at once when the link gets slower, larger
+ * only after it has been good for a while. Fed one estimate a second.
  */
 class VideoLadder {
     var size = VideoSize.P144
