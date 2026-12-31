@@ -1036,7 +1036,8 @@ class TwoPhonesTest {
     private suspend fun peerId(): Ulid = Ulid.parse(checkNotNull(app.chatDao().get(chatWithPeer())?.peerUserId))
 
     private suspend fun chatWithPeer(): Ulid {
-        val id = checkNotNull(app.accountApi().lookupUsername(peerName)) { "$peerName is not registered" }
+        val found = retrying("looking up $peerName") { app.accountApi().lookupUsername(peerName) }
+        val id = checkNotNull(found) { "$peerName is not registered" }
         return checkNotNull(app.chatDao().findDirectChat(id)) { "no chat with $peerName" }.id
     }
 
