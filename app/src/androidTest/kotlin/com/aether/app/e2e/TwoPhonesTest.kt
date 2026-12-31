@@ -1009,6 +1009,8 @@ class TwoPhonesTest {
             app.chats().setDisappearingTimer(chat, SHORTEST_TIMER)
             val vanishing = send(chat, "vanishes $run")
             awaitStatus(vanishing, MessageStatus.READ)
+            // What the chat on screen does with its newest message; my own timer starts when I have seen it.
+            app.chats().markRead(chat, vanishing, emptyMap())
             within("my disappearing message to go", GONE_MS) { while ("vanishes $run" in bodies(chat)) delay(POLL_MS) }
             app.chats().setDisappearingTimer(chat, null)
         } else {
@@ -1092,7 +1094,8 @@ class TwoPhonesTest {
         val chat = chatWithPeer()
         val text = "tapped $run"
         if (isAnna) {
-            tap("ben")
+            // A chat row reads out its name first, then the last message and the time.
+            tap("ben, ", prefix = true)
             typeDraft(text)
             sendDraft()
             awaitText(chat, text)
@@ -1142,12 +1145,29 @@ class TwoPhonesTest {
 
     private fun string(id: Int): String = ApplicationProvider.getApplicationContext<Context>().getString(id)
 
-    /** Presses whatever on screen is labelled [label]. */
-    private suspend fun tap(label: String) = clickLabel(
-        surface("\"$label\" to press") {
-            it.isVisibleToUser && (it.text?.toString() == label || it.contentDescription?.toString() == label)
-        },
-    )
+    /** Presses whatever on screen is labelled [label], or with [prefix] starts with it. */
+    private suspend fun tap(label: String, prefix: Boolean = false) {
+        fun CharSequence?.matches() = this != null && if (prefix) startsWith(label) else toString() == label
+        val found = try {
+            surface("\"$label\" to press") { it.isVisibleToUser && (it.text.matches() || it.contentDescription.matches()) }
+        } catch (e: AssertionError) {
+            throw AssertionError("${e.message}; on screen: ${screenText()}", e)
+        }
+        clickLabel(found)
+    }
+
+    /** The window in front and every label in it, to say what was there instead. */
+    private fun screenText(): String {
+        val root = InstrumentationRegistry.getInstrumentation().uiAutomation.rootInActiveWindow ?: return "no window"
+        val labels = mutableListOf<CharSequence>()
+        val nodes = ArrayDeque(listOf(root))
+        while (nodes.isNotEmpty()) {
+            val node = nodes.removeFirst()
+            listOfNotNull(node.text, node.contentDescription).forEach { labels += it }
+            repeat(node.childCount) { index -> node.getChild(index)?.let { nodes.add(it) } }
+        }
+        return "${root.packageName}: ${labels.joinToString(" | ")}"
+    }
 
     // ---- steps ----
 

@@ -179,6 +179,9 @@ once() {
   "$@"
 }
 
+# A slow runner makes Google's own services "stop responding"; that box would cover the screens the taps look for.
+for phone in "$anna" "$ben"; do adb -s "$phone" shell settings put global hide_error_dialogs 1; done
+
 once together s1_text s1_text
 if [[ "${S320_DISPOSABLE:-}" == yes ]]; then
   [[ "$anna" == emulator-5554 && "$ben" == emulator-5556 && "${GITHUB_ACTIONS:-}" == true ]]
