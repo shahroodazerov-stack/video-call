@@ -1142,7 +1142,10 @@ class TwoPhonesTest {
             app.calls().hangUp(call.state.value.callId)
         } else {
             within("the other side's video to come back", STAGE_MS) { call { !it.remoteMuted } }
-            assertTrue("the picture stopped: ${pictures.longestGapMs} ms", pictures.longestGapMs >= WEAK_MS)
+            // A laptop server's calls travel over TCP, which delivers the pictures sent just before the pause late instead
+            // of losing them: they fill the start of the pause, so the other side sees a shorter stop (3.3 s of 5 measured).
+            val stop = if (args.getString("e2eLaptop") == "1") WEAK_MS / 2 else WEAK_MS
+            assertTrue("the picture stopped: ${pictures.longestGapMs} ms", pictures.longestGapMs >= stop)
             assertTrue("the picture is back: ${pictures.sinceLastMs} ms ago", pictures.sinceLastMs < SETTLE_MS)
             call.setMuted(false)
         }

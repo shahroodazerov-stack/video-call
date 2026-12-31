@@ -320,7 +320,14 @@ fi
 failed=0
 once together s2_calls s2_calls || failed=1
 once together s2_video s2_video || failed=1
-once together s2_weakLink s2_weakLink || failed=1
+if [[ "${LAPTOP:-}" == 1 ]]; then
+  stage s2_weakLink anna "$anna" "-e e2eLaptop 1" & weak_anna=$!
+  stage s2_weakLink ben "$ben" "-e e2eLaptop 1" & weak_ben=$!
+  wait "$weak_anna" || failed=1
+  wait "$weak_ben" || failed=1
+else
+  once together s2_weakLink s2_weakLink || failed=1
+fi
 # In case that stage was cut short with its network limit still on.
 unlimit() { for device in wlan0 eth0; do adb -s "$anna" shell tc qdisc del dev "$device" root 2>/dev/null || true; done; }
 unlimit
