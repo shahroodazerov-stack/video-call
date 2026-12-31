@@ -1095,7 +1095,7 @@ class TwoPhonesTest {
         val text = "tapped $run"
         if (isAnna) {
             // A chat row reads out its name first, then the last message and the time.
-            tap("ben, ", prefix = true)
+            tap("@$peerName, ", prefix = true)
             typeDraft(text)
             sendDraft()
             awaitText(chat, text)
