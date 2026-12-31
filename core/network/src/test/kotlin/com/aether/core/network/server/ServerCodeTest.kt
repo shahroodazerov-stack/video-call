@@ -42,6 +42,23 @@ class ServerCodeTest {
     }
 
     @Test
+    fun `never asks a resolver for the Tor address`() {
+        val onion = "a".repeat(56) + ".onion"
+        val code = ServerCode.parse("aether-server:v1/$pin/192.168.1.23:443,$onion:443")!!
+        assertEquals(onion, code.onionHost)
+        assertEquals(listOf("192.168.1.23"), code.directHosts)
+        val asked = mutableListOf<String>()
+        val fallback = okhttp3.Dns { name ->
+            asked += name
+            emptyList()
+        }
+        PinnedServerTls(code).dns(fallback).lookup(PinnedServerTls.HOST)
+        val onlyTor = PinnedServerTls(ServerCode.parse("aether-server:v1/$pin/$onion:443")!!).dns(fallback)
+        assertThrows(java.net.UnknownHostException::class.java) { onlyTor.lookup(PinnedServerTls.HOST) }
+        assertEquals(emptyList<String>(), asked)
+    }
+
+    @Test
     fun `rejects anything else`() {
         listOf(
             "",

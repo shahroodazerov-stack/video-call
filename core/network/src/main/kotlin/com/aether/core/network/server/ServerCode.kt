@@ -11,6 +11,14 @@ import java.util.Base64
  * @property key what a private gateway wants on every request; without it, it answers like any web server.
  */
 data class ServerCode(val pin: String, val hosts: List<String>, val port: Int, val key: String? = null) {
+    /** The gateway's Tor address, when its operator turned Tor on: reachable only through a Tor client. */
+    val onionHost: String? get() = hosts.firstOrNull(::isOnion)
+
+    /** The addresses a plain connection can use. An onion name must never reach a resolver: it would name the server. */
+    val directHosts: List<String> get() = hosts.filterNot(::isOnion)
+
+    private fun isOnion(host: String) = host.trimEnd('.').endsWith(".onion", ignoreCase = true)
+
     val encoded: String
         get() = PREFIX + pin + key?.let { ".$it" }.orEmpty() + "/" + hosts.joinToString(",") { authority(it) }
 
