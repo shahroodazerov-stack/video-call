@@ -20,7 +20,7 @@ import okhttp3.OkHttpClient
  * matter, and no certificate authority can vouch for another key), and requests go to the placeholder host
  * [HOST], which resolves to every address in the code.
  */
-class PinnedServerTls(private val code: ServerCode) {
+class PinnedServerTls(val code: ServerCode) {
     private val pin: ByteArray = Base64.getUrlDecoder().decode(code.pin)
 
     /** The gateway URL the rest of the network stack uses. */

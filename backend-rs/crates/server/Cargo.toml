@@ -41,6 +41,7 @@ hyper.workspace = true
 hyper-util.workspace = true
 if-addrs.workspace = true
 igd-next.workspace = true
+instant-acme = { workspace = true }
 qrcodegen.workspace = true
 graviola.workspace = true
 rcgen.workspace = true
