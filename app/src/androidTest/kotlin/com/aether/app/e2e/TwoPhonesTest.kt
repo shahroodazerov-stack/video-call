@@ -36,6 +36,8 @@ import com.aether.core.database.model.StoryAudience
 import com.aether.core.database.search.MessageSearchQuery
 import com.aether.core.network.http.ApiException
 import com.aether.core.network.transport.NativeRelaySetup
+import com.aether.core.proto.wire.ClientFrame
+import com.aether.core.proto.wire.Ping
 import com.aether.core.sync.chat.EditResult
 import com.aether.core.sync.chat.OutgoingContent
 import com.aether.core.sync.chat.PreparedAttachment
@@ -1034,7 +1036,8 @@ class TwoPhonesTest {
     private suspend fun peerId(): Ulid = Ulid.parse(checkNotNull(app.chatDao().get(chatWithPeer())?.peerUserId))
 
     private suspend fun chatWithPeer(): Ulid {
-        val id = checkNotNull(app.accountApi().lookupUsername(peerName)) { "$peerName is not registered" }
+        val found = retrying("looking up $peerName") { app.accountApi().lookupUsername(peerName) }
+        val id = checkNotNull(found) { "$peerName is not registered" }
         return checkNotNull(app.chatDao().findDirectChat(id)) { "no chat with $peerName" }.id
     }
 
@@ -1119,6 +1122,43 @@ class TwoPhonesTest {
             within("the other side's video to come back", STAGE_MS) { call { !it.remoteMuted } }
             assertTrue("the picture stopped: ${pictures.longestGapMs} ms", pictures.longestGapMs >= WEAK_MS)
             assertTrue("the picture is back: ${pictures.sinceLastMs} ms ago", pictures.sinceLastMs < SETTLE_MS)
+            call.setMuted(false)
+        }
+        within("the call to end") { ended() }
+    }
+
+    /**
+     * Anna's internet is gone for longer than any retry used to last: neither phone hangs up, and they find each other again
+     * once it is back.
+     */
+    @Test
+    fun s2_outage() = stage {
+        load()
+        val call = videoCall()
+        val pictures = awaitPicture(call)
+        // One after the other: once Anna sees Ben's, hers has arrived, and her line can be cut.
+        if (isAnna) call.setMuted(true)
+        within("the other side to see us") { call { it.remoteMuted } }
+        if (!isAnna) call.setMuted(true)
+        if (isAnna) {
+            try {
+                limitUplink(on = true, "loss 100%")
+                within("the call to look for a connection") { call.state.value.phase == CallPhase.RECONNECTING }
+                delay(OUTAGE_MS)
+                assertEquals("the call waits", CallPhase.RECONNECTING, call.state.value.phase)
+            } finally {
+                limitUplink(on = false)
+            }
+            within("the call to be back", STAGE_MS) { call.state.value.phase == CallPhase.CONNECTED }
+            awaitFreshPicture(pictures)
+            call.setMuted(false)
+            within("the other side to see us again", STAGE_MS) { call { !it.remoteMuted } }
+            app.calls().hangUp(call.state.value.callId)
+        } else {
+            within("the other side to be back", OUTAGE_MS + STAGE_MS) { call { !it.remoteMuted } }
+            // The gap counts once a picture ends it.
+            awaitFreshPicture(pictures)
+            assertTrue("the picture stopped: ${pictures.longestGapMs} ms", pictures.longestGapMs >= OUTAGE_MS)
             call.setMuted(false)
         }
         within("the call to end") { ended() }
@@ -1336,7 +1376,7 @@ class TwoPhonesTest {
     }
 
     /** Lets this phone send next to nothing. Needs the root shell the script switches on. */
-    private fun limitUplink(on: Boolean, limit: String = "rate 50kbit limit 10") {
+    private fun limitUplink(on: Boolean, limit: String = "rate 24kbit limit 10") {
         listOf("wlan0", "eth0").forEach { shell(if (on) "tc qdisc replace dev $it root netem $limit" else "tc qdisc del dev $it root") }
         val now = shell("tc qdisc show")
         assertEquals("network limit: $now", on, "netem" in now)
@@ -1350,7 +1390,8 @@ class TwoPhonesTest {
     private suspend fun placeCall() {
         app.calls().startCall(peerId().toBytes(), video = false).join()
         talk()
-        val callId = checkNotNull(current()).callId
+        // Not before the other side has talked as well: a slow phone gets there later.
+        val callId = within("the other side to have talked") { call { it.remoteMuted } }.callId
         app.calls().hangUp(callId)
         within("the call to end") { ended() }
         heardThePeer(callId)
@@ -1360,6 +1401,7 @@ class TwoPhonesTest {
         val ringing = within("the phone to ring") { call { it.phase == CallPhase.RINGING_LOCAL } }
         app.calls().answer(ringing.callId, withVideo = false)
         talk()
+        checkNotNull(app.calls().activeCall.value).setMuted(true)
         within("the other side to hang up") { ended() }
         heardThePeer(ringing.callId)
     }
@@ -1387,8 +1429,14 @@ class TwoPhonesTest {
     private suspend fun call(matching: (CallUiState) -> Boolean): CallUiState =
         app.calls().activeCall.filterNotNull().flatMapLatest { it.state }.first(matching)
 
+    /**
+     * The call is over and the hang-up is with the gateway: the process ends with the stage, and after a slow line the hang-up
+     * may still be waiting behind everything else. The gateway answers in order, so a ping sent after it says when.
+     */
     private suspend fun ended() {
         while (current() != null) delay(POLL_MS)
+        delay(SETTLE_MS)
+        app.relay().request(ClientFrame.newBuilder().setPing(Ping.newBuilder().setClientTs(System.currentTimeMillis())).build())
     }
 
     private fun recoveryKey() = RecoveryKey.parse(checkNotNull(args.getString("e2eRecoveryKey")))
@@ -1401,8 +1449,11 @@ class TwoPhonesTest {
         const val TALK_MS = 4_000L
         const val WEAK_MS = 5_000L
 
-        /** Less than video needs, but with the patience of a real modem: packets wait instead of being dropped at once. */
-        const val SLIDESHOW_LINK = "rate 70kbit limit 60"
+        /** A lost call used to end after 60 seconds. */
+        const val OUTAGE_MS = 90_000L
+
+        /** Less than the camera needs, but with the patience of a real modem: packets wait instead of being dropped at once. */
+        const val SLIDESHOW_LINK = "rate 34kbit limit 60"
         const val SHAPE_TOLERANCE = 0.05f
 
         /** The layer for weak internet, give or take what the encoder rounds. */

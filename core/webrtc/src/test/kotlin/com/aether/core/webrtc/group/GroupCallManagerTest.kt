@@ -70,11 +70,13 @@ class GroupCallManagerTest {
     private val link = CallLink("AbCdEfGhIjKlMnOpQrStUv", CallLink.newKey())
     private val tokens = object : GroupCallTokenProvider {
         var full = false
+        var refused = false
         val log = mutableListOf<String>()
 
         override suspend fun grant(room: CallRoom, video: Boolean): GroupCallGrant {
             log += "join"
             check(!full) { "room full" }
+            if (refused) throw GroupCallRefused(IllegalStateException("removed"))
             return GroupCallGrant("wss://sfu", "token", ByteArray(8))
         }
 
@@ -283,7 +285,7 @@ class GroupCallManagerTest {
     }
 
     @Test
-    fun aRoomThatStaysUnreachableEndsTheCall() = runTest {
+    fun aRoomThatStaysUnreachableIsTriedUntilItIsBack() = runTest {
         val calls = manager()
         calls.join(CallRoom.Group(group), "Design crew", "Me", video = false)
         runCurrent()
@@ -291,10 +293,30 @@ class GroupCallManagerTest {
         runCurrent()
         tokens.full = true
         roomState.value = roomState.value.copy(phase = GroupCallPhase.ENDED, dropped = true)
-        advanceTimeBy(61_000)
+        advanceTimeBy(60 * 60_000L)
+        assertEquals(GroupCallPhase.RECONNECTING, calls.state.value?.phase)
+        assertTrue(ended.isEmpty())
+
+        tokens.full = false
+        roomState.value = GroupCallState(id, GroupCallPhase.CONNECTED)
+        advanceTimeBy(16_000)
+        assertEquals(GroupCallPhase.CONNECTED, calls.state.value?.phase)
+        calls.leave()
         runCurrent()
+        assertEquals(1, ended.size)
+    }
+
+    @Test
+    fun aRoomThatRefusesForGoodEndsTheCall() = runTest {
+        val calls = manager()
+        calls.join(CallRoom.Group(group), "Design crew", "Me", video = false)
+        runCurrent()
+        roomState.value = roomState.value.copy(phase = GroupCallPhase.CONNECTED)
+        runCurrent()
+        tokens.refused = true
+        roomState.value = roomState.value.copy(phase = GroupCallPhase.ENDED, dropped = true)
+        advanceTimeBy(2_000)
         assertEquals(GroupCallPhase.ENDED, calls.state.value?.phase)
-        assertEquals("ارتباط قطع شد", calls.state.value?.error)
         assertEquals(1, ended.size)
     }
 

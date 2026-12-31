@@ -7,11 +7,13 @@ import com.aether.core.webrtc.e2ee.CallKeyDistributor
 import com.aether.core.webrtc.e2ee.CallKeyEnvelope
 import com.aether.core.webrtc.e2ee.IncomingCallKey
 import com.aether.core.webrtc.ice.IceCandidateSpec
+import com.aether.core.webrtc.ice.IceServerSpec
 import com.aether.core.webrtc.net.CallNetworkProfile
 import com.aether.core.webrtc.net.CallNetworkSignals
 import com.aether.core.webrtc.net.NetworkHandover
 import com.aether.core.webrtc.screenshare.ScreenShareRequest
-import com.aether.core.webrtc.sdp.OpusParameters
+import com.aether.core.webrtc.sdp.VoiceLevel
+import com.aether.core.webrtc.sdp.VoicePlan
 import com.aether.core.webrtc.session.CallVideoTracks
 import com.aether.core.webrtc.session.LocalCallIdentity
 import com.aether.core.webrtc.session.PeerEvent
@@ -33,7 +35,7 @@ class FakePeerSession(val config: PeerSessionConfig, private val gathered: List<
     var micEnabled = true
     var cameraOn = false
     var videoSending = true
-    var lastOpus: OpusParameters? = null
+    var voice = VoicePlan(VoiceLevel.best(config.profile))
     var profile: CallNetworkProfile = config.profile
     var closed = false
     var statsProvider: () -> CallStatsSample? = { null }
@@ -93,8 +95,18 @@ class FakePeerSession(val config: PeerSessionConfig, private val gathered: List<
         this.slideshow = slideshow
     }
 
-    override fun applyAudio(opus: OpusParameters, profile: CallNetworkProfile) {
-        lastOpus = opus
+    override suspend fun applyVoice(plan: VoicePlan) {
+        voice = plan
+    }
+
+    val uplinks = mutableListOf<Long>()
+    override fun onUplink(bps: Long) {
+        uplinks += bps
+    }
+
+    var iceServers = config.iceServers
+    override fun updateIceServers(servers: List<IceServerSpec>) {
+        iceServers = servers
     }
 
     override fun applyNetworkProfile(profile: CallNetworkProfile) {

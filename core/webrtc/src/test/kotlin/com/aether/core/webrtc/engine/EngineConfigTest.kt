@@ -13,7 +13,7 @@ class EngineConfigTest {
         assertTrue(trials.startsWith("WebRTC-Audio-Red-For-Opus/Enabled/"))
         assertTrue(trials.endsWith("/"))
         assertEquals(trials, FieldTrials.aetherDefaults().asString())
-        assertEquals(5, trials.split('/').filter { it.isNotEmpty() }.size / 2)
+        assertEquals(10, trials.split('/').filter { it.isNotEmpty() }.size / 2)
     }
 
     @Test

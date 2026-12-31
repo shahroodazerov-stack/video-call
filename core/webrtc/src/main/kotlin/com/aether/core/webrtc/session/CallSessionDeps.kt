@@ -13,8 +13,11 @@ data class CallTimeouts(
     val noAnswerMs: Long = 45_000,
     /** Incoming call stops ringing (missed) after this long. */
     val ringMs: Long = 50_000,
-    /** A call that stays RECONNECTING this long is ended as FAILED. */
-    val reconnectMs: Long = 60_000,
+    /**
+     * An answered call that cannot be connected at first is ended as FAILED after this long. Once it was connected it has
+     * no such limit: it waits for the network until someone hangs up.
+     */
+    val connectMs: Long = 120_000,
 )
 
 /** Collaborators of a [CallSessionController]; assembled by [CallManager]. */

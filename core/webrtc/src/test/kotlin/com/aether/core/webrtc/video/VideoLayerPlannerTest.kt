@@ -134,7 +134,7 @@ class VideoLayerPlannerTest {
     fun `the slideshow costs less than voice needs and keeps the size of the picture`() {
         val full = screen(CallNetworkProfile.STANDARD_4G)
         val slow = VideoLayerPlanner.slideshow(full)
-        assertEquals(50_000, slow.layers.single().maxBitrateBps)
+        assertEquals(30_000, slow.layers.single().maxBitrateBps)
         assertEquals(2, slow.layers.single().maxFramerate)
         assertEquals(full.layers.single().scaleResolutionDownBy, slow.layers.single().scaleResolutionDownBy)
         assertEquals(full.degradation, slow.degradation)
@@ -147,5 +147,13 @@ class VideoLayerPlannerTest {
         assertEquals(listOf(1.6, 1.2, 1.0), plan.layers.map { it.scaleResolutionDownBy })
         assertEquals(listOf(100_000, 300_000, 1_200_000), plan.layers.map { it.maxBitrateBps })
         assertFalse(VideoLayerPlanner.roomScreenShare(VideoCodecKind.H264, CallNetworkProfile.SURVIVAL_2G).enabled)
+    }
+
+    @Test
+    fun `on a slow link only the small layer of a shared screen changes`() {
+        val plan = VideoLayerPlanner.roomScreenShare(VideoCodecKind.H264, CallNetworkProfile.STANDARD_4G)
+        val slow = VideoLayerPlanner.smallestFirst(plan)
+        assertEquals(plan.layers.drop(1), slow.layers.drop(1))
+        assertTrue(slow.layers.first().maxBitrateBps <= 40_000)
     }
 }

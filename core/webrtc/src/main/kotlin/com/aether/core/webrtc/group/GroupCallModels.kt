@@ -4,6 +4,7 @@ import com.aether.core.common.navigation.CallLink
 import com.aether.core.common.toHex
 import com.aether.core.webrtc.audio.AudioRoute
 import com.aether.core.webrtc.session.ScreenShareProblem
+import java.io.IOException
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.flow.StateFlow
@@ -39,7 +40,11 @@ sealed interface CallRoom {
 }
 
 /** Bound in `:app`: asks the backend to admit this device to a call (creating a group's room if needed). */
+/** The broker will not let this device in, now or later: trying again is no use. */
+class GroupCallRefused(cause: Throwable) : IOException("not admitted to the room", cause)
+
 fun interface GroupCallTokenProvider {
+    /** Throws [GroupCallRefused] when it is no use to ask again. */
     suspend fun grant(room: CallRoom, video: Boolean): GroupCallGrant
 
     /** This device left the call: gives its place in the room back. */

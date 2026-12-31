@@ -10,7 +10,25 @@ data class TileViewport(val participantId: String, val widthPx: Int, val heightP
 
 enum class TileQuality { LOW, MEDIUM, HIGH }
 
-data class TileSubscription(val subscribed: Boolean, val quality: TileQuality, val widthPx: Int, val heightPx: Int)
+data class TileSubscription(val subscribed: Boolean, val quality: TileQuality, val widthPx: Int, val heightPx: Int) {
+    /**
+     * The size to ask the server for. It goes by this alone, so a tile that is to have no more than the small layer must
+     * not be asked for in its size on the screen.
+     */
+    fun layerSize(): Pair<Int, Int> {
+        val fit = if (quality == TileQuality.LOW && widthPx > 0 && heightPx > 0) {
+            minOf(1.0, LOW_LONG / maxOf(widthPx, heightPx), LOW_SHORT / minOf(widthPx, heightPx))
+        } else {
+            1.0
+        }
+        return (widthPx * fit).toInt() to (heightPx * fit).toInt()
+    }
+
+    private companion object {
+        const val LOW_LONG = 320.0
+        const val LOW_SHORT = 180.0
+    }
+}
 
 /**
  * Selective subscription for large rooms (Phase 153): only tiles that are on screen are subscribed, at the simulcast
@@ -53,8 +71,11 @@ object TileSubscriptionPlanner {
         visible: List<TileViewport>,
         profile: CallNetworkProfile,
         audioOnlySaver: Boolean = false,
+        most: VideoBudget.Step = VideoBudget.Step.HIGH,
+        /** Members who can send no more than the small layer. */
+        sendingSmall: Set<String> = emptySet(),
     ): Map<String, TileSubscription> {
-        var budget = videoBudget(profile, audioOnlySaver)
+        var budget = minOf(videoBudget(profile, audioOnlySaver), most.tiles)
         val result = LinkedHashMap<String, TileSubscription>()
         // Screen shares outrank camera tiles: they are what everybody is looking at.
         val ordered = visible.sortedByDescending { it.screenShare }
@@ -64,7 +85,8 @@ object TileSubscriptionPlanner {
             } ?: continue
             if (budget <= 0) break
             budget--
-            val quality = qualityFor(tile.heightPx, tile.screenShare, profile)
+            val most = if (tile.participantId in sendingSmall) TileQuality.LOW else most.quality
+            val quality = minOf(qualityFor(tile.heightPx, tile.screenShare, profile), most)
             result[pub.trackSid] = TileSubscription(true, quality, tile.widthPx, tile.heightPx)
         }
         publications.forEach { pub ->

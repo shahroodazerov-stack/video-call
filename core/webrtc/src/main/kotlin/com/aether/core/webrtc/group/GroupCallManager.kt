@@ -137,20 +137,14 @@ class GroupCallManager @Inject constructor(
         showNotification(joining)
         val call = Attendance(joining)
         val startedAt = clock.nowMillis()
-        // Empty until the room is lost; then the pauses left before the call is given up.
-        var retries = ArrayDeque<Long>()
+        var tries = 0
         try {
             while (attend(call, room, joining, displayName, video)) {
-                // Back in the room since the last loss: the full time again.
-                if (call.reached || !call.rejoining) retries = ArrayDeque(REJOIN_PAUSES_MS)
+                // For as long as it takes: only the user ends a call that has lost its network.
+                if (call.reached || !call.rejoining) tries = 0
                 call.rejoining = true
-                val pause = retries.removeFirstOrNull()
-                if (pause == null) {
-                    call.last = call.last.copy(error = "ارتباط قطع شد")
-                    break
-                }
                 leaveRoom(call)
-                delay(pause)
+                delay(REJOIN_PAUSES_MS[tries++.coerceAtMost(REJOIN_PAUSES_MS.lastIndex)])
             }
         } finally {
             _active.value?.leave()
@@ -210,10 +204,16 @@ class GroupCallManager @Inject constructor(
             throw e
         } catch (e: Exception) {
             SafeLogger.e(TAG, e) { "group call admission failed" }
+            if (e is GroupCallRefused || !isStillMember(room)) {
+                call.last = call.last.copy(error = "Couldn't join the call")
+                return false
+            }
             if (!call.rejoining) call.last = call.last.copy(error = "Couldn't join the call")
             return call.rejoining
         }
     }
+
+    private suspend fun isStillMember(room: CallRoom): Boolean = room !is CallRoom.Group || directory.find(room.groupId) != null
 
     private suspend fun follow(
         call: Attendance,
@@ -405,6 +405,6 @@ class GroupCallManager @Inject constructor(
         const val TAG = "GroupCallManager"
         const val MAX_RUNG = 32
         const val RELEASE_TIMEOUT_MS = 5_000L
-        val REJOIN_PAUSES_MS = listOf(1_000L, 2_000L, 4_000L, 8_000L, 15_000L, 15_000L, 15_000L)
+        val REJOIN_PAUSES_MS = listOf(1_000L, 2_000L, 4_000L, 8_000L, 15_000L)
     }
 }

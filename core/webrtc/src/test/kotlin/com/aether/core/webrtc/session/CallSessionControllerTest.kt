@@ -9,6 +9,7 @@ import com.aether.core.webrtc.ice.IceCandidateSpec
 import com.aether.core.webrtc.ice.IceLinkState
 import com.aether.core.webrtc.net.CallNetworkProfile
 import com.aether.core.webrtc.net.NetworkHandover
+import com.aether.core.webrtc.sdp.VoiceLevel
 import com.aether.core.webrtc.stats.CallStatsSample
 import com.aether.core.webrtc.testing.FakeIdentity
 import com.google.protobuf.ByteString
@@ -224,8 +225,8 @@ class CallSessionControllerTest : CallSessionFixture() {
             second++
             CallStatsSample(
                 timestampMs = 0,
-                roundTripTimeMs = 42.0,
-                availableOutgoingBitrateBps = 40_000,
+                roundTripTimeMs = if (second < 2) 42.0 else 1_500.0,
+                availableOutgoingBitrateBps = 25_000,
                 packetsSent = second * 50,
                 audioBytesSent = second * 1_000,
             )
@@ -236,12 +237,13 @@ class CallSessionControllerTest : CallSessionFixture() {
             runCurrent()
         }
         assertFalse(factory.last.videoSending)
-        assertEquals(6_000, factory.last.lastOpus?.maxAverageBitrate)
+        assertEquals(VoiceLevel.FLOOR, factory.last.voice.level)
+        assertTrue(factory.last.uplinks.all { it == 25_000L })
         assertEquals(DegradationState.PILL_WEAK_SIGNAL, c.state.value.networkPill)
         assertTrue(c.state.value.videoPausedByNetwork)
         assertNotNull(c.state.value.telemetry)
-        assertEquals(setOf(42L), network.callRtts.toSet())
-        repeat(9) {
+        assertEquals(setOf(42L, 1_500L), network.callRtts.toSet())
+        repeat(10) {
             clock.advanceBy(1_000)
             advanceTimeBy(1_000)
             runCurrent()
@@ -389,7 +391,7 @@ class CallSessionControllerTest : CallSessionFixture() {
         advanceTimeBy(1_100)
         assertEquals(1, restartOffers().size)
         c.onSignal(answer("restart-answer"))
-        advanceTimeBy(45_000)
+        advanceTimeBy(105_000)
         assertEquals(CallEndReason.FAILED, c.state.value.endReason)
     }
 
@@ -399,7 +401,7 @@ class CallSessionControllerTest : CallSessionFixture() {
         c.ring(offer())
         c.answer(withVideo = false)
         runCurrent()
-        advanceTimeBy(59_000)
+        advanceTimeBy(119_000)
         assertTrue(restartOffers().isEmpty())
         assertEquals(CallPhase.CONNECTING, c.state.value.phase)
         advanceTimeBy(1_100)
@@ -470,13 +472,47 @@ class CallSessionControllerTest : CallSessionFixture() {
     }
 
     @Test
-    fun `prolonged ice loss ends the call as failed`() = callTest {
+    fun `a call that was connected stays open however long the connection is gone`() = callTest {
         val c = connectOutgoing(video = false)
         factory.last.events.tryEmit(PeerEvent.IceState(IceLinkState.DISCONNECTED))
         runCurrent()
         assertEquals(CallPhase.RECONNECTING, c.state.value.phase)
-        advanceTimeBy(60_001)
+        val before = restartOffers().size
+        advanceTimeBy(2 * 60 * 60_000L)
+        assertEquals(CallPhase.RECONNECTING, c.state.value.phase)
+        assertFalse(factory.last.closed)
+        val tried = restartOffers().size
+        assertTrue(tried > before)
+
+        factory.last.events.tryEmit(PeerEvent.IceState(IceLinkState.CONNECTED))
+        runCurrent()
+        assertEquals(CallPhase.CONNECTED, c.state.value.phase)
+        c.hangUp()
+        runCurrent()
+    }
+
+    @Test
+    fun `a call that never gets a connection ends as failed`() = callTest {
+        val c = controller(CallDirectionKind.OUTGOING, video = false)
+        c.start()
+        runCurrent()
+        c.onSignal(answer())
+        runCurrent()
+        factory.last.events.tryEmit(PeerEvent.IceState(IceLinkState.FAILED))
+        advanceTimeBy(CallTimeouts().connectMs + 1)
+        runCurrent()
         assertEquals(CallEndReason.FAILED, c.state.value.endReason)
+    }
+
+    @Test
+    fun `the user can still hang up while the connection is gone`() = callTest {
+        val c = connectOutgoing(video = false)
+        factory.last.events.tryEmit(PeerEvent.IceState(IceLinkState.FAILED))
+        advanceTimeBy(300_000)
+        c.hangUp()
+        runCurrent()
+        assertEquals(CallEndReason.HANGUP_LOCAL, c.state.value.endReason)
+        assertTrue(factory.last.closed)
     }
 
     @Test
@@ -501,7 +537,7 @@ class CallSessionControllerTest : CallSessionFixture() {
     }
 
     @Test
-    fun `a connection lost on hold still ends the call once resumed`() = callTest {
+    fun `a connection lost on hold is looked for again once resumed`() = callTest {
         val c = connectOutgoing(video = false)
         c.setHeld(true)
         runCurrent()
@@ -511,9 +547,11 @@ class CallSessionControllerTest : CallSessionFixture() {
         c.setHeld(false)
         runCurrent()
         assertEquals(CallPhase.RECONNECTING, c.state.value.phase)
-        advanceTimeBy(CallTimeouts().reconnectMs + 1)
+        advanceTimeBy(300_000)
+        assertEquals(CallPhase.RECONNECTING, c.state.value.phase)
+        assertTrue(restartOffers().isNotEmpty())
+        c.hangUp()
         runCurrent()
-        assertEquals(CallEndReason.FAILED, c.state.value.endReason)
     }
 
     @Test
