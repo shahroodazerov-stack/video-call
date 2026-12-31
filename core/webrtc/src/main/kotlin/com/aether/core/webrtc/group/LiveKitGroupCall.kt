@@ -28,6 +28,7 @@ import com.aether.core.webrtc.session.ScreenShareProblem
 import com.aether.core.webrtc.stats.LinkMetrics
 import com.aether.core.webrtc.stats.LinkMetricsTracker
 import com.aether.core.webrtc.stats.RtcStatsParser
+import com.aether.core.webrtc.stats.StatsEntry
 import com.aether.core.webrtc.stats.toEntries
 import com.aether.core.webrtc.util.monotonicMillis
 import com.aether.core.webrtc.video.VideoCodecKind
@@ -49,6 +50,7 @@ import io.livekit.android.events.DisconnectReason
 import io.livekit.android.events.RoomEvent
 import io.livekit.android.room.Room
 import io.livekit.android.room.participant.AudioTrackPublishDefaults
+import io.livekit.android.room.participant.AudioTrackPublishOptions
 import io.livekit.android.room.participant.Participant
 import io.livekit.android.room.participant.VideoTrackPublishOptions
 import io.livekit.android.room.track.CameraPosition
@@ -565,9 +567,13 @@ class LiveKitGroupCall(
     /** Corrects a network that was wrongly classed as slow, which would keep the camera off for the whole call. */
     private fun measure() {
         room.getPublisherRTCStats { report ->
-            val sample = RtcStatsParser.parse(clock.monotonicMillis(), report.toEntries())
+            val entries = report.toEntries()
+            val sample = RtcStatsParser.parse(clock.monotonicMillis(), entries)
             sample.roundTripTimeMs?.let { network.onCallRtt(it.toLong()) }
-            scope.launch { onUplink(upTracker.update(sample)) }
+            scope.launch {
+                onUplink(upTracker.update(sample))
+                keepHeard(entries)
+            }
         }
         room.getSubscriberRTCStats { report ->
             val sample = RtcStatsParser.parse(clock.monotonicMillis(), report.toEntries())
@@ -668,6 +674,31 @@ class LiveKitGroupCall(
         (room.localParticipant.getTrackPublication(Track.Source.CAMERA)?.track as? LocalVideoTrack)
             ?.shrinkLowLayer(smallest, alone = voice.alone, wasAlone = alone)
         alone = voice.alone
+    }
+
+    private val unheardMicrophone = UnheardMicrophone()
+
+    private suspend fun keepHeard(entries: List<StatsEntry>) {
+        val local = room.localParticipant
+        if (_state.value.phase != GroupCallPhase.CONNECTED || !local.isMicrophoneEnabled) return unheardMicrophone.reset()
+        if (!unheardMicrophone.check(entries)) return
+        val ignored = micTrack() ?: return
+        SafeLogger.w(TAG) { "the server ignores the microphone: publishing it again" }
+        try {
+            local.unpublishTrack(ignored)
+            val track = local.createAudioTrack()
+            track.start()
+            screenAudio?.let(track::setAudioBufferCallback)
+            val options = AudioTrackPublishOptions(null, local.audioTrackPublishDefaults)
+            if (local.publishAudioTrack(track, options)) tuneVoiceSoon() else track.stop()
+            // Pressed while it was being published.
+            if (micChosen == false) local.setMicrophoneEnabled(false)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            SafeLogger.w(TAG, e) { "microphone not published again" }
+        }
+        refresh()
     }
 
     private suspend fun onRoomEvent(event: RoomEvent) {

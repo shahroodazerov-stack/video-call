@@ -14,13 +14,17 @@ import io.livekit.android.LiveKit
 import io.livekit.android.e2ee.E2EEManager
 import io.livekit.android.events.RoomEvent
 import io.livekit.android.room.Room
+import io.livekit.android.room.participant.AudioTrackPublishDefaults
 import io.livekit.android.room.participant.LocalParticipant
 import io.livekit.android.room.participant.Participant
 import io.livekit.android.room.participant.RemoteParticipant
+import io.livekit.android.room.track.LocalAudioTrack
 import io.livekit.android.room.track.LocalVideoTrack
 import io.livekit.android.room.track.LocalVideoTrackOptions
+import io.livekit.android.room.track.Track
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
@@ -225,6 +229,39 @@ class LiveKitGroupCallTest {
         testScheduler.advanceTimeBy(1_001)
         assertEquals(listOf(5L), network.callRtts)
         call.leave()
+        testScheduler.runCurrent()
+    }
+
+    @Test
+    fun aMicrophoneTheServerIgnoresIsPublishedAgain() = runTest {
+        var sent = 0
+        every { room.getPublisherRTCStats(any()) } answers {
+            sent += 50
+            val stats = RTCStats(0, "outbound-rtp", "O", mapOf("kind" to "audio", "ssrc" to 1L, "packetsSent" to sent))
+            firstArg<RTCStatsCollectorCallback>().onStatsDelivered(RTCStatsReport(0, mapOf("O" to stats)))
+        }
+        val ignored = mockk<LocalAudioTrack>(relaxed = true)
+        val fresh = mockk<LocalAudioTrack>(relaxed = true)
+        every { room.state } returns Room.State.CONNECTED
+        every { local.isMicrophoneEnabled } returns true
+        every { local.getTrackPublication(Track.Source.MICROPHONE) } returns mockk { every { track } returns ignored }
+        every { local.createAudioTrack(any(), any()) } returns fresh
+        every { local.audioTrackPublishDefaults } returns AudioTrackPublishDefaults()
+        coEvery { local.publishAudioTrack(any(), any(), any()) } returns true
+        val call = call()
+        call.connect(video = false)
+        try {
+            testScheduler.advanceTimeBy(4_500)
+            coVerify(exactly = 0) { local.publishAudioTrack(any(), any(), any()) }
+            testScheduler.advanceTimeBy(1_000)
+            coVerifyOrder {
+                local.unpublishTrack(ignored, any())
+                local.publishAudioTrack(fresh, any(), any())
+            }
+        } finally {
+            // The call's timers would keep the test's clock busy for good.
+            call.leave()
+        }
         testScheduler.runCurrent()
     }
 
