@@ -216,8 +216,10 @@ class LiveKitGroupCall(
             }
         }
         try {
+            // `connect` itself always returns null, which is also what a timeout looks like.
             withTimeoutOrNull(STUCK_MS) {
                 room.connect(grant.url, grant.token, ConnectOptions(autoSubscribe = false, rtcConfig = relayOnlyConfig()))
+                true
             } ?: error("no answer from the room's server")
             startWith(VOICE_START_BPS)
             // A button pressed while the room was still connecting wins over how the call was joined.
@@ -266,6 +268,8 @@ class LiveKitGroupCall(
         } catch (e: Exception) {
             SafeLogger.e(TAG, e) { "group call connect failed" }
             _state.update { it.copy(phase = GroupCallPhase.ENDED, error = "Couldn't join the call") }
+            // The connection may already be half there, and must not outlive the threads that `release` takes from it.
+            room.disconnect()
             release()
         }
     }

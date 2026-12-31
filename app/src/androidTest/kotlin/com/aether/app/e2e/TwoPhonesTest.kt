@@ -33,6 +33,8 @@ import com.aether.core.database.model.ChatType
 import com.aether.core.database.model.MessageStatus
 import com.aether.core.network.http.ApiException
 import com.aether.core.network.transport.NativeRelaySetup
+import com.aether.core.proto.wire.ClientFrame
+import com.aether.core.proto.wire.Ping
 import com.aether.core.sync.chat.OutgoingContent
 import com.aether.core.sync.chat.PreparedAttachment
 import com.aether.core.sync.discovery.AddContactResult
@@ -1302,8 +1304,14 @@ class TwoPhonesTest {
     private suspend fun call(matching: (CallUiState) -> Boolean): CallUiState =
         app.calls().activeCall.filterNotNull().flatMapLatest { it.state }.first(matching)
 
+    /**
+     * The call is over and the hang-up is with the gateway: the process ends with the stage, and after a slow line the hang-up
+     * may still be waiting behind everything else. The gateway answers in order, so a ping sent after it says when.
+     */
     private suspend fun ended() {
         while (current() != null) delay(POLL_MS)
+        delay(SETTLE_MS)
+        app.relay().request(ClientFrame.newBuilder().setPing(Ping.newBuilder().setClientTs(System.currentTimeMillis())).build())
     }
 
     private fun recoveryKey() = RecoveryKey.parse(checkNotNull(args.getString("e2eRecoveryKey")))

@@ -75,6 +75,8 @@ class LiveKitGroupCallTest {
         coEvery { local.setCameraEnabled(any()) } returns true
         mockkObject(LiveKit)
         every { LiveKit.create(any(), any(), any()) } returns room
+        // As the real one: its result is always null.
+        coEvery { room.connect(any(), any(), any()) } returns null
         mockkStatic(LiveKitPublisher::class)
         every { LiveKitPublisher.isConnected(any()) } answers { connected }
     }
@@ -179,6 +181,7 @@ class LiveKitGroupCallTest {
         ticks(61)
         assertEquals(GroupCallPhase.ENDED, call.state.value.phase)
         assertNotNull(call.state.value.error)
+        verify { room.disconnect() }
     }
 
     private fun TestScope.ticks(seconds: Int) = repeat(seconds) {
