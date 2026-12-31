@@ -333,6 +333,7 @@ th{color:var(--muted);font-weight:600}
 .code{word-break:break-all;user-select:all;margin:8px 0;padding:8px;border:1px dashed var(--line);border-radius:8px}
 .internet{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
 .internet>div{flex:1;min-width:240px}
+.notice{background:#34260e;border:1px solid var(--warn);color:#fde68a;border-radius:10px;padding:10px 12px;margin-bottom:12px}
 .toast{position:fixed;bottom:20px;left:20px;background:#162230;border:1px solid var(--acc);padding:10px 16px;border-radius:10px;display:none;z-index:99}
 </style>
 </head>
@@ -401,6 +402,7 @@ th{color:var(--muted);font-weight:600}
     <div class="section-head">
       <h2>اتصال گوشی‌ها به این لپ‌تاپ</h2>
     </div>
+    <div class="notice">هشدار: این اتصال هنوز پنهان‌سازی نشده و سامانه‌های فیلترینگ می‌توانند آن را تشخیص دهند. فعلاً کد را به کسی در ایران ندهید.</div>
     <div class="connect">
       <div id="connectQr"></div>
       <div>
@@ -563,7 +565,7 @@ function showInternet(s, port) {
 }
 
 document.getElementById("btnInternet").onclick = async () => {
-  if (!internetOn && !confirm("لپ‌تاپ شما از اینترنت دیده می‌شود و هر کسی که کد را داشته باشد نشانی خانه شما را می‌بیند. ادامه می‌دهید؟")) return;
+  if (!internetOn && !confirm("این اتصال هنوز پنهان‌سازی نشده است. لپ‌تاپ شما از اینترنت دیده می‌شود و هر کسی که کد را داشته باشد نشانی خانه شما را می‌بیند. ادامه می‌دهید؟")) return;
   const ok = await postAction("/api/internet", { on: !internetOn });
   if (!ok) toast("خطا در تغییر تنظیم");
 };
