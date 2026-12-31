@@ -1095,6 +1095,28 @@ class TwoPhonesTest {
         within("the call to end") { ended() }
     }
 
+    /** A video call of fixed length whose own summary (rate, round trip, loss, score) the script collects. */
+    @Test
+    fun s2_quality() = stage {
+        load()
+        val call = videoCall()
+        awaitPicture(call)
+        // netem words joined by underscores: the script passes one argument.
+        val netem = args.getString("e2eNetem")?.replace('_', ' ')
+        try {
+            if (isAnna && netem != null) limitUplink(on = true, netem)
+            delay(QUALITY_MS)
+            marker("quality", call.quality.summary().toString())
+        } finally {
+            if (isAnna && netem != null) limitUplink(on = false)
+        }
+        if (isAnna) {
+            delay(SETTLE_MS)
+            app.calls().hangUp(call.state.value.callId)
+        }
+        within("the call to end") { ended() }
+    }
+
     /** Anna's connection turns bad in a video call: her video pauses, the call goes on, and the video comes back by itself. */
     @Test
     fun s2_weakLink() = stage {
@@ -1447,6 +1469,7 @@ class TwoPhonesTest {
         const val POLL_MS = 500L
         const val SETTLE_MS = 3_000L
         const val TALK_MS = 4_000L
+        const val QUALITY_MS = 30_000L
         const val WEAK_MS = 5_000L
 
         /** A lost call used to end after 60 seconds. */

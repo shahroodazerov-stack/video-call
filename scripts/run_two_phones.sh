@@ -46,6 +46,23 @@ finish() {
 trap finish EXIT
 
 # ---- gateway ----
+code="$(printf '%06d' $((RANDOM * RANDOM % 1000000)))"
+if [[ "${LAPTOP:-}" == 1 ]]; then
+  # The server as it runs on someone's own laptop: its own certificate that the app pins from the connection code, the
+  # access key, and calls relayed through the same port. No certificate authority, LiveKit or separate TURN port.
+  AETHER_HTTP_ADDR=0.0.0.0:8443 AETHER_METRICS_ADDR=127.0.0.1:9464 AETHER_DATA_DIR="$work/data" AETHER_PRIVATE=true \
+    AETHER_DASHBOARD_OPEN=false AETHER_DEV_OTP="$code" "$server" --no-host-setup > "$logs/gateway.log" 2>&1 &
+  gateway_pid=$!
+  server_code=""
+  for _ in $(seq 1 50); do
+    server_code="$(curl -sf http://127.0.0.1:9464/api/dashboard |
+      python3 -c 'import sys, json; print(json.load(sys.stdin)["connect_code"] or "")')" && [[ -n "$server_code" ]] && break
+    sleep 0.2
+  done
+  [[ -n "$server_code" ]] || { tail -40 "$logs/gateway.log"; exit 1; }
+  # An emulator reaches this machine at 10.0.2.2, whatever its own addresses are.
+  server_code="${server_code%/*}/10.0.2.2:8443"
+else
 host_ip="$(hostname -I | awk '{print $1}')"
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 2 -subj "/CN=Aether two-phone test CA" \
   -addext "basicConstraints=critical,CA:TRUE" -keyout "$work/ca.key" -out "$work/ca.pem" 2>/dev/null
@@ -74,7 +91,6 @@ proxy_pid=$!
 for _ in $(seq 1 50); do curl -sf --cacert "$work/ca.pem" https://127.0.0.1:7443/ >/dev/null && break; sleep 0.2; done
 curl -sf --cacert "$work/ca.pem" https://127.0.0.1:7443/ >/dev/null || { tail -40 "$logs/livekit.log" "$logs/socat.log"; exit 1; }
 
-code="$(printf '%06d' $((RANDOM * RANDOM % 1000000)))"
 AETHER_HTTP_ADDR=127.0.0.1:8443 AETHER_PUBLIC_URL=https://10.0.2.2:8443 AETHER_DATA_DIR="$work/data" \
   AETHER_TLS_CERT="$gateway_chain" AETHER_TLS_KEY="$work/key.pem" AETHER_DEV_OTP="$code" \
   AETHER_TURN_SECRET="$(openssl rand -hex 24)" AETHER_TURN_LISTEN=0.0.0.0:3478 AETHER_TURN_EXTERNAL_IP="$host_ip" \
@@ -84,9 +100,21 @@ AETHER_HTTP_ADDR=127.0.0.1:8443 AETHER_PUBLIC_URL=https://10.0.2.2:8443 AETHER_D
 gateway_pid=$!
 for _ in $(seq 1 50); do curl -sf --cacert "$work/ca.pem" https://127.0.0.1:8443/healthz >/dev/null && break; sleep 0.2; done
 curl -sf --cacert "$work/ca.pem" https://127.0.0.1:8443/healthz >/dev/null || { tail -40 "$logs/gateway.log"; exit 1; }
+fi
 
 # ---- phones ----
-hash="$(openssl x509 -subject_hash_old -noout -in "$work/ca.pem")"
+hash=""
+[[ "${LAPTOP:-}" == 1 ]] || hash="$(openssl x509 -subject_hash_old -noout -in "$work/ca.pem")"
+# What scanning the dashboard's QR code stores, written before the app first starts.
+connect_to_laptop() {
+  local phone=$1 prefs="/data/data/$app/shared_prefs" owner
+  owner="$(adb -s "$phone" shell stat -c %u "/data/data/$app" | tr -d '\r')"
+  printf '<?xml version="1.0" encoding="utf-8" standalone="yes" ?>\n<map><string name="code">%s</string></map>\n' \
+    "$server_code" > "$work/aether_server.xml"
+  adb -s "$phone" shell mkdir -p "$prefs"
+  adb -s "$phone" push "$work/aether_server.xml" "$prefs/aether_server.xml" >/dev/null
+  adb -s "$phone" shell "chown -R $owner:$owner $prefs && chmod 771 $prefs && chmod 660 $prefs/aether_server.xml && restorecon -R $prefs"
+}
 prepare() {
   local phone=$1 trusted=/data/misc/user/0/cacerts-added
   # A phone that has only just booted sometimes closes the connection instead of answering.
@@ -96,12 +124,15 @@ prepare() {
     [[ "$(adb -s "$phone" shell id -u | tr -d '\r')" == 0 ]] && break
     sleep 2
   done
-  adb -s "$phone" shell mkdir -p "$trusted"
-  adb -s "$phone" push "$work/ca.pem" "$trusted/$hash.0" >/dev/null
-  adb -s "$phone" shell "chown -R system:system $trusted && chmod 755 $trusted && chmod 644 $trusted/$hash.0 && restorecon -R $trusted"
+  if [[ "${LAPTOP:-}" != 1 ]]; then
+    adb -s "$phone" shell mkdir -p "$trusted"
+    adb -s "$phone" push "$work/ca.pem" "$trusted/$hash.0" >/dev/null
+    adb -s "$phone" shell "chown -R system:system $trusted && chmod 755 $trusted && chmod 644 $trusted/$hash.0 && restorecon -R $trusted"
+  fi
   adb -s "$phone" install -r -t "$root/app/build/outputs/apk/debug/app-debug.apk" >/dev/null
   adb -s "$phone" install -r -t "$root/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk" >/dev/null
   adb -s "$phone" shell pm clear "$app" >/dev/null
+  [[ "${LAPTOP:-}" != 1 ]] || connect_to_laptop "$phone"
   adb -s "$phone" logcat -G 16M || true
   adb -s "$phone" logcat -c || true
 }
@@ -293,6 +324,24 @@ once together s2_weakLink s2_weakLink || failed=1
 # In case that stage was cut short with its network limit still on.
 unlimit() { for device in wlan0 eth0; do adb -s "$anna" shell tc qdisc del dev "$device" root 2>/dev/null || true; done; }
 unlimit
+# The same video call measured on a clean link and on a poor one, to compare the two routes to the server.
+measure() {
+  local label=$1
+  shift
+  local arguments="$*" phone
+  stage s2_quality anna "$anna" "$arguments" & local a=$!
+  stage s2_quality ben "$ben" "$arguments" & local b=$!
+  wait "$a" || failed=1
+  wait "$b" || failed=1
+  unlimit
+  for phone in "$anna" "$ben"; do
+    echo "QUALITY ${LAPTOP:+laptop }$label $phone: $(adb -s "$phone" shell run-as "$app" cat files/s320-quality | tr -d '\r')" |
+      tee -a "$logs/quality.txt"
+  done
+}
+measure clean
+measure "delay 100 ms, loss 3%" -e e2eNetem delay_100ms_loss_3%
+if [[ "${LAPTOP:-}" == 1 ]]; then exit "$failed"; fi
 once together s2_outage s2_outage || failed=1
 unlimit
 once together s2_shareScreen s2_shareScreen || failed=1
