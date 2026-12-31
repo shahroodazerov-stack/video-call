@@ -2,12 +2,14 @@ package com.aether.core.webrtc.group;
 
 import io.livekit.android.room.PeerConnectionTransport;
 import io.livekit.android.room.Room;
+import io.livekit.android.room.track.Track;
 import io.livekit.android.webrtc.peerconnection.RTCThreadUtilsKt;
 import kotlin.jvm.functions.Function1;
+import livekit.LivekitModels;
 import livekit.org.webrtc.PeerConnection;
 
 /**
- * The connection a LiveKit room sends over, which LiveKit keeps to itself. Java, because the members are `internal` to
+ * What LiveKit keeps to itself: the connection a room sends over, and how to say what is wanted of a video before it comes. Java, because the members are `internal` to
  * Kotlin alone: the compiler still checks them here, and R8 renames both sides alike.
  */
 final class LiveKitPublisher {
@@ -21,5 +23,10 @@ final class LiveKitPublisher {
             if (!transport.isClosed()) action.invoke(transport.getPeerConnection$livekit_android_sdk_release());
             return kotlin.Unit.INSTANCE;
         });
+    }
+
+    /** Which layer of the video [sid] the server shall send. LiveKit's own way to say it does nothing until the video is there. */
+    static void askFor(Room room, String sid, LivekitModels.VideoQuality quality, Track.Dimensions size) {
+        room.getEngine$livekit_android_sdk_release().getClient().sendUpdateTrackSettings(sid, false, size, quality, null);
     }
 }

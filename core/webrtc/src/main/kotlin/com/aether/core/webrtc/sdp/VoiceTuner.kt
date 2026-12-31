@@ -16,7 +16,11 @@ import com.aether.core.webrtc.stats.QueueSensor
  *   that fails can be heard: first with every packet repeated, which costs less than the next level.
  * - Packets that keep getting lost without waiting in line are the radio's doing: then every packet repeats the one before.
  */
-class VoiceTuner(profile: CallNetworkProfile) {
+class VoiceTuner(
+    profile: CallNetworkProfile,
+    /** There is no estimate to go by, so a link with a short round trip is tried within seconds. */
+    private val blind: Boolean = false,
+) {
     private var best = VoiceLevel.best(profile)
     private var protect = false
     private var level = VoiceLevel.FLOOR
@@ -120,7 +124,8 @@ class VoiceTuner(profile: CallNetworkProfile) {
         // Only once the line of the last failure is gone does the round trip say something about the link.
         if (calmFor == SETTLED && roundTripThen == null) roundTripThen = roundTrip
         val improved = calmFor >= SETTLED && (roundTrip ?: 0.0) < (roundTripThen ?: 0.0) * SHORTER
-        if (alone && (improved || calmFor >= wait)) {
+        val near = blind && !full && calmFor >= NEAR_WAIT && (roundTrip ?: Double.MAX_VALUE) < NEAR_MS
+        if (alone && (near || improved || calmFor >= wait)) {
             calmFor = 0
             begin(Try.REPEATED, uplink)
         }
@@ -139,6 +144,7 @@ class VoiceTuner(profile: CallNetworkProfile) {
         if (queueing || loss > HIGH_LOSS || falling) {
             if (trying == Try.HIGHER) level = VoiceLevel.entries[level.ordinal - 1]
             trying = Try.NONE
+            full = true
             roundTripThen = null
             wait = (wait * LATER).coerceAtMost(MAX_WAIT)
         } else if (trying == Try.REPEATED && triedFor >= REPEATED_SAMPLES) {
@@ -196,6 +202,9 @@ class VoiceTuner(profile: CallNetworkProfile) {
         const val RTT_WEIGHT = 0.1
         const val SHORTER = 0.7
 
+        /** On a slow link even the small packets that measure the round trip take longer. */
+        const val NEAR_MS = 220.0
+
         // In samples, one a second.
         const val FULL_SAMPLES = 2
         const val FITS_SAMPLES = 3
@@ -203,6 +212,7 @@ class VoiceTuner(profile: CallNetworkProfile) {
         const val HIGHER_SAMPLES = 12
         const val SETTLED = 30
         const val FIRST_WAIT = 300
+        const val NEAR_WAIT = 5
 
         /** After a try that went well: there may be more. */
         const val NEXT_WAIT = 30

@@ -1,7 +1,12 @@
 package com.aether.core.webrtc.testing
 
 import com.aether.core.webrtc.degradation.AudioFirstDegradationFsm
+import com.aether.core.webrtc.group.GroupVoice
+import com.aether.core.webrtc.group.LinkPair
+import com.aether.core.webrtc.group.LiveKitVoiceSender
 import com.aether.core.webrtc.net.CallNetworkProfile
+import com.aether.core.webrtc.sdp.OpusParameters
+import com.aether.core.webrtc.sdp.VoiceLevel
 import com.aether.core.webrtc.sdp.VoiceTuner
 import com.aether.core.webrtc.stats.CallStatsSample
 import com.aether.core.webrtc.stats.LinkMetricsTracker
@@ -12,7 +17,7 @@ import com.aether.core.webrtc.video.VideoLayerPlanner
 import com.aether.core.webrtc.video.fittedTo
 
 /**
- * The app's own decisions for `tools/weaklink/long.js`: what `CallSessionController` does with each second's statistics,
+ * The app's own decisions for `tools/weaklink`: what `CallSessionController` does with each second's statistics,
  * with the real classes. Reads one line of numbers per phone and second, and answers with what to send from then on.
  */
 private class Brain(private val profile: CallNetworkProfile, private val video: Boolean) {
@@ -53,7 +58,54 @@ private class Brain(private val profile: CallNetworkProfile, private val video: 
     }
 }
 
+/** What `LiveKitGroupCall` decides on the slow phone of `tools/weaklink/group.js`. */
+private class GroupBrain(profile: CallNetworkProfile) {
+    private val up = LinkMetricsTracker()
+    private val down = LinkMetricsTracker()
+    private val fsm = AudioFirstDegradationFsm()
+    private val voice = GroupVoice(profile)
+
+    fun step(n: List<Long>): String {
+        val sent = up.update(
+            CallStatsSample(
+                timestampMs = n[0],
+                availableOutgoingBitrateBps = n[1].takeIf { it >= 0 },
+                roundTripTimeMs = n[2].takeIf { it >= 0 }?.toDouble(),
+                remotePacketsLost = n[3],
+                packetsSent = n[4],
+            ),
+        )
+        val got = down.update(
+            CallStatsSample(
+                timestampMs = n[0],
+                roundTripTimeMs = n[5].takeIf { it >= 0 }?.toDouble(),
+                inboundPacketsLost = n[6],
+                packetsReceived = n[7],
+            ),
+        )
+        val camera = n[9] == 1L && voice.cameraFits && fsm.onMetrics(sent).videoAllowed
+        if (n[10] >= 0) voice.onSpeed(LinkPair.Answer(upBps = n[10], downBps = n[11]))
+        voice.onDownlink(got, pictures = n[8].toInt(), others = n[12].toInt(), camera = n[9] == 1L)
+        voice.onUplink(sent, videoBps = if (camera) GroupVoice.SMALLEST_PICTURE_BPS else 0)
+        val opus = LiveKitVoiceSender.opusOf(voice.level(emptyList(), n[0]))
+        val wanted = LiveKitVoiceSender.opusOf(voice.wanted)
+        fun voiceOf(opus: OpusParameters) = """{"average":${opus.maxAverageBitrate},"playback":${opus.maxPlaybackRate},""" +
+            """"ptime":${opus.ptimeMs},"max":${opus.maxAverageBitrate}}"""
+        return """{"up":${voiceOf(opus)},"wanted":${voiceOf(wanted)},"small":${voice.smallest(emptyList(), n[0])},""" +
+            """"only":${voice.message[1]},"alone":${voice.alone},"look":${voice.look},"ask":${voice.askForSpeed},"upBps":${voice.speeds.first},"downBps":${voice.speeds.second},"needy":${voice.wanted == VoiceLevel.FLOOR},"camera":$camera,"step":"${voice.pictures}",""" +
+            """"tiles":${voice.pictures.tiles},"quality":${voice.pictures.quality.ordinal}}"""
+    }
+}
+
 fun main(args: Array<String>) {
+    if (args[0] == "group") {
+        val brain = GroupBrain(CallNetworkProfile.valueOf(args[1]))
+        generateSequence(::readLine).forEach { line ->
+            kotlin.io.println(brain.step(line.split(' ').map { it.toLong() }))
+            System.out.flush()
+        }
+        return
+    }
     val brains = List(2) { Brain(CallNetworkProfile.valueOf(args[0]), args[1].toBoolean()) }
     generateSequence(::readLine).forEach { line ->
         val numbers = line.split(' ').map { it.toLong() }

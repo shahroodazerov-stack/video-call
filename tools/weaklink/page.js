@@ -181,7 +181,11 @@ async function retune(room, voice) {
   await sender.setParameters(parameters);
 }
 
-window.groupCall = async ({ tokens, voice, red, server, audioBase64, ports, udp }) => {
+window.groupCall = async ({ app, tokens, voice, video, red, server, audioBase64, ports, udp, start }) => {
+  window.groupStart = start;
+  window.cameraWanted = !!video;
+  window.cameraStart = start && 30;
+
   const context = new AudioContext();
   // Only the first member, whose connections are made first, goes over the slow link.
   const add = RTCPeerConnection.prototype.addIceCandidate;
@@ -216,15 +220,30 @@ window.groupCall = async ({ tokens, voice, red, server, audioBase64, ports, udp 
     if (window.slowPhoneJoins && !slow.has(this) && slow.size < ports.length) slow.set(this, ports[slow.size]);
     const port = slow.get(this);
     if (!port) return setRemoteDescription.call(this, said);
-    const sdp = said.sdp.split('\r\n').filter((l) => !/^a=candidate.* tcp /.test(l)).join('\r\n').replaceAll(` ${udp} typ`, ` ${port} typ`);
+    // The app sets the start on the connection (LiveKitPublisher.startSlowly); a page can only say it in the description, once.
+    const stage = said.type !== 'answer' ? null : /m=video/.test(said.sdp) ? window.cameraStart : /m=audio/.test(said.sdp) ? window.groupStart : null;
+    const start = stage && this.toldStart !== stage ? `;x-google-start-bitrate=${stage}` : '';
+    if (start) this.toldStart = stage;
+    const sdp = said.sdp.split('\r\n').filter((l) => !/^a=candidate.* tcp /.test(l))
+      .map((l) => (window.groupStart ? l.replace(/;?x-google-start-bitrate=\d+/, '') : l))
+      .map((l) => (/^a=fmtp:.*useinbandfec=/.test(l) ? l + start : l)).join('\r\n').replaceAll(` ${udp} typ`, ` ${port} typ`);
     return setRemoteDescription.call(this, { type: said.type, sdp });
   };
   window.rooms = [];
   for (const token of tokens) {
     window.slowPhoneJoins = window.rooms.length === 0;
-    const room = new LivekitClient.Room();
+    const room = new LivekitClient.Room({ dynacast: true });
+    answerPairs(room);
     room.on('trackSubscribed', (track) => document.body.append(track.attach()));
-    await room.connect(server, token);
+    room.asked = new Map();
+    const subscribe = (publication) => {
+      if (publication.kind === 'audio') publication.setSubscribed(true);
+      else if (!video?.adjusts || room !== window.rooms[0]) show(room, publication, 0);
+      else publication.since = performance.now();
+    };
+    room.on('trackPublished', subscribe);
+    await room.connect(server, token, { autoSubscribe: false });
+    room.remoteParticipants.forEach((p) => p.trackPublications.forEach(subscribe));
     await room.localParticipant.publishTrack(await speech(context, audioBase64), {
       red, dtx: true, audioPreset: { maxBitrate: voice?.max ?? 48000 }, source: 'microphone',
     });
@@ -237,8 +256,138 @@ window.groupCall = async ({ tokens, voice, red, server, audioBase64, ports, udp 
       await retune(room, voice);
       break;
     }
+    room.startCamera = async () => {
+      await room.localParticipant.publishTrack((window.camera ??= picture(1280, 720, 15)).clone(), { source: 'camera', videoCodec: 'vp8', simulcast: true });
+      await shrinkLowLayer(room, video);
+      // LiveKit has described the connection anew, with short packets.
+      if (voice) await retune(room, voice);
+    };
+    // In the app the slow phone waits until it knows how fast its link is.
+    if (video && !(app && room === window.rooms[0])) await room.startCamera();
   }
   await new Promise((r) => setTimeout(r, 1500));
+};
+
+/** Asks for a layer, or for nothing with -1. Said before the subscription: a larger one that has begun ends only at a key frame. */
+function show(room, publication, quality) {
+  if ((room.asked.get(publication.trackSid) ?? -1) === quality) return;
+  room.asked.set(publication.trackSid, quality);
+  if (quality < 0) {
+    publication.setSubscribed(false);
+    return;
+  }
+  publication.requestedVideoDimensions = [{ width: 320, height: 180 }, { width: 640, height: 360 }, { width: 1280, height: 720 }][quality];
+  publication.emitTrackUpdate();
+  if (!publication.isDesired || !publication.isSubscribed) publication.setSubscribed(true);
+}
+
+/** The same as LinkPair in the app: two packets back to back, whose arrival tells how fast the way is. */
+const PAIR = { size: 700, bits: (700 + 130) * 8, topic: 'aether.pair' };
+let pairRound = 0;
+let speeds = null;
+async function sendPair(room, to, kind, round, kbps) {
+  for (const index of [0, 1]) {
+    const packet = new DataView(new ArrayBuffer(PAIR.size));
+    [kind, round, index].forEach((v, i) => packet.setInt8(i, v));
+    packet.setInt32(3, kbps);
+    room.localParticipant.publishData(new Uint8Array(packet.buffer), { reliable: false, topic: PAIR.topic, destinationIdentities: [to] });
+  }
+}
+function answerPairs(room) {
+  const firsts = {};
+  room.on('dataReceived', (data, from, _, topic) => {
+    if (topic !== PAIR.topic) return;
+    const now = performance.now();
+    const packet = new DataView(data.buffer, data.byteOffset);
+    const [kind, round, index] = [0, 1, 2].map((i) => packet.getInt8(i));
+    const key = `${kind} ${from.identity}`;
+    if (index === 0) { firsts[key] = { round, now }; return; }
+    if (firsts[key]?.round !== round) return;
+    const kbps = PAIR.bits / Math.max(1, now - firsts[key].now);
+    delete firsts[key];
+    if (kind === 0) sendPair(room, from.identity, 1, round, Math.round(kbps));
+    else if (round === pairRound) speeds = [packet.getInt32(3) * 1000, Math.round(kbps * 1000)];
+  });
+}
+
+/** What the app does each second with what it decided on the slow phone. */
+window.groupControl = async (plan) => {
+  const [slow, ...others] = window.rooms;
+  if (plan.ask) sendPair(slow, others[pairRound % others.length].localParticipant.identity, 0, pairRound = (pairRound + 1) % 100, 0);
+  const key = (o) => JSON.stringify(o);
+  const videos = others.map((o) => slow.remoteParticipants.get(o.localParticipant.identity)?.getTrackPublication('camera')).filter(Boolean);
+  // A video that has just begun would come in any size: the server can only go down once it has heard from the small layer.
+  const settled = (p) => plan.quality > 0 || slow.asked.get(p.trackSid) >= 0 || performance.now() - p.since > 3000;
+  videos.filter(settled).forEach((publication, i) => show(slow, publication, i < plan.tiles ? plan.quality : -1));
+  // The others look at the slow phone in a large tile.
+  if (plan.second > 6) {
+    for (const o of others) {
+      for (const p of o.remoteParticipants.values()) p.trackPublications.forEach((t) => t.kind === 'video' && show(o, t, p.identity === slow.localParticipant.identity && plan.only ? 0 : 1));
+    }
+  }
+  const camera = slow.localParticipant.getTrackPublication('camera')?.track;
+  if (!camera && plan.camera) await slow.startCamera();
+  if (camera && camera.isMuted === plan.camera) await (plan.camera ? camera.unmute() : camera.mute());
+  for (const room of window.rooms) {
+    const voice = room === slow ? plan.up : plan.wanted;
+    const pc = connection(room, 'publisher');
+    const small = room === slow ? plan.small : plan.needy;
+    const alone = room === slow && plan.alone;
+    if (room.smallSent !== small || room.aloneSent || alone) {
+      room.aloneSent = alone;
+      await shrinkLowLayer(room, small ? { max: 28000, fps: 7, alone } : { max: 60000, fps: 10, alone });
+      room.smallSent = small;
+    }
+    const look = room === slow && plan.look;
+    if (look) window.cameraStart = 250;
+    if ((look || room.voiceSent !== key(voice)) && pc.signalingState === 'stable') {
+      await retune(room, voice);
+      room.voiceSent = key(voice);
+    }
+  }
+};
+
+/** The numbers that the slow phone decides by. */
+window.groupMetrics = async () => {
+  const of = async (which) => [...(await connection(window.rooms[0], which).getStats()).values()];
+  const [up, down] = [await of('publisher'), await of('subscriber')];
+  const pair = (all) => all.find((r) => r.type === 'candidate-pair' && r.nominated) ?? {};
+  const sum = (all, type, f) => all.filter((r) => r.type === type).reduce((t, r) => t + (f(r) ?? 0), 0);
+  const measured = speeds;
+  speeds = null;
+  const pictures = window.rooms.slice(1).filter((r) => r.localParticipant.getTrackPublication('camera')).length;
+  return [pair(up).availableOutgoingBitrate, pair(up).currentRoundTripTime * 1000,
+    sum(up, 'remote-inbound-rtp', (r) => Math.max(0, r.packetsLost)), sum(up, 'outbound-rtp', (r) => r.packetsSent),
+    pair(down).currentRoundTripTime * 1000, sum(down, 'inbound-rtp', (r) => Math.max(0, r.packetsLost)),
+    sum(down, 'inbound-rtp', (r) => r.packetsReceived), pictures, window.rooms.length && window.cameraWanted ? 1 : 0,
+    ...(measured ?? [-1, -1]), window.rooms.length - 1];
+};
+
+/** The same as LocalVideoTrack.shrinkLowLayer in the app. */
+async function shrinkLowLayer(room, { max, fps, alone }) {
+  const sender = connection(room, 'publisher').getSenders().find((s) => s.track?.kind === 'video');
+  if (!sender) return;
+  const parameters = sender.getParameters();
+  Object.assign((parameters.encodings.find((e) => e.rid === 'q') ?? {}), { maxBitrate: max, maxFramerate: fps });
+  parameters.encodings.forEach((e) => { if (e.rid !== 'q') e.active = !alone; });
+  await sender.setParameters(parameters);
+}
+
+/** Pictures decoded: on the slow phone from each other member, and on each other member from the slow phone. */
+window.groupFrames = async () => {
+  const seen = async (room, identity) => {
+    const track = room.remoteParticipants.get(identity)?.getTrackPublication('camera')?.track;
+    if (!track) return { frames: 0, height: 0 };
+    const stats = [...(await track.receiver.getStats()).values()].find((r) => r.type === 'inbound-rtp');
+    return { frames: stats?.framesDecoded ?? 0, height: stats?.frameHeight };
+  };
+  const [slow, ...others] = window.rooms;
+  const estimate = [...(await connection(slow, 'publisher').getStats()).values()].find((r) => r.type === 'candidate-pair' && r.nominated);
+  return {
+    to: await Promise.all(others.map((o) => seen(slow, o.localParticipant.identity))),
+    from: await Promise.all(others.map((o) => seen(o, slow.localParticipant.identity))),
+    estimate: estimate?.availableOutgoingBitrate,
+  };
 };
 
 window.groupSample = async () => {

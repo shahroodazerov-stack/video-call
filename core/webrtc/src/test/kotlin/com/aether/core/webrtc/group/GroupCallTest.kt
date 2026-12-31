@@ -42,6 +42,19 @@ class GroupCallTest {
     }
 
     @Test
+    fun `a slow link takes few small pictures, and of a member that sends no other everyone takes the small one`() {
+        val publications = pubs(4)
+        val visible = publications.map { TileViewport(it.participantId, 1_600, 1_000) }
+        fun plan(most: VideoBudget.Step, small: Set<String> = emptySet()) =
+            TileSubscriptionPlanner.plan(publications, visible, CallNetworkProfile.UNLIMITED_WIFI, most = most, sendingSmall = small)
+        assertEquals(0, plan(VideoBudget.Step.NONE).values.count { it.subscribed })
+        assertEquals(listOf(TileQuality.LOW), plan(VideoBudget.Step.ONE).values.filter { it.subscribed }.map { it.quality })
+        val mixed = plan(VideoBudget.Step.HIGH, setOf(publications[0].participantId))
+        assertEquals(TileQuality.LOW, mixed.getValue(publications[0].trackSid).quality)
+        assertEquals(TileQuality.HIGH, mixed.getValue(publications[1].trackSid).quality)
+    }
+
+    @Test
     fun `data messages are sealed per sender and cannot be forged`() {
         val alice = "aa:1"
         val bob = "bb:1"

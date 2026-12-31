@@ -148,4 +148,12 @@ class VideoLayerPlannerTest {
         assertEquals(listOf(100_000, 300_000, 1_200_000), plan.layers.map { it.maxBitrateBps })
         assertFalse(VideoLayerPlanner.roomScreenShare(VideoCodecKind.H264, CallNetworkProfile.SURVIVAL_2G).enabled)
     }
+
+    @Test
+    fun `on a slow link only the small layer of a shared screen changes`() {
+        val plan = VideoLayerPlanner.roomScreenShare(VideoCodecKind.H264, CallNetworkProfile.STANDARD_4G)
+        val slow = VideoLayerPlanner.smallestFirst(plan)
+        assertEquals(plan.layers.drop(1), slow.layers.drop(1))
+        assertTrue(slow.layers.first().maxBitrateBps <= 40_000)
+    }
 }

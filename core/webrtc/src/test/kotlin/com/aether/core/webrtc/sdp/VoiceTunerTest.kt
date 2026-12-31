@@ -118,4 +118,17 @@ class VoiceTunerTest {
         tuner.onProfile(CallNetworkProfile.CONSTRAINED_3G)
         assertEquals(VoiceLevel.LEAN, tuner.plan.level)
     }
+
+    @Test
+    fun `without an estimate a near link is tried at once, but not again after it failed`() {
+        val tuner = VoiceTuner(CallNetworkProfile.STANDARD_4G, blind = true)
+        assertEquals(VoiceLevel.CLEAR, tuner.feed(60, metrics(rtt = 60.0)).last().level)
+        val far = VoiceTuner(CallNetworkProfile.STANDARD_4G, blind = true)
+        assertEquals(VoiceLevel.FLOOR, far.feed(60, metrics(rtt = 400.0)).last().level)
+        val slow = VoiceTuner(CallNetworkProfile.STANDARD_4G, blind = true)
+        slow.feed(6, metrics(rtt = 60.0))
+        slow.feed(5, metrics(rtt = 2_000.0, loss = 0.2))
+        assertTrue(slow.full)
+        assertEquals(VoiceLevel.FLOOR, slow.feed(60, metrics(rtt = 60.0)).last().level)
+    }
 }

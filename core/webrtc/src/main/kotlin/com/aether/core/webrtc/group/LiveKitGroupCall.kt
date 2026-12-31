@@ -214,6 +214,7 @@ class LiveKitGroupCall(
         }
         try {
             room.connect(grant.url, grant.token, ConnectOptions(autoSubscribe = false, rtcConfig = relayOnlyConfig()))
+            startWith(VOICE_START_BPS)
             // A button pressed while the room was still connecting wins over how the call was joined.
             room.localParticipant.setMicrophoneEnabled(micChosen ?: micEnabled)
             tuneVoiceSoon()
@@ -230,6 +231,7 @@ class LiveKitGroupCall(
                     screenTrack?.applyLayers(screenPlan())
                 }
             }
+            scope.launch { network.handovers.collect { voice.onNetwork() } }
             scope.launch {
                 while (true) {
                     delay(LEVEL_REFRESH_MS)
@@ -241,6 +243,7 @@ class LiveKitGroupCall(
                     delay(RTT_REFRESH_MS)
                     measure()
                     tuneVoice()
+                    if (waiting) applySubscriptions()
                     keepSharing()
                 }
             }
@@ -273,6 +276,12 @@ class LiveKitGroupCall(
         refresh()
     }
 
+    /**
+     * WebRTC takes any link to carry 300 kbit/s at first, and the full size pictures that begin with that keep a slow one
+     * busy for half a minute. With this much there is only the smallest, and probes find a fast link within seconds.
+     */
+    private fun startWith(bps: Int) = LiveKitPublisher.use(room) { it.setBitrate(null, bps, null) }
+
     /** What the user asked for, and what the camera button shows: on a network too slow for video the camera waits. */
     private var cameraWanted = false
     private var cameraChosen: Boolean? = null
@@ -280,7 +289,7 @@ class LiveKitGroupCall(
 
     private suspend fun applyCamera() {
         val local = room.localParticipant
-        val fits = network.profile.value.allowsVideo && uplink.state.videoAllowed
+        val fits = network.profile.value.allowsVideo && uplink.state.videoAllowed && voice.cameraFits
         if (cameraWanted && !fits) {
             // What the user asked for stays: the camera comes back with the connection.
             if (local.isCameraEnabled) local.setCameraEnabled(false)
@@ -288,6 +297,7 @@ class LiveKitGroupCall(
         }
         // LiveKit updates isCameraEnabled late, so switching off is never skipped.
         if (cameraWanted && local.isCameraEnabled) return
+        if (cameraWanted && screenTrack == null) startWith(CAMERA_START_BPS)
         val applied = try {
             local.setCameraEnabled(cameraWanted)
         } catch (e: CancellationException) {
@@ -421,7 +431,8 @@ class LiveKitGroupCall(
 
     private fun screenPlan(): VideoSendPlan {
         val captureShort = screen?.captureSize?.let { (width, height) -> minOf(width, height) } ?: ScreenCaptureGeometry.MAX_SHORT
-        return VideoLayerPlanner.roomScreenShare(VideoCodecKind.H264, network.profile.value, captureShort)
+        val plan = VideoLayerPlanner.roomScreenShare(VideoCodecKind.H264, network.profile.value, captureShort)
+        return if (smallest) VideoLayerPlanner.smallestFirst(plan) else plan
     }
 
     private var shareProblemJob: Job? = null
@@ -559,19 +570,38 @@ class LiveKitGroupCall(
         room.getSubscriberRTCStats { report ->
             val sample = RtcStatsParser.parse(clock.monotonicMillis(), report.toEntries())
             scope.launch {
-                val before = voice.limit(network.profile.value)
-                voice.onDownlink(downTracker.update(sample))
-                if (voice.limit(network.profile.value) != before) applySubscriptions()
+                val before = voice.pictures
+                val couldSee = voice.cameraFits
+                voice.onDownlink(downTracker.update(sample), picturesToShow, room.remoteParticipants.size, cameraWanted)
+                if (cameraWanted && voice.cameraFits != couldSee) applyCamera()
+                if (voice.askForSpeed) askForSpeed()
+                if (voice.pictures != before) applySubscriptions()
             }
         }
     }
 
     private suspend fun onUplink(metrics: LinkMetrics) {
         if (_state.value.phase != GroupCallPhase.CONNECTED) return
-        voice.onUplink(metrics, videoBps = if (room.localParticipant.isCameraEnabled || screenTrack != null) LOW_VIDEO_BPS else 0)
+        voice.onUplink(metrics, videoBps = if (room.localParticipant.isCameraEnabled || screenTrack != null) GroupVoice.SMALLEST_PICTURE_BPS else 0)
+        if (voice.look && screenTrack == null) startWith(PictureOffer.LOOK_BPS)
         val before = uplink.state.videoAllowed
         // Without a picture to send there is nothing to give up, and nothing that would show a better link either.
         if (cameraWanted && uplink.onMetrics(metrics).videoAllowed != before) applyCamera()
+    }
+
+    private val linkPair = LinkPair()
+    private var speedAsked = 0
+
+    /** The members take turns, as one of them may have a slower link than we do. */
+    private suspend fun askForSpeed() {
+        val members = room.remoteParticipants.values.mapNotNull { it.identity }.sortedBy { it.value }
+        if (members.isNotEmpty()) sendPair(linkPair.ask(), members[speedAsked++ % members.size])
+    }
+
+    private suspend fun sendPair(packets: List<ByteArray>, to: Participant.Identity) {
+        // Sealed first: the two have to leave together.
+        packets.mapNotNull { sealer.seal(LinkPair.TOPIC, it) }
+            .forEach { room.localParticipant.publishData(it, DataPublishReliability.LOSSY, LinkPair.TOPIC, listOf(to)) }
     }
 
     private val voice = GroupVoice(network.profile.value, if (audioBitrateBps == null) VoiceLevel.CLEAR else VoiceLevel.FLOOR)
@@ -579,7 +609,23 @@ class LiveKitGroupCall(
     private val uplink = AudioFirstDegradationFsm(startMs = clock.monotonicMillis())
     private val upTracker = LinkMetricsTracker()
     private val downTracker = LinkMetricsTracker()
-    private var said: VoiceLevel? = null
+    private var said: List<Byte>? = null
+
+    /** Somebody's link, or ours, carries no more than the smallest picture. */
+    private var smallest = true
+
+    /** The larger layers of our camera are held back, see [GroupVoice.alone]. */
+    private var alone = false
+
+    /**
+     * Since when each video is there. One that has just begun would come in any size: the server can only go down to the
+     * small layer once it has heard from it. A slow link waits for that.
+     */
+    private val videoSince = HashMap<String, Long>()
+    private var waiting = false
+
+    /** Pictures on the screen that there would be without a limit. */
+    private var picturesToShow = 0
     private var saidAt = 0L
 
     /**
@@ -596,13 +642,25 @@ class LiveKitGroupCall(
     private fun tuneVoice() {
         if (_state.value.phase != GroupCallPhase.CONNECTED) return
         val now = clock.monotonicMillis()
-        voiceSender.apply(room, voice.level(room.remoteParticipants.values.mapNotNull { it.identity?.value }, now))
+        val present = room.remoteParticipants.values.mapNotNull { it.identity?.value }
+        voiceSender.apply(room, voice.level(present, now))
+        if (smallest != voice.smallest(present, now) || voice.alone || alone) {
+            smallest = voice.smallest(present, now)
+            tuneVideo()
+        }
         // Said again while it is little: whoever has joined since could not read it before our key arrived.
-        val wanted = voice.wanted
-        if (wanted == (said ?: VoiceLevel.CLEAR) && (wanted == VoiceLevel.CLEAR || now - saidAt < GroupVoice.REPEAT_MS)) return
-        said = wanted
+        val message = voice.message.toList()
+        if (message == (said ?: GroupVoice.NO_LIMIT) && (message == GroupVoice.NO_LIMIT || now - saidAt < GroupVoice.REPEAT_MS)) return
+        said = message
         saidAt = now
-        send(GroupVoice.TOPIC, byteArrayOf(wanted.ordinal.toByte()))
+        send(GroupVoice.TOPIC, message.toByteArray())
+    }
+
+    private fun tuneVideo() {
+        screenTrack?.applyLayers(screenPlan())
+        (room.localParticipant.getTrackPublication(Track.Source.CAMERA)?.track as? LocalVideoTrack)
+            ?.shrinkLowLayer(smallest, alone = voice.alone, wasAlone = alone)
+        alone = voice.alone
     }
 
     private suspend fun onRoomEvent(event: RoomEvent) {
@@ -627,8 +685,7 @@ class LiveKitGroupCall(
                 applySubscriptions()
             // Also comes after a reconnect, which publishes everything again with LiveKit's own layers.
             is RoomEvent.LocalTrackSubscribed -> {
-                screenTrack?.applyLayers(screenPlan())
-                (room.localParticipant.getTrackPublication(Track.Source.CAMERA)?.track as? LocalVideoTrack)?.shrinkLowLayer()
+                tuneVideo()
             }
             is RoomEvent.ActiveSpeakersChanged ->
                 _state.update { s -> s.copy(activeSpeakers = event.speakers.mapNotNull { it.identity?.value }.toImmutableList()) }
@@ -645,7 +702,14 @@ class LiveKitGroupCall(
         val topic = event.topic ?: return
         val plain = sealer.open(from, topic, event.data) ?: return
         if (topic == GroupVoice.TOPIC) {
+            val before = voice.sendingSmall(clock.monotonicMillis())
             voice.onNeed(from, plain, clock.monotonicMillis())
+            if (voice.sendingSmall(clock.monotonicMillis()) != before) applySubscriptions()
+        } else if (topic == LinkPair.TOPIC) {
+            val answer = linkPair.onPacket(from, plain, clock.monotonicNanos() / NANOS_PER_MS) { packets ->
+                scope.launch { sendPair(packets, Participant.Identity(from)) }
+            }
+            if (answer != null) voice.onSpeed(answer)
         } else {
             _data.tryEmit(GroupDataMessage(from, topic, plain))
         }
@@ -720,11 +784,32 @@ class LiveKitGroupCall(
                 }
             }
         }
-        val limit = voice.limit(network.profile.value)
-        val plan = TileSubscriptionPlanner.plan(videoPubs.map { it.first }, visibleTiles, limit, audioOnlySaver)
+        val refs = videoPubs.map { it.first }
+        val profile = network.profile.value
+        picturesToShow = TileSubscriptionPlanner.plan(refs, visibleTiles, profile, audioOnlySaver).values.count { it.subscribed }
+        val now = clock.monotonicMillis()
+        val plan = TileSubscriptionPlanner.plan(
+            refs,
+            visibleTiles,
+            profile,
+            audioOnlySaver,
+            most = voice.pictures,
+            sendingSmall = voice.sendingSmall(now),
+        )
+        refs.forEach { videoSince.putIfAbsent(it.trackSid, now) }
+        videoSince.keys.retainAll(refs.mapTo(HashSet()) { it.trackSid })
+        waiting = false
         videoPubs.forEach { (ref, pub) ->
             val sub = plan[ref.trackSid] ?: return@forEach
-            if (pub.subscribed != sub.subscribed) pub.setSubscribed(sub.subscribed)
+            if (sub.subscribed && !pub.subscribed && !voice.roomy && now - (videoSince[ref.trackSid] ?: now) < SETTLE_MS) {
+                waiting = true
+                return@forEach
+            }
+            if (pub.subscribed != sub.subscribed) {
+                // Said first: LiveKit begins with the largest, and going down from there takes until a key frame gets through.
+                if (sub.subscribed) LiveKitPublisher.askFor(room, pub.sid, sub.quality.toProto(), sub.layerSize().takeIf { !ref.screenShare }?.let { (width, height) -> Track.Dimensions(width, height) })
+                pub.setSubscribed(sub.subscribed)
+            }
             if (sub.subscribed) {
                 pub.setVideoQuality(sub.quality.toLiveKit())
                 // The later of the two wins; the size of a screen's layers is not the one the server was told.
@@ -790,6 +875,12 @@ class LiveKitGroupCall(
     private fun Participant.hasPicture(source: Track.Source): Boolean =
         trackPublications.values.any { it.source == source && it.track != null }
 
+    private fun TileQuality.toProto(): LivekitModels.VideoQuality = when (this) {
+        TileQuality.LOW -> LivekitModels.VideoQuality.LOW
+        TileQuality.MEDIUM -> LivekitModels.VideoQuality.MEDIUM
+        TileQuality.HIGH -> LivekitModels.VideoQuality.HIGH
+    }
+
     private fun TileQuality.toLiveKit(): VideoQuality = when (this) {
         TileQuality.LOW -> VideoQuality.LOW
         TileQuality.MEDIUM -> VideoQuality.MEDIUM
@@ -812,8 +903,12 @@ class LiveKitGroupCall(
         )
         const val TAG = "GroupCall"
 
-        /** The smallest camera layer at its least, with its headers. */
-        const val LOW_VIDEO_BPS = 28_000L
+        const val SETTLE_MS = 3_000L
+        const val NANOS_PER_MS = 1_000_000.0
+        const val VOICE_START_BPS = 20_000
+
+        /** The smallest camera layer. The voice comes on top: it does not count in the estimate. */
+        const val CAMERA_START_BPS = 30_000
         const val DATA_BUFFER = 64
         const val LEVEL_REFRESH_MS = 250L
         const val RTT_REFRESH_MS = 1_000L

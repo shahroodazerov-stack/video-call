@@ -3,36 +3,19 @@
 //
 //   node tools/weaklink/long.js --chrome <..> --speech <..> --classpath <core/webrtc test classes> --minutes 10 [scenario.json]
 'use strict';
-const { spawn } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const readline = require('readline');
 const { chromium } = require('playwright');
-const { TRIALS, option } = require('./options');
+const { TRIALS, brain, option } = require('./options');
 const { Shaper } = require('./shaper');
-
-/** [ask] passes one line to the app's classes and gives their answer. */
-function brain(classpath, profile, video) {
-  const child = spawn('java', ['-Xmx128m', '-XX:-UsePerfData', '-cp', classpath, 'com.aether.core.webrtc.testing.WeakLinkBrainKt', profile, String(video)],
-    { stdio: ['pipe', 'pipe', 'ignore'] });
-  const waiting = [];
-  readline.createInterface({ input: child.stdout }).on('line', (line) => waiting.shift()(JSON.parse(line)));
-  return {
-    ask: (numbers) => new Promise((resolve) => {
-      waiting.push(resolve);
-      child.stdin.write(`${numbers.map((n) => Math.round(n ?? -1)).join(' ')}\n`);
-    }),
-    close: () => child.stdin.end(),
-  };
-}
 
 async function run(browser, scenario, { speech, classpath, minutes, log }) {
   const { name, link, profile = 'STANDARD_4G', video = false, outages = [] } = scenario;
   const host = Object.values(os.networkInterfaces()).flat().find((i) => i.family === 'IPv4' && !i.internal).address;
   const rule = { kbps: 0, delayMs: 20, loss: 0, queueMs: 1500, ...link };
   const shaper = await Shaper.create(host, { ...rule }, { ...rule });
-  const app = brain(classpath, profile, video);
+  const app = brain(classpath, [profile, String(video)]);
   const page = await browser.newPage();
   page.on('pageerror', (e) => console.error('page:', e.message));
   await page.addScriptTag({ path: path.join(__dirname, 'page.js') });

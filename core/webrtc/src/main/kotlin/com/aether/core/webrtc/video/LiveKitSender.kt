@@ -23,17 +23,23 @@ internal fun LocalVideoTrack.applyLayers(plan: VideoSendPlan) {
 
 /**
  * Makes the smallest simulcast layer of the camera small enough for a slow link: LiveKit's own takes 160 kbps, for each
- * member that is seen. The other layers stay as they are, and LiveKit goes on switching them on and off.
+ * member that is seen. [smallest] is for when somebody can take or send no more.
+ *
+ * LiveKit switches the other layers on and off as the members ask for them. While [alone] they are off whatever it does:
+ * an active layer that the link cannot carry leaves the small one its share, beyond what it may send, and the line fills.
  */
-internal fun LocalVideoTrack.shrinkLowLayer() {
+internal fun LocalVideoTrack.shrinkLowLayer(smallest: Boolean, alone: Boolean, wasAlone: Boolean) {
+    val (bps, fps) = if (smallest) SMALLEST_BPS to SMALLEST_FPS else LOW_BPS to LOW_FPS
     try {
         val sender = sender() ?: return
         repeat(ATTEMPTS) {
             val parameters = sender.parameters
             val low = parameters.encodings.takeIf { it.size > 1 }?.firstOrNull { it.rid == LOW_RID } ?: return
-            if (low.maxBitrateBps == LOW_BPS) return
-            low.maxBitrateBps = LOW_BPS
-            low.maxFramerate = LOW_FPS
+            val larger = parameters.encodings.filter { it !== low && (if (alone) it.active else wasAlone && !it.active) }
+            if (low.maxBitrateBps == bps && larger.isEmpty()) return
+            low.maxBitrateBps = bps
+            low.maxFramerate = fps
+            larger.forEach { it.active = !alone }
             if (sender.setParameters(parameters)) return
         }
     } catch (e: IllegalStateException) {
@@ -46,6 +52,8 @@ private fun LocalVideoTrack.sender() = (transceiverField.get(this) as RtpTransce
 private const val LOW_RID = "q"
 private const val LOW_BPS = 60_000
 private const val LOW_FPS = 10
+private const val SMALLEST_BPS = 28_000
+private const val SMALLEST_FPS = 7
 private val transceiverField by lazy { LocalVideoTrack::class.java.getDeclaredField("transceiver").apply { isAccessible = true } }
 private const val ATTEMPTS = 3
 private const val TAG = "LiveKitSender"

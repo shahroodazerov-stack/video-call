@@ -71,8 +71,11 @@ object TileSubscriptionPlanner {
         visible: List<TileViewport>,
         profile: CallNetworkProfile,
         audioOnlySaver: Boolean = false,
+        most: VideoBudget.Step = VideoBudget.Step.HIGH,
+        /** Members who can send no more than the small layer. */
+        sendingSmall: Set<String> = emptySet(),
     ): Map<String, TileSubscription> {
-        var budget = videoBudget(profile, audioOnlySaver)
+        var budget = minOf(videoBudget(profile, audioOnlySaver), most.tiles)
         val result = LinkedHashMap<String, TileSubscription>()
         // Screen shares outrank camera tiles: they are what everybody is looking at.
         val ordered = visible.sortedByDescending { it.screenShare }
@@ -82,7 +85,8 @@ object TileSubscriptionPlanner {
             } ?: continue
             if (budget <= 0) break
             budget--
-            val quality = qualityFor(tile.heightPx, tile.screenShare, profile)
+            val most = if (tile.participantId in sendingSmall) TileQuality.LOW else most.quality
+            val quality = minOf(qualityFor(tile.heightPx, tile.screenShare, profile), most)
             result[pub.trackSid] = TileSubscription(true, quality, tile.widthPx, tile.heightPx)
         }
         publications.forEach { pub ->

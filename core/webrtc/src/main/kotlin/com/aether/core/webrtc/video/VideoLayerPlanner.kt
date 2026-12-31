@@ -104,6 +104,9 @@ object VideoLayerPlanner {
         },
     )
 
+    /** [plan] with a small layer that leaves room for the voice on a link of 50 kbit/s. */
+    fun smallestFirst(plan: VideoSendPlan): VideoSendPlan = plan.copy(layers = slideshow(plan).layers.take(1) + plan.layers.drop(1))
+
     /**
      * A screen shared into a room: the small layer reaches the members (and leaves a presenter) with weak internet, still
      * readable, while everyone else gets the full picture. LiveKit's own small layers are 90 and 180 pixels, which no
