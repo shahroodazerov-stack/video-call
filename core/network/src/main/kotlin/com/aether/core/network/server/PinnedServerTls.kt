@@ -56,6 +56,13 @@ class PinnedServerTls(private val code: ServerCode) {
     fun applyTo(builder: OkHttpClient.Builder) {
         val context = SSLContext.getInstance("TLS").apply { init(null, arrayOf(trustManager), null) }
         builder.sslSocketFactory(context.socketFactory, trustManager).hostnameVerifier(hostnameVerifier)
+        val key = code.key ?: return
+        builder.addInterceptor { chain ->
+            val request = chain.request()
+            // Never to any other host: the key is what keeps the gateway private.
+            val keyed = if (request.url.host == HOST) request.newBuilder().addHeader("Cookie", "sid=$key").build() else request
+            chain.proceed(keyed)
+        }
     }
 
     companion object {

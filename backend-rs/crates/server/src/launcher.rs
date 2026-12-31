@@ -89,6 +89,7 @@ fn load_config_with(
                 "AETHER_METRICS_ADDR" => "127.0.0.1:9464".to_owned(),
                 "AETHER_LAPTOP_STANDBY" => "on".to_owned(),
                 "AETHER_PROFILE" => "micro".to_owned(),
+                "AETHER_PRIVATE" => "true".to_owned(),
                 "AETHER_DATA_DIR" => default_data_dir_str.clone(),
                 "AETHER_DASHBOARD_OPEN" => "true".to_owned(),
                 _ => String::new(),
@@ -342,6 +343,7 @@ mod tests {
         assert_eq!(cfg.metrics_addr, Some("127.0.0.1:9464".parse().unwrap()));
         assert_eq!(cfg.laptop_standby, config::LaptopStandbyMode::On);
         assert_eq!(cfg.profile, config::Profile::Micro);
+        assert!(cfg.private);
         assert!(cfg.dashboard_open);
         assert_eq!(cfg.data_dir, dir.join("data"));
     }

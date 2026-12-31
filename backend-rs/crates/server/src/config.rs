@@ -110,6 +110,8 @@ pub struct Config {
     pub http_addr: SocketAddr,
     pub public_url: String,
     pub tls_cert: Option<String>,
+    /// `AETHER_PRIVATE`: answer only requests that carry the connection code's key.
+    pub private: bool,
     pub tls_key: Option<String>,
     pub jwt_seed: [u8; 32],
     pub jwt_issuer: String,
@@ -275,6 +277,7 @@ impl std::fmt::Debug for Config {
             .field("workers", &self.workers)
             .field("http3", &self.http3)
             .field("direct_tls", &self.direct_tls)
+            .field("private", &self.private)
             .field("h3_contact_probes", &self.h3_contact_probes)
             .field("turn_listen", &self.turn_listen)
             .finish_non_exhaustive()
@@ -603,6 +606,7 @@ pub fn load_from(get: impl Fn(&str) -> String) -> Result<Config, ConfigError> {
         replication,
         http_addr,
         public_url: or("AETHER_PUBLIC_URL", "https://localhost:8443").trim_end_matches('/').to_owned(),
+        private: parse_bool(&or("AETHER_PRIVATE", "false")).map_err(|e| err("AETHER_PRIVATE", e))?,
         tls_cert,
         tls_key,
         jwt_seed,

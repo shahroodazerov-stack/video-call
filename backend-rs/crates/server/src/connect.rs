@@ -1,7 +1,7 @@
 //! The connection code a phone scans from the operator dashboard: this box's addresses on the local network and
 //! the SHA-256 of its certificate's public key, so the app can trust a self-signed certificate and nothing else.
 //!
-//! `aether-server:v1/<base64url pin>/<ip:port>[,<ip:port>…]`
+//! `aether-server:v1/<base64url pin>[.<access key>]/<ip:port>[,<ip:port>…]` (the key on a private gateway)
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -15,16 +15,17 @@ static LISTENER: OnceLock<Listener> = OnceLock::new();
 /// A code longer than this makes a QR code that phones struggle to read off a laptop screen.
 const MAX_ADDRESSES: usize = 4;
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 struct Listener {
     bound: IpAddr,
     port: u16,
     pin: [u8; 32],
+    key: Option<String>,
 }
 
 /// Makes the connection code available to the dashboard.
-pub fn publish(bound: IpAddr, port: u16, pin: [u8; 32]) {
-    let _ = LISTENER.set(Listener { bound, port, pin });
+pub fn publish(bound: IpAddr, port: u16, pin: [u8; 32], key: Option<String>) {
+    let _ = LISTENER.set(Listener { bound, port, pin, key });
 }
 
 /// The port phones connect to, once it is being served.
@@ -39,17 +40,18 @@ pub fn current_code() -> Option<String> {
     if let crate::internet::Status::Open(public) = crate::internet::status() {
         addresses.insert(0, IpAddr::V4(public));
     }
-    code(&addresses, listener.port, &listener.pin)
+    code(&addresses, listener.port, &listener.pin, listener.key.as_deref())
 }
 
-fn code(addresses: &[IpAddr], port: u16, pin: &[u8; 32]) -> Option<String> {
+fn code(addresses: &[IpAddr], port: u16, pin: &[u8; 32], key: Option<&str>) -> Option<String> {
     let list: Vec<String> = addresses
         .iter()
         .filter(|a| !a.is_loopback() && !a.is_unspecified())
         .take(MAX_ADDRESSES)
         .map(|a| std::net::SocketAddr::new(*a, port).to_string())
         .collect();
-    (!list.is_empty()).then(|| format!("aether-server:v1/{}/{}", URL_SAFE_NO_PAD.encode(pin), list.join(",")))
+    let key = key.map(|k| format!(".{k}")).unwrap_or_default();
+    (!list.is_empty()).then(|| format!("aether-server:v1/{}{key}/{}", URL_SAFE_NO_PAD.encode(pin), list.join(",")))
 }
 
 /// Private IPv4 addresses of every interface, the one carrying the default route first. A laptop also has virtual
@@ -106,9 +108,10 @@ mod tests {
     #[test]
     fn the_code_lists_reachable_addresses_and_the_pin() {
         let ips: [IpAddr; 2] = ["127.0.0.1".parse().unwrap(), "192.168.1.23".parse().unwrap()];
-        let text = code(&ips, 8443, &[0xfb; 32]).unwrap();
+        let text = code(&ips, 8443, &[0xfb; 32], None).unwrap();
         assert_eq!(text, format!("aether-server:v1/{}/192.168.1.23:8443", URL_SAFE_NO_PAD.encode([0xfb; 32])));
-        assert_eq!(code(&ips[..1], 8443, &[0; 32]), None);
+        assert_eq!(code(&ips[..1], 8443, &[0; 32], None), None);
+        assert!(code(&ips, 443, &[0; 32], Some("k-_1")).unwrap().contains(".k-_1/192.168.1.23:443"));
         assert!(qr_svg(&text).unwrap().starts_with("<svg"));
     }
 

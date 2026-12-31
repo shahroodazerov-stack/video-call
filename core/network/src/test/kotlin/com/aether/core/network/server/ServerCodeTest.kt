@@ -15,6 +15,7 @@ import okhttp3.Request
 import okhttp3.tls.HandshakeCertificates
 import okhttp3.tls.HeldCertificate
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
@@ -29,6 +30,15 @@ class ServerCodeTest {
         assertEquals(listOf("192.168.1.23", "fd00::5", "home.example.org"), code.hosts)
         assertEquals(8443, code.port)
         assertEquals(text, code.encoded)
+    }
+
+    @Test
+    fun `carries the key of a private gateway without printing it`() {
+        val text = "aether-server:v1/$pin.abcdefghijklmnopqrstuv/192.168.1.23:443"
+        val code = ServerCode.parse(text)!!
+        assertEquals("abcdefghijklmnopqrstuv", code.key)
+        assertEquals(text, code.encoded)
+        assertFalse(code.toString().contains("abcdefgh"))
     }
 
     @Test

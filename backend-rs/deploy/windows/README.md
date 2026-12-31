@@ -27,7 +27,7 @@ Bound strictly to loopback (`127.0.0.1`) so it is only reachable on your laptop 
 
 The dashboard shows a QR code. In the app, tap «اتصال به سرور خودم» on the first screen and scan it. On the same Wi-Fi this is all it takes.
 
-For phones outside your home, press «اجازه اتصال از اینترنت» on the dashboard. It asks your router to forward port 443 (TCP and UDP) and adds your public address to the code; scan the new code. Anyone who has the code can see your home address. If the router cannot be set up automatically, or your provider gives no public address, the dashboard says so.
+For phones outside your home, press «اجازه اتصال از اینترنت» on the dashboard. It asks your router to forward port 443 (TCP and UDP) and adds your public address to the code; scan the new code. Only a phone with the code can sign up or use the server (`AETHER_PRIVATE=true`); anyone else sees an ordinary web page. Anyone who has the code can see your home address and join, so share it only with people you trust. If the router cannot be set up automatically, or your provider gives no public address, the dashboard says so.
 
 ---
 
