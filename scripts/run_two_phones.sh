@@ -234,6 +234,15 @@ together() {
   wait "$b" || failed=1
   return "$failed"
 }
+# together_with <instrumentation arguments> <test of anna> <test of ben>
+together_with() {
+  local failed=0
+  stage "$2" anna "" "$1" & local a=$!
+  stage "$3" ben "" "$1" & local b=$!
+  wait "$a" || failed=1
+  wait "$b" || failed=1
+  return "$failed"
+}
 # Play services updates itself soon after an emulator's first boot and restarts. Android then kills every app that has
 # its provider open, ours included (Cronet comes from there). gms_kills counts that; once <command...> repeats a stage
 # that was cut short this way, and no other failure.
@@ -300,10 +309,13 @@ if [[ "${TOR:-}" == 1 ]]; then
     connect_to_laptop "$1" on
   }
   zero "sign-up and texts"
-  once together s8_photo s8_photo
+  # A large file waits while the link looks slow, which it does for a while after every connection through Tor.
+  patient() { once together_with "-e e2ePatience 240000" "$@"; }
+  patient s8_photo s8_photo
   zero "a photo"
-  once together s8_voiceAndFile s8_voiceAndFile
+  patient s8_voiceAndFile s8_voiceAndFile
   zero "a voice message and a file"
+  for phone in "$anna" "$ben"; do adb -s "$phone" logcat -d -s TwoPhones:I MediaUploadWorker:I | grep -v '^-----' || true; done
   stage tor_preview anna
   zero "a link preview"
   stage tor_callRefused anna

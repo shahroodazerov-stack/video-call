@@ -11,6 +11,7 @@ import android.os.ParcelFileDescriptor
 import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Base64
+import android.util.Log
 import android.view.Display
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.core.app.ActivityScenario
@@ -118,6 +119,9 @@ class TwoPhonesTest {
     )
 
     private val args: Bundle = InstrumentationRegistry.getArguments()
+
+    /** A step may be given longer on a route that is slow by design. */
+    private val patience by lazy { args.getString("e2ePatience")?.toLong() ?: STEP_MS }
     private val role = args.getString("e2eRole").orEmpty()
     private val run = args.getString("e2eRun").orEmpty()
     private val app: TwoPhonesAccess by lazy {
@@ -146,8 +150,10 @@ class TwoPhonesTest {
         runBlocking { withTimeout(STAGE_MS, block) }
     }
 
-    private suspend fun <T> within(what: String, millis: Long = STEP_MS, block: suspend () -> T): T = try {
-        withTimeout(millis) { block() }
+    private suspend fun <T> within(what: String, millis: Long = patience, block: suspend () -> T): T = try {
+        val started = SystemClock.elapsedRealtime()
+        // How long each wait took, so a slow route shows up in a run that passes too.
+        withTimeout(millis) { block() }.also { Log.i("TwoPhones", "$role: ${(SystemClock.elapsedRealtime() - started) / 1_000} s for $what") }
     } catch (e: TimeoutCancellationException) {
         throw AssertionError("$role: not within ${millis / 1_000} s: $what", e)
     }
