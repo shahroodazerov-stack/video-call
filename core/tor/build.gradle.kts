@@ -24,10 +24,21 @@ val snowflakeTargets = mapOf(
     "x86_64" to ("amd64" to "x86_64-linux-android"),
 )
 val minSdkLevel = libs.versions.minSdk.get()
-val ndk = androidComponents.sdkComponents.ndkDirectory
+// The Android Gradle plugin downloads an NDK only for its own native builds, so this one is fetched here if missing.
+val ndkRelease = "28.2.13676358"
+val sdk = androidComponents.sdkComponents.sdkDirectory
+val ndk = sdk.map { it.dir("ndk/$ndkRelease") }
+val installNdk = tasks.register<Exec>("installNdk") {
+    val present = ndk.map { it.file("source.properties").asFile }
+    onlyIf { !present.get().isFile }
+    val manager = sdk.map { it.file("cmdline-tools/latest/bin/sdkmanager").asFile.path }
+    commandLine("sdkmanager")
+    doFirst { commandLine(manager.get(), "--install", "ndk;$ndkRelease") }
+}
 val buildSnowflake = snowflakeTargets.map { (abi, target) ->
     val (arch, triple) = target
     tasks.register<Exec>("buildSnowflake_$abi") {
+        dependsOn(installNdk)
         val out = snowflakeDir.map { it.file("$abi/libsnowflake.so") }
         inputs.files(snowflakeSource.file("go.mod"), snowflakeSource.file("go.sum"))
         inputs.property("minSdk", minSdkLevel)
@@ -50,7 +61,6 @@ tasks.named("preBuild") { dependsOn(buildSnowflake) }
 
 android {
     namespace = "org.torproject.jni"
-    ndkVersion = "28.2.13676358"
     sourceSets.getByName("main").jniLibs.srcDir(torDir.map { it.dir("jni") })
     sourceSets.getByName("main").jniLibs.srcDir(snowflakeDir)
     defaultConfig { consumerProguardFiles("consumer-rules.pro") }
