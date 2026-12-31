@@ -412,6 +412,9 @@ class CallSessionController(
         }
     }
 
+    /** The system would not let the screen be captured: said, so that the button does not seem to do nothing. */
+    fun screenShareRefused() = launch { reportShareProblem(ScreenShareProblem.REFUSED) }
+
     fun stopScreenShare() = launch { stopScreenShareNow() }
 
     private suspend fun stopScreenShareNow() {

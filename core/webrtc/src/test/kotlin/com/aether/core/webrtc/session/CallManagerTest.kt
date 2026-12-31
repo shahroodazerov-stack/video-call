@@ -590,6 +590,7 @@ class CallManagerTest {
         runCurrent()
         assertFalse(factory.last.sharing)
         assertFalse(system.notifications.last().screenSharing, "service reverted to call types")
+        assertEquals(ScreenShareProblem.REFUSED, m.activeCall.value!!.state.value.screenShareProblem, "and the user told")
 
         system.projectionReady = true
         m.startScreenShare(ScreenShareRequest(Intent(), withSystemAudio = false))
