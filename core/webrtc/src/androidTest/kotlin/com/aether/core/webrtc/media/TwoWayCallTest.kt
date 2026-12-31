@@ -15,6 +15,8 @@ import com.aether.core.webrtc.engine.PlaybackPcmListener
 import com.aether.core.webrtc.ice.IceLinkState
 import com.aether.core.webrtc.net.CallNetworkProfile
 import com.aether.core.webrtc.sdp.SdpInspector
+import com.aether.core.webrtc.sdp.VoiceLevel
+import com.aether.core.webrtc.sdp.VoicePlan
 import com.aether.core.webrtc.session.PeerEvent
 import com.aether.core.webrtc.session.PeerSessionConfig
 import java.nio.ByteBuffer
@@ -24,8 +26,10 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -145,6 +149,23 @@ class TwoWayCallTest {
         }
         assertTrue("the caller hears nothing", caller.hears())
         assertTrue("the callee hears nothing", callee.hears())
+    }
+
+    /** Hanging up while the voice is being retuned: what is left of that must not touch the connection any more. */
+    @Test
+    fun hangingUpWhileTheVoiceChanges(): Unit = runBlocking {
+        val caller = Phone("aa:1", expectedPeer = "bb:2", polite = false)
+        val callee = Phone("bb:2", expectedPeer = "aa:1", polite = true)
+        callee.session.setRemoteOffer(caller.session.createOffer(withVideo = false))
+        caller.session.setRemoteAnswer(callee.session.createAnswer(withVideo = false))
+
+        // Runs until the native side has something to do, and is waiting for it when the call ends.
+        val retuning = launch(start = CoroutineStart.UNDISPATCHED) { caller.session.applyVoice(VoicePlan(VoiceLevel.CLEAR)) }
+        assertTrue("nothing to wait for", retuning.isActive)
+        phones -= caller
+        caller.close()
+        retuning.cancelAndJoin()
+        assertTrue(retuning.isCancelled)
     }
 
     private companion object {

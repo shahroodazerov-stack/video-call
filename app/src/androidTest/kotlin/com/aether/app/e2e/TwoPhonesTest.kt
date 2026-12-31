@@ -1009,8 +1009,10 @@ class TwoPhonesTest {
         load()
         val call = videoCall()
         val pictures = awaitPicture(call)
-        call.setMuted(true)
+        // One after the other: once Anna sees Ben's, hers has arrived, and her line can be cut.
+        if (isAnna) call.setMuted(true)
         within("the other side to see us") { call { it.remoteMuted } }
+        if (!isAnna) call.setMuted(true)
         if (isAnna) {
             try {
                 limitUplink(on = true, "loss 100%")

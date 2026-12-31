@@ -39,6 +39,7 @@ import java.nio.ByteBuffer
 import javax.inject.Inject
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -229,6 +230,9 @@ class WebRtcPeerSession(
             val munged = munger.mungeRemote(answer, plan)
             awaitSet { pc.setRemoteDescription(it, SessionDescription(SessionDescription.Type.ANSWER, munged)) }
             appliedVoice = plan
+        } catch (e: CancellationException) {
+            // It is an IllegalStateException too. The call has ended meanwhile, and touching its connection now crashes the app.
+            throw e
         } catch (e: IllegalStateException) {
             SafeLogger.w(TAG, e) { "voice not retuned" }
             // Not again for this plan: the call goes on as it was.

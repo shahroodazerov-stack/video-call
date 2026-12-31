@@ -63,6 +63,11 @@ class VideoBudgetTest {
     }
 
     @Test
+    fun `a speed check that read a little too low does not cost the picture`() {
+        assertEquals(Step.ONE, run(5, kbps = 45).last())
+    }
+
+    @Test
     fun `what went well for a while is not given up after one bad moment`() {
         run(60, kbps = 50)
         assertEquals(Step.NONE, run(5, kbps = 50, rtt = 1_500.0).last())

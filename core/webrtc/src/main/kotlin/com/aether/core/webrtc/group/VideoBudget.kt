@@ -48,7 +48,7 @@ class VideoBudget {
         seconds++
         if (downBps != null && !measured) {
             measured = true
-            while (allowed > Step.NONE && needs(allowed, shown, voices) > downBps) allowed = Step.entries[allowed.ordinal - 1]
+            while (allowed > Step.NONE && !fits(allowed, shown, voices, downBps)) allowed = Step.entries[allowed.ordinal - 1]
         }
         val waitMs = queue.update(metrics.roundTripTimeMs)
         roundTrip = metrics.roundTripTimeMs?.let { now -> roundTrip?.let { it + RTT_WEIGHT * (now - it) } ?: now } ?: roundTrip
@@ -96,7 +96,7 @@ class VideoBudget {
     private fun patience(shown: Int, voices: Int, downBps: Long?): Int {
         val next = next(shown)
         return when {
-            next == null || downBps != null && downBps < needs(next, shown, voices) -> Int.MAX_VALUE
+            next == null || downBps != null && !fits(next, shown, voices, downBps) -> Int.MAX_VALUE
             failed -> wait
             downBps != null -> QUICK
             // Nobody answered. Larger pictures are many times as much.
@@ -105,6 +105,9 @@ class VideoBudget {
             else -> FAR
         }
     }
+
+    /** What else was on the way between the two packets makes a link look slower than it is. */
+    private fun fits(step: Step, shown: Int, voices: Int, downBps: Long) = downBps * SEEN_LESS >= needs(step, shown, voices)
 
     private fun needs(step: Step, shown: Int, voices: Int): Long = when (step) {
         Step.HIGH -> HIGH_BPS
@@ -146,6 +149,7 @@ class VideoBudget {
         const val VOICE_BPS = 12_000L
         const val PICTURE_BPS = 34_000L
         const val HIGH_BPS = 500_000L
+        const val SEEN_LESS = 1.03
 
         /** On a slow link even the small packets that measure the round trip take longer. */
         const val NEAR_MS = 220.0

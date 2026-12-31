@@ -6,7 +6,7 @@ const readline = require('readline');
 const TRIALS = [
   'WebRTC-Audio-Red-For-Opus/Enabled/',
   'WebRTC-Audio-OpusAvoidNoisePumpingDuringDtx/Enabled/',
-  `WebRTC-Bwe-ProbingConfiguration/p1:1,p2:0${process.env.PROBE ?? ''}/`,
+  'WebRTC-Bwe-ProbingConfiguration/p1:1,p2:0/',
   'WebRTC-Audio-NetEqDelayManagerConfig/ms_per_loss_percent:1000,reorder_forget_factor:0.98/',
   'WebRTC-Audio-NetEqNackTrackerConfig/ms_per_loss_percent:1000/',
   'WebRTC-Audio-AlrProbing/Disabled/',
