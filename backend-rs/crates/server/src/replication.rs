@@ -681,10 +681,12 @@ pub async fn follow(cfg: &Config, peer: &Peer, progress: &Progress) -> Result<u6
             if !asked.exists() {
                 continue;
             }
-            let _ = remove(&asked);
+            // The request stays while the takeover runs: `promote` reads its disappearance, with the role unchanged,
+            // as a refusal, and opening the copy can take seconds on Windows.
             if db.exists() {
                 return unix_now().max(term_seen.load(Ordering::Relaxed) + 1);
             }
+            let _ = remove(&asked);
             tracing::error!("replication: cannot take over, the first copy has not finished");
         }
     };
@@ -714,6 +716,7 @@ pub async fn follow(cfg: &Config, peer: &Peer, progress: &Progress) -> Result<u6
     }
     remove(&cfg.data_dir.join("aether.redb.sync")).map_err(at)?;
     set_state(&cfg.data_dir, State::Active(term)).map_err(at)?;
+    remove(&asked).map_err(at)?;
     tracing::warn!(term, "replication: taking over as the active gateway");
     Ok(term)
 }
