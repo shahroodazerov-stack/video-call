@@ -5,6 +5,7 @@ import com.aether.core.database.dao.CallLogDao
 import com.aether.core.database.dao.ChatDao
 import com.aether.core.database.dao.GroupDao
 import com.aether.core.database.dao.MessageDao
+import com.aether.core.database.search.MessageSearchEngine
 import com.aether.core.media.transfer.download.ResumableMediaDownloader
 import com.aether.core.media.transfer.upload.MediaUploadScheduler
 import com.aether.core.network.relay.RelayClient
@@ -15,9 +16,11 @@ import com.aether.core.sync.chat.BroadcastLists
 import com.aether.core.sync.chat.ChatRepository
 import com.aether.core.sync.chat.MessageRepository
 import com.aether.core.sync.discovery.ContactDirectory
+import com.aether.core.sync.groups.ChannelRepository
 import com.aether.core.sync.groups.GroupRepository
 import com.aether.core.sync.history.HistoryTransferService
 import com.aether.core.sync.outbox.OutboxProcessor
+import com.aether.core.sync.stories.StoryRepository
 import com.aether.core.webrtc.group.GroupCallManager
 import com.aether.core.webrtc.session.CallManager
 import com.aether.feature.settings.backup.BackupCoordinator
@@ -72,4 +75,10 @@ interface TwoPhonesAccess {
     fun history(): HistoryTransferService
 
     fun outbox(): OutboxProcessor
+
+    fun stories(): StoryRepository
+
+    fun channels(): ChannelRepository
+
+    fun search(): MessageSearchEngine
 }

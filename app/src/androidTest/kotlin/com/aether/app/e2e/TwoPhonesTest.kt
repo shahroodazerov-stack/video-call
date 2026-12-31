@@ -31,12 +31,20 @@ import com.aether.core.database.model.AttachmentKind
 import com.aether.core.database.model.CallOutcome
 import com.aether.core.database.model.ChatType
 import com.aether.core.database.model.MessageStatus
+import com.aether.core.database.model.MessageType
+import com.aether.core.database.model.StoryAudience
+import com.aether.core.database.search.MessageSearchQuery
 import com.aether.core.network.http.ApiException
 import com.aether.core.network.transport.NativeRelaySetup
+import com.aether.core.sync.chat.EditResult
 import com.aether.core.sync.chat.OutgoingContent
 import com.aether.core.sync.chat.PreparedAttachment
+import com.aether.core.sync.chat.SendOptions
 import com.aether.core.sync.discovery.AddContactResult
+import com.aether.core.sync.groups.ChannelInvite
+import com.aether.core.sync.groups.NewChannel
 import com.aether.core.sync.groups.NewGroup
+import com.aether.core.sync.stories.StoryDraft
 import com.aether.core.webrtc.group.CallRoom
 import com.aether.core.webrtc.group.GroupCallPhase
 import com.aether.core.webrtc.group.LiveKitGroupCall
@@ -827,6 +835,120 @@ class TwoPhonesTest {
         }
     }
 
+    /** Reply, reaction, edit, delete for everyone and a poll, each seen on the other phone; then search finds them. */
+    @Test
+    fun s8_messages() = stage {
+        load()
+        val chat = chatWithPeer()
+        if (isAnna) {
+            val question = send(chat, "question $run")
+            val answer = awaitText(chat, "answer $run")
+            assertEquals("not a reply", question, answer.replyToMessageId)
+            within("the reaction") { app.messages().observeReactions(question).first { r -> r.any { it.emoji == THUMB } } }
+            assertEquals(EditResult.APPLIED, app.messages().edit(chat, question, "edited $run"))
+            val mistake = send(chat, "mistake $run")
+            awaitStatus(mistake, MessageStatus.READ)
+            assertTrue("not deleted", app.messages().revoke(chat, mistake))
+            val poll = app.messages().send(chat, OutgoingContent.Poll("tea $run?", listOf("yes", "no"))).messageId
+            within("the vote") {
+                app.messages().observeMessage(poll).filterNotNull().first { m -> !m.poll?.votes.isNullOrEmpty() }
+            }
+        } else {
+            val question = readFromPeer("question $run")
+            app.messages().send(chat, OutgoingContent.Text("answer $run"), SendOptions(replyToMessageId = question.id))
+            app.messages().react(chat, question.id, THUMB, remove = false)
+            within("the edit") { app.messageDao().observe(question.id).filterNotNull().first { it.message.body == "edited $run" } }
+            val mistake = readFromPeer("mistake $run")
+            within("the deletion") { app.messageDao().observe(mistake.id).filterNotNull().first { it.message.isRevoked } }
+            val poll = within("the poll") {
+                var found = app.messageDao().observeLatest(chat, LATEST).first().firstOrNull { it.message.type == MessageType.POLL }
+                while (found == null) {
+                    delay(POLL_MS)
+                    found = app.messageDao().observeLatest(chat, LATEST).first().firstOrNull { it.message.type == MessageType.POLL }
+                }
+                found.message.id
+            }
+            assertTrue("vote refused", app.messages().vote(chat, poll, setOf(0)))
+            val hits = app.search().search(MessageSearchQuery("edited"))
+            assertTrue("search missed the edited message", hits.isNotEmpty())
+        }
+    }
+
+    /** A voice note and a document: uploaded, downloaded and the same bytes. */
+    @Test
+    fun s8_voiceAndFile() = stage {
+        load()
+        val chat = chatWithPeer()
+        val content = ByteArray(PHOTO_BYTES) { (it * 31 + it / 11).toByte() }
+        listOf(
+            Triple(AttachmentKind.VOICE_NOTE, "audio/ogg", "voice $run"),
+            Triple(AttachmentKind.DOCUMENT, "application/pdf", "file $run"),
+        ).forEach { (kind, mime, caption) ->
+            if (isAnna) {
+                val file = File(ApplicationProvider.getApplicationContext<Context>().filesDir, "${kind.name}-$run").apply {
+                    writeBytes(content)
+                }
+                val attachment = PreparedAttachment(kind, mime, file.path, file.length(), durationMs = 2_000L, fileName = file.name)
+                val sent = app.messages().send(chat, OutgoingContent.Media(listOf(attachment), caption = caption))
+                sent.pendingUploads.forEach { app.uploads().enqueue(it) }
+                awaitStatus(sent.messageId, MessageStatus.READ)
+            } else {
+                val message = readFromPeer(caption)
+                val attachment = checkNotNull(app.messageDao().getWithRelations(message.id)).attachments.single()
+                val file = within("the download of the $caption") { app.downloads().download(attachment.id) }
+                assertTrue("$caption changed on the way", content.contentEquals(file.readBytes()))
+            }
+        }
+    }
+
+    /** A text status reaches the contact, and the author learns it was seen. */
+    @Test
+    fun s8_story() = stage {
+        load()
+        if (isAnna) {
+            val id = app.stories().post(StoryDraft(StoryAudience.ALL_CONTACTS, text = "status $run"))
+            app.stories().publish(id)
+            within("the view") { app.stories().observeViews(id).first { it.isNotEmpty() } }
+        } else {
+            val story = within("the status") {
+                val author = app.stories().observeAuthors().first { it.isNotEmpty() }.first().authorUserId
+                app.stories().observeStories(author).first { it.isNotEmpty() }.first().story
+            }
+            assertEquals("status $run", story.body)
+            app.stories().markViewed(story.id)
+            delay(SETTLE_MS)
+        }
+    }
+
+    /** A channel: the other subscribes by its invite and reads a post. */
+    @Test
+    fun s8_channel() = stage {
+        load()
+        val chat = chatWithPeer()
+        if (isAnna) {
+            val channel = app.channels().createChannel(NewChannel("News $run", null, null, withDiscussion = false))
+            val invite = within("the invite") { app.channels().observeChannel(channel).filterNotNull().first().invite }
+            send(chat, "join ${checkNotNull(invite).code}")
+            within("the subscriber") { readFromPeer("subscribed $run") }
+            app.channels().post(channel, "news $run")
+            delay(SETTLE_MS)
+        } else {
+            val message = within("the invite") {
+                var found = bodies(chat).filterNotNull().firstOrNull { it.startsWith("join ") }
+                while (found == null) {
+                    delay(POLL_MS)
+                    found = bodies(chat).filterNotNull().firstOrNull { it.startsWith("join ") }
+                }
+                found
+            }
+            val invite = checkNotNull(ChannelInvite.parse(message.removePrefix("join ")))
+            app.channels().subscribe(invite)
+            within("the welcome") { app.channels().observeChannel(invite.channelId).filterNotNull().first { it.subscribed } }
+            send(chat, "subscribed $run")
+            within("the post") { app.channels().observePosts(invite.channelId).first { p -> p.any { it.body == "news $run" } } }
+        }
+    }
+
     /** Anna links a second device: the wiped other phone, which shows the QR code this one scans. */
     @Test
     fun s9_oldDevice() = stage {
@@ -1291,5 +1413,6 @@ class TwoPhonesTest {
         const val LATEST = 50
         const val GROUP = "Two phones"
         const val PHOTO_BYTES = 300_000
+        const val THUMB = "👍"
     }
 }
