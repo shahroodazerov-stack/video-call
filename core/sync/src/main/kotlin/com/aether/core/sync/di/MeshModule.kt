@@ -2,6 +2,7 @@ package com.aether.core.sync.di
 
 import android.content.Context
 import com.aether.core.common.id.UlidGenerator
+import com.aether.core.common.privacy.MaximumPrivacy
 import com.aether.core.common.time.Clock
 import com.aether.core.database.dao.DeviceDao
 import com.aether.core.database.dao.UserDao
@@ -11,6 +12,7 @@ import com.aether.core.sync.mesh.MeshBlobSink
 import com.aether.core.sync.mesh.MeshMessenger
 import com.aether.core.sync.mesh.MeshTransport
 import com.aether.core.sync.mesh.NearbyMeshTransport
+import com.aether.core.sync.mesh.NoMeshTransport
 import com.aether.core.sync.outbox.OutboundEnvelopeSealer
 import dagger.BindsOptionalOf
 import dagger.Module
@@ -35,7 +37,8 @@ abstract class MeshBlobSinkModule {
 object MeshModule {
     @Provides
     @Singleton
-    fun provideMeshTransport(@ApplicationContext context: Context): MeshTransport = NearbyMeshTransport(context)
+    fun provideMeshTransport(@ApplicationContext context: Context): MeshTransport =
+        if (MaximumPrivacy.on) NoMeshTransport else NearbyMeshTransport(context)
 
     @Provides
     @Singleton

@@ -9,6 +9,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import com.aether.app.R
+import com.aether.core.common.privacy.MaximumPrivacy
 
 /**
  * The platform [UriHandler] throws when no app can open a link (a location on a phone without a maps app, say),
@@ -19,13 +20,20 @@ fun ProvideSafeUriHandler(content: @Composable () -> Unit) {
     val platform = LocalUriHandler.current
     val context = LocalContext.current
     val safe = remember(platform, context) {
-        SafeUriHandler(platform) { Toast.makeText(context, R.string.open_link_no_app, Toast.LENGTH_SHORT).show() }
+        fun say(message: Int) = Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        SafeUriHandler(platform, onBlocked = { say(R.string.open_link_private) }) { say(R.string.open_link_no_app) }
     }
     CompositionLocalProvider(LocalUriHandler provides safe, content = content)
 }
 
-class SafeUriHandler(private val delegate: UriHandler, private val onUnavailable: () -> Unit) : UriHandler {
+class SafeUriHandler(
+    private val delegate: UriHandler,
+    private val onBlocked: () -> Unit = {},
+    private val onUnavailable: () -> Unit,
+) : UriHandler {
     override fun openUri(uri: String) {
+        // Whatever opens it would connect by itself, around Tor.
+        if (MaximumPrivacy.on) return onBlocked()
         try {
             delegate.openUri(uri)
         } catch (expected: IllegalArgumentException) {

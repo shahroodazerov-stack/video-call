@@ -9,6 +9,7 @@ import com.aether.app.startup.DeferredInitializer
 import com.aether.app.startup.MemoryTrimCoordinator
 import com.aether.app.startup.PushSetup
 import com.aether.app.startup.StartupTrace
+import com.aether.core.common.privacy.MaximumPrivacy
 import com.aether.core.crypto.applock.AppLockLifecycleObserver
 import com.aether.core.database.prefs.SecurityPreferencesRepository
 import com.aether.core.network.server.DeadProxy
@@ -49,6 +50,7 @@ class AetherApplication : Application(), Configuration.Provider {
             super.onCreate()
             java.util.Locale.setDefault(java.util.Locale.forLanguageTag("fa-IR"))
             com.aether.core.designsystem.matter.MatterRendering.renderInBackground()
+            MaximumPrivacy.on = servers.maxPrivacy
             // Maximum privacy: no Firebase, and anything that asks Java for a route is sent nowhere.
             if (servers.maxPrivacy) ProxySelector.setDefault(DeadProxy) else PushSetup.initialize(this)
             appLock.start(securityPreferences.preferences.map { it.appLock }, applicationScope)

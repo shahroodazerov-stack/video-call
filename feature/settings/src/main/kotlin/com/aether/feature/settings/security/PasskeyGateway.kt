@@ -6,6 +6,8 @@ import androidx.annotation.RequiresApi
 import androidx.credentials.CreatePublicKeyCredentialRequest
 import androidx.credentials.CreatePublicKeyCredentialResponse
 import androidx.credentials.CredentialManager
+import androidx.credentials.exceptions.CreateCredentialUnknownException
+import com.aether.core.common.privacy.MaximumPrivacy
 import kotlinx.coroutines.flow.Flow
 
 /** A passkey registered for the account (server-side WebAuthn credential). */
@@ -36,6 +38,7 @@ interface PasskeyGateway {
 class PasskeyCreator(private val credentialManager: (Context) -> CredentialManager = CredentialManager::create) {
     @RequiresApi(Build.VERSION_CODES.P)
     suspend fun create(activityContext: Context, requestJson: String): String {
+        if (MaximumPrivacy.on) throw CreateCredentialUnknownException()
         val response = credentialManager(activityContext).createCredential(
             context = activityContext,
             request = CreatePublicKeyCredentialRequest(requestJson = requestJson, preferImmediatelyAvailableCredentials = false),
