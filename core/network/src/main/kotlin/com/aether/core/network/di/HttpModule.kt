@@ -10,18 +10,24 @@ import com.aether.core.network.http.HttpRttProbe
 import com.aether.core.network.http.NetworkConfig
 import com.aether.core.network.http.OkHttpClientFactory
 import com.aether.core.network.metering.BandwidthMeter
+import com.aether.core.network.server.OnionSocketFactory
+import com.aether.core.network.server.TorSocks
 import com.aether.core.network.stealth.BridgeDescriptor
 import com.aether.core.network.stealth.BridgePool
 import com.aether.core.network.stealth.PinnedDohResolver
 import com.aether.core.network.transport.StealthConnector
+import dagger.BindsOptionalOf
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.Multibinds
+import java.net.Proxy
+import java.util.Optional
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import javax.inject.Qualifier
 import javax.inject.Singleton
 import okhttp3.Dns
@@ -41,6 +47,13 @@ annotation class NetworkInterceptors
 @Qualifier
 @Retention(AnnotationRetention.BINARY)
 annotation class CronetCallbacks
+
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class TorModule {
+    @BindsOptionalOf
+    abstract fun torSocks(): TorSocks
+}
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -103,6 +116,7 @@ object HttpModule {
         pinning: CertificatePinningPolicy,
         pool: BridgePool,
         doh: PinnedDohResolver,
+        tor: Optional<TorSocks>,
         @AppInterceptors interceptors: Set<@JvmSuppressWildcards Interceptor>,
         @NetworkInterceptors networkInterceptors: Set<@JvmSuppressWildcards Interceptor>,
     ): OkHttpClient = OkHttpClientFactory.create(
@@ -115,6 +129,7 @@ object HttpModule {
         }
         config.pinnedServer?.applyTo(this)
         dns(config.pinnedServer?.dns(names) ?: names)
+        config.pinnedServer?.let { gateway -> gateway.code.onionHost?.let { throughTor(it, gateway.code.port, tor) } }
     }
 
     @Provides
@@ -146,12 +161,25 @@ object HttpModule {
         okHttp = okHttp,
         cronetExecutor = executor,
         meter = meter,
-        stealthPool = pool,
-        stealthConnector = stealthConnector,
+        // A bridge is a route of its own, and would leave Tor.
+        stealthPool = pool.takeIf { config.onionHost == null },
+        stealthConnector = stealthConnector.takeIf { config.onionHost == null },
     )
 
     @Provides
     fun provideHttpRttProbe(stack: AetherHttpStack, config: NetworkConfig): HttpRttProbe = HttpRttProbe(stack, config)
 
+    private val NetworkConfig.onionHost get() = pinnedServer?.code?.onionHost
+
+    /** Without a Tor client the socket factory fails every connection: nothing goes to the gateway another way. */
+    private fun OkHttpClient.Builder.throughTor(onionHost: String, port: Int, tor: Optional<TorSocks>) {
+        socketFactory(OnionSocketFactory(tor.orElse(TorSocks { null }), onionHost, port))
+        proxy(Proxy.NO_PROXY)
+        connectTimeout(TOR_CONNECT_SECONDS, TimeUnit.SECONDS)
+        readTimeout(TOR_READ_SECONDS, TimeUnit.SECONDS)
+    }
+
+    private const val TOR_CONNECT_SECONDS = 90L
+    private const val TOR_READ_SECONDS = 90L
     private const val MILLIS_PER_SECOND = 1_000L
 }

@@ -106,6 +106,14 @@ object RelayModule {
             .writeTimeout(ordinary.writeTimeoutMillis.toLong(), TimeUnit.MILLISECONDS)
             .build()
         val budget = ordinary.connectTimeoutMillis.toLong() + ordinary.readTimeoutMillis
+        // To an onion address there is one way: a WebSocket on the client whose every socket goes into Tor.
+        if (config.pinnedServer?.code?.onionHost != null) {
+            return AetherTransportSocket(
+                primary = null,
+                fallback = wrap(OkHttpWebSocketConnector(ordinary, config.apiBaseUrl)),
+                clock = clock,
+            )
+        }
         val platform = if (config.platformRelay && Build.VERSION.SDK_INT >= 34) {
             PlatformStreamConnector(context, config, pinning, executor)
         } else {

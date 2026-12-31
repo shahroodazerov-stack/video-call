@@ -52,9 +52,11 @@ class ServerCodeTest {
             asked += name
             emptyList()
         }
-        PinnedServerTls(code).dns(fallback).lookup(PinnedServerTls.HOST)
-        val onlyTor = PinnedServerTls(ServerCode.parse("aether-server:v1/$pin/$onion:443")!!).dns(fallback)
-        assertThrows(java.net.UnknownHostException::class.java) { onlyTor.lookup(PinnedServerTls.HOST) }
+        // With a Tor address the lookup is a stand-in: the socket goes into Tor whatever it is given.
+        listOf(code, ServerCode.parse("aether-server:v1/$pin/$onion:443")!!).forEach { gateway ->
+            val found = PinnedServerTls(gateway).dns(fallback).lookup(PinnedServerTls.HOST)
+            assertEquals(listOf("127.0.0.1"), found.map { it.hostAddress })
+        }
         assertEquals(emptyList<String>(), asked)
     }
 
