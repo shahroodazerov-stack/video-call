@@ -10,6 +10,7 @@ import com.aether.core.database.prefs.SecurityPreferencesRepository
 import com.aether.core.database.search.MessageSearchEngine
 import com.aether.core.media.transfer.download.ResumableMediaDownloader
 import com.aether.core.media.transfer.upload.MediaUploadScheduler
+import com.aether.core.network.http.AuthenticatedHttp
 import com.aether.core.network.relay.RelayClient
 import com.aether.core.sync.account.AccountManager
 import com.aether.core.sync.account.DeviceLinkManager
@@ -58,6 +59,8 @@ interface TwoPhonesAccess {
     fun messages(): MessageRepository
 
     fun calls(): CallManager
+
+    fun http(): AuthenticatedHttp
 
     fun groupCalls(): GroupCallManager
 

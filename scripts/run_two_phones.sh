@@ -138,16 +138,16 @@ rejected() {
 }
 # What scanning the dashboard's QR code stores, written before the app first starts.
 connect_to_laptop() {
-  local phone=$1 prefs="/data/data/$app/shared_prefs" owner
+  local phone=$1 privacy=${2:-on} prefs="/data/data/$app/shared_prefs" owner
   owner="$(adb -s "$phone" shell stat -c %u "/data/data/$app" | tr -d '\r')"
   local private=""
-  [[ "${TOR:-}" != 1 ]] || private='<boolean name="max_privacy" value="true" />'
+  [[ "${TOR:-}" != 1 || $privacy != on ]] || private='<boolean name="max_privacy" value="true" />'
   printf '<?xml version="1.0" encoding="utf-8" standalone="yes" ?>\n<map><string name="code">%s</string>%s</map>\n' \
     "$server_code" "$private" > "$work/aether_server.xml"
   adb -s "$phone" shell mkdir -p "$prefs"
   adb -s "$phone" push "$work/aether_server.xml" "$prefs/aether_server.xml" >/dev/null
   adb -s "$phone" shell "chown -R $owner:$owner $prefs && chmod 771 $prefs && chmod 660 $prefs/aether_server.xml && restorecon -R $prefs"
-  [[ "${TOR:-}" != 1 ]] || fence "$phone" "$owner"
+  [[ "${TOR:-}" != 1 || $privacy != on ]] || fence "$phone" "$owner"
 }
 prepare() {
   local phone=$1 trusted=/data/misc/user/0/cacerts-added
@@ -268,12 +268,95 @@ for phone in "$anna" "$ben"; do adb -s "$phone" shell settings put global hide_e
 
 once together s1_text s1_text
 if [[ "${TOR:-}" == 1 ]]; then
-  # Signing up, finding each other, texts and ticks. Calls are off in this mode, so the later stages do not apply.
-  for phone in "$anna" "$ben"; do
-    count="$(rejected "$phone")"
-    echo "$phone: $count packets tried to go around Tor"
-    [[ "$count" == 0 ]] || { adb -s "$phone" shell "iptables -nvL fence"; exit 1; }
-  done
+  # Calls are off in this mode, so the later stages of the other routes do not apply. After each thing a person would
+  # do, both phones must still have sent nothing around Tor.
+  zero() {
+    local phone count
+    for phone in "$anna" "$ben"; do
+      count="$(rejected "$phone")"
+      echo "$1, $phone: $count packets tried to go around Tor"
+      [[ "$count" == 0 ]] || { adb -s "$phone" shell "iptables -nvL fence; ip6tables -nvL fence"; exit 1; }
+    done
+  }
+  say() { # <text> : anna writes it and ben reads it
+    local failed=0
+    stage tor_say anna "" "-e torText $1" & local a=$!
+    stage tor_hear ben "" "-e torText $1" & local b=$!
+    wait "$a" || failed=1
+    wait "$b" || failed=1
+    return "$failed"
+  }
+  # Maximum privacy off on one phone, as before the switch is turned on: texts still use Tor, calls go directly.
+  open_up() {
+    local uid
+    adb -s "$1" shell am force-stop "$app"
+    uid="$(adb -s "$1" shell stat -c %u "/data/data/$app" | tr -d '\r')"
+    for tables in iptables ip6tables; do adb -s "$1" shell "$tables -D OUTPUT -m owner --uid-owner $uid -j fence"; done
+    connect_to_laptop "$1" off
+  }
+  # What the switch does: saves the setting and ends the process.
+  close_up() {
+    adb -s "$1" shell am force-stop "$app"
+    connect_to_laptop "$1" on
+  }
+  zero "sign-up and texts"
+  once together s8_photo s8_photo
+  zero "a photo"
+  once together s8_voiceAndFile s8_voiceAndFile
+  zero "a voice message and a file"
+  stage tor_preview anna
+  zero "a link preview"
+  stage tor_callRefused anna
+  zero "trying to call"
+  open_up "$ben"
+  together tor_notRung tor_isRefused
+  count="$(rejected "$anna")"
+  echo "being called: $count packets tried to go around Tor"
+  [[ "$count" == 0 ]]
+  close_up "$ben"
+
+  # The app closed and opened again by itself, as a person does.
+  adb -s "$anna" shell am force-stop "$app"
+  adb -s "$anna" shell monkey -p "$app" -c android.intent.category.LAUNCHER 1 >/dev/null
+  sleep 45
+  zero "opening the app again"
+
+  # The phone restarted. The rules do not survive that, so the app is held back until they are in place again: what
+  # it would send by itself in the first seconds after booting is therefore not covered.
+  adb -s "$anna" shell pm disable-user --user 0 "$app" >/dev/null
+  adb -s "$anna" reboot
+  sleep 10
+  timeout 600 adb -s "$anna" wait-for-device
+  timeout 600 bash -c "until [ \"\$(adb -s $anna shell getprop sys.boot_completed | tr -d '\r')\" = 1 ]; do sleep 3; done"
+  adb -s "$anna" root >/dev/null || true
+  timeout 60 adb -s "$anna" wait-for-device
+  connect_to_laptop "$anna" on
+  adb -s "$anna" shell pm enable "$app" >/dev/null
+  adb -s "$anna" shell 'input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard'
+  settle_screen "$anna"
+  say after-restart
+  zero "after restarting the phone"
+
+  open_up "$anna"
+  open_up "$ben"
+  say before-the-switch
+  close_up "$anna"
+  close_up "$ben"
+  say after-the-switch
+  zero "after turning the switch on"
+
+  # Tor lost in the middle of a chat: the gateway can no longer be reached through it.
+  bash "$root/scripts/tor_test_net.sh" cut "$work/tor"
+  stage tor_held anna
+  zero "while Tor is cut"
+  bash "$root/scripts/tor_test_net.sh" restore "$work/tor"
+  failed=0
+  stage tor_flushed anna & a=$!
+  stage tor_hear ben "" "-e torText held" & b=$!
+  wait "$a" || failed=1
+  wait "$b" || failed=1
+  [[ $failed == 0 ]]
+  zero "after Tor came back"
   exit 0
 fi
 if [[ "${S320_DISPOSABLE:-}" == yes ]]; then

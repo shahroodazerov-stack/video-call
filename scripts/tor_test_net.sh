@@ -3,6 +3,7 @@
 # and an onion service that forwards to a port on the loopback. Needs tor 0.4.9 and tor-gencert.
 #
 #   scripts/tor_test_net.sh start <dir> <onion port> <local port>   writes <dir>/onion, <dir>/phone-torrc, <dir>/ports
+#   scripts/tor_test_net.sh cut <dir> | restore <dir>                takes the onion service away and brings it back
 #   scripts/tor_test_net.sh stop <dir>
 set -euo pipefail
 CHUTNEY_COMMIT=379b689e3b6cea2b43cb451c116c3c7b79a0e5c8
@@ -10,6 +11,27 @@ CHUTNEY_COMMIT=379b689e3b6cea2b43cb451c116c3c7b79a0e5c8
 command=$1
 dir=$2
 chutney=("$dir/venv/bin/chutney" --data-dir "$dir/net")
+
+# The onion service, once its torrc is written: returns when it is on the network.
+onion_service() {
+  tor -f "$dir/onion-torrc" > "$dir/onion.log" 2>&1 &
+  echo $! > "$dir/onion.pid"
+  for _ in $(seq 1 120); do
+    grep -q 'Bootstrapped 100%' "$dir/onion.log" && [[ -s "$dir/onion-service/hostname" ]] && return 0
+    sleep 1
+  done
+  tail -n 20 "$dir/onion.log"
+  return 1
+}
+
+if [[ $command == cut ]]; then
+  kill "$(cat "$dir/onion.pid")"
+  exit 0
+fi
+if [[ $command == restore ]]; then
+  onion_service
+  exit 0
+fi
 
 if [[ $command == stop ]]; then
   [[ ! -f "$dir/onion.pid" ]] || kill "$(cat "$dir/onion.pid")" 2>/dev/null || true
@@ -48,11 +70,5 @@ chmod 700 "$dir/onion-service"
   printf 'DataDirectory %s\nHiddenServiceDir %s\nHiddenServicePort %s 127.0.0.1:%s\nSocksPort 0\n' \
     "$dir/onion-data" "$dir/onion-service" "$onion_port" "$local_port"
 } > "$dir/onion-torrc"
-tor -f "$dir/onion-torrc" > "$dir/onion.log" 2>&1 &
-echo $! > "$dir/onion.pid"
-for _ in $(seq 1 120); do
-  grep -q 'Bootstrapped 100%' "$dir/onion.log" && [[ -s "$dir/onion-service/hostname" ]] && break
-  sleep 1
-done
-grep -q 'Bootstrapped 100%' "$dir/onion.log" || { tail -n 20 "$dir/onion.log"; exit 1; }
+onion_service
 cp "$dir/onion-service/hostname" "$dir/onion"
