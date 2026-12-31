@@ -506,3 +506,4 @@ contain its own hash).
 | RCL01 | 184 | Chat previews and unread counts stay right, and search finds names by any word | DONE | `ChatDao.kt`, `MessageDao.kt`, `GlobalSearch.kt`, `NameMatcher.kt` | CI on #77 | #65 |
 | RGC02 | 146 | Someone removed from a group mid-call gets no further call key | DONE | `LiveKitGroupCall.kt` | `:core:webrtc` tests, detekt, ktlint; CI on #78 | #78 |
 | RCL02 | 145 | An answered call no longer stays on "connecting": no ICE candidate is lost, and a connection that never comes is started over | DONE | `CallSessionController.kt`, `TrickleIceBatcher.kt`, `two-phones.yml` | `:core:webrtc` `CallSessionControllerTest` and `IceTest`, detekt, ktlint; two-phone test in CI | pending |
+| RGC03 | 153 | A group call notices when the server ignores the microphone and publishes it again | DONE | `UnheardMicrophone.kt`, `LiveKitGroupCall.kt` | `UnheardMicrophoneTest`, `LiveKitGroupCallTest`, detekt, ktlint | pending |

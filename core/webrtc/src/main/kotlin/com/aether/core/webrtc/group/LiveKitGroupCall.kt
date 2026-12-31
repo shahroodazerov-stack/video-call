@@ -23,6 +23,7 @@ import com.aether.core.webrtc.net.CallNetworkSignals
 import com.aether.core.webrtc.screenshare.ScreenCaptureGeometry
 import com.aether.core.webrtc.screenshare.ScreenShareRequest
 import com.aether.core.webrtc.stats.RtcStatsParser
+import com.aether.core.webrtc.stats.StatsEntry
 import com.aether.core.webrtc.stats.toEntries
 import com.aether.core.webrtc.video.VideoCodecKind
 import com.aether.core.webrtc.video.VideoContentKind
@@ -41,6 +42,7 @@ import io.livekit.android.events.DisconnectReason
 import io.livekit.android.events.RoomEvent
 import io.livekit.android.room.Room
 import io.livekit.android.room.participant.AudioTrackPublishDefaults
+import io.livekit.android.room.participant.AudioTrackPublishOptions
 import io.livekit.android.room.participant.Participant
 import io.livekit.android.room.track.CameraPosition
 import io.livekit.android.room.track.DataPublishReliability
@@ -422,7 +424,34 @@ class LiveKitGroupCall(
 
     /** Corrects a network that was wrongly classed as slow, which would keep the camera off for the whole call. */
     private fun reportRoundTrip() = room.getPublisherRTCStats { report ->
-        RtcStatsParser.parse(0, report.toEntries()).roundTripTimeMs?.let { network.onCallRtt(it.toLong()) }
+        val entries = report.toEntries()
+        RtcStatsParser.parse(0, entries).roundTripTimeMs?.let { network.onCallRtt(it.toLong()) }
+        scope.launch { keepHeard(entries) }
+    }
+
+    private val unheardMicrophone = UnheardMicrophone()
+
+    private suspend fun keepHeard(entries: List<StatsEntry>) {
+        val local = room.localParticipant
+        if (_state.value.phase != GroupCallPhase.CONNECTED || !local.isMicrophoneEnabled) return unheardMicrophone.reset()
+        if (!unheardMicrophone.check(entries)) return
+        val ignored = micTrack() ?: return
+        SafeLogger.w(TAG) { "the server ignores the microphone: publishing it again" }
+        try {
+            local.unpublishTrack(ignored)
+            val track = local.createAudioTrack()
+            track.start()
+            screenAudio?.let(track::setAudioBufferCallback)
+            val options = AudioTrackPublishOptions(null, local.audioTrackPublishDefaults)
+            if (!local.publishAudioTrack(track, options)) track.stop()
+            // Pressed while it was being published.
+            if (micChosen == false) local.setMicrophoneEnabled(false)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            SafeLogger.w(TAG, e) { "microphone not published again" }
+        }
+        refresh()
     }
 
     private suspend fun onRoomEvent(event: RoomEvent) {
