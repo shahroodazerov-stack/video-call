@@ -1189,8 +1189,15 @@ class TwoPhonesTest {
         val added = within("finding $peerName") {
             var result: AddContactResult
             do {
-                result = retrying("looking up $peerName") { app.directory().addByUsername(peerName) }
-                if (result !is AddContactResult.Added) delay(POLL_MS)
+                // The other phone may still be signing up. Asking too often is refused, so wait as long as told.
+                result = try {
+                    retrying("looking up $peerName") { app.directory().addByUsername(peerName) }
+                } catch (e: ApiException) {
+                    if (e.status != RATE_LIMITED) throw e
+                    delay(e.retryAfterMillis ?: LOOKUP_MS)
+                    continue
+                }
+                if (result !is AddContactResult.Added) delay(LOOKUP_MS)
             } while (result !is AddContactResult.Added)
             result as AddContactResult.Added
         }
@@ -1601,6 +1608,8 @@ class TwoPhonesTest {
         const val SHORTEST_TIMER = 30L
         const val GONE_MS = 150_000L
         const val PIN = "2580"
+        const val RATE_LIMITED = 429
+        const val LOOKUP_MS = 3_000L
         const val THUMB = "👍"
     }
 }
