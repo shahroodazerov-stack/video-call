@@ -62,6 +62,16 @@ INSECURE_CODE = [
     (re.compile(r"setHostnameVerifier\(|sslSocketFactory\([^)]*TrustAll", re.IGNORECASE), "TLS validation override"),
 ]
 
+# Reviewed exceptions to one INSECURE_CODE rule each, by exact file. Each entry needs a reason.
+CODE_ALLOWLIST = {
+    # Stricter than the default, not looser: a self-hosted gateway has a self-signed certificate, and this trust
+    # manager accepts exactly the one public key in its connection code (ServerCodeTest rejects any other).
+    (
+        "core/network/src/main/kotlin/com/aether/core/network/server/PinnedServerTls.kt",
+        "custom X509TrustManager (trust-all risk)",
+    ): "public key pinning for a self-hosted gateway",
+}
+
 SECRET_PATTERNS = [
     (re.compile(r"-----BEGIN (RSA |EC |DSA |OPENSSH |ENCRYPTED )?PRIVATE KEY-----"), "private key"),
     (re.compile(r"AKIA[0-9A-Z]{16}"), "AWS access key id"),
@@ -269,7 +279,7 @@ def check_code(audit: Audit) -> None:
         for number, line in enumerate((audit.root / path).read_text(encoding="utf-8").splitlines(), start=1):
             code = strip_comment(line)
             for pattern, reason in INSECURE_CODE:
-                if pattern.search(code):
+                if pattern.search(code) and (path, reason) not in CODE_ALLOWLIST:
                     audit.fail("code", f"{path}:{number}: {reason}: {line.strip()}")
     audit.ok("code", f"{len(sources)} production sources free of insecure TLS/crypto/WebView/file patterns")
 
