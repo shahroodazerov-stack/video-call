@@ -44,3 +44,9 @@ CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w -H=wi
 ```
 
 A private build contains the key and must not be published in a public repository. If lost or shared, rotate HOST_KEY and rebuild. The dashboard uses the original backend-rs/crates/server/src/dashboard.rs HTML and styles adapted to the numbered room. This Windows executable is independent of the old Rust protocol. The Android package needs a current Android System WebView. For an in-place update the app signing certificate must match the installed app.
+
+## Reproduce the tests
+
+Run `go test ./...` from room/windows for admission, routing, dashboard access and control tests. Run the remaining checks from room/tests with Node 24 and a local Chromium installation. Use `npm ci` followed by `CHROMIUM=/path/to/chromium npm test`. For voice alone, run `CHROMIUM=/path/to/chromium npm run voice`. The tests use two local peers, synthetic audio and camera frames, and an in-memory SQLite version of the gateway. They do not connect to the live room. The relay test applies a symmetric Chromium throughput limit, 500 ms of latency and a 7.6-second network outage. It checks that both endpoints resume in the same call. This does not measure intelligibility or prove that any particular carrier can reach the gateway.
+
+On Linux with Python 3 and PowerShell Core in PATH, `python3 power.py` runs the embedded PowerShell against an isolated stand-in for powercfg. It tests normal restoration, an interrupted parent process, access denial, a user selecting another power plan and recovery from an earlier interrupted session. Verify the final lid behavior separately on the target laptop.
