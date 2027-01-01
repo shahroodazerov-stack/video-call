@@ -158,6 +158,7 @@ class CallManager internal constructor(
     }
 
     fun startCall(peerUserId: ByteArray, video: Boolean): Job = scope.launch {
+        if (!deps.privacy.callsAllowed) return@launch
         if (_activeCall.value?.state?.value?.isActive == true) return@launch
         if (groupCall() != null) deps.groupCalls.leave()
         val peer = CallPeer(peerUserId, deps.peerResolver.displayName(peerUserId))
@@ -253,7 +254,7 @@ class CallManager internal constructor(
         }
         val peer = CallPeer(fromUser, name)
         val busy = _activeCall.value?.state?.value?.isActive == true || groupCall() != null
-        if (busy && !canWait(room)) {
+        if (!deps.privacy.callsAllowed || busy && !canWait(room)) {
             val video = offer.offer.video
             val rejecter = CallSessionController(callId, CallDirectionKind.INCOMING, peer, video, sessionDeps(), offer.fromDevice, room)
             rejecter.rejectBusy(offer)

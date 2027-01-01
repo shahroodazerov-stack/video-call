@@ -21,7 +21,16 @@ class ServerCodeStore @Inject constructor(@ApplicationContext private val contex
         preferences.edit(commit = true) { putString(KEY, code.encoded) }
     }
 
+    /**
+     * "Maximum privacy": nothing leaves the phone except through Tor, so there are no calls. Read at process start,
+     * like the code. No screen turns it on yet.
+     */
+    var maxPrivacy: Boolean
+        get() = preferences.getBoolean(MAX_PRIVACY, false)
+        set(on) = preferences.edit(commit = true) { putBoolean(MAX_PRIVACY, on) }
+
     private companion object {
+        const val MAX_PRIVACY = "max_privacy"
         const val FILE = "aether_server"
         const val KEY = "code"
     }

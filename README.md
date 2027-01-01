@@ -28,7 +28,9 @@ Pre-built binaries are published automatically on every push to `main` via [`.gi
 | Download | What's inside | Direct Link |
 |---|---|---|
 | **Windows 11/10 Laptop Server** (`aether-windows-server.zip`) | Double-click `aether-server.exe` + automatic Windows 11 closed-lid Wi-Fi standby setup (`setup-laptop-server.ps1`), one-click revert (`restore-laptop-power.ps1`), starter `aether.env`, and live Pure-Persian operator dashboard (`http://127.0.0.1:9464/`) | **[Download Windows Server (.zip)](https://github.com/shahroodazerov-stack/video-call/releases/latest/download/aether-windows-server.zip)** |
-| **Android App — «پیام‌رسان»** (`payamresan-android.apk`) | Universal signed Android APK (`arm64-v8a`, `armeabi-v7a`, `x86_64`) with the new soap-bubble interface, 100 % Persian and right-to-left | **[Download Android App (.apk)](https://github.com/shahroodazerov-stack/video-call/releases/latest/download/payamresan-android.apk)** |
+| **Android App — «پیام‌رسان», most phones need this one** (`payamresan-android-arm64.apk`) | Signed Android APK for 64-bit phones, 100 % Persian and right-to-left | **[Download](https://github.com/shahroodazerov-stack/video-call/releases/latest/download/payamresan-android-arm64.apk)** |
+| **Android App, older 32-bit phones** (`payamresan-android-armv7.apk`) | Only if the one above does not install | **[Download](https://github.com/shahroodazerov-stack/video-call/releases/latest/download/payamresan-android-armv7.apk)** |
+| **Android App, every phone type** (`payamresan-android.apk`) | Much bigger; for when you are unsure | **[Download](https://github.com/shahroodazerov-stack/video-call/releases/latest/download/payamresan-android.apk)** |
 | **SHA-256 Checksums** (`SHA256SUMS.txt`) | Cryptographic hashes for both downloads | **[Download SHA256SUMS.txt](https://github.com/shahroodazerov-stack/video-call/releases/latest/download/SHA256SUMS.txt)** |
 
 > **3-step Windows 11 laptop server setup (no terminal needed):**

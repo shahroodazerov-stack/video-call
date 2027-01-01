@@ -10,6 +10,7 @@ import com.aether.core.network.http.HttpRttProbe
 import com.aether.core.network.http.NetworkConfig
 import com.aether.core.network.http.OkHttpClientFactory
 import com.aether.core.network.metering.BandwidthMeter
+import com.aether.core.network.server.NoRoute
 import com.aether.core.network.server.OnionSocketFactory
 import com.aether.core.network.server.TorSocks
 import com.aether.core.network.stealth.BridgeDescriptor
@@ -129,7 +130,11 @@ object HttpModule {
         }
         config.pinnedServer?.applyTo(this)
         dns(config.pinnedServer?.dns(names) ?: names)
-        config.pinnedServer?.let { gateway -> gateway.code.onionHost?.let { throughTor(it, gateway.code.port, tor) } }
+        val gateway = config.pinnedServer
+        val onion = gateway?.code?.onionHost
+        if (onion != null) throughTor(onion, gateway.code.port, tor)
+        // Maximum privacy without a Tor address: there is no permitted way out, so there is none.
+        if (onion == null && config.maxPrivacy) socketFactory(NoRoute)
     }
 
     @Provides

@@ -27,6 +27,8 @@ data class NetworkConfig(
     val stealthEnabledByDefault: Boolean = false,
     /** A self-hosted gateway trusted by its own key instead of a certificate authority; [apiBaseUrl] is then its. */
     val pinnedServer: PinnedServerTls? = null,
+    /** Nothing leaves the phone except through Tor. */
+    val maxPrivacy: Boolean = false,
 ) {
     init {
         require(apiBaseUrl.startsWith("https://")) { "the gateway is only reachable over TLS" }

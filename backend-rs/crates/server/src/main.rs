@@ -361,6 +361,7 @@ async fn run(
     let own_turn: Arc<OnceLock<aether_turn::TurnHandle>> = Arc::default();
     if cfg.private {
         relay_upgrade::route(&mut router, own_turn.clone(), stop_rx.clone());
+        connect::route(&mut router);
         if let Some(plan) = own_livekit {
             livekit::route(&mut router);
             livekit::start(plan, &cfg.data_dir).map_err(|e| format!("livekit: {e}"))?;

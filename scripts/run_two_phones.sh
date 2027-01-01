@@ -29,6 +29,7 @@ livekit="${LIVEKIT_SERVER:-livekit-server}"
 gateway_pid=""
 livekit_pid=""
 proxy_pid=""
+udp_pid=""
 finish() {
   local code=$?
   if [[ $code -ne 0 && "${S320_DISPOSABLE:-}" == yes ]]; then
@@ -38,7 +39,8 @@ finish() {
       echo
     done
   fi
-  for pid in "$gateway_pid" "$livekit_pid" "$proxy_pid"; do [[ -n "$pid" ]] && kill "$pid" 2>/dev/null || true; done
+  [[ "${TOR:-}" != 1 ]] || bash "$root/scripts/tor_test_net.sh" stop "$work/tor"
+  for pid in "$gateway_pid" "$livekit_pid" "$proxy_pid" "$udp_pid"; do [[ -n "$pid" ]] && kill "$pid" 2>/dev/null || true; done
   for phone in "$anna" "$ben"; do "$root/scripts/collect_device_logs.sh" "$phone" "$logs"; done
   if [[ $code -eq 0 ]]; then echo "RESULT: PASS"; else echo "RESULT: FAIL (logs in $logs)"; fi
   exit "$code"
@@ -64,6 +66,19 @@ if [[ "${LAPTOP:-}" == 1 ]]; then
   [[ -n "$server_code" ]] || { tail -40 "$logs/gateway.log"; exit 1; }
   # An emulator reaches this machine at 10.0.2.2, whatever its own addresses are.
   server_code="${server_code%/*}/10.0.2.2:8443"
+  if [[ "${TOR:-}" == 1 ]]; then
+    # Maximum privacy: the gateway is an onion service on a private Tor network of this machine.
+    # Phones dial the gateway's own address on a port of its own, through a forwarder that logs each connection.
+    # Tor reaches the gateway beside it, so every line of that log is a direct connection.
+    socat -d -d TCP-LISTEN:8445,fork,reuseaddr TCP:127.0.0.1:8443 2>> "$logs/direct.log" &
+    proxy_pid=$!
+    # The same for datagrams: a call or a QUIC request straight to the gateway.
+    socat -d -d UDP-LISTEN:8445,fork,reuseaddr UDP:127.0.0.1:8443 2>> "$logs/direct.log" &
+    udp_pid=$!
+    server_code="${server_code%:8443}:8445"
+    bash "$root/scripts/tor_test_net.sh" start "$work/tor" 8445 8443
+    server_code="$server_code,$(cat "$work/tor/onion"):8445"
+  fi
 else
 host_ip="$(hostname -I | awk '{print $1}')"
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 2 -subj "/CN=Aether two-phone test CA" \
@@ -107,15 +122,41 @@ fi
 # ---- phones ----
 hash=""
 [[ "${LAPTOP:-}" == 1 ]] || hash="$(openssl x509 -subject_hash_old -noout -in "$work/ca.pem")"
+# Everything the app sends is rejected and counted, except to itself and to the relays of the private Tor network.
+# The counters are read at the end: maximum privacy holds only if they are zero.
+fence() {
+  local phone=$1 uid=$2 data="/data/data/$app" host ports
+  host="$(cat "$work/tor/host")"
+  ports="$(cat "$work/tor/ports")"
+  adb -s "$phone" shell mkdir -p "$data/files"
+  adb -s "$phone" push "$work/tor/phone-torrc" "$data/files/test-torrc" >/dev/null
+  adb -s "$phone" shell "chown -R $uid:$uid $data/files && chmod 660 $data/files/test-torrc && restorecon -R $data/files"
+  for tables in iptables ip6tables; do
+    adb -s "$phone" shell "$tables -N fence 2>/dev/null; $tables -F fence; $tables -D OUTPUT -m owner --uid-owner $uid -j fence 2>/dev/null; $tables -I OUTPUT -m owner --uid-owner $uid -j fence; $tables -A fence -o lo -j RETURN"
+  done
+  # multiport takes at most 15 ports.
+  adb -s "$phone" shell "iptables -A fence -p tcp -d $host -m multiport --dports $ports -j RETURN"
+  adb -s "$phone" shell "iptables -A fence -j REJECT && ip6tables -A fence -j REJECT"
+  # The fence has to be seen to work: a connection made as the app, around Tor, must be counted.
+  adb -s "$phone" shell "su $uid sh -c 'echo | timeout 5 nc 10.0.2.2 8443'" >/dev/null 2>&1 || true
+  [[ "$(rejected "$phone")" -gt 0 ]] || { echo "the fence on $phone does not count a direct connection"; exit 1; }
+  adb -s "$phone" shell "iptables -Z fence && ip6tables -Z fence"
+}
+rejected() {
+  adb -s "$1" shell "iptables -nvxL fence; ip6tables -nvxL fence" | awk '$3 == "REJECT" { total += $1 } END { print total + 0 }'
+}
 # What scanning the dashboard's QR code stores, written before the app first starts.
 connect_to_laptop() {
-  local phone=$1 prefs="/data/data/$app/shared_prefs" owner
+  local phone=$1 privacy=${2:-on} prefs="/data/data/$app/shared_prefs" owner
   owner="$(adb -s "$phone" shell stat -c %u "/data/data/$app" | tr -d '\r')"
-  printf '<?xml version="1.0" encoding="utf-8" standalone="yes" ?>\n<map><string name="code">%s</string></map>\n' \
-    "$server_code" > "$work/aether_server.xml"
+  local private=""
+  [[ "${TOR:-}" != 1 || $privacy != on ]] || private='<boolean name="max_privacy" value="true" />'
+  printf '<?xml version="1.0" encoding="utf-8" standalone="yes" ?>\n<map><string name="code">%s</string>%s</map>\n' \
+    "$server_code" "$private" > "$work/aether_server.xml"
   adb -s "$phone" shell mkdir -p "$prefs"
   adb -s "$phone" push "$work/aether_server.xml" "$prefs/aether_server.xml" >/dev/null
   adb -s "$phone" shell "chown -R $owner:$owner $prefs && chmod 771 $prefs && chmod 660 $prefs/aether_server.xml && restorecon -R $prefs"
+  [[ "${TOR:-}" != 1 || $privacy != on ]] || fence "$phone" "$owner"
 }
 prepare() {
   local phone=$1 trusted=/data/misc/user/0/cacerts-added
@@ -202,6 +243,15 @@ together() {
   wait "$b" || failed=1
   return "$failed"
 }
+# together_with <instrumentation arguments> <test of anna> <test of ben>
+together_with() {
+  local failed=0
+  stage "$2" anna "" "$1" & local a=$!
+  stage "$3" ben "" "$1" & local b=$!
+  wait "$a" || failed=1
+  wait "$b" || failed=1
+  return "$failed"
+}
 # Play services updates itself soon after an emulator's first boot and restarts. Android then kills every app that has
 # its provider open, ours included (Cronet comes from there). gms_kills counts that; once <command...> repeats a stage
 # that was cut short this way, and no other failure.
@@ -235,6 +285,135 @@ once() {
 for phone in "$anna" "$ben"; do adb -s "$phone" shell settings put global hide_error_dialogs 1; done
 
 once together s1_text s1_text
+if [[ "${TOR:-}" == 1 ]]; then
+  # Calls are off in this mode, so the later stages of the other routes do not apply. After each thing a person would
+  # do, both phones must still have sent nothing around Tor.
+  zero() {
+    local phone count
+    for phone in "$anna" "$ben"; do
+      count="$(rejected "$phone")"
+      echo "$1, $phone: $count packets tried to go around Tor"
+      [[ "$count" == 0 ]] || { adb -s "$phone" shell "iptables -nvL fence; ip6tables -nvL fence"; exit 1; }
+    done
+  }
+  say() { # <text> : anna writes it and ben reads it
+    local failed=0
+    stage tor_say anna "" "-e torText $1" & local a=$!
+    stage tor_hear ben "" "-e torText $1" & local b=$!
+    wait "$a" || failed=1
+    wait "$b" || failed=1
+    return "$failed"
+  }
+  # Maximum privacy off on one phone, as before the switch is turned on: texts still use Tor, calls go directly.
+  open_up() {
+    local uid
+    adb -s "$1" shell am force-stop "$app"
+    uid="$(adb -s "$1" shell stat -c %u "/data/data/$app" | tr -d '\r')"
+    for tables in iptables ip6tables; do adb -s "$1" shell "$tables -D OUTPUT -m owner --uid-owner $uid -j fence"; done
+    connect_to_laptop "$1" off
+  }
+  # What the switch does: saves the setting and ends the process.
+  close_up() {
+    adb -s "$1" shell am force-stop "$app"
+    connect_to_laptop "$1" on
+  }
+  zero "sign-up and texts"
+  # A large file waits while the link looks slow, which it does for a while after every connection through Tor.
+  patient() { once together_with "-e e2ePatience 240000" "$@"; }
+  patient s8_photo s8_photo
+  zero "a photo"
+  patient s8_voiceAndFile s8_voiceAndFile
+  zero "a voice message and a file"
+  for phone in "$anna" "$ben"; do adb -s "$phone" logcat -d -s TwoPhones:I MediaUploadWorker:I | grep -v '^-----' || true; done
+  stage tor_preview anna
+  zero "a link preview"
+  once together s7_group s7_group
+  zero "a group chat"
+  patient s8_story s8_story
+  patient s8_videoAndStories s8_videoAndStories
+  zero "statuses and a video message"
+  stage tor_callRefused anna
+  zero "trying to call"
+  open_up "$ben"
+  together tor_notRung tor_isRefused
+  count="$(rejected "$anna")"
+  echo "being called: $count packets tried to go around Tor"
+  [[ "$count" == 0 ]]
+  close_up "$ben"
+
+  # The app closed and opened again by itself, as a person does.
+  adb -s "$anna" shell am force-stop "$app"
+  adb -s "$anna" shell monkey -p "$app" -c android.intent.category.LAUNCHER 1 >/dev/null
+  sleep 45
+  zero "opening the app again"
+
+  # The phone restarted. The rules do not survive that, so the app is held back until they are in place again: what
+  # it would send by itself in the first seconds after booting is therefore not covered.
+  adb -s "$anna" shell pm disable-user --user 0 "$app" >/dev/null
+  adb -s "$anna" reboot
+  sleep 10
+  timeout 600 adb -s "$anna" wait-for-device
+  timeout 600 bash -c "until [ \"\$(adb -s $anna shell getprop sys.boot_completed | tr -d '\r')\" = 1 ]; do sleep 3; done"
+  adb -s "$anna" root >/dev/null || true
+  timeout 60 adb -s "$anna" wait-for-device
+  connect_to_laptop "$anna" on
+  adb -s "$anna" shell pm enable "$app" >/dev/null
+  adb -s "$anna" shell 'input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard'
+  settle_screen "$anna"
+  say after-restart
+  zero "after restarting the phone"
+
+  # Restarted again with nothing holding the app back and no fence yet, which is what a person's phone does. Direct
+  # connections to the gateway are counted on the laptop's side, outside the phone; the count is first shown to see
+  # one. Traffic to anyone else cannot be told apart from Android's own and is not checked.
+  direct() { grep -c 'accepting .*connection' "$logs/direct.log" || true; }
+  for tables in iptables ip6tables; do
+    adb -s "$anna" shell "$tables -D OUTPUT -m owner --uid-owner $(adb -s "$anna" shell stat -c %u "/data/data/$app" | tr -d '\r') -j fence"
+  done
+  before="$(direct)"
+  adb -s "$anna" shell 'echo | nc -w 3 10.0.2.2 8445' >/dev/null || true
+  sleep 2
+  (( $(direct) > before )) || { echo "a direct connection is not counted"; exit 1; }
+  before="$(direct)"
+  adb -s "$anna" reboot
+  sleep 10
+  timeout 600 adb -s "$anna" wait-for-device
+  timeout 600 bash -c "until [ \"\$(adb -s $anna shell getprop sys.boot_completed | tr -d '\r')\" = 1 ]; do sleep 3; done"
+  sleep 120
+  started="$(adb -s "$anna" shell pidof "$app" | tr -d '\r')"
+  echo "after a restart the app was ${started:+running}${started:-not running} by itself"
+  adb -s "$anna" shell 'input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard'
+  adb -s "$anna" shell monkey -p "$app" -c android.intent.category.LAUNCHER 1 >/dev/null
+  sleep 60
+  count=$(( $(direct) - before ))
+  echo "restarted with nothing holding the app back: $count connections went straight to the gateway"
+  [[ "$count" == 0 ]]
+  adb -s "$anna" root >/dev/null || true
+  timeout 60 adb -s "$anna" wait-for-device
+  close_up "$anna"
+
+  open_up "$anna"
+  open_up "$ben"
+  say before-the-switch
+  close_up "$anna"
+  close_up "$ben"
+  say after-the-switch
+  zero "after turning the switch on"
+
+  # Tor lost in the middle of a chat: the gateway can no longer be reached through it.
+  bash "$root/scripts/tor_test_net.sh" cut "$work/tor"
+  stage tor_held anna
+  zero "while Tor is cut"
+  bash "$root/scripts/tor_test_net.sh" restore "$work/tor"
+  failed=0
+  stage tor_flushed anna & a=$!
+  stage tor_hear ben "" "-e torText held" & b=$!
+  wait "$a" || failed=1
+  wait "$b" || failed=1
+  [[ $failed == 0 ]]
+  zero "after Tor came back"
+  exit 0
+fi
 if [[ "${S320_DISPOSABLE:-}" == yes ]]; then
   [[ "$anna" == emulator-5554 && "$ben" == emulator-5556 && "${GITHUB_ACTIONS:-}" == true ]]
   for phone in "$anna" "$ben"; do

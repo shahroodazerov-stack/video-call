@@ -47,7 +47,7 @@ jobs:
         run: scripts/gradle_retry.sh :app:assembleRelease :app:bundleRelease
       - name: Verify R8 kept JNI, reflection and generated code
         run: python3 scripts/verify_release_shrinking.py
-      - name: Size budget (arm64-v8a < 25 MB) and bundle ABIs
+      - name: Size budget (arm64-v8a < 35 MB) and bundle ABIs
         run: python3 scripts/check_apk_size.py --aab app/build/outputs/bundle/release/app-release.aab
       - name: Per-ABI APKs
         run: |

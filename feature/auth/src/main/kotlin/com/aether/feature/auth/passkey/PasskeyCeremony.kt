@@ -13,6 +13,7 @@ import androidx.credentials.exceptions.CreateCredentialException
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.NoCredentialException
+import com.aether.core.common.privacy.MaximumPrivacy
 import java.io.IOException
 
 /** The platform passkey UI. Implementations hold an Activity context for the duration of one ceremony. */
@@ -39,7 +40,7 @@ class CredentialManagerCeremony(
     private val manager: CredentialManager = CredentialManager.create(activityContext),
 ) : PasskeyCeremony {
     override suspend fun create(requestJson: String): String {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) throw NoPasskeyException()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P || MaximumPrivacy.on) throw NoPasskeyException()
         val response = try {
             manager.createCredential(activityContext, CreatePublicKeyCredentialRequest(requestJson))
         } catch (_: CreateCredentialCancellationException) {
@@ -52,7 +53,7 @@ class CredentialManagerCeremony(
     }
 
     override suspend fun get(requestJson: String): String {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) throw NoPasskeyException()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P || MaximumPrivacy.on) throw NoPasskeyException()
         val response = try {
             manager.getCredential(activityContext, GetCredentialRequest(listOf(GetPublicKeyCredentialOption(requestJson))))
         } catch (_: GetCredentialCancellationException) {

@@ -16,6 +16,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import androidx.core.os.BundleCompat
 import com.aether.core.common.log.SafeLogger
+import com.aether.core.common.privacy.MaximumPrivacy
 import com.google.android.gms.auth.api.phone.SmsRetriever
 import com.google.android.gms.common.api.CommonStatusCodes
 import com.google.android.gms.common.api.Status
@@ -36,7 +37,8 @@ fun SmsUserConsentEffect(listening: Boolean, onCode: (String) -> Unit) {
         }
     }
     DisposableEffect(listening, context) {
-        if (!listening) return@DisposableEffect onDispose { }
+        // The helper is Play services' own process.
+        if (!listening || MaximumPrivacy.on) return@DisposableEffect onDispose { }
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
                 if (intent.action != SmsRetriever.SMS_RETRIEVED_ACTION) return

@@ -3,8 +3,11 @@
 //!
 //! `aether-server:v1/<base64url pin>[.<access key>]/<ip:port>[,<ip:port>…]` (the key on a private gateway)
 
+use aether_core::http::{Response, full};
+use aether_core::router::Router;
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use http::StatusCode;
 use std::fmt::Write as _;
 use std::net::{IpAddr, Ipv4Addr, UdpSocket};
 use std::sync::OnceLock;
@@ -42,6 +45,21 @@ pub fn current_code() -> Option<String> {
     }
     let onion = crate::tor::address();
     code(&addresses, onion.as_deref(), listener.port, &listener.pin, listener.key.as_deref())
+}
+
+/// A phone that lost the box after its address changed asks again over Tor. Only a private gateway has this route,
+/// so whoever can read it already holds the key in it.
+pub fn route(router: &mut Router) {
+    router.route("GET /v1/gateway/code", |_, _| async {
+        match current_code() {
+            Some(code) => Response::new(full(code)),
+            None => {
+                let mut r = Response::new(full(""));
+                *r.status_mut() = StatusCode::NOT_FOUND;
+                r
+            }
+        }
+    });
 }
 
 fn code(addresses: &[IpAddr], onion: Option<&str>, port: u16, pin: &[u8; 32], key: Option<&str>) -> Option<String> {
