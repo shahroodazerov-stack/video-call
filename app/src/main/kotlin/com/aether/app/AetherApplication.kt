@@ -1,6 +1,7 @@
 package com.aether.app
 
 import android.app.Application
+import android.os.StrictMode
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import com.aether.app.di.ApplicationScope
@@ -50,13 +51,27 @@ class AetherApplication : Application(), Configuration.Provider {
             super.onCreate()
             java.util.Locale.setDefault(java.util.Locale.forLanguageTag("fa-IR"))
             com.aether.core.designsystem.matter.MatterRendering.renderInBackground()
-            MaximumPrivacy.on = servers.maxPrivacy
+            val maximumPrivacy = readMaximumPrivacy()
+            MaximumPrivacy.on = maximumPrivacy
             // Maximum privacy: no Firebase, and anything that asks Java for a route is sent nowhere.
-            if (servers.maxPrivacy) ProxySelector.setDefault(DeadProxy) else PushSetup.initialize(this)
+            if (maximumPrivacy) ProxySelector.setDefault(DeadProxy) else PushSetup.initialize(this)
             appLock.start(securityPreferences.preferences.map { it.appLock }, applicationScope)
             AppLockLifecycleObserver(appLock.engine).install()
             memoryTrimCoordinator.installProcessLifecycleObserver(applicationScope)
             deferredInitializer.start(applicationScope)
+        }
+    }
+
+    /**
+     * Read on the main thread on purpose: it decides whether anything may leave the phone directly, so it has to be
+     * known before the first thing that could connect, and that can be the next line.
+     */
+    private fun readMaximumPrivacy(): Boolean {
+        val policy = StrictMode.allowThreadDiskWrites()
+        return try {
+            servers.maxPrivacy
+        } finally {
+            StrictMode.setThreadPolicy(policy)
         }
     }
 
