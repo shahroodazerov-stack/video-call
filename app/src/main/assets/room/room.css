@@ -1,0 +1,100 @@
+:root{color-scheme:dark;--bg:#09151e;--surface:#122734;--ink:#f3f9fb;--soft:#a6bfc9;--line:#223944;--a:#61e9ca;--blue:#97c3fa;font:16px/1.65 system-ui,sans-serif;color:var(--ink);background:#060e15}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body,main{height:100%;margin:0;overflow:hidden}
+main{max-width:670px;margin:auto;position:relative;background:var(--bg)}
+[hidden]{display:none!important}
+button,input,textarea{font:inherit;color:inherit;border:none;background:none;min-width:0}
+button{cursor:pointer;touch-action:manipulation}
+button:active{transform:scale(.96);filter:brightness(1.22)}
+button:disabled{opacity:.55}
+svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+h1,h2,p{margin:0}
+h1{font-size:1.55rem;line-height:1.5}h2{font-size:1.08rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+p,small,.caption{color:var(--soft)}small{font-size:.84rem}
+.screen{display:flex;flex-direction:column;position:absolute;inset:0}
+#login{align-items:center;padding:12px 24px 18px;overflow:auto;background:radial-gradient(ellipse 105% 68% at 50% -6%,#143c43 0,transparent 90%)}
+.top,header,.heading,.brand,.caption,.controls,#composer,.person,.info{display:flex;align-items:center}
+.top,.heading{width:100%;justify-content:space-between}
+.top{min-height:50px}.brand{gap:8px;font-size:1.12rem;font-weight:700}
+.brand svg,.accent,.online,.brandmark{color:var(--a)}
+.entry{width:min(100%,360px);text-align:center;margin:auto;padding:30px 0}
+.logo{margin:0 auto 32px;display:grid;place-items:center;width:88px;height:82px;border-radius:30px 30px 30px 9px;background:linear-gradient(140deg,#b6ffe9,#4cdabb 70%,#36b5b4);color:#0d4247;box-shadow:0 12px 46px #2adab621,inset 0 2px 2px #ffffffa1;transform:rotate(-5deg)}
+.logo svg{width:48px;height:48px;stroke-width:2.2;transform:rotate(5deg)}
+#stepHint{margin:8px auto 25px;font-size:.96rem}
+.field{display:block;position:relative}
+.field input{font-size:1.48rem;letter-spacing:.25em;padding:0 34px;text-align:center;background:#10232f;border:1px solid #365262;width:100%;height:62px;border-radius:18px;outline:none;direction:ltr}
+.field input:focus,#draft:focus{border-color:var(--a);box-shadow:0 0 0 3px #59e7c81a}
+.field input::placeholder{color:#76939f}
+.field input.name{letter-spacing:normal;font-size:1.12rem;padding:0 16px;direction:rtl}
+#eyeButton{position:absolute;left:4px;top:9px;color:var(--soft)}
+#error{color:#ffacac;min-height:32px;font-size:.88rem;padding:4px 0}
+.primary{width:100%;border-radius:17px;background:var(--a);color:#062e2a;font-weight:750;height:54px;font-size:1.05rem}
+.steps{display:flex;justify-content:center;gap:7px;margin-top:28px}
+.steps i{border-radius:20px;background:#2c4551;width:8px;height:7px}
+.steps .on{background:var(--a);width:24px}
+.caption{gap:7px;justify-content:center;font-size:.81rem;padding:13px 6px;text-align:center}
+.caption svg{width:16px;height:16px}
+.icon,.avatar{display:inline-grid;place-items:center;position:relative;border-radius:50%;width:44px;height:44px;flex-shrink:0}
+.icon:focus-visible{outline:2px solid var(--a)}
+.avatar{background:#22394b;color:#bbdfff;font-weight:700;font-size:1.2rem}
+.avatar.live:after{position:absolute;content:"";width:10px;height:10px;left:-1px;bottom:-1px;border-radius:50%;background:var(--a);border:3px solid var(--bg)}
+.avatar.mine{background:#184940;color:var(--a)}
+header{gap:10px;min-height:74px;padding:12px 15px;border-bottom:1px solid var(--line)}
+.grow{flex:1;min-width:0;text-align:right;overflow:hidden}
+.heading{padding:22px 19px 13px}.heading h1{font-size:1.35rem}
+#code{color:var(--a);background:#143730;border-radius:20px;letter-spacing:2px;padding:4px 14px;font-weight:bold;direction:ltr}
+.scroll{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain}
+.person{gap:6px;margin:0 12px;padding:13px 4px;border-bottom:1px solid var(--line)}
+.info{flex:1;gap:12px;min-width:0;padding:0}
+.person .icon{background:var(--surface);color:var(--a)}
+.info small{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.badge{background:var(--a);color:#163531;font-weight:700;padding:1px 7px;border-radius:15px;font-size:.82rem}
+.empty{text-align:center;padding:15vh 18px 22px;color:var(--soft)}
+.empty svg{display:block;color:#6e9aa4;width:44px;height:44px;margin:0 auto 16px}
+#chatView header{gap:5px;padding:8px 4px}
+#chatView .avatar{width:36px;height:36px}
+#chatView header h2{font-size:1rem}
+#messages{padding:16px;background:linear-gradient(145deg,#0e212b,transparent 64%)}
+.bubble{padding:8px 14px;margin:6px 0;border-radius:18px 18px 5px 18px;background:#15584f;width:fit-content;max-width:85%;overflow-wrap:anywhere;white-space:pre-wrap}
+.bubble.other{margin-right:auto;background:#1d3445;border-radius:18px 18px 18px 5px}
+.bubble small{display:block;text-align:left;font-size:.72rem;opacity:.86;color:#d7efef;direction:ltr;padding-top:3px}
+#composer{gap:8px;padding:12px}
+#draft{border-radius:23px;background:var(--surface);border:1px solid var(--line);flex:1;resize:none;max-height:120px;padding:10px 16px;outline:none}
+#sendButton,.green{background:var(--a);color:#073f38}
+.cover{position:absolute;inset:0;z-index:3;display:flex;align-items:flex-end;background:#0008}
+.sheet{width:100%;padding:24px 22px;background:#10232e;border-radius:28px 28px 0 0}
+.sheet>*{display:block;width:100%;margin:8px 0}
+.sheet label,.sheet button{padding:12px 0}
+.sheet label{display:flex;align-items:center;gap:9px;margin-bottom:0}
+.sheet input{width:20px;height:20px;accent-color:var(--a)}
+.sheet small{padding-bottom:18px;border-bottom:1px solid var(--line)}
+#logout{color:#ffb0ad}
+#call{background:radial-gradient(ellipse at top,#1a4950,#09151e 75%);z-index:5;justify-content:space-between;text-align:center}
+#remote,#frame{position:absolute;width:100%;height:100%;inset:0;object-fit:contain;background:#060e15}
+#remote:not(.show){opacity:0}
+#self{position:absolute;bottom:158px;left:16px;width:26%;max-height:34%;object-fit:cover;transform:scaleX(-1);border-radius:20px;border:1px solid #ffffff50}
+.callInfo,.bottom{position:relative;padding:28px 10px}
+.callInfo{padding-top:13vh}.callInfo h1{overflow-wrap:anywhere}
+#callIcon{width:112px;height:112px;font-size:3rem;background:#245661;color:#95ffe6;box-shadow:0 0 0 14px #64ecca09,0 0 0 29px #64ecca07;margin:22px 0 36px}
+#callState{margin-top:7px;color:#cef2ec}
+#time{color:white;font-size:1rem;font-variant-numeric:tabular-nums}
+.visual .callInfo{background:linear-gradient(#0009,transparent);padding:15px 0 30px}
+.visual #callIcon{display:none}
+.visual .callInfo h1{font-size:1.12rem}
+.visual #callState{font-size:.84rem;margin-top:0}
+.bottom{background:linear-gradient(transparent,#060e15d9);padding-bottom:32px}
+#quality{display:inline-block;color:#ccece9;background:#10222de6;padding:5px 14px;border-radius:18px;margin-bottom:22px;font-size:.85rem}
+#quality:empty{display:none}
+.controls{gap:clamp(6px,3vw,20px);justify-content:center}
+.controls .icon{background:#29434e;width:clamp(46px,14vw,60px);height:clamp(46px,14vw,60px)}
+.controls .green{background:var(--a)}.controls .red{background:#ee565d;transform:rotate(135deg)}
+.controls .off{background:#eff8ff;color:#12313e}
+#mute.off:after,#camera.off:after{content:"";position:absolute;height:2px;width:30px;background:currentColor;transform:rotate(45deg);box-shadow:0 2px #eff8ff}
+#toast{position:absolute;z-index:9;bottom:90px;left:50%;transform:translateX(-50%);width:max-content;max-width:91%;border-radius:17px;background:#effffb;color:#122b34;padding:10px 16px;font-size:.9rem;box-shadow:0 8px 35px #0004;text-align:center}
+@media(max-height:600px){.entry{padding:10px 0}.logo{width:60px;height:58px;margin-bottom:15px;border-radius:20px 20px 20px 5px}.logo svg{width:35px}.caption{display:none}.steps{margin-top:14px}.callInfo{padding-top:6vh}#callIcon{width:70px;height:70px;margin:16px 0 20px}.bottom{padding-bottom:12px}.visual #time,.visual #callState{display:none}}
+@media(max-height:420px){.top,.logo,.steps,#callIcon{display:none}#stepHint{margin:2px 0 9px}.entry{padding:4px}.field input{height:50px}.primary{height:46px}.callInfo{padding:10px}.bottom{padding-top:10px}#self{bottom:auto;top:8px;width:18%}}
+/* Android owns all input, directory, message bubbles and call controls. */
+html.engine,html.engine body,html.engine main,html.engine #call{background:transparent;pointer-events:none}
+html.engine main{max-width:none}
+html.engine #home,html.engine #login,html.engine #chatView,html.engine #options,html.engine #toast,html.engine .bottom,html.engine .callInfo{display:none!important}
+html.engine #self{bottom:28%}

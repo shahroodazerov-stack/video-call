@@ -122,8 +122,8 @@ android {
     }
     defaultConfig {
         applicationId = "com.aether.messenger"
-        versionCode = 1
-        versionName = "1.0.0-rc1"
+        versionCode = 20
+        versionName = "1.1.0"
         // Play rejects an upload whose version code it has already seen; the signed release job sets a rising one.
         providers.environmentVariable("AETHER_VERSION_CODE").orNull?.takeIf(String::isNotBlank)
             ?.let { versionCode = it.toInt() }
