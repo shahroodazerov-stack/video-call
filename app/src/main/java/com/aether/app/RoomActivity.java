@@ -13,14 +13,15 @@ import android.webkit.PermissionRequest;
 import android.webkit.WebChromeClient;
 import android.webkit.WebView;
 import android.widget.Toast;
+import com.aether.core.common.privacy.MaximumPrivacy;
 import org.json.JSONArray;
 import org.json.JSONException;
 import java.util.ArrayList;
 import java.util.Arrays;
 
-/** The launcher always opens the bundled room UI. Only the room RPC goes over the network. */
+/** Launch the numbered room only when the account permits direct connections. */
 public final class RoomActivity extends ComponentActivity {
-    private final RoomEngine engine = new RoomEngine(this::receive);
+    private RoomEngine engine;
     private WebView page;
     private RoomUi ui;
     private PermissionRequest pending;
@@ -31,6 +32,15 @@ public final class RoomActivity extends ComponentActivity {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        // WebView and WebRTC can initiate their own connections outside the account's proxy.
+        // In maximum privacy mode even creating the WebView is too late to enforce that policy.
+        if (MaximumPrivacy.INSTANCE.getOn()) {
+            startActivity(new Intent(this, MainActivity.class)
+                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+            finish();
+            return;
+        }
+        engine = new RoomEngine(this::receive);
         audio = getSystemService(AudioManager.class);
         page = new WebView(this);
         page.setBackgroundColor(Color.TRANSPARENT);
@@ -122,7 +132,7 @@ public final class RoomActivity extends ComponentActivity {
     @Override protected void onDestroy() {
         if(pending!=null){pending.deny();pending=null;}
         setCalling(false,false);
-        engine.close();
+        if (engine != null) engine.close();
         if(page!=null){page.destroy();page=null;}
         super.onDestroy();
     }

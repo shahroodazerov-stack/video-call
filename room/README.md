@@ -1,5 +1,7 @@
 # Number-based room
 
+When the existing account has Maximum Privacy enabled, the launcher opens that account without creating a WebView or starting the room engine. The numbered room uses direct network connections and is unavailable while that setting is on.
+
 The main launcher is RoomActivity. RoomUi calls the existing AuthPage, AuthTextField, AetherPage, BubblePool, ChatRow, AetherMessageBubble, PersonBubble, CallControlButton and HangUpButton. The account link opens the previous MainActivity. Their servers and identities are independent. The new room does not import old contacts or conversations.
 
 The signed local assets under app/src/main/assets/room supply the media and networking engine. The Android UI receives presentation data through a WebMessagePort scoped to the bundled room page. Only same-origin POST /r may reach the network through the WebView. WebRTC may connect peers directly and contact STUN servers. If peer media cannot connect, the same call can exchange encrypted Opus speech and small WebP images via HTTPS. Open the room on both devices for incoming calls. A foreground service helps active calls survive screen-off. Recovery after an app kill or total network loss is not guaranteed.
