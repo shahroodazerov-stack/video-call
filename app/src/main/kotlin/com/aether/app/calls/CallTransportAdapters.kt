@@ -187,12 +187,19 @@ class PreferenceCallPrivacyPolicy @Inject constructor(
     private val network: com.aether.core.network.http.NetworkConfig,
     private val client: dagger.Lazy<okhttp3.OkHttpClient>,
     private val turn: dagger.Lazy<com.aether.core.webrtc.ice.TurnCredentialProvider>,
+    private val servers: com.aether.core.network.server.ServerCodeStore,
 ) : CallPrivacyPolicy {
     private val tunnel by lazy {
-        network.pinnedServer?.let { com.aether.core.network.server.LocalRelayTunnel(it.code, client.get()) }
+        network.pinnedServer?.let { own ->
+            // The newest addresses the gateway has given, which may be newer than the ones the process started with.
+            val code = servers.load() ?: own.code
+            com.aether.core.network.server.LocalRelayTunnel(code, client.get(), servers::save)
+        }
     }
 
-    override fun ownRelayUrls(): List<String> = listOfNotNull(tunnel?.url)
+    override val callsAllowed: Boolean get() = !network.maxPrivacy
+
+    override fun ownRelayUrls(): List<String> = if (callsAllowed) listOfNotNull(tunnel?.url) else emptyList()
 
     override suspend fun ownRoom(callId: ByteArray): com.aether.core.webrtc.ice.OwnRoom? {
         val urls = ownRelayUrls().ifEmpty { return null }

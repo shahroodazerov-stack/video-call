@@ -12,6 +12,7 @@ import com.aether.core.common.memory.MemoryTrimRegistry
 import com.aether.core.database.AetherDatabase
 import com.aether.core.database.AetherDatabaseMemory
 import com.aether.core.database.prefs.StealthPreferencesRepository
+import com.aether.core.network.server.ServerCodeStore
 import com.google.android.gms.net.CronetProviderInstaller
 import dagger.Lazy
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -41,6 +42,7 @@ class DeferredInitializer @Inject constructor(
     private val runtime: Lazy<AppRuntime>,
     private val stealthPreferences: StealthPreferencesRepository,
     private val memoryTrimCoordinator: MemoryTrimCoordinator,
+    private val servers: ServerCodeStore,
 ) {
     fun start(scope: CoroutineScope) {
         installCoil()
@@ -97,6 +99,8 @@ class DeferredInitializer @Inject constructor(
     }
 
     private fun installCronetProvider() {
+        // Play services would fetch its engine over a connection of its own.
+        if (servers.maxPrivacy) return
         CronetProviderInstaller.installProvider(context).addOnFailureListener {
             SafeLogger.w(StartupTrace.TAG, it) { "Cronet provider unavailable; OkHttp transport stays active" }
         }

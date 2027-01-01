@@ -5,6 +5,7 @@
     <string name="secure_storage_unavailable_body">پیام‌رسان نتوانست قفل کلیدهای محافظت‌شده سخت‌افزاری را بگشاید. حساب و پیام‌های شما همچنان روی این دستگاه باقی مانده‌اند. قفل گوشی را باز کنید و دوباره تلاش نمایید.</string>
     <string name="secure_storage_retry">تلاش دوباره</string>
     <string name="open_link_no_app">هیچ برنامه‌ای روی این گوشی برای باز کردن این پیوند یافت نشد</string>
+    <string name="open_link_private">در حالت بیشترین حریم خصوصی، پیوندها باز نمی‌شوند.</string>
     <string name="notification_you">شما</string>
     <string name="notification_unknown_sender">کاربر پیام‌رسان</string>
     <string name="notification_new_message">پیام تازه</string>

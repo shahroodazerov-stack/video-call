@@ -86,7 +86,7 @@ class GroupCallManager @Inject constructor(
 
     @Synchronized
     override fun join(room: CallRoom, title: String, displayName: String, video: Boolean, micOn: Boolean) {
-        if (_state.value?.isActive == true) return
+        if (!privacy.callsAllowed || _state.value?.isActive == true) return
         val joining =
             GroupCallState(room.id, GroupCallPhase.CONNECTING, title = title, room = room, cameraOn = video, micMuted = !micOn)
         _state.value = joining

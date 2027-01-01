@@ -7,6 +7,8 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.GetPublicKeyCredentialOption
 import androidx.credentials.PublicKeyCredential
+import androidx.credentials.exceptions.GetCredentialUnknownException
+import com.aether.core.common.privacy.MaximumPrivacy
 import com.aether.core.crypto.backup.KdfDescriptor
 import com.aether.core.crypto.primitives.Sha
 import java.util.Base64
@@ -96,6 +98,7 @@ object PasskeyPrfJson {
 class PasskeyPrfClient(private val credentialManager: (Context) -> CredentialManager = CredentialManager::create) {
     @RequiresApi(Build.VERSION_CODES.P)
     suspend fun assert(activityContext: Context, requestJson: String): String {
+        if (MaximumPrivacy.on) throw GetCredentialUnknownException()
         val response = credentialManager(activityContext).getCredential(
             context = activityContext,
             request = GetCredentialRequest(listOf(GetPublicKeyCredentialOption(requestJson = requestJson))),

@@ -27,6 +27,13 @@ class EmbeddedTorTest {
         }
     }
 
+    @Test
+    fun theSnowflakeClientRunsFromThePackage() {
+        val client = SnowflakeClient.start(InstrumentationRegistry.getInstrumentation().targetContext)
+        assertNotNull("the Snowflake client did not start listening", client)
+        client!!.stop()
+    }
+
     private companion object {
         const val START_MILLIS = 90_000L
     }

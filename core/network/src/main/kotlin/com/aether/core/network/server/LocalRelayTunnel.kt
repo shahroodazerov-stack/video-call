@@ -11,6 +11,7 @@ import java.net.Socket
 import javax.net.ssl.SSLSocket
 import kotlin.concurrent.thread
 import okhttp3.OkHttpClient
+import okhttp3.Request
 
 /**
  * A TURN server on this phone's loopback address for WebRTC to use, which carries every connection to the gateway
@@ -19,7 +20,15 @@ import okhttp3.OkHttpClient
  *
  * @param client the pinned client, whose socket factory, certificate check and address resolution are reused.
  */
-class LocalRelayTunnel(private val code: ServerCode, private val client: OkHttpClient) {
+class LocalRelayTunnel(
+    private val code: ServerCode,
+    private val client: OkHttpClient,
+    private val onNewAddresses: (ServerCode) -> Unit = {},
+) {
+    /** Replaced when the gateway, asked over Tor, says it has moved. */
+    @Volatile
+    private var directHosts = code.directHosts
+
     /** Bound on first use; accepting runs for as long as the process does. */
     private val listener: ServerSocket by lazy {
         ServerSocket(0, BACKLOG, InetAddress.getByName(LOOPBACK)).also { server ->
@@ -80,7 +89,32 @@ class LocalRelayTunnel(private val code: ServerCode, private val client: OkHttpC
     }
 
     /** A connection to the first of the gateway's addresses that answers, upgraded to the relay. */
-    private fun connect(): Socket {
+    private fun connect(): Socket = try {
+        dial()
+    } catch (e: IOException) {
+        // A home connection's address changes. With a Tor address the gateway can still be asked where it is now.
+        if (code.onionHost == null || !learnAddresses()) throw e
+        dial()
+    }
+
+    private fun learnAddresses(): Boolean = try {
+        val request = Request.Builder().url("https://${PinnedServerTls.HOST}:${code.port}/v1/gateway/code").build()
+        val told = client.newCall(request).execute().use { if (it.isSuccessful) ServerCode.parse(it.body.string()) else null }
+        // Only the addresses may change: the certificate key, the access key and both ports of entry stay.
+        val same = told != null && told.copy(hosts = code.hosts) == code && told.onionHost == code.onionHost
+        if (same && told.directHosts.isNotEmpty() && told.directHosts != directHosts) {
+            directHosts = told.directHosts
+            onNewAddresses(told)
+            true
+        } else {
+            false
+        }
+    } catch (e: IOException) {
+        SafeLogger.w(TAG) { "could not ask for the gateway's address: ${e.javaClass.simpleName}" }
+        false
+    }
+
+    private fun dial(): Socket {
         var failure: IOException = IOException("the gateway has no address")
         for (address in addresses()) {
             val tcp = Socket()
@@ -108,7 +142,7 @@ class LocalRelayTunnel(private val code: ServerCode, private val client: OkHttpC
      */
     private fun addresses(): List<InetAddress> {
         if (code.onionHost == null) return client.dns.lookup(PinnedServerTls.HOST)
-        return code.directHosts.flatMap { host -> runCatching { InetAddress.getAllByName(host).toList() }.getOrDefault(emptyList()) }
+        return directHosts.flatMap { host -> runCatching { InetAddress.getAllByName(host).toList() }.getOrDefault(emptyList()) }
     }
 
     private fun upgrade(tls: SSLSocket) {

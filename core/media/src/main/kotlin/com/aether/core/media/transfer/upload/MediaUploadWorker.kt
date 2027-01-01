@@ -109,6 +109,7 @@ internal suspend fun <T> withUploadDeferral(
             return transfer()
         } catch (error: MediaUploadException) {
             if (error.permanent || !error.waitingBeforeTransfer) throw error
+            SafeLogger.i("MediaUploadWorker") { "upload ${error.message}; looking again shortly" }
             pause(LOCAL_RECHECK_MS)
         }
     }

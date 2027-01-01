@@ -135,6 +135,7 @@ abstract class IntegrationModule {
                     .map(String::trim)
                     .filter(String::isNotEmpty),
                 pinnedServer = own,
+                maxPrivacy = servers.maxPrivacy,
             )
         }
 

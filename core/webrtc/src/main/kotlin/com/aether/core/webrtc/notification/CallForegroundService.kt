@@ -197,6 +197,7 @@ class CallForegroundService : Service() {
         )
         // A type the OS refused (a background start of microphone/camera, a revoked permission): phoneCall alone.
         val fallback = phoneCallType()
+        SafeLogger.i(TAG) { "call service entering the foreground, types=$types sharing=${model.screenSharing}" }
         val started = startForegroundAs(model, types) || fallback != types && startForegroundAs(model, fallback)
         if (!started) {
             // Neither was allowed: the call goes on without the service rather than crashing the process.

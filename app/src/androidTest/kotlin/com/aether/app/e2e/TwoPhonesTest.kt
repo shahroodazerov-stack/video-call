@@ -11,6 +11,7 @@ import android.os.ParcelFileDescriptor
 import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Base64
+import android.util.Log
 import android.view.Display
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.core.app.ActivityScenario
@@ -36,6 +37,9 @@ import com.aether.core.database.model.MessageType
 import com.aether.core.database.model.StoryAudience
 import com.aether.core.database.search.MessageSearchQuery
 import com.aether.core.network.http.ApiException
+import com.aether.core.network.nqe.NetworkProfile
+import com.aether.core.network.preview.LinkPreviewClient
+import com.aether.core.network.preview.LinkPreviewResult
 import com.aether.core.network.transport.NativeRelaySetup
 import com.aether.core.proto.wire.ClientFrame
 import com.aether.core.proto.wire.Ping
@@ -75,6 +79,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
@@ -82,12 +87,14 @@ import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import livekit.org.webrtc.RTCStatsReport
 import livekit.org.webrtc.VideoFrame
 import livekit.org.webrtc.VideoSink
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -112,6 +119,9 @@ class TwoPhonesTest {
     )
 
     private val args: Bundle = InstrumentationRegistry.getArguments()
+
+    /** A step may be given longer on a route that is slow by design. */
+    private val patience by lazy { args.getString("e2ePatience")?.toLong() ?: STEP_MS }
     private val role = args.getString("e2eRole").orEmpty()
     private val run = args.getString("e2eRun").orEmpty()
     private val app: TwoPhonesAccess by lazy {
@@ -140,8 +150,10 @@ class TwoPhonesTest {
         runBlocking { withTimeout(STAGE_MS, block) }
     }
 
-    private suspend fun <T> within(what: String, millis: Long = STEP_MS, block: suspend () -> T): T = try {
-        withTimeout(millis) { block() }
+    private suspend fun <T> within(what: String, millis: Long = patience, block: suspend () -> T): T = try {
+        val started = SystemClock.elapsedRealtime()
+        // How long each wait took, so a slow route shows up in a run that passes too.
+        withTimeout(millis) { block() }.also { Log.i("TwoPhones", "$role: ${(SystemClock.elapsedRealtime() - started) / 1_000} s for $what") }
     } catch (e: TimeoutCancellationException) {
         throw AssertionError("$role: not within ${millis / 1_000} s: $what", e)
     }
@@ -882,6 +894,80 @@ class TwoPhonesTest {
             val hits = app.search().search(MessageSearchQuery("edited"))
             assertTrue("search missed the edited message", hits.isNotEmpty())
         }
+    }
+
+    // ---- maximum privacy (the "tor" route of the script), after s1_text, s8_photo and s8_voiceAndFile ----
+
+    @Test
+    fun tor_preview() = stage {
+        load()
+        val previews = LinkPreviewClient(app.http(), MutableStateFlow(NetworkProfile.STANDARD_4G))
+        val result = retrying("the link preview") {
+            previews.preview("https://example.com/", userInitiated = true).also { check(it is LinkPreviewResult.Loaded) { "$it" } }
+        }
+        assertTrue(result is LinkPreviewResult.Loaded)
+    }
+
+    /** Under maximum privacy a call is not even started. */
+    @Test
+    fun tor_callRefused() = stage {
+        load()
+        app.calls().startCall(peerId().toBytes(), video = false).join()
+        delay(TALK_MS)
+        assertNull("a call was started", app.calls().activeCall.value)
+    }
+
+    /** The phone under maximum privacy, while the other one calls it. */
+    @Test
+    fun tor_notRung() = stage {
+        load()
+        val rang = withTimeoutOrNull(RING_WATCH_MS) { app.calls().activeCall.filterNotNull().first() }
+        assertNull("the phone rang", rang)
+    }
+
+    /** The other phone, which calls directly: the call ends without being answered. */
+    @Test
+    fun tor_isRefused() = stage {
+        load()
+        // Time for the other phone to be listening.
+        delay(TALK_MS)
+        app.calls().startCall(peerId().toBytes(), video = false).join()
+        within("the call to end") { ended() }
+    }
+
+    @Test
+    fun tor_say() = stage {
+        load()
+        awaitStatus(send(chatWithPeer(), "${args.getString("torText")} $run"), MessageStatus.DELIVERED)
+    }
+
+    @Test
+    fun tor_hear() = stage {
+        load()
+        readFromPeer("${args.getString("torText")} $run")
+    }
+
+    /** With no way to the gateway through Tor, a text stays on the phone. */
+    @Test
+    fun tor_held() = stage {
+        load()
+        // The chat the phone already has: looking the other person up would itself need the gateway.
+        val chat = within("the chat on the phone") {
+            app.chatDao().observeChatList(archived = false, includeLocked = false)
+                .first { chats -> chats.any { it.chat.type == ChatType.DIRECT } }.first { it.chat.type == ChatType.DIRECT }.chat.id
+        }
+        val id = send(chat, "held $run")
+        delay(HELD_MS)
+        val status = checkNotNull(app.messageDao().observe(id).filterNotNull().first()).message.status
+        assertTrue("the text left while Tor was cut: $status", status.code < MessageStatus.SENT.code)
+    }
+
+    /** The same text, once Tor is back. */
+    @Test
+    fun tor_flushed() = stage {
+        load()
+        val chat = chatWithPeer()
+        awaitStatus(awaitText(chat, "held $run").id, MessageStatus.DELIVERED)
     }
 
     /** A voice note and a document: uploaded, downloaded and the same bytes. */
@@ -1756,6 +1842,8 @@ class TwoPhonesTest {
         const val POLL_MS = 500L
         const val SETTLE_MS = 3_000L
         const val TALK_MS = 4_000L
+        private const val RING_WATCH_MS = 45_000L
+        private const val HELD_MS = 30_000L
         const val QUALITY_MS = 30_000L
         const val LISTEN_MS = 30_000L
         const val STOPPED_MS = 2_000L

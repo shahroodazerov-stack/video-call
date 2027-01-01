@@ -101,15 +101,22 @@ jobs:
             echo "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/release.jks"
             echo "AETHER_KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
           fi
+      - name: Assemble one release APK per phone type
+        run: |
+          set -euo pipefail
+          scripts/gradle_retry.sh :app:assembleRelease -Paether.abiSplits=true
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-arm64-v8a-release*.apk dist/payamresan-android-arm64.apk
+          cp app/build/outputs/apk/release/app-armeabi-v7a-release*.apk dist/payamresan-android-armv7.apk
+          rm -rf app/build/outputs/apk/release
       - name: Assemble universal release APK
         run: |
           set -euo pipefail
           scripts/gradle_retry.sh :app:assembleRelease -Paether.abiSplits=false
-          mkdir -p dist
           apk="$(ls app/build/outputs/apk/release/*.apk | head -n 1)"
           test -f "$apk"
           cp "$apk" dist/payamresan-android.apk
-          ls -lh dist/payamresan-android.apk
+          ls -lh dist/*.apk
       - name: Remove temporary keystore
         if: always()
         run: rm -f "$RUNNER_TEMP/release.jks"
@@ -117,7 +124,7 @@ jobs:
         uses: actions/upload-artifact@v6
         with:
           name: android-apk-bundle
-          path: dist/payamresan-android.apk
+          path: dist/payamresan-android*.apk
           if-no-files-found: error
 
   publish-release:
@@ -142,7 +149,7 @@ jobs:
       - name: Compute SHA-256 checksums
         run: |
           set -euo pipefail
-          (cd dist && sha256sum aether-windows-server.zip payamresan-android.apk > SHA256SUMS.txt)
+          (cd dist && sha256sum aether-windows-server.zip payamresan-android*.apk > SHA256SUMS.txt)
           cat dist/SHA256SUMS.txt
       - name: Create or update rolling latest release
         env:
@@ -155,7 +162,9 @@ jobs:
             "" \
             "### Direct Downloads" \
             "- **Windows 11/10 Laptop Server (Double-Click Ready):** \`aether-windows-server.zip\` — unzip to any folder and double-click \`aether-server.exe\`. Automatically configures closed-lid Wi-Fi standby on Windows 11 and opens the live Pure-Persian operator dashboard at \`http://127.0.0.1:9464/\`." \
-            "- **Android App («پیام‌رسان», 100% Pure Persian RTL):** \`payamresan-android.apk\` — universal signed APK (\`arm64-v8a\`, \`armeabi-v7a\`, \`x86_64\`)." \
+            "- **Android App («پیام‌رسان», 100% Pure Persian RTL), most phones need this one:** \`payamresan-android-arm64.apk\`" \
+            "- **Older 32-bit phones:** \`payamresan-android-armv7.apk\`" \
+            "- **If neither installs, or you are unsure (much bigger):** \`payamresan-android.apk\`, which holds every phone type." \
             "- **Checksums:** \`SHA256SUMS.txt\`" \
             > "$RUNNER_TEMP/release-notes.md"
 
@@ -171,13 +180,13 @@ jobs:
               --latest
             gh release upload latest \
               dist/aether-windows-server.zip \
-              dist/payamresan-android.apk \
+              dist/payamresan-android*.apk \
               dist/SHA256SUMS.txt \
               --clobber
           else
             gh release create latest \
               dist/aether-windows-server.zip \
-              dist/payamresan-android.apk \
+              dist/payamresan-android*.apk \
               dist/SHA256SUMS.txt \
               --target "$GITHUB_SHA" \
               --title "Latest Builds (Windows Server & Android APK)" \

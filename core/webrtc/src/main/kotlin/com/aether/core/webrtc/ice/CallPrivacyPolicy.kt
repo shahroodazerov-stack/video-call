@@ -19,6 +19,9 @@ fun interface CallPrivacyPolicy {
      */
     fun ownRelayUrls(): List<String> = emptyList()
 
+    /** `false` while nothing may connect directly: no call of any kind is then placed, taken or joined. */
+    val callsAllowed: Boolean get() = true
+
     /**
      * How a room of that gateway is reached, `null` for the hosted service: the client that accepts its certificate,
      * for the room's signalling, and its relay for the media. [callId] is what the credentials are asked for.
