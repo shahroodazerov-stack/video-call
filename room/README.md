@@ -2,11 +2,11 @@
 
 The main launcher is RoomActivity. RoomUi calls the existing AuthPage, AuthTextField, AetherPage, BubblePool, ChatRow, AetherMessageBubble, PersonBubble, CallControlButton and HangUpButton. The account link opens the previous MainActivity. Their servers and identities are independent. The new room does not import old contacts or conversations.
 
-The signed local assets under app/src/main/assets/room supply the media and networking engine. The Android UI receives presentation data through RoomActivity.Bridge. Only same-origin POST /r may reach the network through the WebView. WebRTC may connect peers directly and contact STUN servers. If peer media cannot connect, the same call can exchange encrypted Opus speech and small WebP images via HTTPS. Open the room on both devices for incoming calls. A foreground service helps active calls survive screen-off. Recovery after an app kill or total network loss is not guaranteed.
+The signed local assets under app/src/main/assets/room supply the media and networking engine. The Android UI receives presentation data through a WebMessagePort scoped to the bundled room page. Only same-origin POST /r may reach the network through the WebView. WebRTC may connect peers directly and contact STUN servers. If peer media cannot connect, the same call can exchange encrypted Opus speech and small WebP images via HTTPS. Open the room on both devices for incoming calls. A foreground service helps active calls survive screen-off. Recovery after an app kill or total network loss is not guaranteed.
 
 ## Deployment
 
-The deployed Worker uses a D1 binding named DB. Apply drizzle/0000_room.sql and then drizzle/0001_laptop.sql once each. Set ROOM_CODE, ROOM_PASSWORD and HOST_KEY as server secrets. Do not put them in the APK or in Git. The Worker exposes GET /health, POST /r and a private POST /host endpoint. For a replacement deployment, change HOST in RoomActivity.java to the HTTPS origin's hostname. The previous gateway protocol is independent from this Worker. The standard main app builds with the repository's Gradle release instructions and release signing environment variables.
+The deployed Worker uses a D1 binding named DB. Apply drizzle/0000_room.sql and then drizzle/0001_laptop.sql once each. Set ROOM_CODE, ROOM_PASSWORD and HOST_KEY as server secrets. Do not put them in the APK or in Git. The Worker exposes GET /health, POST /r and a private POST /host endpoint. For a replacement deployment, change HOST in RoomEngine.java to the HTTPS origin's hostname. The previous gateway protocol is independent from this Worker. The standard main app builds with the repository's Gradle release instructions and release signing environment variables.
 
 The shared passcode admits any holder. A device key prevents taking an existing display name from another installation. Text and relayed call packets are encrypted by the clients using Web Crypto. The server can see names, membership, routing metadata, public keys and activity. This room does not implement the original gateway's identity verification or ratchet protocol. Keep device data protected. Clearing app data loses the local key and the ability to reclaim the same name.
 
@@ -35,7 +35,7 @@ If the power card reports failure, keep the lid open. Check Windows power policy
 
 ### Rebuild
 
-From room/windows, use a recent Go toolchain with no external modules. Set a random 32-byte lower-case hex value as the gateway HOST_KEY. Put the same 64 characters in local/host.key before a personalized build, or supply PAYAM_HOST_KEY at runtime for an unpersonalized build. The local key file is excluded from version control. Only files intended for the EXE belong under local/. Change the gateway constant in host.go and the HOST constant in RoomActivity.java together if the gateway moves.
+From room/windows, use a recent Go toolchain with no external modules. Set a random 32-byte lower-case hex value as the gateway HOST_KEY. Put the same 64 characters in local/host.key before a personalized build, or supply PAYAM_HOST_KEY at runtime for an unpersonalized build. The local key file is excluded from version control. Only files intended for the EXE belong under local/. Change the gateway constant in host.go and the HOST constant in RoomEngine.java together if the gateway moves.
 
 ```sh
 go test ./...

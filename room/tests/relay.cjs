@@ -96,15 +96,6 @@ async function participant(browser, name) {
         locale: "fa-IR",
     });
     await context.addInitScript(() => {
-        window.Payam = {
-            state: (v) => {
-                window.observed = JSON.parse(v);
-            },
-            call() {},
-            notice() {},
-            speaker() {},
-            classic() {},
-        };
         // Reproduce a network on which no peer path is available.
         window.RTCPeerConnection = class {
             constructor() {
@@ -128,11 +119,21 @@ async function participant(browser, name) {
             contentType: mime,
             headers: {
                 "Content-Security-Policy":
-                    "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'none'",
+                    "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'",
             },
         });
     });
     await page.goto(host + "/app/index.html");
+    await page.evaluate(() => {
+        const { port1, port2 } = new MessageChannel();
+        window.received = port1;
+        port1.onmessage = ({ data }) => {
+            const [kind, value] = JSON.parse(data);
+            if (kind === "state") window.observed = value;
+            if (kind === "call") window.activeCall = value;
+        };
+        window.postMessage("room-ui", location.origin, [port2]);
+    });
     const net = await context.newCDPSession(page);
     await net.send("Network.enable");
     await net.send("Network.emulateNetworkConditions", conditions);

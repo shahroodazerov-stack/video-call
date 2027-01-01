@@ -1,8 +1,23 @@
 "use strict";
 const $ = id => document.getElementById(id);
 const svg = name => '<svg aria-hidden="true"><use href="#'+name+'"/></svg>';
-const native = window.Payam;
-if(native)document.documentElement.classList.add("engine");
+let native = null;
+window.addEventListener("message",event=>{
+  if(native || event.data!=="room-ui" || event.ports.length!==1 || (event.source && event.source!==window))return;
+  if(event.origin && event.origin!=="null" && event.origin!==location.origin)return;
+  const port=event.ports[0];
+  const send=(...args)=>port.postMessage(JSON.stringify(args));
+  native={
+    state:data=>port.postMessage('["state",'+data+']'),
+    notice:msg=>send("notice",msg),
+    classic:()=>send("classic"),
+    call:(active,video)=>send("call",active,video),
+    speaker:active=>send("speaker",active)
+  };
+  document.documentElement.classList.add("engine");
+  $("classic").hidden=false;
+  observeNative();
+});
 const fa = n => String(n).replace(/[0-9]/g,d=>"۰۱۲۳۴۵۶۷۸۹"[d]);
 const digits = s => s.replace(/[٠-٩۰-۹]/g,d=>d.charCodeAt(0)&15).replace(/[\s-]/g,"");
 const randomHex = n => Array.from(crypto.getRandomValues(new Uint8Array(n)),v=>v.toString(16).padStart(2,"0")).join("");
@@ -52,7 +67,7 @@ async function openPacket(p,aad,body){
 async function rpc(op,b={},timeout=12500){
   const controller=new AbortController(), deadline=setTimeout(()=>controller.abort(),timeout);
   try{
-    const response=await fetch("/r",{method:"POST",cache:"no-store",credentials:"omit",headers:{"Content-Type":"application/json"},
+    const response=await fetch("/r",{method:"POST",cache:"no-store",credentials:"omit",redirect:"error",headers:{"Content-Type":"application/json"},
       body:JSON.stringify({op,t:profile?.t,...b}),signal:controller.signal});
     const data=await response.json();
     if(!response.ok)throw Object.assign(new Error(data.error||"server"),{status:response.status});
@@ -274,7 +289,7 @@ window.addEventListener("DOMContentLoaded",()=>{if(profile&&device){home();kick(
 
 // The native Compose screens consume only the room's presentation state.
 // Secrets, private keys and call negotiation never cross this boundary.
-if(native){
+function observeNative(){
   let lastState="",scheduled=false;
   const clockLabel=ts=>new Date(ts).toLocaleTimeString("fa-IR",{hour:"2-digit",minute:"2-digit"});
   const publish=()=>{
@@ -312,5 +327,5 @@ if(native){
     else if(["startBack","goBack","voice","cam","answer","hang","speaker","mute","camera","flip","classic","logout","low"].includes(kind))$(kind).click();
     changed();
   };
-  window.addEventListener("DOMContentLoaded",changed);
+  changed();
 }

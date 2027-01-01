@@ -72,8 +72,3 @@
 # ---- LiveKit was compiled against OkHttp 4: OkHttpCallExtKt.executeAsync closes a response through
 # okhttp3.internal.Util on its cancellation path, a class OkHttp 5 no longer ships. Only that error path refers to it.
 -dontwarn okhttp3.internal.Util
-
-# Only these annotated methods are visible to the signed, bundled room interface.
--keepclassmembers class com.aether.app.RoomActivity$Bridge {
-    @android.webkit.JavascriptInterface <methods>;
-}

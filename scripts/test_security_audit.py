@@ -95,6 +95,17 @@ class SecurityAuditTest(unittest.TestCase):
         self.assertIn("cleartext URL", joined)
         self.assertIn("JavaScript", joined)
 
+    def test_room_engine_review_is_bound_to_exact_source(self) -> None:
+        engine = audit_module.ROOM_ENGINE
+        source = (Path(__file__).resolve().parent.parent / engine).read_text(encoding="utf-8")
+        self.write(engine, source)
+        subprocess.run(["git", "add", engine], cwd=self.root, check=True)
+        audit_module.check_code(self.audit)
+        self.assertFalse(any(engine in finding for finding in self.findings("code")))
+        self.write(engine, source.replace("setAllowFileAccess(false)", "setAllowFileAccess(true)"))
+        audit_module.check_code(self.audit)
+        self.assertTrue(any(engine in finding and "JavaScript enabled" in finding for finding in self.findings("code")))
+
     def test_committed_secrets(self) -> None:
         audit_module.check_secrets(self.audit)
         joined = "\n".join(self.findings("secrets"))

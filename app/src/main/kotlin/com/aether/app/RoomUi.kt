@@ -7,19 +7,40 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.text.input.*
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -31,7 +52,13 @@ import com.aether.core.designsystem.avatar.PersonBubble
 import com.aether.core.designsystem.bubble.AetherMessageBubble
 import com.aether.core.designsystem.bubble.ClusterPosition
 import com.aether.core.designsystem.bubble.MessageBubbleUiModel
-import com.aether.core.designsystem.controls.*
+import com.aether.core.designsystem.controls.AetherPebble
+import com.aether.core.designsystem.controls.AetherRow
+import com.aether.core.designsystem.controls.AetherSwitch
+import com.aether.core.designsystem.controls.AetherTextField
+import com.aether.core.designsystem.controls.BackPebble
+import com.aether.core.designsystem.controls.PebbleStyle
+import com.aether.core.designsystem.controls.SectionTitle
 import com.aether.core.designsystem.icon.AetherIcon
 import com.aether.core.designsystem.icon.MessageTickStatus
 import com.aether.core.designsystem.icon.image
@@ -42,12 +69,22 @@ import com.aether.core.designsystem.physics.PoolBubble
 import com.aether.core.designsystem.scaffold.AetherPage
 import com.aether.core.designsystem.theme.AetherPalette
 import com.aether.core.designsystem.theme.AetherTheme
-import com.aether.feature.auth.ui.*
+import com.aether.feature.auth.ui.AuthPage
+import com.aether.feature.auth.ui.AuthTextField
+import com.aether.feature.auth.ui.Body
+import com.aether.feature.auth.ui.OtherWay
+import com.aether.feature.auth.ui.PeekPebble
+import com.aether.feature.auth.ui.PrimaryButton
+import com.aether.feature.auth.ui.Problem
+import com.aether.feature.auth.ui.Title
 import com.aether.feature.calls.ui.CallControlButton
 import com.aether.feature.calls.ui.CallGlyph
 import com.aether.feature.calls.ui.HangUpButton
 import com.aether.feature.calls.ui.LocalOverVideo
-import com.aether.feature.home.model.*
+import com.aether.feature.home.model.ChatKind
+import com.aether.feature.home.model.ChatPreview
+import com.aether.feature.home.model.ChatRowUi
+import com.aether.feature.home.model.PreviewKind
 import com.aether.feature.home.ui.ChatRow
 import kotlinx.collections.immutable.toImmutableList
 import org.json.JSONArray
@@ -71,7 +108,10 @@ class RoomUi(private val host: RoomActivity, private val engine: WebView) {
                             val call = s.optJSONObject("call")
                             when {
                                 call != null -> AetherTheme(palette = AetherPalette.Night) { Calling(call) }
-                                !s.optBoolean("ready") -> Box(Modifier.fillMaxSize().background(AetherTheme.colors.canvas), contentAlignment = Alignment.Center) {
+                                !s.optBoolean("ready") -> Box(
+                                    Modifier.fillMaxSize().background(AetherTheme.colors.canvas),
+                                    contentAlignment = Alignment.Center,
+                                ) {
                                     SculptedText("پیام‌رسان", size = 38.sp)
                                 }
                                 s.optInt("id") == 0 -> SignIn(s)
@@ -94,8 +134,8 @@ class RoomUi(private val host: RoomActivity, private val engine: WebView) {
         }
     }
 
-    fun update(data: String) {
-        state = JSONObject(data)
+    fun update(data: JSONObject) {
+        state = data
     }
 
     private fun action(kind: String, value: String = "") {
@@ -110,18 +150,24 @@ class RoomUi(private val host: RoomActivity, private val engine: WebView) {
         val busy = s.optBoolean("busy")
         val error = s.optString("error")
         val title = listOf("شمارهٔ سرور", "گذرواژه", "نام شما")[step]
-        val valid = when (step) { 0 -> value.length == 6; else -> value.isNotBlank() }
+        val valid = if (step == 0) value.length == 6 else value.isNotBlank()
         val submit = { if (valid && !busy) action("join", value) }
         AuthPage(onBack = if (step == 0) null else ({ action("startBack") }), error = error.ifBlank { null }) {
             Title(title)
             Body(s.optString("hint"))
             AuthTextField(
                 value = value,
-                onValueChange = { input -> value = if (step == 2) input.take(40) else input.filter(Char::isDigit).take(if (step == 0) 6 else 24) },
+                onValueChange = { input ->
+                    value = if (step == 2) input.take(40) else input.filter(Char::isDigit).take(if (step == 0) 6 else 24)
+                },
                 label = title,
                 fieldTag = "room-step-" + step,
                 keyboardOptions = KeyboardOptions(
-                    keyboardType = when (step) { 0 -> KeyboardType.Number; 1 -> KeyboardType.NumberPassword; else -> KeyboardType.Text },
+                    keyboardType = when (step) {
+                        0 -> KeyboardType.Number
+                        1 -> KeyboardType.NumberPassword
+                        else -> KeyboardType.Text
+                    },
                     imeAction = ImeAction.Done,
                 ),
                 keyboardActions = KeyboardActions(onDone = { submit() }),
@@ -155,11 +201,16 @@ class RoomUi(private val host: RoomActivity, private val engine: WebView) {
             title = "گفتگوها",
             subtitle = s.optString("name") + " · " + s.optString("status"),
             actions = {
-                Tool(AetherIcon.Search, "جستجو") { query = ""; search = !search }
+                Tool(AetherIcon.Search, "جستجو") {
+                    query = ""
+                    search = !search
+                }
                 Tool(AetherIcon.Settings, "تنظیمات") { menu = true }
             },
             below = {
-                if (search) AetherTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp), placeholder = "جستجوی اعضا")
+                if (search) {
+                    AetherTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp), placeholder = "جستجوی اعضا")
+                }
             },
         ) {
             if (people.isNotEmpty() && !search) item {
@@ -183,7 +234,11 @@ class RoomUi(private val host: RoomActivity, private val engine: WebView) {
                 ChatRow(
                     row = ChatRowUi(
                         p.optString("id"), p.optString("name"), p.avatar(), ChatKind.Direct,
-                        ChatPreview.Message(PreviewKind.Text, p.optString("last").ifBlank { if (p.optInt("online") == 1) "برخط" else "آفلاین" }, false, null),
+                        ChatPreview.Message(
+                            PreviewKind.Text,
+                            p.optString("last").ifBlank { if (p.optInt("online") == 1) "برخط" else "آفلاین" },
+                            false, null,
+                        ),
                         p.optString("time"), p.optInt("unread"), 0, false, false, false, null, null, null,
                     ),
                     onClick = { action("chat", p.optString("id")) },
@@ -198,9 +253,18 @@ class RoomUi(private val host: RoomActivity, private val engine: WebView) {
         val messages = s.optJSONArray("messages") ?: JSONArray()
         val list = rememberLazyListState()
         var draft by remember(p.optInt("id")) { mutableStateOf(s.optString("draft")) }
-        val send = { if (draft.isNotBlank()) { action("send", draft); draft = "" } }
+        val send = {
+            if (draft.isNotBlank()) {
+                action("send", draft)
+                draft = ""
+            }
+        }
         Column(Modifier.fillMaxSize().background(AetherTheme.colors.canvas).safeDrawingPadding().imePadding()) {
-            Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                Modifier.fillMaxWidth().padding(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 BackPebble({ action("goBack") })
                 AetherAvatar(p.avatar(), size = 46.dp)
                 Column(Modifier.weight(1f)) {
@@ -210,19 +274,39 @@ class RoomUi(private val host: RoomActivity, private val engine: WebView) {
                 Tool(AetherIcon.CallAccept, "تماس صوتی") { action("voice") }
                 Tool(AetherIcon.VideoOn, "تماس تصویری") { action("cam") }
             }
-            LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp), state = list, verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            LazyColumn(
+                Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp),
+                state = list,
+                verticalArrangement = Arrangement.spacedBy(7.dp),
+            ) {
                 items(messages.length(), key = { messages.getJSONObject(it).optString("nonce") }) { i ->
                     val m = messages.getJSONObject(i)
                     val mine = m.optBoolean("mine")
                     Box(Modifier.fillMaxWidth(), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
-                        AetherMessageBubble(MessageBubbleUiModel(m.optString("nonce"), m.optString("text"), mine, m.optString("time"),
-                            ClusterPosition.Single, if (!mine) null else if (m.optBoolean("queued")) MessageTickStatus.Queued else MessageTickStatus.Sent))
+                        val tick = when {
+                            !mine -> null
+                            m.optBoolean("queued") -> MessageTickStatus.Queued
+                            else -> MessageTickStatus.Sent
+                        }
+                        AetherMessageBubble(
+                            MessageBubbleUiModel(
+                                m.optString("nonce"), m.optString("text"), mine, m.optString("time"),
+                                ClusterPosition.Single, tick,
+                            ),
+                        )
                     }
                 }
             }
             LaunchedEffect(messages.length()) { if (messages.length() > 0) list.scrollToItem(messages.length() - 1) }
-            Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AetherTextField(draft, { draft = it.take(1800) }, Modifier.weight(1f), placeholder = "پیام", singleLine = false, maxLines = 4)
+            Row(
+                Modifier.fillMaxWidth().padding(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                AetherTextField(
+                    draft, { draft = it.take(1800) }, Modifier.weight(1f),
+                    placeholder = "پیام", singleLine = false, maxLines = 4,
+                )
                 AetherPebble(send, "فرستادن", style = PebbleStyle.Film) { Icon(AetherIcon.Send.image, null) }
             }
         }
@@ -256,16 +340,31 @@ class RoomUi(private val host: RoomActivity, private val engine: WebView) {
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     if (!visual) PersonBubble(c.avatar(), size = minOf(maxWidth * .80f, maxHeight * .85f))
                 }
-                if (c.optString("quality").isNotBlank()) Text(c.optString("quality"), color = AetherTheme.colors.ink, style = AetherTheme.typography.bodySmall)
+                if (c.optString("quality").isNotBlank()) {
+                    Text(c.optString("quality"), color = AetherTheme.colors.ink, style = AetherTheme.typography.bodySmall)
+                }
                 Spacer(Modifier.height(14.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                     if (incoming) {
-                        CallControlButton(CallGlyph.Aether(AetherIcon.CallDecline), "رد تماس", { action("hang") }, style = PebbleStyle.Danger)
-                        CallControlButton(CallGlyph.Aether(AetherIcon.CallAccept), "پاسخ", { action("answer") }, style = PebbleStyle.Accept)
+                        CallControlButton(
+                            CallGlyph.Aether(AetherIcon.CallDecline), "رد تماس", { action("hang") }, style = PebbleStyle.Danger,
+                        )
+                        CallControlButton(
+                            CallGlyph.Aether(AetherIcon.CallAccept), "پاسخ", { action("answer") }, style = PebbleStyle.Accept,
+                        )
                     } else {
-                        CallControlButton(CallGlyph.Aether(AetherIcon.Speaker), "بلندگو", { action("speaker") }, checked = c.optBoolean("speaker"))
-                        if (video) CallControlButton(CallGlyph.Aether(if (c.optBoolean("cam")) AetherIcon.VideoOn else AetherIcon.VideoOff), "تصویر", { action("camera") })
-                        CallControlButton(CallGlyph.Aether(if (c.optBoolean("muted")) AetherIcon.MicOff else AetherIcon.Mic), "بی‌صدا", { action("mute") }, checked = c.optBoolean("muted"))
+                        CallControlButton(
+                            CallGlyph.Aether(AetherIcon.Speaker), "بلندگو", { action("speaker") }, checked = c.optBoolean("speaker"),
+                        )
+                        if (video) {
+                            val cameraIcon = if (c.optBoolean("cam")) AetherIcon.VideoOn else AetherIcon.VideoOff
+                            CallControlButton(CallGlyph.Aether(cameraIcon), "تصویر", { action("camera") })
+                        }
+                        val muted = c.optBoolean("muted")
+                        CallControlButton(
+                            CallGlyph.Aether(if (muted) AetherIcon.MicOff else AetherIcon.Mic),
+                            "بی‌صدا", { action("mute") }, checked = muted,
+                        )
                         if (video) CallControlButton(CallGlyph.Aether(AetherIcon.FlipCamera), "چرخش", { action("flip") })
                     }
                 }

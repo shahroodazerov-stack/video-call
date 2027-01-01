@@ -6,24 +6,21 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.media.AudioManager;
-import android.net.Uri;
-import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
 import android.view.WindowManager;
-import android.webkit.*;
-import java.io.ByteArrayInputStream;
-import java.io.IOException;
+import android.webkit.PermissionRequest;
+import android.webkit.WebChromeClient;
+import android.webkit.WebView;
+import android.widget.Toast;
+import org.json.JSONArray;
+import org.json.JSONException;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.Map;
 
 /** The launcher always opens the bundled room UI. Only the room RPC goes over the network. */
 public final class RoomActivity extends ComponentActivity {
-    private static final String HOST = "payam-room.azerish25.chatgpt.site";
-    private static final String HOME = "https://" + HOST + "/app/index.html";
+    private final RoomEngine engine = new RoomEngine(this::receive);
     private WebView page;
     private RoomUi ui;
     private PermissionRequest pending;
@@ -31,12 +28,6 @@ public final class RoomActivity extends ComponentActivity {
     private AudioManager audio;
     private int oldMode;
     private boolean oldSpeaker;
-    private static boolean trusted(Uri u) {
-        return "https".equals(u.getScheme()) && HOST.equals(u.getHost()) && u.getPort() == -1 && u.getUserInfo() == null;
-    }
-    private static WebResourceResponse blocked() {
-        return new WebResourceResponse("text/plain", "utf-8", 403, "Denied", Collections.emptyMap(), new ByteArrayInputStream(new byte[0]));
-    }
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -46,40 +37,9 @@ public final class RoomActivity extends ComponentActivity {
         page.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         page.setFocusable(false);
         ui = new RoomUi(this, page);
-        WebSettings s = page.getSettings();
-        s.setJavaScriptEnabled(true);
-        s.setDomStorageEnabled(true);
-        s.setAllowFileAccess(false);
-        s.setAllowContentAccess(false);
-        s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        s.setMediaPlaybackRequiresUserGesture(false);
-        CookieManager.getInstance().setAcceptThirdPartyCookies(page,false);
-        page.setWebViewClient(new WebViewClient() {
-            public boolean shouldOverrideUrlLoading(WebView w, WebResourceRequest req) {
-                return !HOME.equals(req.getUrl().toString());
-            }
-            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest req) {
-                Uri u = req.getUrl();
-                if (!trusted(u)) return blocked();
-                String p = u.getPath();
-                if ("/r".equals(p) && req.getMethod().equals("POST") && !req.isForMainFrame()) return null;
-                if (p == null || !p.matches("/app/[A-Za-z0-9_]+[.](html|css|js|wasm)")) return blocked();
-                String type = p.endsWith(".js") ? "application/javascript" : p.endsWith(".css") ? "text/css" :
-                        p.endsWith(".wasm") ? "application/wasm" : "text/html";
-                Map<String,String> headers = new HashMap<>();
-                headers.put("Cache-Control","no-store");
-                headers.put("Content-Security-Policy","default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'none'");
-                try {
-                    return new WebResourceResponse(type, p.endsWith(".wasm") ? null : "utf-8", 200, "OK", headers, getAssets().open("room/"+p.substring(5)));
-                } catch (IOException ex) { return blocked(); }
-            }
-            @Override public void onPageFinished(WebView view, String url) {
-                if (HOME.equals(url)) sendNetworkHint();
-            }
-        });
         page.setWebChromeClient(new WebChromeClient() {
             @Override public void onPermissionRequest(PermissionRequest req) {
-                if (!trusted(req.getOrigin()) || pending!=null || isFinishing() || !HOME.equals(page.getUrl())) {
+                if (!RoomEngine.trusted(req.getOrigin()) || pending!=null || isFinishing() || !RoomEngine.isHome(page)) {
                     req.deny(); return;
                 }
                 ArrayList<String> want=new ArrayList<>();
@@ -97,35 +57,43 @@ public final class RoomActivity extends ComponentActivity {
                 if(pending==req) pending=null;
             }
         });
-        page.addJavascriptInterface(new Bridge(),"Payam");
-        page.loadUrl(HOME);
+        engine.start(page);
     }
     @Override public void onRequestPermissionsResult(int rc,String[] names,int[] granted) {
         super.onRequestPermissionsResult(rc,names,granted);
         if (rc==36 && pending!=null) {
             PermissionRequest req=pending; pending=null;
-            if(granted.length>0 && Arrays.stream(granted).allMatch(i->i==PackageManager.PERMISSION_GRANTED) && HOME.equals(page.getUrl()))
+            if(granted.length>0 && Arrays.stream(granted).allMatch(i->i==PackageManager.PERMISSION_GRANTED) && RoomEngine.isHome(page))
                 req.grant(req.getResources());
             else req.deny();
         }
     }
-    public final class Bridge {
-        @JavascriptInterface public void state(String data) {
-            runOnUiThread(() -> {if(!isDestroyed() && ui!=null)ui.update(data);});
+    private void receive(String data) {
+        if (isDestroyed() || isFinishing()) return;
+        try {
+            JSONArray message = new JSONArray(data);
+            switch (message.getString(0)) {
+                case "state":
+                    ui.update(message.getJSONObject(1));
+                    break;
+                case "notice":
+                    Toast.makeText(this, message.getString(1), Toast.LENGTH_SHORT).show();
+                    break;
+                case "classic":
+                    if (!calling) startActivity(new Intent(this, MainActivity.class));
+                    break;
+                case "call":
+                    setCalling(message.getBoolean(1), message.getBoolean(2));
+                    break;
+                case "speaker":
+                    if (calling) audio.setSpeakerphoneOn(message.getBoolean(1));
+                    break;
+                default:
+                    break;
+            }
+        } catch (JSONException malformed) {
+            // Ignore invalid events. Messages may contain private text and must never be logged.
         }
-        @JavascriptInterface public void notice(String message) {
-            runOnUiThread(() -> android.widget.Toast.makeText(RoomActivity.this,message,android.widget.Toast.LENGTH_SHORT).show());
-        }
-        @JavascriptInterface public void classic() {
-            runOnUiThread(() -> {if(!calling) startActivity(new Intent(RoomActivity.this,MainActivity.class));});
-        }
-        @JavascriptInterface public void call(boolean active, boolean video) {
-            runOnUiThread(() -> setCalling(active,video));
-        }
-        @JavascriptInterface public void speaker(boolean active) {
-            runOnUiThread(() -> {if(calling) audio.setSpeakerphoneOn(active);});
-        }
-        @JavascriptInterface public void background() {runOnUiThread(() -> moveTaskToBack(true));}
     }
     private void setCalling(boolean active, boolean video) {
         if(active==calling || isDestroyed()) return;
@@ -154,7 +122,8 @@ public final class RoomActivity extends ComponentActivity {
     @Override protected void onDestroy() {
         if(pending!=null){pending.deny();pending=null;}
         setCalling(false,false);
-        if(page!=null){page.removeJavascriptInterface("Payam");page.destroy();page=null;}
+        engine.close();
+        if(page!=null){page.destroy();page=null;}
         super.onDestroy();
     }
 }
