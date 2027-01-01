@@ -661,4 +661,13 @@
     <string name="settings_stealth_eco_off_summary">شیشه مات کامل، پس‌زمینه زنده و انباره‌های معمولی</string>
     <string name="settings_root_server">سرور خودم</string>
     <string name="settings_root_server_summary">نشانی تازه سرور خصوصی</string>
+    <string name="settings_privacy_maximum_section">بیشترین پنهان‌کاری</string>
+    <string name="settings_privacy_maximum">همه چیز فقط از راه تور</string>
+    <string name="settings_privacy_maximum_summary">هیچ چیزی مستقیم از گوشی بیرون نمی‌رود. تماس‌ها خاموش می‌شوند.</string>
+    <string name="settings_privacy_maximum_footer">تور راه را از دید دیگران پنهان می‌کند، اما کندتر است. پیام‌ها و عکس‌ها ممکن است دیرتر برسند.</string>
+    <string name="settings_privacy_maximum_on_title">روشن کردن بیشترین پنهان‌کاری؟</string>
+    <string name="settings_privacy_maximum_on_body">تا وقتی روشن است نمی‌توانید تماس بگیرید و کسی هم نمی‌تواند به شما زنگ بزند. اگر تور وصل نشود، پیام‌ها می‌مانند تا وصل شود. برنامه دوباره باز می‌شود.</string>
+    <string name="settings_privacy_maximum_off_title">خاموش کردن بیشترین پنهان‌کاری؟</string>
+    <string name="settings_privacy_maximum_off_body">تماس‌ها دوباره کار می‌کنند و عکس‌ها و تماس‌ها مستقیم می‌روند، پس دیده می‌شود که گوشی شما به کجا وصل است. برنامه دوباره باز می‌شود.</string>
+    <string name="settings_privacy_maximum_confirm">ادامه</string>
 </resources>

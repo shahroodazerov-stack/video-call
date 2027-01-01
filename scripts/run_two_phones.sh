@@ -39,6 +39,12 @@ finish() {
       echo
     done
   fi
+  if [[ "${TOR:-}" == 1 ]]; then
+    for phone in "$anna" "$ben"; do
+      adb -s "$phone" shell cat "/data/data/$app/files/tor.log" > "$logs/tor-$phone.log" 2>/dev/null || true
+    done
+    cp "$work/tor/onion.log" "$logs/tor-onion.log" 2>/dev/null || true
+  fi
   [[ "${TOR:-}" != 1 ]] || bash "$root/scripts/tor_test_net.sh" stop "$work/tor"
   for pid in "$gateway_pid" "$livekit_pid" "$proxy_pid" "$udp_pid"; do [[ -n "$pid" ]] && kill "$pid" 2>/dev/null || true; done
   for phone in "$anna" "$ben"; do "$root/scripts/collect_device_logs.sh" "$phone" "$logs"; done
@@ -130,6 +136,9 @@ fence() {
   ports="$(cat "$work/tor/ports")"
   adb -s "$phone" shell mkdir -p "$data/files"
   adb -s "$phone" push "$work/tor/phone-torrc" "$data/files/test-torrc" >/dev/null
+  # Tor's own account of each connection, kept with the logs. Without it a phone that cannot reach the onion
+  # service shows only a timeout in the app's log.
+  adb -s "$phone" shell "echo 'Log info file $data/files/tor.log' >> $data/files/test-torrc"
   adb -s "$phone" shell "chown -R $uid:$uid $data/files && chmod 660 $data/files/test-torrc && restorecon -R $data/files"
   for tables in iptables ip6tables; do
     adb -s "$phone" shell "$tables -N fence 2>/dev/null; $tables -F fence; $tables -D OUTPUT -m owner --uid-owner $uid -j fence 2>/dev/null; $tables -I OUTPUT -m owner --uid-owner $uid -j fence; $tables -A fence -o lo -j RETURN"
@@ -395,9 +404,20 @@ if [[ "${TOR:-}" == 1 ]]; then
   open_up "$anna"
   open_up "$ben"
   say before-the-switch
-  close_up "$anna"
   close_up "$ben"
+  # On the other phone a person turns it on, with the app open and connected. No fence there yet: direct
+  # connections are counted on the laptop's side.
+  before="$(direct)"
+  stage tor_tapSwitch anna || true
+  adb -s "$anna" shell "grep -q 'name=\"max_privacy\" value=\"true\"' /data/data/$app/shared_prefs/aether_server.xml" ||
+    { echo "the switch did not turn maximum privacy on"; exit 1; }
+  adb -s "$anna" shell monkey -p "$app" -c android.intent.category.LAUNCHER 1 >/dev/null
+  sleep 30
   say after-the-switch
+  count=$(( $(direct) - before ))
+  echo "after tapping the switch: $count connections went straight to the gateway"
+  [[ "$count" == 0 ]]
+  close_up "$anna"
   zero "after turning the switch on"
 
   # Tor lost in the middle of a chat: the gateway can no longer be reached through it.

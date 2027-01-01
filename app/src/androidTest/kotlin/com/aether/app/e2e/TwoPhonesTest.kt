@@ -947,6 +947,30 @@ class TwoPhonesTest {
         readFromPeer("${args.getString("torText")} $run")
     }
 
+    /**
+     * The real switch, with a finger. The app ends its process to start again, and this test with it, so the script
+     * reads the result from the phone rather than from here.
+     */
+    @Test
+    fun tor_tapSwitch() = unscopedStage {
+        load()
+        tap(string(com.aether.feature.home.R.string.home_settings))
+        tap(string(com.aether.feature.settings.R.string.settings_privacy_title))
+        val title = string(com.aether.feature.settings.R.string.settings_privacy_maximum)
+        val screen = ApplicationProvider.getApplicationContext<Context>().resources.displayMetrics
+        val middle = screen.widthPixels / 2
+        within("the switch to scroll into view") {
+            while (title !in screenText()) {
+                shell("input swipe $middle ${screen.heightPixels * 2 / 3} $middle ${screen.heightPixels / 3} 300")
+                delay(SETTLE_MS)
+            }
+        }
+        tap(title)
+        tap(string(com.aether.feature.settings.R.string.settings_privacy_maximum_confirm))
+        delay(TALK_MS)
+        throw AssertionError("the app did not restart")
+    }
+
     /** With no way to the gateway through Tor, a text stays on the phone. */
     @Test
     fun tor_held() = stage {
