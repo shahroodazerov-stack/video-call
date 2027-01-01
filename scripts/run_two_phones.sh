@@ -29,6 +29,7 @@ livekit="${LIVEKIT_SERVER:-livekit-server}"
 gateway_pid=""
 livekit_pid=""
 proxy_pid=""
+udp_pid=""
 finish() {
   local code=$?
   if [[ $code -ne 0 && "${S320_DISPOSABLE:-}" == yes ]]; then
@@ -39,7 +40,7 @@ finish() {
     done
   fi
   [[ "${TOR:-}" != 1 ]] || bash "$root/scripts/tor_test_net.sh" stop "$work/tor"
-  for pid in "$gateway_pid" "$livekit_pid" "$proxy_pid"; do [[ -n "$pid" ]] && kill "$pid" 2>/dev/null || true; done
+  for pid in "$gateway_pid" "$livekit_pid" "$proxy_pid" "$udp_pid"; do [[ -n "$pid" ]] && kill "$pid" 2>/dev/null || true; done
   for phone in "$anna" "$ben"; do "$root/scripts/collect_device_logs.sh" "$phone" "$logs"; done
   if [[ $code -eq 0 ]]; then echo "RESULT: PASS"; else echo "RESULT: FAIL (logs in $logs)"; fi
   exit "$code"
@@ -67,8 +68,16 @@ if [[ "${LAPTOP:-}" == 1 ]]; then
   server_code="${server_code%/*}/10.0.2.2:8443"
   if [[ "${TOR:-}" == 1 ]]; then
     # Maximum privacy: the gateway is an onion service on a private Tor network of this machine.
-    bash "$root/scripts/tor_test_net.sh" start "$work/tor" 8443 8443
-    server_code="$server_code,$(cat "$work/tor/onion"):8443"
+    # Phones dial the gateway's own address on a port of its own, through a forwarder that logs each connection.
+    # Tor reaches the gateway beside it, so every line of that log is a direct connection.
+    socat -d -d TCP-LISTEN:8445,fork,reuseaddr TCP:127.0.0.1:8443 2>> "$logs/direct.log" &
+    proxy_pid=$!
+    # The same for datagrams: a call or a QUIC request straight to the gateway.
+    socat -d -d UDP-LISTEN:8445,fork,reuseaddr UDP:127.0.0.1:8443 2>> "$logs/direct.log" &
+    udp_pid=$!
+    server_code="${server_code%:8443}:8445"
+    bash "$root/scripts/tor_test_net.sh" start "$work/tor" 8445 8443
+    server_code="$server_code,$(cat "$work/tor/onion"):8445"
   fi
 else
 host_ip="$(hostname -I | awk '{print $1}')"
@@ -354,21 +363,18 @@ if [[ "${TOR:-}" == 1 ]]; then
   say after-restart
   zero "after restarting the phone"
 
-  # Restarted again with nothing holding the app back and no fence yet, which is what a person's phone does. The
-  # emulator records what leaves it from outside: the gateway's own address is only ever dialled directly, never by
-  # Tor (the private network's relays are on another address), so one packet to it is a leak. The recording is first
-  # shown to see such a packet. Traffic to anyone else cannot be told apart from Android's own and is not checked.
-  direct() { tcpdump -nr "$1" 'host 10.0.2.2 and port 8443' 2>/dev/null | wc -l; }
-  capture() { adb -s "$anna" emu network capture "$@" >/dev/null; }
-  capture start "$logs/control.pcap"
-  adb -s "$ben" shell true
+  # Restarted again with nothing holding the app back and no fence yet, which is what a person's phone does. Direct
+  # connections to the gateway are counted on the laptop's side, outside the phone; the count is first shown to see
+  # one. Traffic to anyone else cannot be told apart from Android's own and is not checked.
+  direct() { grep -c 'accepting .*connection' "$logs/direct.log" || true; }
   for tables in iptables ip6tables; do
     adb -s "$anna" shell "$tables -D OUTPUT -m owner --uid-owner $(adb -s "$anna" shell stat -c %u "/data/data/$app" | tr -d '\r') -j fence"
   done
-  adb -s "$anna" shell 'nc -w 3 10.0.2.2 8443 </dev/null' || true
-  capture stop "$logs/control.pcap"
-  [[ "$(direct "$logs/control.pcap")" != 0 ]] || { echo "the recording does not see a direct connection"; exit 1; }
-  capture start "$logs/boot.pcap"
+  before="$(direct)"
+  adb -s "$anna" shell 'echo | nc -w 3 10.0.2.2 8445' >/dev/null || true
+  sleep 2
+  (( $(direct) > before )) || { echo "a direct connection is not counted"; exit 1; }
+  before="$(direct)"
   adb -s "$anna" reboot
   sleep 10
   timeout 600 adb -s "$anna" wait-for-device
@@ -379,9 +385,8 @@ if [[ "${TOR:-}" == 1 ]]; then
   adb -s "$anna" shell 'input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard'
   adb -s "$anna" shell monkey -p "$app" -c android.intent.category.LAUNCHER 1 >/dev/null
   sleep 60
-  capture stop "$logs/boot.pcap"
-  count="$(direct "$logs/boot.pcap")"
-  echo "restarted with nothing holding the app back: $count packets went straight to the gateway"
+  count=$(( $(direct) - before ))
+  echo "restarted with nothing holding the app back: $count connections went straight to the gateway"
   [[ "$count" == 0 ]]
   adb -s "$anna" root >/dev/null || true
   timeout 60 adb -s "$anna" wait-for-device
