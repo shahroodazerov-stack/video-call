@@ -27,6 +27,7 @@ import com.google.protobuf.ByteString
 import kotlin.random.Random
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -47,11 +48,16 @@ class RelayClientTest {
         val tokens = mutableListOf<String>()
         var failures = mutableListOf<Exception>()
         var swallow = false
+        var hangs = 0
         var records = false
 
         override suspend fun connect(bearerToken: String): FrameConnection {
             tokens += bearerToken
             failures.removeFirstOrNull()?.let { throw it }
+            if (hangs > 0) {
+                hangs--
+                awaitCancellation()
+            }
             val pipe = LocalFramePipe()
             pipes += pipe
             scope.launch {
@@ -306,6 +312,25 @@ class RelayClientTest {
         relay.revive()
         runCurrent()
         assertEquals(before + 1, gateway.tokens.size)
+    }
+
+    @Test
+    fun `an attempt still setting up over the network that was left is given up at once`() = runTest {
+        val gateway = ScriptedGateway(backgroundScope).apply { hangs = 1 }
+        val connectivity = FakeConnectivity()
+        val relay = client(gateway, connectivity)
+        relay.start(backgroundScope)
+        advanceTimeBy(20_000)
+        // The same network saying more about itself is no reason to start over.
+        connectivity.handover(FakeConnectivity.wifi(1))
+        runCurrent()
+        assertEquals(1, gateway.tokens.size)
+
+        connectivity.handover(FakeConnectivity.wifi(2))
+        runCurrent()
+
+        assertEquals(2, gateway.tokens.size)
+        assertTrue(relay.session.value?.isOpen == true)
     }
 
     @Test
