@@ -36,7 +36,8 @@ import com.aether.feature.settings.ui.SettingsSwitchRow
 import com.aether.feature.settings.ui.SettingsTextField
 
 /** Phase 168: calls privacy and anti-spam sections of the Privacy Control Center. */
-internal fun LazyListScope.protectionSections(state: PrivacyUiState, actions: PrivacyActions) {
+internal fun LazyListScope.protectionSections(state: PrivacyUiState, actions: PrivacyActions, maximumPrivacy: MaximumPrivacyUi?) {
+    if (maximumPrivacy != null) item(key = "maximum") { MaximumPrivacySection(maximumPrivacy) }
     item(key = "calls") {
         SettingsSection(
             title = stringResource(R.string.settings_privacy_calls_section),

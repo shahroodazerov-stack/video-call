@@ -395,9 +395,20 @@ if [[ "${TOR:-}" == 1 ]]; then
   open_up "$anna"
   open_up "$ben"
   say before-the-switch
-  close_up "$anna"
   close_up "$ben"
+  # On the other phone a person turns it on, with the app open and connected. No fence there yet: direct
+  # connections are counted on the laptop's side.
+  before="$(direct)"
+  stage tor_tapSwitch anna || true
+  adb -s "$anna" shell "grep -q 'name=\"max_privacy\" value=\"true\"' /data/data/$app/shared_prefs/aether_server.xml" ||
+    { echo "the switch did not turn maximum privacy on"; exit 1; }
+  adb -s "$anna" shell monkey -p "$app" -c android.intent.category.LAUNCHER 1 >/dev/null
+  sleep 30
   say after-the-switch
+  count=$(( $(direct) - before ))
+  echo "after tapping the switch: $count connections went straight to the gateway"
+  [[ "$count" == 0 ]]
+  close_up "$anna"
   zero "after turning the switch on"
 
   # Tor lost in the middle of a chat: the gateway can no longer be reached through it.
