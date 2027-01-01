@@ -39,6 +39,12 @@ finish() {
       echo
     done
   fi
+  if [[ "${TOR:-}" == 1 ]]; then
+    for phone in "$anna" "$ben"; do
+      adb -s "$phone" shell cat "/data/data/$app/files/tor.log" > "$logs/tor-$phone.log" 2>/dev/null || true
+    done
+    cp "$work/tor/onion.log" "$logs/tor-onion.log" 2>/dev/null || true
+  fi
   [[ "${TOR:-}" != 1 ]] || bash "$root/scripts/tor_test_net.sh" stop "$work/tor"
   for pid in "$gateway_pid" "$livekit_pid" "$proxy_pid" "$udp_pid"; do [[ -n "$pid" ]] && kill "$pid" 2>/dev/null || true; done
   for phone in "$anna" "$ben"; do "$root/scripts/collect_device_logs.sh" "$phone" "$logs"; done
@@ -130,6 +136,9 @@ fence() {
   ports="$(cat "$work/tor/ports")"
   adb -s "$phone" shell mkdir -p "$data/files"
   adb -s "$phone" push "$work/tor/phone-torrc" "$data/files/test-torrc" >/dev/null
+  # Tor's own account of each connection, kept with the logs. Without it a phone that cannot reach the onion
+  # service shows only a timeout in the app's log.
+  adb -s "$phone" shell "echo 'Log info file $data/files/tor.log' >> $data/files/test-torrc"
   adb -s "$phone" shell "chown -R $uid:$uid $data/files && chmod 660 $data/files/test-torrc && restorecon -R $data/files"
   for tables in iptables ip6tables; do
     adb -s "$phone" shell "$tables -N fence 2>/dev/null; $tables -F fence; $tables -D OUTPUT -m owner --uid-owner $uid -j fence 2>/dev/null; $tables -I OUTPUT -m owner --uid-owner $uid -j fence; $tables -A fence -o lo -j RETURN"
