@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Self-test of check_store_listing.py: a copy of the real listing passes, and each kind of damage is found."""
 
+import re
 import shutil
 import tempfile
 import unittest
@@ -21,7 +22,7 @@ class StoreListingTest(unittest.TestCase):
             (self.root / file).parent.mkdir(parents=True, exist_ok=True)
             copy = shutil.copytree if (ROOT / file).is_dir() else shutil.copy
             copy(ROOT / file, self.root / file)
-        for item in ["backend", "core"]:
+        for item in ["backend", "core", "room"]:
             (self.root / item).symlink_to(ROOT / item)
 
     def assert_found(self, text):
@@ -45,8 +46,10 @@ class StoreListingTest(unittest.TestCase):
 
     def test_new_version_needs_its_changelog_and_data_safety(self):
         gradle = self.root / "app/build.gradle.kts"
-        gradle.write_text(gradle.read_text().replace("versionCode = 1", "versionCode = 2"))
-        self.assert_found("changelogs/2.txt")
+        source = gradle.read_text()
+        code = int(re.search(r"versionCode = (\d+)", source)[1])
+        gradle.write_text(source.replace(f"versionCode = {code}", f"versionCode = {code + 1}", 1))
+        self.assert_found(f"changelogs/{code + 1}.txt")
         self.assert_found("another version")
 
     def test_old_target(self):
