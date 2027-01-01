@@ -318,6 +318,11 @@ if [[ "${TOR:-}" == 1 ]]; then
   for phone in "$anna" "$ben"; do adb -s "$phone" logcat -d -s TwoPhones:I MediaUploadWorker:I | grep -v '^-----' || true; done
   stage tor_preview anna
   zero "a link preview"
+  once together s7_group s7_group
+  zero "a group chat"
+  patient s8_story s8_story
+  patient s8_videoAndStories s8_videoAndStories
+  zero "statuses and a video message"
   stage tor_callRefused anna
   zero "trying to call"
   open_up "$ben"
@@ -348,6 +353,39 @@ if [[ "${TOR:-}" == 1 ]]; then
   settle_screen "$anna"
   say after-restart
   zero "after restarting the phone"
+
+  # Restarted again with nothing holding the app back and no fence yet, which is what a person's phone does. The
+  # emulator records what leaves it from outside: the gateway's own address is only ever dialled directly, never by
+  # Tor (the private network's relays are on another address), so one packet to it is a leak. The recording is first
+  # shown to see such a packet. Traffic to anyone else cannot be told apart from Android's own and is not checked.
+  direct() { tcpdump -nr "$1" 'host 10.0.2.2 and port 8443' 2>/dev/null | wc -l; }
+  capture() { adb -s "$anna" emu network capture "$@" >/dev/null; }
+  capture start "$logs/control.pcap"
+  adb -s "$ben" shell true
+  for tables in iptables ip6tables; do
+    adb -s "$anna" shell "$tables -D OUTPUT -m owner --uid-owner $(adb -s "$anna" shell stat -c %u "/data/data/$app" | tr -d '\r') -j fence"
+  done
+  adb -s "$anna" shell 'nc -w 3 10.0.2.2 8443 </dev/null' || true
+  capture stop "$logs/control.pcap"
+  [[ "$(direct "$logs/control.pcap")" != 0 ]] || { echo "the recording does not see a direct connection"; exit 1; }
+  capture start "$logs/boot.pcap"
+  adb -s "$anna" reboot
+  sleep 10
+  timeout 600 adb -s "$anna" wait-for-device
+  timeout 600 bash -c "until [ \"\$(adb -s $anna shell getprop sys.boot_completed | tr -d '\r')\" = 1 ]; do sleep 3; done"
+  sleep 120
+  started="$(adb -s "$anna" shell pidof "$app" | tr -d '\r')"
+  echo "after a restart the app was ${started:+running}${started:-not running} by itself"
+  adb -s "$anna" shell 'input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard'
+  adb -s "$anna" shell monkey -p "$app" -c android.intent.category.LAUNCHER 1 >/dev/null
+  sleep 60
+  capture stop "$logs/boot.pcap"
+  count="$(direct "$logs/boot.pcap")"
+  echo "restarted with nothing holding the app back: $count packets went straight to the gateway"
+  [[ "$count" == 0 ]]
+  adb -s "$anna" root >/dev/null || true
+  timeout 60 adb -s "$anna" wait-for-device
+  close_up "$anna"
 
   open_up "$anna"
   open_up "$ben"
