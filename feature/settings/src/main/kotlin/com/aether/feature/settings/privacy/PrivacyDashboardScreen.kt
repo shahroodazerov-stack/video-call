@@ -21,6 +21,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -57,8 +58,13 @@ import kotlinx.collections.immutable.ImmutableSet
 import kotlinx.coroutines.launch
 
 @Composable
-fun PrivacyDashboardRoute(onBack: () -> Unit, viewModel: PrivacyViewModel = hiltViewModel()) {
+fun PrivacyDashboardRoute(
+    onBack: () -> Unit,
+    viewModel: PrivacyViewModel = hiltViewModel(),
+    maximum: MaximumPrivacyViewModel = hiltViewModel(),
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     PrivacyDashboardScreen(
         state = state,
         onBack = onBack,
@@ -70,6 +76,10 @@ fun PrivacyDashboardRoute(onBack: () -> Unit, viewModel: PrivacyViewModel = hilt
             onSuspiciousLinkWarnings = viewModel::setSuspiciousLinkWarnings,
             onUnblock = viewModel::unblock,
         ),
+        maximumPrivacy = MaximumPrivacyUi(maximum.on) { on ->
+            maximum.save(on)
+            restartApp(context)
+        }.takeIf { maximum.available },
     )
 }
 
@@ -85,7 +95,12 @@ class PrivacyActions(
 )
 
 @Composable
-fun PrivacyDashboardScreen(state: PrivacyUiState, onBack: () -> Unit, actions: PrivacyActions) {
+fun PrivacyDashboardScreen(
+    state: PrivacyUiState,
+    onBack: () -> Unit,
+    actions: PrivacyActions,
+    maximumPrivacy: MaximumPrivacyUi? = null,
+) {
     var editing by rememberSaveable { mutableStateOf<PrivacySetting?>(null) }
     var pickingExceptions by rememberSaveable { mutableStateOf(false) }
     val sheetState = rememberAetherSheetState()
@@ -156,7 +171,7 @@ fun PrivacyDashboardScreen(state: PrivacyUiState, onBack: () -> Unit, actions: P
                 }
             }
         }
-        protectionSections(state, actions)
+        protectionSections(state, actions, maximumPrivacy)
     }
 }
 
@@ -273,6 +288,8 @@ object PrivacyTestTags {
     const val SAVE_EXCEPTIONS = "privacy-save-exceptions"
     const val SILENCE_UNKNOWN = "privacy-silence-unknown"
     const val PROTECT_IP = "privacy-protect-ip"
+    const val MAXIMUM = "privacy-maximum"
+    const val MAXIMUM_CONFIRM = "privacy-maximum-confirm"
     const val CHECK_LINK = "privacy-check-link"
     const val LINK_INPUT = "privacy-link-input"
     const val LINK_CHECK_ACTION = "privacy-link-check-action"
