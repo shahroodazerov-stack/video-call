@@ -158,6 +158,25 @@ class NetworkQualityEstimatorTest {
     }
 
     @Test
+    fun `a ping held up by a past jam does not turn a link the call finds quick into 2G`() {
+        nqe.onLinkChanged(link(kbps = 30_000, unmetered = true))
+        nqe.recordRtt(40)
+        clock.advanceBy(15_000)
+        nqe.evaluate()
+        assertEquals(NetworkProfile.UNLIMITED_WIFI, nqe.profile.value)
+
+        // Sent while the link was jammed, answered after it cleared.
+        nqe.recordRtt(9_000)
+        repeat(10) {
+            clock.advanceBy(1_000)
+            nqe.recordRttUpperBound(15)
+            nqe.evaluate()
+            assertEquals(NetworkProfile.UNLIMITED_WIFI, nqe.profile.value)
+        }
+        assertEquals(15.0, nqe.metrics.value.rttMillis)
+    }
+
+    @Test
     fun `unknown signals are ignored and unvalidated links are offline`() {
         assertEquals(NetworkProfile.STANDARD_4G, ProfileClassifier.classify(metrics(null, null, null)))
         assertEquals(NetworkProfile.CONSTRAINED_3G, ProfileClassifier.classify(metrics(null, 300.0, null)))

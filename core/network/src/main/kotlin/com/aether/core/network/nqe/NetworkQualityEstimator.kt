@@ -271,10 +271,18 @@ class NetworkQualityEstimator(
     /**
      * A round trip over a longer path, such as a call to another phone. Our link is part of that path, so it cannot be
      * slower: this only corrects an estimate that is too high, and a far-away peer never makes the link look bad.
+     *
+     * The correction is taken whole. Averaged in, one ping that waited out a jam kept the link at 2G long enough to
+     * pause a call's video after the jam had cleared.
      */
     fun recordRttUpperBound(millis: Long) = synchronized(lock) {
-        if (!fresh(lastRttAt, now(), config.rttStaleMillis)) return@synchronized
-        if ((rtt.value ?: return@synchronized) > millis) recordRtt(millis)
+        val time = now()
+        if (millis < 0 || !link.usable || !fresh(lastRttAt, time, config.rttStaleMillis)) return@synchronized
+        if ((rtt.value ?: return@synchronized) < millis) return@synchronized
+        rtt.reset()
+        rtt.add(millis.toDouble())
+        lastRttAt = time
+        evaluateLocked()
     }
 
     /** A completed transfer of [bytes] that took [durationMillis] of wire time. */
