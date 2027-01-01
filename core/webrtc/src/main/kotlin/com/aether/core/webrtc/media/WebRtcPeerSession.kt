@@ -53,8 +53,10 @@ import livekit.org.webrtc.AudioSource
 import livekit.org.webrtc.AudioTrack
 import livekit.org.webrtc.Camera2Enumerator
 import livekit.org.webrtc.CameraVideoCapturer
+import livekit.org.webrtc.CandidatePairChangeEvent
 import livekit.org.webrtc.DataChannel
 import livekit.org.webrtc.IceCandidate
+import livekit.org.webrtc.IceCandidateErrorEvent
 import livekit.org.webrtc.MediaConstraints
 import livekit.org.webrtc.MediaStream
 import livekit.org.webrtc.MediaStreamTrack
@@ -522,7 +524,21 @@ class WebRtcPeerSession(
         override fun onIceConnectionReceivingChange(receiving: Boolean) = Unit
         override fun onIceGatheringChange(state: PeerConnection.IceGatheringState?) = Unit
         override fun onIceCandidate(candidate: IceCandidate) {
+            SafeLogger.d(TAG) { "local candidate ${candidateSummary(candidate.sdp)} on ${candidate.adapterType}" }
             _events.tryEmit(PeerEvent.LocalCandidate(IceCandidateSpec(candidate.sdp, candidate.sdpMid, candidate.sdpMLineIndex)))
+        }
+
+        /** Which path carries the call, and how long it had been silent: what tells a dead path from a slow one. */
+        override fun onSelectedCandidatePairChanged(event: CandidatePairChangeEvent) {
+            SafeLogger.i(TAG) {
+                "path ${candidateSummary(event.local.sdp)} on ${event.local.adapterType} to ${candidateSummary(event.remote.sdp)}, " +
+                    "silent ${event.estimatedDisconnectedTimeMs} ms: ${event.reason}"
+            }
+        }
+
+        /** The code alone: the event's address and URL name hosts. */
+        override fun onIceCandidateError(event: IceCandidateErrorEvent) {
+            SafeLogger.i(TAG) { "candidate gathering failed: ${event.errorCode}" }
         }
 
         override fun onIceCandidatesRemoved(candidates: Array<out IceCandidate>?) = Unit

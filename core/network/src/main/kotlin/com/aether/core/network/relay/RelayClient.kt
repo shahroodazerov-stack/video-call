@@ -31,13 +31,17 @@ import com.aether.core.proto.wire.ServerFrame
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.random.Random
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -48,6 +52,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** Lifecycle of the relay connection, for the network status pill and diagnostics. */
@@ -360,9 +365,7 @@ class RelayClient(
                 val token = tokens.token(forceRefresh)
                 val begin = clock.monotonicNanos()
                 started = begin
-                estimator.duringSetup(link.networkId) {
-                    socket.connect(token, link.networkId, estimator.scarce(link.networkId))
-                }.also {
+                connectOn(link, token)?.also {
                     val elapsed = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(clock.monotonicNanos() - begin)
                     estimator.recordRelaySetup(link.networkId, elapsed)
                 }
@@ -375,9 +378,42 @@ class RelayClient(
                 failed(e)
                 continue
             }
-            forceRefresh = false
-            breaker.onSuccess()
-            runSession(connection, link)
+            if (connection != null) {
+                forceRefresh = false
+                breaker.onSuccess()
+                runSession(connection, link)
+            } else {
+                breaker.release()
+            }
+        }
+    }
+
+    /**
+     * One connection attempt over [link], or null if the default network moved while it was being set up. Setting up
+     * may take minutes on purpose, for very slow links, but an attempt bound to the network that was left only waits
+     * out its time limit, and everything queued for the server waits with it.
+     */
+    private suspend fun connectOn(link: LinkSnapshot, token: String): FrameConnection? = supervisorScope {
+        val attempt = async {
+            estimator.duringSetup(link.networkId) {
+                socket.connect(token, link.networkId, estimator.scarce(link.networkId))
+            }
+        }
+        var moved = false
+        val watch = launch {
+            connectivity.link.first { it.usable && it.networkId != link.networkId }
+            moved = true
+            attempt.cancel()
+        }
+        try {
+            attempt.await()
+        } catch (e: CancellationException) {
+            currentCoroutineContext().ensureActive()
+            if (!moved) throw e
+            SafeLogger.i(TAG) { "default network changed while connecting; starting over" }
+            null
+        } finally {
+            watch.cancel()
         }
     }
 
