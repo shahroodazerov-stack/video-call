@@ -6,6 +6,9 @@ import android.content.Intent
 import android.content.ServiceConnection
 import android.os.IBinder
 import android.os.SystemClock
+import android.system.ErrnoException
+import android.system.Os
+import android.system.OsConstants
 import com.aether.app.BuildConfig
 import com.aether.core.common.log.SafeLogger
 import com.aether.core.network.server.TorSocks
@@ -15,6 +18,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
@@ -65,7 +69,12 @@ class EmbeddedTor @Inject constructor(@ApplicationContext private val context: C
             val client = SnowflakeClient.start(context) ?: return
             TorBridges.torrc(client.port)
         }
-        TorService.getTorrc(context).writeText(torrc)
+        val config = TorService.getTorrc(context)
+        config.writeText(torrc)
+        // This singleton is the only owner of the in-process service. A forced stop or reboot
+        // can leave its Unix socket on disk. The binding library would see the old pathname
+        // before the new listener exists and never learn the port of the restarted service.
+        clearStoppedTorSocket(File(config.parentFile, "data/ControlSocket"))
         bound = context.bindService(Intent(context, TorService::class.java), connection, Context.BIND_AUTO_CREATE)
         if (!bound) SafeLogger.w(TAG) { "the Tor service could not be started" }
     }
@@ -77,6 +86,16 @@ class EmbeddedTor @Inject constructor(@ApplicationContext private val context: C
     private companion object {
         const val TAG = "EmbeddedTor"
         const val POLL_MS = 200L
+    }
+}
+
+/** Only called before the first bind, under the owner's lock. Never follow a link or delete Tor state. */
+internal fun clearStoppedTorSocket(socket: File) {
+    try {
+        val path = socket.absolutePath
+        if (OsConstants.S_ISSOCK(Os.lstat(path).st_mode)) Os.remove(path)
+    } catch (error: ErrnoException) {
+        if (error.errno != OsConstants.ENOENT) throw IOException("Cannot prepare the local Tor service socket", error)
     }
 }
 
