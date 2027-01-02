@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>داشبورد زنده سرور پیام‌رسان</title>
+<style>
+:root{--bg:#0b0f14;--card:#131a22;--line:#22303e;--ink:#eef3f8;--muted:#93a4b7;--acc:#38bdf8;--ok:#22c55e;--warn:#f59e0b;--bad:#ef4444}
+*{box-sizing:border-box}
+body{margin:0;font-family:Vazirmatn,Tahoma,system-ui,sans-serif;background:var(--bg);color:var(--ink);line-height:1.6}
+.wrap{max-width:1220px;margin:0 auto;padding:20px}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:16px;margin-bottom:20px}
+h1{margin:0;font-size:1.45rem;font-weight:700}
+.sub{color:var(--muted);font-size:.9rem;margin-top:2px}
+.actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button{border:1px solid var(--line);background:#1b2531;color:var(--ink);padding:8px 14px;border-radius:10px;font-family:inherit;font-size:.86rem;cursor:pointer;transition:.15s}
+button:hover{border-color:var(--acc)}
+button.danger{background:#3b151a;border-color:#7f1d1d;color:#fecaca}
+button.danger:hover{border-color:var(--bad)}
+button.warn{background:#34260e;border-color:#78350f;color:#fde68a}
+.badge{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;font-size:.82rem;background:#15202b;border:1px solid var(--line)}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--ok)}
+.dot.warn{background:var(--warn)}
+.dot.bad{background:var(--bad)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin-bottom:18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:15px}
+.label{color:var(--muted);font-size:.84rem;margin-bottom:6px}
+.val{font-size:1.55rem;font-weight:700;color:var(--ink)}
+.small{font-size:.82rem;color:var(--muted);margin-top:4px}
+.section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:18px}
+.section-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}
+h2{margin:0;font-size:1.08rem}
+table{width:100%;border-collapse:collapse;font-size:.88rem}
+th,td{padding:10px 8px;border-bottom:1px solid var(--line);text-align:right;vertical-align:middle}
+th{color:var(--muted);font-weight:600}
+.mono{direction:ltr;unicode-bidi:bidi-override;font-family:ui-monospace,Consolas,monospace;font-size:.84rem}
+.toggle{display:inline-flex;align-items:center;gap:8px;font-size:.84rem;color:var(--muted);cursor:pointer}
+.empty{text-align:center;color:var(--muted);padding:18px}
+.connect{display:flex;flex-wrap:wrap;gap:18px;align-items:center}
+.connect>div:last-child{flex:1;min-width:240px}
+.code{word-break:break-all;user-select:all;margin:8px 0;padding:8px;border:1px dashed var(--line);border-radius:8px}
+.internet{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
+.internet>div{flex:1;min-width:240px}
+.notice{background:#34260e;border:1px solid var(--warn);color:#fde68a;border-radius:10px;padding:10px 12px;margin-bottom:12px}
+.toast{position:fixed;bottom:20px;left:20px;background:#162230;border:1px solid var(--acc);padding:10px 16px;border-radius:10px;display:none;z-index:99}
+.section{overflow-x:auto}td,th{white-space:nowrap}td.name{font-weight:600;max-width:20em;white-space:normal;overflow-wrap:anywhere}button:disabled{opacity:.55;cursor:default}#connectCode{font-size:1.4rem;letter-spacing:.16em;color:var(--acc);padding:3px 16px}.online{color:var(--ok)}.offline{color:var(--muted)}.warning{color:var(--warn)}.toast{max-width:86vw}.small{overflow-wrap:anywhere}@media(max-width:600px){.wrap{padding:12px}.grid{grid-template-columns:1fr 1fr;gap:8px}.card{padding:10px}.val{font-size:1.15rem}h1{font-size:1.2rem}.actions button{font-size:.78rem;padding:7px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>داشبورد زنده سرور پیام‌رسان</h1>
+      <div class="sub" id="statusLine">در حال دریافت اطلاعات زنده...</div>
+    </div>
+    <div class="actions">
+      <span class="badge"><span class="dot" id="lockDot"></span><span id="lockText">قفل بیداری</span></span>
+      <span class="badge" id="batBadge">باتری: نامشخص</span>
+      <button class="warn" id="btnRestore">بازگردانی تنظیمات برق لپ‌تاپ</button>
+      <button class="danger" id="btnShutdown">خاموشی امن سرور</button>
+    </div>
+  </header>
+
+  <div class="grid">
+    <div class="card">
+      <div class="label">افراد و اتصال‌های برقرار</div>
+      <div class="val" id="mConnected">۰</div>
+      <div class="small" id="mConnectedSub">نشست‌های پیام‌رسان: ۰</div>
+    </div>
+    <div class="card">
+      <div class="label">پیام‌های متنی ارسال‌شده</div>
+      <div class="val" id="mMsgs">۰</div>
+      <div class="small" id="mMsgsSub">پیام‌های ذخیره‌شده</div>
+    </div>
+    <div class="card">
+      <div class="label">ترافیک سرور لپ‌تاپ</div>
+      <div class="val" id="mTraffic">۰ بایت</div>
+      <div class="small" id="mTrafficSub">دریافت: ۰ | ارسال: ۰</div>
+    </div>
+    <div class="card">
+      <div class="label">تماس‌های فعال از راه رله</div>
+      <div class="val" id="mCalls">۰</div>
+      <div class="small" id="mCallsSub">در شش ثانیهٔ اخیر</div>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <div class="label">حجم پیام‌های رمزگذاری‌شده</div>
+      <div class="val" id="mMsgVol">۰ بایت</div>
+      <div class="small" id="mDbSub">پیام‌های ذخیره‌شده</div>
+    </div>
+    <div class="card">
+      <div class="label">بسته‌های تماس در رله</div>
+      <div class="val" id="mCallVol">۰ بایت</div>
+      <div class="small" id="mCallBreakdown">در شش ثانیهٔ اخیر</div>
+    </div>
+    <div class="card">
+      <div class="label">مدت روشن‌بودن و حافظه</div>
+      <div class="val" id="mUptime">۰ ثانیه</div>
+      <div class="small" id="mMemSub">حافظه مصرفی: نامشخص</div>
+    </div>
+    <div class="card">
+      <div class="label">پایداری لپ‌تاپ در حالت بسته</div>
+      <div class="val" id="mRecoveries">در حال بررسی</div>
+      <div class="small" id="mPowerSub">در حال بررسی تنظیمات برق…</div>
+    </div>
+  </div>
+
+  <div class="section" id="connectBox">
+    <div class="section-head">
+      <div class="actions">
+        <h2>شمارهٔ سرور</h2><strong class="mono code" id="connectCode">—</strong>
+        <button id="btnCopy">رونوشت شماره</button>
+      </div>
+      <button id="btnLock">توقف ورود جدید</button>
+    </div>
+    <div>برای ورود در برنامه، شمارهٔ سرور، گذرواژه و سپس نام خود را وارد کنید.</div>
+    <div class="small" id="linkText"></div>
+    <div class="small" id="admitInfo"></div>
+    <div class="small">لپ‌تاپ را به برق وصل کنید و دریچه‌های هوا را آزاد بگذارید. هنگام خواب واقعی ویندوز، سرور محلی متوقف می‌شود.</div>
+  </div>
+  <div class="section">
+    <div class="section-head">
+      <h2>کاربران و نشست‌های متصل</h2>
+      <label class="toggle"><input type="checkbox" id="chkOnline">فقط آنلاین‌ها</label>
+    </div>
+    <table>
+      <thead><tr><th>نام</th><th>وضعیت</th><th>شناسه</th><th>آخرین ورود</th><th>آخرین حضور</th><th>پیام‌ها</th><th>حجم ارسال</th><th>عملیات</th></tr></thead>
+      <tbody id="sessBody"></tbody>
+    </table>
+    <div class="small">وضعیت آنلاین بر پایهٔ حضور در ۴۵ ثانیهٔ اخیر است. قطع نشست، ورود دوباره را با گذرواژه ممکن می‌گذارد.</div>
+  </div>
+  <div class="section">
+    <div class="section-head"><h2>فعالیت اخیر سرور</h2></div>
+    <table>
+      <thead><tr><th>زمان</th><th>رویداد</th><th>نام</th><th>گیرنده</th></tr></thead>
+      <tbody id="peerBody"></tbody>
+    </table>
+    <div class="small">حداکثر ۴۰ رویداد در حافظهٔ این لپ‌تاپ نمایش داده می‌شود. متن پیام‌ها، صدا و تصویر نمایش داده نمی‌شوند.</div>
+  </div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<script nonce="__ACTION_TOKEN__">
+"use strict";
+const TOKEN = "__ACTION_TOKEN__";
+const FA = ["۰","۱","۲","۳","۴","۵","۶","۷","۸","۹"];
+const fa = n => String(n).replace(/\d/g, d => FA[d]);
+const $=id=>document.getElementById(id);
+const text=(id,v)=>$(id).textContent=v;
+const pretty=n=>Number(n||0).toLocaleString("fa-IR");
+const time=t=>t?new Date(t).toLocaleString("fa-IR",{month:"short",day:"numeric",hour:"2-digit",minute:"2-digit",second:"2-digit"}):"—";
+const bytes=n=>n>1048575?fa((n/1048576).toFixed(2))+" مگابایت":n>1023?fa((n/1024).toFixed(1))+" کیلوبایت":pretty(n)+" بایت";
+const power={active:"فعال",partial:"درِ لپ‌تاپ فعال",restoring:"در حال بازگردانی",restored:"بازگردانده شد",starting:"در حال بررسی",unsupported:"ویندوز لازم است",failed:"ناموفق","restore-error":"خطای بازگردانی"};
+const labels={join:"ورود به سرور",text:"ارسال پیام رمزگذاری‌شده",kick:"قطع نشست",connected:"اتصال سرور لپ‌تاپ",refused:"رد درخواست",lock:"توقف ورود جدید",unlock:"بازگشایی ورود"};
+let state,ending=false,toastTimer;
+function toast(msg){text("toast",msg);$("toast").style.display="block";clearTimeout(toastTimer);toastTimer=setTimeout(()=>$("toast").style.display="none",4800)}
+async function api(action){
+ const r=await fetch(action?"/action":"/state",{method:action?"POST":"GET",cache:"no-store",headers:{"Content-Type":"application/json","X-Action":TOKEN},body:action?JSON.stringify(action):undefined,signal:AbortSignal.timeout(16000)});
+ if(!r.ok)throw new Error("server");
+ return r.json();
+}
+function cell(row,value,cls=""){const c=row.insertCell();c.textContent=value;c.className=cls;return c}
+function blank(body,cols,msg){const c=cell(body.insertRow(),msg,"empty");c.colSpan=cols}
+function render(s){
+ state=s;
+ const members=s.Members||[], traffic=s.Traffic||[],online=members.filter(p=>p.Online);
+ const up=s.Status==="online"&&s.Clock-s.Last<17000;
+ const map=new Map(members.map(p=>[p.ID,p.Name]));
+ const byId=id=>map.get(id)||(id?"#"+fa(id):"—");
+ text("statusLine",up?"سرور لپ‌تاپ متصل است • آخرین به‌روزرسانی "+time(s.Last):s.Status==="busy"?"سرور روی دستگاه دیگری فعال است":s.Status==="key"?"کلید مدیر معتبر نیست":"اتصال به سرور… در حال تلاش دوباره");
+ $("statusLine").className=up?"sub online":"sub warning";
+ text("lockText",s.Awake?"قفل بیداری فعال":"قفل بیداری غیرفعال");
+ $("lockDot").className=s.Awake?"dot":"dot warn";
+ text("batBadge",(s.AC?"برق شهری":"باتری")+(s.Battery>=0?" • "+fa(s.Battery)+"٪":""));
+ text("mConnected",up?pretty(online.length):"—");
+ text("mConnectedSub","همهٔ اعضا "+pretty(members.length)+" • آفلاین "+(up?pretty(members.length-online.length):"—"));
+ text("mMsgs",pretty(traffic.reduce((n,p)=>n+p.Total,0)));
+ text("mMsgsSub","فرستندگان "+pretty(traffic.length));
+ text("mTraffic",bytes(s.Received+s.Sent));
+ text("mTrafficSub","دریافت "+bytes(s.Received)+" | ارسال "+bytes(s.Sent));
+ text("mCalls",up?pretty(s.Media.Calls):"—");
+ text("mCallsSub","تماس‌های مستقیم در این آمار نیستند");
+ text("mMsgVol",bytes(traffic.reduce((n,p)=>n+p.Bytes,0)));
+ text("mDbSub","حجم داده‌های متنی رمزگذاری‌شده");
+ text("mCallVol",up?bytes(s.Media.Bytes):"—");
+ text("mCallBreakdown",up?pretty(s.Media.Packets)+" بستهٔ اخیر در رله":"در انتظار اتصال");
+ let sec=Math.max(0,Math.floor((s.Clock-s.Started)/1000));
+ text("mUptime",fa([Math.floor(sec/3600),Math.floor(sec/60)%60,sec%60].map(v=>String(v).padStart(2,"0")).join(":")));
+ text("mMemSub","حافظهٔ برنامه "+bytes(s.Heap));
+ text("mRecoveries",power[s.Power]||"—");
+ text("mPowerSub",({active:"بستن در روی برق و باتری مجاز است",partial:"درپوش تنظیم شد. زمان‌سنج خواب را بررسی کنید.",failed:"در را باز بگذارید. اجرای برنامه با دسترسی مدیر را امتحان کنید.","restore-error":"بازگردانی برق انجام نشد. طرح برق را در ویندوز بررسی کنید.",restored:"تنظیمات معمول ویندوز برقرار است."})[s.Power]||"وضعیت طرح برق ویندوز");
+ $("mRecoveries").className="val "+(s.Power==="active"?"online":"warning");
+ $("btnRestore").disabled=["restored","restoring","unsupported"].includes(s.Power);
+ text("connectCode",s.Code||"—");$("btnCopy").disabled=!s.Code;$("btnLock").disabled=!up;
+ text("btnLock",s.Locked?"بازگشایی ورود":"توقف ورود جدید");
+ text("linkText","درخواست‌های پردازش‌شده "+pretty(s.Handled)+" • اتصال مجدد "+pretty(s.Reconnects)+" • دسترسی از راه اینترنت با اتصال خروجی امن");
+ text("admitInfo",s.Locked?"ورود جدید تا زمانی که لپ‌تاپ متصل است بسته شده است.":"با قطع لپ‌تاپ، سرویس اینترنتی به کار ادامه می‌دهد.");
+ const body=$("sessBody");body.replaceChildren();
+ for(const p of members){
+  if($("chkOnline").checked&&(!up||!p.Online))continue;
+  const row=body.insertRow(),t=traffic.find(t=>t.Src===p.ID);
+  cell(row,p.Name,"name").dir="auto";
+  cell(row,!up?"نامشخص":p.Online?"آنلاین":"آفلاین",up&&p.Online?"online":"offline");
+  cell(row,fa(p.ID));cell(row,time(p.Joined));cell(row,time(p.Seen));cell(row,pretty(t?.Total));cell(row,bytes(t?.Bytes||0));
+  const c=cell(row,"—");
+  if(up&&p.Online){
+   const btn=document.createElement("button");btn.textContent="قطع اتصال";btn.className="danger";
+   btn.onclick=()=>{if(confirm("نشست "+p.Name+" قطع شود؟"))act("kick",p.ID)};
+   c.replaceChildren(btn)
+  }
+ }
+ if(!body.rows.length)blank(body,8,!up?"در انتظار اتصال…":$("chkOnline").checked?"کسی آنلاین نیست":"هنوز کسی وارد نشده است");
+ const log=$("peerBody");log.replaceChildren();
+ for(const ev of s.Events||[]){
+  const row=log.insertRow();cell(row,time(ev.Time));cell(row,labels[ev.Kind]||"—");
+  cell(row,ev.Name||byId(ev.Src),"name").dir="auto";cell(row,byId(ev.Dst),"name").dir="auto";
+ }
+ if(!log.rows.length)blank(log,4,"هنوز رویدادی ثبت نشده است");
+}
+async function update(){
+ if(ending)return;
+ try{const s=await api();if(!ending)render(s)}catch{if(!ending){text("statusLine","ارتباط با برنامه قطع شد. سرور را اجرا و صفحه را تازه کنید.");$("statusLine").className="sub warning";$("btnLock").disabled=true;}}
+}
+async function act(Op,ID=0){
+ try{
+  await api({Op,ID});
+  if(Op==="stop"){
+   ending=true;document.querySelectorAll("button").forEach(b=>b.disabled=true);
+   text("statusLine","درخواست خاموشی امن فرستاده شد. سرویس اینترنتی فعال می‌ماند.");$("statusLine").className="sub warning";
+   $("sessBody").replaceChildren();$("peerBody").replaceChildren();return;
+  }
+  toast(Op==="restore"?"در حال بازگردانی تنظیمات برق…":"انجام شد");await update();
+ }catch{toast("عملیات ناموفق بود. اتصال را بررسی کنید.")}
+}
+$("btnCopy").onclick=async()=>{try{await navigator.clipboard.writeText(state.Code);toast("شماره کپی شد")}catch{toast("شماره را انتخاب و کپی کنید")}};
+$("btnRestore").onclick=()=>{if(confirm("با بازگردانی تنظیمات برق، بستن در لپ‌تاپ ممکن است ویندوز را به خواب ببرد. ادامه می‌دهید؟"))act("restore")};
+$("btnShutdown").onclick=()=>{if(confirm("سرور لپ‌تاپ بسته و تنظیمات برق بازگردانی شود؟ سرویس اینترنتی به کار ادامه می‌دهد."))act("stop")};
+$("btnLock").onclick=()=>{if(state)act(state.Locked?"unlock":"lock")};
+$("chkOnline").onchange=()=>{if(state)render(state)};
+update();setInterval(update,2000);
+</script>
+</body>
+</html>

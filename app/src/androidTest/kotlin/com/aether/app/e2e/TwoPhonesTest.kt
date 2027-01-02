@@ -27,7 +27,6 @@ import com.aether.core.common.id.Ulid
 import com.aether.core.crypto.applock.AppLockState
 import com.aether.core.crypto.backup.BackupCredential
 import com.aether.core.crypto.backup.RecoveryKey
-import com.aether.core.database.entity.ChatEntity
 import com.aether.core.database.entity.MessageEntity
 import com.aether.core.database.model.AttachmentKind
 import com.aether.core.database.model.CallOutcome
@@ -73,7 +72,6 @@ import io.livekit.android.room.track.Track
 import io.livekit.android.room.track.VideoQuality
 import java.io.File
 import java.io.IOException
-import java.time.Instant
 import kotlin.math.abs
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -1338,10 +1336,8 @@ class TwoPhonesTest {
             } while (result !is AddContactResult.Added)
             result as AddContactResult.Added
         }
-        app.chatDao().findDirectChat(added.userId)?.let { return it.id }
-        val now = Instant.now()
-        val chat = ChatEntity(app.ids().next(), ChatType.DIRECT, peerUserId = added.userId, createdAt = now, updatedAt = now)
-        app.chatDao().insert(chat)
+        // The first inbound message may already be creating this chat. Use the app's atomic get-or-create.
+        app.chats().openDirectChat(added.userId)
         return checkNotNull(app.chatDao().findDirectChat(added.userId)).id
     }
 

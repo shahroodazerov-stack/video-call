@@ -1,0 +1,4 @@
+• Join a room with its six-digit number, shared password and a display name.
+• See who has joined and who is online. Tap a name to send a message or start a voice or video call.
+• Calls favor voice on weak connections and try to recover after brief outages.
+• Use the previous account option on the sign-in screen or in Settings to open your existing account. Its contacts and chats stay separate.

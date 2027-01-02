@@ -4,7 +4,23 @@ This file maps the Play Console **Data safety** form to what the code does. The 
 [`data_safety.json`](data_safety.json); keep the two in sync. Every row cites the code or migration it
 comes from. Where the form's wording and the code disagree, the code wins and the form must change.
 
-## Summary
+## Numbered rooms in 1.1.0
+
+The launcher offers a numbered room and a separate path to the original account. The disclosures for
+both paths apply to this release. Joining a room is optional. The room needs the following data.
+
+| Data | What users and the service can see | Evidence |
+|---|---|---|
+| Name and user IDs | The room stores the chosen display name and member ID. Other members see the name and online status even after a member signs out. | `room/server/drizzle/0000_room.sql`, `room/server/worker/index.js` |
+| Device IDs | The gateway stores a public key and hashes of the device and session tokens. Failed joins use a hashed network identifier for rate limiting. | `room/server/worker/index.js` |
+| App interactions | The host sees join times, last activity and routing statistics. The service stores sender and recipient IDs, event types and times. | `room/server/drizzle/0001_laptop.sql`, `room/windows/host.go` |
+| Messages and calls | Clients encrypt text and relayed media. Text stays on the gateway until removal. Normal polling cleans up old call signals and packets. WebRTC can disclose network addresses to the peer and STUN providers. The room has no identity verification feature. | `app/src/main/assets/room/room.js`, `app/src/main/assets/room/calls.js`, `room/server/worker/index.js` |
+
+Signing out leaves the member record in place. The room service accepts an authenticated `remove` request
+with device proof to erase the member, events and relay packets. This version has no in-app room deletion
+control. Review the room deletion flow before submitting this release to Google Play.
+
+## Original account
 
 | Question | Answer | Evidence |
 |---|---|---|

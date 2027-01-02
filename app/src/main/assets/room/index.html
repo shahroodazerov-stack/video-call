@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#09151e">
+<title>پیام‌رسان</title>
+<link rel="stylesheet" href="room.css">
+<script defer src="opusscript_native_wasm.js"></script>
+<script defer src="room.js"></script>
+<script defer src="calls.js"></script>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+<symbol id="wave" viewBox="0 0 24 24"><path d="M3 10v4m4.5-8v12M12 3v18m4.5-14v10M21 10v4"/></symbol>
+<symbol id="phone" viewBox="0 0 24 24"><path d="M6.6 3H4.5A2 2 0 0 0 2.6 5.2C3.7 14.5 9.5 20.3 18.8 21.4a2 2 0 0 0 2.2-1.9v-2.4a2 2 0 0 0-1.5-1.9l-3.4-.9a2 2 0 0 0-1.9.5l-1.4 1.4a16.4 16.4 0 0 1-5-5l1.4-1.4a2 2 0 0 0 .5-1.9l-1-3.4A2 2 0 0 0 6.6 3Z"/></symbol>
+<symbol id="video" viewBox="0 0 24 24"><rect x="2" y="5" width="14" height="14" rx="4"/><path d="m16 10 5.2-3.6q.8-.5.8.6v10q0 1.1-.8.6L16 14"/></symbol>
+<symbol id="mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3"/></symbol>
+<symbol id="sound" viewBox="0 0 24 24"><path d="M3 9h4l6-5v16l-6-5H3zM16 8q4 4 0 8M19 5q7 7 0 14"/></symbol>
+<symbol id="back" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+<symbol id="menu" viewBox="0 0 24 24"><path stroke-width="3.5" d="M12 5v.1m0 6.9v.1m0 6.9v.1"/></symbol>
+<symbol id="send" viewBox="0 0 24 24"><path d="M21 3 2.5 12 21 21l-3-9zM18 12H3"/></symbol>
+<symbol id="chat" viewBox="0 0 24 24"><path d="M20 4a10 10 0 0 1-10 16l-7 1 1-6A10 10 0 0 1 20 4Z"/><path d="M8 10h8m-8 4h5"/></symbol>
+<symbol id="lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M8 10V7a4 4 0 1 1 8 0v3M12 14v3"/></symbol>
+<symbol id="switch" viewBox="0 0 24 24"><path d="M21 10A9 9 0 0 0 5 6L3 9m0-5v5h5m-5 5a9 9 0 0 0 16 4l2-3m0 5v-5h-5"/></symbol>
+<symbol id="eye" viewBox="0 0 24 24"><path d="M2 12q10-15 20 0-10 15-20 0Z"/><circle cx="12" cy="12" r="3"/></symbol>
+</svg>
+<main>
+<section id="login" class="screen">
+  <div class="top"><div class="brand"><svg><use href="#wave"/></svg>پیام‌رسان</div><button id="startBack" class="icon" aria-label="بازگشت" hidden><svg><use href="#back"/></svg></button></div>
+  <div class="entry">
+    <div class="logo"><svg><use href="#wave"/></svg></div>
+    <h1 id="stepTitle">شمارهٔ سرور</h1>
+    <p id="stepHint">شمارهٔ شش‌رقمی سرور را وارد کنید.</p>
+    <form id="join">
+      <label class="field"><input id="input" dir="ltr" inputmode="numeric" maxlength="6" placeholder="۰۰۰۰۰۰" autocomplete="off" required aria-label="شمارهٔ سرور"><button class="icon" id="eyeButton" type="button" hidden aria-label="نمایش گذرواژه"><svg><use href="#eye"/></svg></button></label>
+      <div role="alert" id="error"></div>
+      <button class="primary" id="next">ادامه</button>
+    </form>
+    <div class="steps" aria-hidden="true"><i class="on"></i><i></i><i></i></div>
+  </div>
+  <div class="caption"><svg><use href="#lock"/></svg>ورود با شمارهٔ سرور و گذرواژه</div>
+</section>
+<section id="home" class="screen" hidden>
+  <header><div class="avatar mine" id="me"></div><div class="grow"><h2 id="myName"></h2><small id="status" class="status">در حال اتصال…</small></div><button id="settings" class="icon" aria-label="تنظیمات"><svg><use href="#menu"/></svg></button></header>
+  <div class="heading"><h1>اعضای سرور</h1><span id="code"></span></div>
+  <div id="members" class="scroll"></div>
+  <div class="caption"><svg><use href="#wave"/></svg>کیفیت تماس به‌طور خودکار تنظیم می‌شود</div>
+</section>
+<section id="chatView" class="screen" hidden>
+ <header><button class="icon" id="goBack" aria-label="بازگشت"><svg><use href="#back"/></svg></button><div id="peerIcon" class="avatar"></div><div class="grow"><h2 id="peerName"></h2><small id="peerStatus"></small></div><button class="icon accent" id="voice" aria-label="تماس صوتی"><svg><use href="#phone"/></svg></button><button class="icon accent" id="cam" aria-label="تماس تصویری"><svg><use href="#video"/></svg></button></header>
+ <div class="scroll" id="messages" aria-live="polite"></div>
+ <form id="composer"><textarea rows="1" id="draft" dir="auto" maxlength="1800" placeholder="پیام بنویسید…" aria-label="پیام"></textarea><button class="icon" id="sendButton" aria-label="فرستادن"><svg><use href="#send"/></svg></button></form>
+</section>
+<div id="options" class="cover" hidden>
+ <div class="sheet"><h2>تنظیمات پیام‌رسان</h2>
+ <label><input id="low" type="checkbox"> اینترنت بسیار ضعیف</label><small>صدا در اولویت است. تصویر آهسته‌تر فرستاده می‌شود.</small>
+ <button id="classic" hidden>ابزارها و حساب‌های قبلی</button>
+ <button id="logout">خروج از سرور</button><button id="closeMenu" class="primary">بازگشت</button></div>
+</div>
+<section id="call" class="screen" hidden>
+ <video id="remote" autoplay playsinline></video><img id="frame" hidden alt="تصویر مخاطب">
+ <video id="self" muted autoplay playsinline hidden></video>
+ <div class="callInfo"><div id="callIcon" class="avatar"></div><h1 id="callName"></h1><p id="callState" aria-live="polite"></p><small id="time" dir="ltr"></small></div>
+ <div class="bottom"><span id="quality"></span>
+ <div class="controls">
+ <button id="answer" class="icon green" aria-label="پاسخ"><svg><use href="#phone"/></svg></button>
+ <button id="mute" class="icon" aria-label="میکروفون"><svg><use href="#mic"/></svg></button>
+ <button id="camera" class="icon" aria-label="دوربین"><svg><use href="#video"/></svg></button>
+ <button id="flip" class="icon" aria-label="تغییر دوربین"><svg><use href="#switch"/></svg></button>
+ <button id="speaker" class="icon" aria-label="بلندگو"><svg><use href="#sound"/></svg></button>
+ <button id="hang" class="icon red" aria-label="پایان تماس"><svg><use href="#phone"/></svg></button>
+ </div></div>
+</section>
+<div id="toast" role="status" hidden></div>
+</main>
+</body></html>

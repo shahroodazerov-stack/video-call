@@ -3,12 +3,19 @@
   "source": "store/DATA_SAFETY.md",
   "app": {
     "application_id": "com.aether.messenger",
-    "version_name": "1.0.0-rc1",
-    "version_code": 1
+    "version_name": "1.1.0",
+    "version_code": 20
   },
   "collects_or_shares_data": true,
   "encrypted_in_transit": true,
   "end_to_end_encrypted_content_excluded": true,
+  "room": {
+    "scope": "Independent numbered-room service. The account deletion paths below apply only to the original account.",
+    "profile": "Display name, member ID and online status are visible to authenticated members. The host can also see join times, last activity and routing statistics.",
+    "deletion": "Signing out clears the session, not membership. The authenticated remove request with device proof deletes the member, related events and media packets. No room deletion control is exposed in the app yet.",
+    "routing": "Encrypted text remains until removal. Signalling and relayed media have short, activity-driven cleanup windows. Direct calls can expose peer IP addresses. Failed joins use a hashed network identifier for rate limiting.",
+    "evidence": ["room/server/worker/index.js", "room/server/drizzle/0000_room.sql", "room/server/drizzle/0001_laptop.sql", "app/src/main/assets/room/room.js"]
+  },
   "deletion": {
     "user_can_request_deletion": "yes",
     "account_deletion_in_app": "Settings > Security > Delete account",
@@ -24,6 +31,32 @@
     "deletable_in_app": ["account", "username", "passkeys", "registration_lock", "push_endpoint", "linked_devices"]
   },
   "collected": [
+    {
+      "play_category": "personal_info",
+      "play_type": "name",
+      "collected": true,
+      "shared": false,
+      "optional": true,
+      "ephemeral": false,
+      "purposes": ["app_functionality"],
+      "stored_as": "members.name, required when choosing a numbered room, visible to room members and the host",
+      "plaintext_retained": true,
+      "service_providers": ["room_gateway"],
+      "evidence": ["room/server/drizzle/0000_room.sql", "room/server/worker/index.js"]
+    },
+    {
+      "play_category": "app_activity",
+      "play_type": "app_interactions",
+      "collected": true,
+      "shared": false,
+      "optional": true,
+      "ephemeral": false,
+      "purposes": ["app_functionality"],
+      "stored_as": "Room join and last-seen times, sender and recipient IDs, event types, timestamps and relay packet metadata",
+      "plaintext_retained": true,
+      "service_providers": ["room_gateway"],
+      "evidence": ["room/server/drizzle/0000_room.sql", "room/server/drizzle/0001_laptop.sql", "room/server/worker/index.js"]
+    },
     {
       "play_category": "personal_info",
       "play_type": "phone_number",
@@ -62,10 +95,10 @@
       "optional": true,
       "ephemeral": false,
       "purposes": ["app_functionality"],
-      "stored_as": "usernames.username",
+      "stored_as": "usernames.username or members.id in a numbered room",
       "plaintext_retained": true,
       "service_providers": [],
-      "evidence": ["backend/migrations/0005_usernames.sql"]
+      "evidence": ["backend/migrations/0005_usernames.sql", "room/server/drizzle/0000_room.sql"]
     },
     {
       "play_category": "device_or_other_ids",
@@ -75,26 +108,27 @@
       "optional": true,
       "ephemeral": false,
       "purposes": ["app_functionality"],
-      "stored_as": "devices.push_kind, devices.push_address (FCM token or UnifiedPush URL), devices.auth_key (public key)",
+      "stored_as": "devices.push_kind, devices.push_address (FCM token or UnifiedPush URL), devices.auth_key (public key). A numbered room uses a public key, hashed device identifier and hashed session token",
       "plaintext_retained": true,
-      "service_providers": ["fcm_or_unifiedpush_distributor"],
+      "service_providers": ["fcm_or_unifiedpush_distributor", "room_gateway"],
       "evidence": [
         "backend/migrations/0001_core_schema.sql",
         "backend/migrations/0004_identity_agreement_push.sql",
+        "room/server/worker/index.js",
         "core/sync/src/main/kotlin/com/aether/core/sync/push/FcmPushProvider.kt"
       ]
     }
   ],
   "not_collected": [
-    {"data": "messages", "reason": "end_to_end_encrypted", "server_form": "opaque envelope, deleted on ack, max 30 days", "note": "except messages a user attaches to a report, declared above"},
+    {"data": "original_account_messages", "reason": "end_to_end_encrypted", "server_form": "opaque envelope, deleted on ack, max 30 days", "note": "except messages a user attaches to a report, declared above"},
     {"data": "photos_videos_files_audio", "reason": "end_to_end_encrypted", "server_form": "opaque blob, 30-day retention"},
-    {"data": "call_media", "reason": "end_to_end_encrypted_sframe", "server_form": "forwarded, not stored", "note": "call signalling metadata is not end-to-end encrypted (G15)"},
-    {"data": "profile_name_avatar_about", "reason": "client_encrypted_profile", "server_form": "users.encrypted_profile"},
+    {"data": "original_account_call_media", "reason": "end_to_end_encrypted_sframe", "server_form": "forwarded, not stored", "note": "call signalling metadata is not end-to-end encrypted (G15)"},
+    {"data": "original_account_profile_name_avatar_about", "reason": "client_encrypted_profile", "server_form": "users.encrypted_profile"},
     {"data": "contacts", "reason": "oprf_blinded_discovery", "server_form": "16-bit bucket and blinded point per request; not stored"},
     {"data": "location", "reason": "end_to_end_encrypted", "server_form": "inside message envelopes"},
     {"data": "backups", "reason": "client_encrypted", "server_form": "opaque chunks and sealed manifests"},
     {"data": "crash_logs_diagnostics", "reason": "opt_in_local_only", "server_form": "none; shared only by the user through the system share sheet"},
-    {"data": "app_activity", "reason": "not_recorded", "server_form": "no per-request access log; presence relayed, not stored"},
+    {"data": "original_account_presence", "reason": "not_recorded", "server_form": "no per-request access log; presence relayed, not stored"},
     {"data": "advertising_id_analytics", "reason": "no_sdk", "server_form": "none"},
     {"data": "financial_health_email_calendar", "reason": "not_accessed", "server_form": "none"}
   ],
